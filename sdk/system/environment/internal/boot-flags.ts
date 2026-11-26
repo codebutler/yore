@@ -4,7 +4,7 @@
 //
 // Two independent switches, same shape:
 //
-//  `?welcome=0`  — skip /Home/Library/Startup (Tip of the Day + welcome
+//  `?welcome=0`  — skip /Home/Library/startup (Tip of the Day + welcome
 //                  sticky). Consulted by runStartupItems().
 //  `?saver=0`    — do not let a screensaver take over the screen. Blocks
 //                  idle-fire AND lockScreen / activateSaver / previewSaver.

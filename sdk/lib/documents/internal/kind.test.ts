@@ -10,7 +10,8 @@ import { valueText } from "../../../std/value-text.ts";
 import { describe, expect, test } from "bun:test";
 import { Window, windowSystem } from "../../../gui/internal/widgets/window.ts";
 import type { WindowDocument } from "../../../gui/internal/document.ts";
-import type { DocumentCfg } from "../../../system/documents/model.ts";
+import { draftsDir, type DocumentCfg } from "../../../system/documents/model.ts";
+import { vfsAppDataFolder } from "../../../system/files/internal/vfs-folders.ts";
 import {
   deliverIntent,
   makeProgram,
@@ -59,6 +60,12 @@ function fixtureValue<T>(value: T | null | undefined, label: string): T {
   return value;
 }
 
+// The fake's drafts are where the real ones are: a kind's in a folder of its
+// own inside its program's Drafts (model.ts draftsDir), on the Yore VFS.
+const FOLDERS = { appDataFolder: vfsAppDataFolder };
+const isDraft = (cfg: DocumentCfg, p: string) => p.startsWith(`${draftsDir(cfg, FOLDERS)}/`);
+const JOT_DRAFTS = "/Home/Library/jotter/Drafts/Jots";
+
 function fake(files: Record<string, string> = {}): Fake {
   const map = new Map<string, { id: string; body: string }>();
   let next = 0;
@@ -101,17 +108,18 @@ function fake(files: Record<string, string> = {}): Fake {
       inodeOf: (p) => promiseFrom(() => map.get(p)?.id ?? null),
       createDraft: (cfg) =>
         promiseFrom(() => {
-          const appLabel: string = cfg.appLabel;
-          const path = `/Home/Library/${appLabel}/Drafts/Draft ${String(++f.drafts)}`;
+          // The real drafts folder (model.ts draftsDir), on the Yore VFS.
+          const path = `${draftsDir(cfg, FOLDERS)}/Draft ${String(++f.drafts)}`;
           map.set(path, { id: String(++next), body: "" });
           return path;
         }),
       restoreDrafts: async (cfg) => {
-        const drafts = [...map.keys()].filter((p) => p.includes("/Drafts/"));
+        const drafts = [...map.keys()].filter((p) => isDraft(cfg, p));
         for (const p of drafts) await cfg.open(p);
         return drafts.length;
       },
-      isDraftPath: (_cfg, p) => p.includes("/Drafts/"),
+      isDraftPath: (cfg, p) => isDraft(cfg, p),
+      documentsFolder: () => "/Home/Documents",
       removeDraft: (path, edited) =>
         promiseFrom(() => {
           f.removed.push({ path, edited });
@@ -271,7 +279,7 @@ describe("closing a window", () => {
     Object.defineProperty(win, "lifecycle", { value: "mounted" });
     f.leave(win);
     await tick();
-    expect(f.removed).toEqual([{ path: "/Home/Library/Jots/Drafts/Draft 1", edited: true }]);
+    expect(f.removed).toEqual([{ path: `${JOT_DRAFTS}/Draft 1`, edited: true }]);
     expect(f.follower(fixtureValue(f.installed[0], "installed draft").inode)).toBeUndefined();
 
     // Closed by the program: the draft stays.
@@ -286,7 +294,7 @@ describe("closing a window", () => {
 
 describe("the launch", () => {
   test("files the program was asked to open before start open at start, instead of its drafts", async () => {
-    const f = fake({ "/a.jot": "x", "/Home/Library/Jots/Drafts/Draft": "" });
+    const f = fake({ "/a.jot": "x", [`${JOT_DRAFTS}/Draft`]: "" });
     const prog = program();
     // A cold launch by a double-clicked file: it arrives before the kind.
     deliverIntent(prog, { kind: "open", paths: ["/a.jot"] });
@@ -295,23 +303,21 @@ describe("the launch", () => {
     await kind.start();
     expect(windows.map((w) => w.doc.path)).toEqual(["/a.jot"]);
     // After start, an ask opens at once (Program.openFile is one).
-    expect(offerIntent(prog, { kind: "open", paths: ["/Home/Library/Jots/Drafts/Draft"] })).toBe(
-      true,
-    );
+    expect(offerIntent(prog, { kind: "open", paths: [`${JOT_DRAFTS}/Draft`] })).toBe(true);
     await tick();
     await tick();
     expect(windows).toHaveLength(2);
   });
 
   test("no file: its drafts, else a new draft; drafts false opens neither", async () => {
-    const f = fake({ "/Home/Library/Jots/Drafts/Draft": "kept" });
+    const f = fake({ [`${JOT_DRAFTS}/Draft`]: "kept" });
     const { kind, windows } = kindWith(f);
     await kind.start();
     expect(windows.map((w) => w.doc.value)).toEqual(["kept"]);
     const g = fake();
     const fresh = kindWith(g);
     await fresh.kind.start();
-    expect(fresh.windows.map((w) => w.doc.path)).toEqual(["/Home/Library/Jots/Drafts/Draft 1"]);
+    expect(fresh.windows.map((w) => w.doc.path)).toEqual([`${JOT_DRAFTS}/Draft 1`]);
     const h = fake();
     const none = kindWith(h);
     await none.kind.start({ drafts: false });
@@ -341,7 +347,7 @@ describe("the launch", () => {
   });
 
   test("a kind takes only its own files; the others go on to another kind", async () => {
-    const f = fake({ "/a.jot": "x", "/b.sketch": "y", "/Home/Library/Jots/Drafts/Draft": "" });
+    const f = fake({ "/a.jot": "x", "/b.sketch": "y", [`${JOT_DRAFTS}/Draft`]: "" });
     const prog = program();
     const jots = kindWith(f, SPEC, prog);
     const sketches = kindWith(f, { type: "sketch", label: "Sketches" }, prog);
@@ -352,11 +358,25 @@ describe("the launch", () => {
     expect(jots.windows.map((w) => w.doc.path)).toEqual(["/a.jot"]);
     expect(sketches.windows.map((w) => w.doc.path)).toEqual(["/b.sketch"]);
     // A draft (no extension) is the kind's whose folder it is in.
-    expect(offerIntent(prog, { kind: "open", paths: ["/Home/Library/Jots/Drafts/Draft"] })).toBe(
-      true,
-    );
+    expect(offerIntent(prog, { kind: "open", paths: [`${JOT_DRAFTS}/Draft`] })).toBe(true);
     // A file no kind opens is not taken.
     expect(offerIntent(prog, { kind: "open", paths: ["/c.txt"] })).toBe(false);
+  });
+
+  test("two kinds of one program each restore only their own drafts", async () => {
+    const f = fake({
+      [`${JOT_DRAFTS}/Draft`]: "a jot",
+      "/Home/Library/jotter/Drafts/Sketches/Draft": "a sketch",
+    });
+    const prog = program();
+    const jots = kindWith(f, SPEC, prog);
+    const sketches = kindWith(f, { type: "sketch", label: "Sketches" }, prog);
+    await jots.kind.start();
+    await sketches.kind.start();
+    expect(jots.windows.map((w) => w.doc.path)).toEqual([`${JOT_DRAFTS}/Draft`]);
+    expect(sketches.windows.map((w) => w.doc.path)).toEqual([
+      "/Home/Library/jotter/Drafts/Sketches/Draft",
+    ]);
   });
 
   test("start with nothing answering onOpen fails at once and makes no draft", async () => {
@@ -376,9 +396,7 @@ describe("a new document", () => {
     expect(f.drafts).toBe(1);
     expect(windows).toHaveLength(1);
     expect(requiredFixtureValue(windows[0], "windows[0]").doc.isDraft).toBe(true);
-    expect(requiredFixtureValue(windows[0], "windows[0]").doc.path).toBe(
-      "/Home/Library/Jots/Drafts/Draft 1",
-    );
+    expect(requiredFixtureValue(windows[0], "windows[0]").doc.path).toBe(`${JOT_DRAFTS}/Draft 1`);
     expect(f.installed).toHaveLength(1);
   });
 
@@ -628,7 +646,7 @@ describe("one document, one window", () => {
 
 describe("telling the user", () => {
   test("a file the handler refuses on a system open (Recents, the Open dialog) is told as the file opener tells it", async () => {
-    const f = fake({ "/Home/Library/Jots/Drafts/Future.jot": "x" });
+    const f = fake({ [`${JOT_DRAFTS}/Future.jot`]: "x" });
     const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
     kind.onOpen(() => {
       throw new Error("This jot was saved by a newer Jotter.");
@@ -644,12 +662,12 @@ describe("telling the user", () => {
     expect(f.reported[0]).toBe("Can’t open “Future.jot” — This jot was saved by a newer Jotter.");
     // open() is the caller's: it hears the error and nothing is shown twice.
     f.reported.length = 0;
-    await kind.open("/Home/Library/Jots/Drafts/Future.jot").catch(() => {});
+    await kind.open(`${JOT_DRAFTS}/Future.jot`).catch(() => {});
     expect(f.reported).toEqual([]);
   });
 
   test("two system opens of one refused file at once tell the user once", async () => {
-    const path = "/Home/Library/Jots/Drafts/Future.jot";
+    const path = `${JOT_DRAFTS}/Future.jot`;
     const f = fake({ [path]: "x" });
     // Two system opens of the same file at once (Recents and the Open dialog).
     f.deps.restoreDrafts = async (cfg) => {
@@ -676,8 +694,8 @@ describe("telling the user", () => {
 
   test("a refusal is told once: not over a shown window, not after a block reported it", async () => {
     const f = fake({
-      "/Home/Library/Jots/Drafts/Shown.jot": "x",
-      "/Home/Library/Jots/Drafts/Wren.jot": "y",
+      [`${JOT_DRAFTS}/Shown.jot`]: "x",
+      [`${JOT_DRAFTS}/Wren.jot`]: "y",
     });
     const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
     kind.onOpen((e) => {

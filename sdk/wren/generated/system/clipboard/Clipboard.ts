@@ -43,7 +43,7 @@ export const Clipboard = defineService("Clipboard", {
       t.void,
       "Replaces the clipboard's contents with a PNG image.",
       {
-        docs: '```wren\nimport "system/clipboard" for Clipboard\nimport "system/files" for Files\nClipboard.writeImage(Files.readBlob("/Home/Pictures/dot.png"))\n```',
+        docs: '```wren\nimport "system/clipboard" for Clipboard\nimport "system/files" for Files\nClipboard.writeImage(Files.readBlob(Files.folder("pictures") + "/dot.png"))\n```',
       },
     ),
     readImage: method(

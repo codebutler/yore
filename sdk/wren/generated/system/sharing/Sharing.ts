@@ -13,7 +13,7 @@ export const Sharing = defineService("Sharing", {
   wire: "system/sharing.Sharing",
   description:
     "What this desktop shares with its neighbors on YoreNet: its name, its folders, its site and its shell.",
-  docs: 'Neighbors see this desktop under `/Neighbors` by its computer name, with\nthe folders it shares; they may also browse its web site (`/Home/Site`)\nand open its shell when those are served. Each of these exposes the\nuser\'s files or machine, so a program is asked once whether it may change\nthem; reading is free.\n\n```wren\nimport "system/sharing" for Sharing\nSystem.print(Sharing.sharedFolders) //> [/Shared]\nSystem.print(Sharing.fileSharing) //> true\n```',
+  docs: 'Neighbors see this desktop under `/Neighbors` by its computer name, with\nthe folders it shares; they may also browse its web site (the site folder)\nand open its shell when those are served. Each of these exposes the\nuser\'s files or machine, so a program is asked once whether it may change\nthem; reading is free.\n\n```wren\nimport "system/sharing" for Sharing\nSystem.print(Sharing.sharedFolders) //> [/Shared]\nSystem.print(Sharing.fileSharing) //> true\n```',
   props: {
     fileSharing: prop(
       t.bool,
@@ -25,7 +25,7 @@ export const Sharing = defineService("Sharing", {
     }),
     webServing: prop(
       t.bool,
-      "Whether neighbors can browse this desktop's web site (`/Home/Site`).",
+      "Whether neighbors can browse this desktop's web site (the site folder).",
       { readOnly: true },
     ),
     shellServing: prop(t.bool, "Whether neighbors can open this desktop's shell.", {
@@ -36,7 +36,7 @@ export const Sharing = defineService("Sharing", {
     isReserved: method(
       { path: t.string },
       t.bool,
-      "Whether `path` may never be shared (the Trash, the Desktop, `/Home/Library`).",
+      "Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders).",
     ),
     computerName: method({}, t.string, "This desktop's name as its neighbors see it."),
     setComputerName: method(

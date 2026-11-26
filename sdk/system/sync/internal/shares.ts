@@ -3,7 +3,8 @@
 
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { ensureOnline } from "../../yorenet.ts";
-import { DEFAULT_SYNC_ROOT, newShareId } from "./protocol.ts";
+import { newShareId } from "./protocol.ts";
+import { defaultSyncRoot } from "./folders.ts";
 import { mintInvite, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
@@ -35,7 +36,7 @@ export async function createShare(opts: {
 }): Promise<ShareRecord> {
   const id = await loadOrCreate();
   const name = (opts.name || "Sync").trim() || "Sync";
-  const localRoot = opts.localRoot || `${DEFAULT_SYNC_ROOT}/${name}`;
+  const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
   await ensureLocalRoot(localRoot, name);
   const invite = await mintInvite(id.signingPubkey);
   const rec: ShareRecord = {
@@ -73,7 +74,7 @@ export async function joinShare(opts: {
     if (s.roomId === roomId) return s;
   }
   const name = (opts.name || "Shared Sync").trim() || "Shared Sync";
-  const localRoot = opts.localRoot || `${DEFAULT_SYNC_ROOT}/${name}`;
+  const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
   await ensureLocalRoot(localRoot, name);
   const rec: ShareRecord = {
     id: newShareId(),

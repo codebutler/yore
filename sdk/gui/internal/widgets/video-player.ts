@@ -8,7 +8,8 @@ import { MediaPlayer } from "./media-player.ts";
  * @example
  * ```wren
  * import "gui/content" for VideoPlayer
- * var clip = VideoPlayer.new().source("/Home/Movies/intro.mp4").fit("cover")
+ * import "system/files" for Files
+ * var clip = VideoPlayer.new().source(Files.folder("movies") + "/intro.mp4").fit("cover")
  * ```
  *
  * @wren-control icon=video size=320x180 min=80x60 event=PlayingChange

@@ -456,13 +456,16 @@ class FileTile is Text {
 // lists them all), sorted by name, for the user to pick from. `value` is the
 // picked file's name.
 class FileList is Widget {
-  // Makes a list of the files in a folder that match a pattern.
+  // Makes a list of the files in a folder (a path, or a named folder such as
+  // "documents", the default) that match a pattern.
   construct new()
 
-  // Makes a list of the files in a folder that match a pattern.
+  // Makes a list of the files in a folder (a path, or a named folder such as
+  // "documents", the default) that match a pattern.
   construct new(folder as String)
 
-  // Makes a list of the files in a folder that match a pattern.
+  // Makes a list of the files in a folder (a path, or a named folder such as
+  // "documents", the default) that match a pattern.
   construct new(folder as String, pattern as String)
 
   // Lists the files in that folder.
@@ -488,7 +491,8 @@ class FileList is Widget {
   // Lists the files in that folder.
   folder(path as String) as FileList
 
-  // The folder whose files are listed.
+  // The folder whose files are listed: its path, or a named folder's name
+  // while the list is on no host that knows where it is.
   getFolder() as String
 
   // Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
@@ -531,10 +535,12 @@ class FileList is Widget {
 // folder, and `onChange` reports it. Pair it with a FileList by setting the
 // list's `folder` from `onChange`.
 class FolderList is Widget {
-  // Makes a list that opens that folder.
+  // Makes a list that opens that folder (a path, or a named folder such as
+  // "home", the default).
   construct new()
 
-  // Makes a list that opens that folder.
+  // Makes a list that opens that folder (a path, or a named folder such as
+  // "home", the default).
   construct new(folder as String)
 
   // Opens that folder: its ancestors and the folders inside it are listed.
@@ -546,7 +552,8 @@ class FolderList is Widget {
   // Opens that folder: its ancestors and the folders inside it are listed.
   folder(path as String) as FolderList
 
-  // The open folder.
+  // The open folder: its path, or a named folder's name while the list is on
+  // no host that knows where it is.
   getFolder() as String
 
   // Reads the open folder again (folders added or removed since show up).

@@ -7,8 +7,8 @@
 // • POST can mutate the page's sandboxed Store; HEAD never executes Wren.
 //
 // One fixed site per machine. The host serves the DEPLOYED copy at
-// PUBLIC_ROOT (/Home/Library/Web/Public) — Spin's authoring source at
-// SITE_ROOT (/Home/Site) is the working tree, and edits don't reach peers
+// publicRoot() (web's data folder) — Spin's authoring source at
+// siteRoot() (the site folder) is the working tree, and edits don't reach peers
 // until the author hits Publish. Both dirs are seeded at site creation with
 // the same starter, so "never published" isn't a special case here.
 // Responses carry our hostname so the client can label this pubkey.
@@ -27,7 +27,7 @@ import {
 } from "../protocol.ts";
 import { getActions, getRoster } from "./lobby.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
-import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "../config.ts";
+import { publicRoot, getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { ensurePublicIndex } from "./ensure-public.ts";
 import { renderWebDocument } from "../document.ts";
 import { renderPage } from "../render.ts";
@@ -206,7 +206,7 @@ async function listPages(dir: string): Promise<WebPageEntry[]> {
     .filter((e) => e.type === "webpage" || e.type === "note")
     .map((e) => ({
       name: e.name,
-      path: e.path.slice(PUBLIC_ROOT.length),
+      path: e.path.slice(publicRoot().length),
     }));
 }
 
@@ -241,13 +241,13 @@ async function folderIndex(fullDir: string): Promise<string | null> {
 
 async function doInfo(): Promise<WebResp> {
   const { hostname } = await getWebIdentity();
-  const home = await folderIndex(PUBLIC_ROOT);
+  const home = await folderIndex(publicRoot());
   return {
     ok: true,
     data: {
       hostname,
-      home: home ? home.slice(PUBLIC_ROOT.length) : null,
-      pages: await listPages(PUBLIC_ROOT),
+      home: home ? home.slice(publicRoot().length) : null,
+      pages: await listPages(publicRoot()),
     },
   };
 }
@@ -271,7 +271,7 @@ async function servePage(
 ): Promise<WebResp> {
   const rel0 = normalizeRel(relPath);
   if (rel0 == null) return { ok: false, error: "EINVAL" };
-  let full = rel0 === "/" ? PUBLIC_ROOT : PUBLIC_ROOT + rel0;
+  let full = rel0 === "/" ? publicRoot() : publicRoot() + rel0;
   let rec: FileEntry | null;
   try {
     rec = (await vfsStat(full)) as FileEntry | null;
@@ -291,7 +291,7 @@ async function servePage(
   if (!rec || (rec.type !== "webpage" && rec.type !== "note"))
     return { ok: false, error: "ENOENT" };
 
-  const rel = full.slice(PUBLIC_ROOT.length) || "/";
+  const rel = full.slice(publicRoot().length) || "/";
   if (reqCtx.method === "HEAD") {
     const { hostname } = await getWebIdentity();
     return { ok: true, data: { type: "webpage", name: rec.name, path: rel, body: "", hostname } };

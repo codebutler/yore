@@ -62,6 +62,8 @@ console.warn = (...args) => {
 
 await mock.module("../../files.ts", () => ({
   watch: () => ({ cancel: () => {} }),
+  folder: (/** @type {string} */ name) => (name === "home" ? "/Home" : `/Home/${name}`),
+  appDataFolder: (/** @type {string} */ id) => `/Home/Library/${id}`,
   write: async () => {},
   mkdir: async () => {},
   moveToTrash: async () => {},

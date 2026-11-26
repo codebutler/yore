@@ -122,10 +122,6 @@ import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
  *  thread's. */
 let nextRecordingSurface = 1_000_000;
 
-/** Each host's program is an app of its own (`droplet:test-<n>`), so the
- *  windows it shows are told from other programs'. */
-let nextHost = 0;
-
 /** How long a settle waits for blocks answered early into the program's
  *  waiting Terminal.readLine to return (`inputWaitSettled`). */
 const INPUT_WAIT_LIMIT_MS = 10_000;
@@ -1137,7 +1133,6 @@ export async function startProgramHost(
           ...(o?.library && debugging.stepInto?.() ? { stepInto: true } : {}),
         }
       : o;
-  const programApp = `droplet:test-${String(++nextHost)}`;
   /** Adapter-owned picture recordings; the session owns their VM. */
   const recorded = new Map<string, Recorder>();
   const onAbort = () => void session.dispose().catch(() => {});
@@ -1159,7 +1154,10 @@ export async function startProgramHost(
     program: {
       title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
       path: "",
-      app: programApp,
+      // A test run is no registry app, as a run in Wrench is not: its
+      // document kinds keep their drafts under their labels (kind.ts), so
+      // one host's drafts are the next host's to restore.
+      app: "",
       ...(opts.resources || p.resources?.length
         ? {
             resource(name: string) {

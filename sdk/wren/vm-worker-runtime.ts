@@ -1,6 +1,7 @@
 // One module instance per worker/VM: a suspended dialog cannot stall another
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
+import { setImportRoots } from "./module-names.ts";
 import type { WorkerScope } from "../platform/worker-scope.ts";
 import { BLOCK, ENDED } from "./bindings/emit-wren.ts";
 import type {
@@ -193,6 +194,8 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
           return;
         }
         if (data.type === "init") {
+          // The page's roots: this realm has no filesystem to ask.
+          setImportRoots(data.importRoots ?? null);
           traceRuns = data.watchdogTrace === true;
           traceBridge = data.bridgeTrace === true;
           // `@wren-thread vm` modules are answered here, in the program's own

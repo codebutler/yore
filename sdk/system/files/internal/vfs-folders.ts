@@ -1,6 +1,7 @@
 // The Yore VFS's answers to the named-folder questions (files.ts `folder`,
-// `appDataFolder`). Code above the filesystem asks for a folder by meaning;
-// this table is where the VFS says where its folders are.
+// `appDataFolder`, and the internal `appDataRoot` an app worker is told).
+// Code above the filesystem asks for a folder by meaning; this table is
+// where the VFS says where its folders are.
 import { YoreError } from "../../../std/errors.ts";
 import type { FolderName } from "../../files.ts";
 
@@ -32,7 +33,12 @@ export function checkAppDataId(id: string): void {
     throw new YoreError(`EINVAL: not an app id: ${JSON.stringify(id)}`, "EINVAL");
 }
 
+/** The folder every app's data folder is in: an app's is `<root>/<id>`. */
+export function vfsAppDataRoot(): string {
+  return `${HOME}/Library`;
+}
+
 export function vfsAppDataFolder(id: string): string {
   checkAppDataId(id);
-  return `${HOME}/Library/${id}`;
+  return `${vfsAppDataRoot()}/${id}`;
 }

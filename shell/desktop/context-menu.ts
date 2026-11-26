@@ -10,6 +10,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 import { appsByCategory, currentVisualId, creatableFiles, openApp } from "../../sdk/system/apps.ts";
 import { setWallpaper, getWallpaper } from "./wallpaper.ts";
 import { createFile } from "../../sdk/system/files/internal/file-creator.ts";
+import { folder } from "../../sdk/system/files.ts";
 import { cursorPosition } from "../../sdk/system/appearance/internal/cursor.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { snapToCell } from "./section-layout.ts";
@@ -59,7 +60,7 @@ function newItems(): Menu[] {
   return creatableFiles().map((spec) =>
     new Menu(spec.label).icon(spec.icon ?? null).onClick(() => {
       const at = cursorToAnchor(cursorPosition());
-      return createFile(spec, "/Home/Desktop", { x: at.x, y: at.y });
+      return createFile(spec, folder("desktop"), { x: at.x, y: at.y });
     }),
   );
 }

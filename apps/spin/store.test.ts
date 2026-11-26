@@ -1,5 +1,15 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { pageNameFromPath, parsePairs, surfPathFor } from "./store.ts";
+
+// Spin asks for its site folder by name: bind the VFS's answers.
+let releaseFolders = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 test("page names preserve empty and trailing path components", () => {
   expect(pageNameFromPath("")).toBe("");

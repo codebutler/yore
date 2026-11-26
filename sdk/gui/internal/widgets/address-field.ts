@@ -103,8 +103,9 @@ export function slashCrumbs(path: string, rootLabel = "/"): AddressCrumb[] {
  * @example
  * ```wren
  * import "gui/address-field" for AddressField
+ * import "system/files" for Files
  * var where = AddressField.new()
- * where.value = "/Home/Documents"
+ * where.value = Files.folder("documents")
  * where.onNavigate {|e| where.value = e.address }
  * where.onSubmit {|e| where.value = e.text }
  * System.print(where.crumbs.count) //> 3
@@ -113,7 +114,8 @@ export function slashCrumbs(path: string, rootLabel = "/"): AddressCrumb[] {
  * @example
  * ```ts
  * import { AddressField } from "../../sdk/gui/toolkit.ts";
- * const where = new AddressField().value("/Home/Documents");
+ * import { folder } from "../../sdk/system/files.ts";
+ * const where = new AddressField().value(folder("documents"));
  * where.onNavigate((address) => where.value(address));
  * where.onSubmit((text) => where.value(text));
  * ```

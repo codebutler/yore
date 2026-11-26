@@ -64,6 +64,7 @@ import {
   stopRemoteDesktopSession,
 } from "../../sdk/net/remote-desktop-host.ts";
 import { copyText } from "../../sdk/system/clipboard.ts";
+import { folder } from "../../sdk/system/files.ts";
 
 // One row of a removable list (a shared folder, a blocked requester): its
 // glyph, its label, and a ghost × that removes it.
@@ -452,7 +453,7 @@ export function buildSharingTabs(): SharingTabsHandle {
   async function addFolder(): Promise<void> {
     const picked = await openFolderDialog({
       title: "Add Shared Folder",
-      folder: "/Home",
+      folder: folder("home"),
       okLabel: "Share",
     });
     if (!picked) return;

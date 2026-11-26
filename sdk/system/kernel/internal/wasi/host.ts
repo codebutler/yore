@@ -607,8 +607,8 @@ export function runWasi({
     new SinkStdout(onStderr ?? (() => {})),
     new SyncVfsDir(vfs, "/", "/", terminal), // absolute paths
     // cwd preopen named by its ABSOLUTE path so wasi-libc's longest-prefix
-    // matching routes "/Home/x" here and "/x" to the root preopen (naming it
-    // "." made libc treat absolute "/Home" as cwd-relative → "/Home/Home").
+    // matching routes "<cwd>/x" here and "/x" to the root preopen (naming it
+    // "." made libc treat an absolute cwd as cwd-relative → "<cwd><cwd>").
     new SyncVfsDir(vfs, joinVfs("/", cwd), joinVfs("/", cwd), terminal),
   ];
   // Extra read-only preopens (e.g. curl's /etc CA bundle). Named by absolute

@@ -57,7 +57,9 @@ import type {
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
 import { makeProgram } from "../../../program/internal/program.ts";
+import type { FolderName } from "../../../files.ts";
 import { deliverWorkerInput } from "./app-worker-input.ts";
+import { workerFolders } from "./worker-folders.ts";
 import {
   attachFramePatchMailbox,
   encodeFrameMessage,
@@ -288,9 +290,9 @@ function unavailable(what: string): Error {
   return new Error(`${what} is not available in an app worker yet (#1973)`);
 }
 
-function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactoryContext {
+function remoteContext(appId: string, environment: InitEnvironment): AppFactoryContext {
   const vfs = Object.create(null) as Record<string, (...args: unknown[]) => unknown>;
-  for (const method of vfsMethods) {
+  for (const method of environment.vfsMethods) {
     vfs[method] =
       method === "watch"
         ? () => {
@@ -298,6 +300,12 @@ function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactory
           }
         : (...args: unknown[]) => call("vfs", method, args);
   }
+  // The named folders are synchronous: answered here from the page's table,
+  // never as a call (which would hand the app a Promise for a path).
+  const folders = workerFolders(environment);
+  vfs.folder = (name) => folders.folder(name as FolderName);
+  vfs.appDataFolder = (id) => folders.appDataFolder(id as string);
+  vfs.appDataRoot = () => folders.appDataRoot();
   return Object.freeze({
     appId,
     // The app as a program; its end is the page's quit of this app. The
@@ -502,7 +510,7 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   traceEnabled = message.environment.storage.some(
     ([key, value]) => key === APP_WORKER_TRACE_DEBUG && value === "1",
   );
-  const context = remoteContext(message.app, message.environment.vfsMethods);
+  const context = remoteContext(message.app, message.environment);
   bindSeams(message.environment, context);
   if (!hasCompressionHost()) releaseAppCompression = bindCompressionHost(streamCompressionHost);
   releaseAppAudioAssets = bindAudioAssets(fetchAudioAssets);

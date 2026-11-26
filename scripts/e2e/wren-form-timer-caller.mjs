@@ -78,12 +78,12 @@ async function seed() {
     },
   };
   for (const folder of [
-    "/Home/Library/Wrench",
-    "/Home/Library/Wrench/Libraries",
+    "/Home/Library/wrench",
+    "/Home/Library/wrench/Libraries",
     "/Home/Documents/Wrench",
   ])
     if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
-  await vfs.write("/Home/Library/Wrench/Libraries/Contacts.wrench", {
+  await vfs.write("/Home/Library/wrench/Libraries/Contacts.wrench", {
     type: "wrench",
     creator: "wrench",
     body: await (

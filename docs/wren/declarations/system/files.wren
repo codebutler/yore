@@ -65,9 +65,6 @@ record WriteOptions {
 // Reads and writes files on the desktop's filesystem, the same one Filer
 // shows.
 class Files {
-  // The Trash folder's path.
-  static TRASH = "/Home/Trash"
-
   // Ejects the removable volume mounted at path (a disc); its files stay
   // stored.
   static unmount(path as String)

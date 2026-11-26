@@ -1,7 +1,7 @@
 // Address Book — canonical "people directory" data layer. Cards UI consumes
 // this, but Buzz and Mail also lazy-import it for read-only lookups to
 // route an incoming pubkey to a human-friendly card. Storage is a single
-// VFS file at /Home/Library/Cards/Address Book.
+// VFS file, "Address Book" in the Cards app's data folder.
 
 import {
   stat as vfsStat,
@@ -10,6 +10,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   appFolderIcon,
+  appDataFolder,
 } from "./files.ts";
 import { emit as busEmit } from "./bus.ts";
 
@@ -26,8 +27,14 @@ export const TOPIC_ADDRESS_BOOK_CHANGED = "yore.address-book.changed";
 export type { AddressBookCard } from "./contacts/internal/model.ts";
 import { parseAddressBook, type AddressBookCard } from "./contacts/internal/model.ts";
 
-const FOLDER_PATH = "/Home/Library/Cards";
-const FILE_PATH = "/Home/Library/Cards/Address Book";
+// The Cards app's data folder, asked at call time (the filesystem binds
+// after this module loads).
+function folderPath(): string {
+  return appDataFolder("cards");
+}
+function filePath(): string {
+  return `${folderPath()}/Address Book`;
+}
 
 let loadPromise: Promise<AddressBookCard[]> | null = null;
 let inodeId: string | null = null;
@@ -106,12 +113,12 @@ function seedDeck(): AddressBookCard[] {
 async function ensureFolder() {
   // mkdir is idempotent at the userFS layer. The icon xattr is set on
   // fresh creates and backfilled onto pre-existing icon-less folders.
-  await vfsMkdir(FOLDER_PATH, { icon: appFolderIcon("px-contact") });
+  await vfsMkdir(folderPath(), { icon: appFolderIcon("px-contact") });
 }
 
 async function loadOnce(): Promise<AddressBookCard[]> {
   await ensureFolder();
-  const existing = await vfsStat(FILE_PATH).catch(() => null);
+  const existing = await vfsStat(filePath()).catch(() => null);
   if (existing) {
     if (existing.id === undefined) throw new Error("Address book has no writable inode");
     inodeId = existing.id;
@@ -121,7 +128,7 @@ async function loadOnce(): Promise<AddressBookCard[]> {
     return snapshot;
   }
   const initial = [welcomeCard(), ...seedDeck()];
-  const created = await vfsWrite(FILE_PATH, {
+  const created = await vfsWrite(filePath(), {
     type: "card",
     creator: "cards",
     mime: "application/json",

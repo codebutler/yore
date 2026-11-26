@@ -379,7 +379,7 @@ class FakeSharing {
 
   // Shares the folder at path (sharing it again changes nothing), and waits
   // until the program has heard it; aborts for a folder that cannot be shared
-  // (the Trash, the Desktop, /Home/Library).
+  // (the Trash, the Desktop, the programs' data folders).
   shareFolder(path as String)
 
   // Stops sharing the folder at path, and waits until the program has heard

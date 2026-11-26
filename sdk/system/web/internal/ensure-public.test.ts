@@ -1,10 +1,20 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
-// ensure-public.test.ts — mkdirp must create /Home/Library/Web before Public.
-// VFS mkdir is not recursive; a single mkdir(PUBLIC_ROOT) is what left Serving
+// ensure-public.test.ts — mkdirp must create /Home/Library/web before Public.
+// VFS mkdir is not recursive; a single mkdir(publicRoot()) is what left Serving
 // ENOENT until Spin Publish (which uses its own mkdirp).
 
-import { describe, expect, test, beforeEach } from "bun:test";
+import { beforeAll, afterAll, describe, expect, test, beforeEach } from "bun:test";
 import type { PublicVfs } from "./ensure-public.ts";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 const mkdirCalls: string[] = [];
 const written: { path: string; payload: Record<string, unknown> }[] = [];
@@ -45,7 +55,7 @@ const vfs: PublicVfs = {
 };
 
 const { ensurePublicIndex, publicHasIndex } = await import("./ensure-public.ts");
-const { PUBLIC_ROOT } = await import("../config.ts");
+const { publicRoot } = await import("../config.ts");
 
 describe("ensurePublicIndex", () => {
   beforeEach(() => {
@@ -60,9 +70,9 @@ describe("ensurePublicIndex", () => {
   test("mkdirp creates Web + Public, then writes index.md", async () => {
     const seeded = await ensurePublicIndex({ vfs });
     expect(seeded).toBe(true);
-    expect(mkdirCalls).toEqual(["/Home/Library", "/Home/Library/Web", "/Home/Library/Web/Public"]);
+    expect(mkdirCalls).toEqual(["/Home/Library", "/Home/Library/web", "/Home/Library/web/Public"]);
     expect(await publicHasIndex(vfs)).toBe(true);
-    expect(written.some((w) => w.path === PUBLIC_ROOT + "/index.md")).toBe(true);
+    expect(written.some((w) => w.path === publicRoot() + "/index.md")).toBe(true);
   });
 
   test("prefers copying Site index when present", async () => {
@@ -75,17 +85,17 @@ describe("ensurePublicIndex", () => {
       id: "site-id",
     });
     await ensurePublicIndex({ vfs });
-    const pub = written.find((w) => w.path === PUBLIC_ROOT + "/index.md");
+    const pub = written.find((w) => w.path === publicRoot() + "/index.md");
     expect(pub?.payload.body).toBe("# From Site\n");
     expect(pub?.payload.id).toBeUndefined();
   });
 
   test("no-op when Public already has an index", async () => {
-    existing.set(PUBLIC_ROOT, { type: "folder", path: PUBLIC_ROOT });
-    existing.set(PUBLIC_ROOT + "/index.md", {
+    existing.set(publicRoot(), { type: "folder", path: publicRoot() });
+    existing.set(publicRoot() + "/index.md", {
       type: "webpage",
       body: "already",
-      path: PUBLIC_ROOT + "/index.md",
+      path: publicRoot() + "/index.md",
     });
     const seeded = await ensurePublicIndex({ vfs });
     expect(seeded).toBe(false);

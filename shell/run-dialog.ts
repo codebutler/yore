@@ -23,7 +23,7 @@ import type {
 import type { FileEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { APPS, openApp, loadAppModule } from "../sdk/system/apps.ts";
-import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
+import { folder, stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
@@ -319,7 +319,7 @@ export async function openRunDialog(initialValue = "") {
     const picked = await pickPath({
       title: "Browse",
       mode: "any",
-      startPath: "/Home",
+      startPath: folder("home"),
       parent: owner,
     });
     // The picker can outlive the Run instance that opened it. A late result

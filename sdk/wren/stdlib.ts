@@ -251,9 +251,9 @@ const PURE_HELPERS: ReadonlySet<string> = new Set([
   "Nostr.normalizeRelayUrl",
   "Nostr.parseNip05",
   "Nostr.mediaProxyUrl",
-  // net/chat, system/sharing: pure string/path predicates
+  // net/chat: a pure string predicate. (Sharing.isReserved asks the
+  // filesystem where its folders are, so a fake answers it.)
   "Chat.slugifyRoomName",
-  "Sharing.isReserved",
 ]);
 
 /** What a refusal says, per sandbox: the design preview or a test run. */

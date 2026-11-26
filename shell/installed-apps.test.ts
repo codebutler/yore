@@ -50,10 +50,11 @@ test("one discovery session registers native and Wrap files and rejects invalid 
       platform: testHostPlatform().platform,
     });
     const path = "/Apps/Accessories/Calc.wap";
-    const backing = "/Home/Library/Installed Apps/Accessories/Calc.wap";
+    const backing = "/Home/Library/apps/Installed Apps/Accessories/Calc.wap";
     const source = await readFile(new URL("../apps/calc/calc.wap", import.meta.url), "utf8");
-    await vfs.mkdir("/Home/Library/Installed Apps");
-    await vfs.mkdir("/Home/Library/Installed Apps/Accessories");
+    await vfs.mkdir("/Home/Library/apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps/Accessories");
     await vfs.write(backing, { type: "wap", body: source });
     stop = await startInstalledApps();
     expect(propertyAt(APPS, "nativeFixture")?.label).toBe("Native Fixture");
@@ -69,7 +70,10 @@ test("one discovery session registers native and Wrap files and rejects invalid 
     expect((await vfs.stat(path))?.appError).toBeNull();
 
     const duplicatePath = "/Apps/Duplicate.wap";
-    await vfs.write("/Home/Library/Installed Apps/Duplicate.wap", { type: "wap", body: source });
+    await vfs.write("/Home/Library/apps/Installed Apps/Duplicate.wap", {
+      type: "wap",
+      body: source,
+    });
     await eventually(async () => !!(await vfs.stat(duplicatePath))?.appError);
     expect(String((await vfs.stat(duplicatePath))?.appError)).toContain("Duplicate app id");
     expect(propertyAt(APPS, "calc")?.installedPath).toBe(path);
@@ -116,13 +120,14 @@ test("native-style bundled and nested installed Waps both register", async () =>
       platform: testHostPlatform().platform,
     });
     for (const folder of [
-      "/Home/Library/Installed Apps",
-      "/Home/Library/Installed Apps/Custom",
-      "/Home/Library/Installed Apps/Custom/Nested",
+      "/Home/Library/apps",
+      "/Home/Library/apps/Installed Apps",
+      "/Home/Library/apps/Installed Apps/Custom",
+      "/Home/Library/apps/Installed Apps/Custom/Nested",
     ])
       await vfs.mkdir(folder);
     const nestedPath = "/Apps/Custom/Nested/Game.wap";
-    await vfs.write("/Home/Library/Installed Apps/Custom/Nested/Game.wap", {
+    await vfs.write("/Home/Library/apps/Installed Apps/Custom/Nested/Game.wap", {
       type: "wap",
       body: await readFile(fileURLToPath(game.url), "utf8"),
     });

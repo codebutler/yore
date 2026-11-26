@@ -10,8 +10,7 @@ import { resolvePackageEntry, type ResolvedPackageEntry } from "./channel.ts";
 import { filesStatus, readReceipt, removeFiles } from "./files-install.ts";
 import { NO_FILE_STORE, packageFileStore } from "./file-store.ts";
 import { stat } from "../../files.ts";
-
-const DISCS_DIR = "/Home/Library/Discs";
+import { discPath } from "./discs.ts";
 
 // The row contract stays partial for display consumers, while preflight keeps
 // the resolved channel entry it receives at install time.
@@ -68,7 +67,7 @@ export async function pkgStatus(
     const receipt = st.state === "missing" ? null : await readReceipt(store, pkg.pkgId);
     return { state: st.state, rec: receipt ? { pkgVersion: receipt.version } : null };
   }
-  const rec = (await stat(`${DISCS_DIR}/${String(pkg.isoName)}`)) as DiscRec | null;
+  const rec = (await stat(discPath(String(pkg.isoName)))) as DiscRec | null;
   if (!rec) return { state: "missing", rec: null };
   return { state: rec.pkgVersion === pkg.version ? "current" : "stale", rec };
 }

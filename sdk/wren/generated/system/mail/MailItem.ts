@@ -12,7 +12,7 @@ export const MailItem = defineValue("MailItem", {
   docs: "",
   fields: { id: t.string, envelope: t.value(MailEnvelope) },
   fieldDocs: {
-    id: "Its id in the mailbox (the file's id under /Home/Library/Mail).",
+    id: "Its id in the mailbox (the file's id in mail's data folder).",
     envelope: "The letter.",
   },
 });

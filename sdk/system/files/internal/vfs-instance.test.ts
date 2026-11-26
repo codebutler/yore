@@ -287,9 +287,10 @@ test("Apps presents installed Wap copies read only while Home holds their editab
   try {
     await vfs.init();
     const path = "/Apps/Games/Puzzle.wap";
-    await vfs.mkdir("/Home/Library/Installed Apps");
-    await vfs.mkdir("/Home/Library/Installed Apps/Games");
-    const backing = "/Home/Library/Installed Apps/Games/Puzzle.wap";
+    await vfs.mkdir("/Home/Library/apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps/Games");
+    const backing = "/Home/Library/apps/Installed Apps/Games/Puzzle.wap";
     const created = await vfs.write(backing, {
       type: "wap",
       body: "version: 11\n",
@@ -381,12 +382,13 @@ test("Apps exposes installed Waps inside custom nested folders", async () => {
   try {
     await vfs.init();
     for (const folder of [
-      "/Home/Library/Installed Apps",
-      "/Home/Library/Installed Apps/Custom",
-      "/Home/Library/Installed Apps/Custom/Nested",
+      "/Home/Library/apps",
+      "/Home/Library/apps/Installed Apps",
+      "/Home/Library/apps/Installed Apps/Custom",
+      "/Home/Library/apps/Installed Apps/Custom/Nested",
     ])
       await vfs.mkdir(folder);
-    await vfs.write("/Home/Library/Installed Apps/Custom/Nested/Demo.wap", {
+    await vfs.write("/Home/Library/apps/Installed Apps/Custom/Nested/Demo.wap", {
       type: "wap",
       body: "version: 11\n",
       appId: "demo",
@@ -730,6 +732,25 @@ test("special folders share a container icon and migrate only old defaults", asy
       inside: "px-music",
     });
     expect((await vfs.stat("/Home/Movies"))?.icon).toEqual({ base: "px-heart" });
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("init seeds the launcher and startup app-data folders and moves no old data", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-app-data-seed-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    expect((await vfs.stat("/Home/Library/launcher"))?.type).toBe("folder");
+    expect((await vfs.stat("/Home/Library/startup"))?.type).toBe("folder");
+    await vfs.mkdir("/Home/Mail");
+    await vfs.mkdir("/Home/Quick Launch");
+    await vfs.init();
+    expect((await vfs.stat("/Home/Mail"))?.type).toBe("folder");
+    expect((await vfs.stat("/Home/Quick Launch"))?.type).toBe("folder");
+    expect(await vfs.stat("/Home/Library/Mail")).toBeNull();
+    expect(await vfs.stat("/Home/Library/mail")).toBeNull();
   } finally {
     await vfs.dispose();
   }

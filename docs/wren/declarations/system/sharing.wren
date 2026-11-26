@@ -12,14 +12,14 @@ class Sharing {
   // The folders this desktop shares with its neighbors.
   static sharedFolders as List(of String) // read-only
 
-  // Whether neighbors can browse this desktop's web site (`/Home/Site`).
+  // Whether neighbors can browse this desktop's web site (the site folder).
   static webServing as Bool // read-only
 
   // Whether neighbors can open this desktop's shell.
   static shellServing as Bool // read-only
 
-  // Whether `path` may never be shared (the Trash, the Desktop,
-  // `/Home/Library`).
+  // Whether `path` may never be shared (the Trash, the Desktop, the programs'
+  // data folders).
   static isReserved(path as String) as Bool
 
   // This desktop's name as its neighbors see it.

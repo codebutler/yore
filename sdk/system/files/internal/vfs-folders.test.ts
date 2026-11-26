@@ -49,3 +49,19 @@ test("a filesystem with no named folders refuses the question", () => {
     release();
   }
 });
+
+test("mkdir makes the folders above it, so a nested app-data folder needs no setup", async () => {
+  const instance = createNativeVfs({
+    rootDirectory: await mkdtemp(join(tmpdir(), "yore-mkdir-p-")),
+    catalog: {},
+  });
+  await instance.init();
+  try {
+    await instance.mkdir("/Home/Library/apps/Installed Apps");
+    expect((await instance.stat("/Home/Library/apps"))?.type).toBe("folder");
+    expect((await instance.stat("/Home/Library/apps/Installed Apps"))?.type).toBe("folder");
+    await instance.mkdir("/Home/Library/apps/Installed Apps");
+  } finally {
+    await instance.dispose();
+  }
+});

@@ -16,7 +16,7 @@
 - App data lives at `/Home/Library/<app id>` on the VFS. No migration of existing profiles (pre-release).
 - Named folders on the VFS: home `/Home`, documents `/Home/Documents`, desktop `/Home/Desktop`, music `/Home/Music`, movies `/Home/Movies`, pictures `/Home/Pictures`, games `/Home/Games`, trash `/Home/Trash`, shared `/Home/Shared`, site `/Home/Site`, sync `/Home/Sync`.
 - Drafts live in `<appDataFolder(app id)>/Drafts` (spec Goal 8), keyed by app id, not app label.
-- Whole-filesystem uses (Wine `Z:`, Machines' 9p share, DOSBox mounts, pickers rooted at home) use `folder("home")`.
+- Whole-filesystem uses (Machines' 9p share, DOSBox mounts, pickers rooted at home) use `folder("home")`; Wine `Z:` keeps the VFS root `/` (it was never a `/Home` literal).
 - Scope: `apps/`, `sdk/`, `shell/` source, `.wap`/`.wren`/`.wrench` samples, and JSDoc examples. Tests may keep VFS fixture paths. `sdk/system/files/internal/**` is the VFS backend and defines `/Home`; it is exempt.
 - No branch on app id or title in any shared layer (CLAUDE.md).
 - All four gates before every commit that ends a task: `bun run lint && bun run format:check && bun run typecheck` plus the task's targeted `bun test` files (no full local `bun test`; CI runs it).

@@ -119,7 +119,7 @@ forms:
     commands: []
     code: |
       import "gui/form" for Form
-      import "/Home/Library/Wrench/Controls/Review Controls.wrench" for Rating, Scale, Card
+      import "/Home/Library/wrench/Controls/Review Controls.wrench" for Rating, Scale, Card
 
       // Rating, Scale and Card come from the Review Controls pack in
       // Library/Wrench/Controls. Placing them from the Toolbox wrote the import

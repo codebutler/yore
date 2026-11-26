@@ -11,13 +11,17 @@ const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 function fixture(overrides: Partial<DesktopIconModel> = {}) {
   const host = recordingEnvironment(800);
   const calls: unknown[] = [];
-  const surface = desktopIconSurface(host.environment, {
-    workingArea: () => area,
-    clampPosition: (p) => p,
-    onDesktopDrop: (paths, point) => {
-      calls.push(["import", paths, point]);
+  const surface = desktopIconSurface(
+    host.environment,
+    {
+      workingArea: () => area,
+      clampPosition: (p) => p,
+      onDesktopDrop: (paths, point) => {
+        calls.push(["import", paths, point]);
+      },
     },
-  });
+    () => "/Home/Desktop",
+  );
   const model: DesktopIconModel = {
     id: "computer",
     name: "Computer",

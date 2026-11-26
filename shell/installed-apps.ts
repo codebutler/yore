@@ -11,7 +11,7 @@ import {
 } from "../sdk/system/apps.ts";
 import { list, patch, stat, watch, type FileEntry } from "../sdk/system/files.ts";
 import { decodeWrapFile } from "./wrap-app-provider.ts";
-import { INSTALLED_APPS_ROOT, installedStorePath } from "../sdk/system/apps/installed-paths.ts";
+import { installedAppsRoot, installedStorePath } from "../sdk/system/apps/installed-paths.ts";
 import { propertyAt } from "../sdk/std/record.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
@@ -188,7 +188,7 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
     () => void scan().catch((error: unknown) => console.error(error)),
   );
   const installedWatch = watch(
-    INSTALLED_APPS_ROOT,
+    installedAppsRoot(),
     () => void scan().catch((error: unknown) => console.error(error)),
   );
   const stop = async () => {

@@ -79,6 +79,7 @@ export async function wireAppleTalk(
       state: () => ({
         on: sharingEnabledProp.get(),
         folders: sharedPathsProp.get(),
+        home: files.folder("home"),
         name: hostnameProp.get(),
       }),
       onChange(fn) {

@@ -52,7 +52,7 @@ const mac = (id: number, node: number, since: number): ServerSession => ({
 
 function harness() {
   let lan: LanState = { enabled: true, guests: 0 };
-  let sharing: SharingState = { on: true, folders: ["/Shared"], name: "Loft" };
+  let sharing: SharingState = { on: true, folders: ["/Shared"], name: "Loft", home: "/Home" };
   const lanFns = new Set<() => void>();
   const sharingFns = new Set<() => void>();
   const statuses: AppleTalkStatus[] = [];
@@ -338,7 +338,10 @@ test("no LAN on this host: unavailable", () => {
   const statuses: AppleTalkStatus[] = [];
   const service = new AppleTalkService({
     lan: null,
-    sharing: { state: () => ({ on: true, folders: [], name: "x" }), onChange: () => () => {} },
+    sharing: {
+      state: () => ({ on: true, folders: [], name: "x", home: "/Home" }),
+      onChange: () => () => {},
+    },
     vfs: memoryVfs({}),
     spawn: () => {
       throw new Error("never");

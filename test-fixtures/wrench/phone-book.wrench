@@ -79,7 +79,7 @@ forms:
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
+      import "@libraries/Contacts.wrench" for Contacts
       import "gui/toolkit" for PressSample, Button, TextControlInputEvent, Input
 
       // The address book lives in the Contacts library: this project only shows

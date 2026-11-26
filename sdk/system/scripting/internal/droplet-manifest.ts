@@ -1,5 +1,5 @@
 // Pure droplet helpers — naming, id mapping, and handler detection for
-// droplets: a file in /Home/Library/Scripts/Droplets/ that the registry
+// droplets: a file in the Droplets folder (droplet-folder.ts) that the registry
 // surfaces as a launchable pseudo-app — see issue #60 and
 // docs/cross-app-scripting.md §17. A droplet is a Wren script (`.wren`) or a
 // Wrench project (`.wrench`, written by Wrench's Make App, F10); both take
@@ -10,8 +10,6 @@
 // in sdk/wren/droplets.js.
 
 import { pascalCaseLabel } from "../dictionary.ts";
-
-export const DROPLETS_DIR = "/Home/Library/Scripts/Droplets";
 
 export const DROPLET_ID_PREFIX = "droplet:";
 

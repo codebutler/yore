@@ -216,7 +216,7 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
       worker.onerror = (e) => {
         reject(e.error instanceof Error ? e.error : new Error(e.message, { cause: e.error }));
       };
-      worker.postMessage({ sab });
+      worker.postMessage({ sab, home: "/Home" });
       worker.postMessage("run");
     });
     worker.terminate();
@@ -345,7 +345,7 @@ describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
       worker.onerror = (e) => {
         reject(e.error instanceof Error ? e.error : new Error(e.message, { cause: e.error }));
       };
-      worker.postMessage({ sab });
+      worker.postMessage({ sab, home: "/Home" });
       worker.postMessage("run");
     });
     worker.terminate();
@@ -511,7 +511,7 @@ describe("futex bridge end-to-end (real Worker + SAB + Atomics)", () => {
       worker.onerror = (e) => {
         reject(e.error instanceof Error ? e.error : new Error(e.message, { cause: e.error }));
       };
-      worker.postMessage({ sab });
+      worker.postMessage({ sab, home: "/Home" });
       worker.postMessage("run");
     });
     worker.terminate();

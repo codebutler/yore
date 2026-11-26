@@ -124,6 +124,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     createDraft: (cfg) => createDraft(cfg),
     restoreDrafts: (cfg) => restoreDrafts(cfg),
     isDraftPath: (cfg, path) => isDraftPath(cfg, path),
+    documentsFolder: () => files.folder("documents"),
     removeDraft: async (path, edited) => {
       if (edited) await files.moveToTrash(path);
       else await files.remove(path);

@@ -1,7 +1,17 @@
-// Persist share configs + per-share clocks/manifests under /Home/Library/Sync.
+// Persist share configs + per-share clocks/manifests in sync's data folder.
 
-import { mkdir, write, readBlob, list, remove, moveToTrash, appFolderIcon } from "../../files.ts";
-import { DEFAULT_SYNC_ROOT, LIBRARY_ROOT, type SyncEntry, type VectorClock } from "./protocol.ts";
+import {
+  mkdir,
+  write,
+  readBlob,
+  list,
+  remove,
+  moveToTrash,
+  appFolderIcon,
+  folder,
+} from "../../files.ts";
+import { type SyncEntry, type VectorClock } from "./protocol.ts";
+import { defaultSyncRoot, libraryRoot } from "./folders.ts";
 import { buildSyncJoinUrl, roomIdForSecret } from "../invite.ts";
 
 export interface ShareRecord {
@@ -29,13 +39,12 @@ type StoredShareRecord = Omit<ShareRecord, BackfilledShareFields> &
   Partial<Pick<ShareRecord, BackfilledShareFields>>;
 
 async function ensureLibrary(): Promise<void> {
-  await mkdir("/Home/Library", { icon: { base: "px-library" } });
-  await mkdir(LIBRARY_ROOT, { icon: appFolderIcon("px-sync") });
-  await mkdir(DEFAULT_SYNC_ROOT, { icon: appFolderIcon("px-sync") });
+  await mkdir(libraryRoot(), { icon: appFolderIcon("px-sync") });
+  await mkdir(defaultSyncRoot(), { icon: appFolderIcon("px-sync") });
 }
 
 function shareDir(id: string): string {
-  return `${LIBRARY_ROOT}/${id}`;
+  return `${libraryRoot()}/${id}`;
 }
 
 function shareJsonPath(id: string): string {
@@ -46,7 +55,7 @@ export async function listShares(): Promise<ShareRecord[]> {
   await ensureLibrary();
   let entries: Awaited<ReturnType<typeof list>> = [];
   try {
-    entries = await list(LIBRARY_ROOT);
+    entries = await list(libraryRoot());
   } catch {
     return [];
   }
@@ -121,11 +130,13 @@ export async function ensureLocalRoot(localRoot: string, name: string): Promise<
   // Always mkdir (idempotent) — do not gate on stat(). Synthetic intermediate
   // folders can report as existing while the backend has no record, and the
   // child mkdir then ENOENTs (same trap as vfs.ensureFolder).
+  const home = folder("home");
   const parts = localRoot.split("/").filter(Boolean);
   let cur = "";
   for (const p of parts) {
     cur += "/" + p;
-    if (cur === "/Home") continue;
+    // The home folder and its ancestors are the filesystem's own.
+    if (cur === home || home.startsWith(cur + "/")) continue;
     await mkdir(cur, cur === localRoot ? { icon: appFolderIcon("px-sync") } : undefined);
   }
   void name;

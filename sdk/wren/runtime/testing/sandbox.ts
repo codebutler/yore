@@ -11,6 +11,8 @@ import {
   type SandboxWindow,
 } from "../../../gui/internal/sandbox-environment.ts";
 import type { FileHost } from "../../../gui/internal/host-services.ts";
+import { vfsFolder } from "../../../system/files/internal/vfs-folders.ts";
+import type { FolderName } from "../../../system/files.ts";
 import type { FakeFilesApi } from "./fakes.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 
@@ -63,6 +65,8 @@ export function fakeFileHost(files: FakeFilesApi): FileHost {
           return type === null ? { name: nameOf(entry) } : { name: nameOf(entry), type };
         }),
       ),
+    // The fake files are laid out as the Yore VFS is.
+    folder: (name) => vfsFolder(name as FolderName),
   };
 }
 

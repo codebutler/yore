@@ -5,7 +5,7 @@ import type { FileHost } from "../host-services.ts";
 import { Widget } from "./widget.ts";
 
 /**
- * A picture, from an address (a `/Home/…` path's URL, or a data: URL), or
+ * A picture, from an address (a file path's URL, or a data: URL), or
  * from a picture file (`file`). `lazy()` loads it only once it is near the
  * view.
  *
@@ -43,7 +43,7 @@ export class Image extends Widget {
   #fileHooked = false;
 
   /**
-   * Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+   * Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
    *
    * @wren-design row=path label=Picture
    */

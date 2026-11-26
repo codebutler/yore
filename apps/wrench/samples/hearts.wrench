@@ -84,7 +84,7 @@ forms:
       import "std/timers" for Timers
       import "system/prefs" for Prefs
       import "random" for Random
-      import "/Home/Library/Wrench/Libraries/Card Table.wrench" for CardTable, PlayingCards
+      import "@libraries/Card Table.wrench" for CardTable, PlayingCards
 
       class Hearts is Form {
         _seats as Any

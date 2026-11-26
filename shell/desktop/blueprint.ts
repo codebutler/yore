@@ -34,6 +34,7 @@ import {
   type DesktopPictureFit,
 } from "../../sdk/system/appearance/internal/desktop-picture.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
+import { folder } from "../../sdk/system/files.ts";
 import { CELL } from "../../sdk/system/windows/internal/state.ts";
 
 /** The grid's line opacity in each colour scheme (the accent at this alpha,
@@ -112,9 +113,10 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
   }
 
   function syncFollows() {
-    const wanted = new Set(
-      [spec?.path, spec?.dark].filter((p): p is string => !!p && p.startsWith("/Home/")),
-    );
+    // Only the user's own pictures (under home) are followed for renames.
+    const pictures = [spec?.path, spec?.dark].filter((p): p is string => !!p);
+    const home = pictures.length ? `${folder("home")}/` : null;
+    const wanted = new Set(pictures.filter((p) => home !== null && p.startsWith(home)));
     for (const [path, stop] of follows)
       if (!wanted.has(path)) {
         stop();

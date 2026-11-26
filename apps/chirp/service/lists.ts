@@ -9,7 +9,7 @@
 //   { type: "file", blob: Blob, mime, size, origName }
 // readBlob(path) returns rec.blob when present, which we then call .text() on.
 
-import { stat, readBlob, write, mkdir } from "../../../sdk/system/files.ts";
+import { stat, readBlob, write, mkdir, appDataFolder } from "../../../sdk/system/files.ts";
 import { emit as busEmit } from "../../../sdk/system/bus.ts";
 
 // A single follow/block/mute list entry — a pubkey plus the screen name it
@@ -20,18 +20,19 @@ export interface ListMember {
   screenName: string;
 }
 
-export const FOLLOWS_PATH = "/Home/Library/Chirp/follows.json";
-const DIR = "/Home/Library/Chirp";
+/** Chirp's data folder, where the lists below are kept. */
+const dir = () => appDataFolder("chirp");
+const FOLLOWS_PATH = () => `${dir()}/follows.json`;
 export const TOPIC_FOLLOWS_CHANGED = "yore.chirp.follows-changed";
 
 async function ensureDir() {
-  const existing = await stat(DIR);
-  if (!existing) await mkdir(DIR);
+  const existing = await stat(dir());
+  if (!existing) await mkdir(dir());
 }
 
 export async function getFollows(): Promise<ListMember[]> {
   try {
-    const blob = await readBlob(FOLLOWS_PATH);
+    const blob = await readBlob(FOLLOWS_PATH());
     const text = await blob.text();
     const arr: unknown = JSON.parse(text);
     return Array.isArray(arr) ? (arr as ListMember[]) : [];
@@ -43,7 +44,7 @@ export async function getFollows(): Promise<ListMember[]> {
 async function save(list: ListMember[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
-  await write(FOLLOWS_PATH, {
+  await write(FOLLOWS_PATH(), {
     type: "file",
     blob,
     mime: "application/json",
@@ -93,12 +94,12 @@ export async function setFollows(members: { pubkey: string; screenName?: string 
   await save(list);
 }
 
-export const BLOCKS_PATH = "/Home/Library/Chirp/blocks.json";
+const BLOCKS_PATH = () => `${dir()}/blocks.json`;
 export const TOPIC_BLOCKS_CHANGED = "yore.chirp.blocks-changed";
 
 export async function getBlocks(): Promise<ListMember[]> {
   try {
-    const blob = await readBlob(BLOCKS_PATH);
+    const blob = await readBlob(BLOCKS_PATH());
     const arr: unknown = JSON.parse(await blob.text());
     return Array.isArray(arr) ? (arr as ListMember[]) : [];
   } catch {
@@ -109,7 +110,7 @@ export async function getBlocks(): Promise<ListMember[]> {
 async function saveBlocks(list: ListMember[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
-  await write(BLOCKS_PATH, {
+  await write(BLOCKS_PATH(), {
     type: "file",
     blob,
     mime: "application/json",
@@ -142,12 +143,12 @@ export async function unblock(pubkey: string) {
 // their events are STILL accepted, cached, and — if you run a relay —
 // re-served. (A block additionally refuses their pushes; a mute does not.)
 // Like follows/blocks, the mute list is local and never broadcast.
-export const MUTES_PATH = "/Home/Library/Chirp/mutes.json";
+const MUTES_PATH = () => `${dir()}/mutes.json`;
 export const TOPIC_MUTES_CHANGED = "yore.chirp.mutes-changed";
 
 export async function getMutes(): Promise<ListMember[]> {
   try {
-    const blob = await readBlob(MUTES_PATH);
+    const blob = await readBlob(MUTES_PATH());
     const arr: unknown = JSON.parse(await blob.text());
     return Array.isArray(arr) ? (arr as ListMember[]) : [];
   } catch {
@@ -158,7 +159,7 @@ export async function getMutes(): Promise<ListMember[]> {
 async function saveMutes(list: ListMember[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
-  await write(MUTES_PATH, {
+  await write(MUTES_PATH(), {
     type: "file",
     blob,
     mime: "application/json",
@@ -208,13 +209,13 @@ export interface AuthorList {
   members: ListMember[];
 }
 
-export const LISTS_PATH = "/Home/Library/Chirp/lists.json";
+const LISTS_PATH = () => `${dir()}/lists.json`;
 export const TOPIC_LISTS_CHANGED = "yore.chirp.lists-changed";
 const NAME_MAX = 60;
 
 export async function getLists(): Promise<AuthorList[]> {
   try {
-    const blob = await readBlob(LISTS_PATH);
+    const blob = await readBlob(LISTS_PATH());
     const arr: unknown = JSON.parse(await blob.text());
     if (!Array.isArray(arr)) return [];
     // Defend against hand-edited / partial files: every list needs an id and a
@@ -237,7 +238,7 @@ export async function getLists(): Promise<AuthorList[]> {
 async function saveLists(list: AuthorList[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
-  await write(LISTS_PATH, {
+  await write(LISTS_PATH(), {
     type: "file",
     blob,
     mime: "application/json",
@@ -306,12 +307,12 @@ export async function removeFromList(id: string, pubkey: string) {
 
 // Bookmarks — NIP-51 kind 10003 public bookmark set (event ids). Local
 // VFS mirror + publish on change so other Nostr clients see the same set.
-export const BOOKMARKS_PATH = "/Home/Library/Chirp/bookmarks.json";
+const BOOKMARKS_PATH = () => `${dir()}/bookmarks.json`;
 export const TOPIC_BOOKMARKS_CHANGED = "yore.chirp.bookmarks-changed";
 
 export async function getBookmarks(): Promise<string[]> {
   try {
-    const blob = await readBlob(BOOKMARKS_PATH);
+    const blob = await readBlob(BOOKMARKS_PATH());
     const arr: unknown = JSON.parse(await blob.text());
     return Array.isArray(arr) ? (arr as string[]).filter((id) => typeof id === "string") : [];
   } catch {
@@ -322,7 +323,7 @@ export async function getBookmarks(): Promise<string[]> {
 async function saveBookmarks(ids: string[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(ids)], { type: "application/json" });
-  await write(BOOKMARKS_PATH, {
+  await write(BOOKMARKS_PATH(), {
     type: "file",
     blob,
     mime: "application/json",

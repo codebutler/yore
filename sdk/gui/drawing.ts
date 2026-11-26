@@ -826,7 +826,7 @@ export interface Pixels {
  * ```wren
  * import "gui/drawing" for Bitmap
  * import "system/files" for Files
- * var dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))
+ * var dot = Bitmap.new(Files.readBlob(Files.folder("pictures") + "/dot.png"))
  * System.print(dot.width) //> 16
  * ```
  *
@@ -1070,7 +1070,7 @@ export class Painter {
    * import "gui/pictures" for Canvas
    * import "gui/drawing" for Bitmap
    * import "system/files" for Files
-   * var dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))
+   * var dot = Bitmap.new(Files.readBlob(Files.folder("pictures") + "/dot.png"))
    * Canvas.new().onPaint {|e| e.painter.drawImage(dot, 10, 10) }
    * ```
    */

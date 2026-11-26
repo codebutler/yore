@@ -13,12 +13,12 @@ export const FileList = defineClass("FileList", {
   wire: "gui/lists.FileList",
   description:
     "The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists them all), sorted by name, for the user to pick from. `value` is the picked file's name.",
-  docs: '```wren\nimport "gui/lists" for FileList\nvar files = FileList.new("/Home/Documents", "*.txt")\nfiles.onChange {|e| System.print("picked %(e.value)") }\nSystem.print(files.pattern) //> *.txt\n```',
+  docs: '```wren\nimport "gui/lists" for FileList\nimport "system/files" for Files\nvar files = FileList.new(Files.folder("documents"), "*.txt")\nfiles.onChange {|e| System.print("picked %(e.value)") }\nSystem.print(files.pattern) //> *.txt\n```',
   extends: Widget,
   constructors: {
     new: ctor(
       { folder: t.optional(t.string), pattern: t.optional(t.string) },
-      "Makes a list of the files in a folder that match a pattern.",
+      'Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern.',
       { host: true },
     ),
   },
@@ -47,7 +47,11 @@ export const FileList = defineClass("FileList", {
       fluent: true,
       nowait: true,
     }),
-    getFolder: method({}, t.string, "The folder whose files are listed."),
+    getFolder: method(
+      {},
+      t.string,
+      "The folder whose files are listed: its path, or a named folder's name while the list is on no host that knows where it is.",
+    ),
     pattern: method(
       { value: t.string },
       t.void,

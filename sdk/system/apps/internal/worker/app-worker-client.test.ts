@@ -33,6 +33,11 @@ import type { WindowManifest } from "../../../windows/internal/window-mount-cont
 import { spawnAppWorker, type AppWorkerHandle } from "./app-worker-client.ts";
 import { setShortcutPlatform } from "../../../../gui/shortcuts.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
+import {
+  vfsAppDataFolder,
+  vfsAppDataRoot,
+  vfsFolder,
+} from "../../../files/internal/vfs-folders.ts";
 
 function isCallable(value: unknown): value is (...args: never[]) => unknown {
   return typeof value === "function";
@@ -185,8 +190,13 @@ function fakeDesktop(app: string, frameDrainCapable = false): Desktop {
     appId: app,
     windows: windowContext,
     vfs: {
+      // The page's named folders, the Yore VFS's: the worker is told them at
+      // init and answers files.folder / appDataFolder from them.
+      folder: vfsFolder,
+      appDataFolder: vfsAppDataFolder,
+      appDataRoot: vfsAppDataRoot,
       list: (path: string) =>
-        fixturePromise(() => (path === "/Home/Library/Startup" ? desktop.startupEntries : [])),
+        fixturePromise(() => (path === vfsAppDataFolder("startup") ? desktop.startupEntries : [])),
       write: (...args: unknown[]) => {
         return fixturePromise(() => {
           writes.push(args);
@@ -310,7 +320,7 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
       sample: { ...sample, buttons: 0, pressure: 0 },
     });
     await until(() => desktop.writes.length === 1);
-    expect(desktop.writes[0][0]).toBe("/Home/Library/Startup/Tips");
+    expect(desktop.writes[0][0]).toBe(`${vfsAppDataFolder("startup")}/Tips`);
     expect(box.state.control.checked).toBe(true);
 
     // Close quits through the apps service on main.

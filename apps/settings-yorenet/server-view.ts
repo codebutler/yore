@@ -39,7 +39,7 @@ import { openMenu } from "../../sdk/gui/menu.ts";
 import { stat as vfsStat } from "../../sdk/system/files.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import {
-  PUBLIC_ROOT,
+  publicRoot,
   getWebIdentity,
   getServingEnabledSync,
   setServingEnabled,
@@ -149,8 +149,9 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   }
 
   async function refreshFiles(): Promise<void> {
-    const exists = await vfsStat(PUBLIC_ROOT).catch(() => null);
-    fileNodes.set(exists ? await buildFileNodes(PUBLIC_ROOT) : null);
+    const root = publicRoot();
+    const exists = await vfsStat(root).catch(() => null);
+    fileNodes.set(exists ? await buildFileNodes(root) : null);
   }
 
   function refreshLog(): void {
@@ -284,7 +285,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .size(13)
         .child(identityTile("Hostname", hostname))
         .child(pubkeyTile)
-        .child(identityTile("Docroot", "/Home/Library/Web/Public")),
+        .child(identityTile("Docroot", publicRoot())),
       new Box()
         .gridCols(2)
         .gaps(4, 16)
@@ -434,11 +435,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   // ── Files panel ─────────────────────────────────────────────────────
   function filesPanel(): Widget {
     return panel(
-      banner([
-        "Files served at ",
-        codeChip("/Home/Library/Web/Public"),
-        ". Read-only here — publish from Spin.",
-      ]),
+      banner(["Files served at ", codeChip(publicRoot()), ". Read-only here — publish from Spin."]),
       new Box()
         .flexRow()
         .gap(6)

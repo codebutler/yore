@@ -37,7 +37,7 @@ import {
   readFrequencyData,
 } from "../../sdk/platform/audio.ts";
 import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
-import { list as vfsList, stat as vfsStat } from "../../sdk/system/files.ts";
+import { list as vfsList, stat as vfsStat, folder } from "../../sdk/system/files.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import {
   add as addTray,
@@ -208,10 +208,10 @@ export function create() {
   // ── library ────────────────────────────────────────────────────────────────
   async function loadLibraryFromVFS(): Promise<void> {
     try {
-      const entries = await vfsList("/Home/Music");
+      const entries = await vfsList(folder("music"));
       store.setLibrary(libraryFromEntries(entries));
     } catch (e) {
-      console.error("[amp] failed to load /Home/Music:", e);
+      console.error("[amp] failed to load the Music folder:", e);
       store.setLibrary([]);
     }
   }
@@ -1142,11 +1142,14 @@ export function create() {
   // Eject is the desktop's document dialog: music only, with the files
   // played lately on its Recent tab.
   const music: DocumentCfg = {
+    app: "amp",
     appLabel: "Amp",
     fileIcon: "px-audio-waveform",
     canCreate: false,
     fileAccept: "audio/*,.mid,.midi,.rmi",
-    startFolder: "/Home/Music",
+    get startFolder() {
+      return folder("music");
+    },
     open: (path) => openPath(path),
   };
 

@@ -48,8 +48,10 @@ export const DOCUMENT_SHARE_COMMAND = "document.share";
 /**
  * A kind of document, as a program declares it (`Documents.kind`).
  *
- * `label` names its folders: drafts are kept in `/Home/Library/<label>/Drafts`
- * and saved documents in `/Home/Documents/<label>`.
+ * Drafts are kept in the program's app data folder (`Files.appDataFolder`,
+ * in `Drafts/<label>`, so each kind restores only its own; a program that is
+ * no installed app keeps them in `label`'s app data folder) and saved
+ * documents in `label`'s folder in Documents.
  */
 export interface DocumentKindSpec {
   /** The file type its documents are written with (a `.notes` file: `"notes"`). */
@@ -92,6 +94,9 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
   createDraft(cfg: DocumentCfg): Promise<string>;
   restoreDrafts(cfg: DocumentCfg): Promise<number>;
   isDraftPath(cfg: DocumentCfg, path: string): boolean;
+  /** The Documents folder (`folder("documents")`): saved documents are kept
+   *  in its folder named the kind's label. */
+  documentsFolder(): string;
   /** Remove a draft the user closed: an edited one to the Trash. */
   removeDraft(path: string, edited: boolean): Promise<void>;
   /** Give `win` the document chrome for the file `inode`, its history and revert. */
@@ -291,8 +296,16 @@ export class DocumentKind {
     this.#deps = deps;
     const icon = spec.icon ? `px-${spec.icon}` : undefined;
     const formats = [...(spec.exports ?? [])];
+    const app = programSpec(program).app;
     this.#cfg = {
       type: spec.type,
+      // Drafts are the app's, each kind's in a folder of its own in the
+      // app's Drafts, so two kinds of one program restore only their own. A
+      // program that runs as no registry app (a script, a run in Wrench or a
+      // test) keeps them under its kind's label instead, a folder that is
+      // already the kind's alone.
+      app: app || spec.label,
+      ...(app ? { draftsFolder: spec.label } : {}),
       appLabel: spec.label,
       ...(icon ? { fileIcon: icon } : {}),
       draftBody: { type: spec.type, creator: this.#creator(), body: "" },
@@ -447,10 +460,9 @@ export class DocumentKind {
     const name = fileName(path);
     const dot = name.lastIndexOf(".");
     if (dot > 0) return name.slice(dot + 1).toLowerCase() === this.#spec.type.toLowerCase();
-    const label = this.#spec.label;
     return (
-      path.startsWith(`/Home/Library/${label}/Drafts/`) ||
-      path.startsWith(`/Home/Documents/${label}/`)
+      this.#deps.isDraftPath(this.#cfg, path) ||
+      path.startsWith(`${this.#deps.documentsFolder()}/${this.#spec.label}/`)
     );
   }
 

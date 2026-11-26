@@ -1,10 +1,10 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
-import { describe, it, expect } from "bun:test";
+import { beforeAll, afterAll, describe, it, expect } from "bun:test";
 import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
-  LINUX_ROOT,
+  linuxRoot,
   acknowledgeGuestBootExport,
   advertiseGuestBootDurability,
   commitInstalledLinuxState,
@@ -40,6 +40,16 @@ import {
 import { packDiskOverlay } from "../../emulator/disk-overlay.ts";
 import { bindWorkerHost } from "../../../platform/worker-host.ts";
 import { nativeWorkerHost } from "../../../platform/native/worker-host.ts";
+import { bindVfsFolders } from "../../../system/testing/internal/folders.ts";
+
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 /** In-memory VFS fake for linux-store I/O tests. */
 function memVfs(): LinuxStoreVfs {
@@ -141,7 +151,7 @@ describe("linux-store", () => {
     expect(LINUX_LOCK_NAME).toBe("cb.linux.state");
     expect(DEFAULT_STATE_DISK_BYTES).toBe(1792 * 1024 * 1024);
     expect(DEFAULT_STATE_DISK_BYTES % STATE_SECTOR).toBe(0);
-    expect(LINUX_ROOT).toBe("/Home/Library/Linux");
+    expect(linuxRoot()).toBe("/Home/Library/Linux");
   });
 
   it("applies CBHD dirties onto a zero image (pure)", () => {
@@ -199,10 +209,10 @@ describe("linux-store", () => {
 
   it("keeps MMU's legacy disk and NOMMU's installed disk isolated", async () => {
     const v = memVfs();
-    expect(linuxStatePath("mmu")).toBe(`${LINUX_ROOT}/state.json`);
-    expect(linuxDiskPath("mmu")).toBe(`${LINUX_ROOT}/disks/vdb`);
-    expect(linuxStatePath("nommu")).toBe(`${LINUX_ROOT}/state-nommu.json`);
-    expect(linuxDiskPath("nommu")).toBe(`${LINUX_ROOT}/disks/vdb-nommu`);
+    expect(linuxStatePath("mmu")).toBe(`${linuxRoot()}/state.json`);
+    expect(linuxDiskPath("mmu")).toBe(`${linuxRoot()}/disks/vdb`);
+    expect(linuxStatePath("nommu")).toBe(`${linuxRoot()}/state-nommu.json`);
+    expect(linuxDiskPath("nommu")).toBe(`${linuxRoot()}/disks/vdb-nommu`);
 
     await saveLinuxState({ installed: true, diskBytes: 2048, systemPath: "/nix/store/mmu" }, v);
     await saveLinuxState(

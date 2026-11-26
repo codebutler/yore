@@ -48,6 +48,7 @@ import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/
 import { fakePubkey } from "../test-delivery.ts";
 import { createStandIns } from "./stand-ins.ts";
 import { createDocumentHost } from "./document-host.ts";
+import { vfsAppDataFolder, vfsFolder } from "../../../system/files/internal/vfs-folders.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -682,6 +683,10 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       moveToTrash: ({ path }) => documents.files.trash(path),
       exists: ({ path }) => filesApi.exists(path),
+      // The fake files are laid out as the Yore VFS is, so its folder table
+      // answers the named-folder questions.
+      folder: ({ name }) => vfsFolder(name),
+      appDataFolder: ({ id }) => vfsAppDataFolder(id),
       readText: async ({ path }) => {
         await fileGate("read");
         const body = files.get(path);

@@ -22,13 +22,13 @@ The main window lists the machines you have. From the toolbar you can:
   while the machine is running (and again if you reload or close the
   browser tab), so guest writes survive without an explicit Power Off.
 - **Remove** — delete a machine (disk overlay and saved state included)
-  from `/Home/Library/Machines/vms`.
+  from `/Home/Library/machines/vms`.
 - **Images** — see the OS disk images downloaded to this computer, with
   their sizes, and remove any you no longer need. Removing an image doesn't
   remove machines that use it — the download is simply offered again the
   next time one starts.
 
-Each machine lives as a folder under `/Home/Library/Machines/vms/<id>/`
+Each machine lives as a folder under `/Home/Library/machines/vms/<id>/`
 (`vm.json`, optional `snapshot`, optional `disks/hda`). Deleting that
 folder in Filer is the same as Remove.
 
@@ -213,7 +213,7 @@ offline-capable, with no network stalls mid-run.
 
 Downloaded images are **shared and pristine** — every machine that uses
 the same OS image reads the same base file under
-`/Home/Library/Machines/<id>/disk.img`. Guest writes go into a **per-machine
+`/Home/Library/machines/<id>/disk.img`. Guest writes go into a **per-machine
 sparse overlay** (`vms/<id>/disks/hda`), so installing software or saving
 files inside one machine does not dirty the shared image or other
 machines. The overlay is flushed while the machine runs (every ~30s), on

@@ -111,10 +111,10 @@ export interface BootMessage {
    *  async VFS. Absent for a read-only exe location (transient C:\, no persist).
    *  Shared by structured clone (a SharedArrayBuffer isn't transferable). */
   sab?: SharedArrayBuffer;
-  /** #660: the Z:\ (host) drive's SAB — a live window onto Yore's /Home, always
-   *  present (browse the host from inside Windows apps). The worker's Z: client
-   *  lists/reads/writes /Home through it; the shell services it against a
-   *  vfsSyncBacking rooted at /Home. */
+  /** #660: the Z:\ (host) drive's SAB — a live window onto Yore's whole VFS,
+   *  always present (browse the host from inside Windows apps). The worker's Z:
+   *  client lists/reads/writes it; the shell services it against a
+   *  vfsSyncBacking rooted at "/". */
   hostSab?: SharedArrayBuffer;
   mode: WineRunMode;
   /** This machine's name as Yore knows it (net-fs identity) — what the guest's

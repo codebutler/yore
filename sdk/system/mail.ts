@@ -1,5 +1,5 @@
-// YorePost, the desktop's mail: a mailbox of folders under /Home/Library/Mail
-// and a transport that delivers signed letters peer to peer over YoreNet.
+// YorePost, the desktop's mail: a mailbox of folders in mail's data folder
+// (`appDataFolder("mail")`) and a transport that delivers signed letters peer to peer over YoreNet.
 // The Mail app is one program on it; Calendar sends its invites through it;
 // a Wren program reaches the same service (`import "system/mail" for Mail`).
 // The store, the wire protocol and the transport are under mail/internal/.

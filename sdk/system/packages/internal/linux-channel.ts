@@ -16,32 +16,33 @@ import {
   type LinuxStateBaseSource,
   type LinuxStateBaseline,
 } from "../../../lib/linux/internal/state-baseline.ts";
+import { discPath } from "./discs.ts";
 
 const CHANNEL_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux/latest.json";
-const DISCS_DIR = "/Home/Library/Discs";
+// `sidecar` is a file name in the discs folder (`discPath`).
 type LinuxImageFiles = { isoName: string; sidecar: string; pkgId: string };
 const LEGACY_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
   // Preserve the original filenames for MMU so existing installs keep working.
   mmu: {
     isoName: "linux.iso",
-    sidecar: `${DISCS_DIR}/linux.channel.json`,
+    sidecar: "linux.channel.json",
     pkgId: "linux",
   },
   nommu: {
     isoName: "linux-nommu.iso",
-    sidecar: `${DISCS_DIR}/linux-nommu.channel.json`,
+    sidecar: "linux-nommu.channel.json",
     pkgId: "linux-nommu",
   },
 };
 const PRESEEDED_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
   mmu: {
     isoName: "linux-installed.iso",
-    sidecar: `${DISCS_DIR}/linux-installed.channel.json`,
+    sidecar: "linux-installed.channel.json",
     pkgId: "linux-installed",
   },
   nommu: {
     isoName: "linux-installed-nommu.iso",
-    sidecar: `${DISCS_DIR}/linux-installed-nommu.channel.json`,
+    sidecar: "linux-installed-nommu.channel.json",
     pkgId: "linux-installed-nommu",
   },
 };
@@ -52,7 +53,7 @@ function filesForIsoName(mode: LinuxMode, isoName: string): LinuxImageFiles {
   }
   return {
     isoName,
-    sidecar: `${DISCS_DIR}/${isoName}.channel.json`,
+    sidecar: `${isoName}.channel.json`,
     pkgId: mode === "mmu" ? "linux-installed" : "linux-installed-nommu",
   };
 }
@@ -261,10 +262,10 @@ export async function resolveLinuxChannel({
     };
   } catch (err) {
     let files = PRESEEDED_MODE_FILES[mode];
-    let existing = stat ? await stat(`${DISCS_DIR}/${files.isoName}`) : null;
+    let existing = stat ? await stat(discPath(files.isoName)) : null;
     if (!existing) {
       files = LEGACY_MODE_FILES[mode];
-      existing = stat ? await stat(`${DISCS_DIR}/${files.isoName}`) : null;
+      existing = stat ? await stat(discPath(files.isoName)) : null;
     }
     if (!existing) throw err;
     // Offline: the installed image already passed the ABI guard when installed,
@@ -360,7 +361,9 @@ export async function ensureLinuxImage(
   let sidecar: LinuxChannelSidecar | null = null;
   if (ch.offline) {
     try {
-      const parsed: unknown = JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+      const parsed: unknown = JSON.parse(
+        await (await vfs.readBlob(discPath(files.sidecar))).text(),
+      );
       sidecar = isChannelSidecar(parsed) ? parsed : null;
       imageAbi = sidecar?.minEngine ?? null;
     } catch {
@@ -427,7 +430,7 @@ export async function ensureLinuxImage(
       minEngine: ch.minEngine,
       nixCacheBaseUrl,
     };
-    await vfs.write(files.sidecar, {
+    await vfs.write(discPath(files.sidecar), {
       type: "file",
       blob: new Blob(
         [
@@ -446,7 +449,9 @@ export async function ensureLinuxImage(
   } else {
     try {
       if (sidecar === null) {
-        const parsed: unknown = JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+        const parsed: unknown = JSON.parse(
+          await (await vfs.readBlob(discPath(files.sidecar))).text(),
+        );
         sidecar = isChannelSidecar(parsed) ? parsed : null;
       }
       nixCacheBaseUrl = sidecar?.nixCacheBaseUrl ?? null;

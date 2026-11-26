@@ -3,12 +3,12 @@
 // the per-demo install layout is decided here so the Wine app's generic
 // "siblings become C:\" import maps every program correctly.
 //
-// Layout: each demo installs to /Home/Library/Wine/Programs/<label>/ —
+// Layout: each demo installs to <Wine data folder>/Programs/<label>/ —
 //   exe / dlls / bare data files → <dir>/<basename>   (guest: c:\<basename>)
 //   {url, vfsPath} data files    → <dir>/<relpath>    (guest: c:\<relpath>)
 // which is exactly the mapping apps/wine/index.ts gatherSiblings applies.
 
-import { stat, mkdir, write, moveToTrash } from "../../sdk/system/files.ts";
+import { stat, mkdir, write, moveToTrash, appDataFolder, folder } from "../../sdk/system/files.ts";
 import type { WineDemo } from "./catalog.ts";
 import type { WineLaunchSetup, WineMount } from "./worker/protocol.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
@@ -20,7 +20,10 @@ import { readLocalStorage } from "../../sdk/platform/storage.ts";
 const DEFAULT_BASE = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
 const BASE_OVERRIDE_KEY = "yore.wineDemos.base";
 
-export const DEMOS_DIR = "/Home/Library/Wine/Programs";
+/** Where the demos install: Wine's data folder. */
+export function demosDir(): string {
+  return `${appDataFolder("wine")}/Programs`;
+}
 
 export function demoBaseUrl(): string {
   return readLocalStorage(BASE_OVERRIDE_KEY) || DEFAULT_BASE;
@@ -36,7 +39,7 @@ function folderName(demo: WineDemo): string {
 }
 
 export function demoDir(demo: WineDemo): string {
-  return `${DEMOS_DIR}/${folderName(demo)}`;
+  return `${demosDir()}/${folderName(demo)}`;
 }
 
 export function exePath(demo: WineDemo): string {
@@ -106,10 +109,11 @@ export async function isInstalled(demo: WineDemo): Promise<boolean> {
 
 async function ensureDirs(path: string): Promise<void> {
   const parts = path.split("/").filter(Boolean);
+  const home = folder("home");
   let cur = "";
   for (const p of parts) {
     cur += "/" + p;
-    if (cur === "/Home") continue;
+    if (cur === home) continue;
     await mkdir(cur).catch(() => {
       /* exists */
     });

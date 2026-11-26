@@ -302,7 +302,7 @@ let sound: (playback: SoundPlayback) => Sound;
  * ```wren
  * import "system/files" for Files
  * import "system/audio" for Audio
- * var s = Audio.play(Files.readBlob("/Home/Music/chime.wav"))
+ * var s = Audio.play(Files.readBlob(Files.folder("music") + "/chime.wav"))
  * s.onEnded {|e| System.print("done") }
  * System.print(s.duration > 0) //> true
  * s.stop()
@@ -356,7 +356,7 @@ export class Sound {
  * ```wren
  * import "system/files" for Files
  * import "system/audio" for Audio
- * var s = Audio.play(Files.readBlob("/Home/Music/chime.wav"), {"volume": 0.5})
+ * var s = Audio.play(Files.readBlob(Files.folder("music") + "/chime.wav"), {"volume": 0.5})
  * System.print(s.playing) //> true
  * s.stop()
  * ```
@@ -534,7 +534,7 @@ export class Synth {
    * import "system/files" for Files
    * import "system/audio" for Audio
    * var s = Audio.synth()
-   * s.playSong(Files.readBlob("/Home/Music/theme.mid"), {"loop": true})
+   * s.playSong(Files.readBlob(Files.folder("music") + "/theme.mid"), {"loop": true})
    * System.print(s.playing) //> true
    * s.stopSong()
    * ```

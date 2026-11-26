@@ -9,7 +9,7 @@
  * What this desktop shares with its neighbors on YoreNet: its name, its folders, its site and its shell.
  *
  * Neighbors see this desktop under `/Neighbors` by its computer name, with
- * the folders it shares; they may also browse its web site (`/Home/Site`)
+ * the folders it shares; they may also browse its web site (the site folder)
  * and open its shell when those are served. Each of these exposes the
  * user's files or machine, so a program is asked once whether it may change
  * them; reading is free.
@@ -26,6 +26,8 @@
 
 import type { Program } from "./program/internal/program.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
+import { appDataFolder, folder } from "./files.ts";
+import { isReservedIn } from "./sharing/internal/reserved.ts";
 import {
   getIdentity,
   getSharedPaths,
@@ -48,7 +50,7 @@ import {
 export const fileSharing = sharingEnabledProp;
 /** The folders this desktop shares with its neighbors. */
 export const sharedFolders = sharedPathsProp;
-/** Whether neighbors can browse this desktop's web site (`/Home/Site`). */
+/** Whether neighbors can browse this desktop's web site (the site folder). */
 export const webServing = webServingProp;
 /** Whether neighbors can open this desktop's shell. */
 export const shellServing = shellServingProp;
@@ -59,13 +61,9 @@ export interface SharingOptions {
   readonly program?: Program;
 }
 
-const RESERVED = new Set(["/Home/Trash", "/Home/Desktop"]);
-const RESERVED_PREFIXES = ["/Home/Library"];
-
-/** Whether `path` may never be shared (the Trash, the Desktop, `/Home/Library`). */
+/** Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders). */
 export function isReserved(path: string): boolean {
-  if (RESERVED.has(path)) return true;
-  return RESERVED_PREFIXES.some((p) => path === p || path.startsWith(p + "/"));
+  return isReservedIn(path, { folder, appDataFolder });
 }
 
 async function announce(paths: readonly string[]): Promise<void> {
@@ -127,7 +125,7 @@ export async function shareFolder(
   if (current.includes(path)) return "duplicate";
   await checkProgramMay(options.program, "network");
   await setSharedPaths([...current, path]);
-  await announce(["/Home", "/Home/Desktop", "/Neighbors"]);
+  await announce([folder("home"), folder("desktop"), "/Neighbors"]);
   return "added";
 }
 
@@ -140,7 +138,7 @@ export async function unshareFolder(path: string, options: SharingOptions = {}):
   await checkProgramMay(options.program, "network");
   const current = await getSharedPaths();
   await setSharedPaths(current.filter((p: string) => p !== path));
-  await announce(["/Home", "/Home/Desktop", "/Neighbors"]);
+  await announce([folder("home"), folder("desktop"), "/Neighbors"]);
 }
 
 /**

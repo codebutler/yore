@@ -3,6 +3,7 @@
 import { SyncVfsClient } from "../../futex.ts";
 
 let client: SyncVfsClient | null = null;
+let home = "";
 
 self.onmessage = (e: MessageEvent<unknown>) => {
   const msg = e.data;
@@ -12,6 +13,8 @@ self.onmessage = (e: MessageEvent<unknown>) => {
     "sab" in msg &&
     msg.sab instanceof SharedArrayBuffer
   ) {
+    // The test names the folder its filesystem serves as home.
+    if ("home" in msg && typeof msg.home === "string") home = msg.home;
     client = new SyncVfsClient(msg.sab, {
       onGo: () => {
         postMessage("go");
@@ -45,8 +48,8 @@ function makeArgbuf(cwd: string, ...args: string[]) {
 export type ScenarioResult = ReturnType<typeof runScenario>;
 
 function runScenario(client: SyncVfsClient) {
-  const args = ["grep", "-r", "pattern", "/Home"];
-  const argbuf = makeArgbuf("/Home/Documents", ...args);
+  const args = ["grep", "-r", "pattern", home];
+  const argbuf = makeArgbuf(`${home}/Documents`, ...args);
   // SyncVfsClient.spawn() blocks until the servicer resolves the spawn callback
   const exitCode = client.spawn(argbuf, args.length);
   return { exitCode, argv: args };

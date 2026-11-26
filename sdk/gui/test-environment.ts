@@ -49,10 +49,16 @@ export function testSessionHost(options: TestSessionHostOptions = {}): SessionHo
 export function testFileHost(
   folders: Readonly<Record<string, readonly FileEntry[]>> = {},
   urls: Readonly<Record<string, string>> = {},
+  named: Readonly<Record<string, string>> = {},
 ): FileHost {
   return {
     listFolder: (path) => promiseFrom(() => folders[path] ?? []),
     fileUrl: (path) => promiseFrom(() => urls[path] ?? null),
+    folder: (name) => {
+      const path = named[name];
+      if (path === undefined) throw new Error(`ENOTSUP: no folder named ${name}`);
+      return path;
+    },
   };
 }
 

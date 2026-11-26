@@ -277,7 +277,7 @@ gpu(
           canvas.top + canvas.height / 2,
           fileName,
         );
-        const path = `/Home/Library/DOS/${fileName.toUpperCase()}.TXT`;
+        const path = `/Home/Library/dosbox/${fileName.toUpperCase()}.TXT`;
         const fileDeadline = performance.now() + 30_000;
         let bytes: number[] = [];
         while (performance.now() < fileDeadline) {
@@ -529,7 +529,7 @@ gpu(
             return true;
           })()`,
         );
-        const path = "/Home/Library/DOS/A.TXT";
+        const path = "/Home/Library/dosbox/A.TXT";
         let bytes: number[] = [];
         await journey.until(
           "browser-controlled native DOSBox file contents",

@@ -198,21 +198,25 @@ async function openSample(file) {
   /** @type {Partial<Record<string, Record<string,string>>>} */
   const legacyLibraries = {
     "address-book.wrench": {
-      "/Home/Library/Wrench/Libraries/Contacts.wrench": "contacts-library.wrench",
+      "@libraries/Contacts.wrench": "contacts-library.wrench",
     },
     "dinner-review.wrench": {
-      "/Home/Library/Wrench/Controls/Review Controls.wrench": "review-controls.wrench",
+      "/Home/Library/wrench/Controls/Review Controls.wrench": "review-controls.wrench",
     },
   };
+  // A sample names its libraries as its imports do (`@libraries/…`, or a path).
+  const { librariesFolder } = await import("/sdk/wren/import-roots.ts");
+  const { resolveLibraryPath } = await import("/sdk/wren/module-names.ts");
   /** @type {SampleCatalogTypes.SampleEntry | undefined} */
   const selectedSample = SAMPLES.find((s) => s.file === file);
-  for (const [path, source] of Object.entries(
+  for (const [name, source] of Object.entries(
     selectedSample?.libraries ?? legacyLibraries[file] ?? {},
   )) {
+    const path = resolveLibraryPath(librariesFolder(), name);
     for (const folder of [
-      "/Home/Library/Wrench",
-      "/Home/Library/Wrench/Libraries",
-      "/Home/Library/Wrench/Controls",
+      "/Home/Library/wrench",
+      "/Home/Library/wrench/Libraries",
+      "/Home/Library/wrench/Controls",
     ])
       if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
     await vfs.write(path, {
@@ -1389,12 +1393,12 @@ await check("chat-room", async () => {
 await check("dinner-review", async () => {
   evaluate(async () => {
     const vfs = await import("/sdk/system/files.ts");
-    for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Controls"])
+    for (const folder of ["/Home/Library/wrench", "/Home/Library/wrench/Controls"])
       if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
     const text = await (
       await fetch("/test-fixtures/wrench/legacy-samples/review-controls.wrench")
     ).text();
-    await vfs.write("/Home/Library/Wrench/Controls/Review Controls.wrench", {
+    await vfs.write("/Home/Library/wrench/Controls/Review Controls.wrench", {
       type: "wrench",
       creator: "wrench",
       body: text,

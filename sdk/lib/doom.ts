@@ -1,7 +1,7 @@
 import type { DoomEvent, DoomCommand } from "./doom/internal/protocol.ts";
 // A DOOM session on a retained Canvas: the engine runs in its own worker
 // (its game loop on that worker's pthreads), draws into the transferred
-// canvas, plays PCM, keeps saves in /Home/Library/DOOM, and reaches the
+// canvas, plays PCM, keeps saves in its data folder, and reaches the
 // network only through the socket factory its caller supplies. The same
 // session backs the DOOM app and EngineSurface("doom") on every renderer.
 import type { Canvas } from "../gui/toolkit.ts";
@@ -47,7 +47,8 @@ export async function startDoom(canvas: Canvas, launch: DoomLaunch): Promise<Doo
   if (!response.ok) throw new Error(`DOOM WAD: ${String(response.status)}`);
   const content = selectWads(new Uint8Array(await response.arrayBuffer()), files);
   signal.throwIfAborted();
-  await ensureVfsDir("/Home/Library/DOOM");
+  const saves = vfs.appDataFolder("doom");
+  await ensureVfsDir(saves);
   signal.throwIfAborted();
   const transfer = transferCanvasToWorker(canvas, 640, 480);
   const worker = new Worker(new URL("./doom/internal/doom-worker.ts", import.meta.url));
@@ -56,9 +57,9 @@ export async function startDoom(canvas: Canvas, launch: DoomLaunch): Promise<Doo
   };
   const pcm = createPcmStream();
   const sab = createSab();
-  const backing = vfsSyncBacking(vfs, "/Home/Library/DOOM");
+  const backing = vfsSyncBacking(vfs, saves);
   const servicer = createServicer(sab, backing);
-  const watch = vfs.watch("/Home/Library/DOOM", (event) => {
+  const watch = vfs.watch(saves, (event) => {
     if (event.path) backing.invalidatePath(event.path);
   });
   const channel = new MessageChannel();

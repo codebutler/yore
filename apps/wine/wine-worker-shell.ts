@@ -1058,7 +1058,7 @@ export function createWineWorkerDriver(
     let name: string | null = null;
     let bytes: Uint8Array | null = null;
     try {
-      const p = await openFileDialog({ title: "Open File", folder: "/Home" });
+      const p = await openFileDialog({ title: "Open File", folder: vfs.folder("home") });
       if (p && !tornDown) {
         const blob = await readBlob(p);
         bytes = new Uint8Array(await blob.arrayBuffer());
@@ -1080,7 +1080,7 @@ export function createWineWorkerDriver(
     try {
       const dir = await openFolderDialog({
         title: `Save ${safe} to…`,
-        folder: "/Home",
+        folder: vfs.folder("home"),
         okLabel: "Save",
       });
       if (!dir) return;
@@ -1326,8 +1326,8 @@ export function createWineWorkerDriver(
       // The Z:\ drive is a live window onto Yore's WHOLE VFS (like real Wine's
       // Z: → the unix root) — always available, even from a read-only exe
       // location, so a guest can Open/Save anywhere a native Yore app could.
-      // No keyhole: write policy is the VFS's own (EROFS outside /Home + its
-      // carve-outs), which the backing forwards as real errnos.
+      // No keyhole: write policy is the VFS's own, which the backing forwards
+      // as real errnos.
       const hostSab = createSab();
       const hostBacking = vfsSyncBacking(vfs, "/");
       hostServicer = createServicer(hostSab, hostBacking);

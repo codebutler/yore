@@ -1,6 +1,8 @@
 // The New tab offers templates. Shipped game projects and their shared
 // library live under samples/ and are installed as editable apps.
 
+import { appDataFolder } from "../../sdk/system/files.ts";
+
 export interface TemplateEntry {
   readonly id: string;
   readonly title: string;
@@ -26,18 +28,24 @@ export interface SampleEntry {
   readonly description: string;
   /** An ICON_ASSETS name, used by no other entry. */
   readonly icon: string;
-  /** Libraries the sample imports: the path its import names → the sample
-   *  file to put there. Opening the sample copies each one that is missing
-   *  (an existing file there is the user's and is left alone). */
+  /** Libraries the sample imports: the name its import uses
+   *  (`@libraries/Card Table.wrench`, a file in the user's library folder) →
+   *  the sample file to put there. Opening the sample copies each one that is
+   *  missing (an existing file there is the user's and is left alone). */
   readonly libraries?: Readonly<Record<string, string>>;
 }
 
-/** Where the samples keep the libraries they import. */
-export const SAMPLE_LIBRARIES = "/Home/Library/Wrench/Libraries";
+/** The import name of a library in the user's library folder (the
+ *  `@libraries/` import root, sdk/wren/import-roots.ts). */
+export function libraryImportName(title: string): string {
+  return `@libraries/${title}.wrench`;
+}
 
 /** The Controls folder (F15.5): every project's Toolbox offers the
  *  UserControls of the packs in it. */
-export const SAMPLE_CONTROLS = "/Home/Library/Wrench/Controls";
+export function controlsFolder(): string {
+  return `${appDataFolder("wrench")}/Controls`;
+}
 
 /** The New tab's project starters. */
 export const TEMPLATES: readonly TemplateEntry[] = [
@@ -88,7 +96,7 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "Klondike, FreeCell, Spider and Pyramid on the shared Card Table Library.",
     icon: "spade",
     libraries: {
-      "/Home/Library/Wrench/Libraries/Card Table.wrench": "card-table-library.wrench",
+      "@libraries/Card Table.wrench": "card-table-library.wrench",
     },
   },
   {
@@ -98,7 +106,7 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "Pass, play and score against three computer players. Uses Card Table Library.",
     icon: "heart",
     libraries: {
-      "/Home/Library/Wrench/Libraries/Card Table.wrench": "card-table-library.wrench",
+      "@libraries/Card Table.wrench": "card-table-library.wrench",
     },
   },
   {

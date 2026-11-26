@@ -1,4 +1,4 @@
-import { vfsAppDataFolder, vfsFolder } from "./vfs-folders.ts";
+import { vfsAppDataFolder, vfsAppDataRoot, vfsFolder } from "./vfs-folders.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
@@ -745,6 +745,18 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = writableBackend("mkdir", path);
     const sub = subPathFor(backend, path);
     if (!backend.fs.mkdir) throw new TypeError("Backend does not implement mkdir");
+    // Make the folders above it first, as `mkdir -p` does: an app's data
+    // folder (appDataFolder) is a level below /Home/Library, and nothing else
+    // creates it.
+    const parts = sub.split("/").filter(Boolean);
+    for (let depth = 1; depth < parts.length; depth++) {
+      const ancestor = "/" + parts.slice(0, depth).join("/");
+      if (await backend.fs.stat(ancestor)) continue;
+      const made = await backend.fs.mkdir(ancestor);
+      notifyChange(backend.path === "/" ? ancestor : backend.path + ancestor, {
+        id: (made as FileEntry | null)?.id,
+      });
+    }
     let result = await backend.fs.mkdir(sub, opts);
     // Mount-root icon comes from mount xattrs (e.g. /Home → px-home). Don't
     // backfill a caller icon onto sub "/" — mkdirp loops over "/Home/…" used
@@ -1490,12 +1502,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
     await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
     await ensureFolder("/Home/Trash", { icon: { base: "px-trash" } });
-    // /Home/Library — conventional umbrella for app data
-    // (Mail/Calendar/Cards) plus the taskbar's pinned-app list. It is normal
+    // /Home/Library — conventional umbrella for app data (one folder per
+    // app id, appDataFolder(id)) plus the taskbar's pinned-app list. It is normal
     // user-owned /Home content: Filer may rename, move, or delete anything in
     // it. The folder remains conventionally hidden from PC's top-level view.
     //
-    // App-owned subfolders here (Library/Mail, Library/Page, …) are NOT
+    // App-owned subfolders here (Library/mail, Library/page, …) are NOT
     // seeded — each owning app creates and icons its own folder on launch
     // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
     // see their folder icon update on the next launch of each app.
@@ -1504,30 +1516,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (libraryIcon?.base === "px-library" && !libraryIcon.inside) {
       await patch("/Home/Library", { icon: appFolderIcon("px-library") });
     }
-    // Migrate legacy top-level system folders into /Home/Library. The
-    // owning apps stamp their icons on next launch; we just need the
-    // data to be in place at the new path.
-    const migrations: readonly (readonly [string, string])[] = [
-      ["/Home/Mail", "/Home/Library/Mail"],
-      ["/Home/Calendar", "/Home/Library/Calendar"],
-      ["/Home/Cards", "/Home/Library/Cards"],
-      ["/Home/Quick Launch", "/Home/Library/Launcher"],
-    ];
-    for (const [legacy, modern] of migrations) {
-      try {
-        const src = await stat(legacy);
-        if (!src) continue;
-        const dst = await stat(modern);
-        if (dst) continue;
-        await move(legacy, modern);
-      } catch (err) {
-        console.warn("[vfs] /Home/Library migration failed:", legacy, "→", modern, err);
-      }
-    }
     // Launcher + Startup are system-owned (populated by system-defaults,
     // not a single app), so they're seeded here with their icons.
-    await ensureFolder("/Home/Library/Launcher", { icon: appFolderIcon("px-zap") });
-    await ensureFolder("/Home/Library/Startup", { icon: appFolderIcon("px-power") });
+    await ensureFolder(vfsAppDataFolder("launcher"), { icon: appFolderIcon("px-zap") });
+    await ensureFolder(vfsAppDataFolder("startup"), { icon: appFolderIcon("px-power") });
     // One-time cleanup: the original net-fs model exposed a single hard-
     // coded `/Home/Drop Box` as the writable inbox. The current model
     // (per-host sharedPaths, default `/Shared`) has replaced it. If the
@@ -1868,6 +1860,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     pathFor: live(vfs.pathFor),
     folder: vfsFolder,
     appDataFolder: vfsAppDataFolder,
+    /** The folder every app's data folder is in (`appDataFolder(id)` is
+     *  `<root>/<id>`): internal, for an app worker's synchronous answers. */
+    appDataRoot: vfsAppDataRoot,
     listVersions: live(vfs.listVersions),
     listVersionsById: live(vfs.listVersionsById),
     readVersionById: live(vfs.readVersionById),

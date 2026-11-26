@@ -17,7 +17,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WindowDocument } from "../../sdk/gui/document.ts";
 import type { ToolkitWindowManifest } from "../../sdk/system/windows/toolkit-context.ts";
 import { kind } from "../../sdk/lib/documents.ts";
-import { readBlob } from "../../sdk/system/files.ts";
+import { readBlob, folder } from "../../sdk/system/files.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
@@ -39,7 +39,7 @@ import { shownRoute } from "./wren.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
 /** Where the pushpins lived before they belonged to trips. */
-const LEGACY_PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
+const legacyPinsPath = () => `${folder("documents")}/Atlas Pushpins.json`;
 
 const tripDefaults = () => ({
   settings: loadTrip({
@@ -138,7 +138,7 @@ export function create(context: AppFactoryContext) {
     if (getAppValue("atlas", "legacyImported") === true) return;
     let pinsJson: unknown = null;
     try {
-      pinsJson = JSON.parse(await (await readBlob(LEGACY_PINS_PATH)).text());
+      pinsJson = JSON.parse(await (await readBlob(legacyPinsPath())).text());
     } catch {
       /* no pushpins file */
     }

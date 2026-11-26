@@ -1,6 +1,6 @@
 // Disc package installer. ensureDisc(pkgId) is the only seam apps call:
 // it resolves the registry entry, and if the .iso isn't already in
-// /Home/Library/Discs/ it runs the Setup wizard (fetch → verify → write →
+// the packages data folder (discs.ts) it runs the Setup wizard (fetch → verify → write →
 // mount), otherwise it re-mounts instantly. The pure orchestration lives
 // in installCore() with injected deps so it unit-tests headless; ensureDisc
 // wires the real VFS / iso-mount / installer-app deps via dynamic import.
@@ -11,6 +11,7 @@ import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
 import { CancelError } from "../cancel.ts";
+import { discPath, discsDir } from "./discs.ts";
 export { CancelError } from "../cancel.ts";
 
 // Coalesce the streamed chunks into a Blob every ~64 MB so the pending JS-heap
@@ -68,8 +69,6 @@ export async function downloadStream(
   flush();
   return new Blob(parts);
 }
-
-const DISCS_DIR = "/Home/Library/Discs";
 
 // ---------------------------------------------------------------- debug
 // `localStorage["yore.packages.installDebug"] = "1"` traces every install as
@@ -233,7 +232,7 @@ async function runInstall(
   isUpdate: boolean,
 ): Promise<string> {
   const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
-  const isoPath = `${DISCS_DIR}/${String(entry.isoName)}`;
+  const isoPath = discPath(String(entry.isoName));
   const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
   const t0 = performance.now();
   const trace = (what: string): void => {
@@ -266,7 +265,7 @@ async function runInstall(
     if (entry.sha256 === undefined) throw new Error(`Disc package has no checksum: ${entry.pkgId}`);
     if (!(await verify(blob, entry.sha256))) throw new Error("Checksum mismatch");
     trace("verified");
-    await mkdirp(DISCS_DIR);
+    await mkdirp(discsDir());
     const rec = await write(isoPath, {
       type: "file",
       blob,
@@ -303,7 +302,7 @@ async function runInstall(
  */
 export async function installCore(entry: PackageEntry, deps: InstallDeps): Promise<string> {
   const { stat, mountIso, ui, unmountExisting } = deps;
-  const isoPath = `${DISCS_DIR}/${String(entry.isoName)}`;
+  const isoPath = discPath(String(entry.isoName));
 
   // Generic pre-install hook (#401): a registry row may veto the install
   // before any wizard/fetch (linux: the engine-ABI guard). Throws propagate
@@ -386,7 +385,7 @@ export async function planComponents(
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     if (!entry) throw new RangeError(`Missing package entry at index ${String(i)}`);
-    const existing = await stat(`${DISCS_DIR}/${String(entry.isoName)}`);
+    const existing = await stat(discPath(String(entry.isoName)));
     const placement = flags[i];
     const optional = !!placement?.optional;
     out.push(
@@ -540,7 +539,7 @@ export function ensureDisc(pkgId: string): Promise<string> {
     // An installed, current disc still mounts at once below.
     const owner = await groupingOwner(pkgId);
     if (owner) {
-      const existing = await deps.stat(`${DISCS_DIR}/${String(entry.isoName)}`);
+      const existing = await deps.stat(discPath(String(entry.isoName)));
       if (existing?.pkgVersion !== entry.version) {
         const paths = await installApp(owner, deps, pkgId);
         const path = paths[pkgId];
@@ -693,7 +692,7 @@ const inflightBlob: Map<string, Promise<Blob>> = new Map();
 /**
  * Like {@link ensureDisc}, but for a package an app consumes DIRECTLY rather than
  * mounting as a /Discs volume: it runs the same Setup-wizard flow (fetch → verify
- * → persist under /Home/Library/Discs, with the version/update check + offline
+ * → persist in the discs folder, with the version/update check + offline
  * re-use), then returns the installed file as a **Blob**. The disc is never
  * mounted — an identity "mount" (overriding wireDeps' mountIso) hands back the
  * persisted path, which we read.
@@ -718,7 +717,7 @@ export function ensurePackageBlob(pkgId: string): Promise<Blob> {
     const vfs = await import("../../files.ts");
     const { deps } = await wireDeps();
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
-    const path = `${DISCS_DIR}/${String(entry.isoName)}`;
+    const path = discPath(String(entry.isoName));
     // Identity "mount": no /Discs volume — return the persisted path so
     // installCore resolves; we then read the bytes for the guest's virtio-blk.
     await installCore(entry, { ...deps, mountIso: () => promiseFrom(() => path) });

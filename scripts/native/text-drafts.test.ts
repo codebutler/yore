@@ -149,7 +149,7 @@ if (phases.includes(phase)) {
 
     input.command(tree, { type: "code-editor", id: editor.id, action: { type: "focus" } });
     if (phase === "create-draft") {
-      assert.ok(path.startsWith("/Home/Library/Text/Drafts/"));
+      assert.ok(path.startsWith("/Home/Library/text/Drafts/"));
       assert.equal(isWindowDocumentEdited(win), false);
       assert.equal(input.textInput({ type: "text", text: body }), true);
       await awaitDirty(true);
@@ -238,7 +238,7 @@ if (phases.includes(phase)) {
         await desktop.owner.windows.close(win);
         assert.equal((await files.read(promoted)).body, body);
       } else if (phase === "open-dialog") {
-        const pickedPath = "/Home/Library/Text/Drafts/Picker target.txt";
+        const pickedPath = "/Home/Library/text/Drafts/Picker target.txt";
         const pickedBody = "Opened through the native file picker.\r\n";
         await files.write(pickedPath, { type: "txt", creator: "text", body: pickedBody });
         const pickedEntry = await files.stat(pickedPath);
@@ -360,7 +360,7 @@ if (phases.includes(phase)) {
         const revert = getWindowRevert(win);
         assert.ok(revert?.flush);
         const failedSave = new Error("duplicate save failed");
-        const draftsBefore = await files.list("/Home/Library/Text/Drafts");
+        const draftsBefore = await files.list("/Home/Library/text/Drafts");
         setWindowRevert(win, {
           ...revert,
           flush: () => {
@@ -382,7 +382,7 @@ if (phases.includes(phase)) {
         } finally {
           setWindowRevert(win, revert);
         }
-        assert.deepEqual(await files.list("/Home/Library/Text/Drafts"), draftsBefore);
+        assert.deepEqual(await files.list("/Home/Library/text/Drafts"), draftsBefore);
         assert.equal(
           desktop.owner.windows.windows().filter((candidate) => candidate.app() === "text").length,
           1,
@@ -399,7 +399,7 @@ if (phases.includes(phase)) {
         const copy = required(copies[0], "scripts/native/text-drafts.test.ts:347");
         await widgetKernel(copy).whenReady();
         const copyPath = await currentPath(copy);
-        assert.ok(copyPath && copyPath.startsWith("/Home/Library/Text/Drafts/"));
+        assert.ok(copyPath && copyPath.startsWith("/Home/Library/text/Drafts/"));
         const copied = await files.read(copyPath);
         assert.notEqual(copied.id, required(expected, "Saved draft identity missing").id);
         assert.equal(copied.body, latest);
@@ -435,7 +435,7 @@ if (phases.includes(phase)) {
         await widgetKernel(draft).whenReady();
         await Bun.sleep(400);
         const draftPath = await currentPath(draft);
-        assert.ok(draftPath && draftPath.startsWith("/Home/Library/Text/Drafts/"));
+        assert.ok(draftPath && draftPath.startsWith("/Home/Library/text/Drafts/"));
         const draftTree = input.tree(windowSystem(draft).frameId());
         let draftEditor: WidgetId | undefined;
         draftTree.scene.walk((node) => {

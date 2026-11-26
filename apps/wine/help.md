@@ -18,7 +18,7 @@ From here you can:
 
 - **Browse by category** in the left rail, or sort the table by name/category/status.
 - **Double-click a program** (or select it and press **Run**): the first run
-  downloads its files into `/Home/Library/Wine/Programs/`, then launches it.
+  downloads its files into `/Home/Library/wine/Programs/`, then launches it.
   After that it runs offline from your disk.
 - **Open…** runs a Windows program (`.exe` or `.scr`) straight from your own
   files.

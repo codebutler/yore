@@ -1,17 +1,19 @@
 // System-level "Document window" helper. Owns:
-//   - draft path/name allocation under /Home/Library/<AppLabel>/Drafts/
+//   - draft path/name allocation under <appDataFolder(app)>/Drafts/
 //   - the document menu (New / Open / Move / Duplicate …), shown in the
 //     title's Command Palette, and double-click-the-title rename
 //
 // Wired in by app-mount.js when a mountWindow manifest carries a
-// `document: { type, appLabel, fileIcon, folderIcon, draftBody, open }`
+// `document: { type, app, appLabel, fileIcon, folderIcon, draftBody, open }`
 // field:
 //   - type       file-record type code (e.g. 'page', 'sheet', 'txt', 'image')
+//   - app        the app's id ('page', 'text'): its drafts folder is
+//                <appDataFolder(app)>/Drafts
 //   - appLabel   human-cased dir segment ('Page', 'Sheet', 'Text', 'Paint')
 //   - fileIcon   px-icon class for the title-bar file glyph
 //   - folderIcon px-icon class used as the "inside" glyph in the
-//                composited folder icon for /Home/Library/<AppLabel>
-//                and /Home/Documents/<AppLabel>. Usually the app's
+//                composited folder icon for the app's data folder
+//                and Documents/<AppLabel>. Usually the app's
 //                manifest icon (e.g. 'px-pen-square' for Page) — distinct
 //                from fileIcon, which is for the file itself.
 //   - draftBody  record body to write for a freshly-created draft
@@ -124,8 +126,8 @@ function dirname(p: string) {
 // Walks the directory listing once; picks the smallest N ≥ 1 such that
 // "Draft" (N=1) or "Draft N" (N≥2) is unused. Skipped names (user
 // deleted Draft 3 while Draft 2 and 4 remain) get reclaimed.
-export async function nextDraftName(appLabel: string, vfs: AppVfs = boundFileSystem()) {
-  return nextPolicyDraftName(appLabel, vfs);
+export async function nextDraftName(app: string, vfs: AppVfs = boundFileSystem()) {
+  return nextPolicyDraftName({ app }, vfs);
 }
 
 // Allocate a draft path + write the initial record. Returns the
@@ -486,6 +488,9 @@ export function installDocumentWindow(
     get vfs() {
       return documentVfs(current());
     },
+    get app() {
+      return current().app;
+    },
     get appLabel() {
       return current().appLabel;
     },
@@ -586,7 +591,8 @@ export function installDocumentProxy(
         notify(`Couldn’t export “${basename(path ?? "")}”: ${errorText(error)}`),
     },
     menu: ({ x, y }) => {
-      if (path) openMenu({ menu: documentPathMenu(path), x, y }, desktopEnvironment());
+      if (path)
+        openMenu({ menu: documentPathMenu(path, vfs.folder("home")), x, y }, desktopEnvironment());
     },
   });
   void currentPath(win, vfs).then((resolved) => {
@@ -631,28 +637,32 @@ function errorText(error: unknown): string {
 
 /**
  * The path menu of a document window's title icon: the file's folders from
- * the nearest out to `/Home` (to the root for a file outside it). Choosing
+ * the nearest out to `home`, the home folder (to the root for a file outside it). Choosing
  * one opens it through its `file:` URL (`dispatchUrl`, which Filer claims):
  * the nearest shows the file selected in it, the others open as folders.
  */
-export function documentPathMenu(path: string, open: (url: string) => unknown = openFileUrl): Menu {
+export function documentPathMenu(
+  path: string,
+  home: string,
+  open: (url: string) => unknown = openFileUrl,
+): Menu {
   const rows: Menu[] = [];
   let item = path;
-  while (item !== "/" && item !== "/Home") {
-    const folder = dirname(item);
+  while (item !== "/" && item !== home) {
+    const parent = dirname(item);
     // A file's URL shows it selected in its folder; a folder's opens it.
-    const url = fileUrlOf(item === path ? path : folder);
+    const url = fileUrlOf(item === path ? path : parent);
     rows.push(
-      new Menu(folder === "/" ? "Yore Computer" : basename(folder))
-        .icon(folder === "/" ? "computer" : folder === "/Home" ? "home" : "folder")
+      new Menu(parent === "/" ? "Yore Computer" : basename(parent))
+        .icon(parent === "/" ? "computer" : parent === home ? "home" : "folder")
         .onClick(() => open(url)),
     );
-    item = folder;
+    item = parent;
   }
   return new Menu().replaceItems(rows);
 }
 
-/** The `file:` URL of a VFS path (`/Home/a b.txt` → `file:///Home/a%20b.txt`). */
+/** The `file:` URL of a VFS path (`/a b.txt` → `file:///a%20b.txt`). */
 function fileUrlOf(path: string): string {
   return "file://" + path.split("/").map(encodeURIComponent).join("/");
 }
@@ -985,8 +995,8 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   if (!path) return;
   // Duplicate always lands in the drafts folder with a Draft-N name.
   await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
-  const dir = draftsDir(documentCfg.appLabel);
-  const name = await nextDraftName(documentCfg.appLabel, vfs);
+  const dir = draftsDir(documentCfg, vfs);
+  const name = await nextPolicyDraftName(documentCfg, vfs);
   const target = `${dir}/${name}`;
   await vfs.copy(path, target);
   await documentCfg.open(target);
@@ -1007,8 +1017,8 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   }
 }
 
-// True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
-// A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
+// True when `path` lives inside the drafts dir for `documentCfg.app`.
+// A file Moved out of the drafts folder (e.g. into Documents) is no
 // longer a draft — close goes through the default hide flow.
 export function isDraftPath(documentCfg: DocumentCfg, path: string | null): boolean {
   return policyIsDraftPath(documentCfg, path);
@@ -1202,20 +1212,18 @@ export function isDocumentEdited(win: DocWin): boolean {
   return isWindowDocumentEdited(win);
 }
 
-const DOCUMENTS_ROOT = "/Home/Documents";
-
 async function ensureDocumentsDir(documentCfg: DocumentCfg) {
   const vfs = documentVfs(documentCfg);
   const { appLabel, folderIcon } = documentCfg;
-  const segments = ["Home", "Documents", appLabel];
-  const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
+  const home = vfs.folder("home");
+  const target = `${vfs.folder("documents")}/${appLabel}`;
+  // Every folder below home down to Documents/<appLabel>, which wears the
+  // app's icon.
   let cur = "";
-  for (let i = 0; i < segments.length; i++) {
-    const segment = segments[i];
-    if (segment === undefined) throw new Error("Document folder path segment is missing");
+  for (const segment of target.split("/").filter(Boolean)) {
     cur += "/" + segment;
-    if (cur === "/Home") continue;
-    const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
+    if (!cur.startsWith(`${home}/`)) continue;
+    const opts = folderIcon && cur === target ? { icon: appFolderIcon(folderIcon) } : undefined;
     try {
       await vfs.mkdir(cur, opts);
     } catch (err) {
@@ -1223,14 +1231,14 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
       if (code !== "EEXIST" && code !== "EISDIR") throw err;
     }
   }
-  return `${DOCUMENTS_ROOT}/${appLabel}`;
+  return target;
 }
 
 // Double-clicking the title flips its label to an editable field (the
 // first press of the double-click opened the Command Palette; `onStart`
 // closes it).
 // Enter / blur commits; Escape cancels. On commit, a draft is promoted
-// out of /Home/Library/<App>/Drafts/ into /Home/Documents/<App>/<new> —
+// out of the app's Drafts folder into Documents/<App>/<new> —
 // the file stops being a draft and the close-prompt no longer fires.
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.

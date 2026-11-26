@@ -17,3 +17,20 @@ test("a path built from a named folder passes", () => {
 test("two hits on one line are one report", () => {
   expect(findHomePaths("copy('/Home/a', '/Home/b');")).toHaveLength(1);
 });
+
+test("the gate fails on a file with a hit, with no ledger to excuse it", async () => {
+  const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const root = await mkdtemp(join(tmpdir(), "home-gate-"));
+  await mkdir(join(root, "apps/x"), { recursive: true });
+  await writeFile(join(root, "apps/x/a.ts"), 'export const p = "/Home/Documents";\n');
+  const run = Bun.spawnSync([
+    "bun",
+    new URL("./check-home-paths.mjs", import.meta.url).pathname,
+    "--root",
+    root,
+  ]);
+  expect(run.exitCode).toBe(1);
+  expect(run.stderr.toString()).toContain("apps/x/a.ts:1");
+});

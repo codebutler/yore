@@ -1,5 +1,5 @@
 // Droplet: what a droplet's Main is (docs/cross-app-scripting.md §17). A
-// droplet is a Wren script in /Home/Library/Scripts/Droplets/ that the
+// droplet is a Wren script in /Home/Library/scripts/Droplets/ that the
 // desktop runs like an app; its `class Main is Droplet` gives the handlers
 // the runner calls, and each one is optional. Part of the bootstrap, so it
 // is in scope with no import. Its statics are declarations: Wren does not

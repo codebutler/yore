@@ -134,9 +134,9 @@ Calendar can be driven from scripts — see the
 
 ## Shared calendars
 
-- **My Calendar** stays private under `/Home/Library/Calendar`. Create another
+- **My Calendar** stays private under `/Home/Library/calendar`. Create another
   calendar with the plus beside **Calendars**. Its folder is visible in Filer
-  under `/Home/Library/Calendar/<Name>`; its event files are the calendar.
+  under `/Home/Library/calendar/<Name>`; its event files are the calendar.
 - Right-click a calendar to share it through YorePost, copy its invite link,
   change its color or name, or stop sharing. A recipient opens the YorePost
   card and chooses **Add to Calendar**. The folder then syncs over YoreNet,

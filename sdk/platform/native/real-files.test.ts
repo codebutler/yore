@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -122,4 +123,27 @@ test("the seam throws until bound", () => {
     release();
   }
   expect(() => realFileOperations()).toThrow("not bound");
+});
+
+test("a watch that fails after it starts warns, closes and does not crash", () => {
+  const watcher = Object.assign(new EventEmitter(), { closed: 0 });
+  const close = () => {
+    watcher.closed++;
+  };
+  const ops = bunRealFileOperations(macInodePath, {
+    watchPath: () => Object.assign(watcher, { close }),
+  });
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const stop = ops.watch(root, () => {});
+    const error = Object.assign(new Error("EPERM: operation not permitted, watch"), {
+      code: "EPERM",
+    });
+    expect(() => watcher.emit("error", error)).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(`[real-files] cannot watch ${root}:`, error);
+    expect(watcher.closed).toBe(1);
+    stop();
+  } finally {
+    warn.mockRestore();
+  }
 });

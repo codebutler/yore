@@ -38,9 +38,20 @@ function code(error: unknown): unknown {
 
 let sequence = 0;
 
+export interface BunRealFileOptions {
+  /** How a folder is watched (`node:fs` `watch` when none: tests pass a fake). */
+  readonly watchPath?: (
+    path: string,
+    options: { recursive: true },
+    listener: (event: string, name: string | null) => void,
+  ) => Pick<FSWatcher, "close" | "on">;
+}
+
 export function bunRealFileOperations(
   inodePath: (device: number, inode: number) => Promise<string | null>,
+  options: BunRealFileOptions = {},
 ): RealFileOperations {
+  const watchFolder = options.watchPath ?? watchPath;
   return {
     async stat(path) {
       try {
@@ -112,8 +123,15 @@ export function bunRealFileOperations(
       return homedir();
     },
     watch(path, onChange) {
-      const watcher: FSWatcher = watchPath(path, { recursive: true }, (_event, name) => {
+      const watcher = watchFolder(path, { recursive: true }, (_event, name) => {
         onChange(name ? join(path, name) : path);
+      });
+      // A recursive watch can fail after it starts (EPERM on a protected
+      // folder created inside it). An FSWatcher error with no listener would
+      // crash the app: report it as the folder going unwatched instead.
+      watcher.on("error", (error: unknown) => {
+        console.warn(`[real-files] cannot watch ${path}:`, error);
+        watcher.close();
       });
       return () => {
         watcher.close();

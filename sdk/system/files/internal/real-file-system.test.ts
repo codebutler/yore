@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -518,17 +518,44 @@ test("following a document watches its folder, never a folder only looked at", a
   }
 });
 
-test("a folder the host refuses to watch is skipped, not thrown", async () => {
+test("a folder the host refuses to watch is skipped with a warning; others still follow", async () => {
+  const protectedDir = `${home}/Protected`;
+  await mkdir(protectedDir);
+  const base = testOps(root, home);
+  const attempted: string[] = [];
   const refusing = createRealFileSystem({
     ops: {
-      ...testOps(root, home),
-      watch: () => {
-        throw Object.assign(new Error("EPERM: operation not permitted, watch"), { code: "EPERM" });
+      ...base,
+      watch: (path, onChange) => {
+        attempted.push(path);
+        if (path === protectedDir)
+          throw Object.assign(new Error("EPERM: operation not permitted, watch"), {
+            code: "EPERM",
+          });
+        return base.watch(path, onChange);
       },
     },
     appDataRoot: appData,
   });
-  const id = (await refusing.writeText(`${home}/Documents/open.txt`, "a")).id ?? "";
-  const stop = followById(refusing, id, {});
-  stop();
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const locked = (await refusing.writeText(`${protectedDir}/locked.txt`, "a")).id ?? "";
+    const path = `${home}/Documents/open.txt`;
+    const open = (await refusing.writeText(path, "a")).id ?? "";
+    const stopLocked = followById(refusing, locked, {});
+    const moved = within2s<string | undefined>((report) =>
+      followById(refusing, open, { onPath: report }),
+    );
+    await settle();
+    expect(attempted).toContain(protectedDir);
+    expect(warn).toHaveBeenCalledWith(
+      `[real-files] cannot watch ${protectedDir}:`,
+      expect.anything(),
+    );
+    renameSync(path, `${home}/Documents/renamed.txt`);
+    expect(await moved).toBe(`${home}/Documents/renamed.txt`);
+    stopLocked();
+  } finally {
+    warn.mockRestore();
+  }
 });

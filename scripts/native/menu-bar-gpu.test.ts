@@ -5,6 +5,9 @@
 // takes runs once: SDL's copy of the key never reaches the window. Needs
 // YORE_SKIA_FFI_LIBRARY and YORE_SKIA_GPU_TESTS=1 (and a Mac).
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
 import type {
   NativeAppMenuTestHooks,
@@ -314,5 +317,70 @@ gpuTest(
       keys: 1,
     });
   }),
+  30_000,
+);
+
+// The app's own Quit runs in a child process: an app whose quit were not
+// held would end the test runner with it.
+const QUIT_PROBE = `
+import { createNativeSkia } from ${JSON.stringify(new URL("../../sdk/platform/native/skia/ffi.ts", import.meta.url).pathname)};
+import { menuBarJson } from ${JSON.stringify(new URL("../../sdk/platform/native/macos/menu-bar.ts", import.meta.url).pathname)};
+const owner = createNativeSkia(process.env.YORE_SKIA_FFI_LIBRARY);
+const app = owner.createApp(5);
+const window = app.createWindow({ width: 120, height: 80, hidden: true });
+app.setMenu(menuBarJson({ appLabel: "Probe", menus: [] }));
+const pump = async (rounds) => {
+  const kinds = [];
+  for (let i = 0; i < rounds; i++) {
+    for (const event of app.events()) kinds.push(event.values[0]);
+    await Bun.sleep(20);
+  }
+  return kinds.filter((kind) => kind === 1 || kind === 37);
+};
+await pump(5);
+const shot = JSON.parse(app.menuTestHooks.snapshot());
+const quit = shot.menus[0].items.findIndex((each) => each.title === "Quit Probe");
+console.log("menu " + JSON.stringify({ chosen: app.menuTestHooks.choose([0, quit]), quits: await pump(20) }));
+app.menuTestHooks.press({ window, scancode: 20, keyCode: 12, characters: "q", modifiers: ["cmd"] });
+console.log("key " + JSON.stringify({ quits: await pump(20) }));
+console.log("alive");
+app.dispose();
+owner.dispose();
+`;
+
+gpuTest(
+  "the app menu's Quit is the same app quit as ⌘Q: SDL's quit, and the app keeps running to decide it",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "yore-menu-quit-"));
+    try {
+      const script = join(folder, "quit-probe.ts");
+      writeFileSync(script, QUIT_PROBE);
+      const child = Bun.spawn([process.execPath, script], {
+        env: process.env,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const output = await new Response(child.stdout).text();
+      await child.exited;
+      const line = (prefix: string) =>
+        JSON.parse(
+          required(
+            output.split("\n").find((each) => each.startsWith(prefix + " ")),
+            `menu-bar-gpu: the ${prefix} line in ${output}`,
+          ).slice(prefix.length + 1),
+        ) as { chosen?: boolean; quits: number[] };
+      const menu = line("menu");
+      const key = line("key");
+      expect(menu.chosen).toBe(true);
+      // SDL's quit (event 1), which the window host hands to the app
+      // runtime's quit; neither is the held quit Apple Event (37), which
+      // only another process (the Dock, a logout) sends.
+      expect(menu.quits).toEqual([1]);
+      expect(key.quits).toEqual([1]);
+      expect(output).toContain("alive");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
   30_000,
 );

@@ -1440,7 +1440,7 @@ export async function startNativeDesktop(options: {
       { DESKTOP_BACKGROUND_SERVICES },
       { DESKTOP_BOOT_SERVICES },
       { endSession },
-      { faultFromError, errorFromRejection },
+      { nativeFaultHost },
     ] = await Promise.all([
       import("./desktop-composition.ts"),
       import("../../shell/desktop-runtime-composition.ts"),
@@ -1448,7 +1448,7 @@ export async function startNativeDesktop(options: {
       import("../../shell/background-services.ts"),
       import("../../shell/boot-services-full.ts"),
       import("../../sdk/platform/session.ts"),
-      import("../../sdk/platform/lifecycle.ts"),
+      import("./faults.ts"),
     ]);
     const desktopSession = await createDesktopSession({
       bootServices: DESKTOP_BOOT_SERVICES,
@@ -1460,34 +1460,11 @@ export async function startNativeDesktop(options: {
       platform: {
         isApple: process.platform === "darwin",
         portableLinkBase: "https://yore.computer/",
-        faults: {
-          // Listening replaces Bun's own report, so print the fault too.
-          onFault(fn) {
-            const listener = (error: unknown) => {
-              console.error("[native] uncaught exception:", error);
-              fn(faultFromError(error));
-            };
-            process.on("uncaughtException", listener);
-            return () => {
-              process.off("uncaughtException", listener);
-            };
-          },
-          onUnhandled(fn) {
-            const listener = (reason: unknown) => {
-              console.error("[native] unhandled rejection:", reason);
-              fn(errorFromRejection(reason));
-            };
-            process.on("unhandledRejection", listener);
-            return () => {
-              process.off("unhandledRejection", listener);
-            };
-          },
-          restart() {
-            endSession("restart").catch((error: unknown) => {
-              console.error("[native] restart after a crash failed:", error);
-            });
-          },
-        },
+        faults: nativeFaultHost(() => {
+          endSession("restart").catch((error: unknown) => {
+            console.error("[native] restart after a crash failed:", error);
+          });
+        }),
         // A native launch carries no invite link.
         launchLink: () => null,
         desktop: PLAIN_DESKTOP_PRESENTATION,

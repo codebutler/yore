@@ -87,3 +87,46 @@ test("opens run one at a time: the second waits for the first to settle", async 
   await settle();
   expect(opened).toEqual(["/a", "/b"]);
 });
+
+test("a paused queue (a session restarting) keeps what it has not opened for the next session", async () => {
+  const r = recorder();
+  r.requests.ready();
+  r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
+  await settle();
+  // The session goes: nothing more runs against it, nothing is dropped.
+  r.requests.pause();
+  r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
+  r.requests.push({ kind: "url", value: "text:new" });
+  await settle();
+  expect(r.opened).toEqual(["file /Users/a/one.txt"]);
+  // The new session is ready: they open there, in order.
+  r.requests.ready();
+  await settle();
+  expect(r.opened).toEqual(["file /Users/a/one.txt", "file /Users/a/two.txt", "url text:new"]);
+});
+
+test("pausing while an open runs stops the queue after it", async () => {
+  const opened: string[] = [];
+  let finish: () => void = () => {};
+  const requests = createOpenRequests(
+    {
+      file(path) {
+        opened.push(path);
+        return path === "/a" ? new Promise<void>((done) => (finish = done)) : Promise.resolve();
+      },
+      url: () => Promise.resolve(),
+    },
+    () => {},
+  );
+  requests.ready();
+  requests.push({ kind: "file", value: "/a" });
+  requests.push({ kind: "file", value: "/b" });
+  await settle();
+  requests.pause();
+  finish();
+  await settle();
+  expect(opened).toEqual(["/a"]);
+  requests.ready();
+  await settle();
+  expect(opened).toEqual(["/a", "/b"]);
+});

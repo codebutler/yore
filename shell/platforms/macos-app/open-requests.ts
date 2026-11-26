@@ -14,7 +14,14 @@ export function createOpenRequests(
   open: { file(path: string): Promise<void>; url(url: string): Promise<void> },
   /** Hears an open that failed; the next still runs. */
   report: (error: unknown, request: OpenRequest) => void,
-): { push(request: OpenRequest): void; ready(): void } {
+): {
+  push(request: OpenRequest): void;
+  /** The session is ready: what waits opens. */
+  ready(): void;
+  /** The session is going (a restart): nothing more opens until the next
+   *  is ready, and what waits is kept for it. */
+  pause(): void;
+} {
   const waiting: OpenRequest[] = [];
   let isReady = false;
   let running = false;
@@ -22,7 +29,9 @@ export function createOpenRequests(
     if (running) return;
     running = true;
     try {
-      for (let request = waiting.shift(); request; request = waiting.shift()) {
+      while (isReady) {
+        const request = waiting.shift();
+        if (!request) break;
         try {
           await (request.kind === "file" ? open.file(request.value) : open.url(request.value));
         } catch (error) {
@@ -41,6 +50,9 @@ export function createOpenRequests(
     ready() {
       isReady = true;
       void drain();
+    },
+    pause() {
+      isReady = false;
     },
   };
 }

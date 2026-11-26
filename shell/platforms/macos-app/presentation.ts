@@ -59,8 +59,10 @@ export async function presentPackage(
     },
   );
   // What macOS asks the app to open waits for the session (a document
-  // double-clicked while the app was not running arrives as it starts).
-  let openRequests = runOpenRequests(pkg);
+  // double-clicked while the app was not running arrives as it starts). One
+  // queue for every run: a restarting session pauses it, and what it had
+  // not opened opens in the next.
+  const openRequests = runOpenRequests(pkg);
   const policy = desktopNativeWindowPolicy(
     () => {
       if (!windows) throw new Error("The app's window system is not running");
@@ -73,6 +75,10 @@ export async function presentPackage(
   );
   for (;;) {
     const restart = new AbortController();
+    // A session that is restarting opens nothing more.
+    restart.signal.addEventListener("abort", () => {
+      openRequests.pause();
+    });
     await runStandaloneApp(native, layout, readAsset, {
       policy,
       storage: storageHost(),
@@ -118,6 +124,7 @@ export async function presentPackage(
         return {
           closed: () => restart.signal.aborted || owner.signal.aborted,
           async dispose() {
+            openRequests.pause();
             try {
               for (const listener of suspendListeners) listener();
             } finally {
@@ -131,9 +138,6 @@ export async function presentPackage(
       },
     });
     if (!restart.signal.aborted) return;
-    // A restarted session waits again; what the last one had not opened
-    // is dropped with it.
-    openRequests = runOpenRequests(pkg);
   }
 }
 

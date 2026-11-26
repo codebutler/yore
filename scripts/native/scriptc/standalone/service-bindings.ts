@@ -1,0 +1,125 @@
+// Which optional bindings a packaged app gets: each row names a module whose
+// presence in the app's own import graph needs a binding, and the binding
+// (a module under shell/platforms/macos-app/services/ whose default export
+// is a `SingleAppBinding`). The build reads the app's graph from its
+// manifest, keeps the rows it reaches and emits a main.ts that imports just
+// those bindings (build-app.ts); the session gives them to the app's
+// runtime (shell/platforms/macos-app/runtime.ts).
+//
+// The rows are what the YoreOS desktop's composition (createDesktopRuntime
+// and its host services) gives every app, that an app's code can reach:
+//
+// | Desktop                         | Standalone app                        |
+// |---------------------------------|---------------------------------------|
+// | installLinkOpener               | link-opener (a Link, a styled link)   |
+// | clipboard (its host adapters)   | clipboard (the Mac's, via its window) |
+// | externalFiles host service      | external-files (the dropped paths)    |
+// | dockFloat host service          | dock-float (a tool window)            |
+// | beginSpeechSession              | speech                                |
+// | beginAudioMediaSession          | audio-media                           |
+// | beginMagicSnifferSession        | magic                                 |
+// | beginFileExports                | file-exports                          |
+// | sessions host service (engines, | none: the runtime's own sessions say  |
+// |   web content, PDF)             |   "… is not available in a standalone |
+// |                                 |   app" (the Mac app has no engines)   |
+// | bindPortableLinkBase            | always bound by the session           |
+// | beginExternalDropImports        | none: external-files copies nothing   |
+// |                                 |   into the desktop's records          |
+//
+// Only value imports count: a module named only in an `import type` is
+// erased, so it needs no binding.
+
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
+import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
+import { repository } from "./build.ts";
+
+export interface ServiceBinding {
+  /** A repo-relative module path (a trailing `*`: any module under it)
+   *  whose presence in the app's graph needs `binding`. */
+  readonly service: string;
+  /** The repo-relative module whose default export is the binding. */
+  readonly binding: string;
+}
+
+const SERVICES = "shell/platforms/macos-app/services";
+
+export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
+  // The modules that make links: the Link widget, a styled run's
+  // `link(href)` and Markdown's links. The opener itself is read by the
+  // presenting host's link service, not imported by the app.
+  { service: "sdk/platform/link-opener.ts", binding: `${SERVICES}/link-opener.ts` },
+  { service: "sdk/gui/internal/widgets/link.ts", binding: `${SERVICES}/link-opener.ts` },
+  { service: "sdk/gui/styled-text.ts", binding: `${SERVICES}/link-opener.ts` },
+  { service: "sdk/gui/internal/markdown-runs.ts", binding: `${SERVICES}/link-opener.ts` },
+  { service: "sdk/platform/clipboard.ts", binding: `${SERVICES}/clipboard.ts` },
+  // The toolkit's file-drop targets read the externalFiles host service.
+  { service: "sdk/gui/internal/drag-drop.ts", binding: `${SERVICES}/external-files.ts` },
+  { service: "sdk/gui/internal/widgets/dock-layout.ts", binding: `${SERVICES}/dock-float.ts` },
+  { service: "sdk/system/speech.ts", binding: `${SERVICES}/speech.ts` },
+  { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/speech.ts` },
+  { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },
+  { service: "sdk/system/files/internal/magic.ts", binding: `${SERVICES}/magic.ts` },
+  {
+    service: "sdk/system/files/internal/file-transfer.ts",
+    binding: `${SERVICES}/file-exports.ts`,
+  },
+];
+
+/** Whether `row` names `file`. */
+function names(row: ServiceBinding, file: string): boolean {
+  return row.service.endsWith("*")
+    ? file.startsWith(row.service.slice(0, -1))
+    : file === row.service;
+}
+
+/** The rows of `table` whose service the app at `entry` (a repo-relative
+ *  path, its manifest) reaches through value imports: one row per binding,
+ *  the first that matched, in table order. A graph that cannot be read
+ *  (a computed import, a missing file) throws, since it could hide a
+ *  service the app needs. */
+export function reachedBindings(
+  entry: string,
+  table: readonly ServiceBinding[],
+): Promise<ServiceBinding[]> {
+  return Promise.resolve().then(() => {
+    const graph = inspectImportGraph({
+      root: repository,
+      entries: [entry],
+      traverseTypeOnly: false,
+      // Vendored code and packages reach no Yore service.
+      trusted: (name: string) =>
+        name.startsWith("vendor/") || name.includes("node_modules/") || name.startsWith("../"),
+    });
+    if (graph.failures.length)
+      throw new Error(`Cannot read ${entry}'s import graph:\n${graph.failures.join("\n")}`);
+    const files = graph.files.map((file) => file.replaceAll("\\", "/"));
+    const reached: ServiceBinding[] = [];
+    const bindings = new Set<string>();
+    for (const row of table) {
+      if (bindings.has(row.binding) || !files.some((file) => names(row, file))) continue;
+      bindings.add(row.binding);
+      reached.push(row);
+    }
+    return reached;
+  });
+}
+
+/** The bindings `rows` name, loaded (what an emitted main.ts imports). */
+export async function loadBindings(rows: readonly ServiceBinding[]): Promise<SingleAppBinding[]> {
+  const loaded: SingleAppBinding[] = [];
+  for (const binding of new Set(rows.map((row) => row.binding))) {
+    const module = (await import(pathToFileURL(resolve(repository, binding)).href)) as {
+      default: SingleAppBinding;
+    };
+    loaded.push(module.default);
+  }
+  return loaded;
+}
+
+/** The bindings app `id` is given, loaded: for tests that present a
+ *  package without building it. */
+export async function appBindings(id: string): Promise<SingleAppBinding[]> {
+  return loadBindings(await reachedBindings(`apps/${id}/manifest.ts`, SERVICE_BINDINGS));
+}

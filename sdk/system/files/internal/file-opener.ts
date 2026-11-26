@@ -29,37 +29,21 @@ import { propertyAt } from "../../../std/record.ts";
 // The opener uses the shared loadAppModule cache so opening a file
 // double-clicks the same module instance the Start menu would.
 
-import { APPS, openApp, loadAppModule } from "../../apps.ts";
+import { APPS, openApp } from "../../apps.ts";
 import { stat as vfsStat, resolveAlias } from "../../files.ts";
-import { type DialogParent, alertDialog } from "../../dialog.ts";
+import type { DialogParent } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./iso-mount.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { entryName, openWithApp, showOpenError, type OpenableEntry } from "./open-with-app.ts";
 import {
   extensionClaimants,
   needsContentDetection,
   resolveFileHandler,
 } from "./file-opener-policy.ts";
 
-// The VFS-entry slice the opener reads. Deliberately loose (all optional +
-// index signature) — entries arrive from stat/list, from OS-drag payloads,
-// and from callers' synthetic "Open With" objects, and only a subset of
-// fields is present on any given one.
-export interface OpenableEntry {
-  type?: string;
-  path?: string | null;
-  name?: string;
-  origName?: string;
-  label?: unknown;
-  creator?: unknown;
-  appId?: string;
-  launchable?: boolean;
-  target?: string;
-  mime?: string;
-  id?: string;
-  [key: string]: unknown;
-}
+export type { OpenableEntry } from "./open-with-app.ts";
 
 class BrokenAliasError extends YoreError<"EBROKENALIAS"> {
   readonly entry: OpenableEntry;
@@ -233,55 +217,6 @@ export async function candidateAppsFor(entry: OpenableEntry | null | undefined) 
   return out;
 }
 
-function entryName(entry: OpenableEntry) {
-  const label: unknown = entry.label || entry.name || entry.path || "this file";
-  return String(label);
-}
-
-// Sheets onto the window the open was requested from when there is one (a Filer
-// folder); an intent from the desktop, a URL or a droplet has no owning window
-// and degrades to a centered screen modal.
-function showOpenError(message: string, entry: OpenableEntry, parent: DialogParent = null) {
-  console.warn("[file-opener]", message, entry);
-  // A notice still open when the session ends rejects; that is not news.
-  alertDialog(message, { parent, title: "Can’t open" }).catch((error: unknown) => {
-    console.warn("[file-opener] notice closed:", error);
-  });
-}
-
-async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogParent = null) {
-  const app = propertyAt(APPS, appId);
-  if (!app) {
-    showOpenError(
-      `Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`,
-      entry,
-      parent,
-    );
-    return;
-  }
-  const mod = await loadAppModule(appId);
-  if (typeof mod.openFile !== "function") {
-    showOpenError(
-      `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t know how to open files.`,
-      entry,
-      parent,
-    );
-    return;
-  }
-  try {
-    return await mod.openFile(entry);
-  } catch (error) {
-    // The app could not open it (unreadable, or a document its editor cannot
-    // show here): say so like the two refusals above, rather than letting the
-    // rejection reach the crash screen. A cancelled install is the user's own
-    // choice, not a failure.
-    if (error && typeof error === "object" && "code" in error && error.code === "CANCELLED") return;
-    const reason = error instanceof Error ? error.message : String(error);
-    showOpenError(`Can’t open “${entryName(entry)}” — ${reason}`, entry, parent);
-  }
-  return undefined;
-}
-
 // An alias, shortcut or startup item that points into Neighbors is an
 // explicit open: its host is connected and its share mounted first, through
 // the Neighbors service's one helper for that. When that fails, the host's
@@ -296,7 +231,7 @@ async function readyNeighborTarget(path: string, parent: DialogParent): Promise<
   if (!("error" in outcome)) return false;
   if (!outcome.hostPath) return true;
   const host = await vfsStat(outcome.hostPath).catch(() => null);
-  if (host) await openViaApp("filer", host, parent);
+  if (host) await openWithApp("filer", host, parent);
   return false;
 }
 
@@ -380,7 +315,7 @@ export async function openEntry(
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs), mime, or extension.
     const fileApp = await resolvedDefaultAppFor(entry);
-    if (fileApp) return openViaApp(fileApp, entry, parent);
+    if (fileApp) return openWithApp(fileApp, entry, parent);
 
     // Nothing handles it — let the user choose (or save to disk).
     const { openWithDialog } = await import("../../../../shell/file-manager/open-with-dialog.ts");
@@ -397,7 +332,7 @@ export async function openEntry(
     );
     return;
   }
-  return openViaApp(appId, entry, parent);
+  return openWithApp(appId, entry, parent);
 }
 
 // Open `entry` with a specific app — the "Open With ▸" seam. Bypasses
@@ -413,5 +348,5 @@ export async function openEntryWith(
   if (!entry) return;
   if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry, parent);
   if (entry.launchable && appId === entry.appId) return openEntry(entry, parent);
-  return openViaApp(appId, entry, parent);
+  return openWithApp(appId, entry, parent);
 }

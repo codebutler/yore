@@ -1,9 +1,9 @@
-// The macOS app root's own bindings: its storage, and every seam the
+// The macOS app root's own bindings: its storage and identity, and every seam the
 // registry (../seams.ts) marks `unavailable` for it and does not leave
 // unbound, bound to `unavailable()` so reaching one names the feature
-// instead of failing as "not bound". The YoreOS root it runs binds the
-// shared seams; session.ts binds the app's files, which are built over the
-// real file operations bound here.
+// instead of failing as "not bound". The app's runtime (runtime.ts, or the
+// YoreOS root for a Wrench package) binds the shared seams and the app's
+// files, which are built over the real file operations bound here.
 
 import { bindSeam } from "../seams.ts";
 import { unavailable } from "../unavailable.ts";
@@ -22,6 +22,11 @@ import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-ho
 import { bindSpeechAudio } from "../../../sdk/platform/speech.ts";
 import { bindStorageHost, type StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindWebDocumentHost } from "../../../sdk/platform/web-document-host.ts";
+import { bindAlertAnnouncer } from "../../../sdk/system/dialog/internal/alert-announcer.ts";
+import {
+  bindIdentityPersistence,
+  type IdentityPersistence,
+} from "../../../sdk/system/identity/internal/identity-persistence.ts";
 
 const missing = (feature: string): never => unavailable(feature, "macos-app");
 /** The same, as the rejection of an answer a caller awaits. */
@@ -34,10 +39,13 @@ const missingLater = (feature: string) =>
 export function bindMacosAppPlatform(
   storage: StorageHost,
   realFiles: RealFileOperations,
+  /** The identity every standalone app shares (./shared-store.ts). */
+  identity: IdentityPersistence,
 ): () => void {
   const releases: Array<() => void> = [];
   try {
     releases.push(bindSeam("bindStorageHost", () => bindStorageHost(storage)));
+    releases.push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(identity)));
     releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
     releases.push(
       bindSeam("bindBootPresentation", () =>
@@ -94,6 +102,11 @@ export function bindMacosAppPlatform(
     );
     releases.push(
       bindSeam("bindSpeechAudio", () => bindSpeechAudio(() => missing("Speech audio"))),
+    );
+    // An alert with Talking Alerts on says why it is silent; with them off
+    // the announcer is never asked.
+    releases.push(
+      bindSeam("bindAlertAnnouncer", () => bindAlertAnnouncer(() => missing("Talking Alerts"))),
     );
     releases.push(
       bindSeam("bindWebDocumentHost", () =>

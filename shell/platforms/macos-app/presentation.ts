@@ -1,9 +1,11 @@
-import { composeDesktopHostServices } from "../../desktop-host-service-composition.ts";
-import { PLAIN_DESKTOP_PRESENTATION } from "../yoreos.ts";
+import { PLAIN_DESKTOP_PRESENTATION } from "../desktop-presentation.ts";
 import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { startPackagedSession } from "./session.ts";
+import type { SingleAppBinding } from "./runtime.ts";
+import { openLink } from "../../../sdk/platform/link-opener.ts";
+import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import { runStandaloneApp, type StandaloneAppSpec } from "./window.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
@@ -18,7 +20,7 @@ import {
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { stat } from "../../../sdk/system/files.ts";
-import { openEntryWith } from "../../../sdk/system/files/internal/file-opener.ts";
+import { openWithApp } from "../../../sdk/system/files/internal/open-with-app.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
@@ -55,6 +57,8 @@ export async function presentPackage(
   readAsset: (path: string) => Promise<ArrayBuffer>,
   /** Where app data folders are (`~/Library/Application Support/Yore`). */
   appDataRoot: string,
+  /** The optional seams the app's code reaches (the build's choice). */
+  bindings: readonly SingleAppBinding[],
   /** Hears each run's window host and renderer (a probe's screenshots). */
   observe?: StandaloneAppSpec["observe"],
 ) {
@@ -71,6 +75,11 @@ export async function presentPackage(
   });
   const links = nativeExternalLinks((error) => {
     console.error(error);
+  });
+  // The Mac's pasteboard, through the key window (or any open one).
+  const clipboard = nativeClipboardHost(() => {
+    const win = host?.keyWindow() ?? host?.windows()[0] ?? null;
+    return win ? (host?.nativeWindow(win) ?? null) : null;
   });
   // The app's quit (⌘Q, the Dock's Quit, a logout) is the runtime's: its
   // documents' close prompts run, and may cancel it. One at a time: a
@@ -129,20 +138,19 @@ export async function presentPackage(
         ),
       storage: storageHost(),
       ...(observe ? { observe } : {}),
+      // A clicked link goes where the app's link opener sends it (its
+      // binding: a web address to the browser, any other through the URL
+      // registry).
       openLink: (url) => {
-        links.open(url);
+        openLink(url);
       },
-      async mount(environment, root) {
+      async mount(environment, root, preferences) {
         host = root;
         const files = createRealFileSystem({ ops: realFileOperations(), appDataRoot });
         const suspendListeners = new Set<() => void>();
         const owner = await startPackagedSession(pkg, files, readAsset, {
           environment,
           root,
-          services: composeDesktopHostServices({
-            engine: () => null,
-            webContent: () => null,
-          }),
           platform: {
             isApple: true,
             portableLinkBase: "https://yore.computer/",
@@ -157,6 +165,9 @@ export async function presentPackage(
               return Promise.resolve({ disposition: "delegated", target: "external-os" });
             },
           },
+          bindings,
+          clipboard,
+          preferences,
           onSuspend: (callback) => {
             suspendListeners.add(callback);
             return () => {
@@ -230,7 +241,8 @@ function runOpenRequests(pkg: AppPackage) {
       async file(path) {
         const entry = await stat(path);
         if (!entry) throw new Error(`“${path}” is not there`);
-        await openEntryWith(pkg.initialApp, entry);
+        // The package's one app opens it: nothing else is installed.
+        await openWithApp(pkg.initialApp, entry);
       },
       // The dispatcher says itself when nothing opens the URL.
       async url(url) {

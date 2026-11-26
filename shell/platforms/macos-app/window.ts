@@ -22,6 +22,7 @@ import {
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
+import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
@@ -386,8 +387,13 @@ export interface StandaloneAppSpec {
   /** Saves every print to this PDF instead of showing the print panel. */
   readonly printDestination?: string;
   openLink(url: string): void;
-  /** Starts the app's session: its windows mount through `root`. */
-  mount(environment: UiEnvironment, root: NativeWindowHost): Promise<StandaloneSession>;
+  /** Starts the app's session: its windows mount through `root`, and
+   *  `preferences` is the appearance the windows paint with. */
+  mount(
+    environment: UiEnvironment,
+    root: NativeWindowHost,
+    preferences: AppearancePreferences,
+  ): Promise<StandaloneSession>;
   /** Starts the app's menu bar over its native app and windows: refreshed
    *  after every pump, its chosen items (app event 38) run through it. */
   menuBar?(app: NativeSkiaApp, host: NativeWindowHost): MenuBar;
@@ -518,7 +524,7 @@ export async function runStandaloneApp(
   let session: StandaloneSession | undefined;
   try {
     menuBar = spec.menuBar?.(app, host) ?? null;
-    session = await spec.mount(environment, host);
+    session = await spec.mount(environment, host, preferences);
     let started = false;
     const start: { failure: { error: unknown } | null } = { failure: null };
     while (!session.closed()) {

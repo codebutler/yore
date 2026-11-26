@@ -9,9 +9,11 @@ import { pathToFileURL } from "node:url";
 import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
 import { bindMacosAppPlatform } from "./macos-app/bindings.ts";
 import { startPackagedSession } from "./macos-app/session.ts";
+import { openSharedYoreStore } from "./macos-app/shared-store.ts";
+import { bunSqliteFileHost } from "../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
+import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
 import { createDesktopRuntime } from "../desktop-runtime.ts";
 import { testHostPlatform } from "../test-host-platform.ts";
-import { composeDesktopHostServices } from "../desktop-host-service-composition.ts";
 import { recordingWindowEnvironment } from "../../sdk/gui/test-environment.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
@@ -32,10 +34,19 @@ import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
 import { serviceStorageHost } from "../../sdk/platform/service-storage-host.ts";
 import { createSpeechAudio } from "../../sdk/platform/speech.ts";
 import { webDocumentHost } from "../../sdk/platform/web-document-host.ts";
+import { writeLocalStorage } from "../../sdk/platform/storage.ts";
+import {
+  announceAlert,
+  TALKING_ALERTS_KEY,
+} from "../../sdk/system/dialog/internal/alert-announcer.ts";
 import { createNativeStorage } from "../../scripts/native/storage.ts";
 import { writeAppPackage } from "../../scripts/native/scriptc/standalone/build-app.ts";
 import { repository } from "../../scripts/native/scriptc/standalone/build.ts";
 import type { AppPackage } from "../../scripts/native/scriptc/standalone/package.ts";
+import {
+  loadBindings,
+  SERVICE_BINDINGS,
+} from "../../scripts/native/scriptc/standalone/service-bindings.ts";
 import { inspectImportGraph } from "../../scripts/renderer/import-graph.mjs";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -136,22 +147,33 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
     screen.scheduler.advance(16);
   }, 16);
   const recording = recordSeamBindings();
-  const release = bindMacosAppPlatform(storage, ops);
+  const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
+  const release = bindMacosAppPlatform(storage, ops, shared.identity);
   try {
     const files = createRealFileSystem({
       ops: realFileOperations(),
       appDataRoot: join(profile, "support"),
     });
+    // Every optional binding: a seam the macOS app binds only for an app
+    // that reaches it is bound here, as the `owner` column says it can be.
     const session = await startPackagedSession(appPackage, files, readAsset, {
       environment,
       platform: testHostPlatform({ isApple: true }).platform,
-      services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
       onSuspend: () => () => {},
+      preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
+      bindings: await loadBindings(SERVICE_BINDINGS),
+      clipboard: {
+        readText: () => Promise.resolve(null),
+        writeText: () => Promise.resolve(false),
+        readImage: () => Promise.resolve(null),
+        writeImage: () => Promise.resolve(false),
+      },
     });
     await session.dispose();
   } finally {
     recording.stop();
     release();
+    shared.dispose();
     clearInterval(timer);
     environment.dispose();
     screen.environment.dispose();
@@ -180,6 +202,13 @@ const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
     () => serviceStorageHost().transaction("web", [], "readonly", () => Promise.resolve(null)),
   ],
   bindSpeechAudio: [() => createSpeechAudio()],
+  // An alert with Talking Alerts on (with them off the announcer is not asked).
+  bindAlertAnnouncer: [
+    () => {
+      writeLocalStorage(TALKING_ALERTS_KEY, JSON.stringify({ textOn: true }));
+      announceAlert("Disk full.", Promise.resolve(), undefined);
+    },
+  ],
   bindWebDocumentHost: [() => webDocumentHost().prepare("")],
 };
 
@@ -190,9 +219,11 @@ test("every seam the macOS app stubs throws the unavailable error when reached",
   expect(Object.keys(STUBBED).sort()).toEqual([...stubbed].sort());
   const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
   const storage = createNativeStorage(profile);
+  const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
   const release = bindMacosAppPlatform(
     storage,
     bunRealFileOperations(() => Promise.resolve(null)),
+    shared.identity,
   );
   try {
     for (const seam of stubbed) {
@@ -204,6 +235,7 @@ test("every seam the macOS app stubs throws the unavailable error when reached",
     }
   } finally {
     release();
+    shared.dispose();
     storage.dispose();
     await rm(profile, { recursive: true, force: true });
   }

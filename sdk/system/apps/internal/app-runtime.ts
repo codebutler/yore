@@ -73,6 +73,9 @@ export interface AppRuntimeOptions {
     program: Program,
   ) => AppFactoryContext;
   readonly loadDevelopmentHost: () => Promise<AppRuntimeDevelopmentHost>;
+  /** What asking for an app the catalog does not have throws: "Unknown
+   *  app" by default; a standalone app names the app it cannot reach. */
+  readonly missingApp?: (id: string) => never;
 }
 
 export class AppRuntimeDisposedError extends Error {
@@ -106,6 +109,9 @@ export function createAppRuntime({
   windows: windowPolicy,
   createFactoryContext,
   loadDevelopmentHost,
+  missingApp = (id) => {
+    throw new Error("Unknown app: " + id);
+  },
 }: AppRuntimeOptions) {
   const APPS: Record<string, AppManifest> = { ...catalog };
   const providedOwners = new Map<string, string>();
@@ -839,7 +845,7 @@ export function createAppRuntime({
       }
     }
     const entry = manifestOf(id);
-    if (!entry) throw new Error("Unknown app: " + id);
+    if (!entry) return missingApp(id);
     const rec = ensureRecord(id);
     if (rec.instance) {
       if (launchOwner === null) rec.instanceOwner = null;
@@ -1748,7 +1754,7 @@ export function createAppRuntime({
     let mod: AppInstance | null = null;
     try {
       const entry = manifestOf(id);
-      if (!entry) throw new Error("Unknown app: " + id);
+      if (!entry) return missingApp(id);
       mod = await raceOperation(operation, loadApp(id, operation));
       if (entry.kind === "app") {
         await raceOperation(operation, mod.show?.(...args));
@@ -1790,7 +1796,7 @@ export function createAppRuntime({
     let mod: AppInstance | null = null;
     try {
       const entry = manifestOf(id);
-      if (!entry) throw new Error("Unknown app: " + id);
+      if (!entry) return missingApp(id);
       mod = await raceOperation(operation, loadApp(id, operation));
       if (entry.kind === "app") {
         if (mod.isVisible?.()) await raceOperation(operation, mod.hide?.());
@@ -1846,7 +1852,7 @@ export function createAppRuntime({
     let mod: AppInstance | null = null;
     try {
       const entry = manifestOf(id);
-      if (!entry) throw new Error("Unknown app: " + id);
+      if (!entry) return missingApp(id);
       if (!VISUAL_KINDS.has(entry.kind)) {
         throw new Error("startApp only valid for visual kinds (wallpaper/saver): " + id);
       }

@@ -69,6 +69,8 @@ export class FakeOsWindow {
       focused(window: FakeOsWindow): void;
       shown(window: FakeOsWindow): void;
       disposed(window: FakeOsWindow): void;
+      /** The pasteboard every window reads and writes. */
+      clipboard?: { text: string | null };
     } = { focused() {}, shown() {}, disposed() {} },
   ) {
     // A popup's place is in its parent's coordinates, from its offset.
@@ -169,8 +171,12 @@ export class FakeOsWindow {
         this.prints.push({ pdf, title: options.title, landscape: options.landscape });
       },
       printStatus: () => this.printStatus,
-      readClipboardText: () => null,
-      writeClipboardText: () => true,
+      readClipboardText: () => this.os.clipboard?.text ?? null,
+      writeClipboardText: (text) => {
+        if (this.os.clipboard) this.os.clipboard.text = text;
+        return true;
+      },
+      readClipboardHtml: () => null,
       setHitRegions: (regions) => {
         this.regions = regions;
       },
@@ -252,7 +258,10 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     key = fake;
     push(fake, 11);
   };
+  /** The pasteboard: what the app last copied. */
+  const clipboard: { text: string | null } = { text: null };
   const os = {
+    clipboard,
     focused,
     // A popup menu takes the keyboard as it shows (SDL_WINDOW_POPUP_MENU).
     shown(fake: FakeOsWindow) {
@@ -305,6 +314,7 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     cursors,
     terminateReplies,
     menus,
+    clipboard,
     windows,
     handleOf,
     push,

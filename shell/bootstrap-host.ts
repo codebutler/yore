@@ -38,6 +38,8 @@ import { loadBrowserRuntimeBundle } from "../sdk/platform/vendors/browser-runtim
 import { bindGamepadHost } from "../sdk/platform/gamepads.ts";
 import { browserGamepadHost } from "../sdk/platform/browser-gamepads.ts";
 import { bindSpeechAudio } from "../sdk/platform/speech.ts";
+import { bindAlertAnnouncer } from "../sdk/system/dialog/internal/alert-announcer.ts";
+import { speechAlertAnnouncer } from "./talking-alerts.ts";
 import { createBrowserSpeechAudio } from "../sdk/platform/browser-speech.ts";
 import { bindSystemInfoHost } from "../sdk/platform/system-info.ts";
 import { browserSystemInfo } from "../sdk/platform/browser-system-info.ts";
@@ -89,6 +91,7 @@ const unbindAudioMedia = bindAudioMedia(browserAudioMedia);
 const unbindRuntimeBundles = bindRuntimeBundles(loadBrowserRuntimeBundle);
 const unbindGamepads = bindGamepadHost(browserGamepadHost);
 const unbindSpeechAudio = bindSpeechAudio(createBrowserSpeechAudio);
+const unbindAlertAnnouncer = bindAlertAnnouncer(speechAlertAnnouncer);
 const unbindSystemInfo = bindSystemInfoHost(browserSystemInfo);
 const unbindImageScaling = bindImageScalingHost(browserImageScaling);
 const unbindPixelEncoding = bindPixelEncodingHost(browserPixelEncoding);
@@ -123,6 +126,7 @@ export function releaseBrowserHost(): void {
   unbindRuntimeBundles();
   unbindGamepads();
   unbindSpeechAudio();
+  unbindAlertAnnouncer();
   unbindSystemInfo();
   unbindImageScaling();
   unbindPixelEncoding();

@@ -27,6 +27,16 @@ import { startRun, type RunOutput } from "./runtime.ts";
 import { wireByName } from "./test-wiring.ts";
 import { recordingWindowEnvironment } from "../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
+import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 const host = recordingWindowEnvironment(1024, 720, { host: null });
 const releases: (() => void)[] = [];

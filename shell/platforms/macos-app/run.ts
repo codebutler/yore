@@ -12,8 +12,11 @@ import { editorBidiWorkers } from "../../../sdk/gui/internal/editor-worker-facto
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { macInodePath } from "../../../sdk/platform/native/macos/inode-path.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
+import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
 import { nodeWorker } from "../../../scripts/native/node-worker.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
+import type { SingleAppBinding } from "./runtime.ts";
+import { openSharedYoreStore, withSharedPreferences } from "./shared-store.ts";
 
 /** What a toolchain gives the packaged app. */
 export interface PackagedAppPlatform {
@@ -23,19 +26,22 @@ export interface PackagedAppPlatform {
   readAsset(path: string): Promise<ArrayBuffer>;
   /** The app's preferences store in its profile folder. */
   storage(profile: string): StorageHost & { dispose(): void };
+  /** SQLite, for the settings and identity every app shares. */
+  sqlite: SqliteFileHost;
 }
 
 export async function runPackagedAppOn(
   pkg: AppPackage,
   createBidiWorker: () => Worker,
   platform: PackagedAppPlatform,
+  /** The optional seams the app's code reaches (the emitted main.ts's). */
+  bindings: readonly SingleAppBinding[],
 ) {
   const appDataRoot = join(homedir(), "Library", "Application Support", "Yore");
-  const profile = join(appDataRoot, pkg.initialApp);
-  mkdirSync(profile, { recursive: true });
-  const storage = platform.storage(profile);
+  const opened = openPackagedStorage(appDataRoot, pkg.initialApp, platform);
   try {
-    const unbind = bindMacosAppPlatform(storage, bunRealFileOperations(macInodePath));
+    const { storage, identity } = opened;
+    const unbind = bindMacosAppPlatform(storage, bunRealFileOperations(macInodePath), identity);
     try {
       const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
       try {
@@ -47,6 +53,7 @@ export async function runPackagedAppOn(
             platform.layout,
             (path) => platform.readAsset(path),
             appDataRoot,
+            bindings,
           );
         } finally {
           native.dispose();
@@ -58,6 +65,45 @@ export async function runPackagedAppOn(
       unbind();
     }
   } finally {
-    storage.dispose();
+    opened.dispose();
+  }
+}
+
+/** The packaged app's storage: the system preferences and identity every
+ *  app shares (`Yore/settings.sqlite3`, `Yore/identity.sqlite3`), and the
+ *  app's own preferences in its launcher profile, `Yore/Profiles/<app id>/`.
+ *  The profile is kept out of the app's data folder (`Yore/<app id>/`, the
+ *  files' `appDataFolder`), which holds only what the app itself stores. */
+export function openPackagedStorage(
+  appDataRoot: string,
+  appId: string,
+  platform: Pick<PackagedAppPlatform, "storage" | "sqlite">,
+) {
+  const profile = join(appDataRoot, "Profiles", appId);
+  mkdirSync(profile, { recursive: true });
+  const shared = openSharedYoreStore(appDataRoot, platform.sqlite);
+  try {
+    const own = platform.storage(profile);
+    try {
+      const storage = withSharedPreferences(own, shared);
+      return {
+        storage,
+        identity: shared.identity,
+        dispose() {
+          try {
+            storage.dispose();
+            own.dispose();
+          } finally {
+            shared.dispose();
+          }
+        },
+      };
+    } catch (error) {
+      own.dispose();
+      throw error;
+    }
+  } catch (error) {
+    shared.dispose();
+    throw error;
   }
 }

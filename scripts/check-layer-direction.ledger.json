@@ -4,7 +4,6 @@
   "sdk/system/chat-proxy/internal/chat-bridge.ts -> sdk/net/chat/lobby.ts",
   "sdk/system/chat-proxy/internal/chat-bridge.ts -> sdk/net/chat/internal/debug.ts",
   "sdk/system/chat-proxy/internal/chat-bridge.ts -> sdk/net/chat/internal/protocol.ts",
-  "sdk/system/documents/internal/document-history.ts -> shell/file-manager/version-history.ts",
   "sdk/system/files/internal/file-opener.ts -> shell/desktop/wallpaper.ts",
   "sdk/system/files/internal/file-opener.ts -> shell/file-manager/open-with-dialog.ts",
   "sdk/system/packages/internal/linux-channel.ts -> sdk/lib/linux/internal/mode.ts",

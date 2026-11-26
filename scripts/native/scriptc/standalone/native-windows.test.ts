@@ -22,6 +22,7 @@ import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engi
 import { appWindows, getProc } from "../../../../sdk/system/apps.ts";
 import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
+import { hostServicesOf } from "../../../../sdk/gui/internal/host-services.ts";
 import { Menu } from "../../../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../../../sdk/gui/menu.ts";
 import {
@@ -36,6 +37,13 @@ import { createNativeStorage } from "../../storage.ts";
 import type { AppPackage } from "./package.ts";
 import { writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
+import {
+  appBindings,
+  loadBindings,
+  reachedBindings,
+  SERVICE_BINDINGS,
+} from "./service-bindings.ts";
+import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
 // The macOS app root is the Mac's: its external links, panels and windows
 // are macOS realizations, so these sessions run only on a Mac.
@@ -65,6 +73,8 @@ async function session(
      *  launches: a double-click on one while the app is not running. A
      *  null text names one that is not there. */
     launchWith?: Record<string, string | null>;
+    /** The optional bindings it is given (the build's choice when absent). */
+    bindings?: readonly SingleAppBinding[];
   } = {},
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-native-windows-")));
@@ -116,6 +126,7 @@ async function session(
     { engine: wasmYogaEngine, threaded: false },
     readAsset,
     join(root, "support"),
+    options.bindings ?? (await appBindings(app)),
     observe,
   ).then(() => {
     returned = true;
@@ -175,6 +186,40 @@ test.skipIf(!onMac)(
       await quit(s);
       expect(window.lifecycle).toBe("disposed");
       expect(os.disposed).toBe(true);
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!onMac)(
+  "a clicked link goes through the link opener the app's Link brought in",
+  async () => {
+    const s = await session();
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const [window] = appWindows("glyphs");
+      const environment = window ? mountedEnvironmentOf(window) : null;
+      if (!environment) throw new Error("no environment");
+      // A link nobody handles opens through the environment's link service:
+      // the binding sends an address that is not a web page to the URL
+      // registry, which says that no app opens it.
+      environment.services.links.open("nosuchscheme:thing");
+      await until(
+        () => s.recorded.windows.some((each) => each.title === "Can’t open" && !each.disposed),
+        "the URL registry's alert",
+      );
+      const alert = s.recorded.windows.find((each) => each.title === "Can’t open");
+      if (!alert) throw new Error("no alert window");
+      s.recorded.focus(alert);
+      s.recorded.push(alert, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+      s.recorded.push(alert, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+      await until(() => alert.disposed, "the alert to close");
+      await quit(s);
     } finally {
       await s.dispose();
     }
@@ -476,6 +521,100 @@ test.skipIf(!onMac)(
       await until(() => undo()?.enabled === false, "the typing to be undone");
 
       // The edited draft would be saved as it closes; this test quits without.
+      for (const each of textWindows()) {
+        setWindowClosePrompt(each, () => Promise.resolve(true));
+        setWindowCloseAction(each, () => {});
+      }
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "the menu bar's Copy is enabled for a selection while the clipboard is bound, and copies it",
+  async () => {
+    const reached = await reachedBindings("apps/text/manifest.ts", SERVICE_BINDINGS);
+    expect(reached.some((row) => row.binding.endsWith("/clipboard.ts"))).toBe(true);
+    const withoutClipboard = await loadBindings(
+      reached.filter((row) => !row.binding.endsWith("/clipboard.ts")),
+    );
+    for (const bound of [true, false]) {
+      const s = await session(undefined, "text", bound ? {} : { bindings: withoutClipboard });
+      try {
+        await until(() => textWindows().length === 1, "Text's first window");
+        await until(
+          () => s.recorded.windows.some((each) => !each.disposed && each.onScreen),
+          "Text's window on screen",
+        );
+        const os = s.recorded.windows.find((each) => !each.disposed && each.onScreen);
+        if (!os) throw new Error("no OS window");
+        await until(() => os.presents > 0, "the first frame");
+        await until(
+          () => menuItems(s, "Edit").some((item) => item.id === "edit.copy"),
+          "Edit ▸ Copy in the menu bar",
+        );
+        await Bun.sleep(500);
+        s.recorded.focus(os);
+        await Bun.sleep(200);
+        const copy = () => menuItems(s, "Edit").find((item) => item.id === "edit.copy");
+        s.recorded.push(os, 8, {}, "hello");
+        s.recorded.push(null, 38, {}, "edit.select-all");
+        if (bound) {
+          await until(() => copy()?.enabled === true, "Copy to be enabled");
+          s.recorded.push(null, 38, {}, "edit.copy");
+          await until(() => s.recorded.clipboard.text === "hello", "the copy on the clipboard");
+        } else {
+          // Without a clipboard a command cannot reach, Copy is not offered.
+          await Bun.sleep(500);
+          expect(copy()?.enabled).toBe(false);
+        }
+        for (const each of textWindows()) {
+          setWindowClosePrompt(each, () => Promise.resolve(true));
+          setWindowCloseAction(each, () => {});
+        }
+        s.recorded.push(null, 1);
+        await until(() => s.returned(), "the app to quit");
+        await s.running;
+      } finally {
+        await s.dispose();
+      }
+    }
+  },
+  90_000,
+);
+
+test.skipIf(!onMac)(
+  "a DockLayout's Float opens a tool window of the app's own",
+  async () => {
+    const s = await session(undefined, "text");
+    try {
+      await until(() => textWindows().length === 1, "Text's first window");
+      const [doc] = textWindows();
+      const environment = doc ? mountedEnvironmentOf(doc) : null;
+      if (!doc || !environment) throw new Error("no Text window");
+      const host = hostServicesOf(environment).dockFloat;
+      expect(host?.available()).toBe(true);
+      const shown = s.recorded.windows.filter((each) => !each.disposed).length;
+      const float = await host?.open({
+        owner: doc,
+        panel: "probe",
+        title: "Floating Probe",
+        rect: { x: 40, y: 40, width: 200, height: 160 },
+        onClose: () => {},
+      });
+      if (!float) throw new Error("no float");
+      await until(
+        () =>
+          s.recorded.windows.some((each) => each.title === "Floating Probe" && !each.disposed) &&
+          s.recorded.windows.filter((each) => !each.disposed).length > shown,
+        "the tool window's OS window",
+      );
+      host?.close(float);
       for (const each of textWindows()) {
         setWindowClosePrompt(each, () => Promise.resolve(true));
         setWindowCloseAction(each, () => {});

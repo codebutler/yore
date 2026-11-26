@@ -27,6 +27,10 @@ export type Platform = PlatformName;
  *   does not provide stays unbound there.
  */
 export type SeamOwner = "shared" | "platform" | "unavailable";
+// For the macOS app, `shared`/`platform` may mean "bound when the app's code
+// reaches it": an optional binding the build chooses from the app's import
+// graph (macos-app/services/, scripts/native/scriptc/standalone/
+// service-bindings.ts). seams.test boots the root with every one of them.
 
 export interface SeamEntry {
   /** The `bind*` function's name. */
@@ -61,8 +65,10 @@ const QUIET = "its unbound path does not throw; what a stub would change is not 
 const BROWSER_ONLY = "a browser realization: it binds the browser itself, with no value to stub";
 
 export const SEAMS = [
-  // Bound by the YoreOS root (createDesktopRuntime), which the macOS app's
-  // session runs too.
+  // Bound by the YoreOS root (createDesktopRuntime) and by the macOS app's
+  // own runtime (macos-app/runtime.ts; a Wrench package runs the YoreOS
+  // root's). The portable link base is one of the bindings the macOS
+  // session gives its runtime.
   {
     seam: "bindAppRuntime",
     module: "sdk/system/apps.ts",
@@ -155,6 +161,12 @@ export const SEAMS = [
     module: "sdk/platform/service-storage-host.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },
     adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP],
+  },
+  {
+    seam: "bindAlertAnnouncer",
+    module: "sdk/system/dialog/internal/alert-announcer.ts",
+    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
   },
   {
     seam: "bindSpeechAudio",
@@ -251,9 +263,11 @@ export const SEAMS = [
   {
     seam: "bindClipboardHost",
     module: "sdk/platform/clipboard.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The Mac's pasteboard, bound for an app whose code reaches the
+    // clipboard (macos-app/services/clipboard.ts, chosen by the build:
+    // scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindCompressionHost",
@@ -321,9 +335,10 @@ export const SEAMS = [
   {
     seam: "bindIdentityPersistence",
     module: "sdk/system/identity/internal/identity-persistence.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS app binds the identity every standalone app shares
+    // (macos-app/shared-store.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: ["shell/bootstrap-identity.ts", BUN_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindIdleSchedulerHost",
@@ -426,9 +441,10 @@ export const SEAMS = [
   {
     seam: "bindPreferences",
     module: "sdk/platform/preferences.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS app binds the appearance its windows paint with: the shared
+    // settings' accent and Light/Dark over macOS's.
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: ["shell/bootstrap-preferences.ts", BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindProgramDiscInstaller",

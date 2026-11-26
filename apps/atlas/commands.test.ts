@@ -12,7 +12,11 @@ import type { WorkerLike } from "./route-client.ts";
 
 // The map draws in a painter worker the desktop starts; a headless view gets a
 // worker that never paints, which is all the commands need.
+// App state reads need storage; a test realm binds none of its own.
+const local = new Map<string, string>();
+let releaseStorage = () => {};
 beforeAll(() => {
+  releaseStorage = bindTestStorage(local);
   providePainterWorkers(() => ({
     thread: {} as never,
     post() {},
@@ -22,6 +26,7 @@ beforeAll(() => {
   }));
 });
 afterAll(() => {
+  releaseStorage();
   providePainterWorkers(null);
 });
 
@@ -269,14 +274,14 @@ test("+ (or =) and - zoom the map; typed into a field they stay text", () => {
 
 test("the perf dump global is set with its flag and goes on quit", () => {
   const g = globalThis as typeof globalThis & { yoreAtlasPerf?: unknown };
-  const release = bindTestStorage(new Map([["yore.atlas.perfDebug", "1"]]));
+  local.set("yore.atlas.perfDebug", "1");
   try {
     const view = build();
     expect(g.yoreAtlasPerf).toBeDefined();
     view.onQuit();
     expect(g.yoreAtlasPerf).toBeUndefined();
   } finally {
-    release();
+    local.delete("yore.atlas.perfDebug");
   }
 });
 

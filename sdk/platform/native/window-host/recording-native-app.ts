@@ -29,6 +29,8 @@ export class FakeOsWindow {
   onScreen = false;
   /** Frames presented, or attempted while off screen. */
   presents = 0;
+  /** Whether text input was last started (`textInput`) in it. */
+  textInputActive = false;
   /** What `setParent` last made it: above `parent`, blocking its input
    *  when `modal`. */
   parented: { parent: NativeSkiaWindow | null; modal: boolean } | null = null;
@@ -97,7 +99,9 @@ export class FakeOsWindow {
         };
       },
       capture: () => {},
-      textInput: () => {},
+      textInput: (rect, active = rect !== null) => {
+        this.textInputActive = active;
+      },
       readClipboardText: () => null,
       writeClipboardText: () => true,
       setHitRegions: (regions) => {

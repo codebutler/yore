@@ -354,8 +354,10 @@ export function createNativeWindowHost(
     };
   }
 
+  /** Whether one of the window's popups holds its keyboard (a menu). */
   function hasPopups(record: WindowRecord): boolean {
-    for (const popup of popups.values()) if (popup.base === record && popup.os) return true;
+    for (const popup of popups.values())
+      if (popup.base === record && popup.os && popup.kind === "menu") return true;
     return false;
   }
 
@@ -387,7 +389,15 @@ export function createNativeWindowHost(
     };
     popups.set(widget, popup);
     try {
-      const mounted = render.mountPopup(widget, environment, mountOptions, base.win);
+      // A popup menu (and so a popover) takes the keyboard while it is open
+      // (SDL_WINDOW_POPUP_MENU); a tooltip never does.
+      const mounted = render.mountPopup(
+        widget,
+        environment,
+        mountOptions,
+        base.win,
+        kind === "menu",
+      );
       widget.own(() => {
         forgetPopup(popup);
       });
@@ -546,6 +556,8 @@ export function createNativeWindowHost(
           record.lentToPopup = false;
           return;
         }
+        // Another window took the keyboard: one lent to a popup is gone too.
+        for (const other of records.values()) other.lentToPopup = false;
         focused = win;
         record.key = true;
         render.input(win, event);

@@ -22,7 +22,7 @@ import { shellViewport } from "../../../platform/viewport.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
-import { Menu, Text, type Window } from "../../../gui/toolkit.ts";
+import { Input, Menu, Text, type Window } from "../../../gui/toolkit.ts";
 import { openContextMenu } from "../../../gui/menu.ts";
 import { openPopover } from "../../../gui/internal/widgets/popover.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -679,6 +679,60 @@ test("a tooltip at the display's top edge opens below its anchor", async () => {
     if (!tip) throw new Error("no tooltip window");
     const offset = tip.options.offset ?? { x: 0, y: 0 };
     expect(offset.y).toBeGreaterThanOrEqual(at.bottom);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a tooltip lends no keyboard: the key window leaving and coming back is real", async () => {
+  const s = standalone();
+  try {
+    const { os: osB } = await placedAt(s, "Beta", 100, 100);
+    const hint = new Text("Hover me").tooltip("A hint");
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300, { body: hint });
+    s.native.focus(osA);
+    await s.settle();
+    const at = hint.measure();
+    s.native.push(osA, 2, { 2: at.left + 4, 3: at.top + 4, 8: 0 });
+    for (let i = 0; i < 4; i++) await s.settle(200);
+    expect(popups(s, "tooltip")).toHaveLength(1);
+    // The key window goes to Beta and comes back to Alpha.
+    s.native.focus(osB);
+    await s.settle();
+    s.native.focus(osA);
+    await s.settle();
+    expect(windowSystem(a).frameState().active).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("text input follows the keyboard into a popup menu and back", async () => {
+  const s = standalone();
+  try {
+    const field = new Input();
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300, { body: field });
+    s.native.focus(osA);
+    field.focus();
+    await s.settle();
+    expect(osA.textInputActive).toBe(true);
+    // A popover takes the keyboard (SDL gives a popup menu the keyboard
+    // focus): typed text reaches the field only if text input is on there.
+    s.native.push(osA, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const popover = openPopover(
+      { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content: new Text("Popover") },
+      s.environment,
+    );
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("no popover window");
+    expect(window.textInputActive).toBe(true);
+    expect(osA.textInputActive).toBe(false);
+    popover.close();
+    await s.settle(300);
+    expect(window.disposed).toBe(true);
+    expect(osA.textInputActive).toBe(true);
   } finally {
     s.dispose();
   }

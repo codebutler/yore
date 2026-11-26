@@ -72,6 +72,7 @@ export interface NativeWindowRenderer {
     environment: UiEnvironment,
     options: WidgetMountOptions | undefined,
     base: Window,
+    takesKeyboard: boolean,
   ): UiMount;
   /** Mounts a root that is not an app window over `over`'s window, drawn
    *  in its surface (a modal's backdrop, the dock's drag guides). */
@@ -134,6 +135,11 @@ interface WindowView {
   /** Floating roots in the window's coordinates that popup windows show:
    *  hit like the window's own roots, drawn in their own windows. */
   readonly popups: SkiaTree[];
+  /** The text input its roots last asked for (`editingHost.textInput`). */
+  textInput: { rect: TextInputRect | null; active: boolean };
+  /** The OS window that text input is on: the window, or the popup that
+   *  holds its keyboard. */
+  textInputOn: NativeSkiaWindow | null;
   /** The window's frame tree, once mounted. */
   tree: SkiaTree | undefined;
   pointerOwner: SkiaTree | undefined;
@@ -154,8 +160,13 @@ interface PopupView {
   surface: ReturnType<SkiaTarget["kit"]["MakeSurface"]> & object;
   /** The popup window's `poll()` revision its surface was made for. */
   revision: number;
+  /** It holds its base window's keyboard while it is open (a menu). */
+  readonly takesKeyboard: boolean;
   dirty: boolean;
 }
+
+/** Where text is being edited, for the IME (`editingHost.textInput`). */
+type TextInputRect = { left: number; top: number; width: number; height: number };
 
 /** A frame's size at its place on the desktop. */
 function placed(
@@ -301,6 +312,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       surface(): WindowView["surface"];
       scale(): number;
       invalidate(): void;
+      textInput(rect: TextInputRect | null, active: boolean): void;
     },
     os: NativeSkiaWindow,
     layoutEnvironment: WindowView["layoutEnvironment"],
@@ -311,8 +323,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         keyboardPlatform: "mac",
         readClipboard: () => os.readClipboardText(),
         writeClipboard: (value) => os.writeClipboardText(value),
-        textInput: (rect, active) => {
-          os.textInput(rect, active);
+        textInput: (rect, active = rect !== null) => {
+          backing.textInput(rect, active);
         },
       },
       kit: options.kit,
@@ -371,6 +383,11 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
           invalidate: () => {
             current().dirty = true;
           },
+          textInput: (rect, active) => {
+            const window = current();
+            window.textInput = { rect, active };
+            applyTextInput(window);
+          },
         },
         os,
         layoutEnvironment,
@@ -380,6 +397,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       surface: newSurface(status),
       overlays: [],
       popups: [],
+      textInput: { rect: null, active: false },
+      textInputOn: null,
       tree: undefined,
       pointerOwner: undefined,
       dirty: true,
@@ -421,6 +440,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     environment: UiEnvironment,
     mountOptions: WidgetMountOptions | undefined,
     base: Window,
+    takesKeyboard: boolean,
   ) {
     const view = viewOf(base);
     let popup: PopupView | undefined;
@@ -437,6 +457,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         invalidate: () => {
           current().dirty = true;
         },
+        textInput: (rect, active) => {
+          view.textInput = { rect, active };
+          applyTextInput(view);
+        },
       },
       view.os,
       view.layoutEnvironment,
@@ -451,6 +475,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       scale: view.target.scale,
       surface: placeholderSurface(),
       revision: -1,
+      takesKeyboard,
       dirty: true,
     };
     popup = created;
@@ -465,6 +490,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       if (index >= 0) view.popups.splice(index, 1);
       if (view.pointerOwner === tree) view.pointerOwner = undefined;
       created.surface.dispose();
+      // The keyboard goes back to the window, and its text input with it.
+      applyTextInput(view);
     });
     return mounted;
   }
@@ -490,6 +517,51 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     popup.os = os;
     popup.origin = origin;
     popup.dirty = true;
+    applyTextInput(popup.base);
+  }
+
+  /** Where `view`'s keyboard is: its newest popup that takes the keyboard
+   *  (a menu or popover), else the window. Typed text arrives there only. */
+  function keyboardHolder(view: WindowView): {
+    readonly os: NativeSkiaWindow;
+    readonly origin: { readonly left: number; readonly top: number };
+  } {
+    for (let i = view.popups.length - 1; i >= 0; i--) {
+      const tree = view.popups[i];
+      const popup = tree && popupViews.get(tree.scene.rootId);
+      if (popup?.takesKeyboard && popup.os) return { os: popup.os, origin: popup.origin };
+    }
+    return { os: view.os, origin: { left: 0, top: 0 } };
+  }
+
+  /** Puts `view`'s text input on the OS window that holds its keyboard, in
+   *  that window's coordinates, and off the one that held it before. */
+  function applyTextInput(view: WindowView) {
+    if (views.get(view.win) !== view) return;
+    const holder = keyboardHolder(view);
+    const { rect, active } = view.textInput;
+    const previous = view.textInputOn;
+    if (previous && previous !== holder.os && popupLive(previous)) previous.textInput(null, false);
+    if (!active && previous !== holder.os) {
+      view.textInputOn = null;
+      return;
+    }
+    holder.os.textInput(
+      rect && {
+        ...rect,
+        left: rect.left - holder.origin.left,
+        top: rect.top - holder.origin.top,
+      },
+      active,
+    );
+    view.textInputOn = active ? holder.os : null;
+  }
+
+  /** Whether `os` is still a window this renderer draws into. */
+  function popupLive(os: NativeSkiaWindow): boolean {
+    for (const view of views.values()) if (view.os === os) return true;
+    for (const popup of popupViews.values()) if (popup.os === os) return true;
+    return false;
   }
 
   function popupInput(root: WidgetNode, event: NativeSkiaAppEvent) {

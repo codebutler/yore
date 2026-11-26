@@ -20,7 +20,7 @@ import {
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import type { RealFileOperations, RealStat } from "../real-files.ts";
+import { REAL_WRITE_TEMP_PREFIX, type RealFileOperations, type RealStat } from "../real-files.ts";
 
 function realStat(info: Stats): RealStat {
   return {
@@ -35,9 +35,6 @@ function realStat(info: Stats): RealStat {
 function code(error: unknown): unknown {
   return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : null;
 }
-
-/** The prefix of the temporary file an atomic write renames into place. */
-export const ATOMIC_WRITE_PREFIX = ".yore-write-";
 
 let sequence = 0;
 
@@ -75,7 +72,7 @@ export function bunRealFileOperations(
       sequence += 1;
       const temp = join(
         dirname(path),
-        `${ATOMIC_WRITE_PREFIX}${String(process.pid)}-${String(sequence)}-${basename(path)}`,
+        `${REAL_WRITE_TEMP_PREFIX}${String(process.pid)}-${String(sequence)}-${basename(path)}`,
       );
       try {
         await writeFile(temp, bytes);

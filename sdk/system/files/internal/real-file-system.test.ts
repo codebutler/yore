@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
+import { renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import type { RealFileOperations } from "../../../platform/real-files.ts";
 import type { FileSystemHost } from "./files-binding.ts";
+import { followById } from "../follow.ts";
 
 let root = "";
 let home = "";
@@ -245,4 +247,122 @@ test("moveToTrash hands the item to the bound file panels", async () => {
   }
   expect(trashed).toEqual([path]);
   expect(events).toContainEqual(expect.objectContaining({ kind: "remove", id }) as never);
+});
+
+// ── Watching and following (files changed by other apps) ───────────────
+
+/** Resolves with the first value `listen` reports, or fails after 2 s. */
+function within2s<T>(listen: (report: (value: T) => void) => () => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      stop();
+      reject(new Error("nothing reported within 2 s"));
+    }, 2000);
+    const stop = listen((value) => {
+      clearTimeout(timer);
+      stop();
+      resolve(value);
+    });
+  });
+}
+
+/** FSEvents starts listening asynchronously. */
+const settle = () => Bun.sleep(150);
+
+test("a document renamed on disk while followed reports its new path", async () => {
+  const path = `${home}/Documents/open.txt`;
+  const id = (await fs.writeText(path, "a")).id;
+  const moved = within2s<string | undefined>((report) => followById(fs, id, { onPath: report }));
+  await settle();
+  renameSync(path, `${home}/Documents/renamed.txt`);
+  expect(await moved).toBe(`${home}/Documents/renamed.txt`);
+  expect(await fs.pathFor(id ?? "")).toBe(`${home}/Documents/renamed.txt`);
+});
+
+test("a document moved to another folder on disk reports its new path", async () => {
+  const path = `${home}/Documents/open.txt`;
+  await mkdir(`${home}/Elsewhere`);
+  const id = (await fs.writeText(path, "a")).id;
+  const moved = within2s<string | undefined>((report) => followById(fs, id, { onPath: report }));
+  await settle();
+  renameSync(path, `${home}/Elsewhere/open.txt`);
+  expect(await moved).toBe(`${home}/Elsewhere/open.txt`);
+});
+
+test("a document deleted on disk while followed is gone", async () => {
+  const path = `${home}/Documents/open.txt`;
+  const id = (await fs.writeText(path, "a")).id;
+  const gone = within2s<true>((report) =>
+    followById(fs, id, {
+      onGone: () => {
+        report(true);
+      },
+    }),
+  );
+  await settle();
+  unlinkSync(path);
+  expect(await gone).toBe(true);
+});
+
+test("a rewrite by another app is a change to the same id, read fresh", async () => {
+  const path = `${home}/Documents/open.txt`;
+  const id = (await fs.writeText(path, "mine")).id ?? "";
+  const changed = within2s<{ path: string; id?: string; kind?: string }>((report) => {
+    const watch = fs.watch(`${home}/Documents`, (event) => {
+      report(event as { path: string; id?: string; kind?: string });
+    });
+    return () => {
+      watch.cancel();
+    };
+  });
+  await settle();
+  writeFileSync(path, "theirs");
+  expect(await changed).toEqual({ path, id });
+  expect(await fs.readText(path)).toBe("theirs");
+  expect(await (await fs.readBlob((await fs.readById(id)).path ?? "")).text()).toBe("theirs");
+  // Saving over it now writes the new content, under the same id.
+  await fs.writeById(id, { type: "note", body: "mine again" });
+  expect(await readFile(path, "utf8")).toBe("mine again");
+  expect((await fs.stat(path))?.id).toBe(id);
+});
+
+test("another app's atomic save (a new inode at the path) keeps the id", async () => {
+  const path = `${home}/Documents/open.txt`;
+  const id = (await fs.writeText(path, "mine")).id ?? "";
+  const changed = within2s<string | undefined>((report) =>
+    followById(fs, id, {
+      onChange: (entry) => {
+        report((entry as { path?: string } | null)?.path);
+      },
+    }),
+  );
+  await settle();
+  writeFileSync(`${home}/Documents/.saving`, "theirs");
+  renameSync(`${home}/Documents/.saving`, path);
+  expect(await changed).toBe(path);
+  expect(await fs.pathFor(id)).toBe(path);
+  expect(await fs.readText((await fs.readById(id)).path ?? "")).toBe("theirs");
+});
+
+test("the backend's own saves are not reported twice by the disk watcher", async () => {
+  const docs = `${home}/Documents`;
+  const events: string[] = [];
+  const watch = fs.watch(docs, (event) => {
+    const { kind, path } = event as { kind?: string; path: string };
+    events.push(`${kind ?? "change"} ${path}`);
+  });
+  await settle();
+  await fs.writeText(`${docs}/a.txt`, "a");
+  await fs.writeText(`${docs}/a.txt`, "b");
+  await fs.rename(`${docs}/a.txt`, `${docs}/b.txt`);
+  await fs.remove(`${docs}/b.txt`);
+  await Bun.sleep(500);
+  watch.cancel();
+  expect(events).toEqual([
+    `change ${docs}/a.txt`,
+    `change ${docs}/a.txt`,
+    `move ${docs}/a.txt`,
+    `move ${docs}/b.txt`,
+    `remove ${docs}/b.txt`,
+  ]);
 });

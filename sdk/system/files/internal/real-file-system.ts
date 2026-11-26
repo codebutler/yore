@@ -17,7 +17,11 @@
 // body as UTF-8, an image's data URL or Blob as its bytes.
 import { YoreError } from "../../../std/errors.ts";
 import { filePanelHost } from "../../../platform/file-panels.ts";
-import type { RealFileOperations, RealStat } from "../../../platform/real-files.ts";
+import {
+  REAL_WRITE_TEMP_PREFIX,
+  type RealFileOperations,
+  type RealStat,
+} from "../../../platform/real-files.ts";
 import type { FolderName, MkdirOptions, WriteOptions } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
@@ -94,8 +98,19 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   // current: id → the inode it names now (absent: the one in the id).
   const canonical = new Map<string, string>();
   const current = new Map<string, { device: number; inode: number }>();
-  // Where each id was last seen, for the change events the watcher derives.
-  const lastPath = new Map<string, string>();
+  // Where each id was last known to be and what it held (modified time and
+  // size), for the change events the disk watcher derives. Set by this
+  // backend's own mutations and by the watcher; a plain stat only records an
+  // id it has not seen, so reading a file never hides a change the watcher
+  // has yet to report.
+  const seen = new Map<string, { path: string; signature: string }>();
+  const signatureOf = (stat: RealStat) => `${String(stat.modifiedAt)}:${String(stat.size)}`;
+
+  function track(id: string, path: string, stat: RealStat): void {
+    const known = seen.get(id);
+    seen.set(id, { path, signature: signatureOf(stat) });
+    if (!known || dirname(known.path) !== dirname(path)) syncDiskWatches();
+  }
 
   function idFor(stat: RealStat): string {
     const key = inodeKey(stat);
@@ -139,7 +154,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 
   async function entryFor(path: string, stat: RealStat): Promise<FileEntry> {
     const id = idFor(stat);
-    lastPath.set(id, path);
+    if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
     const writable = await ops.isWritable(path);
     if (stat.kind === "directory")
@@ -171,8 +186,9 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     }
   }
 
-  function notifyMove(from: string, to: string, id: string): void {
-    lastPath.set(id, to);
+  function notifyMove(from: string, to: string, id: string, stat: RealStat): void {
+    track(id, to, stat);
+    vacate(from);
     const event = { kind: "move", from, to, id, fromId: id, toId: id };
     notify(from, event);
     notify(to, event);
@@ -181,9 +197,133 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   function watch(prefix: string, fn: VfsListener, watchOptions: WatchOptions = {}) {
     const entry = { prefix: normalize(prefix), fn };
     subscribers.add(entry);
+    syncDiskWatches();
     return vfsWatch(() => {
       subscribers.delete(entry);
+      syncDiskWatches();
     }, watchOptions.signal);
+  }
+
+  // ── The disk watcher ─────────────────────────────────────────────────
+  // One recursive ops.watch per watched folder, shared by every listener on
+  // it and stopped with the last. A listener on a folder watches that
+  // folder. A listener on the root (`followById` listens on "/") never
+  // watches the whole disk: it watches the folders of the files this backend
+  // has handed out, and hears about those files.
+  const diskWatches = new Map<string, () => void>();
+
+  function wantedDiskWatches(): Set<string> {
+    const wanted = new Set<string>();
+    let root = false;
+    for (const s of subscribers) {
+      if (s.prefix === "/") root = true;
+      else wanted.add(s.prefix);
+    }
+    if (root)
+      for (const { path } of seen.values()) {
+        const dir = dirname(path);
+        if (dir !== "/") wanted.add(dir);
+      }
+    return wanted;
+  }
+
+  function syncDiskWatches(): void {
+    const wanted = wantedDiskWatches();
+    for (const [dir, stop] of diskWatches)
+      if (!wanted.has(dir)) {
+        diskWatches.delete(dir);
+        stop();
+      }
+    for (const dir of wanted) {
+      if (diskWatches.has(dir)) continue;
+      try {
+        diskWatches.set(
+          dir,
+          ops.watch(dir, (path) => {
+            diskChanged(normalize(path));
+          }),
+        );
+      } catch (error) {
+        // A folder that does not exist (yet) has nothing to report.
+        const code = (error as { code?: unknown }).code;
+        if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+      }
+    }
+  }
+
+  // Paths this backend just emptied (removed, moved away, trashed): the host
+  // reports them too, and that echo is not news.
+  const vacated = new Map<string, number>();
+  const VACATED_MS = 2000;
+  function vacate(path: string): void {
+    const now = Date.now();
+    for (const [old, until] of vacated) if (until <= now) vacated.delete(old);
+    vacated.set(path, now + VACATED_MS);
+  }
+
+  // Paths the host reported, classified one at a time, in order.
+  const reported = new Set<string>();
+  let classifying: Promise<void> = Promise.resolve();
+
+  function diskChanged(path: string): void {
+    if (basename(path).startsWith(REAL_WRITE_TEMP_PREFIX)) return;
+    if (reported.has(path)) return;
+    reported.add(path);
+    classifying = classifying
+      .then(() => {
+        reported.delete(path);
+        return classify(path);
+      })
+      .catch((error: unknown) => {
+        console.error("[real-files] watch:", error);
+      });
+  }
+
+  /** What a change the host reported at `path` means for the ids handed out. */
+  async function classify(path: string): Promise<void> {
+    const info = await ops.stat(path);
+    const here = [...seen].filter(([, known]) => known.path === path).map(([id]) => id);
+    if (!info) {
+      // Every echo within the window is quiet: the host may report the path
+      // once per change made to it.
+      const echo = (vacated.get(path) ?? 0) > Date.now();
+      if (!echo) vacated.delete(path);
+      if (here.length === 0 && !echo) notify(path, { kind: "remove" });
+      for (const id of here) {
+        const now = await pathOfId(id);
+        if (now === null) {
+          seen.delete(id);
+          dropUrl(id);
+          notify(path, { kind: "remove", id });
+        } else if (now !== path) {
+          const moved = await ops.stat(now);
+          if (moved) notifyMove(path, now, id, moved);
+        }
+      }
+      return;
+    }
+    let id = idFor(info);
+    const known = seen.get(id);
+    if (known && known.path !== path) {
+      notifyMove(known.path, path, id, info);
+      return;
+    }
+    if (!known) {
+      // A new inode where a file this backend knows was: another app saved
+      // it atomically. If that file's inode has no path any more, this is
+      // the same document, and keeps its id.
+      for (const other of here) {
+        if ((await pathOfId(other)) !== null) continue;
+        repoint(other, info);
+        id = other;
+        break;
+      }
+    }
+    const before = seen.get(id);
+    if (before && before.signature === signatureOf(info)) return;
+    seen.set(id, { path, signature: signatureOf(info) });
+    dropUrl(id);
+    notify(path, { id });
   }
 
   // ── Reads ────────────────────────────────────────────────────────────
@@ -235,6 +375,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const after = await ops.stat(path);
     if (!after) throw notFound(path);
     if (id) repoint(id, after);
+    track(idFor(after), path, after);
     const entry = await entryFor(path, after);
     dropUrl(entry.id);
     notify(path, { id: entry.id });
@@ -280,8 +421,13 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (existed && existed.kind !== "directory")
       throw new YoreError(`EEXIST: ${path} is a file`, "EEXIST");
     if (!existed) await ops.mkdir(path, true);
-    const entry = await read(path);
-    if (!existed) notify(path, { id: entry.id });
+    const info = await ops.stat(path);
+    if (!info) throw notFound(path);
+    const entry = await entryFor(path, info);
+    if (!existed) {
+      track(idFor(info), path, info);
+      notify(path, { id: entry.id });
+    }
     return entry;
   }
 
@@ -306,7 +452,9 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     };
     const changed = async () => {
       const info = await ops.stat(path);
-      if (info) notify(path, { id: idFor(info) });
+      if (!info) return;
+      track(idFor(info), path, info);
+      notify(path, { id: idFor(info) });
     };
     return {
       path,
@@ -350,9 +498,10 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const info = await ops.stat(from);
     if (!info) throw notFound(from);
     await ops.move(from, to);
-    const entry = await read(to);
-    if (entry.id) notifyMove(from, to, entry.id);
-    return entry;
+    const moved = await ops.stat(to);
+    if (!moved) throw notFound(to);
+    notifyMove(from, to, idFor(moved), moved);
+    return entryFor(to, moved);
   }
 
   async function copyInto(from: string, to: string): Promise<void> {
@@ -370,7 +519,10 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     to = normalize(to);
     if (await ops.stat(to)) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
     await copyInto(from, to);
-    const entry = await read(to);
+    const copied = await ops.stat(to);
+    if (!copied) throw notFound(to);
+    track(idFor(copied), to, copied);
+    const entry = await entryFor(to, copied);
     notify(to, { id: entry.id });
     return entry;
   }
@@ -388,7 +540,8 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const id = idFor(info);
     await removeTree(path, info);
     dropUrl(id);
-    lastPath.delete(id);
+    seen.delete(id);
+    vacate(path);
     notify(path, { kind: "remove", id });
   }
 
@@ -433,7 +586,8 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const id = idFor(info);
     const trashed = await panels.trash(path);
     dropUrl(id);
-    lastPath.delete(id);
+    seen.delete(id);
+    vacate(path);
     notify(path, { kind: "remove", id });
     return trashed;
   }

@@ -48,6 +48,10 @@ export interface RealFileOperations {
   watch(path: string, onChange: (path: string) => void): () => void;
 }
 
+/** How the temporary file an atomic `write` renames into place is named
+ *  begins: a watcher ignores these. */
+export const REAL_WRITE_TEMP_PREFIX = ".yore-write-";
+
 let current: RealFileOperations | null = null;
 
 export function bindRealFileOperations(ops: RealFileOperations): () => void {

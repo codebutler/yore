@@ -423,6 +423,13 @@ struct MetalHost : Host {
   uint32_t revision = 1, active = 0, submitted = 0, completed = 0;
   int width = 0, height = 0, logicalWidth = 0, logicalHeight = 0;
   bool failInitialPoll = false;
+  // The SDL ID this window is registered under in its app (0 until then).
+  SDL_WindowID sdlId = 0;
+  // Parent and children (popups, tooltips, parented windows): a child closes
+  // with its parent (close()). Both lists are this app's live hosts.
+  MetalHost *parentHost = nullptr;
+  std::vector<MetalHost *> children;
+  bool closed = false;
   // Hit regions in window points (ys_window_set_hit_regions): SDL's hit test
   // answers from them, first match wins, normal elsewhere. AppKit asks inside
   // its own tracking, so the answer is this table and nothing else.
@@ -453,6 +460,7 @@ struct MetalHost : Host {
     }
   }
   void geometry() {
+    require(!closed, "window closed");
     int w = 0, h = 0, lw = 0, lh = 0;
     require(SDL_GetWindowSizeInPixels(window, &w, &h), SDL_GetError());
     require(SDL_GetWindowSize(window, &lw, &lh), SDL_GetError());
@@ -497,13 +505,29 @@ struct MetalHost : Host {
     }
     app->pump();
   }
-  ~MetalHost() {
+  // Releases the OS window, its peers and its children's (SDL3 destroys a
+  // window's popups and parented windows with it, so they go first, depth
+  // first, and their handles are closed: nothing reaches a freed SDL window
+  // through them). Idempotent; a closed host fails every window call.
+  void close() {
+    if (closed)
+      return;
+    closed = true;
     @autoreleasepool {
+      for (MetalHost *child : std::vector<MetalHost *>(children))
+        closeChild(child);
+      children.clear();
+      if (parentHost)
+        std::erase(parentHost->children, this);
+      parentHost = nullptr;
       if (app) {
-        if (window) app->windows.erase(SDL_GetWindowID(window));
+        // By the ID it was registered under: a dead window has none.
+        if (sdlId)
+          app->windows.erase(sdlId);
         // 0 until registered: a window that failed to open queued nothing,
         // and purging 0 would drop the app-wide events.
-        if (handle) app->purge(handle);
+        if (handle)
+          app->purge(handle);
       }
       [accessibilityTree detach];
       accessibilityTree = nil;
@@ -520,18 +544,44 @@ struct MetalHost : Host {
       pending.clear();
       outputSurface.reset();
       // The app's context outlives this window: finish what this window
-      // queued on it, then drop the window's own GPU objects.
+      // queued on it.
       if (context && !context->abandoned())
         context->flushAndSubmit(GrSyncCpu::kYes);
-      context.reset();
       outputTexture = nil;
       layer = nil;
-      queue = nil;
-      device = nil;
       if (view)
         SDL_Metal_DestroyView(view);
+      view = nullptr;
       if (window)
         SDL_DestroyWindow(window);
+      window = nullptr;
+    }
+  }
+  // Closes a child with its parent, whatever it still has out: its handle
+  // goes, and a frame or surface still holding it finds it closed.
+  static void closeChild(MetalHost *child) {
+    child->parentHost = nullptr;
+    std::shared_ptr<Object> keep;
+    if (auto it = handles.find(child->handle); it != handles.end())
+      keep = it->second;
+    child->close();
+    if (keep)
+      handles.erase(child->handle);
+  }
+  // Moves this window under `parent` (null: none) in the child lists.
+  void setParentHost(MetalHost *parent) {
+    if (parentHost)
+      std::erase(parentHost->children, this);
+    parentHost = parent;
+    if (parent)
+      parent->children.push_back(this);
+  }
+  ~MetalHost() {
+    close();
+    @autoreleasepool {
+      context.reset();
+      queue = nil;
+      device = nil;
     }
   }
 };
@@ -804,6 +854,7 @@ uint32_t makeWindow(const std::shared_ptr<MetalApp> &app, int w, int h, int flag
                        : SDL_CreateWindow("Yore", w, h, sdl);
   require(host->window, SDL_GetError());
   if (parent && !popup) require(SDL_SetWindowParent(host->window, parent->window), SDL_GetError());
+  host->setParentHost(parent);
   require(app->failStage != 2, "injected window initialization failure");
   host->view = SDL_Metal_CreateView(host->window);
   require(host->view, SDL_GetError());
@@ -857,7 +908,9 @@ uint32_t makeWindow(const std::shared_ptr<MetalApp> &app, int w, int h, int flag
   host->layer.framebufferOnly = NO;
   host->failInitialPoll = app->failStage == 4;
   host->geometry();
-  app->windows[SDL_GetWindowID(host->window)] = owner;
+  host->sdlId = SDL_GetWindowID(host->window);
+  require(host->sdlId, SDL_GetError());
+  app->windows[host->sdlId] = owner;
   host->handle = put(host);
   // Text input is enabled only when an editing session owns it. Shortcut
   // events are not committed text; this host has no editing session yet.
@@ -877,6 +930,7 @@ int closeWindow(uint32_t h) {
   require(![host->fileDrag pending], "host has pending file export");
   require(![host->print pending], "host has a print in progress");
   require(host.use_count() == 2, "host has live GPU resources");
+  host->close();
   handles.erase(h);
   return 1;
 }
@@ -1728,9 +1782,11 @@ YORE_EXPORT int ys_window_set_parent(uint32_t w, uint32_t parent, int modal) noe
     std::shared_ptr<MetalHost> owner = parent ? get<MetalHost>(parent) : nullptr;
     require(!modal || owner, "a modal window needs a parent");
     require(!owner || owner->app == host->app, "parent window of another app");
-    require(owner.get() != host.get(), "a window cannot be its own parent");
+    for (MetalHost *above = owner.get(); above; above = above->parentHost)
+      require(above != host.get(), "a window cannot be parented under itself");
     if (!modal) require(SDL_SetWindowModal(host->window, false), SDL_GetError());
     require(SDL_SetWindowParent(host->window, owner ? owner->window : nullptr), SDL_GetError());
+    host->setParentHost(owner.get());
     if (modal) require(SDL_SetWindowModal(host->window, true), SDL_GetError());
     return 1;
   });

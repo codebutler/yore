@@ -766,6 +766,22 @@ export function createNativeSkiaFromBindings(
   const apps = new Set<NativeSkiaApp>();
   // Each live window's native handle, for an app's parent windows.
   const windowHandles = new WeakMap<NativeSkiaWindow, () => number>();
+  // Parent and child windows: a child closes with its parent (natively too:
+  // SDL destroys a window's popups and parented windows with it).
+  const parentOf = new WeakMap<NativeSkiaWindow, NativeSkiaWindow>();
+  const childrenOf = new WeakMap<NativeSkiaWindow, Set<NativeSkiaWindow>>();
+  // Marks a window closed when the native host closed it with its parent.
+  const closedWithParent = new WeakMap<NativeSkiaWindow, () => void>();
+  function linkParent(child: NativeSkiaWindow, parent: NativeSkiaWindow | null) {
+    const previous = parentOf.get(child);
+    if (previous) childrenOf.get(previous)?.delete(child);
+    parentOf.delete(child);
+    if (!parent) return;
+    parentOf.set(child, parent);
+    let children = childrenOf.get(parent);
+    if (!children) childrenOf.set(parent, (children = new Set()));
+    children.add(child);
+  }
   const srgb = Object.freeze({ nativeSkiaColorSpace: "sRGB" });
   function error(): Error {
     return new Error(s.ys_error());
@@ -1751,7 +1767,7 @@ export function createNativeSkiaFromBindings(
         (gpuTime ? 1 : 0) | (outputTexture === "1" ? 2 : outputTexture === "0" ? 4 : 0),
       ),
     );
-    return adoptWindow(h, failureStage === 5, null);
+    return adoptWindow(h, failureStage === 5, null, null);
   }
   /** Wraps a native window handle. An app's window (`app`) reads its events
    *  through the app and is destroyed with ys_window_destroy. */
@@ -1759,6 +1775,7 @@ export function createNativeSkiaFromBindings(
     handle: number,
     withTestHooks: boolean,
     app: NativeAppMembership | null,
+    parent: NativeSkiaWindow | null,
   ): NativeSkiaWindow {
     let h = handle;
     // The output texture's surface, wrapped once per native handle: every
@@ -2111,6 +2128,7 @@ export function createNativeSkiaFromBindings(
       setParent(parent, modal) {
         assertWindow();
         status(s.ys_window_set_parent(h, parent ? handleOfWindow(parent) : 0, modal ? 1 : 0));
+        linkParent(window, parent);
       },
       screenRect() {
         assertWindow();
@@ -2298,22 +2316,46 @@ export function createNativeSkiaFromBindings(
       },
       dispose() {
         if (!h) return;
+        // Children first: SDL destroys them with this window.
+        const errors: unknown[] = [];
+        for (const child of childrenOf.get(window) ?? [])
+          try {
+            child.dispose();
+          } catch (error) {
+            errors.push(error);
+          }
         // The output texture's handle holds the host: release it first.
         output?.dispose();
         output = null;
         status(app ? s.ys_window_destroy(h) : s.ys_host_close(h));
-        app?.forget(h);
-        h = 0;
-        windows.delete(window);
-        workerImport?.close();
-        workerImport = null;
-        geometryCallback?.close();
-        geometryCallback = null;
-        frameCallback?.close();
-        frameCallback = null;
+        // A child that could not close itself was closed with this window.
+        for (const child of childrenOf.get(window) ?? []) closedWithParent.get(child)?.();
+        forget();
+        if (errors.length) throw new AggregateError(errors, "Native child window cleanup failed");
         checkGeometryFailure();
       },
     };
+    /** Drops this window's local state once its native handle is closed. */
+    function forget() {
+      if (!h) return;
+      output?.dispose();
+      output = null;
+      app?.forget(h);
+      h = 0;
+      windows.delete(window);
+      linkParent(window, null);
+      workerImport?.close();
+      workerImport = null;
+      geometryCallback?.close();
+      geometryCallback = null;
+      frameCallback?.close();
+      frameCallback = null;
+    }
+    closedWithParent.set(window, () => {
+      for (const child of childrenOf.get(window) ?? []) closedWithParent.get(child)?.();
+      forget();
+    });
+    linkParent(window, parent);
     windows.add(window);
     windowHandles.set(window, () => {
       assertWindow();
@@ -2397,7 +2439,7 @@ export function createNativeSkiaFromBindings(
             options.offset?.y ?? 0,
           ),
         );
-        return adoptWindow(handle, failureStage === 5, membership);
+        return adoptWindow(handle, failureStage === 5, membership, options.parent ?? null);
       },
       events() {
         assertApp();

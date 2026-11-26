@@ -69,7 +69,8 @@ function standalone() {
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const text = new SkiaText(kit, { ui: face, mono: face, display: face });
-  const palette = themePalette("light");
+  /** The appearance the renderer draws in (a test switches it). */
+  const appearance = { palette: themePalette("light"), scheme: "light" as "light" | "dark" };
   let host: ReturnType<typeof createNativeWindowHost>;
   let environment: UiEnvironment;
   const render = createSkiaWindowRenderer({
@@ -79,8 +80,8 @@ function standalone() {
     keyboard,
     clock: scheduler,
     assets: { read: () => fixturePromise(() => new Uint8Array()) },
-    palette: () => palette,
-    colorScheme: () => "light",
+    palette: () => appearance.palette,
+    colorScheme: () => appearance.scheme,
     reducedMotion: () => true,
     desktop: () => host.desktop(),
     environment: () => environment,
@@ -110,7 +111,11 @@ function standalone() {
       },
       fonts: { ready: () => Promise.resolve() },
       preferences: {
-        read: () => ({ palette, colorScheme: "light", reducedMotion: true }),
+        read: () => ({
+          palette: appearance.palette,
+          colorScheme: appearance.scheme,
+          reducedMotion: true,
+        }),
         subscribe: () => () => {},
       },
       assets: { read: () => fixturePromise(() => new Uint8Array()) },
@@ -144,6 +149,7 @@ function standalone() {
     native,
     host,
     render,
+    appearance,
     cursors,
     errors,
     system,
@@ -1262,6 +1268,65 @@ test("each window reports its own display's scale, and a move to another display
     await s.settle();
     expect(displayScale(bodyB)).toBe(1);
     stop();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window prints with its own OS window's print panel, and a popup with its window's", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100);
+    const { win: b, os: osB } = await placedAt(s, "Beta", 500, 300);
+    void a;
+    const document = new Uint8Array([37, 80, 68, 70]);
+    const printOf = (win: Window) => {
+      const print = s.render.renderer.tree(windowSystem(win).frameId()).target.printDocument;
+      if (!print) throw new Error("the window's target cannot print");
+      return print;
+    };
+    await printOf(b)(Promise.resolve(document), { title: "Report", orientation: "landscape" });
+    expect(osB.prints).toEqual([{ pdf: document, title: "Report", landscape: true }]);
+    expect(osA.prints).toEqual([]);
+
+    // A popover opened from Beta prints with Beta's panel.
+    s.native.push(osB, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const content = new Text("Popover");
+    const popover = openPopover(
+      { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content },
+      s.environment,
+    );
+    await s.settle();
+    const print = s.render.renderer.tree(content._root?.node?.id ?? content.id).target
+      .printDocument;
+    if (!print) throw new Error("the popover's target cannot print");
+    await print(Promise.resolve(document), { title: "From the popover" });
+    expect(osB.prints.map((each) => each.title)).toEqual(["Report", "From the popover"]);
+    expect(osA.prints).toEqual([]);
+    expect(popups(s, "menu")[0]?.prints).toEqual([]);
+    popover.close();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a new appearance repaints every window, though no widget changed", async () => {
+  const s = standalone();
+  try {
+    const { win } = await placedAt(s, "Alpha", 100, 100, { body: new Box().grow() });
+    const surface = () => s.render.surfaceOf(win);
+    const before = pixel(surface(), 120, 100);
+    // The host's preferences change (macOS went dark): the environment's
+    // subscribers are not told here, only the renderer.
+    s.appearance.palette = themePalette("dark");
+    s.appearance.scheme = "dark";
+    s.render.appearanceChanged();
+    await s.settle();
+    const after = pixel(surface(), 120, 100);
+    expect(after).not.toEqual(before);
+    const luminance = ([r = 0, g = 0, b = 0]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    expect(luminance(after)).toBeLessThan(luminance(before) - 40);
   } finally {
     s.dispose();
   }

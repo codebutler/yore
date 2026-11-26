@@ -21,6 +21,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
+  folder,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
@@ -68,10 +69,11 @@ interface PeerDescriptor {
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
+  const home = folder("home");
   let cur = "";
   for (const seg of parts) {
     cur += "/" + seg;
-    if (cur === "/Home") continue;
+    if (cur === home) continue;
     try {
       await vfsMkdir(cur);
     } catch (err) {
@@ -162,6 +164,7 @@ export function create() {
   }
 
   const pageDocumentCfg: DocumentCfg = {
+    app: "page",
     type: "page",
     appLabel: "Page",
     fileIcon: "px-file-text",

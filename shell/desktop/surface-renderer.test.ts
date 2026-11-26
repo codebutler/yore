@@ -78,12 +78,16 @@ test("actual shared desktop renders, selects and repositions through retained in
   const positions: unknown[] = [];
   let opened = 0;
   const area = { left: 0, top: 0, right: 800, bottom: 500, width: 800, height: 500 };
-  const desktop = desktopIconSurface(host.environment, {
-    workingArea: () => area,
-    clampPosition: clampToMain,
-    snapPosition: snapToCell,
-    slotSize: { width: 96, height: 80 },
-  });
+  const desktop = desktopIconSurface(
+    host.environment,
+    {
+      workingArea: () => area,
+      clampPosition: clampToMain,
+      snapPosition: snapToCell,
+      slotSize: { width: 96, height: 80 },
+    },
+    () => "/Home/Desktop",
+  );
   try {
     desktop.render([
       {

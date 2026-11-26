@@ -1,6 +1,10 @@
 import { Color } from "../../sdk/std/color.ts";
+import { appDataFolder } from "../../sdk/system/files.ts";
 
-export const CALENDAR_ROOT = "/Home/Library/Calendar";
+/** Where the calendars live: Calendar's data folder. */
+export function calendarRoot(): string {
+  return appDataFolder("calendar");
+}
 export const MINE = "mine";
 
 /** Free/busy may publish only My Calendar: a shared folder has every member's events. */

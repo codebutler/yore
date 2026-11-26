@@ -31,14 +31,14 @@ try {
   const firstHost = { ...applicationVfs(first), invalidate: first.invalidate };
   const secondHost = { ...applicationVfs(second), invalidate: second.invalidate };
   const opened = [];
-  const config = { appLabel: "Text", draftBody: { type: "txt", creator: "text", body: "" },
+  const config = { app: "text", appLabel: "Text", draftBody: { type: "txt", creator: "text", body: "" },
     open: path => { opened.push(path); } };
   release = bindFileSystem(firstHost);
   assert.equal(boundFileSystem(), firstHost);
   assert.equal(await restoreDrafts(config), 0);
   const path = await createDraft(config);
-  assert.equal(path, "/Home/Library/Text/Drafts/Draft");
-  assert.equal(await nextDraftName("Text"), "Draft 2");
+  assert.equal(path, "/Home/Library/text/Drafts/Draft");
+  assert.equal(await nextDraftName("text"), "Draft 2");
   const original = await first.read(path);
   assert.equal(original.body, "");
   const documentWindow = { instanceKey: () => original.id };
@@ -72,7 +72,7 @@ try {
   assert.equal(await createDraft(config), path + " 2");
   assert.equal(boundFileSystem(), secondHost);
   assert.equal(await second.stat(path + " 2"), null);
-  assert.equal(await nextDraftName("Text"), "Draft");
+  assert.equal(await nextDraftName("text"), "Draft");
   assert.equal(await restoreDrafts(config), 0);
   assert.equal(await createDraft(config), path);
   assert.equal((await second.read(path)).body, "");
@@ -93,7 +93,7 @@ try {
   await first.dispose();
   await assert.rejects(createDraft({ ...config, vfs: firstHost }), /disposed/);
   release = bindFileSystem(secondHost);
-  assert.equal(await nextDraftName("Text"), "Draft 2");
+  assert.equal(await nextDraftName("text"), "Draft 2");
 } finally {
   release();
   await Promise.all([first.dispose(), second.dispose()]);

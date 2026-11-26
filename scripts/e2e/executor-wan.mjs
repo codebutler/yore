@@ -145,13 +145,13 @@ console.log("[e2e] boot the Executor engine via TeachText (self-test fires in yo
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const executor = await reg.loadAppModule("executor");
-  executor.show(); // opens the hub → seeds /Home/Library/Mac/TeachText
+  executor.show(); // opens the hub → seeds /Home/Library/executor/Mac/TeachText
   const vfs = await import("/sdk/system/files.ts");
   for (let i = 0; i < 40; i++) {
-    if (await vfs.stat("/Home/Library/Mac/TeachText").catch(() => null)) break;
+    if (await vfs.stat("/Home/Library/executor/Mac/TeachText").catch(() => null)) break;
     await new Promise((r) => setTimeout(r, 250));
   }
-  await executor.openFile("/Home/Library/Mac/TeachText"); // cold-boots the engine
+  await executor.openFile("/Home/Library/executor/Mac/TeachText"); // cold-boots the engine
 });
 
 // Wait for the SELFTEST to finish (PASS/FAIL line) or time out. First boot

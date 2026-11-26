@@ -316,7 +316,7 @@ async function main(): Promise<void> {
   try {
     if (JSON.stringify(Object.keys(runtime.APPS)) !== JSON.stringify(Object.keys(APPS)))
       throw new Error("Full app catalog was not loaded");
-    const before = (await nativeVfs.list("/Home/Library/Brush/Drafts").catch(() => [])) as Array<{
+    const before = (await nativeVfs.list("/Home/Library/brush/Drafts").catch(() => [])) as Array<{
       id?: string;
       path?: string;
     }>;
@@ -404,7 +404,7 @@ async function main(): Promise<void> {
     await runtime.dispose();
     runtimeDisposed = true;
     debug("runtime-dispose-finished");
-    const drafts = await nativeVfs.list("/Home/Library/Brush/Drafts");
+    const drafts = await nativeVfs.list("/Home/Library/brush/Drafts");
     const draft = drafts.at(0);
     if (drafts.length !== 1 || !draft?.id || !draft.path)
       throw new Error("Brush durable draft roster is not exactly one inode");

@@ -18,6 +18,7 @@
 // boot args by executor-window.ts on the next engine launch.
 
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { appDataFolder } from "../../sdk/system/files.ts";
 
 export type ExecutorDecorations = "frameless" | "framed";
 
@@ -57,10 +58,18 @@ export interface ExecutorPrefs {
 // The Mac's disk in the Yore VFS (mirrored into the guest as vol:/mac).
 // Lives here (DOM-free, bun-importable) so the lifecycle (index.ts) and
 // the driver (executor-window.ts) share one definition without index.ts
-// importing the DOM-typed driver. App-managed Library location — see the
-// user-writable /Home/Library policy in sdk/system/files.ts.
-export const MAC_DIR = "/Home/Library/Mac";
-export const MAC_DISKS_DIR = MAC_DIR + "/Disks";
+// importing the DOM-typed driver. It lives in Executor's data folder.
+export function executorDataDir(): string {
+  return appDataFolder("executor");
+}
+/** The Mac's disk. */
+export function macDir(): string {
+  return `${executorDataDir()}/Mac`;
+}
+/** HFS disk images that mount as Mac volumes. */
+export function macDisksDir(): string {
+  return `${macDir()}/Disks`;
+}
 
 const DECOR_KEY = "yore.executor.decorations";
 const PREFS_KEY = "yore.executor.prefs";

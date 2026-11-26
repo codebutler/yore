@@ -7,6 +7,7 @@ import { required as requireFixture } from "../../../std/testing/required.ts";
 // draft without asking.
 
 import { expect, mock, test } from "bun:test";
+import { vfsAppDataFolder, vfsFolder } from "../../files/internal/vfs-folders.ts";
 
 const asked: string[] = [];
 const dialog = { ...(await import("../../dialog.ts")) };
@@ -50,7 +51,7 @@ test("a built document window mounts with its file, so an edited draft asks befo
     geometry: { load: () => null, save() {} },
     root: environmentRootHost(host.environment),
   });
-  const draft = "/Home/Library/Notes/Drafts/Untitled note.wrennote";
+  const draft = "/Home/Library/notes/Drafts/Untitled note.wrennote";
   const files = new Map([["ino-7", draft]]);
   const vfs = {
     pathFor: (id: string) => fixturePromise(() => files.get(id) ?? null),
@@ -58,8 +59,10 @@ test("a built document window mounts with its file, so an edited draft asks befo
     statById: () => fixturePromise(() => null),
     watch: () => ({ cancel() {} }),
     isWritablePath: () => true,
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
   };
-  const cfg = { appLabel: "Notes", type: "wrennote", open() {}, vfs } as never;
+  const cfg = { app: "notes", appLabel: "Notes", type: "wrennote", open() {}, vfs } as never;
   try {
     const win = new Window({ frame: { name: "notes-run", document: true } }).child(new Box());
     setDocumentWindowConfig(win, { cfg, file: "ino-7" });

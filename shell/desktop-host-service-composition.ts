@@ -17,7 +17,7 @@ import type {
   WindowHost,
 } from "../sdk/gui/internal/host-services.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import { list, readURL } from "../sdk/system/files.ts";
+import { folder, list, readURL, type FolderName } from "../sdk/system/files.ts";
 import { mountBuiltWindow } from "../sdk/system/windows/mount.ts";
 import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../sdk/system/windows.ts";
 import {
@@ -156,6 +156,9 @@ export function composeDesktopHostServices(
       fileUrl: async (path) => await readURL(path),
       listFolder: async (path) =>
         (await list(path)).map((entry) => ({ name: entry.name ?? "", type: entry.type })),
+      // A widget's named folder (FileList's default "documents"), as the
+      // bound file system answers it; an unknown name fails there (EINVAL).
+      folder: (name) => folder(name as FolderName),
     },
     // Files dropped from outside on a widget: imported to the Desktop by the
     // desktop's import session (loaded with the first drop).

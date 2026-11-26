@@ -42,6 +42,7 @@ import { createWatchdog, DEFAULT_BUDGET_MS } from "./watchdog.ts";
 import { wallMs, watchdogDebugEnabled, wdbg } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 import { kitModule } from "../platform/drawing/kit-module.ts";
+import { importRoots } from "./module-names.ts";
 
 /** The page's compiled CanvasKit for an attach, once it has one. */
 const withKit = () => {
@@ -508,6 +509,7 @@ export async function createWorkerVM(
       bootstrap,
       modules: { ...modules },
       ...(mainPath ? { mainPath } : {}),
+      importRoots: { ...importRoots() },
       ...(checkAnnotations ? { checkAnnotations: true } : {}),
       ...(randomSeed !== undefined ? { randomSeed } : {}),
       local: true,

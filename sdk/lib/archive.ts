@@ -15,7 +15,7 @@
  * ```wren
  * import "system/files" for Files
  * import "lib/archive" for Archive
- * var zip = Archive.open(Files.readBlob("/Home/Downloads/notes.zip"))
+ * var zip = Archive.open(Files.readBlob(Files.folder("home") + "/Downloads/notes.zip"))
  * for (e in zip.entries()) System.print("%(e.path) %(e.size)")
  * //> notes/a.txt 10
  * //> notes/b.txt 11

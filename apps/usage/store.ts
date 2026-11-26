@@ -6,6 +6,7 @@ import { signal } from "../../sdk/std/signal.ts";
 import type { UsageNode } from "./usage-model.ts";
 
 export interface ScanRoot {
+  /** "home" for the home folder, else a VFS path. */
   value: string;
   label: string;
 }
@@ -13,12 +14,12 @@ export interface ScanRoot {
 // /Neighbors is deliberately not scannable: listing it fires P2P requests to
 // every peer and can hang offline. It's also skipped inside a "/" scan.
 export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
-  { value: "/Home", label: "Home Folder" },
+  { value: "home", label: "Home Folder" },
   { value: "/", label: "Entire System" },
 ];
 
 export const rootNode = signal<UsageNode | null>(null);
-export const scanRoot = signal<string>("/Home");
+export const scanRoot = signal<string>("home");
 export const scanning = signal(false);
 export const scannedFolders = signal(0);
 export const scanError = signal<string | null>(null);
@@ -53,16 +54,18 @@ const MAX_DEPTH = 24;
 
 let scanSeq = 0;
 
-/** Scan `rootPath` into a fresh UsageNode tree and publish it. A newer scan
- *  supersedes an in-flight one (the stale walk's result is dropped). */
-export async function scan(rootPath: string): Promise<void> {
+/** Scan `root` (a SCAN_ROOTS value) into a fresh UsageNode tree and publish
+ *  it. A newer scan supersedes an in-flight one (the stale walk's result is
+ *  dropped). */
+export async function scan(root: string): Promise<void> {
   const seq = ++scanSeq;
-  scanRoot.set(rootPath);
+  scanRoot.set(root);
   scanning.set(true);
   scannedFolders.set(0);
   scanError.set(null);
   try {
     const vfs = await import("../../sdk/system/files.ts");
+    const rootPath = root === "home" ? vfs.folder("home") : root;
     let folders = 0;
     let blobResolves = 0;
     const resolveSize = async (e: FileEntry): Promise<number> => {
@@ -119,7 +122,7 @@ export async function scan(rootPath: string): Promise<void> {
       children.sort((a, b) => b.size - a.size);
       return { path, name, isFolder: true, size, items, modifiedAt: null, children };
     };
-    const rootName = SCAN_ROOTS.find((r) => r.value === rootPath)?.label ?? rootPath;
+    const rootName = SCAN_ROOTS.find((r) => r.value === root)?.label ?? rootPath;
     const tree = await walk(rootPath, rootName, 0);
     const rootStat = (await vfs.stat(rootPath).catch(() => null)) as FileEntry | null;
     tree.modifiedAt = rootStat?.modifiedAt ?? null;

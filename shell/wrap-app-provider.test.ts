@@ -36,14 +36,15 @@ test("installed Wrap files move to Wap without losing edits, identity or shortcu
   try {
     const oldPath = "/Apps/Accessories/Calc.wrap";
     const path = "/Apps/Accessories/Calc.wap";
-    const oldStored = "/Home/Library/Installed Apps/Accessories/Calc.wrap";
-    const stored = "/Home/Library/Installed Apps/Accessories/Calc.wap";
+    const oldStored = "/Home/Library/apps/Installed Apps/Accessories/Calc.wrap";
+    const stored = "/Home/Library/apps/Installed Apps/Accessories/Calc.wap";
     const source = requiredFixtureValue(
       SHIPPED_WRAP_PROJECTS.find((project) => project.path === path),
       "installed Wrap files move to Wap without losing edits, identity or shortcuts requires SHIPPED_WRAP_PROJECTS.find((project) => project.path === path)",
     ).url;
-    await vfs.mkdir("/Home/Library/Installed Apps");
-    await vfs.mkdir("/Home/Library/Installed Apps/Accessories");
+    await vfs.mkdir("/Home/Library/apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps/Accessories");
     const old = await vfs.write(oldStored, {
       type: "wrap",
       body: "edited YAML",
@@ -51,7 +52,7 @@ test("installed Wrap files move to Wap without losing edits, identity or shortcu
       shippedHash: "original hash",
     });
     await vfs.mkAlias("/Home/Desktop/My Calc", oldPath);
-    await vfs.mkAlias("/Home/Library/Launcher/Calc", oldPath, { ordinal: 350 });
+    await vfs.mkAlias("/Home/Library/launcher/Calc", oldPath, { ordinal: 350 });
     values.set(
       "yore.document.recents:Wrench",
       JSON.stringify([oldPath, null, 42, { path: oldPath }]),
@@ -65,8 +66,8 @@ test("installed Wrap files move to Wap without losing edits, identity or shortcu
     expect(moved?.type).toBe("wap");
     expect(moved?.shippedSource).toBe(source);
     expect((await vfs.stat("/Home/Desktop/My Calc"))?.target).toBe(path);
-    expect((await vfs.stat("/Home/Library/Launcher/Calc"))?.target).toBe(path);
-    expect((await vfs.stat("/Home/Library/Launcher/Calc"))?.ordinal).toBe(350);
+    expect((await vfs.stat("/Home/Library/launcher/Calc"))?.target).toBe(path);
+    expect((await vfs.stat("/Home/Library/launcher/Calc"))?.ordinal).toBe(350);
     expect(
       JSON.parse(
         requiredFixtureValue(
@@ -89,9 +90,10 @@ test("read-only Apps migration saves an edited bundled project in Home", async (
   await vfs.init();
   const unbind = bindFileSystem(vfs);
   try {
-    const original = "/Home/Library/Installed Apps/Accessories/Calc.wap";
-    await vfs.mkdir("/Home/Library/Installed Apps");
-    await vfs.mkdir("/Home/Library/Installed Apps/Accessories");
+    const original = "/Home/Library/apps/Installed Apps/Accessories/Calc.wap";
+    await vfs.mkdir("/Home/Library/apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps/Accessories");
     await vfs.write(original, {
       type: "wap",
       body: "edited Calc YAML",
@@ -101,7 +103,7 @@ test("read-only Apps migration saves an edited bundled project in Home", async (
         'read-only Apps migration saves an edited bundled project in Home requires SHIPPED_WRAP_PROJECTS.find((item) => item.path.endsWith("/Calc.wap"))',
       ).url,
     });
-    const retired = "/Home/Library/Installed Apps/Hello.wap";
+    const retired = "/Home/Library/apps/Installed Apps/Hello.wap";
     await vfs.write(retired, {
       type: "wap",
       body: "old Hello YAML",
@@ -110,8 +112,8 @@ test("read-only Apps migration saves an edited bundled project in Home", async (
 
     await seedShippedWraps(SHIPPED_WRAP_PROJECTS);
 
-    expect((await vfs.stat("/Home/Library/Installed Apps"))?.hidden).toBe(true);
-    expect((await vfs.list("/Home/Library")).map((entry) => entry.name)).not.toContain(
+    expect((await vfs.stat("/Home/Library/apps/Installed Apps"))?.hidden).toBe(true);
+    expect((await vfs.list("/Home/Library/apps")).map((entry) => entry.name)).not.toContain(
       "Installed Apps",
     );
 

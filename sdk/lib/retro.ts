@@ -2,7 +2,7 @@ import type { RetroWorkerEvent } from "./retro/internal/protocol.ts";
 // A Retro console session on a retained Canvas: one libretro core (the
 // RetroArch Emscripten build EmulatorJS ships) runs in its own worker and
 // renders WebGL into the transferred canvas; its sound arrives as PCM; its
-// battery saves are ordinary files in /Home/Library/Retro/saves. The keyboard
+// battery saves are ordinary files in its data folder's saves. The keyboard
 // drives the RetroPad with EmulatorJS's default layout. The same session runs
 // on every renderer and host; the Retro app is its user.
 import type { Canvas } from "../gui/toolkit.ts";
@@ -16,7 +16,10 @@ import { primeAudioForGesture } from "../platform/audio.ts";
 import { readIdbfsLegacyStore } from "../platform/vendors/idbfs-legacy-store.ts";
 import type { RetroCommand } from "../platform/vendors/retro-worker-host.ts";
 
-const SAVE_DIR = "/Home/Library/Retro/saves";
+/** Where battery saves live: Retro's data folder (asked at call time). */
+function saveDir(): string {
+  return `${vfs.appDataFolder("retro")}/saves`;
+}
 /** Where the core keeps battery saves (retroarch.cfg's savefile_directory). */
 const CORE_SAVES = "/data/saves/";
 
@@ -75,7 +78,7 @@ export function retroSavePath(key: string): string | null {
   if (!key.startsWith(CORE_SAVES)) return null;
   const rest = key.slice(CORE_SAVES.length).split("/").filter(Boolean);
   if (!rest.length || rest.some((part) => part === "." || part === "..")) return null;
-  return `${SAVE_DIR}/${rest.join("/")}`;
+  return `${saveDir()}/${rest.join("/")}`;
 }
 
 /** The snapshot the core's IDBFS restores from: each saved file, and a
@@ -116,7 +119,7 @@ async function importLegacySaves(): Promise<{ path: string; bytes: Uint8Array }[
       if (!path) continue;
       await ensureVfsDir(path.slice(0, path.lastIndexOf("/")));
       await vfs.writeBlob(path, file.contents);
-      files.push({ path: path.slice(SAVE_DIR.length + 1), bytes: file.contents });
+      files.push({ path: path.slice(saveDir().length + 1), bytes: file.contents });
     }
   } catch (error) {
     console.warn("[retro] could not import saves from IndexedDB", error);
@@ -194,7 +197,7 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
   const base = new URL("../../", import.meta.url).href;
   const [core, saved] = await Promise.all([
     coreFor(base, launch.core, signal),
-    readVfsTree(SAVE_DIR, { ensure: true }),
+    readVfsTree(saveDir(), { ensure: true }),
   ]);
   if (!saved.length) saved.push(...(await importLegacySaves()));
   signal.throwIfAborted();

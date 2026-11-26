@@ -262,7 +262,7 @@ async function ensureFixture(cdp, pkgId) {
   replaced.add(pkgId);
   return cdp.eval(`(async () => {
     const vfs = await import("/sdk/system/files.ts");
-    const iso = "/Home/Library/Discs/${pkgId}.iso";
+    const iso = "/Home/Library/packages/Discs/${pkgId}.iso";
     if (await vfs.stat(iso)) {
       if (!${JSON.stringify(replace)}) return "present";
       await vfs.remove(iso);
@@ -789,7 +789,7 @@ async function runScenario(cdp, sc, paints, ctx) {
   for (const id of sc.needs ?? []) {
     if (sc.optional === id && !DETAILED_FIXTURE) {
       const present = await cdp.eval(
-        `import("/sdk/system/files.ts").then((v) => v.stat("/Home/Library/Discs/${id}.iso"))`,
+        `import("/sdk/system/files.ts").then((v) => v.stat("/Home/Library/packages/Discs/${id}.iso"))`,
       );
       if (!present) missing.push(id);
     } else {

@@ -16,8 +16,9 @@
 // `transact(label) { … }` makes many changes one step, and a field's edits
 // coalesce per burst as a document editor's do. `persist(path)` reads the
 // file now (a JSON array of the records' plain shape, `<Name>Data`, each
-// with a stable `id` the Store gives it), saves 400 ms after the last
-// change, and reads it again when another program writes it (the history
+// with a stable `id` the Store gives it; a relative path is in the
+// program's own data folder), saves 400 ms after the last change, and reads
+// it again when another program writes it (the history
 // then starts over, saying so). `share(link, name)` (F16.9, § 7.5) mirrors
 // the records through a Share's shared list by that id: a remote change
 // lands in the records in place, and a local one is written to the list
@@ -29,6 +30,7 @@ import "random" for Random
 import "std/signal" for Signal, Computed
 import "std/json" for JSON
 import "system/files" for Files
+import "system/program" for Program
 import "std/timers" for Timer
 
 // One record the Store holds: the effect that tracks its cells (disposed
@@ -207,7 +209,7 @@ class Query(of T) {
   key = "persist",
   label = "Persist",
   kind = "path",
-  description = "The file it keeps its records in, as a JSON list (/Home/Documents/Todos.json); empty: kept in memory for the run only."
+  description = "The file it keeps its records in, as a JSON list: a name (Todos.json) is a file in the program's own data folder, a path from / is that file; empty: kept in memory for the run only."
 )
 #trayRow(
   key = "share",
@@ -375,9 +377,14 @@ class Store(of T) {
   // Keeps the Store in the file at path: read now (state "loading", then
   // "ready" or "failed"), saved 400 ms after each change as a JSON array of
   // the records' plain shape, and read again when another program writes
-  // it. Returns the Store, so `Store.new(Todo).persist(path)` reads as one.
+  // it. A relative path (no leading "/") is in the program's own data
+  // folder: an app's `Files.appDataFolder(<its app id>)`, and for a program
+  // that is no app (a script, a run in Wrench, a test) the folder named after
+  // it in `Files.appDataFolder("scripts") + "/Data"`. Returns the Store, so
+  // `Store.new(Todo).persist("Todos.json")` reads as one.
   persist(path as FilePath) as Store(of T) {
     Ensure.string(path, "path")
+    path = Store.resolve_(path)
     if (_watch != null) _watch.cancel()
     _path = path
     _state.set("loading")
@@ -841,6 +848,23 @@ class Store(of T) {
     _applying = false
     dirty_()
     if (fiber.error != null) Fiber.abort(fiber.error)
+  }
+
+  // A persist path as the absolute path it names: relative ones are in the
+  // program's data folder (see persist).
+  static resolve_(path) {
+    if (path.startsWith("/")) return path
+    return "%(Store.dataFolder_())/%(path)"
+  }
+  // The running program's own data folder: its app's, else one named after
+  // the program in the scripting service's (never a real app's: a script
+  // titled "text" must not write into Text's folder).
+  static dataFolder_() {
+    var app = Program.app()
+    if (app != null) return Files.appDataFolder(app)
+    var name = Program.title().trim().replace("/", "-")
+    if (name == "" || name == "." || name == "..") name = "Untitled"
+    return "%(Files.appDataFolder("scripts"))/Data/%(name)"
   }
 
   // The folder a path is in ("/" for a bare name) and the name at its end.

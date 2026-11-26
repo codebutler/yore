@@ -545,7 +545,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   };
 }
 
-/** Legacy per-user pushpins (`/Home/Documents/Atlas Pushpins.json`, an array
+/** Legacy per-user pushpins (Atlas Pushpins.json in Documents, an array
  *  of `{ lon, lat, label }`) and saved views (prefs "atlas"/"views"), as a
  *  trip's items. Damaged entries are dropped. */
 export function legacyItems(

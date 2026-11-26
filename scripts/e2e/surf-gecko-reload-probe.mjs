@@ -159,7 +159,7 @@ try {
     await reloadDesktop();
   } else {
     const existing = evaluate(
-      "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/Discs/gecko.iso')).then(e=>e?.pkgVersion || null)",
+      "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/packages/Discs/gecko.iso')).then(e=>e?.pkgVersion || null)",
     );
     if (existing) throw Error("Fresh installation profile already has Gecko");
     evaluate(
@@ -205,7 +205,7 @@ try {
     .parse(
       evaluate(`(async()=>{
     const files=await import('/sdk/system/files.ts');
-    const path='/Home/Library/Discs/gecko.iso';
+    const path='/Home/Library/packages/Discs/gecko.iso';
     const entry=await files.stat(path);const blob=await files.readBlob(path);
     const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
     return {version:entry.pkgVersion,bytes:blob.size,

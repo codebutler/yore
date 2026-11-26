@@ -12,7 +12,7 @@ import { itemAt } from "../../sdk/std/array.ts";
 // lifecycle (title, instance key) on top of `loadArchive`/`openFile`.
 
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
-import { stat as vfsStat, readBlob, mkdir, uniqueName } from "../../sdk/system/files.ts";
+import { stat as vfsStat, readBlob, mkdir, uniqueName, folder } from "../../sdk/system/files.ts";
 import { writeImportedRecord as vfsWrite } from "../../sdk/system/files/import.ts";
 import { alertDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -435,7 +435,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
 
     const dest = await openFolderDialog({
       title: "Extract to folder",
-      folder: "/Home/Documents",
+      folder: folder("documents"),
       okLabel: "Extract Here",
     });
     if (!dest) return;

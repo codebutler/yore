@@ -26,7 +26,7 @@ Omnia's content lives on a disc that installs when you open Omnia: a short
 Setup wizard fetches it once, then it's stored on your machine and works
 offline. (If you cancel, Omnia opens to its offline Contents page and offers
 to install again next time.) To remove it, use **Packages** in
-Settings, or delete the disc image in Filer under **/Home/Library/Discs**.
+Settings, or delete the disc image in Filer under **/Home/Library/packages/Discs**.
 
 ## Finding things
 

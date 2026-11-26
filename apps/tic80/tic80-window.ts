@@ -21,10 +21,10 @@ import { promiseFrom } from "../../sdk/std/promise.ts";
 // folder directly and every in-console save writes straight through — no seed,
 // no snapshot mirror. On first launch ever the bundled cartridges are copied
 // into /Home/TIC-80 (Filer deletes then stick). Engine config is diverted to a
-// hidden /Home/Library/TIC-80 by the servicer's path routing.
+// hidden /Home/Library/tic80 by the servicer's path routing.
 
 import { getProc } from "../../sdk/system/apps.ts";
-import { write, readBlob } from "../../sdk/system/files.ts";
+import { write, readBlob, appDataFolder } from "../../sdk/system/files.ts";
 import { readVfsTree, ensureVfsDir } from "../../sdk/lib/wasm-fs.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import {
@@ -42,10 +42,9 @@ declare const console: Omit<typeof globalThis.console, "warn"> & {
   warn(...args: unknown[]): unknown;
 };
 
-// The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
-// config is diverted to (must exist before boot so config writes have a parent).
-const TIC_DIR = "/Home/TIC-80";
-const LIBRARY_DIR = "/Home/Library/TIC-80";
+// The VFS folder that IS TIC-80's filesystem (carts and engine config): its
+// data folder.
+const ticDir = () => appDataFolder("tic80");
 
 // Bundled cartridges (vendor/tic80/carts/ — see SOURCE.md there for the
 // per-cart license/provenance table). Copied into /Home/TIC-80 only when that
@@ -135,19 +134,19 @@ export function createTic80Driver(host: Box): Tic80Driver {
     fitBox();
   });
 
-  // First launch ever: create /Home/TIC-80 and copy the bundled carts in. A
+  // First launch ever: create the data folder and copy the bundled carts in. A
   // folder that already HAS carts is left as the user keeps it. (Gate on actual
   // contents, not stat — stat resolves truthy for a not-yet-created dir.)
   async function ensureTicDir(): Promise<void> {
-    const existing = await readVfsTree(TIC_DIR).catch(() => []);
+    const existing = await readVfsTree(ticDir()).catch(() => []);
     if (existing.length) return;
-    await ensureVfsDir(TIC_DIR);
+    await ensureVfsDir(ticDir());
     for (const name of BUNDLED_CARTS) {
       try {
         const res = await fetch(new URL("../../vendor/tic80/carts/" + name, import.meta.url));
         if (!res.ok) throw new Error("HTTP " + String(res.status));
         const blob = await res.blob();
-        await write(TIC_DIR + "/" + name, {
+        await write(ticDir() + "/" + name, {
           type: "file",
           blob,
           mime: "application/octet-stream",
@@ -228,13 +227,10 @@ export function createTic80Driver(host: Box): Tic80Driver {
       idleOverlay.display("flex");
       errorOverlay.display("none");
 
-      // Ensure both VFS folders exist before boot: the carts folder (seeded
-      // with bundled carts on first launch) and the hidden config folder (so
-      // TIC-80's first config write under it has a parent). The guest reads
-      // both live via the VFSFS mount — no seed-into-FS step.
+      // Ensure the data folder exists before boot, seeded with the bundled
+      // carts on first launch. The guest reads it live via the VFSFS mount —
+      // no seed-into-FS step.
       await ensureTicDir();
-      if (isClosed() || generation !== bootGeneration) return false;
-      await ensureVfsDir(LIBRARY_DIR).catch(() => {});
       if (isClosed() || generation !== bootGeneration) return false;
 
       try {
@@ -312,7 +308,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
       if (getInstance()) teardownInner();
       // Write the cart into the carts folder — it's the live guest FS, so the
       // console sees it immediately (no bridge, no seed).
-      await write(TIC_DIR + "/" + name, {
+      await write(ticDir() + "/" + name, {
         type: "file",
         blob: new Blob([bytes as BlobPart], { type: "application/octet-stream" }),
         mime: "application/octet-stream",

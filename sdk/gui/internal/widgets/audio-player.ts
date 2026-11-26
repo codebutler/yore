@@ -8,7 +8,8 @@ import { MediaPlayer } from "./media-player.ts";
  * @example
  * ```wren
  * import "gui/content" for AudioPlayer
- * var song = AudioPlayer.new().source("/Home/Music/tune.mp3")
+ * import "system/files" for Files
+ * var song = AudioPlayer.new().source(Files.folder("music") + "/tune.mp3")
  * ```
  *
  * @wren-control icon=music size=240x40 min=120x30 event=PlayingChange

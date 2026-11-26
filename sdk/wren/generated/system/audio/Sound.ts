@@ -9,7 +9,7 @@ export const Sound = defineClass("Sound", {
   module: "system/audio",
   wire: "system/audio.Sound",
   description: "A sound file `Audio.play` is playing: stop it, or hear when it ends.",
-  docs: '```wren\nimport "system/files" for Files\nimport "system/audio" for Audio\nvar s = Audio.play(Files.readBlob("/Home/Music/chime.wav"))\ns.onEnded {|e| System.print("done") }\nSystem.print(s.duration > 0) //> true\ns.stop()\n//> done\n```',
+  docs: '```wren\nimport "system/files" for Files\nimport "system/audio" for Audio\nvar s = Audio.play(Files.readBlob(Files.folder("music") + "/chime.wav"))\ns.onEnded {|e| System.print("done") }\nSystem.print(s.duration > 0) //> true\ns.stop()\n//> done\n```',
   props: {
     duration: prop(t.num, "Its length in seconds, one pass.", { readOnly: true }),
     playing: prop(t.bool, "Whether it is still playing (or waiting for its `at`).", {

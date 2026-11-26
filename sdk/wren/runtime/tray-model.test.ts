@@ -215,7 +215,7 @@ const INTRINSIC_KINDS = [
         label: "Persist",
         kind: "path",
         description:
-          "The file it keeps its records in, as a JSON list (/Home/Documents/Todos.json); empty: kept in memory for the run only.",
+          "The file it keeps its records in, as a JSON list: a name (Todos.json) is a file in the program's own data folder, a path from / is that file; empty: kept in memory for the run only.",
       },
       {
         key: "share",

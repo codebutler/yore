@@ -1,4 +1,5 @@
-import { expect, mock, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, expect, mock, spyOn, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
@@ -35,6 +36,15 @@ const registration = mock.module("./store.ts", () => ({
 }));
 if (registration) await registration;
 const { buildSpinView } = await import("./view.ts");
+
+// Spin asks for its site folder by name: bind the VFS's answers.
+let releaseFolders = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 function deferred<T>() {
   const callbacks: { resolve?: (value: T) => void; reject?: (error: unknown) => void } = {};

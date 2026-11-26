@@ -1,5 +1,5 @@
-// The `file:` URLs Filer claims: `file:///Home/Documents/a%20b.txt` names
-// the VFS path `/Home/Documents/a b.txt`. Only the local form — a host
+// The `file:` URLs Filer claims: `file:///Docs/a%20b.txt` names the VFS
+// path /Docs/a b.txt. Only the local form — a host
 // (`file://server/…`) is another machine's, which Yore cannot reach.
 
 /** The VFS path a `file:` URL names, or null when it names none here. */

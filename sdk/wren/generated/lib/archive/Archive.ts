@@ -9,7 +9,7 @@ export const Archive = defineService("Archive", {
   module: "lib/archive",
   wire: "lib/archive.Archive",
   description: "Opens archives: their files listed, and each one's bytes read on demand.",
-  docs: 'Reads zip, tar (plain, gz, bz2, xz), 7z, rar and classic Mac StuffIt\n(`.sit`), whose files may carry a resource fork and Finder type and\ncreator. Nothing is unpacked until a file is read, so listing a large\narchive is cheap. Close it when done.\n\n```wren\nimport "system/files" for Files\nimport "lib/archive" for Archive\nvar zip = Archive.open(Files.readBlob("/Home/Downloads/notes.zip"))\nfor (e in zip.entries()) System.print("%(e.path) %(e.size)")\n//> notes/a.txt 10\n//> notes/b.txt 11\nSystem.print(zip.read("notes/a.txt")) //> first note\nzip.close()\n```',
+  docs: 'Reads zip, tar (plain, gz, bz2, xz), 7z, rar and classic Mac StuffIt\n(`.sit`), whose files may carry a resource fork and Finder type and\ncreator. Nothing is unpacked until a file is read, so listing a large\narchive is cheap. Close it when done.\n\n```wren\nimport "system/files" for Files\nimport "lib/archive" for Archive\nvar zip = Archive.open(Files.readBlob(Files.folder("home") + "/Downloads/notes.zip"))\nfor (e in zip.entries()) System.print("%(e.path) %(e.size)")\n//> notes/a.txt 10\n//> notes/b.txt 11\nSystem.print(zip.read("notes/a.txt")) //> first note\nzip.close()\n```',
   methods: {
     open: method(
       { source: t.bytes },

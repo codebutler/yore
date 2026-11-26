@@ -5,7 +5,7 @@
 // that picture back. The no-signal overlay is view.ts's; this file only ever
 // reports a message.
 
-import { write as vfsWrite, stat as vfsStat } from "../../sdk/system/files.ts";
+import { write as vfsWrite, stat as vfsStat, folder } from "../../sdk/system/files.ts";
 import { encodePixels } from "../../sdk/lib/images.ts";
 import { openCamera, type Camera } from "../../sdk/system/camera.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
@@ -15,7 +15,6 @@ import { DEFAULT_FILTER_ID, FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH, paintNoBg } fr
 
 type CamFilter = (typeof FILTERS)[number];
 
-const SNAP_DIR = "/Home/Desktop";
 const FRAME_INTERVAL_MS = 1000 / 18;
 
 export interface CamCallbacks {
@@ -218,7 +217,7 @@ export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
     }
     const pixels = await readCanvasPicture(output);
     const stamp = timestampName();
-    const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
+    const filePath = await uniquePath(`${folder("desktop")}/Snap-${stamp}`);
     const blob = await encodePixels(
       {
         width: pixels.width,

@@ -4,7 +4,7 @@
 // services); double-clicking a row opens that folder.
 
 import { signal } from "../../../std/signal.ts";
-import { dirRows, normalizePath, type DirRow } from "../file-rows.ts";
+import { dirRows, folderSpec, resolveFolder, type DirRow } from "../file-rows.ts";
 import type { FileHost } from "../host-services.ts";
 import { Icon } from "./icon.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
@@ -20,8 +20,9 @@ import { itemAt } from "../../../std/array.ts";
  * @example
  * ```wren
  * import "gui/lists" for FolderList, FileList
- * var files = FileList.new("/Home")
- * var folders = FolderList.new("/Home").onChange {|e| files.folder = e.folder }
+ * import "system/files" for Files
+ * var files = FileList.new(Files.folder("home"))
+ * var folders = FolderList.new(Files.folder("home")).onChange {|e| files.folder = e.folder }
  * System.print(folders.folder) //> /Home
  * ```
  *
@@ -44,10 +45,10 @@ export class FolderList extends Widget {
   #hooked = false;
   #change: ((folder: string) => void)[] = [];
 
-  /** Makes a list that opens that folder. */
-  constructor(folder = "/Home") {
+  /** Makes a list that opens that folder (a path, or a named folder such as "home", the default). */
+  constructor(folder = "home") {
     super("box");
-    this.#folder = normalizePath(folder);
+    this.#folder = folderSpec(folder);
     this.flexCol().size(16).append(this.#list);
     this.#list
       .bindRows(this.#rows)
@@ -55,7 +56,7 @@ export class FolderList extends Widget {
       .onItemDoubleClick((index) => {
         if (typeof index !== "number") return;
         const row = itemAt(this.#listed, index);
-        if (!row || row.path === this.#folder) return;
+        if (!row || row.path === this.getFolder()) return;
         this.folder(row.path);
         for (const fn of this.#change) fn(this.#folder);
       });
@@ -68,16 +69,16 @@ export class FolderList extends Widget {
    * @wren-design row=path
    */
   folder(path: string): this {
-    const next = normalizePath(path);
+    const next = folderSpec(path);
     if (next === this.#folder) return this;
     this.#folder = next;
     this.#read();
     return this;
   }
 
-  /** The open folder. */
+  /** The open folder: its path, or a named folder's name while the list is on no host that knows where it is. */
   getFolder(): string {
-    return this.#folder;
+    return resolveFolder(this.hostServices?.files, this.#folder) ?? this.#folder;
   }
 
   /** Gives the list the keyboard focus. */
@@ -118,11 +119,12 @@ export class FolderList extends Widget {
   }
 
   #readWith(files: FileHost | undefined, at: number): void {
-    const folder = this.#folder;
-    const listed = files ? files.listFolder(folder).catch(() => []) : Promise.resolve([]);
+    const folder = resolveFolder(files, this.#folder);
+    const listed =
+      files && folder !== null ? files.listFolder(folder).catch(() => []) : Promise.resolve([]);
     void listed.then((entries) => {
       if (at !== this.#generation || this.lifecycle === "disposed") return;
-      this.#listed = dirRows(folder, entries);
+      this.#listed = folder === null ? [] : dirRows(folder, entries);
       this.#rows.set(
         this.#listed.map((row, index) => ({
           id: index,

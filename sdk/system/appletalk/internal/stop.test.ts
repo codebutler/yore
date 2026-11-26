@@ -143,7 +143,7 @@ async function serve(vfs: VolumeVfs, isShared?: (path: string) => boolean) {
   const { station } = await segment();
   const log: string[] = [];
   const warnings: string[] = [];
-  const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p));
+  const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home");
   const host = new VolumeHost({
     vfs,
     volumes,

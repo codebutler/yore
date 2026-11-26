@@ -74,7 +74,8 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
 
 export async function confirmEmptyTrash(parent: DialogParent = null): Promise<void> {
   const files = boundFileSystem();
-  const items = await reportFileOperation("Couldn’t read Trash", () => files.list("/Home/Trash"));
+  const trash = files.folder("trash");
+  const items = await reportFileOperation("Couldn’t read Trash", () => files.list(trash));
   if (!items.length) return;
   if (
     !(await confirmDialog(
@@ -89,7 +90,7 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
     for (const item of items) {
       if (!item.id) continue;
       const path = await files.pathFor(item.id);
-      if (path?.startsWith("/Home/Trash/")) await files.remove(path);
+      if (path?.startsWith(`${trash}/`)) await files.remove(path);
     }
   });
 }

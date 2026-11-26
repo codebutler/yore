@@ -21,7 +21,7 @@
 import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
-import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
+import { readBlob, stat as vfsStat, appDataFolder } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
 import { openHistorySource, type HistorySource } from "./history-source.ts";
@@ -184,7 +184,10 @@ export function setMapChoice(c: MapChoice): void {
   writeSetting(MAP_KEY, JSON.stringify({ map: c.map, year: c.year }));
 }
 
-const isoPathOf = (id: string) => `/Home/Library/Discs/${id}.iso`;
+// STOPGAP: the packages service keeps installed discs in its data folder
+// (sdk/system/packages/internal/discs.ts). Asking whether a disc is installed
+// wants a public packages seam; until one exists this mirrors its lookup.
+const isoPathOf = (id: string) => `${appDataFolder("packages")}/Discs/${id}.iso`;
 
 /** Is a given edition's disc already installed? */
 export async function editionInstalled(id: string) {

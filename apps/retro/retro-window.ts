@@ -14,7 +14,7 @@ import {
   noteDocumentRecent,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
-import { list, readBlob, stat, watch } from "../../sdk/system/files.ts";
+import { list, readBlob, stat, watch, folder } from "../../sdk/system/files.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { ROM_EXTS, SYSTEMS, systemForFilename } from "./manifest.ts";
@@ -191,7 +191,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
           .filter((row) => !!systemForFilename(row.name))
           .map((row) => ({
             type: "file",
-            path: `/Home/Games/${row.name}`,
+            path: `${folder("games")}/${row.name}`,
             origName: row.name,
             title: row.title,
             file: row.file,
@@ -202,7 +202,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     }
     if (!isCurrent()) return;
     try {
-      const saved = (await list("/Home/Games")).filter(
+      const saved = (await list(folder("games"))).filter(
         (entry) =>
           entry.type === "file" &&
           typeof entry.path === "string" &&
@@ -264,7 +264,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       );
     }
   }
-  const gamesWatch = watch("/Home/Games", () => {
+  const gamesWatch = watch(folder("games"), () => {
     requestGallery();
   });
 
@@ -338,11 +338,14 @@ export function createRetroDriver(view: RetroView): RetroDriver {
   // Open ROM… is the desktop's document dialog: ROMs only, with the games
   // opened lately on its Recent tab.
   const roms: DocumentCfg = {
+    app: "retro",
     appLabel: "Retro",
     fileIcon: "px-gamepad",
     canCreate: false,
     fileAccept: ROM_EXTS.map((extension) => `.${extension}`).join(","),
-    startFolder: "/Home",
+    get startFolder() {
+      return folder("home");
+    },
     open: async (path) => {
       if (!isLive()) return;
       const entry = await stat(path);

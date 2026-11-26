@@ -6,7 +6,7 @@
 
 import { ensureDisc } from "../../sdk/system/packages.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
-import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
+import { readBlob, stat as vfsStat, appDataFolder } from "../../sdk/system/files.ts";
 import { queryTerms, shardsForTerms, rankDocs } from "../../sdk/std/fts.ts";
 import { parse } from "../../sdk/std/json.ts";
 import { itemAt } from "../../sdk/std/array.ts";
@@ -33,7 +33,10 @@ export const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#".split("");
 // first use (the Setup wizard) and mounts it read-only at
 // "/Discs/Omnia Reference"; thereafter it's instant + offline. Every section
 // read goes through the mounted volume via the VFS.
-const ISO_PATH = "/Home/Library/Discs/omnia.iso";
+// STOPGAP: the packages service keeps installed discs in its data folder
+// (sdk/system/packages/internal/discs.ts). Asking whether a disc is installed
+// wants a public packages seam; until one exists this mirrors its lookup.
+const discPath = (name: string) => `${appDataFolder("packages")}/Discs/${name}`;
 
 let basePromise: Promise<string> | null = null;
 export function corpusBase(): Promise<string> {
@@ -49,14 +52,13 @@ export function corpusBase(): Promise<string> {
 // Is the disc already installed? Lets Home surface the Article of the Day
 // only when it won't trigger the Setup wizard on launch.
 export async function corpusInstalled(): Promise<boolean> {
-  return !!(await vfsStat(ISO_PATH));
+  return !!(await vfsStat(discPath("omnia.iso")));
 }
 
 // The EB1911 plate scans ship as a SECOND, optional disc (#291) — image-heavy,
 // so the user opts into it. The reader resolves a figure's <img> only when this
 // disc is already installed; otherwise it offers a one-click install. Mirrors
 // corpusBase/corpusInstalled but for "omnia-images".
-const IMAGES_ISO_PATH = "/Home/Library/Discs/omnia-images.iso";
 let imagesBasePromise: Promise<string> | null = null;
 export function imagesBase(): Promise<string> {
   if (!imagesBasePromise) {
@@ -68,7 +70,7 @@ export function imagesBase(): Promise<string> {
   return imagesBasePromise;
 }
 export async function imagesInstalled(): Promise<boolean> {
-  return !!(await vfsStat(IMAGES_ISO_PATH));
+  return !!(await vfsStat(discPath("omnia-images.iso")));
 }
 
 export interface Entry {

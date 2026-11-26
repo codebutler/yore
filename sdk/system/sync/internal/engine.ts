@@ -11,6 +11,7 @@ import {
   readBlob,
   openWrite,
   stat,
+  folder,
 } from "../../files.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";
 import {
@@ -114,12 +115,14 @@ function bumpSeq(share: ShareRecord): number {
 }
 
 async function ensureParentDirs(absFile: string): Promise<void> {
+  const home = folder("home");
   const parts = absFile.split("/").filter(Boolean);
   parts.pop();
   let cur = "";
   for (const p of parts) {
     cur += "/" + p;
-    if (cur === "/Home") continue;
+    // The home folder and its ancestors are the filesystem's own.
+    if (cur === home || home.startsWith(cur + "/")) continue;
     try {
       await stat(cur);
     } catch {

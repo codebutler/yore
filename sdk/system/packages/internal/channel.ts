@@ -23,9 +23,9 @@
 // clean and unit-tests headless under `bun test`.
 
 import type { PackageEntry } from "./registry.ts";
+import { discPath } from "./discs.ts";
 
 const CHANNEL_BASE = "https://pc-previews.eric-c6b.workers.dev/packages";
-const DISCS_DIR = "/Home/Library/Discs";
 
 // The offline fallback only needs the fields recorded on an installed disc's
 // VFS record — a stat() dependency only has to satisfy this shape.
@@ -128,7 +128,7 @@ export async function resolvePackageEntry(
   } catch (err) {
     // Offline (or no pointer yet): reuse the installed disc if present so it
     // still mounts without a network round-trip.
-    const installed = deps.stat ? await deps.stat(`${DISCS_DIR}/${String(row.isoName)}`) : null;
+    const installed = deps.stat ? await deps.stat(discPath(String(row.isoName))) : null;
     if (installed && installed.pkgVersion) {
       return {
         ...row,

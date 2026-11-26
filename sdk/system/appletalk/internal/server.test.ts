@@ -103,7 +103,7 @@ beforeAll(async () => {
     hidden: true,
     blob: new Blob(["x"]),
   });
-  const volumes = volumeSpecs(["/Shared", "/Locked"], (p) => vfs.isWritablePath(p));
+  const volumes = volumeSpecs(["/Shared", "/Locked"], (p) => vfs.isWritablePath(p), "/Home");
   host = new VolumeHost({ vfs, volumes, log: (line) => volumeLog.push(line) });
   server = await station([0x02, 0x79, 0x6f, 0x72, 0x65, 0x01], (call, s) => {
     void host.handle(call).then((reply) => {

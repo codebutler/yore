@@ -10,7 +10,7 @@
 // only the missing tail.
 
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
-import { read as vfsRead, write as vfsWrite, uniqueName } from "../../sdk/system/files.ts";
+import { read as vfsRead, write as vfsWrite, uniqueName, folder } from "../../sdk/system/files.ts";
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";
 import * as partialsDb from "./partials-db.ts";
@@ -639,9 +639,10 @@ async function finishDownload(dl: DownloadState, run: TransferRun) {
   const ext = (dl.name.split(".").pop() || "").toLowerCase();
   const mime = mimeFor(ext);
   const dataUrl = "data:" + mime + ";base64," + base64FromBytes(merged);
-  const target = await uniqueName("/Home/Shared", dl.name);
+  const shared = folder("shared");
+  const target = await uniqueName(shared, dl.name);
   if (!isCurrentDownload(dl, run)) return;
-  const savePath = "/Home/Shared/" + target;
+  const savePath = shared + "/" + target;
 
   const record = buildRecord(ext, dataUrl, dl);
   record.name = target;

@@ -119,7 +119,7 @@ export function watchLibraries(deps: LibraryWatchDeps): LibraryWatch {
 // anything in it changes.
 
 /** Where the Controls packs are. */
-export { SAMPLE_CONTROLS as CONTROLS_FOLDER } from "./sample-catalog.ts";
+export { controlsFolder } from "./sample-catalog.ts";
 
 export interface ControlPacksDeps {
   /** The `.wrench` files in the folder, as paths ([] when there is none). */

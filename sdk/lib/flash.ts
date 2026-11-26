@@ -2,7 +2,7 @@ import type { FlashEvent, FlashCommand } from "./flash/internal/protocol.ts";
 // A Flash movie session on a retained Canvas: the vendored Ruffle core runs in
 // its own worker and renders WebGL into the transferred canvas; its sound
 // arrives as PCM; its SharedObjects (a movie's saved data) are kept in
-// /Home/Library/Flash/shared-objects.json. The same session runs on every
+// shared-objects.json in Flash's data folder. The same session runs on every
 // renderer and host; the Flash app's player is its user.
 import type { Canvas } from "../gui/toolkit.ts";
 import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../gui/canvas-surface.ts";
@@ -19,8 +19,14 @@ import {
 import { primeAudioForGesture } from "../platform/audio.ts";
 import type { RuffleEvent } from "../platform/vendors/ruffle-worker-host.ts";
 
-const STORE_DIR = "/Home/Library/Flash";
-const STORE = `${STORE_DIR}/shared-objects.json`;
+/** Flash's data folder (asked at call time). */
+function storeDir(): string {
+  return vfs.appDataFolder("flash");
+}
+/** The file holding every movie's SharedObjects. */
+function storePath(): string {
+  return `${storeDir()}/shared-objects.json`;
+}
 
 /** A playing movie. */
 export interface FlashSession {
@@ -53,7 +59,7 @@ const LEGACY_IMPORTED = "yore.flash.legacyImported";
 async function readStore(): Promise<Map<string, string>> {
   const entries = new Map<string, string>();
   try {
-    const text = await (await vfs.readBlob(STORE)).text();
+    const text = await (await vfs.readBlob(storePath())).text();
     for (const [key, value] of Object.entries(JSON.parse(text) as Record<string, unknown>))
       if (typeof value === "string") entries.set(key, value);
   } catch {
@@ -104,8 +110,8 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
     const snapshot = JSON.stringify(Object.fromEntries(storage));
     writes = writes.then(async () => {
       try {
-        await ensureVfsDir(STORE_DIR);
-        await vfs.writeBlob(STORE, new TextEncoder().encode(snapshot));
+        await ensureVfsDir(storeDir());
+        await vfs.writeBlob(storePath(), new TextEncoder().encode(snapshot));
       } catch (error) {
         console.warn("[flash] could not save SharedObjects", error);
       }

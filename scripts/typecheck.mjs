@@ -93,6 +93,7 @@ const light = [
   ["bun", ["scripts/check-icon-contract.mjs"]],
   ["bun", ["scripts/check-no-native-color-input.mjs"]],
   ["bun", ["scripts/check-titlebar-menus.mjs"]],
+  ["bun", ["scripts/check-home-paths.mjs"]],
   // The Wren/Wrench runtime names no widget or tray kind (.claude/rules/wren.md).
   ["bun", ["scripts/check-wren-runtime-widget-names.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],

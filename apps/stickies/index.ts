@@ -5,7 +5,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // wallpaper and normal windows. Those two flags stay paired on pin/unpin
 // (`applyStickyPin`) so an unpinned note gets a real taskbar / switcher
 // button. Multi-window instanceKey app: one VFS record per note under
-// /Home/Library/Stickies/, one yore-window per record.
+// Stickies' data folder (stickiesDir()), one yore-window per record.
 //
 // This file is DOM-free (the no-DOM gate). Window identity is the semantic
 // Window from mountToolkitInstanceWindow — flags, title, and color go through
@@ -24,10 +24,8 @@ import {
   stat as vfsStat,
   list as vfsList,
   readById,
-  write as vfsWrite,
   patchById,
   remove as vfsRemove,
-  mkdir as vfsMkdir,
   appFolderIcon,
   moveToTrash as vfsMoveToTrash,
   renameById as vfsRenameById,
@@ -48,7 +46,8 @@ import { openMenu } from "../../sdk/gui/menu.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { buildStickyBody } from "./view.ts";
 import {
-  STICKIES_DIR,
+  stickiesDir,
+  createStickyFile,
   DEFAULT_W,
   DEFAULT_H,
   SAVE_DEBOUNCE_MS,
@@ -59,7 +58,6 @@ import {
   pathLabel,
   normalizeColor,
   isUnloved,
-  nextStickyName,
   pickPlacement,
   migrateLegacyNotes,
   type StickyRecord,
@@ -112,23 +110,13 @@ interface StickyEntry {
 // classic app (the registry loads this module lazily on first launch, so
 // "module load" IS "first launch"). Launch entries await it so freshly
 // migrated notes appear in the same open. Idempotent — instant no-op once
-// /Home/Documents/Notes is gone.
+// the legacy Documents/Notes folder is gone.
 const legacyMigration = migrateLegacyNotes(STICKIES_DIR_ICON).catch((e: unknown) =>
   console.warn("[stickies] legacy migration failed:", e),
 );
 
-async function ensureStickiesDir(): Promise<void> {
-  await legacyMigration;
-  try {
-    await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON });
-  } catch (err) {
-    const code = (err as { code?: string } | undefined)?.code;
-    if (code !== "EEXIST" && code !== "EISDIR") throw err;
-  }
-}
-
 // Custom create() override used by the registry's `creates:` entry — lands
-// the new record in STICKIES_DIR regardless of where the menu fired, then
+// the new record in stickiesDir() regardless of where the menu fired, then
 // opens it via the standard openApp lifecycle. `extras.x`/`extras.y` (the
 // desktop right-click cursor) seed the initial position; the desktop menu
 // pre-flips x to a right-edge offset (desktop icons use style.right), so
@@ -150,28 +138,17 @@ function entryPath(entry: FileEntry): string {
 export async function createStickyRecord(
   extras: { x?: unknown; y?: unknown } | null = {},
 ): Promise<string> {
-  await ensureStickiesDir();
-  const name = await nextStickyName();
+  await legacyMigration;
   const placement =
     extras && finiteCoordinate(extras.x) && finiteCoordinate(extras.y)
       ? { x: snap(viewportWidth() - extras.x), y: snap(extras.y) }
       : pickPlacement(openStickyPositions());
-  const path = STICKIES_DIR + "/" + name;
-  await vfsWrite(path, {
-    type: "note",
-    creator: "stickies",
-    body: "",
-    x: placement.x,
-    y: placement.y,
-    w: DEFAULT_W,
-    h: DEFAULT_H,
-  });
-  return path;
+  return createStickyFile(placement, STICKIES_DIR_ICON);
 }
 
 // Custom create() override consumed by the registry's `creates:` entry
 // (manifest.js). `_parentPath` is unused — every sticky always lands in
-// STICKIES_DIR regardless of where the menu was invoked.
+// stickiesDir() regardless of where the menu was invoked.
 export async function createSticky(
   _parentPath: string | null,
   extras: Record<string, unknown> | null = {},
@@ -270,7 +247,7 @@ export function create() {
     unwireDarkMode = wireDarkModeSync();
     if (isMobileViewport()) stopMobileResize = onWindowViewportResize(layoutMobileCards);
     if (!unsubscribeDir) {
-      unsubscribeDir = vfsWatch(STICKIES_DIR, () => {
+      unsubscribeDir = vfsWatch(stickiesDir(), () => {
         if (syncTimer) return;
         syncTimer = setTimeout(() => {
           syncTimer = null;
@@ -491,7 +468,7 @@ export function create() {
     entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
-        if (!newPath.startsWith(STICKIES_DIR + "/")) return;
+        if (!newPath.startsWith(stickiesDir() + "/")) return;
         entry.path = newPath;
         entry.win.title(pathLabel(newPath));
         applyWritability(entry);
@@ -737,7 +714,7 @@ export function create() {
       lastFocused?: number;
     }> = [];
     try {
-      items = (await vfsList(STICKIES_DIR)) as typeof items;
+      items = (await vfsList(stickiesDir())) as typeof items;
     } catch {
       items = [];
     }
@@ -774,24 +751,12 @@ export function create() {
     if (isQuitting()) return;
     let target = path;
     if (!target) {
-      const existing = await vfsList(STICKIES_DIR).catch(() => []);
+      const existing = await vfsList(stickiesDir()).catch(() => []);
       if (isQuitting()) return;
       const hasStickies = existing.some((it: { type?: string }) => it.type !== "folder");
       if (!hasStickies) {
-        await ensureStickiesDir();
-        const name = await nextStickyName();
         if (isQuitting()) return;
-        target = STICKIES_DIR + "/" + name;
-        const placement = pickPlacement(openStickyPositions());
-        await vfsWrite(target, {
-          type: "note",
-          creator: "stickies",
-          body: "",
-          x: placement.x,
-          y: placement.y,
-          w: DEFAULT_W,
-          h: DEFAULT_H,
-        });
+        target = await createStickyFile(pickPlacement(openStickyPositions()), STICKIES_DIR_ICON);
       }
     }
     await syncAllStickies({ focusPath: target });
@@ -800,7 +765,7 @@ export function create() {
   async function openUrlStickies(parsed: { rest?: string } | null | undefined): Promise<void> {
     if (isQuitting()) return;
     if (parsed?.rest === "startup") {
-      const items = await vfsList(STICKIES_DIR).catch(() => []);
+      const items = await vfsList(stickiesDir()).catch(() => []);
       if (isQuitting()) return;
       const hasStickies = items.some((it: { type?: string }) => it.type !== "folder");
       if (!hasStickies) {
@@ -890,7 +855,7 @@ export function create() {
   }
 
   async function listStickyRecords(): Promise<Array<{ id: string; path: string; name?: string }>> {
-    const items = (await vfsList(STICKIES_DIR).catch(() => [])) as Array<{
+    const items = (await vfsList(stickiesDir()).catch(() => [])) as Array<{
       id: string;
       path: string;
       name?: string;

@@ -716,7 +716,6 @@ describe("the preview's stand-ins", () => {
         "setUserRelays",
         "userRelays",
       ],
-      Sharing: ["isReserved"],
     });
     // Never the whole implementation.
     for (const binding of createFakes().bindings)

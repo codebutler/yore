@@ -13,7 +13,7 @@ import type {
 // that differ are called out inline.
 //
 // Why a worker: DOSBox's FS must live on a thread that can block on
-// Atomics.wait, so the VFSFS mount (C:\ → pc's /Home/Library/DOS) can service
+// Atomics.wait, so the VFSFS mount (C:\ → pc's /Home/Library/dosbox) can service
 // each guest FS request synchronously against the async desktop VFS over a
 // SharedArrayBuffer. On the main thread Atomics.wait is illegal.
 //
@@ -191,7 +191,7 @@ async function boot(msg: BootMessage): Promise<void> {
             const FS = fs.fs;
             let args: string[] = [];
             if (mount && client) {
-              // Persistent C: → live VFSFS view of /Home/Library/DOS. js-dos's
+              // Persistent C: → live VFSFS view of /Home/Library/dosbox. js-dos's
               // main() hardcodes `-c "mount c ." -c "c:"` (C: = emscripten root /).
               // Mount VFSFS at /vfs, then append args that unmount C: and remount it
               // onto /vfs, so C: is the live host drive with no bulk copy.

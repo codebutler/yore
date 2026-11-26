@@ -18,6 +18,7 @@ function fixture(overrides: Partial<StartMenuDependencies> = {}) {
     appsById: {},
     vfsList: () => fixturePromise(() => []),
     vfsStat: () => fixturePromise(() => null),
+    desktopFolder: () => "/Home/Desktop",
     mkAlias: () =>
       fixturePromise(() => ({}) as Awaited<ReturnType<StartMenuDependencies["mkAlias"]>>),
     isSharedPath: () => false,

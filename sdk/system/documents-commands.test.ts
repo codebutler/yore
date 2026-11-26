@@ -16,6 +16,7 @@ import { recordingEnvironment } from "../gui/test-environment.ts";
 import { bindStorageHost, type StorageHost } from "../platform/storage-host.ts";
 import { installDocumentCommands, type DocumentCfg } from "./documents.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
+import { vfsAppDataFolder, vfsFolder } from "./files/internal/vfs-folders.ts";
 import {
   setWindowHistory,
   setWindowRevert,
@@ -68,6 +69,8 @@ function fakeVfs(path: string, existing: readonly string[] = []) {
       watchers.add(handler);
       return { cancel: () => void watchers.delete(handler) };
     },
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
   } as unknown as AppVfs;
   return {
     vfs,
@@ -90,6 +93,7 @@ function fixture(path: string, extra: Partial<DocumentCfg> = {}, existing: strin
   windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
   const removeEdit = addEditCommands(win);
   const cfg: DocumentCfg = {
+    app: "text",
     appLabel: "Text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: () => {},
@@ -236,7 +240,7 @@ test("enabled follows the file: a draft saves, a document moves", async () => {
   } finally {
     saved.dispose();
   }
-  const draft = fixture("/Home/Library/Text/Drafts/Draft");
+  const draft = fixture("/Home/Library/text/Drafts/Draft");
   try {
     installDocumentCommands(draft.win, draft.cfg);
     await tick();

@@ -98,7 +98,7 @@
 //   native profile) simply omit the method.
 //
 // Save-state: saveState() Blobs are stored per-VM under
-// /Home/Library/Machines/vms/<id>/snapshot and round-tripped verbatim. There
+// /Home/Library/machines/vms/<id>/snapshot and round-tripped verbatim. There
 // is no cross-version migration seam — a backend that changes its snapshot
 // format must reject old blobs cleanly in boot() (falls back to a cold boot
 // at the caller's discretion). Snapshots can be large (v86: full guest RAM);

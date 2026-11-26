@@ -14,7 +14,7 @@
 // — not implemented here, but the data shape is forward-compatible.
 
 import { on as busOn, emit as busEmit } from "../../bus.ts";
-import { watch as vfsWatch, TRASH } from "../../files.ts";
+import { watch as vfsWatch, folder } from "../../files.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../../windows.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { APPS } from "../../apps.ts";
@@ -144,8 +144,9 @@ export function installScriptingBridges() {
     // (first-seen id → itemAdded, Trash moves → itemRemoved / itemAdded, …)
     // lives in vfs-script-events.ts.
     const seenIds = new Set<unknown>();
+    const trash = folder("trash");
     const w = vfsWatch("/", (evt) => {
-      for (const { topic, payload } of vfsScriptEvents(evt, seenIds, TRASH)) {
+      for (const { topic, payload } of vfsScriptEvents(evt, seenIds, trash)) {
         busEmit(topic, payload);
       }
     });

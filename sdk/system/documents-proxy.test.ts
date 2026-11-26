@@ -18,6 +18,7 @@ import {
   type DocumentCfg,
 } from "./documents.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
+import { vfsAppDataFolder, vfsFolder } from "./files/internal/vfs-folders.ts";
 import { getWindowCloseAction, setWindowRevert } from "./windows/internal/window-policy-state.ts";
 
 const titleBox = { left: 100, top: 10, right: 200, bottom: 30, width: 100, height: 20 };
@@ -56,6 +57,8 @@ function fakeVfs(start: string) {
     },
     remove: (at: string) => fixturePromise(() => void removed.push(at)),
     moveToTrash: (at: string) => fixturePromise(() => void removed.push(at)),
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
   } as unknown as AppVfs;
   // A save: the watchers hear a write on the inode.
   const save = () => {
@@ -84,6 +87,7 @@ function fixture(start: string) {
   windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
   const tree = host.renderer.mounts[0];
   const cfg: DocumentCfg = {
+    app: "text",
     appLabel: "Text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: () => {},
@@ -160,7 +164,7 @@ test("a moved document window follows its file", async () => {
 });
 
 test("dropping a draft into Documents promotes it", async () => {
-  const draft = "/Home/Library/Text/Drafts/Draft";
+  const draft = "/Home/Library/text/Drafts/Draft";
   const before = fixture(draft);
   try {
     // Still a draft: closing it removes it.
@@ -195,7 +199,9 @@ test("dropping a draft into Documents promotes it", async () => {
 
 test("the path menu lists the folders up to /Home", () => {
   const opened: string[] = [];
-  const menu = documentPathMenu("/Home/Documents/My Text/notes.txt", (url) => opened.push(url));
+  const menu = documentPathMenu("/Home/Documents/My Text/notes.txt", "/Home", (url) =>
+    opened.push(url),
+  );
   expect(menu.items().map((item) => item.getText())).toEqual(["My Text", "Documents", "Home"]);
   // Each row opens through its file: URL (Filer's): the nearest shows the
   // file selected in its folder, the others open their folder.
@@ -207,7 +213,7 @@ test("the path menu lists the folders up to /Home", () => {
   ]);
   // A file outside /Home walks to the root.
   expect(
-    documentPathMenu("/Discs/Omnia/a.txt", () => {})
+    documentPathMenu("/Discs/Omnia/a.txt", "/Home", () => {})
       .items()
       .map((item) => item.getText()),
   ).toEqual(["Omnia", "Discs", "Yore Computer"]);

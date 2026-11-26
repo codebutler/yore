@@ -32,7 +32,7 @@ function setup(
     hidden: true,
     blob: new Blob(["ghost"]),
   });
-  const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p));
+  const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home");
   const warnings: string[] = [];
   const host = new VolumeHost({
     vfs,
@@ -435,7 +435,7 @@ describe("one call at a time", () => {
         : real(path);
     const host = new VolumeHost({
       vfs,
-      volumes: volumeSpecs(["/Shared"], () => true),
+      volumes: volumeSpecs(["/Shared"], () => true, "/Home"),
       callTimeoutMs: 50,
     });
     const openCall = (id: number) =>

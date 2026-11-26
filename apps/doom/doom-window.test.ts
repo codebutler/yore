@@ -1,10 +1,20 @@
-import { expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, expect, mock, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Box, Button, Canvas, Text, Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { DoomLaunch, DoomSession, WadFile } from "../../sdk/lib/doom.ts";
+
+// The app asks for its folders by name: bind the VFS's answers.
+let releaseFolders = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 interface Match {
   matchId: string;

@@ -8,7 +8,7 @@ export const AudioPlayer = defineClass("AudioPlayer", {
   module: "gui/content",
   wire: "gui/content.AudioPlayer",
   description: "Plays a sound file, with playback controls supplied separately by `MediaControls`.",
-  docs: '```wren\nimport "gui/content" for AudioPlayer\nvar song = AudioPlayer.new().source("/Home/Music/tune.mp3")\n```',
+  docs: '```wren\nimport "gui/content" for AudioPlayer\nimport "system/files" for Files\nvar song = AudioPlayer.new().source(Files.folder("music") + "/tune.mp3")\n```',
   extends: MediaPlayer,
   constructors: { new: ctor({}, "A player with nothing loaded.", { host: true }) },
 });

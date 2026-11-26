@@ -13,7 +13,8 @@ import {
 } from "../../sdk/system/files/internal/files-binding.ts";
 import { spinTreeMenu } from "./context-menu.ts";
 import { newItemDir, surfTargetPage } from "./store.ts";
-import { SITE_ROOT } from "../../sdk/system/web/config.ts";
+import { vfsFolder } from "../../sdk/system/files/internal/vfs-folders.ts";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { buildSpinView } from "./view.ts";
 
 const environments: Array<ReturnType<typeof recordingEnvironment>> = [];
@@ -149,9 +150,14 @@ test("Open in Surf shows the page selected in the tree, not the one still loadin
 test("New Page and New Folder land in the selected folder, else beside the open page", () => {
   expect(newItemDir("/Home/Site/docs", "/Home/Site/index.md")).toBe("/Home/Site/docs");
   expect(newItemDir(null, "/Home/Site/docs/a.md")).toBe("/Home/Site/docs");
-  expect(newItemDir(null, null)).toBe(SITE_ROOT);
-  // The empty area's menu selects the site root itself.
-  expect(newItemDir(SITE_ROOT, "/Home/Site/docs/a.md")).toBe(SITE_ROOT);
+  const release = bindVfsFolders();
+  try {
+    expect(newItemDir(null, null)).toBe("/Home/Site");
+    // The empty area's menu selects the site root itself.
+    expect(newItemDir("/Home/Site", "/Home/Site/docs/a.md")).toBe("/Home/Site");
+  } finally {
+    release();
+  }
 });
 
 test("right-clicking a page selects its row but leaves the open page alone", async () => {
@@ -167,6 +173,7 @@ test("right-clicking a page selects its row but leaves the open page alone", asy
       });
     },
     watch: () => ({ cancel() {} }),
+    folder: vfsFolder,
     invalidate() {},
   } as unknown as FileSystemHost);
   const host = recordingEnvironment(800);

@@ -24,7 +24,8 @@ import { propertyAt } from "../../../std/record.ts";
 
 import { pickPath } from "../../dialog/internal/file-picker.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
-import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "../../files.ts";
+import { folder, write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "../../files.ts";
+import { isDraftPath } from "../model.ts";
 import type { DocWin, DocumentCfg } from "../../documents.ts";
 import { Menu } from "../../../gui/toolkit.ts";
 import { recordFor, type ExportFormatMeta } from "./doc-export-record.ts";
@@ -110,9 +111,9 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
   const stem = stripExt(basename(srcPath || "")) || documentCfg.appLabel || "Document";
   const defaultName = `${stem}.${meta.ext}`;
   // Start the picker in the document's own folder, except for drafts —
-  // those live in the hidden Library tree, so steer to Documents instead.
-  let startPath = srcPath ? dirname(srcPath) : "/Home/Documents";
-  if (!startPath || startPath.startsWith("/Home/Library")) startPath = "/Home/Documents";
+  // those live in the app's data folder, so steer to Documents instead.
+  const inPlace = srcPath && !isDraftPath(documentCfg, srcPath) ? dirname(srcPath) : "";
+  const startPath = inPlace || folder("documents");
 
   // Ask for the destination first so the dialog opens instantly; the
   // (possibly slow) rasterization happens only after the user commits.

@@ -10,20 +10,25 @@ import {
   move as vfsMove,
   mkdir as vfsMkdir,
   appFolderIcon,
+  appDataFolder,
   pathFor,
 } from "../../files.ts";
 
-const ROOT = "/Home/Library/Mail";
+// The mailbox lives in mail's data folder; asked at call time (the
+// filesystem binds after this module loads).
+function mailRoot(): string {
+  return appDataFolder("mail");
+}
 const ROOT_ICON = appFolderIcon("px-mail");
 export const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
 
 function folderPath(folder: string) {
-  return `${ROOT}/${folder}`;
+  return `${mailRoot()}/${folder}`;
 }
 
 async function ensureFolder(folder: string) {
   const entries: [string, { icon?: typeof ROOT_ICON } | undefined][] = [
-    [ROOT, { icon: ROOT_ICON }],
+    [mailRoot(), { icon: ROOT_ICON }],
     [folderPath(folder), undefined],
   ];
   for (const [path, opts] of entries) {
@@ -206,7 +211,7 @@ export async function seedDefaultsIfNeeded(
       "  · Click a column header to sort the message list",
       "  · Right-click your address to copy it",
       "",
-      "Your messages live in /Home/Library/Mail/ in the file system.",
+      `Your messages live in ${mailRoot()}/ in the file system.`,
       "You can drag them around in Filer just like any other file.",
       "",
       "— Yore",

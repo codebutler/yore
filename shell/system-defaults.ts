@@ -21,16 +21,20 @@ import {
   move,
   mkdir,
   appFolderIcon,
+  appDataFolder,
+  folder,
 } from "../sdk/system/files.ts";
 import { getIdentity, getSharedPaths, setSharedPaths } from "../sdk/system/neighbors/identity.ts";
 import { DEFAULT_SHARED } from "../sdk/system/neighbors/internal/protocol.ts";
-import { SITE_ROOT, PUBLIC_ROOT } from "../sdk/system/web/config.ts";
+import { siteRoot, publicRoot } from "../sdk/system/web/config.ts";
 import { APPS } from "../sdk/system/apps.ts";
 import { ensurePublicIndex } from "../sdk/system/web/internal/ensure-public.ts";
 import { WELCOME_TO_YORENET_PATH } from "../sdk/system/web/internal/system-pages.ts";
 import { formerAppPathRewrites } from "../sdk/system/apps/internal/native-file-entries.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import { seedWrenchLibraries } from "../apps/wrench/sample-files.ts";
+// The `@libraries/` import root the seeded libraries are placed by.
+import "../sdk/wren/import-roots.ts";
 import { propertyAt } from "../sdk/std/record.ts";
 import { builtinPosition, parseBuiltinPositions } from "./desktop/builtin-positions.ts";
 import { isUnknownArray } from "../sdk/std/array.ts";
@@ -94,11 +98,13 @@ const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 // section (no x/y — seeded icons are unplaced, so they flow into columns
 // and wrap responsively; see shell/desktop/section-layout.js). Dragging an
 // icon gives it a saved x/y and pins it there.
-const DESKTOP_ITEMS = [
+// A function, not a table: the Home alias's target is the filesystem's home
+// folder, known only once the filesystem is bound.
+const desktopItems = () => [
   {
     kind: "alias",
     name: "Home",
-    target: "/Home",
+    target: folder("home"),
     icon: "px-home",
     ordinal: 0,
   },
@@ -162,7 +168,7 @@ const QUICKLAUNCH_PINS = [
   { name: "Terminal", target: "/Apps/System/Terminal.app", icon: "px-terminal", ordinal: 400 },
 ];
 
-// Shortcuts dropped into /Home/Library/Startup — opened on every boot
+// Shortcuts dropped into appDataFolder("startup") — opened on every boot
 // by startup.js via the standard file-opener. The `stickies:startup`
 // URL-scheme target lets the app distinguish a boot-time launch from
 // a normal user-driven launch (so it can self-quit when there are no
@@ -187,8 +193,8 @@ function entryPath(entry: { path?: string | null }): string {
   return entry.path;
 }
 
-async function wipeFolder(folder: string) {
-  const existing = await list(folder);
+async function wipeFolder(path: string) {
+  const existing = await list(path);
   for (const e of existing) {
     try {
       await remove(entryPath(e));
@@ -204,9 +210,10 @@ async function seedDesktop() {
   // Re-seeding when the desktop is empty would resurrect icons the
   // user deliberately moved to the trash.
   if (stored === DESKTOP_SEED_VERSION) return;
-  await wipeFolder("/Home/Desktop");
-  for (const item of DESKTOP_ITEMS) {
-    const path = "/Home/Desktop/" + item.name;
+  const desktop = folder("desktop");
+  await wipeFolder(desktop);
+  for (const item of desktopItems()) {
+    const path = desktop + "/" + item.name;
     const meta = {
       ordinal: item.ordinal,
       icon: { base: item.icon },
@@ -227,7 +234,8 @@ async function seedDesktop() {
 async function seedQuickLaunch() {
   // Wap apps replaced native .app and earlier .wrap files. Repair old pin
   // targets in place so the user's order and other launcher choices survive.
-  const pins = await list("/Home/Library/Launcher");
+  const launcher = appDataFolder("launcher");
+  const pins = await list(launcher);
   for (const pin of pins) {
     if (pin.type !== "alias" || !pin.path) continue;
     const replacement = QUICKLAUNCH_PINS.find(
@@ -240,9 +248,9 @@ async function seedQuickLaunch() {
   }
   const stored = parseInt(readLocalStorage(QUICKLAUNCH_SEED_VERSION_KEY) || "0", 10);
   if (stored === QUICKLAUNCH_SEED_VERSION) return;
-  await wipeFolder("/Home/Library/Launcher");
+  await wipeFolder(launcher);
   for (const p of QUICKLAUNCH_PINS) {
-    await mkAlias<LauncherRecord>("/Home/Library/Launcher/" + p.name, p.target, {
+    await mkAlias<LauncherRecord>(launcher + "/" + p.name, p.target, {
       ordinal: p.ordinal,
       icon: { base: p.icon },
     });
@@ -257,9 +265,10 @@ async function seedQuickLaunch() {
 async function seedStartup() {
   const stored = parseInt(readLocalStorage(STARTUP_SEED_VERSION_KEY) || "0", 10);
   if (stored === STARTUP_SEED_VERSION) return;
-  await wipeFolder("/Home/Library/Startup");
+  const startup = appDataFolder("startup");
+  await wipeFolder(startup);
   for (const item of STARTUP_ITEMS) {
-    const path = "/Home/Library/Startup/" + item.name;
+    const path = startup + "/" + item.name;
     await write(path, { type: "shortcut", target: item.target, icon: { base: item.icon } });
   }
   try {
@@ -273,11 +282,11 @@ async function seedStartup() {
 // Run once so deleting the startup item (or adding a desktop alias) sticks.
 async function migrateBuzzStartup() {
   if (readLocalStorage(BUZZ_STARTUP_MIGRATION_KEY) === "1") return;
-  const startupPath = "/Home/Library/Startup/Buzz";
+  const startupPath = appDataFolder("startup") + "/Buzz";
   if (!(await stat(startupPath))) {
     await write(startupPath, { type: "shortcut", target: "buzz:", icon: { base: "px-buzz" } });
   }
-  const desktopPath = "/Home/Desktop/Buzz";
+  const desktopPath = folder("desktop") + "/Buzz";
   const desktop = await stat(desktopPath);
   if (desktop?.type === "alias" && desktop.target === "/Apps/Internet/Buzz.app") {
     await remove(desktopPath);
@@ -285,7 +294,7 @@ async function migrateBuzzStartup() {
   writeLocalStorage(BUZZ_STARTUP_MIGRATION_KEY, "1");
 }
 
-// Drops a welcome sticky in /Home/Library/Stickies on first boot so
+// Drops a welcome sticky in Stickies' data folder on first boot so
 // `stickies:startup` has something to show (the startup shim self-quits
 // when the dir is empty). Must run before seedStartup's shortcut fires
 // at boot — seedSystemDefaults orders it accordingly. Empty bodies get
@@ -295,12 +304,13 @@ async function seedStickies() {
   const stored = parseInt(readLocalStorage(STICKIES_SEED_VERSION_KEY) || "0", 10);
   if (stored === STICKIES_SEED_VERSION) return;
   try {
-    // /Home/Library/Stickies is app-owned, so VFS init() doesn't create
+    // appDataFolder("stickies") is app-owned, so VFS init() doesn't create
     // it — the Stickies app mkdir's it on launch. But this seed runs at
     // boot, before that launch, so ensure the folder exists first (same
     // icon the app uses) or the write below ENOENTs on its parent.
-    await mkdir("/Home/Library/Stickies", { icon: appFolderIcon("px-sticker") });
-    await write("/Home/Library/Stickies/Welcome", {
+    const stickies = appDataFolder("stickies");
+    await mkdir(stickies, { icon: appFolderIcon("px-sticker") });
+    await write(stickies + "/Welcome", {
       type: "note",
       creator: "stickies",
       body: `welcome to yore computer.
@@ -367,9 +377,9 @@ async function backfillDesktopAliases() {
   if (stored >= DESKTOP_ALIASES_BACKFILL_VERSION) return;
   for (const backfill of DESKTOP_ALIASES_BACKFILL_NAMES) {
     if (backfill.version <= stored) continue;
-    const item = DESKTOP_ITEMS.find((candidate) => candidate.name === backfill.name);
+    const item = desktopItems().find((candidate) => candidate.name === backfill.name);
     if (!item) continue;
-    const path = "/Home/Desktop/" + item.name;
+    const path = folder("desktop") + "/" + item.name;
     if (await stat(path).catch(() => null)) continue;
     const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: { base: item.icon } };
     const legacyPos = legacyBuiltinPosition(item.name);
@@ -391,19 +401,20 @@ async function backfillDesktopAliases() {
 // layout. A later user deletion stays deleted.
 // Reconcile seeded entries on every boot: if a seed item still exists
 // at its seed path, patch icon/target to match the current seed (so an
-// icon swap in DESKTOP_ITEMS propagates without a version bump and
+// icon swap in desktopItems() propagates without a version bump and
 // without wiping user-repositioned icons). Entries the user deleted or
 // renamed don't exist at the seed path — those are left alone, so
 // "moved to Trash" isn't resurrected. Position (x/y) is never touched.
 async function reconcileDesktop() {
-  for (const item of DESKTOP_ITEMS) {
-    const path = "/Home/Desktop/" + item.name;
+  const home = folder("home");
+  for (const item of desktopItems()) {
+    const path = folder("desktop") + "/" + item.name;
     const entry = await stat(path).catch(() => null);
     if (!entry) continue;
     const expectedType = item.kind === "shortcut" ? "shortcut" : "alias";
     if (entry.type !== expectedType) continue;
     const patches: Record<string, unknown> = {};
-    if (item.target === "/Home" || item.target === "/Neighbors") {
+    if (item.target === home || item.target === "/Neighbors") {
       // Restore only the folder-wrapped default; keep a user's custom icon.
       if (entry.icon?.base === "px-folder" && entry.icon.inside === item.icon) {
         patches.icon = { base: item.icon };
@@ -462,13 +473,14 @@ async function seedShared() {
   const peerId = (identity.pubkey || "").slice(0, 8);
   const createdIso = new Date().toISOString();
   const title = "Hello from " + hostname;
-  const path = "/Home/Shared/" + title + ".md";
+  const shared = folder("shared");
+  const path = shared + "/" + title + ".md";
   const body = `# ${title}
 
 If you're a peer reading this from \`/Neighbors/${hostname}/Shared\`,
 the P2P filesystem is working. Welcome!
 
-Locally, \`/Home/Shared\` is where files live that you want other
+Locally, \`${shared}\` is where files live that you want other
 peers to be able to see. Anything you drop here shows up to them
 under \`/Neighbors/<your hostname>/Shared\`.
 
@@ -517,9 +529,9 @@ async function seedSite() {
     console.warn("[system-defaults] site seed deferred — no identity:", err);
     return;
   }
-  const indexPath = SITE_ROOT + "/index.md";
+  const indexPath = siteRoot() + "/index.md";
   try {
-    await mkdir(SITE_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
+    await mkdir(siteRoot(), { icon: appFolderIcon("px-globe") }).catch(() => {});
   } catch (err) {
     console.warn("[system-defaults] site mkdir failed:", err);
   }
@@ -623,7 +635,7 @@ web server.*
     .slice(body.indexOf("if (Req.signed"), body.indexOf("var signatures"))
     .trimEnd();
   const newDisplay = body.slice(body.indexOf("var signatures"), body.indexOf("?>")).trimEnd();
-  for (const path of [indexPath, PUBLIC_ROOT + "/index.md"]) {
+  for (const path of [indexPath, publicRoot() + "/index.md"]) {
     const existing = await stat(path).catch(() => null);
     if (
       !existing ||
@@ -745,7 +757,7 @@ async function seedMusic(assets: SeedAssets) {
   // any pre-v2 records in place so drag-out (and any future readBlob
   // caller) works without forcing the user to wipe their library.
   try {
-    const entries = await list("/Home/Music").catch(() => []);
+    const entries = await list(folder("music")).catch(() => []);
     for (const e of entries) {
       if (e.type !== "music" || typeof e.file !== "string") continue;
       if (e.file.startsWith("music/")) continue;
@@ -757,14 +769,14 @@ async function seedMusic(assets: SeedAssets) {
   await seedFromManifest({
     assets,
     url: "music/manifest.json",
-    folder: "/Home/Music",
+    folder: folder("music"),
     versionKey: MUSIC_SEED_VERSION_KEY,
     version: MUSIC_SEED_VERSION,
     makeRecord: (row) => {
       if (typeof row.title !== "string") throw new TypeError("Music manifest requires a title");
       const name = row.title + ".mid";
       return {
-        path: "/Home/Music/" + name,
+        path: folder("music") + "/" + name,
         record: {
           type: "music",
           file: row.file,
@@ -777,20 +789,20 @@ async function seedMusic(assets: SeedAssets) {
   });
 }
 
-// Seed starter documents into /Home/Documents from documents/manifest.json
+// Seed starter documents into the Documents folder from documents/manifest.json
 // — same data-driven path as the Music library. File-backed:
 // the bytes ship as static assets and are fetched on open via vfs.readBlob.
 async function seedDocuments(assets: SeedAssets) {
   await seedFromManifest({
     assets,
     url: "documents/manifest.json",
-    folder: "/Home/Documents",
+    folder: folder("documents"),
     versionKey: DOCUMENTS_SEED_VERSION_KEY,
     version: DOCUMENTS_SEED_VERSION,
     makeRecord: (row) => {
       if (typeof row.name !== "string") throw new TypeError("Document manifest requires a name");
       return {
-        path: "/Home/Documents/" + row.name,
+        path: folder("documents") + "/" + row.name,
         record: {
           type: "file",
           mime: row.mime || "application/pdf",
@@ -820,7 +832,7 @@ async function seedGames(assets: SeedAssets) {
   // Records seeded before the creator existed: patch them in place
   // (seedFromManifest never rewrites a record that already exists).
   try {
-    const entries = await list("/Home/Games").catch(() => []);
+    const entries = await list(folder("games")).catch(() => []);
     for (const e of entries) {
       if (e.type !== "file" || e.kind !== "rom" || e.creator) continue;
       await patch(entryPath(e), { creator: "retro" });
@@ -831,13 +843,13 @@ async function seedGames(assets: SeedAssets) {
   await seedFromManifest({
     assets,
     url: "roms/manifest.json",
-    folder: "/Home/Games",
+    folder: folder("games"),
     versionKey: GAMES_SEED_VERSION_KEY,
     version: GAMES_SEED_VERSION,
     makeRecord: (row) => {
       if (typeof row.name !== "string") throw new TypeError("Game manifest requires a name");
       return {
-        path: "/Home/Games/" + row.name,
+        path: folder("games") + "/" + row.name,
         record:
           row.kind === "text"
             ? {
@@ -864,9 +876,9 @@ async function seedGames(assets: SeedAssets) {
   });
 }
 
-// Recursive walk under /Home, yielding every entry (files + folders).
+// Recursive walk under the home folder, yielding every entry (files + folders).
 async function* walkHome() {
-  const stack = ["/Home"];
+  const stack = [folder("home")];
   while (stack.length) {
     const dir = stack.pop();
     if (dir === undefined) break;
@@ -889,9 +901,8 @@ async function* walkHome() {
 //   v1: type:'page' (Surf web-renderable doc) → type:'webpage'
 //       (frees the 'page' name for the Page word-processor app).
 //   v2: type:'doc' (legacy Doc app records, pre-Page rename) → type:'page'
-//       + creator 'doc' → 'page'. Plus folder moves:
-//         /Home/Library/Doc → /Home/Library/Page
-//         /Home/Documents/Doc → /Home/Documents/Page
+//       + creator 'doc' → 'page'. (The old Doc → Page folder moves are gone:
+//       drafts now live in each app's data folder, and there is no migration.)
 async function migrateTypes() {
   const stored = parseInt(readLocalStorage(TYPE_MIGRATION_VERSION_KEY) || "0", 10);
   if (stored >= TYPE_MIGRATION_VERSION) return;
@@ -915,35 +926,6 @@ async function migrateTypes() {
     }
   } catch (err) {
     console.warn("[system-defaults] type migration walk failed:", err);
-  }
-  const docFolderMoves: readonly (readonly [string, string])[] = [
-    ["/Home/Library/Doc", "/Home/Library/Page"],
-    ["/Home/Documents/Doc", "/Home/Documents/Page"],
-  ];
-  for (const [legacy, modern] of docFolderMoves) {
-    try {
-      const src = await stat(legacy);
-      if (!src) continue;
-      // Clear out an empty placeholder folder the new Page app may have
-      // already created at the destination (mkdir on first launch).
-      const dstExisting = await stat(modern).catch(() => null);
-      if (dstExisting) {
-        const dstChildren = await list(modern).catch(() => []);
-        if (dstChildren.length === 0) await remove(modern);
-        else {
-          console.warn(
-            "[system-defaults] doc→page folder migration: non-empty",
-            modern,
-            "— skipping move of",
-            legacy,
-          );
-          continue;
-        }
-      }
-      await move(legacy, modern);
-    } catch (err) {
-      console.warn("[system-defaults] doc→page folder migration failed for", legacy, err);
-    }
   }
   try {
     writeLocalStorage(TYPE_MIGRATION_VERSION_KEY, String(TYPE_MIGRATION_VERSION));
@@ -1033,9 +1015,13 @@ export async function seedSystemDefaults(assets: SeedAssets) {
   } catch (err) {
     console.warn("[system-defaults] Wrench libraries seed failed:", err);
   }
-  const oldExamples = await stat("/Home/Desktop/Wrench Examples");
-  if (oldExamples?.type === "alias" && oldExamples.target === "/Home/Documents/Wrench/Examples")
-    await remove("/Home/Desktop/Wrench Examples");
+  const oldExamplesPath = folder("desktop") + "/Wrench Examples";
+  const oldExamples = await stat(oldExamplesPath);
+  if (
+    oldExamples?.type === "alias" &&
+    oldExamples.target === folder("documents") + "/Wrench/Examples"
+  )
+    await remove(oldExamplesPath);
   await seedDesktop();
   await seedQuickLaunch();
   await seedStickies();

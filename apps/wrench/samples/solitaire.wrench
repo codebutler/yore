@@ -188,7 +188,7 @@ forms:
       import "system/notify" for Notify
       import "std/timers" for Timers
       import "random" for Random
-      import "/Home/Library/Wrench/Libraries/Card Table.wrench" for CardTable, PlayingCards, CardHistory
+      import "@libraries/Card Table.wrench" for CardTable, PlayingCards, CardHistory
 
       class Solitaire is Form {
         _random as Any

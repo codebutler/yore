@@ -22,6 +22,7 @@ import {
   listMounts,
   listVersionsById,
   stat as vfsStat,
+  folder,
   type FileIcon,
 } from "../../sdk/system/files.ts";
 import { isHostEntryId } from "../../sdk/system/files/internal/host-mount.ts";
@@ -81,9 +82,8 @@ export type IconEntry = {
   mounted?: boolean;
 };
 
-const TRASH_PREFIX = "/Home/Trash/";
 function isInTrash(path: string) {
-  return typeof path === "string" && path.startsWith(TRASH_PREFIX);
+  return typeof path === "string" && path.startsWith(`${folder("trash")}/`);
 }
 
 // Entry-level writability — read-only-backend entries (apps, wallpapers,
@@ -122,7 +122,7 @@ async function makeAlias(entry: IconEntry) {
   // Host mounts are writable but alias RECORDS can't live on a real
   // host filesystem — an alias to a host file lands on the desktop.
   const targetDir =
-    isWritablePath(parent) && !isHostEntryId(entry.id || entry.path) ? parent : "/Home/Desktop";
+    isWritablePath(parent) && !isHostEntryId(entry.id || entry.path) ? parent : folder("desktop");
   const baseName = (entry.label || entry.name || "Item") + " alias";
   const name = await uniqueName(targetDir, baseName);
   try {
@@ -176,7 +176,7 @@ const PINNABLE_TYPES = new Set([
 
 // What an icon menu's "Pin" item would actually pin. For aliases we
 // pin the underlying target so pinning a desktop alias and pinning
-// the app itself end up at the same place in /Home/Library/Launcher.
+// the app itself end up at the same place in /Home/Library/launcher.
 function pinTargetFor(entry: IconEntry) {
   if (entry.type === "alias") return entry.target || entry.path;
   return entry.path;
@@ -220,7 +220,7 @@ export async function openIconMenu(
     listMounts()
       .filter((mount) => path === mount.path || path.startsWith(mount.path + "/"))
       .sort((a, b) => b.path.length - a.path.length)[0]?.path;
-  const canMoveToTrash = mountFor(entry.path) === mountFor("/Home/Trash");
+  const canMoveToTrash = mountFor(entry.path) === mountFor(folder("trash"));
   const writable = isHost ? !isVolumeRoot : isWritableEntry(entry) && !isVolumeRoot;
   const inTrash = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
@@ -448,7 +448,7 @@ export function openFolderMenu(
   const newMenu = new Menu("New").enabled(writable);
   newMenu.onOpen(() => newMenu.replaceItems(newItemsFor(folderPath)));
   const items = [
-    ...(folderPath === "/Home/Trash"
+    ...(folderPath === folder("trash")
       ? [new Menu("Empty Trash").onClick(() => confirmEmptyTrash(parent)), new Menu().separator()]
       : []),
     newMenu,

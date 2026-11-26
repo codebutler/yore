@@ -4,7 +4,13 @@
 // bits that must touch real elements (the adopted path-bar/folder-view
 // modules, followById, geometry).
 
-import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../sdk/system/files.ts";
+import {
+  list as vfsList,
+  stat as vfsStat,
+  pathFor,
+  statById,
+  folder,
+} from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 export function normalizePath(p: string | null | undefined): string {
@@ -199,10 +205,11 @@ export {
 export const FIND_MAX_RESULTS = 500;
 export const FIND_MAX_DEPTH = 16;
 
-const SKIP_PREFIXES = ["/Home/Trash", "/Neighbors"];
+/** Places a Find never walks into unless it starts there. */
+const skipPrefixes = () => [folder("trash"), "/Neighbors"];
 
 function shouldSkipChild(path: string, rootPath: string): boolean {
-  for (const p of SKIP_PREFIXES) {
+  for (const p of skipPrefixes()) {
     if (rootPath === p || rootPath.startsWith(p + "/")) continue;
     if (path === p || path.startsWith(p + "/")) return true;
   }

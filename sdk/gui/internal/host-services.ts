@@ -55,6 +55,9 @@ export interface FileHost {
   fileUrl(path: string): Promise<string | null>;
   /** The entries in a folder; a folder that is gone lists nothing. */
   listFolder(path: string): Promise<readonly FileEntry[]>;
+  /** The path of a named folder ("documents", "home": files.ts's
+   *  `FolderName`) on the host's filesystem. Throws when it has none. */
+  folder(name: string): string;
 }
 
 /** What the host does with files dropped from outside it (the host OS's

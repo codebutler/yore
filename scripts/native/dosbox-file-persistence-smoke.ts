@@ -10,7 +10,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { createNativeStorage, startNativeDesktop } from "./desktop.ts";
 
-const FILE = "/Home/Library/DOS/A.TXT";
+const FILE = "/Home/Library/dosbox/A.TXT";
 const EXPECTED = [104, 105, 13, 10]; // DOS `echo hi` plus CRLF.
 
 function pushKey(

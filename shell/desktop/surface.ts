@@ -38,7 +38,13 @@ import { lightInkForPicture } from "./contrast.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 export type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
-export function desktopIconSurface(environment: UiEnvironment, options: DesktopIconSurfaceOptions) {
+/** `desktopFolder` is the folder the desktop shows (`folder("desktop")`): a
+ *  drop of entries already in it moves icons, anything else is imported. */
+export function desktopIconSurface(
+  environment: UiEnvironment,
+  options: DesktopIconSurfaceOptions,
+  desktopFolder: () => string,
+) {
   // These callbacks retain their synchronous input replies, while the desktop
   // environment owns any native asynchronous work they launch.
   function ownIconCompletion(completion: unknown) {
@@ -279,14 +285,16 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     onLeave: hideDropSlots,
     onDrop: (paths, point, itemId) => {
       if (disposed) return;
+      const desktop = desktopFolder();
       if (
         shouldRepositionUncaughtDesktopDrop(
           paths,
+          desktop,
           itemId && models.has(itemId) ? itemId : undefined,
         )
       )
         lastUncaughtDrop = point;
-      const imported = paths.filter((path) => !isDesktopVfsPath(path));
+      const imported = paths.filter((path) => !isDesktopVfsPath(path, desktop));
       if (imported.length) return options.onDesktopDrop?.(imported, point);
     },
     onExternalDropError: (error) =>

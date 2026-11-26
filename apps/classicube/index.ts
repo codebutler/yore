@@ -2,7 +2,7 @@
 // compiled to WebAssembly and vendored under vendor/classicube/. Single
 // yore-window that boots into ClassiCube's launcher; Singleplayer generates a
 // voxel world you can build in. Worlds and settings are ordinary files in
-// /Home/Library/ClassiCube (the engine session seeds them into the client and
+// /Home/Library/classicube (the engine session seeds them into the client and
 // writes its saves back).
 //
 // This is a fully retained sdk/gui app. engine.ts composes EngineSurface into

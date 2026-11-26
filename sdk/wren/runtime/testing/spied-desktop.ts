@@ -5,6 +5,8 @@
 // preview that is properly sandboxed never touches any of them.
 
 import { promiseFrom } from "../../../std/promise.ts";
+import { vfsFolder } from "../../../system/files/internal/vfs-folders.ts";
+import type { FolderName } from "../../../system/files.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import { attachHostServices } from "../../../gui/internal/host-services.ts";
 import { Window } from "../../../gui/internal/widgets/window.ts";
@@ -36,6 +38,7 @@ export function installSpiedDesktop() {
       fileUrl: (path) => promiseFrom(() => (calls.files.push(`fileUrl ${path}`), "blob:desktop")),
       listFolder: (path) =>
         promiseFrom(() => (calls.files.push(`listFolder ${path}`), [{ name: "real.txt" }])),
+      folder: (name) => (calls.files.push(`folder ${name}`), vfsFolder(name as FolderName)),
     },
     dockFloat: {
       available: () => true,

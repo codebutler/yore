@@ -10,15 +10,17 @@
  * @example
  * ```wren
  * import "gui/address-field" for AddressField
+ * import "system/files" for Files
  * var where = AddressField.new()
- * where.value = "/Home/Documents"
+ * where.value = Files.folder("documents")
  * System.print(where.crumbs.count) //> 3
  * ```
  *
  * @example
  * ```ts
  * import { AddressField } from "../../sdk/gui/toolkit.ts";
- * const where = new AddressField().value("/Home/Documents");
+ * import { folder } from "../../sdk/system/files.ts";
+ * const where = new AddressField().value(folder("documents"));
  * ```
  *
  * @wren-service

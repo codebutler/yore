@@ -1,7 +1,7 @@
 // WASM-4 file-picker and VFS coordination. The app view owns the launcher;
 // the retained console runs cartridge bytes.
 
-import { readBlob, stat } from "../../sdk/system/files.ts";
+import { readBlob, stat, folder } from "../../sdk/system/files.ts";
 import type { Wasm4View } from "./view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
@@ -24,11 +24,14 @@ export function createWasm4Driver(view: Wasm4View, window: Window): Wasm4Driver 
   // Open from Files is the desktop's document dialog: carts only, with the
   // carts opened lately on its Recent tab.
   const carts: DocumentCfg = {
+    app: "wasm4",
     appLabel: "WASM-4",
     fileIcon: "px-wasm4",
     canCreate: false,
     fileAccept: ".wasm",
-    startFolder: "/Home",
+    get startFolder() {
+      return folder("home");
+    },
     open: async (path) => openFile(await stat(path)),
   };
 

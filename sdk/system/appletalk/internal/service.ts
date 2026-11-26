@@ -75,8 +75,10 @@ export interface LanState {
 
 export interface SharingState {
   readonly on: boolean;
-  /** /Home-relative shared folders, as sharing stores them. */
+  /** Shared folders relative to `home`, as sharing stores them. */
   readonly folders: readonly string[];
+  /** The home folder the shared folders are relative to. */
+  readonly home: string;
   readonly name: string;
 }
 
@@ -252,7 +254,7 @@ export class AppleTalkService {
     const blocker = this.#blocker(lan, sharing);
     const volumes = blocker
       ? []
-      : volumeSpecs(sharing.folders, (p) => this.#deps.vfs.isWritablePath(p));
+      : volumeSpecs(sharing.folders, (p) => this.#deps.vfs.isWritablePath(p), sharing.home);
     const name = toMacName(sharing.name.trim());
     const key = JSON.stringify({ name, volumes });
     const running = this.#running;
@@ -291,7 +293,8 @@ export class AppleTalkService {
       isShared: (path) => {
         const sharing = this.#deps.sharing.state();
         return (
-          sharing.on && sharing.folders.some((f) => (f === "/" ? "/Home" : "/Home" + f) === path)
+          sharing.on &&
+          sharing.folders.some((f) => (f === "/" ? sharing.home : sharing.home + f) === path)
         );
       },
     });

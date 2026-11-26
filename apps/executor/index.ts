@@ -32,8 +32,9 @@ import {
   setExecutorDecorations,
   executorPrefs,
   setExecutorPrefs,
-  MAC_DIR,
-  MAC_DISKS_DIR,
+  executorDataDir,
+  macDir,
+  macDisksDir,
   type ExecutorDecorations,
   type ExecutorPrefs,
 } from "./settings.ts";
@@ -66,7 +67,7 @@ function isDiskImage(entry: { origName?: string; name?: string }): boolean {
 interface PlaceResult {
   /** false = the user cancelled the move/copy prompt (don't boot). */
   placed: boolean;
-  /** VFS path (under MAC_DIR) of a classic application to auto-launch, or
+  /** VFS path (under macDir()) of a classic application to auto-launch, or
    *  null when the placed entry isn't an APPL (document / disk image). */
   startupApp: string | null;
 }
@@ -106,11 +107,11 @@ async function bringFileToMac(
 
   const vfs = await import("../../sdk/system/files.ts");
   const diskImage = isDiskImage(entry);
-  const inside = path === MAC_DIR || path.startsWith(MAC_DIR + "/");
+  const inside = path === macDir() || path.startsWith(macDir() + "/");
 
   let dst = path;
   if (!inside) {
-    const destDir = diskImage ? MAC_DISKS_DIR : MAC_DIR;
+    const destDir = diskImage ? macDisksDir() : macDir();
     const movable = vfs.isWritablePath(path) && !vfs.isUserReadOnly(path);
     const displayName = entry.label || entry.name || "this file";
     // Screen modal on purpose: this runs on an open-file intent that can come
@@ -125,8 +126,8 @@ async function bringFileToMac(
 
     // mkdir has no -p; walk the segments (mkdir returns the existing
     // folder when it's already there, so re-running is a no-op).
-    const chain = ["/Home/Library", MAC_DIR];
-    if (destDir !== MAC_DIR) chain.push(destDir);
+    const chain = [executorDataDir(), macDir()];
+    if (destDir !== macDir()) chain.push(destDir);
     for (const dir of chain) await vfs.mkdir(dir).catch(() => {});
 
     // A raw MacBinary container that never went through ingest folding (an app
@@ -454,7 +455,7 @@ function createManager() {
     const stored = readLocalStorageResult(app.seedKey);
     if (!stored.available || stored.value === "1") return;
     try {
-      const dst = MAC_DIR + "/" + app.name;
+      const dst = macDir() + "/" + app.name;
       const existing = await vfs.stat(dst).catch(() => null);
       const previousSeeded =
         app.previousSeedKeys?.some((key) => readLocalStorageResult(key).value === "1") ?? false;
@@ -465,7 +466,7 @@ function createManager() {
           await writeImportedRecord(dst, await bundledRecord(app));
         }
       } else if (!existing && !previousSeeded) {
-        for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
+        for (const dir of [executorDataDir(), macDir()]) await vfs.mkdir(dir).catch(() => {});
         await writeImportedRecord(dst, await bundledRecord(app));
       }
       writeLocalStorage(app.seedKey, "1");
@@ -480,10 +481,10 @@ function createManager() {
   /** Explicit Get from Applications may restore a one-shot bundled app that
    *  the user removed from the Mac folder. Never overwrite a file there. */
   async function getBundledApp(vfs: VfsMod, app: BundledApp): Promise<void> {
-    const dst = `${MAC_DIR}/${app.name}`;
+    const dst = `${macDir()}/${app.name}`;
     if (await vfs.stat(dst).catch(() => null))
       throw new Error(`${app.name} already exists in My Mac`);
-    for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
+    for (const dir of [executorDataDir(), macDir()]) await vfs.mkdir(dir).catch(() => {});
     await writeImportedRecord(dst, await bundledRecord(app));
     writeLocalStorage(app.seedKey, "1");
   }
@@ -499,7 +500,7 @@ function createManager() {
         installed: true,
       },
     ];
-    const kids = await vfs.list(MAC_DIR).catch(() => []);
+    const kids = await vfs.list(macDir()).catch(() => []);
     const apps: { path: string; name: string }[] = [];
     for (const k of kids) {
       if (k.type === "file" && k.macType === "APPL" && k.path) {
@@ -509,7 +510,7 @@ function createManager() {
     const icons = await Promise.all(apps.map((a) => iconForApp(a.path)));
     const installed = new Map(apps.map((app, index) => [app.path, { ...app, icon: icons[index] }]));
     for (const bundled of BUNDLED_APPS) {
-      const path = `${MAC_DIR}/${bundled.name}`;
+      const path = `${macDir()}/${bundled.name}`;
       const found = installed.get(path);
       out.push({
         key: path,
@@ -544,8 +545,8 @@ function createManager() {
     await seedDefaultApps(vfs);
     const apps = signal<HubApp[]>(await scanApps(vfs));
     const getting = new Set<string>();
-    // Keep the list live as Mac apps arrive/leave under /Home/Library/Mac.
-    const macWatch = vfs.watch(MAC_DIR + "/", () => {
+    // Keep the list live as Mac apps arrive/leave under /Home/Library/executor/Mac.
+    const macWatch = vfs.watch(macDir() + "/", () => {
       void scanApps(vfs).then((a) => {
         apps.set(a);
       });
@@ -567,7 +568,7 @@ function createManager() {
           },
           onGet: (a) => {
             const bundled = BUNDLED_APPS.find(
-              (candidate) => `${MAC_DIR}/${candidate.name}` === a.key,
+              (candidate) => `${macDir()}/${candidate.name}` === a.key,
             );
             if (!bundled || a.installed || getting.has(a.key)) return;
             getting.add(a.key);
@@ -625,7 +626,7 @@ function createManager() {
     // stays available as an explicit choice.)
     const e = entry as { path?: string; name?: string };
     const path = e.path;
-    const inside = !path || path === MAC_DIR || path.startsWith(MAC_DIR + "/");
+    const inside = !path || path === macDir() || path.startsWith(macDir() + "/");
     if (path && !inside) {
       const vfs = await import("../../sdk/system/files.ts");
       const rec = await vfs.stat(path).catch(() => null);

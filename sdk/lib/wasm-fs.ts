@@ -29,7 +29,7 @@
 //  - Bytes are always read via vfs.readBlob — never raw record fields.
 //  - Path mapping is per-app and should be documented at the call
 //    site (e.g. ScummVM maps /Home/Games → /vfs inside the wasm;
-//    DOSBox maps /Home/Library/DOS → C:\).
+//    DOSBox maps /Home/Library/dosbox → C:\).
 //
 // The pure helpers (path normalization, change coalescing) live in
 // ./paths.js so they stay bun-testable; this module touches the VFS.

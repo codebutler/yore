@@ -8,7 +8,7 @@ export const Bitmap = defineClass("Bitmap", {
   module: "gui/drawing",
   wire: "gui/drawing.Bitmap",
   description: "A picture from an image file's bytes (PNG, JPEG, GIF or WebP), for `drawImage`.",
-  docs: 'Read the bytes with `Files.readBlob` (or `Http.fetch(url).bytes()`); the\npicture is decoded where it is drawn, once.\n\n```wren\nimport "gui/drawing" for Bitmap\nimport "system/files" for Files\nvar dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))\nSystem.print(dot.width) //> 16\n```',
+  docs: 'Read the bytes with `Files.readBlob` (or `Http.fetch(url).bytes()`); the\npicture is decoded where it is drawn, once.\n\n```wren\nimport "gui/drawing" for Bitmap\nimport "system/files" for Files\nvar dot = Bitmap.new(Files.readBlob(Files.folder("pictures") + "/dot.png"))\nSystem.print(dot.width) //> 16\n```',
   thread: "vm",
   constructors: {
     new: ctor(

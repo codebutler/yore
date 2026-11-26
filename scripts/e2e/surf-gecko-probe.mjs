@@ -217,7 +217,7 @@ try {
       evaluate(`(async()=>{
       globalThis.geckoProbePreviousEngine = geckoProbeEngine;
       const files = await import('/sdk/system/files.ts');
-      const record = await files.stat('/Home/Library/Discs/gecko.iso');
+      const record = await files.stat('/Home/Library/packages/Discs/gecko.iso');
       await (await import('/sdk/system/apps.ts')).killApp('surf');
       return {version:record.pkgVersion,size:record.size};
     })()`),
@@ -246,7 +246,7 @@ try {
     const installed = geckoDiscSchema.extend({ freshEngine: z.boolean() }).parse(
       evaluate(`(async()=>{
       const files = await import('/sdk/system/files.ts');
-      const record = await files.stat('/Home/Library/Discs/gecko.iso');
+      const record = await files.stat('/Home/Library/packages/Discs/gecko.iso');
       return {version:record.pkgVersion,size:record.size,freshEngine:geckoProbeEngine !== geckoProbePreviousEngine};
     })()`),
     );

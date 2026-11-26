@@ -38,50 +38,72 @@ export async function runPackagedAppOn(
   bindings: readonly SingleAppBinding[],
 ) {
   const appDataRoot = join(homedir(), "Library", "Application Support", "Yore");
-  const profile = join(appDataRoot, pkg.initialApp);
+  const opened = openPackagedStorage(appDataRoot, pkg.initialApp, platform);
+  try {
+    const { storage, identity } = opened;
+    const unbind = bindMacosAppPlatform(storage, bunRealFileOperations(macInodePath), identity);
+    try {
+      const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
+      try {
+        const native = platform.native();
+        try {
+          await presentPackage(
+            pkg,
+            native,
+            platform.layout,
+            (path) => platform.readAsset(path),
+            appDataRoot,
+            bindings,
+          );
+        } finally {
+          native.dispose();
+        }
+      } finally {
+        await stopWorkers();
+      }
+    } finally {
+      unbind();
+    }
+  } finally {
+    opened.dispose();
+  }
+}
+
+/** The packaged app's storage: the system preferences and identity every
+ *  app shares (`Yore/settings.sqlite3`, `Yore/identity.sqlite3`), and the
+ *  app's own preferences in its launcher profile, `Yore/Profiles/<app id>/`.
+ *  The profile is kept out of the app's data folder (`Yore/<app id>/`, the
+ *  files' `appDataFolder`), which holds only what the app itself stores. */
+export function openPackagedStorage(
+  appDataRoot: string,
+  appId: string,
+  platform: Pick<PackagedAppPlatform, "storage" | "sqlite">,
+) {
+  const profile = join(appDataRoot, "Profiles", appId);
   mkdirSync(profile, { recursive: true });
-  // The system preferences and identity are Yore's, shared by every app
-  // (in the root folder); the app's own state stays in its profile.
   const shared = openSharedYoreStore(appDataRoot, platform.sqlite);
   try {
     const own = platform.storage(profile);
     try {
       const storage = withSharedPreferences(own, shared);
-      try {
-        const unbind = bindMacosAppPlatform(
-          storage,
-          bunRealFileOperations(macInodePath),
-          shared.identity,
-        );
-        try {
-          const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
+      return {
+        storage,
+        identity: shared.identity,
+        dispose() {
           try {
-            const native = platform.native();
-            try {
-              await presentPackage(
-                pkg,
-                native,
-                platform.layout,
-                (path) => platform.readAsset(path),
-                appDataRoot,
-                bindings,
-              );
-            } finally {
-              native.dispose();
-            }
+            storage.dispose();
+            own.dispose();
           } finally {
-            await stopWorkers();
+            shared.dispose();
           }
-        } finally {
-          unbind();
-        }
-      } finally {
-        storage.dispose();
-      }
-    } finally {
+        },
+      };
+    } catch (error) {
       own.dispose();
+      throw error;
     }
-  } finally {
+  } catch (error) {
     shared.dispose();
+    throw error;
   }
 }

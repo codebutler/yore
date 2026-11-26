@@ -342,9 +342,9 @@ export const SEAMS = [
   {
     seam: "bindLifecycleHost",
     module: "sdk/platform/lifecycle.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS session binds its own (macos-app/session.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindMobileHost",

@@ -10,6 +10,8 @@ import {
 } from "../../../sdk/system/files/internal/files-binding.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { registerPackagedApps } from "./apps.ts";
+import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
+import { unavailable } from "../unavailable.ts";
 
 export async function startPackagedSession(
   pkg: AppPackage,
@@ -37,6 +39,23 @@ export async function startPackagedSession(
   }
   try {
     cleanup.push(bindSeam("bindFileSystem", () => bindFileSystem(files)));
+    // The app's lifecycle: leaving (quit, a restart) is the window host's
+    // suspend; the window's visibility is not reported yet.
+    cleanup.push(
+      bindSeam("bindLifecycleHost", () =>
+        bindLifecycleHost({
+          onUnhandledRejection(callback) {
+            process.on("unhandledRejection", callback);
+            return () => {
+              process.off("unhandledRejection", callback);
+            };
+          },
+          onPageHide: options.onSuspend,
+          isPageHidden: () => unavailable("Window visibility", "macos-app"),
+          onVisibilityChange: () => unavailable("Window visibility", "macos-app"),
+        }),
+      ),
+    );
     const desktop = await createDesktopRuntime({
       ...options,
       vfs: files,

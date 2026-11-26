@@ -21,7 +21,11 @@ import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
 import { Menu } from "../../../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../../../sdk/gui/menu.ts";
-import { setWindowCloseAction } from "../../../../sdk/system/windows/internal/window-policy-state.ts";
+import {
+  setWindowCloseAction,
+  setWindowClosePrompt,
+} from "../../../../sdk/system/windows/internal/window-policy-state.ts";
+import { writeFile } from "node:fs/promises";
 import type { StandaloneAppSpec } from "../../../../shell/platforms/macos-app/window.ts";
 import { presentPackage } from "../../../../shell/platforms/macos-app/presentation.ts";
 import { createNativeStorage } from "../../storage.ts";
@@ -42,14 +46,15 @@ async function until(condition: () => boolean, what: string) {
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-/** The packaged Glyphs app presented over a recording native app. */
-async function session(observe?: StandaloneAppSpec["observe"]) {
+/** A packaged app (Glyphs unless named) presented over a recording native
+ *  app. */
+async function session(observe?: StandaloneAppSpec["observe"], app = "glyphs") {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-native-windows-")));
   const home = join(root, "home");
   await mkdir(join(home, "Documents"), { recursive: true });
   await mkdir(join(root, "profile"));
   const path = join(root, "package.ts");
-  await writeAppPackage("glyphs", path);
+  await writeAppPackage(app, path);
   const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
   const storage = createNativeStorage(join(root, "profile"));
   const releaseStorage = bindStorageHost(storage);
@@ -88,6 +93,7 @@ async function session(observe?: StandaloneAppSpec["observe"]) {
     returned = true;
   });
   return {
+    home,
     recorded,
     running,
     returned: () => returned,
@@ -265,3 +271,40 @@ test("⌘Q quits the packaged app through its runtime, though its window only hi
     await s.dispose();
   }
 }, 30_000);
+
+/** Text's windows, none until its runtime is up. */
+function textWindows() {
+  try {
+    return appWindows("text");
+  } catch {
+    return [];
+  }
+}
+
+test("a file macOS opens with the packaged app opens in a window of its own", async () => {
+  const s = await session(undefined, "text");
+  try {
+    await until(() => textWindows().length === 1, "Text's first window");
+    const path = join(s.home, "Documents", "letter.txt");
+    await writeFile(path, "Dear Yore,\n");
+    // Finder's double-click, or a drop on the Dock icon: SDL's opened file.
+    s.recorded.push(null, 35, {}, path);
+    await until(() => textWindows().length === 2, "the document's window");
+    expect(textWindows().some((win) => win.label().includes("letter"))).toBe(true);
+    // A drop on a window where nothing takes files opens the file too.
+    const other = join(s.home, "Documents", "other.txt");
+    await writeFile(other, "Other\n");
+    const os = s.recorded.windows.find((each) => !each.disposed && each.onScreen);
+    if (!os) throw new Error("no OS window");
+    s.recorded.push(os, 13);
+    s.recorded.push(os, 15, { 2: 4, 3: 4 }, other);
+    s.recorded.push(os, 16, { 2: 4, 3: 4 });
+    await until(() => textWindows().length === 3, "the dropped file's window");
+    for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
+    s.recorded.push(null, 1);
+    await until(() => s.returned(), "the app to quit");
+    await s.running;
+  } finally {
+    await s.dispose();
+  }
+}, 60_000);

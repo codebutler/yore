@@ -1,0 +1,46 @@
+// What macOS asks the app to open: a file double-clicked in Finder or
+// dropped on its Dock icon, a URL of one of its schemes. They may arrive
+// before the app has finished starting (a document double-clicked while the
+// app is not running is handed over as it launches), so they wait until the
+// session is ready, then open one at a time, in the order they came.
+
+export interface OpenRequest {
+  readonly kind: "file" | "url";
+  /** A file's absolute path, or the URL. */
+  readonly value: string;
+}
+
+export function createOpenRequests(
+  open: { file(path: string): Promise<void>; url(url: string): Promise<void> },
+  /** Hears an open that failed; the next still runs. */
+  report: (error: unknown, request: OpenRequest) => void,
+): { push(request: OpenRequest): void; ready(): void } {
+  const waiting: OpenRequest[] = [];
+  let isReady = false;
+  let running = false;
+  async function drain() {
+    if (running) return;
+    running = true;
+    try {
+      for (let request = waiting.shift(); request; request = waiting.shift()) {
+        try {
+          await (request.kind === "file" ? open.file(request.value) : open.url(request.value));
+        } catch (error) {
+          report(error, request);
+        }
+      }
+    } finally {
+      running = false;
+    }
+  }
+  return {
+    push(request) {
+      waiting.push(request);
+      if (isReady) void drain();
+    },
+    ready() {
+      isReady = true;
+      void drain();
+    },
+  };
+}

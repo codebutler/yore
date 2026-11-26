@@ -434,8 +434,16 @@ export async function runStandaloneApp(
       cursor.apply(value);
     },
     ...(spec.printDestination ? { printDestination: spec.printDestination } : {}),
+    // Files dropped where no window takes them open as if dropped on the
+    // app's Dock icon.
     fileDrop: (drop) =>
-      createExternalFileDrop({ ...drop, mimeOf: (path) => mimeForName(basename(path)) }),
+      createExternalFileDrop({
+        ...drop,
+        mimeOf: (path) => mimeForName(basename(path)),
+        unclaimed: (paths) => {
+          for (const path of paths) spec.policy.open({ kind: "file", value: path });
+        },
+      }),
     onError: (error) => {
       console.error("[native-file-transfer]", error);
       notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);

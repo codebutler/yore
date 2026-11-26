@@ -1,0 +1,89 @@
+import { expect, test } from "bun:test";
+import { createOpenRequests } from "./open-requests.ts";
+
+function recorder() {
+  const opened: string[] = [];
+  const reported: unknown[] = [];
+  let fail = "";
+  const requests = createOpenRequests(
+    {
+      file(path) {
+        opened.push("file " + path);
+        return path === fail ? Promise.reject(new Error("unreadable " + path)) : Promise.resolve();
+      },
+      url(url) {
+        opened.push("url " + url);
+        return Promise.resolve();
+      },
+    },
+    (error) => {
+      reported.push(error);
+    },
+  );
+  return {
+    requests,
+    opened,
+    reported,
+    failOn(path: string) {
+      fail = path;
+    },
+  };
+}
+
+const settle = () => new Promise((done) => setTimeout(done, 0));
+
+test("files opened before the app is ready wait for it, then open in order", async () => {
+  const r = recorder();
+  r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
+  r.requests.push({ kind: "url", value: "text:new" });
+  r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
+  await settle();
+  expect(r.opened).toEqual([]);
+  r.requests.ready();
+  await settle();
+  expect(r.opened).toEqual(["file /Users/a/one.txt", "url text:new", "file /Users/a/two.txt"]);
+});
+
+test("a file opened once the app is ready opens at once", async () => {
+  const r = recorder();
+  r.requests.ready();
+  r.requests.push({ kind: "file", value: "/Users/a/three.txt" });
+  await settle();
+  expect(r.opened).toEqual(["file /Users/a/three.txt"]);
+});
+
+test("an open that fails is reported and the next still opens", async () => {
+  const r = recorder();
+  r.failOn("/Users/a/bad.txt");
+  r.requests.push({ kind: "file", value: "/Users/a/bad.txt" });
+  r.requests.push({ kind: "file", value: "/Users/a/good.txt" });
+  r.requests.ready();
+  await settle();
+  await settle();
+  expect(r.opened).toEqual(["file /Users/a/bad.txt", "file /Users/a/good.txt"]);
+  expect(r.reported).toHaveLength(1);
+  expect(String(r.reported[0])).toContain("unreadable /Users/a/bad.txt");
+});
+
+test("opens run one at a time: the second waits for the first to settle", async () => {
+  const opened: string[] = [];
+  let finish: () => void = () => {};
+  const requests = createOpenRequests(
+    {
+      file(path) {
+        opened.push(path);
+        return path === "/a" ? new Promise<void>((done) => (finish = done)) : Promise.resolve();
+      },
+      url: () => Promise.resolve(),
+    },
+    () => {},
+  );
+  requests.ready();
+  requests.push({ kind: "file", value: "/a" });
+  requests.push({ kind: "file", value: "/b" });
+  await settle();
+  expect(opened).toEqual(["/a"]);
+  finish();
+  await settle();
+  expect(opened).toEqual(["/a", "/b"]);
+});

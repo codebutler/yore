@@ -17,6 +17,11 @@ import {
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
+import { stat } from "../../../sdk/system/files.ts";
+import { openEntryWith } from "../../../sdk/system/files/internal/file-opener.ts";
+import { notify } from "../../../sdk/system/notify.ts";
+import { dispatchUrl } from "../../../sdk/system/urls.ts";
+import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
@@ -46,6 +51,9 @@ export async function presentPackage(
   // close prompts run, and may cancel it. One at a time.
   let requestQuit: (() => Promise<boolean>) | null = null;
   let quitting = false;
+  // What macOS asks the app to open waits for the session (a document
+  // double-clicked while the app was not running arrives as it starts).
+  let openRequests = runOpenRequests(pkg);
   const policy = desktopNativeWindowPolicy(
     () => {
       if (!windows) throw new Error("The app's window system is not running");
@@ -61,6 +69,9 @@ export async function presentPackage(
         .finally(() => {
           quitting = false;
         });
+    },
+    (request) => {
+      openRequests.push(request);
     },
   );
   for (;;) {
@@ -106,6 +117,7 @@ export async function presentPackage(
         });
         windows = owner.windows;
         requestQuit = () => owner.requestQuit();
+        openRequests.ready();
         return {
           closed: () => restart.signal.aborted || owner.signal.aborted,
           async dispose() {
@@ -122,5 +134,33 @@ export async function presentPackage(
       },
     });
     if (!restart.signal.aborted) return;
+    // A restarted session waits again; what the last one had not opened
+    // is dropped with it.
+    openRequests = runOpenRequests(pkg);
   }
+}
+
+/** Opens what macOS hands the app: a file with the package's app (the one
+ *  Finder chose), a URL through the scheme dispatcher. A failure is shown
+ *  and the next still opens. */
+function runOpenRequests(pkg: AppPackage) {
+  return createOpenRequests(
+    {
+      async file(path) {
+        const entry = await stat(path);
+        if (!entry) throw new Error(`“${path}” is not there`);
+        await openEntryWith(pkg.initialApp, entry);
+      },
+      // The dispatcher says itself when nothing opens the URL.
+      async url(url) {
+        await dispatchUrl(url);
+      },
+    },
+    (error: unknown, request: OpenRequest) => {
+      console.error("[macos-app] open failed", request, error);
+      notify(
+        `Could not open ${request.value}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    },
+  );
 }

@@ -44,7 +44,11 @@ import { alertDialog, promptDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
-import { createNativeWindowHost, desktopNativeWindowPolicy } from "./native-window-host.ts";
+import {
+  createNativeWindowHost,
+  desktopNativeWindowPolicy,
+  type NativeOpenRequest,
+} from "./native-window-host.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -65,6 +69,8 @@ function standalone(
   options: {
     /** What the app's quit does (the runtime's `quitApp`). */
     readonly quit?: () => void;
+    /** Hears what macOS asks the app to open. */
+    readonly open?: (request: NativeOpenRequest) => void;
     /** The OS moves and resizes windows from their hit regions (the debug
      *  measurement mode) instead of Yore. */
     readonly osFrameGestures?: boolean;
@@ -112,6 +118,10 @@ function standalone(
       options.quit ??
         (() => {
           throw new Error("This test does not quit the app");
+        }),
+      options.open ??
+        (() => {
+          throw new Error("This test opens nothing");
         }),
     ),
     { osFrameGestures: options.osFrameGestures === true },
@@ -388,6 +398,30 @@ test("⌘Q and the Dock's Quit quit the app through its runtime, not by closing 
     s.native.push(null, 1);
     await s.settle();
     expect(quits).toBe(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a file or URL macOS opens with the app reaches its open, in order", async () => {
+  const opened: NativeOpenRequest[] = [];
+  const s = standalone({
+    open: (request) => {
+      opened.push(request);
+    },
+  });
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    s.native.push(null, 35, {}, "/Users/someone/one.txt");
+    s.native.push(null, 36, {}, "text:new");
+    s.native.push(null, 35, {}, "/Users/someone/two.md");
+    await s.settle();
+    expect(opened).toEqual([
+      { kind: "file", value: "/Users/someone/one.txt" },
+      { kind: "url", value: "text:new" },
+      { kind: "file", value: "/Users/someone/two.md" },
+    ]);
   } finally {
     s.dispose();
   }

@@ -448,7 +448,8 @@ YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCE
 YORE_EXPORT int ys_app_cursor(uint32_t app, int system, const uint8_t *rgba, size_t bytes,
                               int width, int height, int hotX, int hotY) YORE_NOEXCEPT;
 /* As ys_host_event, for the whole app: values[15] is the window's handle
-   (0 for app-wide events: quit, gamepads). Drains SDL's queue first when the
+   (0 for app-wide events: quit, gamepads, 35 a file the system opens with
+   the app (text: its path), 36 a URL it opens (text: the URL)). Drains SDL's queue first when the
    app's is empty. */
 YORE_EXPORT int ys_app_event(uint32_t app, double *out, size_t n, uint8_t *text,
                              size_t length) YORE_NOEXCEPT;

@@ -289,3 +289,31 @@ test("dropped names read as typed: a decomposed (NFD) name from a macOS file URL
     await rm(directory, { recursive: true });
   }
 });
+
+test("a drop no target takes hands its paths to the host, unread", () => {
+  const unclaimed: (readonly string[])[] = [];
+  // Nothing under the drop takes files.
+  const drop = createExternalFileDrop({
+    over: () => false,
+    accept: () => null,
+    cancel() {},
+    mimeOf,
+    read: () => Promise.reject(new Error("an unclaimed drop is not read")),
+    onError(error) {
+      throw error;
+    },
+    unclaimed(paths) {
+      unclaimed.push(paths);
+    },
+  });
+  drop.event(13, 0, 0, "");
+  drop.event(15, 0, 0, "/Users/someone/a.txt");
+  drop.event(15, 0, 0, "/Users/someone/b.md");
+  drop.event(16, 10, 10, "");
+  expect(unclaimed).toEqual([["/Users/someone/a.txt", "/Users/someone/b.md"]]);
+  // A drop that leaves with nothing dropped hands over nothing.
+  drop.event(13, 0, 0, "");
+  drop.event(16, 10, 10, "");
+  expect(unclaimed).toHaveLength(1);
+  return drop.dispose();
+});

@@ -77,6 +77,15 @@ export interface NativeWindowPolicy {
    *  window: a window that only hides when closed (a tray app's) would keep
    *  the app running with nothing on screen. */
   quit(): void;
+  /** What macOS asked the app to open: a file (Finder, its Dock icon, a
+   *  Finder drop on a window that takes no drop), or a URL. */
+  open(request: NativeOpenRequest): void;
+}
+
+/** A file (its absolute path) or URL macOS asked the app to open. */
+export interface NativeOpenRequest {
+  readonly kind: "file" | "url";
+  readonly value: string;
 }
 
 /** The desktop window system's policy, read when it is needed (the host is
@@ -85,6 +94,7 @@ export interface NativeWindowPolicy {
 export function desktopNativeWindowPolicy(
   windows: () => DesktopWindowSystem,
   quit: () => void,
+  open: (request: NativeOpenRequest) => void,
 ): NativeWindowPolicy {
   return Object.freeze({
     activate: (win: Window) => void windows().bringToFront(win),
@@ -103,6 +113,7 @@ export function desktopNativeWindowPolicy(
     acceptsInput: (win: Window) => windows().acceptsWindowInput(win),
     isInputLead: (win: Window) => windows().inputLead() === win,
     quit,
+    open,
   });
 }
 
@@ -936,13 +947,8 @@ export function createNativeWindowHost(
     let quitting = false;
     for (const event of events) {
       if (event.window === null) {
-        // The quit that follows the last window's close request is that
-        // request's: the window's close (and its prompt) decides. A quit of
-        // its own (⌘Q, the Dock's Quit) is the app runtime's quit.
-        if (event.values[0] === 1 && !closing && !quitting) {
-          quitting = true;
-          policy.quit();
-        }
+        appEvent(event, closing, quitting);
+        if (event.values[0] === 1) quitting = true;
         continue;
       }
       const record = byOs.get(event.window);
@@ -967,6 +973,24 @@ export function createNativeWindowHost(
       if (popup.disposed) continue;
       reconcilePopup(popup);
       if (popup.os) render.drawPopup(popup.root);
+    }
+  }
+
+  /** An app-wide event: a quit, or something to open. */
+  function appEvent(event: NativeSkiaAppEvent, closing: boolean, quitting: boolean) {
+    switch (event.values[0]) {
+      case 1:
+        // The quit that follows the last window's close request is that
+        // request's: the window's close (and its prompt) decides. A quit of
+        // its own (⌘Q, the Dock's Quit) is the app runtime's quit.
+        if (!closing && !quitting) policy.quit();
+        return;
+      case 35:
+        if (event.text) policy.open({ kind: "file", value: event.text });
+        return;
+      case 36:
+        if (event.text) policy.open({ kind: "url", value: event.text });
+        return;
     }
   }
 

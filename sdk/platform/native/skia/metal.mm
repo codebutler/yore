@@ -350,6 +350,10 @@ struct MetalApp : Object {
     std::erase_if(events, [&](const Event &event) { return event.values[15] == window; });
   }
   void pump();
+  // A many-window app (ys_app_create) is told what the system asks it to
+  // open (events 35, 36). A one-window app (ys_host_create: the desktop)
+  // keeps SDL's own: an opened file is a drop of no window.
+  bool systemRequests = false;
   ~MetalApp() {
     @autoreleasepool {
       for (auto &[id, pad] : gamepads)
@@ -719,6 +723,17 @@ void MetalApp::pump() {
     case SDL_EVENT_DROP_POSITION:
     case SDL_EVENT_DROP_FILE:
     case SDL_EVENT_DROP_COMPLETE:
+      // A drop of no window is what the system asked the app to open: a
+      // file (Finder, the Dock icon, `open -a`: SDL's application:openFile:)
+      // as 35 with its absolute path, a URL (kAEGetURL) as 36 with the URL.
+      // Their batch brackets carry nothing.
+      if (!e.drop.windowID && systemRequests) {
+        if (e.type != SDL_EVENT_DROP_FILE || !e.drop.data || !*e.drop.data)
+          continue;
+        out.values[0] = e.drop.data[0] == '/' ? 35 : 36;
+        out.text = e.drop.data;
+        break;
+      }
       out.values[0] = e.type == SDL_EVENT_DROP_BEGIN ? 13 :
                       e.type == SDL_EVENT_DROP_POSITION ? 14 :
                       e.type == SDL_EVENT_DROP_FILE ? 15 : 16;
@@ -803,7 +818,7 @@ struct Frame : Surface {
 };
 // The app: SDL, Metal and the shared Skia context. `gpuTime` is the GPU-time
 // instrument (ys_host_create flags bit 0).
-std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime) {
+std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime, bool systemRequests) {
   require(liveApp.expired(), "one SDL app per process");
   auto app = std::make_shared<MetalApp>();
   app->failStage = failStage;
@@ -812,6 +827,7 @@ std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime) {
           SDL_GetError());
   require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), SDL_GetError());
   app->initialized = true;
+  app->systemRequests = systemRequests;
   require(failStage != 1, "injected SDL initialization failure");
   app->device = MTLCreateSystemDefaultDevice();
   app->queue = [app->device newCommandQueue];
@@ -952,7 +968,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
   return mainBoundary<uint32_t>(0, [&] {
     @autoreleasepool {
       require(w > 0 && h > 0, "invalid window dimensions");
-      auto app = makeApp(failStage, (flags & 1) != 0);
+      auto app = makeApp(failStage, (flags & 1) != 0, false);
       return makeWindow(app, w, h, kWindowResizable, nullptr, 0, 0,
                         (flags & 2) ? true : (flags & 4) ? false : kOutputTextureDefault);
     }
@@ -961,7 +977,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
 YORE_EXPORT uint32_t ys_app_create(int failStage) noexcept {
   return mainBoundary<uint32_t>(0, [&] {
     @autoreleasepool {
-      return put(makeApp(failStage, false));
+      return put(makeApp(failStage, false, true));
     }
   });
 }

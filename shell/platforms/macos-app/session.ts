@@ -1,15 +1,12 @@
 // The package chooses the initial app. Discovery, process ownership and window
 // registration all belong to the same runtime used by the desktop.
-import {
-  createDesktopRuntime,
-  type DesktopRuntimeOptions,
-} from "../../../../shell/platforms/yoreos.ts";
-import { startAppProviders } from "../../../../sdk/system/apps.ts";
-import { bindFileSystem } from "../../../../sdk/system/files/internal/files-binding.ts";
+import { createDesktopRuntime, type DesktopRuntimeOptions } from "../yoreos.ts";
+import { startAppProviders } from "../../../sdk/system/apps.ts";
+import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import {
   applicationVfs,
   type VfsInstance,
-} from "../../../../sdk/system/files/internal/vfs-instance.ts";
+} from "../../../sdk/system/files/internal/vfs-instance.ts";
 
 export async function startPackagedSession(
   initialApp: string,

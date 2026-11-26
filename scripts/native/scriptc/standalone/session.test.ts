@@ -16,7 +16,7 @@ import { createNativeVfs } from "../../../../sdk/system/apps/internal/native-app
 import { listRunningProcesses, openApp } from "../../../../sdk/system/apps.ts";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
 import { createNativeStorage } from "../../storage.ts";
-import { startPackagedSession } from "./session.ts";
+import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import type { AppPackage } from "./package.ts";
 import { writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";

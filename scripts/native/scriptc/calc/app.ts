@@ -4,7 +4,10 @@ import { Window } from "../../../../sdk/gui/internal/widgets/window.ts";
 import type { createNativeSkiaFromBindings } from "../../../../sdk/platform/native/skia/objects.ts";
 import type { SkiaLayoutProvider } from "../../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SingleWindowPolicy } from "../../../renderer/single-window-policy.ts";
-import { runStandaloneWindow, type StandaloneWindow } from "../standalone/window.ts";
+import {
+  runStandaloneWindow,
+  type StandaloneWindow,
+} from "../../../../shell/platforms/macos-app/window.ts";
 
 export async function runCalc(
   native: ReturnType<typeof createNativeSkiaFromBindings>,

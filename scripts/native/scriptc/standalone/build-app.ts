@@ -126,7 +126,9 @@ export async function buildApp(id: string, args: string[]) {
       'import { appPackage } from "./package.ts";',
       'import { Worker } from "node:worker_threads";',
       "import { runPackagedApp } from " +
-        JSON.stringify(fileURLToPath(new URL("./launch.ts", import.meta.url))) +
+        JSON.stringify(
+          fileURLToPath(new URL("../../../shell/platforms/macos-app/launch.ts", import.meta.url)),
+        ) +
         ";",
       ...(wren
         ? [

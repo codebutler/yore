@@ -17,8 +17,8 @@ enum : int { kLeaf = 0, kSeparator = 1, kSubmenu = 2, kCycle = 3 };
 - (BOOL)performKeyEquivalent:(NSEvent *)event {
   const BOOL taken = [super performKeyEquivalent:event];
   if (taken && event.type == NSEventTypeKeyDown) {
-    void (^report)(unsigned short) = YoreMenuBar.shared.onKeyTaken;
-    if (report) report(event.keyCode);
+    void (^report)(unsigned short, NSEventModifierFlags) = YoreMenuBar.shared.onKeyTaken;
+    if (report) report(event.keyCode, event.modifierFlags);
   }
   return taken;
 }

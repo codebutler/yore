@@ -293,6 +293,21 @@ gpuTest(
     expect(await press({ scancode: 14, keyCode: 40, characters: "k", modifiers: ["cmd"] })).toEqual(
       { commands: [], keys: 1 },
     );
+    // Typed z, then ⌘Z, both read in one pump: only ⌘Z's key-down is the
+    // menu bar's; the typed z (no modifiers) still reaches the window.
+    hooks.press({
+      window,
+      scancode: 29,
+      keyCode: 6,
+      characters: "z",
+      modifiers: [],
+      sdlOnly: true,
+    });
+    hooks.press({ window, scancode: 29, keyCode: 6, characters: "z", modifiers: ["cmd"] });
+    const both = await settle(app, 2);
+    expect(commands(both)).toEqual(["edit.undo"]);
+    const reached = both.filter((event) => event.values[0] === 6 && event.window === window);
+    expect(reached.map((event) => event.values[8])).toEqual([0]);
     // A plain key is never the menu bar's.
     expect(await press({ scancode: 29, keyCode: 6, characters: "z", modifiers: [] })).toEqual({
       commands: [],

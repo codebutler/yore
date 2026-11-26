@@ -17,8 +17,9 @@
 + (instancetype)shared;
 // Called with the command id of the item the user chose.
 @property(nonatomic, copy) void (^onCommand)(NSString *command);
-// Called with the virtual key code of a key-down the menu bar took.
-@property(nonatomic, copy) void (^onKeyTaken)(unsigned short keyCode);
+// Called with the virtual key code and modifiers of a key-down the menu bar
+// took.
+@property(nonatomic, copy) void (^onKeyTaken)(unsigned short keyCode, NSEventModifierFlags flags);
 // Makes NSApp's main menu the description's. NO with `failure` set when the
 // description is unreadable.
 - (BOOL)apply:(NSData *)json failure:(NSString **)failure;

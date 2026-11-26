@@ -348,6 +348,8 @@ export interface NativeTestKeyPress {
   /** The characters the key types, its modifiers aside. */
   readonly characters: string;
   readonly modifiers: readonly ("cmd" | "shift" | "alt" | "ctrl")[];
+  /** SDL's key-down alone: no NSEvent, so the menu bar never sees it. */
+  readonly sdlOnly?: boolean;
 }
 
 /** Test-only menu bar hooks (metal.mm `ys_app_menu_test`). */
@@ -2497,6 +2499,7 @@ export function createNativeSkiaFromBindings(
             keyCode: key.keyCode,
             characters: key.characters,
             modifiers: key.modifiers,
+            sdlOnly: key.sdlOnly === true,
           });
           status(s.ys_app_menu_test(a, 3, bytes, bytes, empty, empty));
         },

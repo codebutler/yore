@@ -376,20 +376,38 @@ struct MetalApp : Object {
   double terminationTimeout = 60;
   // The menu bar (../macos/menu-bar.mm) runs a shortcut itself: SDL's copy of
   // a key-down it took is dropped, so the key is not also the window's.
-  // `menuTaken` holds the virtual key codes of the key-downs the menu bar
-  // took since the last pump (each pump reads every key SDL queued for them).
-  // The key's release still reaches the window: AppKit often sends none
-  // while ⌘ is held, so waiting for it could swallow a later key's release.
-  std::vector<unsigned short> menuTaken;
-  // Whether SDL's key-down with virtual key code `raw` is the one a key the
-  // menu bar took (SDL swaps two codes on an ISO keyboard).
-  static bool sameKey(unsigned short taken, uint32_t raw) {
-    return raw == taken || ((taken == 10 || taken == 50) && raw == 60u - taken);
+  // `menuTaken` holds the key-downs the menu bar took since the last pump
+  // (each pump reads every key SDL queued for them): virtual key code and
+  // modifiers, so a typed `z` read in the same pump as ⌘Z is not the one
+  // dropped. The key's release still reaches the window: AppKit often sends
+  // none while ⌘ is held, so waiting for it could swallow a later release.
+  struct TakenKey {
+    unsigned short keyCode;
+    unsigned modifiers; // kTakenCommand | kTakenShift | kTakenOption | kTakenControl
+  };
+  enum : unsigned { kTakenCommand = 1, kTakenShift = 2, kTakenOption = 4, kTakenControl = 8 };
+  std::vector<TakenKey> menuTaken;
+  static unsigned takenModifiers(NSEventModifierFlags flags) {
+    return ((flags & NSEventModifierFlagCommand) ? kTakenCommand : 0) |
+           ((flags & NSEventModifierFlagShift) ? kTakenShift : 0) |
+           ((flags & NSEventModifierFlagOption) ? kTakenOption : 0) |
+           ((flags & NSEventModifierFlagControl) ? kTakenControl : 0);
+  }
+  static unsigned takenModifiers(SDL_Keymod mod) {
+    return ((mod & SDL_KMOD_GUI) ? kTakenCommand : 0) | ((mod & SDL_KMOD_SHIFT) ? kTakenShift : 0) |
+           ((mod & SDL_KMOD_ALT) ? kTakenOption : 0) | ((mod & SDL_KMOD_CTRL) ? kTakenControl : 0);
+  }
+  // Whether SDL's key-down is the one the menu bar took: the same key (SDL
+  // swaps two codes on an ISO keyboard) with the same modifiers.
+  static bool sameKey(const TakenKey &taken, const SDL_KeyboardEvent &key) {
+    const bool code = key.raw == taken.keyCode ||
+                      ((taken.keyCode == 10 || taken.keyCode == 50) && key.raw == 60u - taken.keyCode);
+    return code && takenModifiers(key.mod) == taken.modifiers;
   }
   bool takenByMenu(const SDL_KeyboardEvent &key) {
     if (!key.down) return false;
     auto it = std::find_if(menuTaken.begin(), menuTaken.end(),
-                           [&](unsigned short taken) { return sameKey(taken, key.raw); });
+                           [&](const TakenKey &taken) { return sameKey(taken, key); });
     if (it == menuTaken.end()) return false;
     menuTaken.erase(it);
     return true;
@@ -1144,10 +1162,11 @@ YORE_EXPORT int ys_app_set_menu(uint32_t app, const uint8_t *json, size_t bytes)
           fprintf(stderr, "[yore-skia] warning: a menu choice could not be queued\n");
         }
       };
-      bar.onKeyTaken = ^(unsigned short keyCode) {
+      bar.onKeyTaken = ^(unsigned short keyCode, NSEventModifierFlags flags) {
         if (auto live = liveApp.lock()) {
           // Bounded: each pump forgets what it did not find.
-          if (live->menuTaken.size() < 64) live->menuTaken.push_back(keyCode);
+          if (live->menuTaken.size() < 64)
+            live->menuTaken.push_back({keyCode, MetalApp::takenModifiers(flags)});
         }
       };
       NSString *failure = nil;
@@ -1165,7 +1184,8 @@ YORE_EXPORT int ys_app_set_menu(uint32_t app, const uint8_t *json, size_t bytes)
 // or it is disabled). op 3: a key press as the system delivers it: SDL's
 // key-down for a window, then the NSEvent through NSApp (the menu bar's key
 // equivalents); `in` is {"window", "scancode", "keyCode", "characters",
-// "modifiers": ["cmd","shift","alt","ctrl"]}.
+// "modifiers": ["cmd","shift","alt","ctrl"], "sdlOnly"} (`sdlOnly` true:
+// SDL's key-down alone, with no NSEvent).
 YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t inBytes,
                                  uint8_t *out, size_t outBytes) noexcept {
   return mainBoundary<int>(-1, [&] {
@@ -1222,6 +1242,9 @@ YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t
         key.key.raw = keyCode;
         key.key.down = true;
         require(SDL_PushEvent(&key), SDL_GetError());
+        // SDL's key-down only, as a key the system did not show the menu bar.
+        if ([press[@"sdlOnly"] isKindOfClass:NSNumber.class] && [press[@"sdlOnly"] boolValue])
+          return 1;
         NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(
             SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
         NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown

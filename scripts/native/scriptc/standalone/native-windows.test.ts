@@ -3,10 +3,12 @@
 // native app (no window server), and closing its last window from the OS
 // (the Dock, ⌘W) quits it through the app runtime, as its close box would.
 
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as notifications from "../../../../sdk/system/notify.ts";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
@@ -54,7 +56,11 @@ async function until(condition: () => boolean, what: string) {
 
 /** A packaged app (Glyphs unless named) presented over a recording native
  *  app. */
-async function session(observe?: StandaloneAppSpec["observe"], app = "glyphs") {
+async function session(
+  observe?: StandaloneAppSpec["observe"],
+  app = "glyphs",
+  options: { trash?: boolean } = {},
+) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-native-windows-")));
   const home = join(root, "home");
   await mkdir(join(home, "Documents"), { recursive: true });
@@ -73,8 +79,13 @@ async function session(observe?: StandaloneAppSpec["observe"], app = "glyphs") {
     },
     filePanelStatus: () => ({ state: "cancelled" }),
     cancelFilePanel: () => false,
-    trash: () => {
-      throw new Error("No trash in this test");
+    // The Trash, a folder of the test's own (when the test asks for one).
+    trash: (path: string) => {
+      if (!options.trash) throw new Error("No trash in this test");
+      const to = join(root, "Trash", basename(path));
+      mkdirSync(dirname(to), { recursive: true });
+      renameSync(path, to);
+      return to;
     },
     windowHandle: () => 0,
   };
@@ -100,6 +111,7 @@ async function session(observe?: StandaloneAppSpec["observe"], app = "glyphs") {
   });
   return {
     home,
+    trashed: () => (existsSync(join(root, "Trash")) ? readdirSync(join(root, "Trash")) : []),
     recorded,
     running,
     returned: () => returned,
@@ -472,6 +484,170 @@ test.skipIf(!onMac)(
       await until(() => s.returned(), "the app to quit");
       await s.running;
       expect(s.recorded.terminateReplies).toEqual([true]);
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+/** The menu bar's pushed items of `title`. */
+function menuItems(s: Awaited<ReturnType<typeof session>>, title: string) {
+  const last = s.recorded.menus.at(-1);
+  if (!last) return [];
+  return (
+    (JSON.parse(last) as MenuBarDescription).menus.find((menu) => menu.title === title)?.items ?? []
+  );
+}
+
+/** Types into the newest Text window once its editor takes text. */
+async function typeIntoNewest(s: Awaited<ReturnType<typeof session>>) {
+  const win = textWindows().at(-1);
+  if (!win) throw new Error("no Text window");
+  await until(
+    () => s.recorded.windows.some((each) => each.title === win.label() && !each.disposed),
+    "the Draft's OS window",
+  );
+  const os = s.recorded.windows.find((each) => each.title === win.label() && !each.disposed);
+  if (!os) throw new Error("no OS window for " + win.label());
+  await until(() => os.presents > 0, "the first frame");
+  await until(
+    () => windowSystem(win).frameState().active && os.textInputActive,
+    "the Draft's editor to take text",
+  );
+  await Bun.sleep(200);
+  s.recorded.push(os, 8, {}, "hello");
+  await Bun.sleep(300);
+}
+
+/** Two edited Drafts in Text: the launch's, and one from File ▸ New, each
+ *  typed into while it is the key window. */
+async function twoEditedDrafts(s: Awaited<ReturnType<typeof session>>) {
+  await until(() => textWindows().length === 1, "Text's first window");
+  await typeIntoNewest(s);
+  await until(
+    () => menuItems(s, "File").some((item) => item.id === "doc.new"),
+    "File ▸ New in the menu bar",
+  );
+  s.recorded.push(null, 38, {}, "doc.new");
+  await until(() => textWindows().length === 2, "the second Draft");
+  await typeIntoNewest(s);
+}
+
+/** The Close Draft sheet the quit has up, once it shows. */
+async function closeDraftPrompt(s: Awaited<ReturnType<typeof session>>, count: number) {
+  await until(
+    () => s.recorded.windows.filter((w) => w.title === "Close Draft").length === count,
+    `Close Draft prompt ${String(count)}`,
+  );
+  const sheet = s.recorded.windows.filter((w) => w.title === "Close Draft").at(-1);
+  if (!sheet || sheet.disposed) throw new Error("no Close Draft prompt");
+  s.recorded.focus(sheet);
+  await Bun.sleep(100);
+  return sheet;
+}
+
+/** Presses a key in an OS window (its SDL key code and scancode). */
+function press(
+  s: Awaited<ReturnType<typeof session>>,
+  os: Parameters<typeof s.recorded.push>[0],
+  key: number,
+  scancode: number,
+) {
+  const values = { 6: key, 7: scancode, 8: 0, 9: 0, 13: 0, 14: 0 };
+  s.recorded.push(os, 6, values);
+  s.recorded.push(os, 7, values);
+}
+const RETURN = [13, 40] as const;
+const ESCAPE = [27, 41] as const;
+
+test.skipIf(!onMac)(
+  "⌘Q with two edited Drafts asks each through the real prompt; Cancel on the second stops the quit",
+  async () => {
+    const s = await session(undefined, "text", { trash: true });
+    try {
+      await twoEditedDrafts(s);
+      const [first, second] = textWindows();
+      // ⌘Q. The first Draft's own prompt: Delete (Return, its default).
+      s.recorded.push(null, 1);
+      press(s, await closeDraftPrompt(s, 1), ...RETURN);
+      await until(() => first?.lifecycle === "disposed", "the first Draft to close");
+      expect(s.trashed()).toHaveLength(1);
+      // The second's: Cancel (Escape). The quit stops; the second stays.
+      press(s, await closeDraftPrompt(s, 2), ...ESCAPE);
+      await until(
+        () => s.recorded.windows.filter((w) => w.title === "Close Draft").every((w) => w.disposed),
+        "the prompt to go",
+      );
+      await Bun.sleep(500);
+      expect(second?.lifecycle).toBe("mounted");
+      expect(s.returned()).toBe(false);
+      expect(s.trashed()).toHaveLength(1);
+
+      // Asked again and answered Delete: the app quits.
+      s.recorded.push(null, 1);
+      press(s, await closeDraftPrompt(s, 3), ...RETURN);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+      expect(s.trashed()).toHaveLength(2);
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "a logout with two edited Drafts cancelled at the first prompt keeps both, and is told no",
+  async () => {
+    const s = await session(undefined, "text", { trash: true });
+    try {
+      await twoEditedDrafts(s);
+      const windows = textWindows();
+      s.recorded.push(null, 37);
+      press(s, await closeDraftPrompt(s, 1), ...ESCAPE);
+      await until(() => s.recorded.terminateReplies.length === 1, "the answer");
+      expect(s.recorded.terminateReplies).toEqual([false]);
+      expect(windows.map((win) => win.lifecycle)).toEqual(["mounted", "mounted"]);
+      expect(s.recorded.windows.filter((w) => w.title === "Close Draft")).toHaveLength(1);
+      expect(s.trashed()).toEqual([]);
+      for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
+      for (const win of textWindows()) setWindowCloseAction(win, () => {});
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "a quit that fails (the Draft could not go to the Trash) says so, and the app keeps running",
+  async () => {
+    const s = await session(undefined, "text");
+    try {
+      await until(() => textWindows().length === 1, "Text's first window");
+      await typeIntoNewest(s);
+      const [draft] = textWindows();
+      const notices = spyOn(notifications, "notify");
+      try {
+        s.recorded.push(null, 1);
+        press(s, await closeDraftPrompt(s, 1), ...RETURN);
+        await until(() => notices.mock.calls.length > 0, "the failure to be shown");
+        expect(String(notices.mock.calls[0]?.[0])).toContain("Could not quit");
+        expect(String(notices.mock.calls[0]?.[0])).toContain("No trash in this test");
+      } finally {
+        notices.mockRestore();
+      }
+      expect(draft?.lifecycle).toBe("mounted");
+      expect(s.returned()).toBe(false);
+      for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
+      for (const win of textWindows()) setWindowCloseAction(win, () => {});
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
     } finally {
       await s.dispose();
     }

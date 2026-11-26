@@ -23,6 +23,18 @@ import { notify } from "../../../sdk/system/notify.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
 import { createQuitRequests } from "./quit.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+
+/** The quit's trace: `localStorage["yore.native.quitDebug"]="1"` (the app's
+ *  profile) or `YORE_NATIVE_QUIT_DEBUG=1` logs each quit request, its
+ *  answer and why a session ended, as `[macos-app-quit]`. */
+function quitDebug(...values: unknown[]) {
+  if (
+    process.env["YORE_NATIVE_QUIT_DEBUG"] === "1" ||
+    readLocalStorage("yore.native.quitDebug") === "1"
+  )
+    console.log("[macos-app-quit]", ...values);
+}
 import { menuBarWindowOf, startMenuBar } from "./menu-bar-controller.ts";
 
 export async function presentPackage(
@@ -54,9 +66,19 @@ export async function presentPackage(
   // second request while one runs gets the same answer.
   let requestQuit: (() => Promise<boolean>) | null = null;
   const quit = createQuitRequests(
-    () => (requestQuit ? requestQuit() : Promise.resolve(false)),
+    async () => {
+      quitDebug("request", requestQuit ? "session running" : "no session: cancelled");
+      const quitted = requestQuit ? await requestQuit() : false;
+      quitDebug("answer", quitted ? "quit" : "cancelled");
+      return quitted;
+    },
+    // A quit that failed (a close that could not finish: a draft that could
+    // not go to the Trash) leaves the app running; say why, as a failed open
+    // does, rather than leave the prompt's answer looking ignored.
     (error) => {
+      quitDebug("failed", error);
       console.error("[macos-app] quit failed", error);
+      notify(`Could not quit: ${error instanceof Error ? error.message : String(error)}`);
     },
   );
   // What macOS asks the app to open waits for the session (a document
@@ -147,6 +169,7 @@ export async function presentPackage(
           closed: () => restart.signal.aborted || owner.signal.aborted,
           quit,
           async dispose() {
+            quitDebug("session ends", quit() ? "the app quit" : "not a quit (restart)");
             openRequests.pause();
             try {
               for (const listener of suspendListeners) listener();

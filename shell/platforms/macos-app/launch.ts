@@ -3,6 +3,7 @@
 import type { Worker } from "node:worker_threads";
 import { readEmbeddedAsset } from "../../../scripts/native/scriptc/fonts/embedded.ts";
 import { createScriptcStorage } from "../../../scripts/native/scriptc/preferences.ts";
+import { scriptcSqliteFileHost } from "../../../scripts/native/scriptc/sqlite.ts";
 import { createStaticNativeSkia } from "../../../scripts/native/scriptc/skia/bindings.ts";
 import { nativeYogaEngine } from "../../../scripts/native/scriptc/yoga/engine.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
@@ -23,6 +24,7 @@ export async function runPackagedApp(
       layout: { engine: nativeYogaEngine, threaded: false },
       readAsset: readEmbeddedAsset,
       storage: createScriptcStorage,
+      sqlite: scriptcSqliteFileHost,
     },
     bindings,
   );

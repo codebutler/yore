@@ -15,6 +15,7 @@ import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import { bindPortableLinkBase } from "../../../sdk/platform/portable-link-base.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
+import { bindPreferences, type AppearancePreferences } from "../../../sdk/platform/preferences.ts";
 import {
   environmentRootHost,
   type DesktopRootHost,
@@ -34,6 +35,9 @@ export interface PackagedSessionOptions {
   readonly bindings: readonly SingleAppBinding[];
   /** The OS clipboard, for the clipboard binding (absent: none). */
   readonly clipboard?: ClipboardHost | null;
+  /** The appearance the app's windows paint with (the shared settings'
+   *  accent and Light/Dark over macOS's), for code that reads it directly. */
+  readonly preferences: AppearancePreferences;
 }
 
 /** What the session's runtime gives it, whichever composition it is. */
@@ -91,6 +95,7 @@ export async function startPackagedSession(
         }),
       ),
     );
+    cleanup.push(bindSeam("bindPreferences", () => bindPreferences(options.preferences)));
     const manifest = pkg.catalog[pkg.initialApp];
     let runtime: PackagedRuntime;
     if (pkg.bundledWaps.length) {

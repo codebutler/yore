@@ -9,6 +9,9 @@ import { pathToFileURL } from "node:url";
 import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
 import { bindMacosAppPlatform } from "./macos-app/bindings.ts";
 import { startPackagedSession } from "./macos-app/session.ts";
+import { openSharedYoreStore } from "./macos-app/shared-store.ts";
+import { bunSqliteFileHost } from "../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
+import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
 import { createDesktopRuntime } from "../desktop-runtime.ts";
 import { testHostPlatform } from "../test-host-platform.ts";
 import { recordingWindowEnvironment } from "../../sdk/gui/test-environment.ts";
@@ -144,7 +147,8 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
     screen.scheduler.advance(16);
   }, 16);
   const recording = recordSeamBindings();
-  const release = bindMacosAppPlatform(storage, ops);
+  const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
+  const release = bindMacosAppPlatform(storage, ops, shared.identity);
   try {
     const files = createRealFileSystem({
       ops: realFileOperations(),
@@ -156,6 +160,7 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
       environment,
       platform: testHostPlatform({ isApple: true }).platform,
       onSuspend: () => () => {},
+      preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
       bindings: await loadBindings(SERVICE_BINDINGS),
       clipboard: {
         readText: () => Promise.resolve(null),
@@ -168,6 +173,7 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
   } finally {
     recording.stop();
     release();
+    shared.dispose();
     clearInterval(timer);
     environment.dispose();
     screen.environment.dispose();
@@ -213,9 +219,11 @@ test("every seam the macOS app stubs throws the unavailable error when reached",
   expect(Object.keys(STUBBED).sort()).toEqual([...stubbed].sort());
   const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
   const storage = createNativeStorage(profile);
+  const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
   const release = bindMacosAppPlatform(
     storage,
     bunRealFileOperations(() => Promise.resolve(null)),
+    shared.identity,
   );
   try {
     for (const seam of stubbed) {
@@ -227,6 +235,7 @@ test("every seam the macOS app stubs throws the unavailable error when reached",
     }
   } finally {
     release();
+    shared.dispose();
     storage.dispose();
     await rm(profile, { recursive: true, force: true });
   }

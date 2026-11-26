@@ -144,7 +144,7 @@ export async function presentPackage(
       openLink: (url) => {
         openLink(url);
       },
-      async mount(environment, root) {
+      async mount(environment, root, preferences) {
         host = root;
         const files = createRealFileSystem({ ops: realFileOperations(), appDataRoot });
         const suspendListeners = new Set<() => void>();
@@ -167,6 +167,7 @@ export async function presentPackage(
           },
           bindings,
           clipboard,
+          preferences,
           onSuspend: (callback) => {
             suspendListeners.add(callback);
             return () => {

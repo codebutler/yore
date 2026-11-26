@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createAppearancePreferences } from "../../../../sdk/system/appearance/internal/preferences.ts";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -121,6 +122,7 @@ for (const id of ["glyphs", "calc"]) {
           },
         },
         onSuspend: () => () => {},
+        preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
         // What the build gives it (a Wrench package's runtime binds its own).
         bindings: appPackage.bundledWaps.length ? [] : await appBindings(id),
         clipboard: {

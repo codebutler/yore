@@ -12,6 +12,7 @@ import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
 import { runPackagedAppOn } from "../../../../shell/platforms/macos-app/run.ts";
 import { createNativeStorage } from "../../storage.ts";
+import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import type { AppPackage } from "./package.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
@@ -43,6 +44,7 @@ export async function runBunPackagedApp(
         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       },
       storage: createNativeStorage,
+      sqlite: bunSqliteFileHost,
     },
     bindings,
   );

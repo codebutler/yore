@@ -112,6 +112,11 @@ export async function loadOrCreate() {
         createdTs: Date.now(),
       };
       await setIdentity(rec);
+      // Another process sharing the store may have created its keypair at
+      // the same moment, and a store that keeps the first one dropped this
+      // one: hold what was stored.
+      rec = (await getIdentity()) ?? rec;
+      assertIdentityPersistenceRevision(revision);
     } else if (!rec.prefs) {
       rec.prefs = { ...DEFAULT_PREFS };
     } else {

@@ -53,6 +53,10 @@ function neighbors(value: unknown): value is NetFsIdentity {
 export function createPortableIdentity(options: {
   path: string;
   host: SqliteFileHost;
+  /** Several processes share the file (standalone apps): the first keypair
+   *  stored stays, and a write of a different one is dropped, in the same
+   *  transaction, so two apps creating the identity at once keep one. */
+  keepStoredKeypair?: boolean;
 }): IdentityPersistence & { dispose(): void; disposeAsync(): Promise<void> } {
   const records = createSqliteRecordStore<unknown>({
     ...options,
@@ -90,6 +94,10 @@ export function createPortableIdentity(options: {
     const snapshot = decodePortableValue(encodePortableValue(value));
     validate(key, snapshot);
     records.transaction("readwrite", (tx) => {
+      if (options.keepStoredKeypair && key === "identity" && identity(snapshot)) {
+        const stored = tx.get([], key);
+        if (identity(stored) && stored.nostrPubkey !== snapshot.nostrPubkey) return;
+      }
       tx.put([], key, snapshot);
     });
   }

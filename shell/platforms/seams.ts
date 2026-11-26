@@ -335,9 +335,10 @@ export const SEAMS = [
   {
     seam: "bindIdentityPersistence",
     module: "sdk/system/identity/internal/identity-persistence.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS app binds the identity every standalone app shares
+    // (macos-app/shared-store.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: ["shell/bootstrap-identity.ts", BUN_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindIdleSchedulerHost",
@@ -440,9 +441,10 @@ export const SEAMS = [
   {
     seam: "bindPreferences",
     module: "sdk/platform/preferences.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS app binds the appearance its windows paint with: the shared
+    // settings' accent and Light/Dark over macOS's.
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: ["shell/bootstrap-preferences.ts", BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindProgramDiscInstaller",

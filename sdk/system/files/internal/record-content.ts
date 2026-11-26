@@ -1,19 +1,33 @@
 // The bytes a file record's content stands for, for backends that store
 // plain bytes (a host directory, the real filesystem): the record's `blob`,
-// or its `body` — a data URL decoded, or text as UTF-8. Pure leaf module.
+// or its `body` — an image's data URL decoded, anything else as UTF-8 text.
+// Pure leaf module.
+import { mimeForName } from "./mime.ts";
 
 /** The content fields of a record being written. */
 export interface ContentRecord {
   blob?: Blob;
   body?: string;
   mime?: string;
+  /** The record's type: an `image` body may be a data URL. */
+  type?: string;
+  /** The name of the file being written: an image name's body may be a data URL. */
+  name?: string;
+}
+
+/** Whether `record`'s body is an image's data URL rather than text. Only an
+ *  image record, or a write to a file named as an image, is: a note (or a
+ *  YAML file) that happens to begin with `data:` is its text. */
+function holdsDataUrl(record: ContentRecord): boolean {
+  if (record.type === "image") return true;
+  return typeof record.name === "string" && mimeForName(record.name).startsWith("image/");
 }
 
 export function contentBlob(record: ContentRecord): Blob {
   if (record.blob instanceof Blob) return record.blob;
   const body = record.body;
   if (typeof body !== "string") return new Blob([], { type: record.mime || "" });
-  if (body.startsWith("data:")) {
+  if (body.startsWith("data:") && holdsDataUrl(record)) {
     const comma = body.indexOf(",");
     if (comma < 0) return new Blob([]);
     const header = body.slice(5, comma);

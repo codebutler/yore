@@ -97,6 +97,23 @@ test("an image record's data URL is written as its bytes", async () => {
   expect([...new Uint8Array(await (await fs.readBlob(path)).arrayBuffer())]).toEqual([9, 8]);
 });
 
+test("a text body that begins with data: is written verbatim, never decoded", async () => {
+  const path = `${home}/Documents/notes.yaml`;
+  await fs.write(path, { type: "note", body: "data:x,y" });
+  expect(await readFile(path, "utf8")).toBe("data:x,y");
+  const id = (await fs.stat(path))?.id ?? "";
+  await fs.patchById(id, { body: "data: a, b" });
+  expect(await readFile(path, "utf8")).toBe("data: a, b");
+  await fs.writeById(id, { type: "note", body: "data: 100%, done" });
+  expect(await readFile(path, "utf8")).toBe("data: 100%, done");
+  // A typeless patch of an image file still decodes its data URL.
+  await fs.mkdir(`${home}/Pictures`);
+  const png = `${home}/Pictures/p.png`;
+  await fs.writeBlob(png, new Uint8Array([7]));
+  await fs.patch(png, { body: "data:image/png;base64,AAEC" });
+  expect([...(await readFile(png))]).toEqual([0, 1, 2]);
+});
+
 test("a folder is a folder record; list sorts by name", async () => {
   const docs = `${home}/Documents`;
   await fs.writeText(`${docs}/b.txt`, "b");

@@ -14,7 +14,8 @@
 //
 // Records: a directory is `{ type: "folder" }`, a file `{ type: "file", mime,
 // size, modifiedAt }`. Writes store the bytes a Mac app expects: a note's
-// body as UTF-8, an image's data URL or Blob as its bytes.
+// body as UTF-8 (verbatim, even when it begins with `data:`), an image's
+// data URL or Blob as its bytes.
 import { YoreError } from "../../../std/errors.ts";
 import { filePanelHost } from "../../../platform/file-panels.ts";
 import {
@@ -68,10 +69,17 @@ function inodeKey(stat: Pick<RealStat, "device" | "inode">): string {
   return `${String(stat.device)}:${String(stat.inode)}`;
 }
 
-/** The bytes a record being written stands for. */
-async function recordBytes(record: object): Promise<Uint8Array> {
-  const r = record as { blob?: unknown; blobs?: unknown; body?: unknown; mime?: unknown };
+/** The bytes a record being written to `path` stands for. */
+async function recordBytes(record: object, path: string): Promise<Uint8Array> {
+  const r = record as {
+    blob?: unknown;
+    blobs?: unknown;
+    body?: unknown;
+    mime?: unknown;
+    type?: unknown;
+  };
   const mime = typeof r.mime === "string" ? r.mime : undefined;
+  const type = typeof r.type === "string" ? r.type : undefined;
   let blob: Blob;
   if (Array.isArray(r.blobs) && r.blobs.every((part) => part instanceof Blob))
     blob = new Blob(r.blobs);
@@ -81,7 +89,12 @@ async function recordBytes(record: object): Promise<Uint8Array> {
   else if (ArrayBuffer.isView(r.body))
     return new Uint8Array(r.body.buffer, r.body.byteOffset, r.body.byteLength).slice();
   else if (r.body == null || typeof r.body === "string")
-    blob = contentBlob({ body: typeof r.body === "string" ? r.body : undefined, mime });
+    blob = contentBlob({
+      body: typeof r.body === "string" ? r.body : undefined,
+      mime,
+      type,
+      name: basename(path),
+    });
   else throw new TypeError("A file's `body` must be a string; pass binary data as `blob`");
   return new Uint8Array(await blob.arrayBuffer());
 }
@@ -432,20 +445,19 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   async function write(path: string, record: WriteRecord, _opts?: WriteOptions) {
     path = normalize(path);
     if (record.type === "folder") return mkdir(path);
-    return writeBytes(path, await recordBytes(record));
+    return writeBytes(path, await recordBytes(record, path));
   }
 
   async function writeById(id: string, record: FileRecord, _opts?: WriteOptions) {
-    const bytes = record.type === "folder" ? null : await recordBytes(record);
-    return atIdPath(id, (path) => {
-      if (!bytes) throw new YoreError(`EISDIR: ${path}`, "EISDIR");
-      return writeBytes(path, bytes, id);
+    return atIdPath(id, async (path) => {
+      if (record.type === "folder") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
+      return writeBytes(path, await recordBytes(record, path), id);
     });
   }
 
   async function patchAt(path: string, partial: FileRecord, id?: string): Promise<FileEntry> {
     let entry = hasContent(partial)
-      ? await writeBytes(path, await recordBytes(partial), id)
+      ? await writeBytes(path, await recordBytes(partial, path), id)
       : await read(path);
     if (typeof partial.name === "string" && partial.name !== entry.name) {
       const to = join(dirname(path), partial.name);

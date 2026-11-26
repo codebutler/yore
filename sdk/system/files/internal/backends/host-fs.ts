@@ -17,6 +17,7 @@ import {
 } from "../../../../platform/host-directory.ts";
 
 type HostWriteRecord = {
+  type?: string;
   blob?: Blob;
   body?: string;
   mime?: string;
@@ -127,7 +128,7 @@ export function createHostFs({
       const name = hostFileName(basenameOf(sub), record);
       const parent = dirnameOf(sub);
       const outSub = (parent === "/" ? "" : parent) + "/" + name;
-      await call(() => access.write(grant, outSub, contentBlob(record)));
+      await call(() => access.write(grant, outSub, contentBlob({ ...record, name })));
       return fs.stat(outSub);
     },
 
@@ -139,7 +140,9 @@ export function createHostFs({
 
     async patch(sub: string, partial: HostWriteRecord) {
       if ("body" in partial || "blob" in partial) {
-        await call(() => access.patch(grant, sub, contentBlob(partial)));
+        await call(() =>
+          access.patch(grant, sub, contentBlob({ ...partial, name: basenameOf(sub) })),
+        );
       }
       const rec = await fs.stat(sub);
       if (!rec) throw new YoreError(`No such path: ${sub}`, "ENOENT");

@@ -54,13 +54,24 @@ export function bundleManifest(id: string): PlistManifest & { readonly icon: str
   throw new Error("Unknown packaged app: " + id);
 }
 
-/** The repository's version (package.json `version`), or 0.1.0 while it
- *  has none. */
-export async function repositoryVersion(): Promise<string> {
-  const record: unknown = JSON.parse(await readFile(join(repository, "package.json"), "utf8"));
+/** A bundle's version: `explicit` (`--version`) when given, else the
+ *  repository's package.json `version`. Neither is an error: a bundle's
+ *  version is never invented. */
+export function bundleVersion(explicit: string | undefined, packageJson: unknown): string {
+  if (explicit !== undefined) {
+    if (!explicit) throw new Error("An empty bundle version was given");
+    return explicit;
+  }
   const version =
-    record && typeof record === "object" && "version" in record ? record.version : undefined;
-  return typeof version === "string" && version ? version : "0.1.0";
+    packageJson && typeof packageJson === "object" && "version" in packageJson
+      ? packageJson.version
+      : undefined;
+  if (typeof version === "string" && version) return version;
+  throw new Error("package.json has no version: give the bundle one with --version <version>");
+}
+
+async function repositoryPackageJson(): Promise<unknown> {
+  return JSON.parse(await readFile(join(repository, "package.json"), "utf8"));
 }
 
 /** Writes `<out>` (a new `.app`) for app `id`: `executable` as
@@ -75,6 +86,8 @@ export async function bundleApp(options: {
   library: string;
   rtc?: string;
   out: string;
+  /** The bundle's version; package.json's when absent (one is required). */
+  version?: string;
 }): Promise<void> {
   const out = resolve(options.out);
   if (!out.endsWith(".app")) throw new Error("A bundle's path must end in .app: " + out);
@@ -85,6 +98,7 @@ export async function bundleApp(options: {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
   }
   const manifest = bundleManifest(options.id);
+  const version = bundleVersion(options.version, await repositoryPackageJson());
   const library = resolve(options.library);
   const record = nativeBuildRecord.parse(
     JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")),
@@ -95,7 +109,7 @@ export async function bundleApp(options: {
   try {
     await mkdir(join(contents, "MacOS"), { recursive: true });
     await mkdir(join(contents, "Resources"), { recursive: true });
-    await writeFile(join(contents, "Info.plist"), infoPlist(manifest, await repositoryVersion()));
+    await writeFile(join(contents, "Info.plist"), infoPlist(manifest, version));
     await writeFile(join(contents, "PkgInfo"), "APPL????");
     await renderAppIcon(manifest.icon, join(contents, "Resources/AppIcon.icns"));
     await cp(resolve(options.executable), join(contents, "MacOS", manifest.label));

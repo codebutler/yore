@@ -15,7 +15,7 @@ import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts"
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
-import { bundleApp } from "./bundle.ts";
+import { bundleApp, bundleVersion } from "./bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 
 /** Produce literal module imports for just the selected native catalog entry.
@@ -94,15 +94,26 @@ function sharedUiAssets() {
 
 /** The bundling flags of a build: `--bundle <out>.app` with the
  *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>`) it
- *  carries, and `--bun` for a Bun-compiled executable instead of ScriptC's.
+ *  carries, `--version <version>` (package.json's when absent; one is
+ *  required), and `--bun` for a Bun-compiled executable instead of ScriptC's.
  *  What remains are the positional arguments. */
 function bundleFlags(args: readonly string[]) {
   const rest: string[] = [];
-  const flags: { bundle?: string; library?: string; rtc?: string; bun: boolean } = { bun: false };
+  const flags: {
+    bundle?: string;
+    library?: string;
+    rtc?: string;
+    version?: string;
+    bun: boolean;
+  } = { bun: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
     if (arg === "--bun") flags.bun = true;
-    else if (arg === "--bundle" || arg === "--library" || arg === "--rtc") {
+    else if (arg === "--version") {
+      const value = args[++i];
+      if (!value) throw new Error("--version needs a version");
+      flags.version = value;
+    } else if (arg === "--bundle" || arg === "--library" || arg === "--rtc") {
       const value = args[++i];
       if (!value) throw new Error(`${arg} needs a path`);
       flags[arg.slice(2) as "bundle" | "library" | "rtc"] = resolve(value);
@@ -214,6 +225,13 @@ export async function buildApp(id: string, args: string[]) {
         ? "Expected app ID and output directory"
         : "Expected app ID, renderer FFI profile, output directory and optional Yoga FFI profile",
     );
+  // A bundle without a version is refused before anything is built.
+  const version = flags.bundle
+    ? bundleVersion(
+        flags.version,
+        JSON.parse(readFileSync(join(repository, "package.json"), "utf8")) as unknown,
+      )
+    : undefined;
   const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
   const executable = join(resolve(destination), id);
   if (flags.bun) await compileWithBun(entry, executable);
@@ -234,6 +252,7 @@ export async function buildApp(id: string, args: string[]) {
       library: flags.library,
       ...(flags.rtc ? { rtc: flags.rtc } : {}),
       out: flags.bundle,
+      ...(version ? { version } : {}),
     });
 }
 

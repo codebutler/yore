@@ -151,6 +151,8 @@ export interface DiscWriteRecord {
   origName?: string;
   icon: string;
   pkgVersion: number | string;
+  /** The digest the downloaded bytes were verified against. */
+  sha256?: string;
   versioning: boolean;
 }
 
@@ -275,6 +277,9 @@ async function runInstall(
       origName: entry.isoName,
       icon: "px-cd",
       pkgVersion: entry.version,
+      // The digest the bytes were verified against: with the version, what
+      // tells one build of a disc from another (a cache keyed by it).
+      sha256: entry.sha256,
       versioning: false,
     });
     trace(`stored ${isoPath} (record ${rec.id}, ${MB(rec.size)})`);

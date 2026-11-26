@@ -17,7 +17,14 @@ import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
-import { pixelRows, SHIELD_ART, silhouetteRows, type RibbonItem } from "./ribbon.ts";
+import {
+  fadeStep,
+  pixelRows,
+  SHIELD_ART,
+  silhouetteRows,
+  type RibbonChange,
+  type RibbonItem,
+} from "./ribbon.ts";
 import { INTERSTATE_BLUE, SIGN_WHITE } from "./shields.ts";
 import { STOP_INKS } from "./map-inks.ts";
 
@@ -34,6 +41,9 @@ export type RibbonFrame = {
    *  ribbon, and the lowest and highest metres. Drawn as a filled trace in
    *  a PROFILE_W column at the left; the ribbon moves right to make room. */
   profile?: { points: [number, number | null][]; low: number; high: number };
+  /** Compare's or Play's Changes along the route, faded in as they land and
+   *  out as they go (absent on paper). */
+  changes?: RibbonChange[];
 };
 
 /** The profile column's width, px. */
@@ -115,6 +125,37 @@ function profile(p: Painter, prof: NonNullable<RibbonFrame["profile"]>): void {
 // This worker is one ribbon's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
 let frame: RibbonFrame | null = null;
+/** The Changes drawn, kept while they fade out after the frame drops them. */
+let shownChanges: RibbonChange[] = [];
+/** Their opacity, 0–1, eased toward 1 while the frame has Changes, else 0. */
+let changeAlpha = 0;
+/** A fade's length, seconds. */
+const FADE_S = 0.35;
+
+/** A Changes tone's ink: green where only the newer map has the road, red
+ *  where only the older one does, the accent for a changed road, and the
+ *  foreground for a different way. */
+const TONE: Record<RibbonChange["tone"], Color> = {
+  new: Color.success,
+  gone: Color.danger,
+  changed: Color.accent,
+  different: Color.foreground,
+};
+
+/** The Changes: the band itself recoloured along the shown route's (so a
+ *  shield riding the band never hides one), and a tick left of the band
+ *  where the other year's route went its own way. */
+function drawChanges(p: Painter, list: readonly RibbonChange[], alpha: number): void {
+  if (alpha <= 0) return;
+  for (const c of list) {
+    const ink = TONE[c.tone].withOpacity((c.picked ? 1 : 0.8) * alpha);
+    const h = Math.max(1, c.bottom - c.top);
+    if (c.on === "shown") {
+      const grow = c.picked ? 2 : 0;
+      p.drawRect(BAND_X - grow, c.top, BAND_W + 2 * grow, h, fill(ink));
+    } else p.drawRect(BAND_X - 8, c.top, c.picked ? 5 : 4, h, fill(ink));
+  }
+}
 
 function isFrame(d: unknown): d is RibbonFrame {
   return !!d && typeof d === "object" && Array.isArray((d as RibbonFrame).items);
@@ -197,6 +238,8 @@ function draw(p: Painter, f: RibbonFrame): void {
       if (b > t) p.drawRect(BAND_X - 1, t, BAND_W + 2, b - t, fill(INK));
     }
   }
+  // The Changes over the band, under the towns, shields and stops.
+  drawChanges(p, f.paper ? [] : shownChanges, changeAlpha);
   for (const it of items) {
     switch (it.kind) {
       case "town": {
@@ -274,7 +317,26 @@ function draw(p: Painter, f: RibbonFrame): void {
 
 const canvas = workerCanvas();
 canvas.onMessage((data) => {
-  if (isFrame(data)) frame = data;
+  if (!isFrame(data)) return;
+  frame = data;
+  // New Changes replace the old at once only if none are showing; otherwise
+  // the old fade out first (onUpdate swaps them at zero).
+  if (data.changes?.length && (changeAlpha === 0 || sameSpans(shownChanges, data.changes)))
+    shownChanges = data.changes;
+});
+/** Whether two lists are the same rows (a pick moved), not a new answer. */
+function sameSpans(a: readonly RibbonChange[], b: readonly RibbonChange[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((c, i) => c.top === atIndex(b, i).top && c.tone === atIndex(b, i).tone)
+  );
+}
+canvas.onUpdate(({ elapsed }) => {
+  const next = frame?.changes ?? [];
+  // A different answer: fade the old one out, then the new one in.
+  const target = next.length && sameSpans(shownChanges, next) ? 1 : 0;
+  changeAlpha = fadeStep(changeAlpha, target, elapsed, FADE_S);
+  if (changeAlpha === 0 && next.length) shownChanges = next;
 });
 canvas.onPaint(({ painter }) => {
   PAPER = frame?.paper ? Color.white : PANEL;

@@ -42,18 +42,14 @@ function canvasSurface(value: unknown): OffscreenCanvas | SoftwareCanvas {
     return new SoftwareCanvas(value.width, value.height);
   throw new TypeError("DOSBox requires a transferred canvas or native pixel surface");
 }
-function isDosboxCommand(value: unknown): value is DosboxCommandInterface {
+/** js-dos's `Dos(canvas, options)` answers a promise whose `ready` hands over
+ *  the filesystem and `main`; the command interface is what `main` resolves to. */
+function isDosboxBoot(value: unknown): value is DosboxBoot {
   return (
     typeof value === "object" &&
     value !== null &&
     "ready" in value &&
-    typeof value.ready === "function" &&
-    "on" in value &&
-    typeof value.on === "function" &&
-    "shell" in value &&
-    typeof value.shell === "function" &&
-    "exit" in value &&
-    typeof value.exit === "function"
+    typeof value.ready === "function"
   );
 }
 
@@ -236,13 +232,18 @@ export interface DosboxFileSystem {
   createFile(path: string, bytes: Uint8Array): void;
 }
 
-export interface DosboxCommandInterface {
+/** What `Dos(canvas, options)` returns: a promise-like that boots the engine. */
+export interface DosboxBoot {
   ready(
     callback: (
       fs: DosboxFileSystem,
       main: (args: string[]) => DosboxCommandInterface | PromiseLike<DosboxCommandInterface>,
     ) => unknown,
   ): Promise<unknown>;
+}
+
+/** The running emulator, resolved by `main(args)`. */
+export interface DosboxCommandInterface {
   on(event: "title", handler: (title: string) => void): void;
   shell(command: string): void;
   exit(): void;
@@ -258,7 +259,7 @@ export interface DosboxLoaderOptions {
 export type DosboxLoader = (
   canvas: DosboxCanvasCapability,
   options: DosboxLoaderOptions,
-) => DosboxCommandInterface;
+) => DosboxBoot;
 
 export interface DosboxWorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
@@ -388,10 +389,10 @@ export function installDosboxWorkerHost(): DosboxWorkerHost {
       const candidate: unknown = await loadDos(base);
       if (typeof candidate !== "function") throw new TypeError("DOSBox bundle did not publish Dos");
       return (canvas, options) => {
-        const command: unknown = Reflect.apply(candidate, undefined, [canvas, options]);
-        if (!isDosboxCommand(command))
-          throw new TypeError("DOSBox loader did not return its command interface");
-        return command;
+        const boot: unknown = Reflect.apply(candidate, undefined, [canvas, options]);
+        if (!isDosboxBoot(boot))
+          throw new TypeError("DOSBox loader did not return its boot promise");
+        return boot;
       };
     },
     dispatchInput(data) {

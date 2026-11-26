@@ -26,6 +26,11 @@ export interface TigerFiles {
   highways: Blob;
   address: Record<string, Blob>;
   classes: StreetClass[];
+  /** The installed disc's identity (overlay-merge.ts `discIdentityOf`: the
+   *  package, its version, the stored file and its digest), when the app read
+   *  the files off an installed disc: what the street index files the worker
+   *  keeps are filed under, so a disc update reads none of the old ones. */
+  identity?: string;
 }
 
 /** A disc's files as its meta names them; `at(path)` reads one (a rooted disc path). */

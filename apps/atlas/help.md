@@ -80,6 +80,33 @@ or ZIP code to find a street address." An address the year's ranges cannot
 place reads "Not found in the 2006 map"; on the built-in or Detailed map,
 street addresses need a TIGER edition.
 
+#### Streets as you type
+
+While you type an address, Find and each Directions stop field suggest the
+streets it could be, one row per street in each town — "199 Cow Hill Rd ·
+Clinton, CT 06413" — so you can pick one without typing the rest. A town is
+not needed: "199 Cow" is enough. Streets come in this order:
+
+1. With a house number, the streets whose ranges can hold it. A street that
+   cannot is still listed, dimmed and without the number, after the others;
+   picking it goes to the street.
+2. Streets in the town or state you typed after a comma ("cow hill, clinton",
+   "main st, ct"); the town may be partly typed.
+3. Streets near the middle of the map, nearest first; then the rest of the
+   country.
+
+The street's last word may be partly typed, and may be the start of a street
+type ("cow hill r") or a direction ("main st n"). Picking a numbered row goes
+to that address in Find, or makes it the stop in Directions; picking a row
+without a number goes to (or stops at) the middle of the street. Suggestions
+start after three letters of the street. On the built-in map, Detailed and
+the highway-only years there are no street addresses, so none are
+suggested. The first street typed in a state takes a moment longer while
+that state's street index is built; Atlas keeps it on this computer (in the
+browser's own storage, about 0.5 to 5.5 MB a state for 1992) and reads it
+from there afterwards, and removing the disc in Add/Remove Programs removes
+them the next time Atlas opens.
+
 On the **1980 Edition** the town is the metropolitan area, named as the
 Census Bureau named it: "1901 S 17th St, Abilene, TX" or "1901 S 17th St,
 79602". An area named for several cities goes by its whole name
@@ -371,7 +398,11 @@ While comparing years, or while **Play Years** steps through the years,
 a **Changes** list sits under the table: what changed along the trip since
 (or by) the other year. Pick a row to light its stretch on the map; a
 double-click zooms to it. Under Play, each year is compared with the one
-before it, and that year's route is the dashed one.
+before it, and that year's route is the dashed one. The changed stretches
+are tinted on the map and on the strip map's band: green where only the
+newer map has the road, red where only the older one does, and blue where
+the road was renamed, renumbered or reclassified. A tick beside the band
+marks where the other year's route went its own way.
 
 ## The map's right-click menu
 

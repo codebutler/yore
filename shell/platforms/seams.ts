@@ -61,8 +61,10 @@ const QUIET = "its unbound path does not throw; what a stub would change is not 
 const BROWSER_ONLY = "a browser realization: it binds the browser itself, with no value to stub";
 
 export const SEAMS = [
-  // Bound by the YoreOS root (createDesktopRuntime), which the macOS app's
-  // session runs too.
+  // Bound by the YoreOS root (createDesktopRuntime) and by the macOS app's
+  // own runtime (macos-app/runtime.ts; a Wrench package runs the YoreOS
+  // root's). The portable link base is one of the bindings the macOS
+  // session gives its runtime.
   {
     seam: "bindAppRuntime",
     module: "sdk/system/apps.ts",

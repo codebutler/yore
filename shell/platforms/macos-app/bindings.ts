@@ -1,9 +1,9 @@
 // The macOS app root's own bindings: its storage, and every seam the
 // registry (../seams.ts) marks `unavailable` for it and does not leave
 // unbound, bound to `unavailable()` so reaching one names the feature
-// instead of failing as "not bound". The YoreOS root it runs binds the
-// shared seams; session.ts binds the app's files, which are built over the
-// real file operations bound here.
+// instead of failing as "not bound". The app's runtime (runtime.ts, or the
+// YoreOS root for a Wrench package) binds the shared seams and the app's
+// files, which are built over the real file operations bound here.
 
 import { bindSeam } from "../seams.ts";
 import { unavailable } from "../unavailable.ts";

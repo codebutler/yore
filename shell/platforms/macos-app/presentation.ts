@@ -1,4 +1,3 @@
-import { composeDesktopHostServices } from "../../desktop-host-service-composition.ts";
 import { PLAIN_DESKTOP_PRESENTATION } from "../yoreos.ts";
 import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
@@ -139,10 +138,6 @@ export async function presentPackage(
         const owner = await startPackagedSession(pkg, files, readAsset, {
           environment,
           root,
-          services: composeDesktopHostServices({
-            engine: () => null,
-            webContent: () => null,
-          }),
           platform: {
             isApple: true,
             portableLinkBase: "https://yore.computer/",

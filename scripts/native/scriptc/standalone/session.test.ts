@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { composeDesktopHostServices } from "../../../../shell/desktop-host-service-composition.ts";
 import * as registry from "../../../../sdk/system/apps.ts";
 import { minimizeWindow, restoreWindow } from "../../../../sdk/system/windows.ts";
 import { createAppDispatcher } from "../../../../sdk/wren/app-dispatch.ts";
@@ -112,7 +111,6 @@ for (const id of ["glyphs", "calc"]) {
       const session = await startPackagedSession(appPackage, files, readAsset, {
         environment,
         platform: testHostPlatform().platform,
-        services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
         onSuspend: () => () => {},
       });
       try {
@@ -126,7 +124,7 @@ for (const id of ["glyphs", "calc"]) {
             () => "",
             (error: unknown) => (error instanceof Error ? error.message : String(error)),
           ),
-        ).toContain("Unknown app");
+        ).toContain("is not available in a standalone app");
         if (!window) throw new Error("Package did not open its initial window");
         minimizeWindow(window);
         expect(session.signal.aborted).toBe(false);

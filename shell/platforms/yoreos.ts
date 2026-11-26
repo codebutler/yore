@@ -107,6 +107,9 @@ export interface DesktopRuntimeOptions {
   readonly onSuspend: (callback: () => void) => () => void;
   readonly root?: DesktopRootHost;
   readonly platform: DesktopHostPlatform;
+  /** What asking for an app that is not registered throws ("Unknown app"
+   *  when absent; a standalone Wrench app names the app it cannot reach). */
+  readonly missingApp?: (id: string) => never;
 }
 
 /** The original application/window construction, shared by every desktop host.
@@ -194,6 +197,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.unshift(windowMounts.dispose);
     const runtime = createDesktopAppRuntime({
       catalog: {},
+      ...(options.missingApp ? { missingApp: options.missingApp } : {}),
       vfs: options.vfs,
       events: {
         processesChanged: () => {

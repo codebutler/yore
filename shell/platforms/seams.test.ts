@@ -11,7 +11,6 @@ import { bindMacosAppPlatform } from "./macos-app/bindings.ts";
 import { startPackagedSession } from "./macos-app/session.ts";
 import { createDesktopRuntime } from "../desktop-runtime.ts";
 import { testHostPlatform } from "../test-host-platform.ts";
-import { composeDesktopHostServices } from "../desktop-host-service-composition.ts";
 import { recordingWindowEnvironment } from "../../sdk/gui/test-environment.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
@@ -145,7 +144,6 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
     const session = await startPackagedSession(appPackage, files, readAsset, {
       environment,
       platform: testHostPlatform({ isApple: true }).platform,
-      services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
       onSuspend: () => () => {},
     });
     await session.dispose();

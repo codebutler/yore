@@ -1,0 +1,257 @@
+// A standalone app's composition: its one app, the window system on the
+// macOS root host, its files, and the optional bindings its code needs —
+// nothing else. The YoreOS desktop (../yoreos.ts) composes every app
+// provider and the desktop's sessions (speech, media, outside drops, file
+// export, the magic sniffer); none of them is reached from here. A service
+// left unbound throws its own "not bound" error, and asking for any other
+// app throws "<id> is not available in a standalone app".
+
+import { bindSeam } from "../seams.ts";
+import { unavailable } from "../unavailable.ts";
+import type { DesktopRuntimeOptions } from "../yoreos.ts";
+import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
+import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import { shellViewport } from "../../../sdk/platform/viewport.ts";
+import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
+import { attachHostServices } from "../../../sdk/gui/internal/host-services.ts";
+import { setShortcutPlatform } from "../../../sdk/gui/shortcuts.ts";
+import { bindAppRuntime, type AppManifest } from "../../../sdk/system/apps.ts";
+import {
+  TOPIC_PROCESSES_CHANGED,
+  TOPIC_SERVICES_CHANGED,
+} from "../../../sdk/system/apps/internal/app-runtime-events.ts";
+import { createDesktopAppRuntime } from "../../../sdk/system/apps/internal/desktop-runtime-composition.ts";
+import { emit as busEmit, on as busOn } from "../../../sdk/system/bus.ts";
+import { alertDialog } from "../../../sdk/system/dialog.ts";
+import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import {
+  bindFileSystem,
+  type FileSystemHost,
+} from "../../../sdk/system/files/internal/files-binding.ts";
+import {
+  closeWindow,
+  hideWindowGroup,
+  SHOW_HIDE_MS,
+  showWindowGroup,
+  TOPIC_BEFORE_CLOSE,
+} from "../../../sdk/system/windows.ts";
+import { bindWindowMounts } from "../../../sdk/system/windows/mount.ts";
+import { createDesktopWindowMounts } from "../../../sdk/system/windows/internal/browser-window-mounts.ts";
+import {
+  bindDesktopWindowSystem,
+  createDesktopWindowSystem,
+} from "../../../sdk/system/windows/internal/desktop-window-binding.ts";
+import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
+import {
+  TOPIC_WINDOW_CLOSED,
+  type WindowClosedSettlement,
+} from "../../../sdk/system/windows/internal/window-close-events.ts";
+import { loadGeom, saveGeom } from "../../../sdk/system/windows/internal/window-geom-store.ts";
+import {
+  frontmostAt,
+  stackedWindow,
+} from "../../../sdk/system/windows/internal/window-stack-query.ts";
+import type { DesktopRootHost } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
+import { installCrashScreen } from "../../bsod.ts";
+import { boundFileHost, desktopWindowHost, storageWidgetState } from "../../core-host-services.ts";
+
+/** Binds one optional seam (the clipboard, the link opener, …) and returns
+ *  how to release it. */
+export type SingleAppBinding = () =>
+  | (() => void | Promise<void>)
+  | Promise<() => void | Promise<void>>;
+
+export interface SingleAppRuntimeOptions {
+  /** The package's one app. */
+  readonly app: { id: string; manifest: AppManifest };
+  readonly environment: UiEnvironment;
+  /** Where windows are realized (the macOS root's NativeWindowHost). */
+  readonly root: DesktopRootHost;
+  readonly files: FileSystemHost;
+  readonly platform: DesktopRuntimeOptions["platform"];
+  /** The optional seams the app's code reaches, bound in order after the
+   *  window system and app runtime, released in reverse after the app quits. */
+  readonly bindings: readonly SingleAppBinding[];
+}
+
+export interface SingleAppRuntime {
+  readonly windows: DesktopWindowSystem;
+  /** Opens the app as it opens by itself (a document app's Draft). */
+  open(): Promise<void>;
+  /** Quits the app (its close prompts may cancel); true when it quit. */
+  requestQuit(): Promise<boolean>;
+  /** Aborts when the app's process ends. */
+  readonly signal: AbortSignal;
+  /** Quits the app, then releases everything bound, in reverse. Once. */
+  dispose(): Promise<void>;
+}
+
+type Release = () => void | Promise<void>;
+
+/** Runs `releases` last-bound first, collecting every failure. */
+async function releaseAll(releases: Release[], failures: unknown[]) {
+  for (const release of releases.splice(0).reverse()) {
+    try {
+      await release();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+}
+
+export async function createSingleAppRuntime(
+  options: SingleAppRuntimeOptions,
+): Promise<SingleAppRuntime> {
+  const { app, environment, platform } = options;
+  // Released last-bound first; the app runtime's own disposal (its apps
+  // quitting) runs before any of them, while every seam is still bound.
+  const releases: Release[] = [];
+  let quitApps: (() => Promise<void>) | null = null;
+  let disposing: Promise<void> | undefined;
+  const dispose = () =>
+    (disposing ??= (async () => {
+      const failures: unknown[] = [];
+      if (quitApps) {
+        try {
+          await quitApps();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      await releaseAll(releases, failures);
+      try {
+        await environment.retirement.settled();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "Standalone app cleanup failed");
+    })());
+
+  try {
+    releases.push(bindSeam("bindFileSystem", () => bindFileSystem(options.files)));
+    if (!environment.hasHostServices)
+      attachHostServices(environment, {
+        windows: desktopWindowHost,
+        files: boundFileHost,
+        widgetState: storageWidgetState,
+      });
+    releases.push(installDesktopEnvironment(environment));
+    // A fault shows the crash screen, whose Restart is the platform's.
+    releases.push(installCrashScreen(platform.faults));
+    setShortcutPlatform(platform.isApple ? "mac" : "other", platform.browserTab);
+    releases.push(() => {
+      setShortcutPlatform("other");
+    });
+    releases.push(bindSeam("bindFilePanelHost", () => bindFilePanelHost(platform.filePanels)));
+    releases.push(
+      shellViewport.install({
+        read: () => environment.services.geometry.read(),
+        subscribe: (listener) => environment.services.geometry.subscribe(listener),
+        scrollY: () => 0,
+      }),
+    );
+
+    const windows = createDesktopWindowSystem(environment.services.scheduler);
+    releases.push(() => {
+      windows.dispose();
+    });
+    releases.push(bindSeam("bindDesktopWindowSystem", () => bindDesktopWindowSystem(windows)));
+    releases.push(
+      installWindowStack((x, y) => frontmostAt(windows.windows().map(stackedWindow), x, y)),
+    );
+    const mounts = createDesktopWindowMounts({
+      environment,
+      windowSystem: windows,
+      geometry: { load: loadGeom, save: saveGeom },
+      root: options.root,
+    });
+    releases.push(mounts.dispose);
+    releases.push(bindSeam("bindWindowMounts", () => bindWindowMounts(mounts)));
+
+    const runtime = createDesktopAppRuntime({
+      catalog: { [app.id]: app.manifest },
+      missingApp: (id) => unavailable(id, "macos-app"),
+      vfs: options.files,
+      events: {
+        processesChanged: () => {
+          busEmit(TOPIC_PROCESSES_CHANGED);
+        },
+        servicesChanged: () => {
+          busEmit(TOPIC_SERVICES_CHANGED);
+        },
+        onWindowClosed: (handler) => busOn<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, handler),
+        appDied: ({ label }, error) =>
+          void alertDialog(`${label} quit unexpectedly.\n\n${error.message}`, {
+            title: `${label} Quit`,
+          }),
+      },
+      scheduling: {
+        setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),
+        clearTimeout: (timer) => {
+          globalThis.clearTimeout(timer);
+        },
+        setInterval: (callback, milliseconds) => globalThis.setInterval(callback, milliseconds),
+        clearInterval: (timer) => {
+          globalThis.clearInterval(timer);
+        },
+        scheduleFrame: (callback) => environment.services.scheduler.frame(callback),
+      },
+      windows: { showHideMilliseconds: SHOW_HIDE_MS, close: closeWindow },
+      appContext: {
+        assets: environment.services.assets,
+        // There is no in-process browser to fall back to.
+        openHttp: platform.openHttp ?? (() => unavailable("Opening web pages", "macos-app")),
+      },
+      appWindows: {
+        mounts,
+        windowSystem: windows,
+        show: showWindowGroup,
+        hide: hideWindowGroup,
+        close: closeWindow,
+        onBeforeClose: (appWindow, callback) => {
+          let active = true;
+          const off = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
+            if (!active || closing !== appWindow) return;
+            active = false;
+            off();
+            callback();
+          });
+          return () => {
+            if (!active) return;
+            active = false;
+            off();
+          };
+        },
+      },
+      // The dev loop's in-place rebuild is the desktop's.
+      loadDevelopmentHost: () =>
+        Promise.resolve().then(() => unavailable("Development reload", "macos-app")),
+    });
+    quitApps = runtime.dispose;
+    releases.push(bindSeam("bindAppRuntime", () => bindAppRuntime(runtime)));
+
+    for (const bind of options.bindings) releases.push(await bind());
+
+    const signal = runtime.getProc(app.id).signal;
+    return {
+      windows,
+      signal,
+      async open() {
+        await runtime.openApp(app.id);
+      },
+      async requestQuit() {
+        await runtime.quitApp(app.id);
+        return signal.aborted;
+      },
+      dispose,
+    };
+  } catch (error) {
+    try {
+      await dispose();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Standalone app startup failed");
+    }
+    throw error;
+  }
+}

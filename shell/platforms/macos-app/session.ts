@@ -1,26 +1,130 @@
-// The package chooses the initial app. Process ownership and window
-// registration belong to the same runtime used by the desktop; the apps come
-// from the package itself (./apps.ts), and the files are the Mac's own.
-import { createDesktopRuntime, type DesktopRuntimeOptions } from "../yoreos.ts";
+// The package chooses the initial app, and the files are the Mac's own. A
+// native app's package boots only its own composition (./runtime.ts): the
+// window system, its one app and the bindings it needs. A Wrench package
+// keeps the full desktop runtime (../yoreos.ts), which its `.wap` runtime
+// needs; that path is imported only when such a package starts, so a native
+// app never carries it.
+import type { DesktopHostPlatform } from "../yoreos.ts";
 import { bindSeam } from "../seams.ts";
-import { startAppProviders } from "../../../sdk/system/apps.ts";
+import { appWindows } from "../../../sdk/system/apps.ts";
 import {
   bindFileSystem,
   type FileSystemHost,
 } from "../../../sdk/system/files/internal/files-binding.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
-import { registerPackagedApps } from "./apps.ts";
 import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
+import { bindPortableLinkBase } from "../../../sdk/platform/portable-link-base.ts";
+import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import {
+  environmentRootHost,
+  type DesktopRootHost,
+} from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
+import { installLinkOpener } from "../../link-opener.ts";
 import { unavailable } from "../unavailable.ts";
+import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
+
+export interface PackagedSessionOptions {
+  readonly environment: UiEnvironment;
+  /** Where windows are realized; the environment itself when absent. */
+  readonly root?: DesktopRootHost;
+  readonly platform: DesktopHostPlatform;
+  /** Hears the app leaving (a quit, a restart). */
+  readonly onSuspend: (callback: () => void) => () => void;
+}
+
+/** What the session's runtime gives it, whichever composition it is. */
+interface PackagedRuntime {
+  readonly windows: Awaited<ReturnType<typeof createSingleAppRuntime>>["windows"];
+  readonly signal: AbortSignal;
+  open(): Promise<void>;
+  requestQuit(): Promise<boolean>;
+  dispose(): Promise<void>;
+}
+
+/** The optional seams a packaged app is given today. */
+function packagedBindings(platform: DesktopHostPlatform): SingleAppBinding[] {
+  return [
+    // Copy Link's web address, and a clicked link in styled text.
+    () => bindSeam("bindPortableLinkBase", () => bindPortableLinkBase(platform.portableLinkBase)),
+    () => installLinkOpener(),
+  ];
+}
+
+/** A Wrench package: the full desktop runtime, with the package's own app
+ *  provider (its `.wap` from the package's resources). */
+async function startWrenchRuntime(
+  pkg: AppPackage,
+  files: FileSystemHost,
+  readAsset: (path: string) => Promise<ArrayBuffer>,
+  options: PackagedSessionOptions,
+): Promise<PackagedRuntime> {
+  const [{ createDesktopRuntime }, { registerPackagedApps }, { composeDesktopHostServices }, apps] =
+    await Promise.all([
+      import("../yoreos.ts"),
+      import("./apps.ts"),
+      import("../../desktop-host-service-composition.ts"),
+      import("../../../sdk/system/apps.ts"),
+    ]);
+  // The desktop runtime takes the files bound by its host.
+  const unbindFiles = bindSeam("bindFileSystem", () => bindFileSystem(files));
+  let desktop: Awaited<ReturnType<typeof createDesktopRuntime>>;
+  try {
+    desktop = await createDesktopRuntime({
+      ...options,
+      services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
+      vfs: files,
+      bundledWaps: pkg.bundledWaps,
+      appProviders: () => registerPackagedApps(pkg, readAsset),
+      backgroundServices: [],
+      bootServices: [],
+      missingApp: (id) => unavailable(id, "macos-app"),
+    });
+  } catch (error) {
+    unbindFiles();
+    throw error;
+  }
+  let stopProviders: (() => void | Promise<void>) | null = null;
+  try {
+    stopProviders = await apps.startAppProviders();
+  } catch (error) {
+    try {
+      await desktop.dispose();
+    } finally {
+      unbindFiles();
+    }
+    throw error;
+  }
+  const signal = desktop.runtime.getProc(pkg.initialApp).signal;
+  const stop = stopProviders;
+  return {
+    windows: desktop.windows,
+    signal,
+    async open() {
+      await desktop.runtime.openApp(pkg.initialApp);
+    },
+    async requestQuit() {
+      await desktop.runtime.quitApp(pkg.initialApp);
+      return signal.aborted;
+    },
+    async dispose() {
+      try {
+        await stop();
+      } finally {
+        try {
+          await desktop.dispose();
+        } finally {
+          unbindFiles();
+        }
+      }
+    },
+  };
+}
 
 export async function startPackagedSession(
   pkg: AppPackage,
   files: FileSystemHost,
   readAsset: (path: string) => Promise<ArrayBuffer>,
-  options: Omit<
-    DesktopRuntimeOptions,
-    "vfs" | "backgroundServices" | "bootServices" | "bundledWaps" | "appProviders"
-  >,
+  options: PackagedSessionOptions,
 ) {
   const cleanup: Array<() => Promise<void> | void> = [];
   let stopping: Promise<void> | undefined;
@@ -38,7 +142,6 @@ export async function startPackagedSession(
     })());
   }
   try {
-    cleanup.push(bindSeam("bindFileSystem", () => bindFileSystem(files)));
     // The app's lifecycle: leaving (quit, a restart) is the window host's
     // suspend; the window's visibility is not reported yet.
     cleanup.push(
@@ -56,31 +159,30 @@ export async function startPackagedSession(
         }),
       ),
     );
-    const desktop = await createDesktopRuntime({
-      ...options,
-      vfs: files,
-      bundledWaps: pkg.bundledWaps,
-      appProviders: () => registerPackagedApps(pkg, readAsset),
-      backgroundServices: [],
-      bootServices: [],
-    });
-    cleanup.push(desktop.dispose);
-    cleanup.push(await startAppProviders());
-    const signal = desktop.runtime.getProc(pkg.initialApp).signal;
+    const manifest = pkg.catalog[pkg.initialApp];
+    let runtime: PackagedRuntime;
+    if (pkg.bundledWaps.length) runtime = await startWrenchRuntime(pkg, files, readAsset, options);
+    else {
+      if (!manifest) throw new Error(`The package has no app “${pkg.initialApp}”`);
+      runtime = await createSingleAppRuntime({
+        app: { id: pkg.initialApp, manifest },
+        environment: options.environment,
+        root: options.root ?? environmentRootHost(options.environment),
+        files,
+        platform: options.platform,
+        bindings: packagedBindings(options.platform),
+      });
+    }
+    cleanup.push(() => runtime.dispose());
     return {
-      windows: desktop.windows,
-      signal,
+      windows: runtime.windows,
+      signal: runtime.signal,
       /** Opens the initial app as it opens by itself (a document app's
        *  Draft): what a launch with nothing to open shows. */
-      async openApp() {
-        await desktop.runtime.openApp(pkg.initialApp);
-      },
+      openApp: () => runtime.open(),
       /** Whether the initial app has a window. */
-      hasWindow: () => desktop.runtime.appWindows(pkg.initialApp).length > 0,
-      async requestQuit() {
-        await desktop.runtime.quitApp(pkg.initialApp);
-        return signal.aborted;
-      },
+      hasWindow: () => appWindows(pkg.initialApp).length > 0,
+      requestQuit: () => runtime.requestQuit(),
       dispose,
     };
   } catch (error) {

@@ -8,7 +8,7 @@
 //                          (the classic Mac "doc with creator badge" look)
 //   - { base, inside? }  → base shape (typically px-folder) + a smaller
 //                          icon centered INSIDE the base. Used for
-//                          Library subfolders so /Home/Library/Mail
+//                          Library subfolders so /Home/Library/mail
 //                          reads as "folder containing the mail app".
 //                          `inside` and `overlay` are independent — a
 //                          spec can carry both.

@@ -55,10 +55,10 @@ try {
     executor.show();
     const vfs = await import("/sdk/system/files.ts");
     for (let i = 0; i < 80; i++) {
-      if (await vfs.stat("/Home/Library/Mac/TeachText").catch(() => null)) break;
+      if (await vfs.stat("/Home/Library/executor/Mac/TeachText").catch(() => null)) break;
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    await executor.openFile("/Home/Library/Mac/TeachText");
+    await executor.openFile("/Home/Library/executor/Mac/TeachText");
   }, mode);
 
   const canvases = page.locator('.yore-window[app="executor"] canvas:visible');

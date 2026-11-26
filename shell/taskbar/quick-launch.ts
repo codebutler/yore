@@ -1,6 +1,15 @@
 // Browser services for the shared, owned Quick Launch implementation.
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-import { list, stat, patch, remove, resolveAlias, mkAlias, watch } from "../../sdk/system/files.ts";
+import {
+  appDataFolder,
+  list,
+  stat,
+  patch,
+  remove,
+  resolveAlias,
+  mkAlias,
+  watch,
+} from "../../sdk/system/files.ts";
 import { APPS, loadAppModule, openApp } from "../../sdk/system/apps.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphForApp } from "../../sdk/system/icons.ts";
@@ -14,7 +23,7 @@ import type {
 export type { LauncherRecord } from "./quick-launch-instance.ts";
 export const quickLaunchDependencies: QuickLaunchDependencies = {
   desktopEnvironment,
-  vfs: { list, stat, patch, remove, resolveAlias, mkAlias, watch },
+  vfs: { list, stat, patch, remove, resolveAlias, mkAlias, watch, appDataFolder },
   get appsById() {
     return APPS;
   },

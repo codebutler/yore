@@ -2,7 +2,7 @@
 // 160×160 pixels enter the ordinary Canvas path on every desktop renderer.
 import { Canvas } from "../../sdk/gui/toolkit.ts";
 import { canvasBlitTarget } from "../../sdk/gui/canvas-surface.ts";
-import { readBlob, writeBlob, mkdir, stat } from "../../sdk/system/files.ts";
+import { readBlob, writeBlob, mkdir, stat, appDataFolder } from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import { gamepadSnapshots } from "../../sdk/system/gamepads.ts";
@@ -24,7 +24,8 @@ declare const console: Omit<typeof globalThis.console, "warn"> & {
   warn(...args: unknown[]): unknown;
 };
 
-const DISK_DIR = "/Home/Library/WASM-4";
+/** Where carts keep their save disks: WASM-4's data folder. */
+const diskDir = () => appDataFolder("wasm4");
 const inputDebug = () => storage.getBool("yore.wasm4.inputDebug");
 
 type WorkerMessage =
@@ -50,7 +51,7 @@ type WorkerMessage =
 async function diskPath(name: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name));
   const id = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${DISK_DIR}/${id}.disk`;
+  return `${diskDir()}/${id}.disk`;
 }
 
 export class Wasm4Console extends Canvas {
@@ -265,7 +266,7 @@ export class Wasm4Console extends Canvas {
           disk = decodeLegacyWasm4Disk(legacy);
           if (disk) {
             try {
-              if (!(await stat(DISK_DIR))) await mkdir(DISK_DIR);
+              if (!(await stat(diskDir()))) await mkdir(diskDir());
               await writeBlob(path, disk);
               storage.remove(legacyKey);
             } catch (error) {
@@ -285,7 +286,7 @@ export class Wasm4Console extends Canvas {
         if (message.type === "disk") {
           this.#diskWrites = this.#diskWrites
             .then(async () => {
-              if (!(await stat(DISK_DIR))) await mkdir(DISK_DIR);
+              if (!(await stat(diskDir()))) await mkdir(diskDir());
               await writeBlob(path, message.bytes);
             })
             .catch((error: unknown) =>

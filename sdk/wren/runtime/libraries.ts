@@ -1,3 +1,6 @@
+// Library imports resolve `@libraries/` through the desktop roots; register
+// them here too, so resolving a project's libraries needs no VM first.
+import "../import-roots.ts";
 import { defined } from "../invariants.ts";
 // Libraries (F12) — pure, bun-tested; the VFS is an injected reader.
 //

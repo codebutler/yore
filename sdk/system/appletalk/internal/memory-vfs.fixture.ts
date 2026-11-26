@@ -159,8 +159,9 @@ export function memoryVfs(
       });
     },
     isWritablePath(path) {
+      // Everything below a top-level folder is writable unless listed read-only.
       return (
-        path.startsWith("/Home/") && !readOnly.some((p) => path === p || path.startsWith(p + "/"))
+        path.lastIndexOf("/") > 0 && !readOnly.some((p) => path === p || path.startsWith(p + "/"))
       );
     },
     statById(id) {

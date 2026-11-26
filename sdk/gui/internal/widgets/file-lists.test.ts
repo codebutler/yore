@@ -79,6 +79,7 @@ test("a list reads nothing until it is mounted, then reads its host's folder", a
       });
     },
     fileUrl: () => fixturePromise(() => null),
+    folder: namedFolder,
   };
   const list = new FileList("/Home/Documents").folder("/Home");
   const folders = new FolderList("/Home/Documents");
@@ -113,7 +114,41 @@ test("a folder the host fails to read lists nothing", async () => {
   const list = mountIn(new FileList("/Home/Documents"), {
     listFolder: () => Promise.reject(new Error("gone")),
     fileUrl: () => fixturePromise(() => null),
+    folder: namedFolder,
   });
   await settle();
   expect(list.getFiles()).toEqual([]);
+});
+
+// The host's named folders, as the Yore VFS answers them (files.folder).
+const named: Readonly<Record<string, string>> = { home: "/Home", documents: "/Home/Documents" };
+const namedFolder = (name: string): string => {
+  const path = named[name];
+  if (path === undefined) throw new Error(`ENOTSUP: no folder named ${name}`);
+  return path;
+};
+
+test("a FileList with no folder set lists the host's documents folder", async () => {
+  const list = new FileList();
+  // Before it is on a host it holds the folder's name, not a path.
+  expect(list.getFolder()).toBe("documents");
+  mountIn(list, { ...testFileHost(tree), folder: namedFolder });
+  await settle();
+  expect(list.getFolder()).toBe("/Home/Documents");
+  expect(list.getFiles()).toEqual(["a.txt", "b.md"]);
+});
+
+test("a FolderList with no folder set opens the host's home folder", async () => {
+  const folders = new FolderList();
+  expect(folders.getFolder()).toBe("home");
+  mountIn(folders, { ...testFileHost(tree), folder: namedFolder });
+  await settle();
+  expect(folders.getFolder()).toBe("/Home");
+});
+
+test("a named folder the host does not have lists nothing", async () => {
+  const list = mountIn(new FileList("sync"), { ...testFileHost(tree), folder: namedFolder });
+  await settle();
+  expect(list.getFiles()).toEqual([]);
+  expect(list.getFolder()).toBe("sync");
 });

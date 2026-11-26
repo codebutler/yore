@@ -1,4 +1,4 @@
-// First-launch seed scripts written to /Home/Library/Buzz/Scripts/ if
+// First-launch seed scripts written to /Home/Library/buzz/Scripts/ if
 // the dir is empty. Subsequent launches don't touch these files — the
 // user can edit / delete / rename freely without us clobbering. The
 // five demo the v1 surface: aliases (slap/dice/8ball), event handlers

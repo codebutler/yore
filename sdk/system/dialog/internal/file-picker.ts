@@ -23,7 +23,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 //   const path = await pickPath({
 //     title: 'Add Shared Folder',
 //     mode: 'directory',     // 'directory' | 'file' | 'any'
-//     startPath: '/Home',    // initial folder, default '/'
+//     startPath: folder('home'), // initial folder, default '/'
 //     okLabel: 'Share',      // default 'Choose'
 //   });
 //
@@ -63,6 +63,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { acceptsFile } from "./file-accept.ts";
+import { folder } from "../../files.ts";
 import { customDialog, customDialogWindow, type CustomDialog } from "./open-dialog.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
@@ -101,7 +102,7 @@ export type FileKind = "note" | "image" | "music" | "movie" | "file";
 export interface OpenFileOptions {
   /** The picker's title ("Open" when it has none). */
   title?: string;
-  /** The folder it starts in ("/Home/Documents" when it has none). */
+  /** The folder it starts in (the Documents folder when it has none). */
   folder?: string;
   /** Only these kinds of file can be picked (any when none). */
   kinds?: readonly FileKind[];
@@ -121,7 +122,8 @@ export interface OpenFileOptions {
  * @example
  * ```wren
  * import "system/dialog" for Dialog
- * var path = Dialog.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})
+ * import "system/files" for Files
+ * var path = Dialog.openFile({"title": "Pick a note", "folder": Files.folder("documents"), "kinds": ["note"]})
  * System.print(path == null || path.endsWith(".txt") || true) //> true
  * ```
  *
@@ -140,7 +142,7 @@ export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | nul
     title: opts.title || "Open",
     mode: "file",
     fileAccept: opts.fileAccept,
-    startPath: opts.folder || "/Home/Documents",
+    startPath: opts.folder || folder("documents"),
     okLabel: opts.okLabel || "Open",
     ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
@@ -159,7 +161,7 @@ export function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | 
     mode: "file",
     fileAccept: opts.fileAccept,
     multi: true,
-    startPath: opts.folder || "/Home/Documents",
+    startPath: opts.folder || folder("documents"),
     okLabel: opts.okLabel || "Open",
     ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
     parent: opts.parent,
@@ -173,7 +175,7 @@ export interface SaveFileOptions {
   description?: string;
   /** The picker's title ("Save As" when it has none). */
   title?: string;
-  /** The folder it starts in ("/Home/Documents" when it has none). */
+  /** The folder it starts in (the Documents folder when it has none). */
   folder?: string;
   /** The file name it suggests. */
   name?: string;
@@ -212,7 +214,7 @@ export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | nul
     description: opts.description,
     title: opts.title || "Save As",
     mode: "save",
-    startPath: opts.folder || "/Home/Documents",
+    startPath: opts.folder || folder("documents"),
     okLabel: opts.okLabel || "Save",
     ...(opts.name ? { defaultName: opts.name } : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
@@ -224,7 +226,7 @@ export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | nul
 export interface OpenFolderOptions {
   /** The picker's title ("Choose Folder" when it has none). */
   title?: string;
-  /** The folder it starts in ("/Home" when it has none). */
+  /** The folder it starts in (the home folder when it has none). */
   folder?: string;
   /** The OK button's label ("Choose" when it has none). */
   okLabel?: string;
@@ -253,7 +255,7 @@ export function openFolderDialog(opts: OpenFolderOptions = {}): Promise<string |
   return pickPath({
     title: opts.title || "Choose Folder",
     mode: "directory",
-    startPath: opts.folder || "/Home",
+    startPath: opts.folder || folder("home"),
     okLabel: opts.okLabel || "Choose",
     ...(opts.parent ? { parent: opts.parent } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),

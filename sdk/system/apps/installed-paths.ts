@@ -1,14 +1,23 @@
-/** The installed-copy store and its read-only /Apps presentation. */
-export const INSTALLED_APPS_ROOT = "/Home/Library/Installed Apps";
+import { appDataFolder } from "../files.ts";
 
-export function installedStorePath(appPath: string): string {
-  if (appPath !== "/Apps" && !appPath.startsWith("/Apps/"))
-    throw new Error(`Not an app path: ${appPath}`);
-  return INSTALLED_APPS_ROOT + appPath.slice("/Apps".length);
+/**
+ * The installed-copy store: the "Installed Apps" folder in a data folder
+ * (by default the apps service's, as the bound filesystem names it).
+ */
+export function installedAppsRoot(dataFolder: string = appDataFolder("apps")): string {
+  return `${dataFolder}/Installed Apps`;
 }
 
-export function installedAppPath(storePath: string): string {
-  if (storePath !== INSTALLED_APPS_ROOT && !storePath.startsWith(INSTALLED_APPS_ROOT + "/"))
+/** The store path of the /Apps path `appPath`. */
+export function installedStorePath(appPath: string, root: string = installedAppsRoot()): string {
+  if (appPath !== "/Apps" && !appPath.startsWith("/Apps/"))
+    throw new Error(`Not an app path: ${appPath}`);
+  return root + appPath.slice("/Apps".length);
+}
+
+/** The read-only /Apps presentation of the store path `storePath`. */
+export function installedAppPath(storePath: string, root: string = installedAppsRoot()): string {
+  if (storePath !== root && !storePath.startsWith(root + "/"))
     throw new Error(`Not an installed app store path: ${storePath}`);
-  return "/Apps" + storePath.slice(INSTALLED_APPS_ROOT.length);
+  return "/Apps" + storePath.slice(root.length);
 }

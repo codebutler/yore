@@ -10,7 +10,7 @@
 /**
  * Folder sync: folders this desktop keeps in step with other desktops over YoreNet.
  *
- * A share is a folder under `/Home` that one desktop starts and others join
+ * A share is a folder in the home folder that one desktop starts and others join
  * with its invite; each change made on one reaches the rest. The invite is
  * the key: anyone who holds it can join and read the folder. So starting,
  * joining, leaving and reading an invite ask the user once per program;
@@ -60,7 +60,7 @@ export interface SyncShare {
 
 /** Who is asking, and where a new share's folder goes. */
 export interface SyncOptions {
-  /** The folder to keep in step (default `/Home/Sync/<name>`). */
+  /** The folder to keep in step (default `<name>` in `folder("sync")`). */
   readonly localRoot?: string;
   /** The program asking (the caller supplies it). */
   readonly program?: Program;

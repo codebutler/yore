@@ -15,6 +15,7 @@ import {
   environmentDesktopWindowComposition,
 } from "../../windows/internal/semantic-window-mounts.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
+import { vfsAppDataFolder, vfsFolder } from "../../files/internal/vfs-folders.ts";
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
 
 function deferred<T>() {
@@ -36,7 +37,7 @@ function fixture(options: {
   const events: string[] = [];
   let removed = 0;
   let trashed = 0;
-  const path = "/Home/Library/Brush/Drafts/Draft";
+  const path = "/Home/Library/brush/Drafts/Draft";
   const vfs = Object.freeze({
     pathFor: () => fixturePromise(() => path),
     watch: () => vfsWatch(() => {}),
@@ -53,6 +54,8 @@ function fixture(options: {
         events.push("trashed");
       });
     },
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
   }) as unknown as AppVfs;
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged: () => {},
@@ -87,6 +90,7 @@ function fixture(options: {
         body: new Box(),
         document: {
           vfs,
+          app: "brush",
           appLabel: "Brush",
           open: () => {},
           beforeClose: options.beforeClose,
@@ -108,6 +112,7 @@ function restorationVfs(id: string, body = "edited"): AppVfs {
   return Object.freeze({
     list: () => fixturePromise(() => [{ id, type: "image", name: "Draft" }]),
     read: () => fixturePromise(() => ({ id, type: "image", name: "Draft", body })),
+    appDataFolder: vfsAppDataFolder,
   }) as unknown as AppVfs;
 }
 
@@ -119,6 +124,7 @@ test("draft restoration awaits each real open and isolates equal inode ids by VF
   let openEntered = false;
   const configA = {
     vfs: vfsA,
+    app: "brush",
     appLabel: "Brush",
     draftBody: { body: "" },
     open: async () => {
@@ -147,6 +153,7 @@ test("a rejected restored open propagates its exact failure without stranding ed
   const vfs = restorationVfs("rejected-inode");
   const config = {
     vfs,
+    app: "brush",
     appLabel: "Brush",
     draftBody: { body: "" },
     // Retain the original failure value in this propagation/cleanup regression.

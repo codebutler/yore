@@ -3,7 +3,8 @@ import { propertyAt } from "../../../std/record.ts";
 
 import { list, readBlob, stat } from "../../files.ts";
 import { sha256Blob } from "./hash.ts";
-import { LIBRARY_ROOT, MAX_FILE_BYTES, type SyncEntry } from "./protocol.ts";
+import { MAX_FILE_BYTES, type SyncEntry } from "./protocol.ts";
+import { libraryRoot } from "./folders.ts";
 import { relFromRoot, sanitizeRelPath } from "./paths.ts";
 
 export interface LocalTreeScan {
@@ -23,7 +24,8 @@ export async function walkLocalTree(
   const unavailable = new Set<string>();
   async function walk(abs: string): Promise<void> {
     // Never walk the Library sync sidecars even if nested somehow.
-    if (abs === LIBRARY_ROOT || abs.startsWith(LIBRARY_ROOT + "/")) return;
+    const library = libraryRoot();
+    if (abs === library || abs.startsWith(library + "/")) return;
     let entries: Awaited<ReturnType<typeof list>>;
     try {
       entries = await list(abs);

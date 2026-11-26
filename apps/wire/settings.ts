@@ -5,6 +5,7 @@
 // partials-db.js.
 
 import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { folder } from "../../sdk/system/files.ts";
 
 const KEY_ROOTS = "cb:wire:shareRoots";
 const KEY_HOT = "cb:wire:hotlist";
@@ -43,9 +44,9 @@ function write(key: string, value: unknown[]) {
 }
 
 export function getShareRoots(): string[] {
-  const roots = read<string>(KEY_ROOTS, ["/Home/Shared"]);
+  const roots = read<string>(KEY_ROOTS, [folder("shared")]);
   // Always at least one root; if the user removed them all, restore default.
-  return roots.length ? roots : ["/Home/Shared"];
+  return roots.length ? roots : [folder("shared")];
 }
 export function setShareRoots(arr: string[]) {
   write(KEY_ROOTS, arr);

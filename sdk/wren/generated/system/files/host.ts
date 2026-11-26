@@ -279,6 +279,8 @@ export const bindings: readonly ServiceBinding[] = [
       });
       return wrapFileSession.wrap(r);
     },
+    folder: (a, _c) => M.folder(a.name),
+    appDataFolder: (a, _c) => M.appDataFolder(a.id),
     pathFor: async (a, _c) => {
       const r = await M.pathFor(a.id);
       return nul(r);

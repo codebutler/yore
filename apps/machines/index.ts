@@ -80,6 +80,7 @@ import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
+import { folder } from "../../sdk/system/files.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -934,7 +935,7 @@ export function createMachines(context: AppFactoryContext) {
       try {
         const path = await openFileDialog({
           title: "Insert CD Image",
-          folder: "/Home",
+          folder: folder("home"),
           okLabel: "Insert",
           parent: win,
         });

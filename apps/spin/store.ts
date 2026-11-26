@@ -23,9 +23,10 @@ import {
   remove as vfsRemove,
   appFolderIcon,
   type FileIcon,
+  folder,
 } from "../../sdk/system/files.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { SITE_ROOT, PUBLIC_ROOT } from "../../sdk/system/web/config.ts";
+import { siteRoot, publicRoot } from "../../sdk/system/web/config.ts";
 import { renderPage } from "../../sdk/system/web/render.ts";
 import { kvSnapshot } from "../../sdk/system/web/storage.ts";
 import { type TreeNode } from "../../sdk/gui/toolkit.ts";
@@ -121,17 +122,18 @@ export async function ensurePreviewStore(store: EventMap): Promise<void> {
 }
 
 // mkdir each segment of a deep path so the leaf exists.
-// Skip `/Home` — userFS mount root; its icon is mount xattrs, and
-// mkdir("/Home", { icon }) historically backfilled via write("/") into a
+// Skip the home folder — userFS mount root; its icon is mount xattrs, and
+// mkdir of it with an icon historically backfilled via write("/") into a
 // phantom empty-named ROOT child (blank Filer row / Home>Home tree).
 async function mkdirp(path: string, leafIcon: string): Promise<void> {
   const parts = path.split("/").filter(Boolean);
+  const home = folder("home");
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     if (part === undefined) throw new RangeError(`Path component ${String(i)} is missing`);
     acc += "/" + part;
-    if (acc === "/Home") continue;
+    if (acc === home) continue;
     const icon = i === parts.length - 1 ? leafIcon : "px-folder";
     try {
       await mkdir(acc, { icon: appFolderIcon(icon) });
@@ -149,13 +151,13 @@ async function mkdirp(path: string, leafIcon: string): Promise<void> {
 }
 
 // The one site is auto-created if missing — no UI, no "create" step.
-// Seeds BOTH the authoring tree (SITE_ROOT) and the deployed tree
-// (PUBLIC_ROOT) with the same starter index.md.
+// Seeds BOTH the authoring tree (siteRoot()) and the deployed tree
+// (publicRoot()) with the same starter index.md.
 export async function ensureSite(): Promise<void> {
-  await mkdirp(SITE_ROOT, "px-globe");
-  await mkdirp(PUBLIC_ROOT, "px-globe");
-  const indexPath = SITE_ROOT + "/index.md";
-  const publicIndexPath = PUBLIC_ROOT + "/index.md";
+  await mkdirp(siteRoot(), "px-globe");
+  await mkdirp(publicRoot(), "px-globe");
+  const indexPath = siteRoot() + "/index.md";
+  const publicIndexPath = publicRoot() + "/index.md";
   if (!(await vfsStat(indexPath).catch(() => null))) {
     let hostname = "MY-COMPUTER";
     try {
@@ -413,7 +415,7 @@ export async function movePath(
   targetId: string | null,
   beforeMove?: () => Promise<void>,
 ): Promise<MoveResult> {
-  const destDir = targetId || SITE_ROOT;
+  const destDir = targetId || siteRoot();
   const base = sourceId.slice(sourceId.lastIndexOf("/") + 1);
   if (sourceId.slice(0, sourceId.lastIndexOf("/")) === destDir) return { kind: "no-op" }; // already here
   const dst = destDir + "/" + base;
@@ -494,11 +496,11 @@ export async function mirrorTree(
   return { written, removed };
 }
 
-// Publish: mirror SITE_ROOT → PUBLIC_ROOT so net-web serves the latest
+// Publish: mirror siteRoot() → publicRoot() so net-web serves the latest
 // edits to peers. Always a full reset. The KV store is unaffected.
 export async function publishToLive(): Promise<{ written: number; removed: number }> {
-  await mkdir(PUBLIC_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
-  return mirrorTree(SITE_ROOT, PUBLIC_ROOT);
+  await mkdir(publicRoot(), { icon: appFolderIcon("px-globe") }).catch(() => {});
+  return mirrorTree(siteRoot(), publicRoot());
 }
 
 // The page Open in Surf shows: the page selected in the tree, else the open
@@ -518,16 +520,16 @@ export function newItemDir(selectedFolder: string | null, open: string | null): 
   if (selectedFolder) return selectedFolder;
   if (open) {
     const slash = open.lastIndexOf("/");
-    return slash > 0 ? open.slice(0, slash) : SITE_ROOT;
+    return slash > 0 ? open.slice(0, slash) : siteRoot();
   }
-  return SITE_ROOT;
+  return siteRoot();
 }
 
 // The Surf address for a page: relative to the site root, else just its
 // filename (mirrors the classic viewInSurf's rel computation).
 export function surfPathFor(path: string): string {
-  return path.startsWith(SITE_ROOT)
-    ? path.slice(SITE_ROOT.length)
+  return path.startsWith(siteRoot())
+    ? path.slice(siteRoot().length)
     : "/" + path.slice(path.lastIndexOf("/") + 1);
 }
 

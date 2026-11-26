@@ -44,7 +44,7 @@ Design for adding mIRC-style scripting to the Buzz chat app, using the existing 
 
 ## 2. User model
 
-A user opens Filer, navigates to `/Home/Library/Buzz/Scripts/`, and finds a small collection of `.wren` files seeded on first launch. They can:
+A user opens Filer, navigates to `/Home/Library/buzz/Scripts/`, and finds a small collection of `.wren` files seeded on first launch. They can:
 
 - Open one in the Text editor, modify it, save — Buzz hot-reloads it (or the user clicks "Reload Scripts" from the menu).
 - Drop a new `.wren` file into the folder — Buzz picks it up on next reload.
@@ -234,7 +234,7 @@ Handler ordering: insertion order, all matching handlers fire for a given event.
 
 **Load order:**
 
-1. On Buzz launch: scripts module reads `/Home/Library/Buzz/Scripts/*.wren` from VFS.
+1. On Buzz launch: scripts module reads `/Home/Library/buzz/Scripts/*.wren` from VFS.
 2. For each file: `createVM` (with the `"buzz"` module) → `interpret(userSource)`. Errors go to console; the script may still be "loaded" with partial registration if it errored mid-source.
 3. Scripts module subscribes to `rooms.js` events once (one bus subscription regardless of script count).
 4. Composer send hook installed once (intercept point in `chat-room-view`).
@@ -353,7 +353,7 @@ Rate limiting: outbound `Chat.msg` is rate-limited to ~1 msg/sec per script (sil
 - `js/apps/buzz/scripts/seed/greet.wren`
 - `js/apps/buzz/scripts/seed/highlight.wren`
 
-On first launch, if `/Home/Library/Buzz/Scripts/` doesn't exist, the init code creates it and writes the seed files. Subsequent launches don't touch existing files (so user edits aren't clobbered).
+On first launch, if `/Home/Library/buzz/Scripts/` doesn't exist, the init code creates it and writes the seed files. Subsequent launches don't touch existing files (so user edits aren't clobbered).
 
 ## 13. Seed scripts
 

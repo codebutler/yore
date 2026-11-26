@@ -11,7 +11,7 @@ import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.
 // drive it via the returned handle.
 //
 //   const view = createFolderView({
-//     path:            '/Home',
+//     path:            folder('home'),
 //     viewMode:        'icons',          // 'icons' | 'list' | 'columns'
 //     multi:           false,            // true → range/Cmd select
 //     selection:       new Set(),        // initial selection (paths)

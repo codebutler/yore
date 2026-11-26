@@ -1,5 +1,5 @@
 // Net-fs host. Receives `nfsReq` from peers, queries the local VFS
-// under /Home, sends `nfsResp` back. Enforces the security policy:
+// under the home folder, sends `nfsResp` back. Enforces the security policy:
 //
 // • Only paths under one of the configured shared folders are visible.
 //   The root listing returns the shared folders themselves; non-shared
@@ -7,9 +7,9 @@
 // • Writes are accepted only one segment deep inside a shared folder
 //   (no subfolders, no overwrite), sanitized basename, ≤ MAX_BYTES.
 //
-// All paths in the wire protocol are remote-relative — the host's
-// /Home is the peer-visible root. So `/Shared` over the wire maps to
-// the host's `/Home/Shared` locally.
+// All paths in the wire protocol are remote-relative — the host's home
+// folder (`folder("home")`) is the peer-visible root. So `/Shared` over the
+// wire maps to the host's shared folder (`folder("shared")`) locally.
 
 import {
   list as vfsList,
@@ -18,6 +18,7 @@ import {
   isWritablePath,
   watch as vfsWatch,
   type FileWatch,
+  folder,
 } from "../../files.ts";
 import {
   KIND_LIST,
@@ -40,7 +41,10 @@ import {
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 
-const HOME = "/Home";
+// The peer-visible root, asked at call time (the filesystem binds later).
+function home(): string {
+  return folder("home");
+}
 
 // Remote-relative shared-folder paths (getSharedPaths()'s resolved set).
 type SharedPaths = string[];
@@ -97,7 +101,7 @@ export function start() {
   const actions = getActions();
   if (!actions) return;
   actions.recvReq(handleRequest);
-  unsubVfs = vfsWatch(HOME, handleLocalChange);
+  unsubVfs = vfsWatch(home(), handleLocalChange);
   unsubLeave = onPeerLeave((peerId) => {
     watches.purgePeer(peerId);
   });
@@ -227,9 +231,10 @@ async function handleLocalChange(event: {
   if (!started || !(await getSharingEnabled())) return;
   const shared = await getSharedPaths();
   const paths = event.kind === "move" ? [event.from, event.to] : [event.path];
+  const root = home();
   for (const localPath of new Set(paths.filter((path): path is string => !!path))) {
-    if (localPath !== HOME && !localPath.startsWith(HOME + "/")) continue;
-    const remotePath = localPath.slice(HOME.length) || "/";
+    if (localPath !== root && !localPath.startsWith(root + "/")) continue;
+    const remotePath = localPath.slice(root.length) || "/";
     if (!isVisible(remotePath, shared)) continue;
     const dir = remotePath.slice(0, remotePath.lastIndexOf("/")) || "/";
     for (const peerId of watches.peersWatching(dir)) {
@@ -253,7 +258,7 @@ function normalizeRemote(p: unknown) {
 }
 
 function toLocal(remotePath: string) {
-  return remotePath === "/" ? HOME : HOME + remotePath;
+  return remotePath === "/" ? home() : home() + remotePath;
 }
 
 // At-or-under one of the shared roots.
@@ -275,7 +280,7 @@ function sharedParentOf(remotePath: string, shared: SharedPaths) {
 
 function sanitizeEntry(e: FileEntry, prefixLen: number): SanitizedEntry {
   // Strip local-only fields; convert local path back to remote-relative.
-  // prefixLen is HOME.length so paths under /Home become /...
+  // prefixLen is home().length so paths under the home folder become /...
   const out: SanitizedEntry = {
     name: e.name,
     type: e.type,
@@ -294,7 +299,7 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
     for (const sp of shared) {
       try {
         const s = (await vfsStat(toLocal(sp))) as FileEntry | null;
-        if (s && s.type === "folder") out.push(sanitizeEntry(s, HOME.length));
+        if (s && s.type === "folder") out.push(sanitizeEntry(s, home().length));
       } catch {
         /* skip missing */
       }
@@ -308,7 +313,7 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
   } catch {
     return { ok: false, error: "ENOENT" };
   }
-  return { ok: true, data: entries.map((e) => sanitizeEntry(e, HOME.length)) };
+  return { ok: true, data: entries.map((e) => sanitizeEntry(e, home().length)) };
 }
 
 async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp> {
@@ -323,7 +328,7 @@ async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp
     return { ok: false, error: "ENOENT" };
   }
   if (!s) return { ok: false, error: "ENOENT" };
-  return { ok: true, data: sanitizeEntry(s, HOME.length) };
+  return { ok: true, data: sanitizeEntry(s, home().length) };
 }
 
 async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp> {
@@ -345,7 +350,7 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
   return {
     ok: true,
     data: {
-      ...sanitizeEntry(s, HOME.length),
+      ...sanitizeEntry(s, home().length),
       body: body ?? null,
       // Pass through fields apps rely on (Amp reads `file` URL paths).
       ...(s.file ? { file: s.file } : {}),

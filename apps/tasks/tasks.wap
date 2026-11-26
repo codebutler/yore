@@ -642,7 +642,7 @@ modules:
         _order as List(of Task)
 
         construct new() {
-          _root = "/Home/Library/Tasks"
+          _root = Files.appDataFolder("tasks")
           _slots = {}
           _ready = false
           _watch = null
@@ -925,6 +925,9 @@ tests:
     code: |
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for Fake, TestRun
+      import "system/files" for Files
+
+      var TasksDir = Files.appDataFolder("tasks")
 
       Testie.test("Task dates") {|it|
         it.should("accept only real calendar dates") {
@@ -979,13 +982,13 @@ tests:
         it.should("keep each task in a file of its own") {
           var store = TaskStore.shared
           var id = store.create("Buy milk", "2004-01-01")
-          Expect.value(Fake.files.list("/Home/Library/Tasks")).toEqual(["/Home/Library/Tasks/Buy milk"])
+          Expect.value(Fake.files.list(TasksDir)).toEqual([TasksDir + "/Buy milk"])
           Expect.value(store.get(id)["text"]).toEqual("Buy milk")
           store.setDone(id, true)
           Expect.value(store.pending().count).toEqual(0)
           Expect.value(store.clearCompleted()).toEqual(1)
           Expect.value(store.all().count).toEqual(0)
-          Expect.value(Fake.files.list("/Home/Library/Tasks")).toEqual([])
+          Expect.value(Fake.files.list(TasksDir)).toEqual([])
         }
         it.should("refuse a blank title or an impossible date") {
           Expect.value(TaskStore.shared.create("  ", null)).toEqual(null)
@@ -1043,10 +1046,10 @@ tests:
         it.should("let a newer reload win over an older one that finishes after it") {
           var store = TaskStore.new()
           store.start()
-          Fake.files.write("/Home/Library/Tasks/old", "{\"id\":\"old\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write(TasksDir + "/old", "{\"id\":\"old\",\"done\":false,\"createdAt\":1}")
           Fake.files.onNext("read") {
-            Fake.files.remove("/Home/Library/Tasks/old")
-            Fake.files.write("/Home/Library/Tasks/new", "{\"id\":\"new\",\"done\":false,\"createdAt\":1}")
+            Fake.files.remove(TasksDir + "/old")
+            Fake.files.write(TasksDir + "/new", "{\"id\":\"new\",\"done\":false,\"createdAt\":1}")
             store.reload()
           }
           store.reload()
@@ -1063,9 +1066,9 @@ tests:
           Expect.value(form.command("removeTask").isEnabled()).toEqual(false)
         }
         it.should("show the tasks it finds in the Tasks folder") {
-          Fake.files.write("/Home/Library/Tasks/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
-          Fake.files.write("/Home/Library/Tasks/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":1}")
-          Fake.files.write("/Home/Library/Tasks/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":true,\"createdAt\":2}")
+          Fake.files.write(TasksDir + "/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write(TasksDir + "/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write(TasksDir + "/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":true,\"createdAt\":2}")
           var form = TestRun.open("TasksForm")
           Expect.value(form["status"].text).toEqual("2 tasks left")
           Expect.value(form.command("clearDone").isEnabled()).toEqual(true)
@@ -1075,9 +1078,9 @@ tests:
           Expect.value(form["taskList"].rowCount).toEqual(1)
         }
         it.should("let go of a ticked task's pick, never moving it to the next task") {
-          Fake.files.write("/Home/Library/Tasks/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
-          Fake.files.write("/Home/Library/Tasks/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":2}")
-          Fake.files.write("/Home/Library/Tasks/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":false,\"createdAt\":3}")
+          Fake.files.write(TasksDir + "/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write(TasksDir + "/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":2}")
+          Fake.files.write(TasksDir + "/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":false,\"createdAt\":3}")
           var form = TestRun.open("TasksForm")
           form.click("taskList")
           form.press("ArrowDown")
@@ -1091,9 +1094,9 @@ tests:
           Expect.value(form.command("removeTask").isEnabled()).toEqual(false)
         }
         it.should("keep the pick on an edited task's changed copy") {
-          Fake.files.write("/Home/Library/Tasks/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
-          Fake.files.write("/Home/Library/Tasks/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":2}")
-          Fake.files.write("/Home/Library/Tasks/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":false,\"createdAt\":3}")
+          Fake.files.write(TasksDir + "/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write(TasksDir + "/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":2}")
+          Fake.files.write(TasksDir + "/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":false,\"createdAt\":3}")
           var form = TestRun.open("TasksForm")
           form.click("taskList")
           form.press("ArrowDown")

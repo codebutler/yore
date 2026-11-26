@@ -1,4 +1,4 @@
-// Startup folder — /Home/Library/Startup. Every entry the user puts
+// Startup folder — appDataFolder("startup"). Every entry the user puts
 // here is opened at boot via the standard file-opener, so dropping in
 // an alias to an app, a folder, or a document makes it auto-launch on
 // next login. Default seed populated by shell/system-defaults.ts.
@@ -10,7 +10,7 @@
 // Skipped entirely when welcomeSuppressed() is true (`?welcome=0`,
 // webdriver, or the localStorage flags) — see sdk/system/environment/internal/boot-flags.ts.
 
-import { list as vfsList, mkdir as vfsMkdir } from "../sdk/system/files.ts";
+import { appDataFolder, list as vfsList, mkdir as vfsMkdir } from "../sdk/system/files.ts";
 import { openEntry, type OpenableEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { welcomeSuppressed } from "../sdk/system/environment/internal/boot-flags.ts";
 
@@ -18,23 +18,17 @@ import { welcomeSuppressed } from "../sdk/system/environment/internal/boot-flags
 // the intended optional-opts contract.
 const mkdir = vfsMkdir as (path: string, opts?: { icon?: unknown }) => Promise<unknown>;
 
-const STARTUP_DIR = "/Home/Library/Startup";
-
 // Ensure the folder exists so Filer surfaces it under Library — even
 // when empty. Idempotent. mkdir creates the leaf only, so we walk the
 // intermediate folder too.
-async function ensureStartupFolder() {
-  try {
-    await mkdir("/Home/Library");
-  } catch (err) {
-    const code = (err as { code?: string } | null)?.code;
-    if (code !== "EEXIST" && code !== "EISDIR") throw err;
-  }
-  try {
-    await mkdir(STARTUP_DIR);
-  } catch (err) {
-    const code = (err as { code?: string } | null)?.code;
-    if (code !== "EEXIST" && code !== "EISDIR") throw err;
+async function ensureStartupFolder(startup: string) {
+  for (const path of [startup.slice(0, startup.lastIndexOf("/")), startup]) {
+    try {
+      await mkdir(path);
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") throw err;
+    }
   }
 }
 
@@ -42,10 +36,11 @@ export async function runStartupItems(onItem: (name: string) => void = () => {})
   // Skip Tip of the Day + welcome sticky (and anything else in Startup)
   // under automation. See boot-flags.ts / CLAUDE.md ?welcome=0.
   if (welcomeSuppressed()) return;
-  await ensureStartupFolder();
+  const startup = appDataFolder("startup");
+  await ensureStartupFolder(startup);
   let items: OpenableEntry[] = [];
   try {
-    items = await vfsList(STARTUP_DIR);
+    items = await vfsList(startup);
   } catch {
     return;
   }

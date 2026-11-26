@@ -1,16 +1,17 @@
 // apps/beacon/service/subs.ts
 // Beacon's subscription list — the feeds you follow. A feed is identified
 // by its id: a peer's 64-hex pubkey (kind "peer", the P2P backend) or a
-// feed URL (kind "rss", the RSS backend). Stored as a JSON file under
-// /Home (the only writable VFS root), NOT broadcast: who you subscribe to
+// feed URL (kind "rss", the RSS backend). Stored as a JSON file in
+// Beacon's data folder, NOT broadcast: who you subscribe to
 // is local/private. Emits TOPIC_SUBS_CHANGED on the bus after a successful
 // write so the reader re-renders its sidebar.
 
-import { stat, readBlob, write, mkdir } from "../../../sdk/system/files.ts";
+import { stat, readBlob, write, mkdir, appDataFolder } from "../../../sdk/system/files.ts";
 import { emit as busEmit } from "../../../sdk/system/bus.ts";
 
-export const SUBS_PATH = "/Home/Library/Beacon/subscriptions.json";
-const DIR = "/Home/Library/Beacon";
+/** Beacon's data folder, and the subscription list in it. */
+const dir = () => appDataFolder("beacon");
+const subsPath = () => `${dir()}/subscriptions.json`;
 export const TOPIC_SUBS_CHANGED = "yore.beacon.subs-changed";
 
 export type SubscriptionKind = "peer" | "rss";
@@ -33,13 +34,13 @@ function normalizeSub(v: unknown): Subscription | null {
 }
 
 async function ensureDir() {
-  const existing = await stat(DIR);
-  if (!existing) await mkdir(DIR);
+  const existing = await stat(dir());
+  if (!existing) await mkdir(dir());
 }
 
 export async function getSubs(): Promise<Subscription[]> {
   try {
-    const blob = await readBlob(SUBS_PATH);
+    const blob = await readBlob(subsPath());
     const arr: unknown = JSON.parse(await blob.text());
     return Array.isArray(arr) ? arr.map(normalizeSub).filter((s): s is Subscription => !!s) : [];
   } catch {
@@ -50,7 +51,7 @@ export async function getSubs(): Promise<Subscription[]> {
 async function save(list: Subscription[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
-  await write(SUBS_PATH, {
+  await write(subsPath(), {
     type: "file",
     blob,
     mime: "application/json",

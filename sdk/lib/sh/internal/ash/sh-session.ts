@@ -37,10 +37,6 @@ import { createVfsAdapter } from "./vfs-adapter.ts";
 
 const enc = new TextEncoder();
 
-// Default cwd when the spawn bridge reports none (older sh.wasm, or a getcwd
-// failure in the guest). The bridge normally carries ash's live cwd (#143).
-const DEFAULT_CWD = "/Home";
-
 // ── Shared domain types ──────────────────────────────────────────────────
 // One shape for the applet-runner context (used by every spawn* helper +
 // the jobCommands/host-command dispatch in `runner`), instead of a
@@ -199,6 +195,10 @@ export async function openShSession(
   } = {},
 ) {
   const adapter = createVfsAdapter(vfs);
+  // The session's HOME, and its cwd when the spawn bridge reports none (older
+  // sh.wasm, or a getcwd failure in the guest). The bridge normally carries
+  // ash's live cwd (#143).
+  const home = vfs.folder("home");
 
   // Window size for full-screen TUIs (vi reads COLUMNS/LINES — WASI has no
   // winsize ioctl); updated by resize() below.
@@ -208,7 +208,7 @@ export async function openShSession(
   // ash's last-known working directory, carried by the yore_spawn bridge (#143)
   // on every external command. Seeded with the launch cwd; refreshed whenever a
   // spawn op reports ash's live cwd.
-  let lastCwd = _opts.cwd || "/Home";
+  let lastCwd = _opts.cwd || home;
 
   // Load applet packages, the curl CA bundle and sh.wasm in parallel — all
   // cached after first launch.
@@ -719,7 +719,7 @@ export async function openShSession(
     async function spawnApplet(argv: string[], cwd: string) {
       const command = argv[0];
       if (command === undefined) return 0;
-      const pwd = cwd || DEFAULT_CWD;
+      const pwd = cwd || home;
       if (cwd) lastCwd = cwd;
       // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
       // (arrows, ESC, `:`) straight to the program, no echo/line-cooking. Restore
@@ -731,8 +731,8 @@ export async function openShSession(
       // launch-time size, breaking resize-mid-edit reflow.
       const fullscreen = interactive && FULLSCREEN.has(command);
       const env: Record<string, string> = fullscreen
-        ? { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd, TERM: "xterm" }
-        : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd };
+        ? { HOME: home, USER: "user", PATH: "/bin", PWD: pwd, TERM: "xterm" }
+        : { HOME: home, USER: "user", PATH: "/bin", PWD: pwd };
       return await withStdin((q) => {
         const stdinPipe = withReadAll(() => q.read());
         const stdout = {
@@ -780,7 +780,7 @@ export async function openShSession(
     // an infinite producer piped into a slow-but-never-exiting consumer).
     async function spawnPipeline(stages: string[][], cwd: string) {
       if (!stages.length) return 0;
-      const pwd = cwd || DEFAULT_CWD;
+      const pwd = cwd || home;
       if (cwd) lastCwd = cwd;
       return withStdin(async (q) => {
         // pipes[i] carries stage i's stdout → stage i+1's stdin.
@@ -816,7 +816,7 @@ export async function openShSession(
 
           const ctx: ShCtx = {
             argv,
-            env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
+            env: { HOME: home, USER: "user", PATH: "/bin", PWD: pwd },
             cwd: pwd,
             stdin: stdinPipe,
             stdout,
@@ -856,7 +856,7 @@ export async function openShSession(
       redirs: Array<{ fd: number; op: number; path: string }>,
       cwd: string,
     ) {
-      const pwd = cwd || DEFAULT_CWD;
+      const pwd = cwd || home;
       if (cwd) lastCwd = cwd;
       return withStdin(async (q) => {
         // Build redirect streams for stdin (fd=0), stdout (fd=1), stderr (fd=2).
@@ -952,7 +952,7 @@ export async function openShSession(
 
         const ctx: ShCtx = {
           argv,
-          env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
+          env: { HOME: home, USER: "user", PATH: "/bin", PWD: pwd },
           cwd: pwd,
           stdin: withReadAll(stdinRead),
           stdout,
@@ -1021,7 +1021,7 @@ export async function openShSession(
     // Returns a Uint8Array of captured stdout bytes, or null if the command is
     // not an external applet (host can't run it).
     async function spawnCapture(argv: string[], cwd: string) {
-      const pwd = cwd || DEFAULT_CWD;
+      const pwd = cwd || home;
       if (cwd) lastCwd = cwd;
       const chunks: Uint8Array[] = [];
       const stdout = {
@@ -1038,7 +1038,7 @@ export async function openShSession(
       // input during this call, so the stdin routing is irrelevant.
       const ctx: ShCtx = {
         argv,
-        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
+        env: { HOME: home, USER: "user", PATH: "/bin", PWD: pwd },
         cwd: pwd,
         stdin: withReadAll(() => Promise.resolve(null)), // empty stdin for capture
         stdout,
@@ -1320,8 +1320,8 @@ export async function openShSession(
         module: shModule,
         sab: childSab,
         argv: ["sh", "--fs"],
-        env: { ..._opts.env, HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
-        cwd: "/Home", // the child chdir()s to the serialized curdir itself
+        env: { ..._opts.env, HOME: home, USER: "user", PATH: "/bin", PWD: home },
+        cwd: home, // the child chdir()s to the serialized curdir itself
         forkBlock: block,
         blockingStdout: true,
         hasTerminal: true,
@@ -1463,7 +1463,7 @@ export async function openShSession(
     sab,
     argv: ["sh"],
     // cwd honors the caller (Filer's "open terminal here").
-    env: { PS1: "$ ", ..._opts.env, HOME: "/Home", USER: "user", PATH: "/bin", PWD: startCwd },
+    env: { PS1: "$ ", ..._opts.env, HOME: home, USER: "user", PATH: "/bin", PWD: startCwd },
     cwd: startCwd,
     hasTerminal: true,
     // What the spawn bridge runs, for ash's command-name completion (§23.14):

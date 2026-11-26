@@ -122,7 +122,7 @@ export interface VolumeSpec {
   readonly volumeID: number;
   /** The Mac name ("Shared"). */
   readonly name: string;
-  /** The folder's VFS path ("/Home/Shared"). */
+  /** The folder's path in the filesystem (home + "/Shared"). */
   readonly path: string;
   readonly readOnly: boolean;
 }
@@ -156,13 +156,15 @@ export function afpTime(ms: number | undefined): number {
 /**
  * The volumes for a list of shared folders: Mac names (mangled to 27 bytes,
  * duplicates numbered), ids from 1, read-only where the VFS refuses writes.
- * `folders` are what sharing stores: /Home-relative ("/Shared").
+ * `folders` are what sharing stores: relative to the home folder `home`
+ * ("/Shared").
  */
 export function volumeSpecs(
   folders: readonly string[],
   isWritablePath: (path: string) => boolean,
+  home: string,
 ): VolumeSpec[] {
-  const paths = folders.map((f) => (f === "/" ? "/Home" : "/Home" + f));
+  const paths = folders.map((f) => (f === "/" ? home : home + f));
   const names = macNamesFor(
     paths.map((p) => p.slice(p.lastIndexOf("/") + 1) || "Home"),
     MAC_VOLUME_MAX,

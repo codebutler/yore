@@ -56,10 +56,11 @@ interface PeerDescriptor {
 
 async function ensureParentFolders(vfs: AppFactoryContext["vfs"], path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
+  const home = vfs.folder("home");
   let cur = "";
   for (const seg of parts) {
     cur += "/" + seg;
-    if (cur === "/Home") continue;
+    if (cur === home) continue;
     try {
       await vfs.mkdir(cur);
     } catch (err) {
@@ -151,6 +152,7 @@ export function create(context: AppFactoryContext) {
   }
   const liveBrushWindows = (): readonly BrushWin[] => context.windows.windows();
   const brushDocumentCfg: DocumentCfg = {
+    app: "brush",
     vfs,
     type: "image",
     appLabel: "Brush",

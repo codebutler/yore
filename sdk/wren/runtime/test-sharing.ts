@@ -11,7 +11,13 @@ import { stub } from "../bindings/define.ts";
 import { nul } from "../bindings/marshal.ts";
 import { Sharing } from "../generated/system/sharing/Sharing.ts";
 import { bindings as sharingBindings } from "../generated/system/sharing/host.ts";
-import { isReserved } from "../../system/sharing.ts";
+import { isReservedIn } from "../../system/sharing/internal/reserved.ts";
+import { vfsAppDataFolder, vfsFolder } from "../../system/files/internal/vfs-folders.ts";
+
+// A test's files are laid out as the Yore VFS is: its folder table answers
+// which folders may never be shared.
+const isReserved = (path: string): boolean =>
+  isReservedIn(path, { folder: vfsFolder, appDataFolder: vfsAppDataFolder });
 
 /** One value the fake shares, and who hears it change. */
 export interface TestSharingCell<T> {
@@ -74,8 +80,8 @@ export function createTestSharing(name = DEFAULT_NAME): TestSharing {
   const sharedFolders = cell<readonly string[]>(DEFAULT_FOLDERS);
   const webServing = cell(false);
   const shellServing = cell(false);
-  // The real members are only the pure ones (isReserved); every member that
-  // reads or writes what the desktop shares is replaced below.
+  // Every member that reads or writes what the desktop shares, and
+  // isReserved (which asks where the folders are), is replaced below.
   const real = defined(
     sharingBindings.find((b) => b.desc === Sharing),
     "sharingBindings.find((b) => b.desc === Sharing) must exist",
@@ -132,6 +138,7 @@ export function createTestSharing(name = DEFAULT_NAME): TestSharing {
     },
     binding: stub(Sharing, {
       ...real,
+      isReserved: ({ path }) => isReserved(path),
       computerName: () => state.name,
       setComputerName: ({ name: next }) => (state.rename(next) ? "saved" : "empty"),
       setFileSharing: ({ on }) => {

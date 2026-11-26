@@ -7,7 +7,8 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 // own walk (completionMembersAt), so the three answers come from one
 // resolver and are checked together.
 
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { join } from "node:path";
 import { TEST_APP_TABLE as APP_TABLE } from "../../test-fixtures/test-app-table.ts";
 import { completionMembersAt } from "../../sdk/platform/renderer/code-editor-completion.ts";
@@ -705,7 +706,16 @@ describe("a document app's exports (G7.2)", () => {
 });
 
 describe("a project that imports a library (Phone Book → Contacts, F12)", () => {
-  const LIB = "/Home/Library/Wrench/Libraries/Contacts.wrench";
+  // Phone Book imports `@libraries/Contacts.wrench`: the user's library
+  // folder, which the bound filesystem places.
+  const LIB = "/Home/Library/wrench/Libraries/Contacts.wrench";
+  let releaseFolders: () => void = () => {};
+  beforeAll(() => {
+    releaseFolders = bindVfsFolders();
+  });
+  afterAll(() => {
+    releaseFolders();
+  });
   async function withLibrary(code?: (c: string) => string) {
     const { resolveLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
     const { libraryUnitId } = await import("./language-provider.ts");

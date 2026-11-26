@@ -211,7 +211,7 @@ async function collectBrushPersistence(
   vfs: VfsInstance,
   evidence: BrushAcceptanceEvidence,
 ): Promise<BrushAcceptanceEvidence> {
-  const drafts = (await vfs.list("/Home/Library/Brush/Drafts")) as readonly Readonly<{
+  const drafts = (await vfs.list("/Home/Library/brush/Drafts")) as readonly Readonly<{
     id?: string;
     path?: string;
   }>[];

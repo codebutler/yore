@@ -1,3 +1,4 @@
+import { vfsAppDataFolder, vfsFolder } from "../../sdk/system/files/internal/vfs-folders.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Every Wren example in Help's Wren section runs — in the same VM Scribe uses
 // (the real wasm, the pc stdlib loaded, so reserved class names collide
@@ -301,6 +302,8 @@ function fakeDesktop() {
   };
 
   const vfs = stub(Files, {
+    folder: ({ name }) => vfsFolder(name),
+    appDataFolder: ({ id }) => vfsAppDataFolder(id),
     isEjectable: () => false,
     listMounts: () => [
       { path: "/", backend: "system", writable: "partial" },

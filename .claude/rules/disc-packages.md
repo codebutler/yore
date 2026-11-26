@@ -15,11 +15,12 @@ const text = await readBlob(`${mountPath}/some/file.txt`); // normal VFS reads
 ```
 
 `ensureDisc(pkgId)` — install/mount **one** package:
-- If the disc is already installed (its `.iso` is in `/Home/Library/Discs/`
-  and its recorded `pkgVersion` matches the registry), it mounts and returns
+- If the disc is already installed (its `.iso` is in the discs folder,
+  `/Home/Library/packages/Discs/` on the VFS — `discsDir()`,
+  `${appDataFolder("packages")}/Discs`, and its recorded `pkgVersion` matches the registry), it mounts and returns
   the `/Discs/<Volume Name>` path — instant, offline, no wizard.
 - Otherwise it runs the **Setup wizard** (Choose Components → install → Finish):
-  fetch → sha256-verify → write the `.iso` under `/Home/Library/Discs/` → mount
+  fetch → sha256-verify → write the `.iso` into the discs folder → mount
   at `/Discs/<Volume Name>`. The wizard **always** shows the Choose Components
   page, even for this lone disc — the single component is required, so it renders
   pre-checked and disabled (can't be unchecked); Next starts the download, Cancel
@@ -176,10 +177,14 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   `isUpdate` flag that switches all wording Install→Update. An update reuses the
   same Welcome→progress→Finish flow as a fresh install (update copy via the
   `isUpdate` flag) — there is no separate Update/Keep confirmation screen.
-- **Stored discs:** `/Home/Library/Discs/<isoName>` — ordinary userFS `file`
-  records (`kind:'disc'`, `versioning:false`). `/Home/Library/Discs` is a
-  carve-out in `USER_WRITABLE_EXCEPTIONS` (`sdk/system/files.ts`) so the user can
-  **delete the `.iso` in Filer to uninstall**.
+- **Stored discs:** `<discsDir()>/<isoName>` — the discs folder is the
+  packages service's data folder's `Discs` (`${appDataFolder("packages")}/Discs`,
+  `/Home/Library/packages/Discs/` on the VFS), asked of the bound filesystem by
+  `discsDir()`/`discPath(name)` in `sdk/system/packages/internal/discs.ts`.
+  Ordinary userFS `file` records (`kind:'disc'`, `versioning:false`). All of
+  `/Home/Library` is user-owned (`user-write-policy.ts` protects only the
+  Trash), so the user can **delete the `.iso` in Filer to uninstall**. A row's
+  `removeAlso` lists file names in the discs folder, not paths.
 - **Mounts:** `/Discs/<Volume Name>` — via `mountIso(entry, { base: "/Discs" })`
   (`sdk/system/files/internal/iso-mount.ts`). Session-scoped: **no auto-remount on boot** — a disc
   re-mounts only when an app calls `ensureDisc` again (instant, from the stored

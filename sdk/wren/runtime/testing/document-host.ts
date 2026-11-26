@@ -11,7 +11,8 @@ import { makeDocumentKind, type KindDeps } from "../../../lib/documents/internal
 import type { FakeDialogs, FakeFilesApi, FakeTimerTable } from "./fakes.ts";
 import type { TestSessionHub, TestSessionUser } from "../test-session.ts";
 import { windowSystem, type Window } from "../../../gui/internal/widgets/window.ts";
-import { markDocumentEdited, isDraftPath } from "../../../system/documents/model.ts";
+import { markDocumentEdited, draftsDir } from "../../../system/documents/model.ts";
+import { vfsAppDataFolder, vfsFolder } from "../../../system/files/internal/vfs-folders.ts";
 import { authorizeDocumentClose } from "../../../system/documents/internal/document-close-lifecycle.ts";
 import {
   isWindowDocumentEdited,
@@ -23,6 +24,15 @@ import { answersAsk, askProgram } from "../../../system/program/internal/program
 import type { DocumentCfg } from "../../../system/documents/model.ts";
 import type { Session } from "../../../net/yorelink.ts";
 import { YoreError } from "../../../std/errors.ts";
+
+// The fake files are laid out as the Yore VFS is: its folder table answers
+// where the Trash, the Documents folder and an app's drafts are.
+const FOLDERS = { appDataFolder: vfsAppDataFolder };
+
+/** Whether `path` is one of `cfg`'s app's drafts, in the fake files. */
+function isDraftPath(cfg: Pick<DocumentCfg, "app" | "draftsFolder">, path: string | null): boolean {
+  return !!path && !!cfg.app && path.startsWith(`${draftsDir(cfg, FOLDERS)}/`);
+}
 
 interface Entry {
   readonly id: string;
@@ -106,9 +116,10 @@ export function createDocumentHost(options: {
   const trash = (path: string): string => {
     const entry = stat(path);
     if (!entry) throw new YoreError(`There is no ${path}.`, "ENOENT");
-    let destination = `/Home/Trash/${entry.name}`;
+    const trashFolder = vfsFolder("trash");
+    let destination = `${trashFolder}/${entry.name}`;
     for (let n = 2; files.exists(destination); n++)
-      destination = `/Home/Trash/${entry.name} ${String(n)}`;
+      destination = `${trashFolder}/${entry.name} ${String(n)}`;
     originalPaths.set(entry.id, path);
     return move(path, destination).path;
   };
@@ -170,7 +181,7 @@ export function createDocumentHost(options: {
         inodeOf: (path) => promiseFrom(() => stat(path)?.id ?? null),
         createDraft: (cfg) => {
           return promiseFrom(() => {
-            const folder = `/Home/Library/${cfg.appLabel}/Drafts`;
+            const folder = draftsDir(cfg, FOLDERS);
             let path = `${folder}/Draft`;
             for (let n = 2; files.exists(path); n++) path = `${folder}/Draft ${String(n)}`;
             files.write(path, "", cfg.type);
@@ -192,6 +203,7 @@ export function createDocumentHost(options: {
           return opened;
         },
         isDraftPath,
+        documentsFolder: () => vfsFolder("documents"),
         removeDraft: (path, edited) => {
           return promiseFrom(() => {
             if (edited) trash(path);

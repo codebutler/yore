@@ -8,6 +8,7 @@ import { Packages } from "../generated/system/packages/Packages.ts";
 import { Sync } from "../generated/system/sync/Sync.ts";
 import type { PackageInfo } from "../../system/packages.ts";
 import type { SyncShare } from "../../system/sync.ts";
+import { vfsFolder } from "../../system/files/internal/vfs-folders.ts";
 
 /** One fake shelf: the catalog and the synced folders a test run sees. */
 export interface TestShelf {
@@ -53,7 +54,7 @@ export function createTestShelf(): TestShelf {
     {
       id: "share-1",
       name: "Recipes",
-      localRoot: "/Home/Sync/Recipes",
+      localRoot: `${vfsFolder("sync")}/Recipes`,
       paused: false,
       lastSyncAt: null,
       isOwner: true,

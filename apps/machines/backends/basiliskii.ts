@@ -48,6 +48,7 @@ import {
   stat as vfsStat,
   write as vfsWrite,
   type FileRecord,
+  folder as namedFolder,
 } from "../../../sdk/system/files.ts";
 import { ensureAudio } from "../../../sdk/platform/audio.ts";
 import {
@@ -64,7 +65,6 @@ import {
 } from "./ethernet-address.ts";
 
 const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
-const EXTFS_ROOT = "/Home/Documents";
 
 interface BasiliskConfig {
   rom: string;
@@ -79,7 +79,7 @@ interface BasiliskConfig {
 
 /** Where the Mac's invisible files are kept between boots (a hidden folder:
  *  out of Filer's and AppleShare's listings). basilisk-extfs-seed.ts. */
-const EXTFS_HIDDEN_ROOT = `${EXTFS_ROOT}/${EXTFS_HIDDEN_FOLDER}`;
+const extfsHiddenRoot = () => `${namedFolder("documents")}/${EXTFS_HIDDEN_FOLDER}`;
 
 /** The Mac fields a listed record carries (FileEntry does not type them). */
 interface MacFields {
@@ -139,9 +139,12 @@ async function collectExtfsTree(root: string, skip?: (path: string) => boolean) 
  *  the Mac had it, with the .finf/.rsrc helpers the engine reads. */
 async function seedExtfsFromHome(): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
   try {
-    const visible = await collectExtfsTree(EXTFS_ROOT, (path) => path === EXTFS_HIDDEN_ROOT);
-    const hidden = (await vfsExists(EXTFS_HIDDEN_ROOT))
-      ? await collectExtfsTree(EXTFS_HIDDEN_ROOT)
+    const visible = await collectExtfsTree(
+      namedFolder("documents"),
+      (path) => path === extfsHiddenRoot(),
+    );
+    const hidden = (await vfsExists(extfsHiddenRoot()))
+      ? await collectExtfsTree(extfsHiddenRoot())
       : [];
     return mergeExtfsSeeds(visible, hidden);
   } catch (e) {
@@ -174,8 +177,8 @@ async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
   let hiddenReady = false;
   if (docs.some((d) => d.invisible)) {
     try {
-      if (!(await vfsExists(EXTFS_HIDDEN_ROOT))) await vfsMkdir(EXTFS_HIDDEN_ROOT);
-      await vfsPatch(EXTFS_HIDDEN_ROOT, { hidden: true });
+      if (!(await vfsExists(extfsHiddenRoot()))) await vfsMkdir(extfsHiddenRoot());
+      await vfsPatch(extfsHiddenRoot(), { hidden: true });
       hiddenReady = true;
     } catch (e) {
       console.warn("[machines] basiliskii ExtFS hidden folder:", e);
@@ -184,7 +187,7 @@ async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
   for (const doc of docs) {
     const parts = doc.relPath.split("/").filter(Boolean);
     if (!parts.length || (doc.invisible && !hiddenReady)) continue;
-    const root = doc.invisible ? EXTFS_HIDDEN_ROOT : EXTFS_ROOT;
+    const root = doc.invisible ? extfsHiddenRoot() : namedFolder("documents");
     await mkdirs(root, parts.slice(0, -1));
     const path = `${root}/${doc.relPath}`;
     const blob = new Blob([doc.data.slice()]);
@@ -207,7 +210,7 @@ async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
       // A file the Mac made visible again leaves the hidden folder (the
       // hidden folder is ours; a visible file is never removed).
       if (!doc.invisible) {
-        const stale = `${EXTFS_HIDDEN_ROOT}/${doc.relPath}`;
+        const stale = `${extfsHiddenRoot()}/${doc.relPath}`;
         if (await vfsExists(stale)) await vfsRemove(stale);
       }
     } catch (e) {
@@ -217,7 +220,7 @@ async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
   // An invisible folder keeps its flag, so what is inside stays the Mac's.
   if (!hiddenReady) return;
   for (const folder of foldExtfsFolders(plain, dirs)) {
-    const path = `${EXTFS_HIDDEN_ROOT}/${folder.relPath}`;
+    const path = `${extfsHiddenRoot()}/${folder.relPath}`;
     try {
       if (await vfsExists(path))
         await vfsPatch(path, { finderFlags: folder.finderFlags } as FileRecord);

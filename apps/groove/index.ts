@@ -83,6 +83,7 @@ export function create() {
       void alertDialog(error instanceof Error ? error.message : String(error), { title: "Groove" });
   }
   const config: DocumentCfg = {
+    app: "groove",
     type: "music",
     appLabel: "Groove",
     fileIcon: "px-keyboard-music",
@@ -108,7 +109,7 @@ export function create() {
     try {
       const path = await openFileDialog({
         title: "Open MIDI in Groove",
-        folder: "/Home/Music",
+        folder: files.folder("music"),
         fileAccept: ".mid,.midi,.rmi",
         parent: win,
       });

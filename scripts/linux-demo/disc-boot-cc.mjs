@@ -178,9 +178,9 @@ fail(booted, "Linux kernel booted (kernel service isActive)");
 fail(routeHits.n === 1, `squashfs fetched exactly once (got ${String(routeHits.n)})`);
 const persisted = await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
-  return !!(await vfs.stat("/Home/Library/Discs/linux-base.squashfs"));
+  return !!(await vfs.stat("/Home/Library/packages/Discs/linux-base.squashfs"));
 });
-fail(persisted, "squashfs persisted to /Home/Library/Discs");
+fail(persisted, "squashfs persisted to /Home/Library/packages/Discs");
 
 console.log(`[disc-boot-cc] install-path checks done (${String(failed)} failures so far)`);
 

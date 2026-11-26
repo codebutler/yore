@@ -26,6 +26,7 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import { customDialog } from "../../dialog/internal/open-dialog.ts";
 import { loadPickerBrowseView } from "../../dialog/internal/file-picker-browse.ts";
 import { isTextInput, pushHandler } from "../../keyboard.ts";
+import { folder } from "../../files.ts";
 import type { DocumentCfg, DocumentSourceItem, DocumentTemplate } from "../model.ts";
 import {
   dialogTabs,
@@ -202,7 +203,7 @@ export async function showDocumentDialog(
   // ── Existing: the file picker's browse view, filtered ────────────────
   const existingChoice = choiceSignal("existing");
   const browse = createBrowseView({
-    startPath: existingStartFolder(recents, cfg.startFolder),
+    startPath: existingStartFolder(recents, cfg.startFolder ?? folder("documents")),
     multi: false,
     selectableTypes: null,
     acceptFolders: false,

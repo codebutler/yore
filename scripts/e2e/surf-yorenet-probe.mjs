@@ -237,13 +237,13 @@ try {
   const id = identitySchema.parse(ev("probeIdentity"));
   fixture = fixture.replaceAll("{{HOST}}", id.hostname).replaceAll("{{KEY}}", id.pubkey);
   publish(
-    `(async()=>{const f=await import('/sdk/system/files.ts');if(!await f.stat('/Home/Library/Web/Public/compare'))await f.mkdir('/Home/Library/Web/Public/compare');for(const name of ['index.md','result.md'])await f.write('/Home/Library/Web/Public/compare/'+name,{type:'webpage',name,body:${JSON.stringify(fixture)}});return true;})()`,
+    `(async()=>{const f=await import('/sdk/system/files.ts');if(!await f.stat('/Home/Library/web/Public/compare'))await f.mkdir('/Home/Library/web/Public/compare');for(const name of ['index.md','result.md'])await f.write('/Home/Library/web/Public/compare/'+name,{type:'webpage',name,body:${JSON.stringify(fixture)}});return true;})()`,
   );
   if (peerMode)
     check(
       "reader has no local copy of the published fixture",
       ev(
-        "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/Web/Public/compare/index.md')).then(f=>!f)",
+        "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/web/Public/compare/index.md')).then(f=>!f)",
       ),
     );
   const wire = z
@@ -262,7 +262,7 @@ try {
   const fullHtml =
     '<!doctype html><html><head><title>Authored HTML</title><style>body {margin:0;padding:12px;background:#ffe6f0;color:#a00050;font-family:Cairo,sans-serif} h1 {font-size:21px}</style></head><body data-authored="yes"><h1>Authored document</h1><p id="request">Query: none; POST: none</p><input value="Native control"><script>document.documentElement.dataset.clientScript="ran"</script></body></html>';
   publish(
-    `(async()=>{const f=await import('/sdk/system/files.ts');await f.write('/Home/Library/Web/Public/compare/counter.md',{type:'webpage',name:'counter.md',body:${JSON.stringify(counter)}});await f.write('/Home/Library/Web/Public/compare/authored.html',{type:'webpage',name:'authored.html',body:${JSON.stringify(fullHtml)}});return true;})()`,
+    `(async()=>{const f=await import('/sdk/system/files.ts');await f.write('/Home/Library/web/Public/compare/counter.md',{type:'webpage',name:'counter.md',body:${JSON.stringify(counter)}});await f.write('/Home/Library/web/Public/compare/authored.html',{type:'webpage',name:'authored.html',body:${JSON.stringify(fullHtml)}});return true;})()`,
   );
   const head = z
     .looseObject({

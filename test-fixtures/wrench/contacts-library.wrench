@@ -39,7 +39,7 @@ modules:
       import "system/files" for Files
 
       // A small address book, as a library. Any project uses it with one line:
-      //   import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
+      //   import "@libraries/Contacts.wrench" for Contacts
       // What a library exports is its modules' classes; its form (Try) is only for
       // running it on its own.
       class Contacts {

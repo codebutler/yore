@@ -292,7 +292,9 @@ function createImportSession() {
 let importSession = createImportSession();
 /** Where files dropped from outside on a window (not on a folder) land: the
  *  Desktop, as when they are dropped on the desktop itself. */
-export const OUTSIDE_DROP_FOLDER = "/Home/Desktop";
+export function outsideDropFolder(): string {
+  return boundFileSystem().folder("desktop");
+}
 
 export function beginExternalDropImports(): () => Promise<void> {
   if (importSession.closing) importSession = createImportSession();
@@ -312,7 +314,7 @@ export function importOutsideDrop(files: readonly ExternalDropFile[]): Promise<s
   }
   // A failed import is reported where it fails (reportFileOperation); the
   // widget is given no paths.
-  return session.import(files, OUTSIDE_DROP_FOLDER).catch(() => []);
+  return session.import(files, outsideDropFolder()).catch(() => []);
 }
 
 /** A drop that arrived after the desktop ended: said in the console always,

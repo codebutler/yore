@@ -5,6 +5,8 @@ import { roomIdForSecret } from "../invite.ts";
 const files = new Map<string, string>();
 await mock.module("../../files.ts", () => ({
   mkdir: async () => {},
+  folder: (name: string) => (name === "home" ? "/Home" : `/Home/${name}`),
+  appDataFolder: (id: string) => `/Home/Library/${id}`,
   write: (path: string, opts: { body: string }) => {
     return fixturePromise(() => {
       files.set(path, opts.body);
@@ -26,7 +28,7 @@ await mock.module("../../files.ts", () => ({
 const { loadShare } = await import("./store.ts");
 
 test("older share records derive a shared room ID without changing local storage identity", async () => {
-  const path = "/Home/Library/Sync/local-id/share.json";
+  const path = "/Home/Library/sync/local-id/share.json";
   files.set(
     path,
     JSON.stringify({

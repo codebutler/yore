@@ -49,7 +49,7 @@ export const Markdown = defineService("Markdown", {
       t.bool,
       "Whether `path` names an HTML page (`.html`, `.htm`) rather than a Markdown one.",
       {
-        docs: 'Pages with these extensions are authored as raw HTML and shown without\nthe Markdown pass (the page look still applies).\n\n```wren\nimport "lib/markdown" for Markdown\nSystem.print(Markdown.isHtmlPath("/Home/Site/index.html")) //> true\nSystem.print(Markdown.isHtmlPath("/Home/Site/about.md")) //> false\n```',
+        docs: 'Pages with these extensions are authored as raw HTML and shown without\nthe Markdown pass (the page look still applies).\n\n```wren\nimport "lib/markdown" for Markdown\nimport "system/files" for Files\nSystem.print(Markdown.isHtmlPath(Files.folder("site") + "/index.html")) //> true\nSystem.print(Markdown.isHtmlPath(Files.folder("site") + "/about.md")) //> false\n```',
       },
     ),
     pageDocument: method(

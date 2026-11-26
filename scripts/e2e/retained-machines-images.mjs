@@ -35,7 +35,7 @@ try {
     };
     /** @param {string} id @param {unknown} manifest @param {number} bytes */
     const seed = async (id, manifest, bytes) => {
-      const dir = `/Home/Library/Machines/${id}`;
+      const dir = `/Home/Library/machines/${id}`;
       await mkdirp(dir);
       const json = new Blob([JSON.stringify(manifest)], { type: "application/json" });
       await vfs.write(`${dir}/image.json`, {

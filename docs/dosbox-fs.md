@@ -8,7 +8,7 @@
 
 ## What's implemented (as of this doc)
 
-The persistent C: drive is an in-memory (MEMFS) copy of `/Home/Library/DOS`,
+The persistent C: drive is an in-memory (MEMFS) copy of `/Home/Library/dosbox`,
 kept live-synchronized in **both** directions:
 
 - **Boot:** the folder is read recursively and seeded onto C: before DOS
@@ -17,7 +17,7 @@ kept live-synchronized in **both** directions:
   write/delete/rename; changes are coalesced and flushed to the VFS on a
   600 ms debounce, plus a final capture-and-flush on reboot/quit.
 - **Inbound (VFS → DOS), new for #115:** while a persistent session runs, a
-  `vfs.subscribe("/Home/Library/DOS", …)` mirrors external changes (Filer
+  `vfs.subscribe("/Home/Library/dosbox", …)` mirrors external changes (Filer
   drops, renames, deletes, edits) into the live MEMFS on the same debounce.
   DOS sees the file on its next directory read — no reboot. Folder moves are
   seeded as whole subtrees (children of a moved folder get no notifications

@@ -2,7 +2,7 @@ import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import { uniqueName } from "../../sdk/system/files.ts";
 import { joinShare } from "../../sdk/system/sync.ts";
 import { traceCalendar } from "./debug.ts";
-import { CALENDAR_ROOT } from "./calendars.ts";
+import { calendarRoot } from "./calendars.ts";
 import { parseShareLink } from "./calendar-share.ts";
 import { joinLocation } from "./calendar-flows.ts";
 
@@ -19,10 +19,10 @@ export async function joinCalendarLink(
     { title: "Add shared calendar", okLabel: "Add to Calendar" },
   );
   if (!agreed) return "cancelled";
-  const basename = await uniqueName(CALENDAR_ROOT, link.name);
-  const target = `${CALENDAR_ROOT}/${basename}`;
+  const basename = await uniqueName(calendarRoot(), link.name);
+  const target = `${calendarRoot()}/${basename}`;
   const share = await joinShare(link.syncUrl, { localRoot: target });
-  const location = joinLocation(target, share.localRoot, CALENDAR_ROOT);
+  const location = joinLocation(target, share.localRoot, calendarRoot());
   if (location === "already-elsewhere") {
     await alertDialog(
       `This calendar is already synced into ${share.localRoot}. Move that folder into Calendar to see it.`,

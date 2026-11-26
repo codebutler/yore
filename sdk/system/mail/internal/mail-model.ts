@@ -58,7 +58,7 @@ export interface MailEnvelope {
 
 /** A message in a mailbox folder. */
 export interface MailItem {
-  /** Its id in the mailbox (the file's id under /Home/Library/Mail). */
+  /** Its id in the mailbox (the file's id in mail's data folder). */
   readonly id: string;
   /** The letter. */
   readonly envelope: MailEnvelope;

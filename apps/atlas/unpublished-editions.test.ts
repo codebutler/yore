@@ -6,7 +6,8 @@
 // the timeline's ticks and Play must all treat them as not there (plan ruling
 // 10, amended: the PR may merge before publishing).
 
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
 import { resolvePackageEntry } from "../../sdk/system/packages/internal/channel.ts";
 import { publishedOf } from "../../sdk/system/packages/internal/status.ts";
@@ -17,6 +18,15 @@ import { discPlayable, playableYears, playYears } from "./play.ts";
 import { editionCard } from "./timeline.ts";
 import { mapEntries } from "./map-picker.ts";
 import { encodeMap } from "./trip-file.ts";
+
+// The app asks for its folders by name: bind the VFS's answers.
+let releaseFolders = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 const NEW = ["atlas-1999", "atlas-2002", "atlas-2003", "atlas-2005"];
 /** What the host publishes today: a latest.json for the three old years. */

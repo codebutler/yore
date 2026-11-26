@@ -96,13 +96,14 @@ function withImport(line: string, snippet: Snippet): Snippet {
 function folderActionSnippet(): Snippet {
   const text = [
     `import "wren/stdlib/folder-action" for FolderAction`,
-    `FolderAction.watch("/Home/Inbox", {`,
+    `import "system/files" for Files`,
+    `FolderAction.watch(Files.folder("documents") + "/Inbox", {`,
     `  "onAdd": Fn.new {|e|`,
     `    System.print("added: %(e["path"])")`,
     `  },`,
     `})`,
   ].join("\n");
-  const pathStart = text.indexOf('"/Home/Inbox"');
+  const pathStart = text.indexOf('"/Inbox"');
   return { text, cursorOffset: pathStart >= 0 ? pathStart + 1 : null };
 }
 

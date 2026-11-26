@@ -535,7 +535,7 @@ try {
       assert.equal(brush.routeResults.length, 3);
     } else assert.equal(brush.routeResults.length, 0);
     assert.ok(brush.inode);
-    assert.equal(brush.path, "/Home/Library/Brush/Drafts/Draft");
+    assert.equal(brush.path, "/Home/Library/brush/Drafts/Draft");
     assert.equal(brush.recordType, "image");
     assert.ok(brush.bodySha256);
     assert.equal(brush.bodyPngSha256, brush.canvasPngSha256);

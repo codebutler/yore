@@ -55,6 +55,9 @@ test("Image.file shows nothing where the host has no files, or cannot read one",
       files: {
         fileUrl: () => Promise.reject(new Error("gone")),
         listFolder: () => fixturePromise(() => []),
+        folder: () => {
+          throw new Error("ENOTSUP: no named folders");
+        },
       },
     },
   });

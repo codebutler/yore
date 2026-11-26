@@ -1,8 +1,18 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { expect, test } from "bun:test";
+import { beforeAll, afterAll, expect, test } from "bun:test";
 import { pkgStatus, publishedOf } from "./status.ts";
 import { NO_FILE_STORE, bindPackageFileStore, requirePackageFileStore } from "./file-store.ts";
 import type { Pkg } from "./status.ts";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 // A "files" package on a host with no package file store (the native desktop)
 // is unavailable, with the reason, instead of reaching for a missing global.

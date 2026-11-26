@@ -183,7 +183,7 @@ test("the project's emitted document-kind boot and start use the isolated bindin
       await host.settled();
       const copies = host.copies();
       expect(copies.filter((f) => f.shown)).toHaveLength(1);
-      expect(host.fakes.files.exists("/Home/Library/Jots/Drafts/Draft")).toBe(true);
+      expect(host.fakes.files.exists("/Home/Library/scripts/Drafts/Jots/Draft")).toBe(true);
       expect(host.vm.errors()).toEqual([]);
     } finally {
       await host.dispose();
@@ -212,7 +212,7 @@ Testie.test("Documents") {|it|
       shown.show()
     }
     kind.start()
-    Expect.value(shown.document.path).toEqual("/Home/Library/Jots/Drafts/Draft")
+    Expect.value(shown.document.path).toEqual("/Home/Library/scripts/Drafts/Jots/Draft")
     shown.close()
   }
 }
@@ -282,7 +282,7 @@ for (const thread of ["main", "worker"] as const)
 test("restored drafts keep their edited state and Cancel preserves their file", async () => {
   await isolated(async () => {
     const fakes = createFakes();
-    const path = "/Home/Library/Jots/Drafts/Draft";
+    const path = "/Home/Library/scripts/Drafts/Jots/Draft";
     fakes.files.write(path, "saved work", "jot");
     const p = setModuleCode(
       codeOnlyProject(),

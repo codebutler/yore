@@ -1,6 +1,6 @@
 // linux-store.ts — host-side state for installed NixOS persistence (#177).
 //
-// Layout under /Home/Library/Linux/:
+// Layout in the Linux data folder (linuxRoot()):
 //   state.json                         MMU { installed, generation, kernelAbi, … }
 //   state-nommu.json                   NOMMU state metadata
 //   disks/vdb                          MMU CBHD sparse dirty overlay (legacy path)
@@ -35,8 +35,19 @@ import {
   type LinuxStateBaseline,
 } from "./state-baseline.ts";
 import { liveWriteSizes } from "../../../system/files/internal/open-write.ts";
+import { appDataFolder } from "../../../system/files.ts";
 
-export const LINUX_ROOT = "/Home/Library/Linux";
+/**
+ * The Linux data folder, asked of the bound filesystem at call time.
+ *
+ * Its id is "Linux", not the app id "linux": the guest image (nix-wasm's
+ * yore-bootloader and bootstrap) writes its boot generations and offline home
+ * through 9P at /mnt/yore/Home/Library/Linux, so the folder's name is a
+ * contract with the published image. Renaming it waits on a republished image.
+ */
+export function linuxRoot(): string {
+  return appDataFolder("Linux");
+}
 export const LINUX_LOCK_NAME = "cb.linux.state";
 export const STATE_SECTOR = TINYEMU_BLOCK_SIZE; // 512 — virtio-blk
 /** Default capacity for a fresh state disk (bytes). Sparse on disk via CBHD;
@@ -94,16 +105,16 @@ export type LinuxStoreVfs = {
 };
 
 export function linuxStatePath(mode: LinuxMode = "mmu"): string {
-  return mode === "nommu" ? `${LINUX_ROOT}/state-nommu.json` : `${LINUX_ROOT}/state.json`;
+  return mode === "nommu" ? `${linuxRoot()}/state-nommu.json` : `${linuxRoot()}/state.json`;
 }
 export function linuxDiskPath(mode: LinuxMode = "mmu"): string {
-  return mode === "nommu" ? `${LINUX_ROOT}/disks/vdb-nommu` : `${LINUX_ROOT}/disks/vdb`;
+  return mode === "nommu" ? `${linuxRoot()}/disks/vdb-nommu` : `${linuxRoot()}/disks/vdb`;
 }
 export function linuxDiskJournalDir(mode: LinuxMode = "mmu"): string {
   return `${linuxDiskPath(mode)}.journal`;
 }
 export function linuxBootDir(): string {
-  return `${LINUX_ROOT}/boot`;
+  return `${linuxRoot()}/boot`;
 }
 export function linuxBootModeDir(mode: LinuxMode = "mmu"): string {
   return `${linuxBootDir()}/${mode}`;
@@ -115,7 +126,7 @@ export function linuxBootSelectedPath(mode: LinuxMode = "mmu"): string {
   return `${linuxBootModeDir(mode)}/selected.json`;
 }
 export function linuxHomeDir(): string {
-  return `${LINUX_ROOT}/home`;
+  return `${linuxRoot()}/home`;
 }
 
 async function mkdirp(v: LinuxStoreVfs, path: string): Promise<void> {
@@ -159,9 +170,9 @@ async function vfsOf(v?: LinuxStoreVfs): Promise<LinuxStoreVfs> {
 
 export async function ensureLinuxTree(v?: LinuxStoreVfs): Promise<void> {
   const vfs = await vfsOf(v);
-  await mkdirp(vfs, `${LINUX_ROOT}/disks`);
-  await mkdirp(vfs, `${LINUX_ROOT}/boot`);
-  await mkdirp(vfs, `${LINUX_ROOT}/home`);
+  await mkdirp(vfs, `${linuxRoot()}/disks`);
+  await mkdirp(vfs, `${linuxRoot()}/boot`);
+  await mkdirp(vfs, `${linuxRoot()}/home`);
 }
 
 export async function loadLinuxState(

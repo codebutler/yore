@@ -1061,16 +1061,18 @@ the UserControl's class, with its own controls and fields.
   something the form keeps, or a call to a moved control's method, stops
   the command, which names it.
 - **Libraries and packs:** a library's UserControls, and those of the
-  packs in `Library/Wrench/Controls`, are in the Toolbox too (see
+  packs in `Library/wrench/Controls`, are in the Toolbox too (see
   Libraries).
 
 ## Libraries
 
 A project uses another project's code by importing it, with Wren's own
-`import` and the other project's file:
+`import` and the other project's file. A library kept in your library
+folder (`Library/wrench/Libraries`, where Wrench puts the Card Table Library
+the card games use) is named with `@libraries/` and its file name:
 
 ```wren
-import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
+import "@libraries/Contacts.wrench" for Contacts
 ```
 
 - The import line is the reference: there is no list of libraries anywhere
@@ -1085,7 +1087,7 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
   Its controls stay the library's; to change it, open the library. A
   library UserControl named like the project's own, or like another
   library's, is marked on its import line and stops Start there.
-- **Controls packs.** Every project in `Library/Wrench/Controls` is a pack:
+- **Controls packs.** Every project in `Library/wrench/Controls` is a pack:
   its UserControls are in every project's Toolbox, under the pack's name,
   whether the project imports it or not. Placing one on a form adds the
   import line to that form's code (`import ".../Controls/Review
@@ -1094,11 +1096,12 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
   Undo takes the control away; the import line stays, as code. A pack
   saved, added or removed shows in the Toolbox at once. The Dinner Review
   sample places Rating and Scale from the Review Controls pack.
-- The path is the library's file. It can be relative to the importing
+- The path is the library's file. `@libraries/…` is a file in your library
+  folder, from any project. Any other path can be relative to the importing
   file (`import "Contacts.wrench"`, `import "../Libraries/Contacts.wrench"`),
   and a library's own imports are relative to the library. A project that
-  has not been saved yet is a draft in `Library/Wrench/Drafts`, so a relative path
-  is relative to that; an absolute path works from anywhere.
+  has not been saved yet is a draft in `Library/wrench/Drafts`, so a relative path
+  is relative to that; an absolute path and `@libraries/…` work from anywhere.
 - A library can import other libraries. Two imports of one file, however
   they spell its path, are the same library.
 - A missing file, a file that is not a project, or a name the library does
@@ -2243,7 +2246,10 @@ Selected to it and bind detail fields to `store.selection.value.name`),
 running form's **History** (Undo, Redo and the History panel are in the
 run window's title palette; `transact(label) { … }` makes several one).
 **Persist** names a file: the Store reads it as it loads, saves after
-each change, and reloads when another program writes it.
+each change, and reloads when another program writes it. A name with no
+leading `/` (`Favorites.json`) is a file in the program's own data folder:
+an app's (`Files.appDataFolder` of its app id), or, for a run in Wrench, a
+folder named after the project in the scripting service's data folder.
 
 ### Sharing a Store (Share)
 
@@ -2718,7 +2724,7 @@ Shipped Wrench apps appear under `/Apps` as `.wap` files. They launch from
 Start or Filer and open for editing in the **Installed Apps** tab. Filer's
 **Open With** menu also offers Text for raw YAML. A `Help.md` resource inside
 the project supplies its Help page. Shared library projects live under
-`Library/Wrench/Libraries` or `Library/Wrench/Controls`; existing files at
+`Library/wrench/Libraries` or `Library/wrench/Controls`; existing files at
 those paths are left alone.
 
 ### Apps
@@ -2727,7 +2733,7 @@ those paths are left alone.
   persistence. Its resizable SplitView, Toolbar and StatusBar surround linked
   detail fields and a modal editor. The title palette imports/exports JSON and
   prints the contact form or a multipage directory. Opening it installs
-  **Contacts Library** in `Library/Wrench/Libraries` when absent.
+  **Contacts Library** in `Library/wrench/Libraries` when absent.
 - **Tasks (Form)** uses records, a Store and a Repeater for tasks and daily
   habits. It includes streaks, persistence, undo/redo and optional YoreLink
   sharing. **Tasks (Code)** has the same UI and features, built entirely in code.
@@ -2743,7 +2749,7 @@ those paths are left alone.
   document, with undo, sharing and SVG export.
 - **Dinner Review** places Rating, Scale and slotted Card controls from
   **Review Controls**. Each Rating has independent state and raises Changed
-  events. Opening it installs the pack in `Library/Wrench/Controls` when absent.
+  events. Opening it installs the pack in `Library/wrench/Controls` when absent.
 - **Tic-Tac-Toe** starts with local two-player play; Host and Join share a
   board through YoreLink. Local returns to an independent board.
 - **Chat Room** offers the Buzz chat service or a raw YoreNet channel in one

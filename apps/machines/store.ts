@@ -1,5 +1,5 @@
 // store.ts — persistence for Machines. Pure record helpers (bun-tested)
-// + a VFS-backed library under /Home/Library/Machines/vms/<id>/:
+// + a VFS-backed library under /Home/Library/machines/vms/<id>/:
 //   vm.json       — VmRecord metadata
 //   snapshot      — opaque save-state Blob (RAM/device; whole-file replace)
 //   disks/hda     — sparse dirty-block overlay (CBHD; VirtualBox-style COW)
@@ -10,10 +10,10 @@
 // / trash them, matching base images in image-store.ts. On first use we
 // deleteDatabase("yore-machines") — no cross-version migrate (toy posture).
 // Persistent disks (phase 5): base images stay pristine under
-// /Home/Library/Machines/<imageId>/; per-VM dirties live in disks/hda.
+// /Home/Library/machines/<imageId>/; per-VM dirties live in disks/hda.
 // The manager flushes that overlay on a timer, on Power Off, and on pagehide.
 
-import { MACHINES_DIR } from "./image-store.ts";
+import { machinesDir } from "./image-store.ts";
 import type * as VfsModule from "../../sdk/system/files.ts";
 
 export interface VmRecord {
@@ -30,8 +30,10 @@ export interface VmRecord {
   overrides?: Record<string, unknown>;
 }
 
-/** Per-VM folder: `/Home/Library/Machines/vms/<id>/`. */
-export const VMS_DIR = `${MACHINES_DIR}/vms`;
+/** The VMs' folder; each VM's is `<vmsDir()>/<id>/`. */
+export function vmsDir(): string {
+  return `${machinesDir()}/vms`;
+}
 export const VM_JSON = "vm.json";
 export const VM_SNAPSHOT = "snapshot";
 export const VM_DISK_HDA = "disks/hda";
@@ -120,7 +122,7 @@ export function makeVmRecord(
 
 /** Folder path for a VM id (filesystem-safe UUIDs / ids as-is). */
 export function vmDir(id: string): string {
-  return `${VMS_DIR}/${id}`;
+  return `${vmsDir()}/${id}`;
 }
 
 export function vmJsonPath(id: string): string {
@@ -225,8 +227,8 @@ async function writeVmJson(v: Vfs, rec: VmRecord): Promise<void> {
 export async function listVms(): Promise<VmRecord[]> {
   await wipeLegacyIdb();
   const v = await vfs();
-  if (!(await v.stat(VMS_DIR))) return [];
-  const entries = await v.list(VMS_DIR).catch(() => []);
+  if (!(await v.stat(vmsDir()))) return [];
+  const entries = await v.list(vmsDir()).catch(() => []);
   const out: VmRecord[] = [];
   for (const e of entries as { name: string; type?: string }[]) {
     if (e.type !== "folder") continue;

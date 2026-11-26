@@ -2,6 +2,28 @@
 // matching, and the rows each list shows. The folders themselves come
 // through the files of the list's host (host-services.ts, `FileHost`).
 
+/** A list's folder as it is given: a path, or one word with no slash — the
+ *  name of a folder the host knows by meaning ("documents") — kept as the
+ *  name until the host is asked where it is. */
+export function folderSpec(folder: string): string {
+  return folder === "" || folder.includes("/") ? normalizePath(folder) : folder;
+}
+
+/** Where a list's folder is: a path as it is, a named folder as the host's
+ *  files say; null when there are no files or they have no such folder. */
+export function resolveFolder(
+  files: { folder(name: string): string } | undefined,
+  folder: string,
+): string | null {
+  if (folder.startsWith("/")) return folder;
+  if (!files) return null;
+  try {
+    return normalizePath(files.folder(folder));
+  } catch {
+    return null;
+  }
+}
+
 /** A VFS listing entry, as far as these lists care. */
 export interface FileEntry {
   readonly name: string;

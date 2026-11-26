@@ -19,7 +19,7 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createWasm4Store, type CatalogGame } from "./store.ts";
 import { Wasm4Console } from "./player.ts";
 import { confirmDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
-import { readBlob, writeBlob } from "../../sdk/system/files.ts";
+import { readBlob, writeBlob, folder } from "../../sdk/system/files.ts";
 import { isTouch } from "../../sdk/system/environment.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 const COLORS = [
@@ -189,7 +189,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
   const importDisk = async () => {
     const path = await openFileDialog({
       title: "Import WASM-4 Disk",
-      folder: "/Home",
+      folder: folder("home"),
       parent: cx.window,
     });
     if (!path) return;
@@ -204,7 +204,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
       const bytes = await player.exportDisk();
       const path = await saveFileDialog({
         title: "Export WASM-4 Disk",
-        folder: "/Home/Documents",
+        folder: folder("documents"),
         name: "cartridge.disk",
         parent: cx.window,
       });
@@ -237,7 +237,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
       const bytes = player.framePng();
       const path = await saveFileDialog({
         title: "Save WASM-4 Screenshot",
-        folder: "/Home/Documents",
+        folder: folder("documents"),
         name: "wasm4-screenshot.png",
         parent: cx.window,
       });

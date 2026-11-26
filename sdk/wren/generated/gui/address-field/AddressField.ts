@@ -14,7 +14,7 @@ export const AddressField = defineClass("AddressField", {
   wire: "gui/address-field.AddressField",
   description:
     "An address bar: an address as clickable breadcrumbs that turn into a text field to type another, with completions under it.",
-  docs: 'Filer\'s path and Surf\'s web address are both one.\n\n```wren\nimport "gui/address-field" for AddressField\nvar where = AddressField.new()\nwhere.value = "/Home/Documents"\nSystem.print(where.crumbs.count) //> 3\n```',
+  docs: 'Filer\'s path and Surf\'s web address are both one.\n\n```wren\nimport "gui/address-field" for AddressField\nimport "system/files" for Files\nvar where = AddressField.new()\nwhere.value = Files.folder("documents")\nSystem.print(where.crumbs.count) //> 3\n```',
   extends: Widget,
   constructors: {
     new: ctor(

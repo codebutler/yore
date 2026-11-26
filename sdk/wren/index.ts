@@ -10,6 +10,8 @@ import { ANSWER, BLOCK, DROPPED, ENDED, FAILED, RELEASE } from "./bindings/emit-
 import type { JsonMethod } from "./bindings/dispatch.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
+// Registers the `@libraries/` import root (module-names.ts).
+import "./import-roots.ts";
 import { VALUE_CALL, VALUE_ERROR_CALL, valueSource } from "./repl.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
 import {

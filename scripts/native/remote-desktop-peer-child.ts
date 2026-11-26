@@ -215,7 +215,7 @@ try {
           (await readFile(`${coordinateFile}.guest-command-sent`, "utf8").catch(() => "")) === "1",
         30_000,
       );
-      const path = "/Home/Library/DOS/A.TXT";
+      const path = "/Home/Library/dosbox/A.TXT";
       let bytes: number[] = [];
       await journey.until(
         "remote DOSBox guest file contents",

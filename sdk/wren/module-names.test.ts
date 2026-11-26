@@ -2,8 +2,15 @@
 // resolveModuleFn makes it absolute, so one library is one module however
 // it was written, and relative paths follow the file that wrote them.
 
-import { expect, test } from "bun:test";
-import { normalizePath, resolveLibraryPath, resolveModuleName } from "./module-names.ts";
+import { afterEach, expect, test } from "bun:test";
+import {
+  importRoots,
+  normalizePath,
+  resolveLibraryPath,
+  resolveModuleName,
+  setImportRoots,
+} from "./module-names.ts";
+import { registerDesktopImportRoots } from "./import-roots.ts";
 import { createTestVM } from "./test-vm.ts";
 
 test("names resolve against the importing file; other modules are left alone", () => {
@@ -45,3 +52,65 @@ System.print(Same == Contacts)`);
   expect(JSON.stringify(vm.errors())).toContain("/Home/Apps/missing.wrench");
   await vm.dispose();
 });
+
+// The registry is per realm, and every test file shares this one.
+afterEach(() => {
+  registerDesktopImportRoots();
+});
+
+test("an @<root>/ import names a file under that registered root", () => {
+  setImportRoots({ libraries: "/Lib/wrench/Libraries/" });
+  expect(importRoots()).toEqual({ libraries: "/Lib/wrench/Libraries/" });
+  expect(resolveLibraryPath("/Home/app.wrench", "@libraries/Card Table.wrench")).toBe(
+    "/Lib/wrench/Libraries/Card Table.wrench",
+  );
+  expect(resolveModuleName("main", "@libraries/a/../b.wrench", undefined)).toBe(
+    "/Lib/wrench/Libraries/b.wrench",
+  );
+  // From inside a library, too, and never above its root.
+  expect(resolveModuleName("/X/lib.wrench", "@libraries/c.wrench", "/Home/app.wrench")).toBe(
+    "/Lib/wrench/Libraries/c.wrench",
+  );
+  expect(resolveLibraryPath("/Home/app.wrench", "@libraries/../../etc.wrench")).toBe(
+    "/Lib/wrench/Libraries/etc.wrench",
+  );
+  // A root given as a function is asked each time.
+  let root = "/A";
+  setImportRoots(() => ({ libraries: root }));
+  expect(resolveLibraryPath("/Home/app.wrench", "@libraries/x.wrench")).toBe("/A/x.wrench");
+  root = "/B";
+  expect(resolveLibraryPath("/Home/app.wrench", "@libraries/x.wrench")).toBe("/B/x.wrench");
+});
+
+test("an import under a root nobody registered stays as written", () => {
+  setImportRoots(null);
+  expect(importRoots()).toEqual({});
+  expect(resolveLibraryPath("/Home/app.wrench", "@libraries/x.wrench")).toBe("@libraries/x.wrench");
+  expect(resolveModuleName("main", "@libraries/x.wrench", "/Home/app.wrench")).toBeNull();
+  // A root whose provider cannot answer (no filesystem bound) counts as none.
+  setImportRoots(() => {
+    throw new Error("no filesystem");
+  });
+  expect(importRoots()).toEqual({});
+  expect(resolveLibraryPath("/Home/app.wrench", "@libraries/x.wrench")).toBe("@libraries/x.wrench");
+});
+
+for (const thread of ["main", "worker"] as const)
+  test(`a ${thread} VM loads an @libraries/ import from the registered root`, async () => {
+    setImportRoots({ libraries: "/Lib/wrench/Libraries" });
+    const vm = await createTestVM({
+      thread,
+      mainPath: "/Home/Apps/app.wrench",
+      modules: {
+        "/Lib/wrench/Libraries/Greeter.wrench": `class Greeter {
+  static hello { "hi" }
+}
+`,
+      },
+    });
+    const rc = await vm.interpret(`import "@libraries/Greeter.wrench" for Greeter
+System.print(Greeter.hello)`);
+    expect([rc, vm.errors()]).toEqual([0, []]);
+    expect(vm.output()).toBe("hi\n");
+    await vm.dispose();
+  });

@@ -1,0 +1,18 @@
+// A test fixture: bind a filesystem that answers only the named-folder
+// questions (`folder`, `appDataFolder`) the way the Yore VFS does, for
+// headless tests of services that ask for their folders but never touch a
+// file. Bind in `beforeAll` and call the returned release in `afterAll`:
+// one filesystem is bound at a time, and a leaked bind breaks the next file.
+import { bindFileSystem, type FileSystemHost } from "../../files/internal/files-binding.ts";
+import { vfsAppDataFolder, vfsAppDataRoot, vfsFolder } from "../../files/internal/vfs-folders.ts";
+
+/** Bind a folders-only filesystem; returns its release. */
+export function bindVfsFolders(): () => void {
+  const host = {
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
+    appDataRoot: vfsAppDataRoot,
+    invalidate() {},
+  } as unknown as FileSystemHost;
+  return bindFileSystem(host);
+}

@@ -42,7 +42,7 @@ function inside(path: string | undefined, folder: string) {
 
 /**
  * @param seenIds ids already reported; updated in place.
- * @param trashPath the Trash folder (`/Home/Trash`).
+ * @param trashPath the Trash folder (`folder("trash")`).
  */
 export function vfsScriptEvents(
   evt: FileChange | null | undefined,

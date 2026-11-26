@@ -66,7 +66,7 @@ export async function installEdition(opts: {
   if (!res.ok) throw new Error(`${opts.fixture}: HTTP ${String(res.status)}`);
   const buf = new Uint8Array(await res.arrayBuffer());
   // A disc already there is replaced (installCore keeps a current one).
-  const iso = `/Home/Library/Discs/${String(reg.isoName)}`;
+  const iso = `/Home/Library/packages/Discs/${String(reg.isoName)}`;
   if (await vfs.stat(iso)) await vfs.remove(iso);
   const entry = {
     pkgId: opts.edition,

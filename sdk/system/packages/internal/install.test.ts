@@ -1,6 +1,6 @@
 import { promiseFrom } from "../../../std/promise.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { test, expect, spyOn } from "bun:test";
+import { afterAll, beforeAll, test, expect, spyOn } from "bun:test";
 import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
 import {
   downloadStream,
@@ -12,6 +12,18 @@ import {
   type InstallDeps,
 } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
+import { isUserReadOnly } from "../../files.ts";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// The disc folder is the packages service's data folder, which the bound
+// filesystem names.
+let releaseFiles: () => void = () => {};
+beforeAll(() => {
+  releaseFiles = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFiles();
+});
 
 /** @param {Uint8Array[]} chunks @param {{ ok?: boolean, status?: number, total?: number }} [opts] */
 function fakeResponse(
@@ -171,11 +183,29 @@ test("fresh install: fetch → verify → write → mount", async () => {
   ]);
 });
 
+test("an installed disc is stored under the packages data folder and stays user-deletable", async () => {
+  const written: string[] = [];
+  const deps = baseDeps({
+    write: (path: string, rec: DiscWriteRecord) =>
+      fixturePromise(() => {
+        written.push(path);
+        return { ...rec, id: "id1", path };
+      }),
+  });
+  await installCore(ENTRY, deps);
+  expect(written).toEqual(["/Home/Library/packages/Discs/sample.iso"]);
+  expect(isUserReadOnly(written[0] ?? "")).toBe(false);
+});
+
 test("already installed, same version: mounts without fetching", async () => {
   let fetched = false;
   const deps = baseDeps({
     stat: () =>
-      fixturePromise(() => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 2 })),
+      fixturePromise(() => ({
+        id: "id1",
+        path: "/Home/Library/packages/Discs/sample.iso",
+        pkgVersion: 2,
+      })),
     fetchImpl: () => {
       return fixturePromise(() => {
         fetched = true;
@@ -216,7 +246,11 @@ test("stale version: goes straight to update (no confirm screen), unmount + fetc
   let wrote = false;
   const deps = baseDeps({
     stat: () =>
-      fixturePromise(() => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 1 })),
+      fixturePromise(() => ({
+        id: "id1",
+        path: "/Home/Library/packages/Discs/sample.iso",
+        pkgVersion: 1,
+      })),
     fetchImpl: () => {
       return fixturePromise(() => {
         fetched = true;
@@ -286,14 +320,14 @@ const EXTRA = { ...ENTRY, pkgId: "extra", isoName: "extra.iso", title: "Extra", 
 
 test("planComponents classifies missing / current / stale", async () => {
   const installed: Record<string, DiscRecord> = {
-    "/Home/Library/Discs/core.iso": {
+    "/Home/Library/packages/Discs/core.iso": {
       id: "c",
-      path: "/Home/Library/Discs/core.iso",
+      path: "/Home/Library/packages/Discs/core.iso",
       pkgVersion: 1,
     },
-    "/Home/Library/Discs/extra.iso": {
+    "/Home/Library/packages/Discs/extra.iso": {
       id: "e",
-      path: "/Home/Library/Discs/extra.iso",
+      path: "/Home/Library/packages/Discs/extra.iso",
       pkgVersion: 0,
     }, // older → stale
   };
@@ -376,7 +410,7 @@ test("installAppCore: all-current selection mounts without fetching, no finish",
   const components = await planComponents([CORE], [{ optional: false }], () =>
     fixturePromise(() => ({
       id: "c",
-      path: "/Home/Library/Discs/core.iso",
+      path: "/Home/Library/packages/Discs/core.iso",
       pkgVersion: 1,
     })),
   );
@@ -402,7 +436,7 @@ test("installAppCore: stale picked component updates (begin isUpdate, unmount ca
   const components = await planComponents([EXTRA], [{ optional: true }], () =>
     fixturePromise(() => ({
       id: "e",
-      path: "/Home/Library/Discs/extra.iso",
+      path: "/Home/Library/packages/Discs/extra.iso",
       pkgVersion: 0,
     })),
   );
@@ -517,7 +551,7 @@ test("installAppCore: a tree opened for one disc mounts only that installed disc
         }),
     },
   );
-  expect(mounted).toEqual(["/Home/Library/Discs/extra.iso"]);
+  expect(mounted).toEqual(["/Home/Library/packages/Discs/extra.iso"]);
   expect(Object.keys(out)).toEqual(["extra"]);
 });
 

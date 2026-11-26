@@ -32,6 +32,7 @@ import {
   list as vfsList,
   readBlob,
   isWritablePath,
+  folder,
 } from "../../sdk/system/files.ts";
 import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
@@ -369,11 +370,14 @@ export function create() {
   // The desktop's document dialog: programs only, with the programs run
   // lately on its Recent tab.
   const programs: DocumentCfg = {
+    app: "wine",
     appLabel: "Wine",
     fileIcon: "px-wine",
     canCreate: false,
     fileAccept: ".exe,.scr",
-    startFolder: "/Home",
+    get startFolder() {
+      return folder("home");
+    },
     open: async (path) => {
       const entry = (await vfsStat(path)) as WineEntry | null;
       if (!entry) return;

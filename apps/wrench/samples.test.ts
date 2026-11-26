@@ -6,7 +6,8 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 // host here is an in-memory stand-in for runtime.ts's bridge (same prelude,
 // same coercion), so what is asserted is the Wren the user would run.
 
-import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { RichTextEditor } from "../../sdk/gui/content.ts";
 import type { DataTable } from "../../sdk/gui/lists.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -98,6 +99,16 @@ const releaseApps = !propertyAt(APPS, "wrench")
   : null;
 afterAll(() => releaseApps?.());
 
+// The card games import their library as `@libraries/Card Table.wrench`,
+// the user's library folder, which the bound filesystem says where it is.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
+
 function loadProject(file: string): ProjectDoc {
   const url =
     file === "star-rating.wrench"
@@ -126,12 +137,12 @@ function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
 
 // Where Address Book imports the Contacts library from (sample-catalog.ts
 // installs it there when Address Book is opened).
-const CONTACTS_LIBRARY = "/Home/Library/Wrench/Libraries/Contacts.wrench";
+const CONTACTS_LIBRARY = "/Home/Library/wrench/Libraries/Contacts.wrench";
 
 // Where Dinner Review imports the Review Controls pack from (opening it
 // installs the pack there, in the Controls folder).
-const REVIEW_CONTROLS = "/Home/Library/Wrench/Controls/Review Controls.wrench";
-const CARD_TABLE_LIBRARY = "/Home/Library/Wrench/Libraries/Card Table.wrench";
+const REVIEW_CONTROLS = "/Home/Library/wrench/Controls/Review Controls.wrench";
+const CARD_TABLE_LIBRARY = "/Home/Library/wrench/Libraries/Card Table.wrench";
 
 /** What a sample needs to run: Address Book, its library; Dinner Review, its
  *  pack. */
@@ -952,7 +963,7 @@ describe("Contacts library and Address Book", () => {
       startTestRun(loadProject("address-book.wrench"), {
         file: "/Home/Documents/Address Book.wrench",
       }),
-    ).rejects.toThrow("There is no project at /Home/Library/Wrench/Libraries/Contacts.wrench");
+    ).rejects.toThrow("There is no project at /Home/Library/wrench/Libraries/Contacts.wrench");
     await Promise.resolve();
   });
 });
@@ -1771,7 +1782,7 @@ test("Card Table paints dragged cards last and releases from the pointer positio
           controls: form.doc.controls.filter((c) => c.name === "board"),
           code: `import "gui/form" for Form
 import "gui/pictures" for CanvasPaintEvent
-import "/Home/Library/Wrench/Libraries/Card Table.wrench" for CardTable
+import "@libraries/Card Table.wrench" for CardTable
 class Solitaire is Form {
   _table as Any
   formLoad(e as Any) {

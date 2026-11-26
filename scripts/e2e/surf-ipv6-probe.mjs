@@ -163,7 +163,7 @@ try {
     publisher,
     `(async()=>{
     const f=await import('/sdk/system/files.ts');
-    const dir='/Home/Library/Web/Public/ipv6-probe';
+    const dir='/Home/Library/web/Public/ipv6-probe';
     if(!await f.stat(dir))await f.mkdir(dir);
     for(const name of ['index.md','next.md'])await f.write(dir+'/'+name,{type:'webpage',name,body:${JSON.stringify(fixture)}});
     return true;
@@ -182,7 +182,7 @@ try {
       "reader has no local fixture",
       ev(
         reader,
-        "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/Web/Public/ipv6-probe/index.md')).then(v=>!v)",
+        "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/web/Public/ipv6-probe/index.md')).then(v=>!v)",
       ),
     );
     report.topology =

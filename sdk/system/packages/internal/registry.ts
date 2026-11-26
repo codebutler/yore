@@ -22,7 +22,7 @@ import type { FilesManifest } from "./files-install.ts";
  * @typedef {Object} PackageEntry
  * @property {string} pkgId      Stable id apps reference.
  * @property {string} title      Human label shown in the Setup wizard.
- * @property {string} [isoName]  Filename under /Home/Library/Discs/ (iso kind).
+ * @property {string} [isoName]  Filename in the discs folder (iso kind; `discs.ts`).
  * @property {string} [url]      CORP-stamped absolute URL to the .iso (iso kind).
  * @property {number} bytes      Expected size (drives the progress bar).
  * @property {string} [sha256]   Lowercase hex digest of the .iso bytes (iso kind).
@@ -47,9 +47,9 @@ import type { FilesManifest } from "./files-install.ts";
  *   before showing the wizard or fetching anything; throw to block the
  *   install (linux: the engine-ABI guard). Keep the body lazy (dynamic
  *   imports only) so this module stays a headless-importable leaf.
- * @property {string[]} [removeAlso]  Extra VFS paths the Add/Remove panel
- *   moves to the Trash when the package is removed (#401) — e.g. linux's
- *   offline channel sidecar. Best-effort; missing paths are skipped.
+ * @property {string[]} [removeAlso]  Extra files in the discs folder
+ *   (`discs.ts`) the Add/Remove panel moves to the Trash when the package is removed (#401) — e.g. linux's
+ *   offline channel sidecar. Best-effort; missing files are skipped.
  */
 export interface PackageEntry {
   pkgId: string;
@@ -103,13 +103,13 @@ const PACKAGES: Record<string, PackageEntry> = {
     // their offline channel sidecars. Installed user state remains governed by
     // Reset Linux; reopening can re-fetch its pinned immutable base.
     removeAlso: [
-      "/Home/Library/Discs/linux.channel.json",
-      "/Home/Library/Discs/linux-nommu.iso",
-      "/Home/Library/Discs/linux-nommu.channel.json",
-      "/Home/Library/Discs/linux-installed.iso",
-      "/Home/Library/Discs/linux-installed.channel.json",
-      "/Home/Library/Discs/linux-installed-nommu.iso",
-      "/Home/Library/Discs/linux-installed-nommu.channel.json",
+      "linux.channel.json",
+      "linux-nommu.iso",
+      "linux-nommu.channel.json",
+      "linux-installed.iso",
+      "linux-installed.channel.json",
+      "linux-installed-nommu.iso",
+      "linux-installed-nommu.channel.json",
     ],
   },
   sample: {

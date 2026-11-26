@@ -1,6 +1,14 @@
 import { Box, Checkbox, Radio, Text } from "../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
-import { mkdir, moveToTrash, readText, stat, uniqueName, write } from "../../sdk/system/files.ts";
+import {
+  mkdir,
+  moveToTrash,
+  readText,
+  stat,
+  uniqueName,
+  write,
+  folder as namedFolder,
+} from "../../sdk/system/files.ts";
 import { publicIdentity } from "../../sdk/system/identity.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
@@ -54,7 +62,10 @@ const save = (value: Record<string, Published>) => {
 const safeName = (name: string) => name.replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() || "Calendar";
 
 export function publicationIsShared(path: string): boolean {
-  return fileSharing.get() && sharedFolders.get().some((root) => path.startsWith(`/Home${root}/`));
+  return (
+    fileSharing.get() &&
+    sharedFolders.get().some((root) => path.startsWith(`${namedFolder("home")}${root}/`))
+  );
 }
 
 export async function publishCalendar(folder: CalendarFolder): Promise<boolean> {
@@ -121,13 +132,13 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
   }
   if (!fileSharing.get()) await setFileSharing(true);
   if (!sharedFolders.get().length) {
-    await mkdir("/Home/Shared");
+    await mkdir(namedFolder("shared"));
     await shareFolder("/Shared");
   }
   const roots = sharedFolders.get();
   const root = roots.includes("/Shared") ? "/Shared" : roots[0];
   if (root === undefined) throw new Error("No shared folder is available for calendars");
-  const dir = `/Home${root}/Calendars`;
+  const dir = `${namedFolder("home")}${root}/Calendars`;
   const existing = await stat(dir);
   if (existing && existing.type !== "folder")
     throw new Error(`${dir} is a file. Move or rename it before publishing.`);

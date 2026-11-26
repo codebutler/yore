@@ -1846,9 +1846,9 @@ A file in an icon view: its glyph over its name, with the alias, shared and sync
 
 The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists them all), sorted by name, for the user to pick from. `value` is the picked file's name.
 
-- `static new()` (Wren) — `new()`. Makes a list of the files in a folder that match a pattern.
-- `static new(_)` (Wren) — `new(folder as String)`. Makes a list of the files in a folder that match a pattern.
-- `static new(_,_)` (Wren) — `new(folder as String, pattern as String)`. Makes a list of the files in a folder that match a pattern.
+- `static new()` (Wren) — `new()`. Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern.
+- `static new(_)` (Wren) — `new(folder as String)`. Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern.
+- `static new(_,_)` (Wren) — `new(folder as String, pattern as String)`. Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern.
 - `folder` (Wren) — `folder as String`. Lists the files in that folder.
 - `folder=(_)` (Wren) — `folder=(value as String)`. Lists the files in that folder.
 - `pattern` (Wren) — `pattern as String`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
@@ -1856,7 +1856,7 @@ The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists t
 - `value` (Wren) — `value as String or Null`. Selects the file with that name (null: none; a name not listed selects none).
 - `value=(_)` (Wren) — `value=(value as String or Null)`. Selects the file with that name (null: none; a name not listed selects none).
 - `folder(_)` → `gui/lists.FileList.folder` — `folder(path as String)`. Lists the files in that folder.
-- `getFolder()` → `gui/lists.FileList.getFolder` — `getFolder() as String`. The folder whose files are listed.
+- `getFolder()` → `gui/lists.FileList.getFolder` — `getFolder() as String`. The folder whose files are listed: its path, or a named folder's name while the list is on no host that knows where it is.
 - `pattern(_)` → `gui/lists.FileList.pattern` — `pattern(value as String)`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
 - `getPattern()` → `gui/lists.FileList.getPattern` — `getPattern() as String`. Which files are listed.
 - `getFiles()` → `gui/lists.FileList.getFiles` — `getFiles() as List(of String)`. The names of the files listed, in order.
@@ -1872,12 +1872,12 @@ The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists t
 
 The folders from the root down to the open folder, then the folders inside it, indented, for the user to open: double-clicking a row opens that folder, and `onChange` reports it. Pair it with a FileList by setting the list's `folder` from `onChange`.
 
-- `static new()` (Wren) — `new()`. Makes a list that opens that folder.
-- `static new(_)` (Wren) — `new(folder as String)`. Makes a list that opens that folder.
+- `static new()` (Wren) — `new()`. Makes a list that opens that folder (a path, or a named folder such as "home", the default).
+- `static new(_)` (Wren) — `new(folder as String)`. Makes a list that opens that folder (a path, or a named folder such as "home", the default).
 - `folder` (Wren) — `folder as String`. Opens that folder: its ancestors and the folders inside it are listed.
 - `folder=(_)` (Wren) — `folder=(value as String)`. Opens that folder: its ancestors and the folders inside it are listed.
 - `folder(_)` → `gui/lists.FolderList.folder` — `folder(path as String)`. Opens that folder: its ancestors and the folders inside it are listed.
-- `getFolder()` → `gui/lists.FolderList.getFolder` — `getFolder() as String`. The open folder.
+- `getFolder()` → `gui/lists.FolderList.getFolder` — `getFolder() as String`. The open folder: its path, or a named folder's name while the list is on no host that knows where it is.
 - `reload()` → `gui/lists.FolderList.reload` — `reload()`. Reads the open folder again (folders added or removed since show up).
 - `onChange(_)` → `gui/lists.FolderList.onChange` — `onChange(fn as Fn(FolderListChangeEvent))`. The user opened a folder (double-clicked its row): the open folder now.
 
@@ -2661,15 +2661,15 @@ A desktop icon. A name alone makes a small symbol tinted in the text colour; a s
 
 ## Image (class is Widget, import "gui/pictures")
 
-A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.
+A picture, from an address (a file path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.
 
 - `static new()` (Wren) — `new()`. Makes an image from an address, with the text that describes it.
 - `static new(_)` (Wren) — `new(source as String)`. Makes an image from an address, with the text that describes it.
 - `static new(_,_)` (Wren) — `new(source as String, alt as String)`. Makes an image from an address, with the text that describes it.
 - `source` (Wren) — `source as String or Null`. Sets the picture's address (null: none).
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the picture's address (null: none).
-- `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
-- `file=(_)` (Wren) — `file=(value as String or Null)`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+- `file` (Wren) — `file as String or Null`. Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
+- `file=(_)` (Wren) — `file=(value as String or Null)`. Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
 - `lazy` (Wren) — `lazy as Bool`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy=(_)` (Wren) — `lazy=(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
 - `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
@@ -2677,8 +2677,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a
 - `source()` → `gui/pictures.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/pictures.Image.source` — `source(value as String)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/pictures.Image.getSource` — `getSource() as String or Null`. The picture's address (null: none).
-- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
-- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
+- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
 - `getFile()` → `gui/pictures.Image.getFile` — `getFile() as String or Null`. The picture file shown, or null.
 - `lazy()` → `gui/pictures.Image.lazy` — `lazy()`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy(_)` → `gui/pictures.Image.lazy` — `lazy(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
@@ -7142,7 +7142,6 @@ An open dialog around a widget tree: wait for its answer, gate or press its OK b
 
 Reads and writes files on the desktop's filesystem, the same one Filer shows.
 
-- `static TRASH` (Wren) — `TRASH = "/Home/Trash"`. The Trash folder's path.
 - `static unmount(_)` → `system/files.Files.unmount` — `unmount(path as String)`. Ejects the removable volume mounted at path (a disc); its files stay stored.
 - `static isEjectable(_)` → `system/files.Files.isEjectable` — `isEjectable(path as String) as Bool`. Whether path is a removable volume Eject would unmount (a mounted disc).
 - `static listMounts()` → `system/files.Files.listMounts` — `listMounts() as List(of MountInfo)`. Every mounted volume: where it is, what stores it, and whether it can be written.
@@ -7203,6 +7202,8 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static beginSessionById(_,_)` → `system/files.Files.beginSessionById` — `beginSessionById(id as String, opts as SessionOptions) as FileSession`. Opens a session on the file with id (see `beginSession`).
 - `static beginSession(_)` → `system/files.Files.beginSession` — `beginSession(path as String) as FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
 - `static beginSession(_,_)` → `system/files.Files.beginSession` — `beginSession(path as String, opts as SessionOptions) as FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
+- `static folder(_)` → `system/files.Files.folder` — `folder(name as "home" or "documents" or "desktop" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String`. The path of a named folder on this computer's filesystem.
+- `static appDataFolder(_)` → `system/files.Files.appDataFolder` — `appDataFolder(id as String) as String`. The folder where the app or service `id` keeps its own data.
 - `static pathFor(_)` → `system/files.Files.pathFor` — `pathFor(id as String) as String or Null`. The path of the entry with id now, or null if it is gone.
 - `static mkAlias(_,_)` → `system/files.Files.mkAlias` — `mkAlias(path as String, target as String) as FileEntry`. Creates an alias at path that opens target; returns it.
 - `static mkAlias(_,_,_)` → `system/files.Files.mkAlias` — `mkAlias(path as String, target as String, extra as FileRecord) as FileEntry`. Creates an alias at path that opens target; returns it.
@@ -7430,7 +7431,7 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 
 A message in a mailbox folder.
 
-- `id` — `id as String`. Its id in the mailbox (the file's id under /Home/Library/Mail).
+- `id` — `id as String`. Its id in the mailbox (the file's id in mail's data folder).
 - `envelope` — `envelope as MailEnvelope`. The letter.
 
 ## SentMail (value, import "system/mail")
@@ -8019,9 +8020,9 @@ What this desktop shares with its neighbors on YoreNet: its name, its folders, i
 
 - `static fileSharing` → `system/sharing.Sharing.fileSharing` — `fileSharing as Bool (read-only)`. Whether neighbors see this desktop's shared folders under `/Neighbors`.
 - `static sharedFolders` → `system/sharing.Sharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders this desktop shares with its neighbors.
-- `static webServing` → `system/sharing.Sharing.webServing` — `webServing as Bool (read-only)`. Whether neighbors can browse this desktop's web site (`/Home/Site`).
+- `static webServing` → `system/sharing.Sharing.webServing` — `webServing as Bool (read-only)`. Whether neighbors can browse this desktop's web site (the site folder).
 - `static shellServing` → `system/sharing.Sharing.shellServing` — `shellServing as Bool (read-only)`. Whether neighbors can open this desktop's shell.
-- `static isReserved(_)` → `system/sharing.Sharing.isReserved` — `isReserved(path as String) as Bool`. Whether `path` may never be shared (the Trash, the Desktop, `/Home/Library`).
+- `static isReserved(_)` → `system/sharing.Sharing.isReserved` — `isReserved(path as String) as Bool`. Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders).
 - `static computerName()` → `system/sharing.Sharing.computerName` — `computerName() as String`. This desktop's name as its neighbors see it.
 - `static setComputerName(_)` → `system/sharing.Sharing.setComputerName` — `setComputerName(name as String) as "saved" or "empty"`. Renames this desktop for its neighbors; "empty" when `name` is blank.
 - `static setFileSharing(_)` → `system/sharing.Sharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off: whether neighbors see this desktop's shared folders.
@@ -8358,7 +8359,7 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 - `sharedFolders` → `system/testing.FakeSharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders the desktop shares, in the order they were shared.
 - `setComputerName(_)` → `system/testing.FakeSharing.setComputerName` — `setComputerName(name as String)`. Renames the desktop (trimmed); aborts when the name is empty.
 - `setFileSharing(_)` → `system/testing.FakeSharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off, and waits until the program has heard it.
-- `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
+- `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, the programs' data folders).
 - `unshareFolder(_)` → `system/testing.FakeSharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder at path, and waits until the program has heard it.
 
 ## FakeTerminal (class, import "system/testing")

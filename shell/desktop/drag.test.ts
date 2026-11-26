@@ -7,17 +7,20 @@ import {
 } from "./drag.ts";
 
 test("desktop VFS paths are only entries sitting on /Home/Desktop", () => {
-  expect(isDesktopVfsPath("/Home/Desktop/Notes")).toBe(true);
-  expect(isDesktopVfsPath("/Home/Documents/Notes")).toBe(false);
-  expect(isDesktopVfsPath("/Home/Desktop")).toBe(false);
-  expect(isDesktopVfsPath("/")).toBe(false);
+  expect(isDesktopVfsPath("/Home/Desktop/Notes", "/Home/Desktop")).toBe(true);
+  expect(isDesktopVfsPath("/Home/Documents/Notes", "/Home/Desktop")).toBe(false);
+  expect(isDesktopVfsPath("/Home/Desktop", "/Home/Desktop")).toBe(false);
+  expect(isDesktopVfsPath("/", "/Home/Desktop")).toBe(false);
 });
 
 test("uncaught desktop-icon drops reposition; Filer imports do not", () => {
-  expect(shouldRepositionUncaughtDesktopDrop(["/Home/Desktop/Notes"])).toBe(true);
-  expect(shouldRepositionUncaughtDesktopDrop([], "computer")).toBe(true);
-  expect(shouldRepositionUncaughtDesktopDrop(["/Home/Documents/Notes"])).toBe(false);
-  expect(shouldRepositionUncaughtDesktopDrop(["/Home/Desktop/A", "/Home/Documents/B"])).toBe(false);
+  const desktop = "/Home/Desktop";
+  expect(shouldRepositionUncaughtDesktopDrop(["/Home/Desktop/Notes"], desktop)).toBe(true);
+  expect(shouldRepositionUncaughtDesktopDrop([], desktop, "computer")).toBe(true);
+  expect(shouldRepositionUncaughtDesktopDrop(["/Home/Documents/Notes"], desktop)).toBe(false);
+  expect(
+    shouldRepositionUncaughtDesktopDrop(["/Home/Desktop/A", "/Home/Documents/B"], desktop),
+  ).toBe(false);
 });
 
 test("desktop icon drop math uses the top-right anchor", () => {

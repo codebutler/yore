@@ -1,6 +1,6 @@
 // A ClassiCube session on a retained Canvas: the vendored web client runs in
 // its own worker, renders WebGL into the transferred canvas, and keeps its
-// worlds and options as ordinary files in /Home/Library/ClassiCube (seeded
+// worlds and options as ordinary files in its data folder (seeded
 // into the worker at boot, written back as the client saves). The same
 // session runs on every renderer and host; EngineSurface("classicube") is its
 // one user.
@@ -18,7 +18,10 @@ import type {
   StoredRecord,
 } from "./classicube/internal/protocol.ts";
 
-const SAVE_DIR = "/Home/Library/ClassiCube";
+/** Where ClassiCube's saves live: its data folder (asked at call time). */
+function saveDir(): string {
+  return vfs.appDataFolder("classicube");
+}
 /** ClassiCube's own root for everything it saves. */
 const CLIENT_ROOT = "/classicube/";
 
@@ -45,7 +48,7 @@ export function classicubeSavePath(key: string): string | null {
   if (!key.startsWith(CLIENT_ROOT)) return null;
   const rest = key.slice(CLIENT_ROOT.length).split("/").filter(Boolean);
   if (!rest.length || rest.some((part) => part === "." || part === "..")) return null;
-  return `${SAVE_DIR}/${rest.join("/")}`;
+  return `${saveDir()}/${rest.join("/")}`;
 }
 
 /** An http(s) address, the only kind the client may open. */
@@ -71,7 +74,7 @@ async function importLegacySaves(): Promise<{ path: string; bytes: Uint8Array }[
       if (!path) continue;
       await ensureVfsDir(path.slice(0, path.lastIndexOf("/")));
       await vfs.writeBlob(path, file.contents);
-      files.push({ path: path.slice(SAVE_DIR.length + 1), bytes: file.contents });
+      files.push({ path: path.slice(saveDir().length + 1), bytes: file.contents });
     }
   } catch (error) {
     console.warn("[classicube] could not import saves from IndexedDB", error);
@@ -88,7 +91,7 @@ export async function startClassicube(
 ): Promise<ClassicubeSession> {
   const { signal } = launch;
   signal.throwIfAborted();
-  const saved = await readVfsTree(SAVE_DIR, { ensure: true });
+  const saved = await readVfsTree(saveDir(), { ensure: true });
   if (!saved.length) saved.push(...(await importLegacySaves()));
   signal.throwIfAborted();
   const records: [string, StoredRecord][] = saved.map((file) => [

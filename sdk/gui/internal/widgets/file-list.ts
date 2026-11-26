@@ -4,7 +4,7 @@
 // `reload()`; the selection is the list's own and follows the user.
 
 import { signal } from "../../../std/signal.ts";
-import { fileRows, normalizePath } from "../file-rows.ts";
+import { fileRows, folderSpec, resolveFolder } from "../file-rows.ts";
 import type { FileHost } from "../host-services.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
@@ -18,7 +18,8 @@ import { itemAt } from "../../../std/array.ts";
  * @example
  * ```wren
  * import "gui/lists" for FileList
- * var files = FileList.new("/Home/Documents", "*.txt")
+ * import "system/files" for Files
+ * var files = FileList.new(Files.folder("documents"), "*.txt")
  * files.onChange {|e| System.print("picked %(e.value)") }
  * System.print(files.pattern) //> *.txt
  * ```
@@ -47,10 +48,10 @@ export class FileList extends Widget {
   #doubleClick: ((value: string) => void)[] = [];
   #load: ((files: string[]) => void)[] = [];
 
-  /** Makes a list of the files in a folder that match a pattern. */
-  constructor(folder = "/Home/Documents", pattern = "*.*") {
+  /** Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern. */
+  constructor(folder = "documents", pattern = "*.*") {
     super("box");
-    this.#folder = normalizePath(folder);
+    this.#folder = folderSpec(folder);
     this.#pattern = pattern;
     this.flexCol().size(16).append(this.#list);
     this.#list
@@ -74,15 +75,15 @@ export class FileList extends Widget {
    * @wren-design row=path
    */
   folder(path: string): this {
-    const next = normalizePath(path);
+    const next = folderSpec(path);
     if (next === this.#folder) return this;
     this.#folder = next;
     return this.reload();
   }
 
-  /** The folder whose files are listed. */
+  /** The folder whose files are listed: its path, or a named folder's name while the list is on no host that knows where it is. */
   getFolder(): string {
-    return this.#folder;
+    return resolveFolder(this.hostServices?.files, this.#folder) ?? this.#folder;
   }
 
   /**
@@ -140,9 +141,10 @@ export class FileList extends Widget {
   }
 
   #read(files: FileHost | undefined, at: number): void {
-    const folder = this.#folder;
+    const folder = resolveFolder(files, this.#folder);
     const pattern = this.#pattern;
-    const listed = files ? files.listFolder(folder).catch(() => []) : Promise.resolve([]);
+    const listed =
+      files && folder !== null ? files.listFolder(folder).catch(() => []) : Promise.resolve([]);
     void listed.then((entries) => {
       if (at !== this.#generation || this.lifecycle === "disposed") return;
       this.#files = fileRows(entries, pattern);

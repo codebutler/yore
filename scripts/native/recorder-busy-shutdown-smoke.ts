@@ -44,7 +44,7 @@ export default async function (driver: RecorderDriver): Promise<void> {
   const executor = await apps.loadAppModule("executor");
   await executor.show?.();
   await driver.until("Executor hub", () => titles("executor").includes("Executor"), 30_000);
-  const wallops = await files.stat("/Home/Library/Mac/Wallops");
+  const wallops = await files.stat("/Home/Library/executor/Mac/Wallops");
   if (!wallops) throw new Error("Bundled Wallops was not seeded");
   if (!executor.openFile) throw new Error("Executor has no file launcher");
   await executor.openFile(wallops);

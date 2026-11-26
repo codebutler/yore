@@ -4,6 +4,7 @@
 #import "file-receive.h"
 #import "print.h"
 #import "../macos/file-panels.h"
+#import "../macos/menu-bar.h"
 #import "text-accessibility.h"
 #import "accessibility-tree.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
@@ -246,6 +247,18 @@ struct GpuAttribution {
   return [_queue conformsToProtocol:protocol];
 }
 @end
+// The process's quit Apple Event (the Dock's Quit, logout, restart, shut
+// down, `tell application … to quit`): suspended, not answered, and queued
+// to the live app as an app-wide terminate request (event 37), so the app
+// can ask about its unsaved documents and answer with ys_app_reply_terminate.
+// AppKit's own route (applicationShouldTerminate: and NSTerminateLater) runs
+// a modal loop inside -terminate: until the answer; the app's code that
+// answers runs on this thread between event polls, so it would never run.
+// Installed once per process, after SDL_Init (which installs AppKit's own).
+@interface YoreQuitEvents : NSObject
++ (void)install;
+- (void)quit:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply;
+@end
 namespace {
 struct MetalHost;
 // One per process: SDL, the Metal device and queue, the Skia context every
@@ -350,8 +363,90 @@ struct MetalApp : Object {
     std::erase_if(events, [&](const Event &event) { return event.values[15] == window; });
   }
   void pump();
+  // A many-window app (ys_app_create) answers what the system asks of the
+  // app itself: what it opens (events 35, 36) and its quit (37). A
+  // one-window app (ys_host_create: the desktop) keeps SDL's own: an opened
+  // file is a drop of no window, and a quit is SDL's quit.
+  bool systemRequests = false;
+  // Quit Apple Events waiting for the app's answer (YoreQuitEvents).
+  // Each with when it arrived (CACurrentMediaTime seconds): one the app
+  // has not answered within `terminationTimeout` is cancelled by pump(), so
+  // a logout never waits on an app that cannot answer.
+  std::vector<std::pair<NSAppleEventManagerSuspensionID, double>> terminations;
+  double terminationTimeout = 60;
+  // The menu bar (../macos/menu-bar.mm) runs a shortcut itself: SDL's copy of
+  // a key-down it took is dropped, so the key is not also the window's.
+  // `menuTaken` holds the key-downs the menu bar took since the last pump
+  // (each pump reads every key SDL queued for them): virtual key code and
+  // modifiers, so a typed `z` read in the same pump as ⌘Z is not the one
+  // dropped. The key's release still reaches the window: AppKit often sends
+  // none while ⌘ is held, so waiting for it could swallow a later release.
+  struct TakenKey {
+    unsigned short keyCode;
+    unsigned modifiers; // kTakenCommand | kTakenShift | kTakenOption | kTakenControl
+  };
+  enum : unsigned { kTakenCommand = 1, kTakenShift = 2, kTakenOption = 4, kTakenControl = 8 };
+  std::vector<TakenKey> menuTaken;
+  static unsigned takenModifiers(NSEventModifierFlags flags) {
+    return ((flags & NSEventModifierFlagCommand) ? kTakenCommand : 0) |
+           ((flags & NSEventModifierFlagShift) ? kTakenShift : 0) |
+           ((flags & NSEventModifierFlagOption) ? kTakenOption : 0) |
+           ((flags & NSEventModifierFlagControl) ? kTakenControl : 0);
+  }
+  static unsigned takenModifiers(SDL_Keymod mod) {
+    return ((mod & SDL_KMOD_GUI) ? kTakenCommand : 0) | ((mod & SDL_KMOD_SHIFT) ? kTakenShift : 0) |
+           ((mod & SDL_KMOD_ALT) ? kTakenOption : 0) | ((mod & SDL_KMOD_CTRL) ? kTakenControl : 0);
+  }
+  // Whether SDL's key-down is the one the menu bar took: the same key (SDL
+  // swaps two codes on an ISO keyboard) with the same modifiers.
+  static bool sameKey(const TakenKey &taken, const SDL_KeyboardEvent &key) {
+    const bool code = key.raw == taken.keyCode ||
+                      ((taken.keyCode == 10 || taken.keyCode == 50) && key.raw == 60u - taken.keyCode);
+    return code && takenModifiers(key.mod) == taken.modifiers;
+  }
+  bool takenByMenu(const SDL_KeyboardEvent &key) {
+    if (!key.down) return false;
+    auto it = std::find_if(menuTaken.begin(), menuTaken.end(),
+                           [&](const TakenKey &taken) { return sameKey(taken, key); });
+    if (it == menuTaken.end()) return false;
+    menuTaken.erase(it);
+    return true;
+  }
+  // Answers one waiting quit event (see replyTerminate).
+  static void answerTermination(NSAppleEventManagerSuspensionID suspension, bool allow) {
+    NSAppleEventManager *manager = NSAppleEventManager.sharedAppleEventManager;
+    if (!allow) {
+      NSAppleEventDescriptor *reply = [manager replyAppleEventForSuspensionID:suspension];
+      [reply setParamDescriptor:[NSAppleEventDescriptor descriptorWithInt32:userCanceledErr]
+                     forKeyword:keyErrorNumber];
+    }
+    [manager resumeWithSuspensionID:suspension];
+  }
+  // Cancels the waiting quit events older than the timeout.
+  void expireTerminations() {
+    const double now = CACurrentMediaTime();
+    std::erase_if(terminations, [&](const auto &waiting) {
+      if (now - waiting.second < terminationTimeout) return false;
+      fprintf(stderr,
+              "[yore-skia] warning: a quit request went unanswered for %.0f s; "
+              "cancelled\n",
+              terminationTimeout);
+      answerTermination(waiting.first, false);
+      return true;
+    });
+  }
+  // Answers every waiting quit event: allowed, or cancelled by the user
+  // (userCanceledErr, which stops a logout). The number answered.
+  int replyTerminate(bool allow) {
+    const int answered = int(terminations.size());
+    for (const auto &waiting : terminations) answerTermination(waiting.first, allow);
+    terminations.clear();
+    return answered;
+  }
   ~MetalApp() {
     @autoreleasepool {
+      // A quit still waiting when the app goes is the app quitting.
+      replyTerminate(true);
       for (auto &[id, pad] : gamepads)
         SDL_CloseGamepad(pad);
       gamepads.clear();
@@ -620,6 +715,7 @@ SDL_WindowID eventWindow(const SDL_Event &e) {
 }
 // Drains SDL's queue into the app's, each event under its window.
 void MetalApp::pump() {
+  if (!terminations.empty()) expireTerminations();
   SDL_Event e;
   while (SDL_PollEvent(&e)) {
     Event out;
@@ -696,6 +792,7 @@ void MetalApp::pump() {
       break;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
+      if (systemRequests && takenByMenu(e.key)) continue;
       uint32_t modifiers = 0;
       require(
           yore::native::input::NormalizeSdlModifiers(e.key.mod, &modifiers),
@@ -719,6 +816,17 @@ void MetalApp::pump() {
     case SDL_EVENT_DROP_POSITION:
     case SDL_EVENT_DROP_FILE:
     case SDL_EVENT_DROP_COMPLETE:
+      // A drop of no window is what the system asked the app to open: a
+      // file (Finder, the Dock icon, `open -a`: SDL's application:openFile:)
+      // as 35 with its absolute path, a URL (kAEGetURL) as 36 with the URL.
+      // Their batch brackets carry nothing.
+      if (!e.drop.windowID && systemRequests) {
+        if (e.type != SDL_EVENT_DROP_FILE || !e.drop.data || !*e.drop.data)
+          continue;
+        out.values[0] = e.drop.data[0] == '/' ? 35 : 36;
+        out.text = e.drop.data;
+        break;
+      }
       out.values[0] = e.type == SDL_EVENT_DROP_BEGIN ? 13 :
                       e.type == SDL_EVENT_DROP_POSITION ? 14 :
                       e.type == SDL_EVENT_DROP_FILE ? 15 : 16;
@@ -780,6 +888,9 @@ void MetalApp::pump() {
     }
     push(std::move(out));
   }
+  // A key the menu bar took whose key-down SDL never queued (no window had
+  // the keyboard) is not waited for.
+  menuTaken.clear();
 }
 
 struct Frame : Surface {
@@ -803,7 +914,7 @@ struct Frame : Surface {
 };
 // The app: SDL, Metal and the shared Skia context. `gpuTime` is the GPU-time
 // instrument (ys_host_create flags bit 0).
-std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime) {
+std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime, bool systemRequests) {
   require(liveApp.expired(), "one SDL app per process");
   auto app = std::make_shared<MetalApp>();
   app->failStage = failStage;
@@ -812,6 +923,11 @@ std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime) {
           SDL_GetError());
   require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), SDL_GetError());
   app->initialized = true;
+  app->systemRequests = systemRequests;
+  // How long a quit request may wait for the app's answer (tests shorten it).
+  if (const char *timeout = getenv("YORE_NATIVE_QUIT_TIMEOUT_MS"))
+    if (const double ms = atof(timeout); ms > 0) app->terminationTimeout = ms / 1000;
+  if (systemRequests) [YoreQuitEvents install];
   require(failStage != 1, "injected SDL initialization failure");
   app->device = MTLCreateSystemDefaultDevice();
   app->queue = [app->device newCommandQueue];
@@ -947,12 +1063,48 @@ int closeWindow(uint32_t h) {
   return 1;
 }
 } // namespace
+@implementation YoreQuitEvents
++ (void)install {
+  static YoreQuitEvents *installed = nil;
+  if (installed) return;
+  installed = [YoreQuitEvents new];
+  [NSAppleEventManager.sharedAppleEventManager setEventHandler:installed
+                                                   andSelector:@selector(quit:reply:)
+                                                 forEventClass:kCoreEventClass
+                                                    andEventID:kAEQuitApplication];
+}
+- (void)quit:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
+  auto app = liveApp.lock();
+  // No app (it is going away), or a one-window app that answers no quit
+  // requests: nothing is left to ask, the quit stands (SDL's quit).
+  if (!app || !app->systemRequests) {
+    [NSApp terminate:nil];
+    return;
+  }
+  const auto suspension = [NSAppleEventManager.sharedAppleEventManager suspendCurrentAppleEvent];
+  // No C++ exception may unwind through AppKit's frames (a full event
+  // queue throws): the quit is then cancelled, and the app keeps running.
+  try {
+    Event out;
+    out.values[0] = 37;
+    out.values[1] = CACurrentMediaTime() * 1000;
+    app->push(std::move(out));
+    app->terminations.emplace_back(suspension, CACurrentMediaTime());
+  } catch (const std::exception &error) {
+    fprintf(stderr, "[yore-skia] warning: a quit request could not be queued (%s); cancelled\n",
+            error.what());
+    MetalApp::answerTermination(suspension, false);
+  } catch (...) {
+    MetalApp::answerTermination(suspension, false);
+  }
+}
+@end
 // A one-window app: the full desktop's window (resizable, with a title bar).
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noexcept {
   return mainBoundary<uint32_t>(0, [&] {
     @autoreleasepool {
       require(w > 0 && h > 0, "invalid window dimensions");
-      auto app = makeApp(failStage, (flags & 1) != 0);
+      auto app = makeApp(failStage, (flags & 1) != 0, false);
       return makeWindow(app, w, h, kWindowResizable, nullptr, 0, 0,
                         (flags & 2) ? true : (flags & 4) ? false : kOutputTextureDefault);
     }
@@ -961,7 +1113,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
 YORE_EXPORT uint32_t ys_app_create(int failStage) noexcept {
   return mainBoundary<uint32_t>(0, [&] {
     @autoreleasepool {
-      return put(makeApp(failStage, false));
+      return put(makeApp(failStage, false, true));
     }
   });
 }
@@ -970,6 +1122,149 @@ YORE_EXPORT int ys_app_close(uint32_t app) noexcept {
     get<MetalApp>(app);
     handles.erase(app);
     return 1;
+  });
+}
+// Answers the quit requests (event 37) waiting now: allow != 0 lets the quit
+// (a logout) go on, 0 cancels it. Returns how many were waiting.
+YORE_EXPORT int ys_app_reply_terminate(uint32_t app, int allow) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      return get<MetalApp>(app)->replyTerminate(allow != 0);
+    }
+  });
+}
+// The app's menu bar (../macos/menu-bar.mm) from `json`, the description
+// sdk/platform/native/macos/menu-bar.ts sends. Choosing an item queues
+// app-wide event 38 with its command id as the text; a key-down the menu bar
+// takes is not also queued as the window's key. A many-window app's only.
+YORE_EXPORT int ys_app_set_menu(uint32_t app, const uint8_t *json, size_t bytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto owner = get<MetalApp>(app);
+      require(owner->systemRequests, "only a many-window app has a menu bar");
+      require(json && bytes > 0, "missing menu bar description");
+      YoreMenuBar *bar = YoreMenuBar.shared;
+      // No C++ exception may unwind through AppKit's frames (a full event
+      // queue throws): the choice is then dropped, with a warning.
+      bar.onCommand = ^(NSString *command) {
+        try {
+          if (auto live = liveApp.lock()) {
+            Event out;
+            out.values[0] = 38;
+            out.values[1] = CACurrentMediaTime() * 1000;
+            out.text = command.UTF8String ?: "";
+            live->push(std::move(out));
+          }
+        } catch (const std::exception &error) {
+          fprintf(stderr, "[yore-skia] warning: a menu choice could not be queued (%s)\n",
+                  error.what());
+        } catch (...) {
+          fprintf(stderr, "[yore-skia] warning: a menu choice could not be queued\n");
+        }
+      };
+      bar.onKeyTaken = ^(unsigned short keyCode, NSEventModifierFlags flags) {
+        if (auto live = liveApp.lock()) {
+          // Bounded: each pump forgets what it did not find.
+          if (live->menuTaken.size() < 64)
+            live->menuTaken.push_back({keyCode, MetalApp::takenModifiers(flags)});
+        }
+      };
+      NSString *failure = nil;
+      require([bar apply:[NSData dataWithBytes:json length:bytes] failure:&failure],
+              failure.UTF8String ?: "menu bar description unreadable");
+      return 1;
+    }
+  });
+}
+// Test hooks on an app made with failure stage 5 (refused on any other).
+// op 1: NSApp's main menu as NUL-terminated JSON in `out` (3 when `out` is
+// too short: its first four bytes hold the size needed, little-endian);
+// `in` unused. op 2: chooses the item at `in`, a JSON array of indices from
+// the main menu down, as a click would (1 when chosen, 0 when there is none
+// or it is disabled). op 3: a key press as the system delivers it: SDL's
+// key-down for a window, then the NSEvent through NSApp (the menu bar's key
+// equivalents); `in` is {"window", "scancode", "keyCode", "characters",
+// "modifiers": ["cmd","shift","alt","ctrl"], "sdlOnly"} (`sdlOnly` true:
+// SDL's key-down alone, with no NSEvent).
+YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t inBytes,
+                                 uint8_t *out, size_t outBytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto owner = get<MetalApp>(app);
+      require(owner->testHooks, "app test hooks are off");
+      id input = nil;
+      if (op != 1) {
+        require(in && inBytes > 0, "missing menu test input");
+        input = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:in length:inBytes]
+                                                options:0
+                                                  error:nil];
+      }
+      switch (op) {
+      case 1: {
+        NSData *json = [[YoreMenuBar.shared snapshot] dataUsingEncoding:NSUTF8StringEncoding];
+        if (outBytes < json.length + 1) {
+          require(out && outBytes >= 4, "short menu snapshot buffer");
+          const uint32_t needed = uint32_t(json.length + 1);
+          memcpy(out, &needed, 4);
+          return 3;
+        }
+        memcpy(out, json.bytes, json.length);
+        out[json.length] = 0;
+        return 1;
+      }
+      case 2:
+        require([input isKindOfClass:NSArray.class], "menu path is not an array");
+        return [YoreMenuBar.shared performItemAtPath:input] ? 1 : 0;
+      case 3: {
+        require([input isKindOfClass:NSDictionary.class], "key press is not an object");
+        NSDictionary *press = input;
+        auto host = get<MetalHost>(uint32_t([press[@"window"] unsignedIntValue]));
+        require(host->app == owner, "window of another app");
+        NSEventModifierFlags flags = 0;
+        SDL_Keymod mod = SDL_KMOD_NONE;
+        for (NSString *name in press[@"modifiers"]) {
+          if ([name isEqual:@"cmd"]) flags |= NSEventModifierFlagCommand, mod |= SDL_KMOD_LGUI;
+          if ([name isEqual:@"shift"]) flags |= NSEventModifierFlagShift, mod |= SDL_KMOD_LSHIFT;
+          if ([name isEqual:@"alt"]) flags |= NSEventModifierFlagOption, mod |= SDL_KMOD_LALT;
+          if ([name isEqual:@"ctrl"]) flags |= NSEventModifierFlagControl, mod |= SDL_KMOD_LCTRL;
+        }
+        const auto scancode = SDL_Scancode([press[@"scancode"] intValue]);
+        const unsigned short keyCode = [press[@"keyCode"] unsignedShortValue];
+        NSString *characters = press[@"characters"];
+        require([characters isKindOfClass:NSString.class], "key press has no characters");
+        SDL_Event key{};
+        key.type = SDL_EVENT_KEY_DOWN;
+        key.key.timestamp = SDL_GetTicksNS();
+        key.key.windowID = SDL_GetWindowID(host->window);
+        key.key.scancode = scancode;
+        key.key.key = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
+        key.key.mod = mod;
+        key.key.raw = keyCode;
+        key.key.down = true;
+        require(SDL_PushEvent(&key), SDL_GetError());
+        // SDL's key-down only, as a key the system did not show the menu bar.
+        if ([press[@"sdlOnly"] isKindOfClass:NSNumber.class] && [press[@"sdlOnly"] boolValue])
+          return 1;
+        NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(
+            SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+        NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                          location:NSZeroPoint
+                                     modifierFlags:flags
+                                         timestamp:NSProcessInfo.processInfo.systemUptime
+                                      windowNumber:window.windowNumber
+                                           context:nil
+                                        characters:characters
+                       charactersIgnoringModifiers:characters
+                                         isARepeat:NO
+                                           keyCode:keyCode];
+        [NSApp sendEvent:event];
+        return 1;
+      }
+      default:
+        require(false, "unknown app menu test hook");
+        return 0;
+      }
+    }
   });
 }
 YORE_EXPORT uint32_t ys_window_create(uint32_t app, int w, int h, int flags, uint32_t parent,

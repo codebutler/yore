@@ -17,6 +17,36 @@ import {
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
+import { stat } from "../../../sdk/system/files.ts";
+import { openEntryWith } from "../../../sdk/system/files/internal/file-opener.ts";
+import { notify } from "../../../sdk/system/notify.ts";
+import { dispatchUrl } from "../../../sdk/system/urls.ts";
+import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
+import { createQuitRequests } from "./quit.ts";
+import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+
+/** What the app was launched to open: `localStorage["yore.native.openDebug"]
+ *  ="1"` or `YORE_NATIVE_OPEN_DEBUG=1` logs it as `[macos-app-open]`. */
+function openDebug(...values: unknown[]) {
+  if (
+    process.env["YORE_NATIVE_OPEN_DEBUG"] === "1" ||
+    readLocalStorage("yore.native.openDebug") === "1"
+  )
+    console.log("[macos-app-open]", ...values);
+}
+
+/** The quit's trace: `localStorage["yore.native.quitDebug"]="1"` (the app's
+ *  profile) or `YORE_NATIVE_QUIT_DEBUG=1` logs each quit request, its
+ *  answer and why a session ended, as `[macos-app-quit]`. */
+function quitDebug(...values: unknown[]) {
+  if (
+    process.env["YORE_NATIVE_QUIT_DEBUG"] === "1" ||
+    readLocalStorage("yore.native.quitDebug") === "1"
+  )
+    console.log("[macos-app-quit]", ...values);
+}
+import { menuBarWindowOf, startMenuBar } from "./menu-bar-controller.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
@@ -42,31 +72,61 @@ export async function presentPackage(
   const links = nativeExternalLinks((error) => {
     console.error(error);
   });
-  // The app's quit (⌘Q, the Dock's Quit) is the runtime's: its documents'
-  // close prompts run, and may cancel it. One at a time.
+  // The app's quit (⌘Q, the Dock's Quit, a logout) is the runtime's: its
+  // documents' close prompts run, and may cancel it. One at a time: a
+  // second request while one runs gets the same answer.
   let requestQuit: (() => Promise<boolean>) | null = null;
-  let quitting = false;
+  const quit = createQuitRequests(
+    async () => {
+      quitDebug("request", requestQuit ? "session running" : "no session: cancelled");
+      const quitted = requestQuit ? await requestQuit() : false;
+      quitDebug("answer", quitted ? "quit" : "cancelled");
+      return quitted;
+    },
+    // A quit that failed (a close that could not finish: a draft that could
+    // not go to the Trash) leaves the app running; say why, as a failed open
+    // does, rather than leave the prompt's answer looking ignored.
+    (error) => {
+      quitDebug("failed", error);
+      console.error("[macos-app] quit failed", error);
+      try {
+        notify(`Could not quit: ${error instanceof Error ? error.message : String(error)}`);
+      } catch (notifyError) {
+        console.error("[macos-app] could not show the failed quit", notifyError);
+      }
+    },
+  );
+  // What macOS asks the app to open waits for the session (a document
+  // double-clicked while the app was not running arrives as it starts). One
+  // queue for every run: a restarting session pauses it, and what it had
+  // not opened opens in the next.
+  const openRequests = runOpenRequests(pkg);
   const policy = desktopNativeWindowPolicy(
     () => {
       if (!windows) throw new Error("The app's window system is not running");
       return windows;
     },
-    () => {
-      if (quitting || !requestQuit) return;
-      quitting = true;
-      requestQuit()
-        .catch((error: unknown) => {
-          console.error("[macos-app] quit failed", error);
-        })
-        .finally(() => {
-          quitting = false;
-        });
+    () => quit.request(),
+    (request) => {
+      openRequests.push(request);
     },
   );
   for (;;) {
     const restart = new AbortController();
+    // A session that is restarting opens nothing more.
+    restart.signal.addEventListener("abort", () => {
+      openRequests.pause();
+    });
     await runStandaloneApp(native, layout, readAsset, {
       policy,
+      // The menu bar is the key window's commands (a tool window's owner's;
+      // none while a modal has the keys).
+      menuBar: (app, root) =>
+        startMenuBar(
+          app,
+          () => (windows ? menuBarWindowOf(root.keyWindow(), windows) : null),
+          pkg.catalog[pkg.initialApp]?.label ?? "",
+        ),
       storage: storageHost(),
       ...(observe ? { observe } : {}),
       openLink: (url) => {
@@ -105,10 +165,46 @@ export async function presentPackage(
           },
         });
         windows = owner.windows;
-        requestQuit = () => owner.requestQuit();
+        // The app quit, and its session is ending for that (not a restart).
+        const quit = () => !restart.signal.aborted && owner.signal.aborted;
+        // A quit whose app has gone is a quit, though its last teardowns
+        // (a save, a worker) outlast the run loop: the session's disposal
+        // then cancels the runtime's wait for them.
+        requestQuit = async () => {
+          try {
+            await owner.requestQuit();
+          } catch (error) {
+            // A restart cut the quit short: not a failure, and not a quit.
+            if (restart.signal.aborted) {
+              quitDebug("cut short by a restart", error);
+              return false;
+            }
+            if (!quit()) throw error;
+            // The app quit; what failed on its way out is still worth a log.
+            if (!(error instanceof AppRuntimeDisposedError))
+              console.error("[macos-app] the app quit, though its teardown failed", error);
+          }
+          return quit();
+        };
         return {
           closed: () => restart.signal.aborted || owner.signal.aborted,
+          quit,
+          // A launch from a document opens that document, and nothing more
+          // (no empty Draft beside it); the app opens as it does by itself
+          // when nothing came with the launch, or nothing it brought opened.
+          async started() {
+            const waited = openRequests.ready();
+            openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
+            if (waited) {
+              await openRequests.idle();
+              if (owner.hasWindow()) return;
+              openDebug("nothing opened: the app opens by itself");
+            }
+            await owner.openApp();
+          },
           async dispose() {
+            quitDebug("session ends", quit() ? "the app quit" : "not a quit (restart)");
+            openRequests.pause();
             try {
               for (const listener of suspendListeners) listener();
             } finally {
@@ -123,4 +219,29 @@ export async function presentPackage(
     });
     if (!restart.signal.aborted) return;
   }
+}
+
+/** Opens what macOS hands the app: a file with the package's app (the one
+ *  Finder chose), a URL through the scheme dispatcher. A failure is shown
+ *  and the next still opens. */
+function runOpenRequests(pkg: AppPackage) {
+  return createOpenRequests(
+    {
+      async file(path) {
+        const entry = await stat(path);
+        if (!entry) throw new Error(`“${path}” is not there`);
+        await openEntryWith(pkg.initialApp, entry);
+      },
+      // The dispatcher says itself when nothing opens the URL.
+      async url(url) {
+        await dispatchUrl(url);
+      },
+    },
+    (error: unknown, request: OpenRequest) => {
+      console.error("[macos-app] open failed", request, error);
+      notify(
+        `Could not open ${request.value}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    },
+  );
 }

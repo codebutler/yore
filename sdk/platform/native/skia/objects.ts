@@ -323,8 +323,45 @@ export interface NativeSkiaApp {
   /** Shows `cursor` over whichever of the app's windows the pointer is in
    *  (one cursor per process, SDL's); true once SDL shows it. */
   setCursor(cursor: NativeCursor): boolean;
+  /** Answers the terminate requests waiting now (app event 37: the Dock's
+   *  Quit, a logout): `allow` lets the quit go on, false cancels it (a
+   *  logout stops). How many were waiting. */
+  replyTerminate(allow: boolean): number;
+  /** Makes the macOS menu bar the description's (JSON:
+   *  `sdk/platform/native/macos/menu-bar.ts`). Choosing an item queues app
+   *  event 38 with its command id as the text; a key-down the menu bar takes
+   *  (a key equivalent) is not also queued as a window's key. */
+  setMenu(description: string): void;
+  /** Test-only; see NativeAppMenuTestHooks. Absent unless the app was made
+   *  with failure stage 5. */
+  readonly menuTestHooks?: NativeAppMenuTestHooks;
   /** Destroys its windows, then the app. */
   dispose(): void;
+}
+
+/** A key press as the system delivers it (`NativeAppMenuTestHooks.press`). */
+export interface NativeTestKeyPress {
+  readonly window: NativeSkiaWindow;
+  /** SDL's scancode and macOS's virtual key code of the key. */
+  readonly scancode: number;
+  readonly keyCode: number;
+  /** The characters the key types, its modifiers aside. */
+  readonly characters: string;
+  readonly modifiers: readonly ("cmd" | "shift" | "alt" | "ctrl")[];
+  /** SDL's key-down alone: no NSEvent, so the menu bar never sees it. */
+  readonly sdlOnly?: boolean;
+}
+
+/** Test-only menu bar hooks (metal.mm `ys_app_menu_test`). */
+export interface NativeAppMenuTestHooks {
+  /** NSApp's main menu as JSON, AppKit's own items included. */
+  snapshot(): string;
+  /** Chooses the item at `path` (indices from the main menu down) as a click
+   *  would; false when there is none or it is disabled. */
+  choose(path: readonly number[]): boolean;
+  /** SDL's key-down for `window`, then the key's NSEvent through NSApp,
+   *  where the menu bar's key equivalents take it. */
+  press(key: NativeTestKeyPress): void;
 }
 
 /** A pointer cursor the app shows: an SDL_SystemCursor, none, or straight
@@ -2433,6 +2470,41 @@ export function createNativeSkiaFromBindings(
       live();
       if (!a) throw new Error("Native app disposed");
     }
+    const empty = new Uint8Array(0);
+    function menuTestHooks(): NativeAppMenuTestHooks {
+      const input = (value: unknown) => encoder.encode(JSON.stringify(value));
+      return {
+        snapshot() {
+          assertApp();
+          let out = new Uint8Array(4096);
+          let result = status(s.ys_app_menu_test(a, 1, empty, empty, out, out));
+          if (result === 3) {
+            out = new Uint8Array(new DataView(out.buffer).getUint32(0, true));
+            result = status(s.ys_app_menu_test(a, 1, empty, empty, out, out));
+          }
+          if (result !== 1) throw new Error("Native menu snapshot changed during transfer");
+          const end = out.indexOf(0);
+          return decoder.decode(out.subarray(0, end < 0 ? out.length : end));
+        },
+        choose(path) {
+          assertApp();
+          const bytes = input(path);
+          return status(s.ys_app_menu_test(a, 2, bytes, bytes, empty, empty)) === 1;
+        },
+        press(key) {
+          assertApp();
+          const bytes = input({
+            window: handleOfWindow(key.window),
+            scancode: key.scancode,
+            keyCode: key.keyCode,
+            characters: key.characters,
+            modifiers: key.modifiers,
+            sdlOnly: key.sdlOnly === true,
+          });
+          status(s.ys_app_menu_test(a, 3, bytes, bytes, empty, empty));
+        },
+      };
+    }
     const app: NativeSkiaApp = {
       createWindow(options) {
         assertApp();
@@ -2478,7 +2550,6 @@ export function createNativeSkiaFromBindings(
       },
       setCursor(cursor) {
         assertApp();
-        const empty = new Uint8Array(0);
         const result =
           cursor.type === "image"
             ? s.ys_app_cursor(
@@ -2504,6 +2575,18 @@ export function createNativeSkiaFromBindings(
         status(result);
         return result === 1;
       },
+      replyTerminate(allow) {
+        assertApp();
+        const answered = s.ys_app_reply_terminate(a, allow ? 1 : 0);
+        status(answered);
+        return answered;
+      },
+      setMenu(description) {
+        assertApp();
+        const bytes = encoder.encode(description);
+        status(s.ys_app_set_menu(a, bytes, bytes));
+      },
+      ...(failureStage === 5 ? { menuTestHooks: menuTestHooks() } : {}),
       dispose() {
         if (!a) return;
         const errors: unknown[] = [];

@@ -193,7 +193,7 @@ function standalone(
 }
 
 test("each Yore window is one borderless OS window, sized and placed as its frame", async () => {
-  const s = standalone();
+  const s = standalone({ osFrameGestures: true });
   try {
     const a = await s.mount("Alpha");
     await s.settle();
@@ -382,8 +382,167 @@ test("⌘Q and the Dock's Quit quit the app through its runtime, not by closing 
   }
 });
 
-test("a window that cannot resize gets a fixed OS window with no resize regions", async () => {
+// ── Move and resize: Yore drives them, never AppKit's tracking loops ──
+
+/** The pointer at screen point (x, y), sent as SDL does: in the points of
+ *  `os` where it is now (a captured pointer may be outside it). */
+function pointerAt(
+  s: ReturnType<typeof standalone>,
+  os: FakeOsWindow,
+  kind: 2 | 3 | 4,
+  x: number,
+  y: number,
+) {
+  s.native.push(os, kind, { 2: x - os.rect.x, 3: y - os.rect.y, 4: kind === 2 ? 0 : 1, 8: 0 });
+}
+
+/** A press at screen (x, y), moved by (dx, dy) in steps, then released, a
+ *  pump after each step (the OS window moves between events). */
+async function dragBy(
+  s: ReturnType<typeof standalone>,
+  os: FakeOsWindow,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+) {
+  pointerAt(s, os, 2, x, y);
+  pointerAt(s, os, 3, x, y);
+  await s.settle();
+  const steps = 6;
+  for (let i = 1; i <= steps; i++) {
+    pointerAt(s, os, 2, x + (dx * i) / steps, y + (dy * i) / steps);
+    await s.settle();
+  }
+  pointerAt(s, os, 4, x + dx, y + dy);
+  await s.settle();
+}
+
+/** A screen point on `win`'s titlebar that drags: not a caption button or
+ *  the title. */
+function titlebarPoint(win: Window, os: FakeOsWindow) {
+  const regions = frameHitRegions(win);
+  const band = regions.find((region) => region.kind === "drag");
+  if (!band) throw new Error("no titlebar");
+  // Not a caption button or the title, nor a resizing edge over the band.
+  const pressable = regions.filter((region) => region.kind !== "drag");
+  for (let x = band.x + 2; x < band.x + band.width; x += 2) {
+    const y = band.y + band.height / 2;
+    const covered = pressable.some(
+      (region) =>
+        x >= region.x &&
+        x < region.x + region.width &&
+        y >= region.y &&
+        y < region.y + region.height,
+    );
+    if (!covered) return { x: os.rect.x + x, y: os.rect.y + y };
+  }
+  throw new Error("no free titlebar point");
+}
+
+test("a titlebar drag moves the OS window by the pointer's travel, with no OS drag region", async () => {
   const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 240, height: 140 });
+    // AppKit is given nothing to move or resize the window with.
+    expect(osA.options.resizable).toBe(false);
+    expect(osA.regions.every((region) => region.kind === "normal")).toBe(true);
+    const start = { ...osA.rect };
+    const at = titlebarPoint(a, osA);
+    // Up and left: the window system's clamp is in desktop points.
+    await dragBy(s, osA, at.x, at.y, -60, -40);
+    expect(osA.rect).toMatchObject({ x: start.x - 60, y: start.y - 40, width: start.width });
+    expect(a.frame()).toMatchObject({
+      left: start.x - 60 - USABLE.x,
+      top: start.y - 40 - USABLE.y,
+    });
+    // And right and down.
+    const again = titlebarPoint(a, osA);
+    await dragBy(s, osA, again.x, again.y, 80, 50);
+    expect(osA.rect).toMatchObject({ x: start.x + 20, y: start.y + 10 });
+    // The clamp keeps the titlebar on the display: no higher than its top.
+    const top = titlebarPoint(a, osA);
+    await dragBy(s, osA, top.x, top.y, 0, -1000);
+    expect(osA.rect.y).toBe(USABLE.y);
+    expect(a.frame().top).toBe(0);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an edge drag resizes the window within its minimum size", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    const start = { ...osA.rect };
+    // The right edge: wider, the left edge stays.
+    await dragBy(s, osA, start.x + start.width - 1, start.y + 150, 40, 0);
+    expect(osA.rect).toMatchObject({ x: start.x, width: start.width + 40, height: start.height });
+    expect(a.frame().width).toBe(start.width + 40);
+    // The left edge: the window grows leftward, its right edge stays.
+    const wide = { ...osA.rect };
+    await dragBy(s, osA, wide.x + 1, wide.y + 150, -30, 0);
+    expect(osA.rect).toMatchObject({ x: wide.x - 30, width: wide.width + 30 });
+    // Dragged far right, the left edge stops at the minimum width.
+    const before = { ...osA.rect };
+    await dragBy(s, osA, before.x + 1, before.y + 150, 1000, 0);
+    expect(osA.rect.width).toBeGreaterThan(100);
+    expect(osA.rect.width).toBeLessThan(before.width);
+    expect(osA.rect.x + osA.rect.width).toBe(before.x + before.width);
+    // The bottom edge.
+    const low = { ...osA.rect };
+    await dragBy(s, osA, low.x + 100, low.y + low.height - 1, 0, 25);
+    expect(osA.rect).toMatchObject({ y: low.y, height: low.height + 25, width: low.width });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window that cannot resize refuses an edge drag, and still moves", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Fixed", 300, 200, { noResize: true });
+    const start = { ...osA.rect };
+    await dragBy(s, osA, start.x + start.width - 1, start.y + start.height / 2, 40, 0);
+    await dragBy(s, osA, start.x + 1, start.y + start.height / 2, -40, 0);
+    expect(osA.rect).toEqual(start);
+    const at = titlebarPoint(a, osA);
+    await dragBy(s, osA, at.x, at.y, 30, 20);
+    expect(osA.rect).toMatchObject({ x: start.x + 30, y: start.y + 20, width: start.width });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the OS's hit regions are read again when the frame changes, not every pump", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    // Each reading of the regions measures the frame.
+    const frame = windowFrameNode(a);
+    const measure = frame.measureLayout.bind(frame);
+    let reads = 0;
+    frame.measureLayout = () => {
+      reads++;
+      return measure();
+    };
+    for (let i = 0; i < 10; i++) s.host.pump();
+    expect(reads).toBe(0);
+    // A resize changes them.
+    a.setGeometry({ width: 300 });
+    await s.settle();
+    expect(reads).toBeGreaterThan(0);
+    expect(osA.regions).toEqual(frameHitRegions(a));
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window that cannot resize gets a fixed OS window with no resize regions", async () => {
+  const s = standalone({ osFrameGestures: true });
   try {
     await s.mount("Fixed", { noResize: true });
     await s.settle();
@@ -423,8 +582,33 @@ test("a dialog over its window asks for the key window once, with no tug of war"
   }
 });
 
-test("maximize and Tile: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
+test("maximize: Yore's zoom gives the OS window the usable area, and a restore puts it back", async () => {
   const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    toggleMaximize(a);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(true);
+    // A window that is not resizable is not zoomed by the OS.
+    expect(osA.ops).not.toContain("maximize");
+    expect(osA.rect).toEqual(USABLE);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    toggleMaximize(a);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect(osA.ops).not.toContain("restore");
+    expect(osA.rect).toEqual(before);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
+  const s = standalone({ osFrameGestures: true });
   try {
     const a = await s.mount("Alpha");
     await s.settle();
@@ -823,7 +1007,7 @@ test("text input follows the keyboard into a popup menu and back", async () => {
 // ── Sheets, modals and utility windows ──
 
 test("a sheet is a modal child of its window, under its titlebar, moving with it", async () => {
-  const s = standalone();
+  const s = standalone({ osFrameGestures: true });
   try {
     const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
     const resizable = (os: FakeOsWindow) =>
@@ -869,7 +1053,7 @@ test("a sheet is a modal child of its window, under its titlebar, moving with it
 });
 
 test("a modal with no parent is app-modal, centred on its opener's display", async () => {
-  const s = standalone();
+  const s = standalone({ osFrameGestures: true });
   try {
     const { os: osB } = await placedAt(s, "Beta", 40, 40);
     const { os: osA } = await placedAt(s, "Alpha", 600, 300);
@@ -1131,7 +1315,7 @@ function pixel(
 }
 
 test("a window moved to a display of another scale redraws at that scale, its hit regions unchanged", async () => {
-  const s = standalone();
+  const s = standalone({ osFrameGestures: true });
   try {
     const a = await s.mount("Probe", { body: new Text("") });
     const b = await s.mount("Probe", { body: new Text("") });

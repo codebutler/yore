@@ -25,6 +25,7 @@ import {
   normalizeWindowFrameGeometry,
   resolveWindowFrameLength,
   type WindowFrameGeometry,
+  type WindowFramePositionClamp,
 } from "../../renderer/window-frame-contract.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
 import {
@@ -44,6 +45,12 @@ export interface NativeWindowPlacement {
   position(): { readonly left: number; readonly top: number };
   /** Moves the frame on the desktop, which moves its OS window. */
   moveTo(left: number, top: number): void;
+  /** Where the OS window is now, on the desktop (a screen modal's included,
+   *  whatever place the shared policy reads back for it). */
+  screenPosition(): { readonly left: number; readonly top: number };
+  /** The user moved the frame (a titlebar drag): it goes where it is put,
+   *  a screen modal too. */
+  dragTo(left: number, top: number): void;
 }
 
 /** The desktop a standalone app's windows are placed on: the usable part of
@@ -185,6 +192,20 @@ interface WindowView {
   /** The window's frame tree, once mounted. */
   tree: SkiaTree | undefined;
   pointerOwner: SkiaTree | undefined;
+  /** The mouse buttons held in it (`NativeInputWindow.buttons`). */
+  buttons: number;
+  /** Where the OS window was when the pointer held down in it was pressed,
+   *  on the desktop: a frame drag or resize from that press is measured
+   *  from there (null: no press held). */
+  press: {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  } | null;
+  /** The window system's clamp on a dragged frame's place, in desktop
+   *  points (`set-drag-clamp`). */
+  clamp: WindowFramePositionClamp | null;
   dirty: boolean;
   /** What VoiceOver reads of the window, and of the field it edits. */
   readonly accessibility: ReturnType<typeof createNativeAccessibilityTree>;
@@ -263,12 +284,41 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       return changed;
     }
 
+    /** Puts the frame tree at (left, top) in its own window's points,
+     *  leaving the OS window where it is. */
+    placeTree(tree: SkiaTree, left: number, top: number) {
+      super.command(tree, {
+        type: "window-frame",
+        id: tree.scene.rootId,
+        command: { type: "set-geometry", geometry: { left, top } },
+      });
+    }
+
     override command(tree: SkiaTree, command: RenderCommand): RenderResult {
       const view = command.type === "window-frame" ? placementOf(tree) : undefined;
       if (!view || command.type !== "window-frame") return super.command(tree, command);
       const frame = command.command;
       const desktop = options.desktop();
       switch (frame.type) {
+        case "set-drag-clamp": {
+          // The clamp is in desktop points; the frame's drag is measured in
+          // its window's, from where the window was when it was pressed.
+          view.clamp = frame.clamp;
+          const clamp = frame.clamp;
+          return super.command(tree, {
+            ...command,
+            command: {
+              type: "set-drag-clamp",
+              clamp:
+                clamp &&
+                ((left, top) => {
+                  const base = view.press ?? view.placement.screenPosition();
+                  const placed = clamp(left + base.left, top + base.top);
+                  return { left: placed.left - base.left, top: placed.top - base.top };
+                }),
+            },
+          });
+        }
         case "set-geometry": {
           const geometry = normalizeWindowFrameGeometry(frame.geometry);
           const moves = "left" in geometry || "top" in geometry;
@@ -518,6 +568,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       textInputOn: null,
       tree: undefined,
       pointerOwner: undefined,
+      buttons: 0,
+      press: null,
+      clamp: null,
       dirty: true,
       accessibility: createNativeAccessibilityTree(
         accessibleSource(
@@ -544,6 +597,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     try {
       const native = win._mountAsRoot(renderer, created.target, environment);
       created.tree = renderer.tree(frameId);
+      // The OS window is borderless with no resize regions of its own: the
+      // frame's edges resize it, as its grip does.
+      created.tree.edgeResize = true;
       const owned = environment.ownMount(win, native);
       win.own(() => {
         forget(created);
@@ -835,12 +891,50 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     dispatch(view, event, view.os);
   }
 
+  /** Carries a frame the renderer moved (a titlebar drag, a left or top edge
+   *  resize: the tree left (0, 0)) to its OS window, measured from where the
+   *  window was at the press, and puts the tree back at (0, 0). */
+  function carry(view: WindowView): boolean {
+    const tree = frameTree(view);
+    if (!tree || (tree.left === 0 && tree.top === 0)) return false;
+    const base = view.press ?? view.placement.screenPosition();
+    view.placement.dragTo(base.left + tree.left, base.top + tree.top);
+    renderer.placeTree(tree, 0, 0);
+    view.dirty = true;
+    return true;
+  }
+
   /** Input in `view`'s coordinates, from `source` (its window or a popup's). */
   function dispatch(view: WindowView, event: NativeSkiaAppEvent, source: NativeSkiaWindow) {
     const tree = frameTree(view);
     if (!tree) return;
     view.dirty = true;
     inputView = view;
+    const kind = event.values[0];
+    // A press held in the window: Yore moves and resizes the frame (no
+    // AppKit tracking loop runs), so the OS window moves under the pointer.
+    // Its positions are taken from where the window was at the press: the
+    // pointer's place on the screen, which the frame's drag measures.
+    if (source === view.os && (kind === 2 || kind === 3 || kind === 4)) {
+      if (kind === 3 && !view.press) {
+        const rect = tree.rect(tree.scene.rootId);
+        view.press = { ...view.placement.screenPosition(), width: rect.width, height: rect.height };
+      }
+      const press = view.press;
+      if (press) {
+        const at = view.placement.screenPosition();
+        const dx = at.left - press.left;
+        const dy = at.top - press.top;
+        if (dx !== 0 || dy !== 0) {
+          const values = Float64Array.from(event.values);
+          values[2] = (values[2] ?? 0) + dx;
+          values[3] = (values[3] ?? 0) + dy;
+          event = { ...event, values };
+          // The release settles the frame (its snap) at the whole travel.
+          if (kind === 4) renderer.placeTree(tree, tree.left + dx, tree.top + dy);
+        }
+      }
+    }
     dispatchNativeInput(
       renderer,
       options.keyboard,
@@ -854,13 +948,35 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         set pointerOwner(owner) {
           view.pointerOwner = owner;
         },
+        get buttons() {
+          return view.buttons;
+        },
+        set buttons(value) {
+          view.buttons = value;
+        },
         capture: (value) => {
           source.capture(value);
         },
       },
       event,
     );
-    const kind = event.values[0];
+    // The press is over (released, or the window lost the keyboard and the
+    // pointer with it): the frame lands where its gesture left it.
+    const press = view.press;
+    if (press && (kind === 10 || (kind === 4 && source === view.os))) {
+      carry(view);
+      view.press = null;
+      // A frame gesture (not a click) ends: the window's place and size are
+      // settled where it is on the desktop.
+      const at = view.placement.screenPosition();
+      const rect = frameTree(view)?.rect(tree.scene.rootId);
+      if (
+        at.left !== press.left ||
+        at.top !== press.top ||
+        (rect && (rect.width !== press.width || rect.height !== press.height))
+      )
+        settle(view);
+    }
     const x = event.values[2];
     const y = event.values[3];
     if ((kind === 2 || kind === 3 || kind === 4) && x !== undefined && y !== undefined) {
@@ -900,18 +1016,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const view = views.get(win);
     const tree = view && frameTree(view);
     if (!view || !tree) return;
-    // The renderer's own frame drag (a press the OS left to the titlebar)
-    // moves the tree: carry the move to the OS window instead.
-    if (tree.left !== 0 || tree.top !== 0) {
-      const at = view.placement.position();
-      view.placement.moveTo(at.left + tree.left, at.top + tree.top);
-      renderer.command(tree, {
-        type: "window-frame",
-        id: tree.scene.rootId,
-        command: { type: "set-geometry", geometry: { left: 0, top: 0 } },
-      });
-      settle(view);
-    }
+    // The renderer's frame drag or edge resize moved the tree: the OS window
+    // moves instead. Its place settles when the press ends.
+    if (carry(view) && !view.press) settle(view);
     win.flush();
     const trees = treesOf(view);
     for (const each of trees) each.flush();

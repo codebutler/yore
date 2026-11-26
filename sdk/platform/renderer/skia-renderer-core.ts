@@ -37,8 +37,11 @@ import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import {
+  frameEdgeAt,
+  WINDOW_RESIZE_GRIP,
   windowResizeGeometry,
   withContentSizeLimits,
+  type WindowResizeEdge,
   type WindowResizeMetrics,
 } from "./window-resize.ts";
 import {
@@ -754,6 +757,8 @@ interface SkiaPointerLifetime {
     frame: WindowFrameRect;
     metrics: WindowResizeMetrics;
     verticalOnly: boolean;
+    /** The edge pulled: the grip's corner, or a frame edge (`edgeResize`). */
+    edge: WindowResizeEdge;
   };
 
   frameDrag?: {
@@ -1108,6 +1113,11 @@ export class SkiaTree {
   >();
   dragClamp: WindowFramePositionClamp | null = null;
   snapSource: WindowFrameBooleanSource | null = null;
+  /** A press within a resizable frame's outer band resizes it from that
+   *  edge or corner, as the grip does from its own. Off by default: a host
+   *  whose frame is a borderless OS window of its own turns it on (the OS is
+   *  given no resize region of its own). */
+  edgeResize = false;
   left: number;
   top: number;
   readonly defaultLeft: number;
@@ -11351,7 +11361,7 @@ export class SkiaWidgetRenderer
     }
     if (lifetime) {
       const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;
-      if (
+      const resizable =
         firstDown &&
         (sample.button ?? 0) === 0 &&
         sample.streamCapture !== "refused" &&
@@ -11360,10 +11370,17 @@ export class SkiaWidgetRenderer
         !tree.collapsed &&
         !tree.frameProjectionState?.maximized &&
         !(options.mobile && !options.utility) &&
-        ![...tree.pointerLifetimes.values()].some(
-          (other) => other.frameDrag || other.frameResize,
-        ) &&
-        presentationPath.some((candidate) => tree.scene.get(candidate).kind === "window-resize") &&
+        ![...tree.pointerLifetimes.values()].some((other) => other.frameDrag || other.frameResize);
+      const edge = !resizable
+        ? null
+        : presentationPath.some((candidate) => tree.scene.get(candidate).kind === "window-resize")
+          ? WINDOW_RESIZE_GRIP
+          : tree.edgeResize
+            ? frameEdgeAt(tree.rect(tree.scene.rootId), sample.x, sample.y, !!options.resizeY)
+            : null;
+      if (
+        options &&
+        edge &&
         tree.inputs.userInteractionEligible(tree.scene.rootId, [tree.scene.rootId])
       ) {
         lifetime.frameResize = {
@@ -11372,6 +11389,7 @@ export class SkiaWidgetRenderer
           frame: tree.rect(tree.scene.rootId),
           metrics: this.#resizeMetrics(tree),
           verticalOnly: !!options.resizeY,
+          edge,
         };
         tree.events({
           type: "window-frame",
@@ -11403,6 +11421,7 @@ export class SkiaWidgetRenderer
             sample.y - resize.y,
             resize.verticalOnly,
             !!tree.snapSource?.(),
+            resize.edge,
           );
           if (current()) this.#geometry(tree, geometry, false);
           if (current())

@@ -154,6 +154,7 @@ export async function runStandaloneWindow(
   };
   const trees: SkiaTree[] = [];
   let pointerOwner: SkiaTree | undefined;
+  let buttons = 0;
   let standalone: StandaloneWindow | undefined;
   const geometryListeners = new Set<() => void>();
   const environment = new UiEnvironment(
@@ -295,6 +296,12 @@ export async function runStandaloneWindow(
             },
             set pointerOwner(owner) {
               pointerOwner = owner;
+            },
+            get buttons() {
+              return buttons;
+            },
+            set buttons(value) {
+              buttons = value;
             },
             capture: (value) => {
               peer.capture(value);
@@ -447,6 +454,10 @@ export async function runStandaloneApp(
     });
   const host = createNativeWindowHost(app, render, spec.policy, {
     revealReady: () => fontsReady(["ui", "mono", "display"]),
+    // Yore moves and resizes the windows. `YORE_NATIVE_OS_DRAG=1` hands that
+    // back to AppKit (hit regions, a resizable window) to measure its
+    // tracking loops' stall.
+    osFrameGestures: process.env["YORE_NATIVE_OS_DRAG"] === "1",
   });
   environment = new UiEnvironment(
     {

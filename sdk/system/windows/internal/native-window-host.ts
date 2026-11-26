@@ -1,6 +1,12 @@
 // A standalone app's window root (`DesktopRootHost`): every top-level Yore
 // window is a borderless OS window of its own, wearing only the Yore frame.
 //
+// Yore moves and resizes the windows: a titlebar drag or an edge or grip
+// resize is the renderer's own frame gesture, with the pointer captured, and
+// the OS window follows by `setRect`. The OS window is not resizable and has
+// no drag or resize regions, so no AppKit tracking loop parks the app's one
+// thread (`osFrameGestures` restores them, to measure that stall).
+//
 // The host keeps the two in step and decides nothing. Yore's frame state
 // (minimized, maximized, shown, its size and title, its hit regions) is
 // carried to the OS window; what the OS does to a window (the Dock minimizes
@@ -121,7 +127,12 @@ interface WindowRecord {
    *  the frame back where it was before the zoom). */
   pending: { x: number; y: number } | null;
   title: string | null;
+  /** What the hit regions were last computed from, and what was sent. */
+  regionsFrom: string;
   regions: string;
+  /** Where a window Yore maximized was before (its OS window takes the
+   *  usable area by `setRect`, not by the OS's zoom). */
+  unzoomed: NativeScreenRect | null;
   /** The window it is a child of (`setParent`): a sheet's parent, a tool
    *  window's owner. */
   parent: WindowRecord | null;
@@ -251,6 +262,7 @@ export function createNativeWindowHost(
    *  ours (a field, as the events are read in helpers). */
   const batch = { focusLost: false };
   let disposed = false;
+  const osFrameGestures = options.osFrameGestures === true;
 
   function adoptDisplay(os: NativeSkiaWindow) {
     if (origin) return;
@@ -297,6 +309,16 @@ export function createNativeWindowHost(
         if (current.modal) return current.modal.asked;
         const { screen } = current;
         return { left: screen.x - at().x, top: screen.y - at().y };
+      },
+      screenPosition() {
+        const { screen } = record();
+        return { left: screen.x - at().x, top: screen.y - at().y };
+      },
+      dragTo(left, top) {
+        const current = record();
+        // Dragged by its user, a screen modal stays where it is put.
+        if (current.modal) current.modal = null;
+        this.moveTo(left, top);
       },
       moveTo(left, top) {
         const current = record();
@@ -603,7 +625,10 @@ export function createNativeWindowHost(
 
   function mountWindow(win: Window, presentation?: WindowManifest) {
     if (disposed) throw new Error("The native window host is disposed");
-    const resizable = frameResizes(win);
+    // Yore moves and resizes the window (its frame's own drag and edges,
+    // pointer capture, `setRect`): the OS window is not resizable, so no
+    // AppKit live-resize loop parks the app's one thread.
+    const resizable = osFrameGestures && frameResizes(win);
     const os = app.createWindow({
       ...PROVISIONAL_SIZE,
       borderless: true,
@@ -631,7 +656,9 @@ export function createNativeWindowHost(
         active: false,
         pending: null,
         title: null,
+        regionsFrom: "",
         regions: "",
+        unzoomed: null,
         parent: null,
         modal: null,
         sheets: new Set(),
@@ -788,6 +815,35 @@ export function createNativeWindowHost(
     }
   }
 
+  /** The OS's hit regions, only when the OS moves and resizes windows (the
+   *  measurement mode): recomputed when the frame's state, size, title or
+   *  modality changes, not every pump. */
+  function reconcileRegions(record: WindowRecord, state: { readonly maximized: boolean }) {
+    const { win, os } = record;
+    // While a sheet is open the window only drags: the sheet is modal. So
+    // does every other window while a screen modal is up (app-modal).
+    const blocked = record.sheets.size > 0 || [...screenModals].some((modal) => modal !== record);
+    const frame = win.frame();
+    const from = [
+      windowSystem(win).frameStateRevision(),
+      frame.width,
+      frame.height,
+      win.label(),
+      blocked,
+      state.maximized,
+    ].join("|");
+    if (from === record.regionsFrom) return;
+    record.regionsFrom = from;
+    const regions = frameHitRegions(win).map((region) =>
+      blocked && region.kind !== "drag" ? { ...region, kind: "normal" as const } : region,
+    );
+    const key = JSON.stringify(regions);
+    if (key !== record.regions) {
+      record.regions = key;
+      os.setHitRegions(regions);
+    }
+  }
+
   /** Carries the frame's state to its OS window. */
   function reconcile(record: WindowRecord) {
     const { win, os } = record;
@@ -799,8 +855,21 @@ export function createNativeWindowHost(
       else os.restore();
     } else if (!state.minimized && state.maximized !== record.maximized) {
       record.maximized = state.maximized;
-      if (state.maximized) os.maximize();
-      else os.restore();
+      if (osFrameGestures) {
+        if (state.maximized) os.maximize();
+        else os.restore();
+      } else if (state.maximized) {
+        // A window that is not resizable is not zoomed by the OS: it takes
+        // its display's usable area itself.
+        record.unzoomed = record.screen;
+        const { usable } = os.displayBounds();
+        setRect(record, usable);
+      } else {
+        // Back where it was, unless Yore moved it meanwhile.
+        const unzoomed = record.unzoomed;
+        record.unzoomed = null;
+        if (unzoomed && !record.pending) record.pending = { x: unzoomed.x, y: unzoomed.y };
+      }
     }
     if (!state.minimized && !state.maximized) {
       const frame = win.frame();
@@ -828,17 +897,7 @@ export function createNativeWindowHost(
       record.parent = ownerRecord;
       os.setParent(ownerRecord?.os ?? null, false);
     }
-    // While a sheet is open the window only drags: the sheet is modal. So
-    // does every other window while a screen modal is up (app-modal).
-    const blocked = record.sheets.size > 0 || [...screenModals].some((modal) => modal !== record);
-    const regions = frameHitRegions(win).map((region) =>
-      blocked && region.kind !== "drag" ? { ...region, kind: "normal" as const } : region,
-    );
-    const key = JSON.stringify(regions);
-    if (key !== record.regions) {
-      record.regions = key;
-      os.setHitRegions(regions);
-    }
+    if (osFrameGestures) reconcileRegions(record, state);
     const shown = state.visible && !state.closed;
     if (shown !== record.shown) {
       record.shown = shown;

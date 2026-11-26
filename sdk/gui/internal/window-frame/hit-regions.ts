@@ -1,8 +1,10 @@
 // Where a press on a window's frame goes when the frame is a borderless OS
-// window of its own (a standalone app): the OS moves the window from the
-// titlebar and resizes it from the edges and the grip. Everything is read
-// from the laid-out frame, so a compact or utility titlebar, a toolbar or a
-// rolled-up window answers with its own geometry.
+// window of its own (a standalone app) and the OS moves the window from the
+// titlebar and resizes it from the edges and the grip. That is a measurement
+// mode only (`YORE_NATIVE_OS_DRAG=1`): by default Yore moves and resizes the
+// window itself, so no AppKit tracking loop runs. Everything is read from the
+// laid-out frame, so a compact or utility titlebar, a toolbar or a rolled-up
+// window answers with its own geometry.
 
 import type { Window } from "../widgets/window.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
@@ -12,6 +14,7 @@ import { WindowResizeHandle } from "./resize-handle.ts";
 import { WindowTitle } from "./title.ts";
 import { WindowTitleBar } from "./title-bar.ts";
 import { Widget } from "../widgets/widget.ts";
+import { WINDOW_RESIZE_EDGE_BAND } from "../../../platform/renderer/window-resize.ts";
 
 /** A resizing edge or corner of a window. */
 export type FrameResizeEdge =
@@ -33,8 +36,9 @@ export interface FrameHitRegion {
   readonly kind: "drag" | "normal" | FrameResizeEdge;
 }
 
-/** How far into the frame its resizing edges reach, in points. */
-const EDGE = 4;
+/** How far into the frame its resizing edges reach, in points: where the
+ *  renderer's own edge resize starts too. */
+const EDGE = WINDOW_RESIZE_EDGE_BAND;
 
 /**
  * The frame's hit regions, first match wins: the resizing corners, edges and

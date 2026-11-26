@@ -46,6 +46,7 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
     trees: () => ["window", "popup"],
     hit: (tree, x, y) => (tree === "popup" ? hitPopup(x, y) : true),
     pointerOwner: undefined,
+    buttons: 0,
     capture: (value) => {
       captures.push(value);
     },
@@ -79,7 +80,12 @@ test("motion, a press and its release: hit tree, capture, buttons and modifiers"
     modifiers: { shift: true, meta: false },
   });
   expect(drag?.[1]).toBe("popup");
-  expect(up?.[2]).toMatchObject({ type: "up", button: 2 });
+  // A move between press and release holds the pressed button (SDL's motion
+  // record says none): the drag goes on.
+  expect(move?.[2]).toMatchObject({ buttons: 0 });
+  expect(down?.[2]).toMatchObject({ buttons: 2 });
+  expect(drag?.[2]).toMatchObject({ type: "move", buttons: 2 });
+  expect(up?.[2]).toMatchObject({ type: "up", button: 2, buttons: 0 });
   expect(r.captures).toEqual([true, false]);
   expect(r.window.pointerOwner).toBeUndefined();
   // Released, the next move goes where it is.

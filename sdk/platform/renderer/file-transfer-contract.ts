@@ -46,12 +46,19 @@ export type ExternalDropFile =
   | {
       readonly name: string;
       readonly children: readonly ExternalDropFile[];
+      /** Where the folder is on the host's own file system (see the leaf's). */
+      readonly path?: string;
     };
 
 export interface ExternalDropLeaf {
   readonly name: string;
   readonly mime: string;
   readonly bytes: Uint8Array;
+  /** Where the file is on the host's own file system, when the host drops a
+   *  file that stays there (a Finder drop of a file, not the temporary copy
+   *  of a promise drop). A host whose files are the OS's own (a standalone
+   *  app) takes the path instead of copying the bytes. */
+  readonly path?: string;
 }
 
 /** Where a drop landed, in the same client coordinates as pointer events

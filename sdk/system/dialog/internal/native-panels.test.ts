@@ -25,6 +25,16 @@ afterEach(() => {
   for (const release of releases.splice(0)) release();
 });
 
+/** The message a call fails with, thrown or rejected; null when it succeeds. */
+async function failure(call: () => unknown): Promise<string | null> {
+  try {
+    await call();
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 function fakePanels(answers: Array<string[] | null>) {
   const requests: FilePanelRequest[] = [];
   const host: FilePanelHost = {
@@ -89,8 +99,8 @@ test("two sequential picks both resolve", async () => {
 });
 
 test("with no panels bound, the dialogs throw", async () => {
-  await expect(saveFileDialog({ folder: "/x" })).rejects.toThrow("File panels are not bound");
-  await expect(pickPath({ mode: "any" })).rejects.toThrow("File panels are not bound");
+  expect(await failure(() => saveFileDialog({ folder: "/x" }))).toBe("File panels are not bound");
+  expect(await failure(() => pickPath({ mode: "any" }))).toBe("File panels are not bound");
 });
 
 // The Yore picker answers through the same request, so the request must not

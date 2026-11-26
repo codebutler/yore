@@ -993,6 +993,30 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_host_file_panel_open",
+      "symbol": "ys_host_file_panel_open",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_file_panel_status",
+      "symbol": "ys_host_file_panel_status",
+      "params": ["mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_file_panel_cancel",
+      "symbol": "ys_host_file_panel_cancel",
+      "params": [],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_trash",
+      "symbol": "ys_host_trash",
+      "params": ["mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_host_close",
       "symbol": "ys_host_close",
       "params": ["u32"],

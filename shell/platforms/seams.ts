@@ -74,7 +74,8 @@ export const SEAMS = [
     seam: "bindFilePanelHost",
     module: "sdk/platform/file-panels.ts",
     // The root binds `platform.filePanels`. Both pass the Yore picker today;
-    // the macOS app gets native panels in a later plan.
+    // the macOS app is to bind the Mac's own panels
+    // (sdk/platform/native/macos/file-panels.ts) instead.
     owner: { yoreos: "platform", "macos-app": "platform" },
   },
   {

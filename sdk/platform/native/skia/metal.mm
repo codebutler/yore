@@ -3,6 +3,7 @@
 #import "file-drag.h"
 #import "file-receive.h"
 #import "print.h"
+#import "../macos/file-panels.h"
 #import "text-accessibility.h"
 #import "accessibility-tree.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
@@ -1449,6 +1450,90 @@ YORE_EXPORT int ys_host_print_status(uint32_t h) noexcept {
     NSString *failure = [host->print failure];
     require(failure == nil, failure ? failure.UTF8String : "print failed");
     return [host->print completed] ? 1 : 0;
+  });
+}
+
+// Open and Save panels (../macos/file-panels.mm): a sheet on host `h`'s
+// window, or a free-standing panel when `h` is 0. `json` is the request. 1
+// once started; poll ys_host_file_panel_status. One panel at a time.
+YORE_EXPORT int ys_host_file_panel_open(uint32_t h, const uint8_t *json, size_t bytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      NSWindow *window = nil;
+      if (h) {
+        auto host = get<MetalHost>(h);
+        window = (__bridge NSWindow *)SDL_GetPointerProperty(
+            SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+        require(window, "native window unavailable");
+      }
+      require(json && bytes > 0, "missing file panel request");
+      YoreFilePanels *panels = [YoreFilePanels shared];
+      BOOL started = [panels openRequest:[NSData dataWithBytes:json length:bytes] window:window];
+      require(started, panels.failure.UTF8String ?: "file panel failed");
+      return 1;
+    }
+  });
+}
+// 0 while the panel shows; 1 once picked, `out` holding NUL-terminated JSON
+// {"paths":[...]}; 2 once cancelled. 3 when picked but `out` is too small:
+// its first four bytes hold the size needed (little-endian) and the outcome
+// waits for the next call. 1 and 2 free the slot for the next panel.
+YORE_EXPORT int ys_host_file_panel_status(uint8_t *out, size_t cap) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      YoreFilePanels *panels = [YoreFilePanels shared];
+      int state = [panels state];
+      require(state != -2, "no file panel is open");
+      if (state == 0) return 0;
+      if (state == 2) {
+        [panels finish];
+        return 2;
+      }
+      NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"paths": [panels paths]}
+                                                     options:0
+                                                       error:nil];
+      require(json != nil, "file panel paths are not encodable");
+      size_t needed = json.length + 1;
+      if (!out || cap < needed) {
+        require(out && cap >= 4 && needed <= UINT32_MAX, "file panel result buffer too small");
+        uint32_t size = uint32_t(needed);
+        for (int i = 0; i < 4; i++) out[i] = uint8_t(size >> (8 * i));
+        return 3;
+      }
+      std::memcpy(out, json.bytes, json.length);
+      out[json.length] = 0;
+      [panels finish];
+      return 1;
+    }
+  });
+}
+// Closes the showing panel as if the user cancelled it; keep polling the
+// status for the outcome. 1 when a panel was showing, else 0.
+YORE_EXPORT int ys_host_file_panel_cancel() noexcept {
+  return mainBoundary<int>(-1, [&] {
+    YoreFilePanels *panels = [YoreFilePanels shared];
+    if ([panels state] != 0) return 0;
+    [panels cancel];
+    return 1;
+  });
+}
+// Moves `path` to the Trash; writes its path there (UTF-8, no NUL) to `out`
+// and returns its length.
+YORE_EXPORT int ys_host_trash(const uint8_t *path, size_t pathBytes, uint8_t *out,
+                              size_t cap) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      NSString *item = [[NSString alloc] initWithBytes:path length:pathBytes encoding:NSUTF8StringEncoding];
+      require(item != nil && item.length > 0, "invalid path to trash");
+      NSString *failure = nil;
+      NSString *trashed = [[YoreFilePanels shared] trash:item failure:&failure];
+      require(trashed != nil, failure ? failure.UTF8String : "move to trash failed");
+      const char *bytes = trashed.UTF8String;
+      size_t length = std::strlen(bytes);
+      require(out && cap >= length && length <= INT32_MAX, "trash result buffer too small");
+      std::memcpy(out, bytes, length);
+      return int(length);
+    }
   });
 }
 

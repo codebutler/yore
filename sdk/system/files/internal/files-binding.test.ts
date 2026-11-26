@@ -1,14 +1,89 @@
 import { writeImportedRecord } from "../import.ts";
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as files from "../../files.ts";
-import { bindFileSystem } from "./files-binding.ts";
+import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "./vfs-instance.ts";
+import { createRealFileSystem } from "./real-file-system.ts";
+import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 
-test("the existing public file policy reads and writes the bound real native VFS", async () => {
+interface Backend {
+  readonly name: string;
+  /** A host to bind, and how to dispose of what it made. */
+  make(): Promise<{ host: FileSystemHost; dispose(): Promise<void> }>;
+}
+
+const BACKENDS: Backend[] = [
+  {
+    name: "the Yore VFS",
+    async make() {
+      const instance = createNativeVfs({
+        rootDirectory: await mkdtemp(join(tmpdir(), "yore-public-vfs-")),
+        catalog: {},
+      });
+      await instance.init();
+      return {
+        host: { ...applicationVfs(instance), invalidate: instance.invalidate },
+        dispose: () => instance.dispose(),
+      };
+    },
+  },
+  {
+    name: "real files",
+    async make() {
+      const home = await realpath(await mkdtemp(join(tmpdir(), "yore-public-real-")));
+      await mkdir(join(home, "Documents"));
+      const ops = {
+        ...bunRealFileOperations(() => Promise.resolve(null)),
+        homeDirectory: () => home,
+      };
+      return {
+        host: createRealFileSystem({ ops, appDataRoot: join(home, "Library/Yore") }),
+        dispose: () => rm(home, { recursive: true, force: true }),
+      };
+    },
+  },
+];
+
+for (const backend of BACKENDS) {
+  test(`the public file policy reads and writes the bound filesystem: ${backend.name}`, async () => {
+    const made = await backend.make();
+    const host = made.host;
+    const release = bindFileSystem(host);
+    try {
+      expect(() => bindFileSystem(host)).toThrow("already bound");
+      const docs = files.folder("documents");
+      const path = `${docs}/shared.txt`;
+      const events: string[] = [];
+      const watch = files.watch(docs, (event) => {
+        events.push(event.path);
+      });
+      await files.writeText(path, "same API");
+      expect(await files.readText(path)).toBe("same API");
+      expect(await files.stat(path)).not.toBeNull();
+      expect(events).toContain(path);
+      watch.cancel();
+      release();
+      const second = bindFileSystem(host);
+      release();
+      try {
+        expect(await files.exists(path)).toBe(true);
+      } finally {
+        second();
+      }
+      expect(files.stat(path)).rejects.toThrow("not bound");
+      await Promise.resolve();
+    } finally {
+      release();
+      await made.dispose();
+    }
+  });
+}
+
+test("the Yore VFS keeps imported records' forks and file sessions", async () => {
   const instance = createNativeVfs({
     rootDirectory: await mkdtemp(join(tmpdir(), "yore-public-vfs-")),
     catalog: {},
@@ -17,15 +92,11 @@ test("the existing public file policy reads and writes the bound real native VFS
   const host = { ...applicationVfs(instance), invalidate: instance.invalidate };
   const release = bindFileSystem(host);
   try {
-    expect(() => bindFileSystem(host)).toThrow("already bound");
     const events: string[] = [];
     const watch = files.watch("/Home/Documents", (event) => {
       events.push(event.path);
     });
     await files.writeText("/Home/Documents/shared.txt", "same API");
-    expect(await files.readText("/Home/Documents/shared.txt")).toBe("same API");
-    expect(await instance.stat("/Home/Documents/shared.txt")).not.toBeNull();
-    expect(events).toContain("/Home/Documents/shared.txt");
     const imported = await writeImportedRecord("/Home/Documents/imported.bin", {
       type: "file",
       kind: null,
@@ -54,18 +125,6 @@ test("the existing public file policy reads and writes the bound real native VFS
       (await files.listSessions("/Home/Documents/shared.txt")).find((s) => s.sid === session.id)
         ?.endReason,
     ).toBe("close");
-    release();
-    const second = bindFileSystem(host);
-    release();
-    try {
-      expect(await files.exists("/Home/Documents/shared.txt")).toBe(true);
-    } finally {
-      second();
-    }
-    {
-      expect(files.stat("/Home/Documents/shared.txt")).rejects.toThrow("not bound");
-      await Promise.resolve();
-    }
   } finally {
     release();
     await instance.dispose();

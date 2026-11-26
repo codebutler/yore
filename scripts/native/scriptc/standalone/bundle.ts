@@ -1,0 +1,135 @@
+// A packaged app as a Mac `.app` bundle: `<Label>.app/Contents` with its
+// Info.plist (./info-plist.ts), its icon (./app-icon.ts), the executable,
+// the app's resources, and the native libraries copied in with their load
+// paths rewritten, the whole bundle ad-hoc signed and verified. The native
+// library steps are the desktop packager's own
+// (scripts/native/package-compiled-desktop.mjs).
+import { readFileSync } from "node:fs";
+import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
+import { APP_TABLE } from "../../../../shell/app-table.ts";
+import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
+import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
+import {
+  copyNativeLibrary,
+  signBundle,
+  nativeBuildRecord,
+} from "../../package-compiled-desktop.mjs";
+import { infoPlist, type PlistManifest } from "./info-plist.ts";
+import { renderAppIcon } from "./app-icon.ts";
+import { fileURLToPath } from "node:url";
+import { repository } from "./build.ts";
+
+/** What the bundle shows of app `id`: its label, icon and the files it
+ *  opens, from the same catalog its package is built from. */
+export function bundleManifest(id: string): PlistManifest & { readonly icon: string } {
+  const manifest = APP_TABLE[id];
+  if (manifest)
+    return {
+      id,
+      label: manifest.label,
+      icon: manifest.icon ?? "px-app",
+      ...(manifest.opens ? { opens: manifest.opens } : {}),
+      ...(manifest.openExts ? { openExts: manifest.openExts } : {}),
+      ...(manifest.openMimes ? { openMimes: manifest.openMimes } : {}),
+      ...(manifest.secondaryOpens ? { secondaryOpens: manifest.secondaryOpens } : {}),
+      ...(manifest.scheme ? { scheme: manifest.scheme } : {}),
+      ...(manifest.schemes ? { schemes: manifest.schemes } : {}),
+    };
+  for (const wap of SHIPPED_WRAP_PROJECTS) {
+    const project = parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project;
+    const entry = project.app.entries.find((each) => each.id === id);
+    if (!entry) continue;
+    const icon = project.icon
+      ? project.icon.startsWith("px-")
+        ? project.icon
+        : `px-${project.icon}`
+      : wap.icon;
+    return {
+      id,
+      label: entry.label,
+      icon,
+      ...(project.app.opens.length ? { opens: [...project.app.opens] } : {}),
+      ...(project.app.openExts.length ? { openExts: [...project.app.openExts] } : {}),
+    };
+  }
+  throw new Error("Unknown packaged app: " + id);
+}
+
+/** A bundle's version: `explicit` (`--version`) when given, else the
+ *  repository's package.json `version`. Neither is an error: a bundle's
+ *  version is never invented. */
+export function bundleVersion(explicit: string | undefined, packageJson: unknown): string {
+  if (explicit !== undefined) {
+    if (!explicit) throw new Error("An empty bundle version was given");
+    return explicit;
+  }
+  const version =
+    packageJson && typeof packageJson === "object" && "version" in packageJson
+      ? packageJson.version
+      : undefined;
+  if (typeof version === "string" && version) return version;
+  throw new Error("package.json has no version: give the bundle one with --version <version>");
+}
+
+async function repositoryPackageJson(): Promise<unknown> {
+  return JSON.parse(await readFile(join(repository, "package.json"), "utf8"));
+}
+
+/** Writes `<out>` (a new `.app`) for app `id`: `executable` as
+ *  `Contents/MacOS/<Label>`, `resources` (a directory, or a file) under
+ *  `Contents/Resources/app`, `library` (a built libyore-skia.dylib, beside
+ *  its manifest.json) and its SDL, and `rtc` when given, under
+ *  `Contents/Resources/native`; then signs and verifies the bundle. */
+export async function bundleApp(options: {
+  id: string;
+  executable: string;
+  resources: string;
+  library: string;
+  rtc?: string;
+  out: string;
+  /** The bundle's version; package.json's when absent (one is required). */
+  version?: string;
+}): Promise<void> {
+  const out = resolve(options.out);
+  if (!out.endsWith(".app")) throw new Error("A bundle's path must end in .app: " + out);
+  try {
+    await lstat(out);
+    throw new Error("Output already exists: " + out);
+  } catch (error) {
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
+  }
+  const manifest = bundleManifest(options.id);
+  const version = bundleVersion(options.version, await repositoryPackageJson());
+  const library = resolve(options.library);
+  const record = nativeBuildRecord.parse(
+    JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")),
+  );
+  await mkdir(dirname(out), { recursive: true });
+  const staging = await mkdtemp(join(dirname(out), ".yore-bundle-"));
+  const contents = join(staging, "Contents");
+  try {
+    await mkdir(join(contents, "MacOS"), { recursive: true });
+    await mkdir(join(contents, "Resources"), { recursive: true });
+    await writeFile(join(contents, "Info.plist"), infoPlist(manifest, version));
+    await writeFile(join(contents, "PkgInfo"), "APPL????");
+    await renderAppIcon(manifest.icon, join(contents, "Resources/AppIcon.icns"));
+    await cp(resolve(options.executable), join(contents, "MacOS", manifest.label));
+    await cp(resolve(options.resources), join(contents, "Resources/app"), {
+      recursive: true,
+      dereference: true,
+    });
+    const native = join(contents, "Resources/native");
+    const copied = new Map<string, string>();
+    const packaged = await copyNativeLibrary(library, native, copied);
+    if (basename(packaged) !== "libyore-skia.dylib")
+      throw new Error("Expected libyore-skia.dylib: " + library);
+    await copyNativeLibrary(resolve(dirname(library), record.sdl.path), native, copied);
+    if (options.rtc) await copyNativeLibrary(resolve(options.rtc), native, copied);
+    signBundle(staging);
+    await rename(staging, out);
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true });
+    throw error;
+  }
+}

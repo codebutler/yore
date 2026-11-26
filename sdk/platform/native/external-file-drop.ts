@@ -65,6 +65,9 @@ export function createExternalFileDrop(options: {
   read?: (path: string) => Promise<ExternalDropFile>;
   remove?: (root: string) => Promise<void>;
   onError(error: unknown): void;
+  /** Hears the paths of a drop no target took (dropped where nothing takes
+   *  files): a host may open them, as it opens a file dropped on its icon. */
+  unclaimed?(paths: readonly string[]): void;
 }) {
   let paths: string[] = [];
   let generation = 0;
@@ -174,6 +177,12 @@ export function createExternalFileDrop(options: {
         const receipt = options.accept(x, y);
         if (!receipt || !batch.length) {
           cancel();
+          if (!receipt && batch.length && options.unclaimed)
+            try {
+              options.unclaimed(batch);
+            } catch (error) {
+              report(error);
+            }
           return;
         }
         track(deliver(batch, receipt, generation));

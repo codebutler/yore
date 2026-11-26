@@ -224,6 +224,10 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
   const appStatus = { dark: false, reducedMotion: true, active: true };
   /** Every cursor the app was asked to show, in order. */
   const cursors: NativeCursor[] = [];
+  /** Every answer to a terminate request (app event 37), in order. */
+  const terminateReplies: boolean[] = [];
+  /** Every menu bar description the app was given (JSON), in order. */
+  const menus: string[] = [];
   const handleOf = (fake: FakeOsWindow) => {
     for (const [handle, each] of handles) if (each === fake) return handle;
     throw new Error("unknown fake window");
@@ -285,6 +289,13 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
       cursors.push(cursor);
       return true;
     },
+    replyTerminate: (allow) => {
+      terminateReplies.push(allow);
+      return 1;
+    },
+    setMenu: (description) => {
+      menus.push(description);
+    },
     dispose() {},
   };
   return {
@@ -292,6 +303,8 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     /** What `app.status()` answers: a test switches macOS to dark mode. */
     appStatus,
     cursors,
+    terminateReplies,
+    menus,
     windows,
     handleOf,
     push,

@@ -44,7 +44,11 @@ import { alertDialog, promptDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
-import { createNativeWindowHost, desktopNativeWindowPolicy } from "./native-window-host.ts";
+import {
+  createNativeWindowHost,
+  desktopNativeWindowPolicy,
+  type NativeOpenRequest,
+} from "./native-window-host.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -64,10 +68,14 @@ afterEach(() => {
 function standalone(
   options: {
     /** What the app's quit does (the runtime's `quitApp`). */
-    readonly quit?: () => void;
+    readonly quit?: () => Promise<boolean>;
+    /** Hears what macOS asks the app to open. */
+    readonly open?: (request: NativeOpenRequest) => void;
     /** The OS moves and resizes windows from their hit regions (the debug
      *  measurement mode) instead of Yore. */
     readonly osFrameGestures?: boolean;
+    /** Hears the menu bar items chosen (app event 38). */
+    readonly menuCommand?: (id: string) => void;
   } = {},
 ) {
   const native = recordingNativeApp(kit);
@@ -113,8 +121,15 @@ function standalone(
         (() => {
           throw new Error("This test does not quit the app");
         }),
+      options.open ??
+        (() => {
+          throw new Error("This test opens nothing");
+        }),
     ),
-    { osFrameGestures: options.osFrameGestures === true },
+    {
+      osFrameGestures: options.osFrameGestures === true,
+      ...(options.menuCommand ? { menuCommand: options.menuCommand } : {}),
+    },
   );
   environment = new UiEnvironment(
     {
@@ -186,13 +201,13 @@ function standalone(
         { app: "probe", title, width: 240, height: 140, body: new Text(title), ...extra },
         null,
       ),
-    dispose() {
+    dispose(quitting?: boolean) {
       unbindApps();
       unbindMounts();
       mounts.dispose();
       unbindSystem();
       system.dispose();
-      host.dispose();
+      host.dispose(quitting);
       releaseViewport();
       uninstall();
       environment.dispose();
@@ -356,6 +371,7 @@ test("⌘Q and the Dock's Quit quit the app through its runtime, not by closing 
   const s = standalone({
     quit: () => {
       quits++;
+      return Promise.resolve(true);
     },
   });
   try {
@@ -388,6 +404,122 @@ test("⌘Q and the Dock's Quit quit the app through its runtime, not by closing 
     s.native.push(null, 1);
     await s.settle();
     expect(quits).toBe(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a terminate request (the Dock's Quit, a logout) is answered by the app's quit", async () => {
+  const answers: Array<(allowed: boolean) => void> = [];
+  let quits = 0;
+  const s = standalone({
+    quit: () => {
+      quits++;
+      return new Promise<boolean>((done) => answers.push(done));
+    },
+  });
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    // A logout: the quit runs (its prompts), and the logout waits for it.
+    s.native.push(null, 37);
+    await s.settle();
+    expect(quits).toBe(1);
+    expect(s.native.terminateReplies).toEqual([]);
+    // The user cancels a prompt: the logout is cancelled.
+    answers.shift()?.(false);
+    await s.settle();
+    expect(s.native.terminateReplies).toEqual([false]);
+    // Asked again, the quit goes through: the logout goes on.
+    s.native.push(null, 37);
+    await s.settle();
+    answers.shift()?.(true);
+    await s.settle();
+    expect(s.native.terminateReplies).toEqual([false, true]);
+    expect(quits).toBe(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a quit still waiting when the host goes (a session restart) is answered: cancelled", async () => {
+  const s = standalone({
+    // The quit's prompt is up when the session is torn down.
+    quit: () => new Promise<boolean>(() => {}),
+  });
+  let disposed = false;
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    s.native.push(null, 37);
+    await s.settle();
+    expect(s.native.terminateReplies).toEqual([]);
+    s.dispose();
+    disposed = true;
+    // A restart is not a quit: the logout is told no, never left waiting.
+    expect(s.native.terminateReplies).toEqual([false]);
+  } finally {
+    if (!disposed) s.dispose();
+  }
+});
+
+test("a quit still waiting when the host goes because the app quit is answered: allowed", async () => {
+  const s = standalone({
+    // The app has quit; its last teardowns are still settling as it goes.
+    quit: () => new Promise<boolean>(() => {}),
+  });
+  let disposed = false;
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    s.native.push(null, 37);
+    await s.settle();
+    s.dispose(true);
+    disposed = true;
+    expect(s.native.terminateReplies).toEqual([true]);
+  } finally {
+    if (!disposed) s.dispose();
+  }
+});
+
+test("a file or URL macOS opens with the app reaches its open, in order", async () => {
+  const opened: NativeOpenRequest[] = [];
+  const s = standalone({
+    open: (request) => {
+      opened.push(request);
+    },
+  });
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    s.native.push(null, 35, {}, "/Users/someone/one.txt");
+    s.native.push(null, 36, {}, "text:new");
+    s.native.push(null, 35, {}, "/Users/someone/two.md");
+    await s.settle();
+    expect(opened).toEqual([
+      { kind: "file", value: "/Users/someone/one.txt" },
+      { kind: "url", value: "text:new" },
+      { kind: "file", value: "/Users/someone/two.md" },
+    ]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a menu bar item chosen reaches the menu bar's command, once each, in order", async () => {
+  const chosen: string[] = [];
+  const s = standalone({
+    menuCommand: (id) => {
+      chosen.push(id);
+    },
+  });
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    s.native.push(null, 38, {}, "edit.undo");
+    s.native.push(null, 38, {}, "doc.save");
+    await s.settle();
+    expect(chosen).toEqual(["edit.undo", "doc.save"]);
   } finally {
     s.dispose();
   }

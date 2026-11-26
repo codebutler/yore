@@ -72,11 +72,21 @@ export interface NativeWindowPolicy {
   acceptsInput(win: Window): boolean;
   /** Whether keys go to `win` (it is the window system's input lead). */
   isInputLead(win: Window): boolean;
-  /** The app's own quit (⌘Q, the Dock's Quit): the app runtime's quit, with
-   *  its documents' close prompts, which may cancel it. Not a close of each
-   *  window: a window that only hides when closed (a tray app's) would keep
-   *  the app running with nothing on screen. */
-  quit(): void;
+  /** The app's own quit (⌘Q, the Dock's Quit, a logout): the app runtime's
+   *  quit, with its documents' close prompts, which may cancel it. Not a
+   *  close of each window: a window that only hides when closed (a tray
+   *  app's) would keep the app running with nothing on screen. True once the
+   *  app has quit, false when it was cancelled. */
+  quit(): Promise<boolean>;
+  /** What macOS asked the app to open: a file (Finder, its Dock icon, a
+   *  Finder drop on a window that takes no drop), or a URL. */
+  open(request: NativeOpenRequest): void;
+}
+
+/** A file (its absolute path) or URL macOS asked the app to open. */
+export interface NativeOpenRequest {
+  readonly kind: "file" | "url";
+  readonly value: string;
 }
 
 /** The desktop window system's policy, read when it is needed (the host is
@@ -84,7 +94,8 @@ export interface NativeWindowPolicy {
  *  runtime's quit (`requestQuit`). */
 export function desktopNativeWindowPolicy(
   windows: () => DesktopWindowSystem,
-  quit: () => void,
+  quit: () => Promise<boolean>,
+  open: (request: NativeOpenRequest) => void,
 ): NativeWindowPolicy {
   return Object.freeze({
     activate: (win: Window) => void windows().bringToFront(win),
@@ -103,6 +114,7 @@ export function desktopNativeWindowPolicy(
     acceptsInput: (win: Window) => windows().acceptsWindowInput(win),
     isInputLead: (win: Window) => windows().inputLead() === win,
     quit,
+    open,
   });
 }
 
@@ -227,8 +239,11 @@ export interface NativeWindowHost extends DesktopRootHost {
    *  or a popup of it), or null for a root that is not one
    *  (`geometry.scaleOf`). */
   scaleOf(root: WidgetNode): number | null;
-  /** Closes every OS window. */
-  dispose(): void;
+  /** Closes every OS window. A terminate request still waiting (the Dock's
+   *  Quit, a logout) is answered as the app goes: allowed when `quitting`
+   *  (the app quit and its session is ending), cancelled otherwise (a
+   *  restart, which is not the quit macOS asked for). */
+  dispose(quitting?: boolean): void;
 }
 
 export function createNativeWindowHost(
@@ -241,6 +256,8 @@ export function createNativeWindowHost(
      *  windows from their frames' hit regions, in AppKit's tracking loops,
      *  instead of Yore. */
     readonly osFrameGestures?: boolean;
+    /** Runs the menu bar item the user chose (app event 38: its command id). */
+    readonly menuCommand?: (id: string) => void;
   } = {},
 ): NativeWindowHost {
   const records = new Map<Window, WindowRecord>();
@@ -264,6 +281,8 @@ export function createNativeWindowHost(
    *  ours (a field, as the events are read in helpers). */
   const batch = { focusLost: false };
   let disposed = false;
+  /** Terminate requests (event 37) whose quit has not settled. */
+  let waitingTerminations = 0;
   const osFrameGestures = options.osFrameGestures === true;
 
   function adoptDisplay(os: NativeSkiaWindow) {
@@ -936,13 +955,8 @@ export function createNativeWindowHost(
     let quitting = false;
     for (const event of events) {
       if (event.window === null) {
-        // The quit that follows the last window's close request is that
-        // request's: the window's close (and its prompt) decides. A quit of
-        // its own (⌘Q, the Dock's Quit) is the app runtime's quit.
-        if (event.values[0] === 1 && !closing && !quitting) {
-          quitting = true;
-          policy.quit();
-        }
+        appEvent(event, closing, quitting);
+        if (event.values[0] === 1) quitting = true;
         continue;
       }
       const record = byOs.get(event.window);
@@ -970,6 +984,49 @@ export function createNativeWindowHost(
     }
   }
 
+  /** An app-wide event: a quit, a terminate request to answer, something
+   *  to open, a menu bar item chosen. */
+  function appEvent(event: NativeSkiaAppEvent, closing: boolean, quitting: boolean) {
+    switch (event.values[0]) {
+      case 1:
+        // The quit that follows the last window's close request is that
+        // request's: the window's close (and its prompt) decides. A quit of
+        // its own (⌘Q) is the app runtime's quit.
+        if (!closing && !quitting) void policy.quit();
+        return;
+      case 35:
+        if (event.text) policy.open({ kind: "file", value: event.text });
+        return;
+      case 36:
+        if (event.text) policy.open({ kind: "url", value: event.text });
+        return;
+      case 38:
+        if (event.text) options.menuCommand?.(event.text);
+        return;
+      case 37:
+        // The Dock's Quit or a logout, waiting for the answer: the app's quit
+        // decides, and a cancelled one stops the logout. An app that has
+        // gone answers it as it goes (allowed).
+        // A host disposed first (a session restart) has answered it already.
+        waitingTerminations++;
+        void policy.quit().then(
+          (allowed) => {
+            answerTermination(allowed);
+          },
+          () => {
+            answerTermination(false);
+          },
+        );
+        return;
+    }
+  }
+
+  function answerTermination(allowed: boolean) {
+    if (disposed || waitingTerminations === 0) return;
+    waitingTerminations--;
+    app.replyTerminate(allowed);
+  }
+
   function keyWindow(): Window | null {
     if (focused && records.has(focused)) return focused;
     return [...records.keys()].at(-1) ?? null;
@@ -994,9 +1051,16 @@ export function createNativeWindowHost(
     mountRoot,
     floatingArea,
     scaleOf,
-    dispose() {
+    dispose(quitting = false) {
       if (disposed) return;
       disposed = true;
+      // A quit still waiting is not going to finish here: a logout must not
+      // wait on it. The app quitting is the answer it asked for; a session
+      // restarting is not.
+      if (waitingTerminations) {
+        waitingTerminations = 0;
+        app.replyTerminate(quitting);
+      }
       for (const popup of popups.values()) forgetPopup(popup);
       for (const record of records.values()) forget(record);
       desktopListeners.clear();

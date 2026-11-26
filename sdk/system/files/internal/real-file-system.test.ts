@@ -152,6 +152,19 @@ test("an id survives the backend's own saves, which replace the inode", async ()
   expect(await fs.readText(path)).toBe("four");
 });
 
+test("a save right after another app's atomic save goes to the file, with no watcher", async () => {
+  const path = `${home}/Documents/doc.txt`;
+  const id = (await fs.writeText(path, "mine")).id ?? "";
+  // TextEdit-style save: a new inode renamed over the path. Nothing is
+  // watching, so no event re-points the id.
+  writeFileSync(`${home}/Documents/.saving`, "theirs");
+  renameSync(`${home}/Documents/.saving`, path);
+  await fs.writeById(id, { type: "note", body: "mine again" });
+  expect(await readFile(path, "utf8")).toBe("mine again");
+  expect((await fs.stat(path))?.id).toBe(id);
+  expect(await fs.pathFor(id)).toBe(path);
+});
+
 test("rename, move, copy and remove act on the real files", async () => {
   const docs = `${home}/Documents`;
   const id = (await fs.writeText(`${docs}/a.txt`, "a")).id;

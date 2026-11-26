@@ -195,8 +195,31 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     return path === null ? null : normalize(path);
   }
 
-  async function requirePath(id: string): Promise<string> {
+  /** Where the id's file is: where its inode is, or — when that inode has no
+   *  path because another app saved the file atomically (a new inode renamed
+   *  over it) — the file now at the path the id was last known at, which is
+   *  adopted as the same document. That is what the watcher concludes when it
+   *  hears the save; a save, read or stat must not wait for it (FSEvents
+   *  latency), nor fail for good where the folder cannot be watched.
+   *  (classify keeps asking `pathOfId`: a null answer is how it tells a
+   *  replaced or removed file.) */
+  async function resolvePath(id: string): Promise<string | null> {
     const path = await pathOfId(id);
+    if (path !== null) return path;
+    const last = seen.get(id);
+    if (!last || last.folder) return null;
+    const info = await ops.stat(last.path);
+    if (!info || info.kind === "directory") return null;
+    const other = idFor(info);
+    if (other !== id && seen.get(other)?.path === last.path) seen.delete(other);
+    // The signature stays the one last seen: the watcher still reports the
+    // outside change when it hears it.
+    repoint(id, info);
+    return last.path;
+  }
+
+  async function requirePath(id: string): Promise<string> {
+    const path = await resolvePath(id);
     if (path === null) throw notFound(`id ${id}`);
     return path;
   }
@@ -622,7 +645,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   }
 
   async function removeById(id: string): Promise<void> {
-    if ((await pathOfId(id)) === null) return;
+    if ((await resolvePath(id)) === null) return;
     await atIdPath(id, (path) => remove(path));
   }
 
@@ -788,7 +811,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     watch,
     invalidate: notify,
     async statById(id: string) {
-      const path = await pathOfId(id);
+      const path = await resolvePath(id);
       return path === null ? null : stat(path);
     },
     async readById(id: string) {
@@ -798,7 +821,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     patchById,
     removeById,
     renameById,
-    pathFor: pathOfId,
+    pathFor: resolvePath,
     folder,
     appDataFolder,
     appDataRoot: () => appDataRoot,

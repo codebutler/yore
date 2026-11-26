@@ -23,7 +23,7 @@ import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import { controlOwner } from "./control-owner.ts";
 import { docFormId } from "./form-copies.ts";
-import type { InterpretOptions, VMOptions, WrenVM } from "../types.ts";
+import type { InterpretOptions, VMOptions, WrenValueResult, WrenVM } from "../types.ts";
 import { createAskLedger } from "./ask-ledger.ts";
 import type { PreparedProgram } from "./program-source.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
@@ -328,6 +328,26 @@ export class ProgramSession {
           reports: this.#takeReports(options?.library === true, null),
           failedBlock: rc === 2 ? (this.#bindings?.runningBlocks().at(-1) ?? null) : null,
         };
+      })
+      .finally(() => {
+        this.#pendingExecutions--;
+      });
+    this.#executing = run.catch(() => {});
+    return run;
+  }
+
+  /** A value evaluation (a Watch), queued behind every execution asked for
+   *  before it, so it reads the state those leave. The VM orders only what
+   *  has reached it: a watch sent straight to the VM could run ahead of an
+   *  execution still waiting here (a relaunch's raise right after an
+   *  Immediate line) and read the state from before it. */
+  evaluateValue(expression: string): Promise<WrenValueResult> {
+    this.#pendingExecutions++;
+    const run = this.#executing
+      .then(async () => {
+        const vm = this.#vm;
+        if (!vm || this.signal.aborted) throw new Error("The program has ended.");
+        return vm.evaluateValue(expression);
       })
       .finally(() => {
         this.#pendingExecutions--;

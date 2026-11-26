@@ -1,0 +1,147 @@
+// A recording stand-in for the native Skia app (`createApp`): its OS windows
+// remember what they were told, and a test pushes the events the OS would
+// send. For host tests on a machine with no window server.
+
+import type {
+  NativeHitRegion,
+  NativeScreenRect,
+  NativeSkiaApp,
+  NativeSkiaAppEvent,
+  NativeSkiaStatus,
+  NativeSkiaWindow,
+  NativeSkiaWindowOptions,
+} from "../skia/objects.ts";
+import type { SkiaTarget } from "../../renderer/skia-renderer-core.ts";
+
+/** The display's usable area every recorded window reports. */
+export const USABLE = { x: 0, y: 25, width: 1440, height: 875 } as const;
+
+/** One recorded OS window. */
+export class FakeOsWindow {
+  readonly ops: string[] = [];
+  rect: NativeScreenRect;
+  regions: readonly NativeHitRegion[] = [];
+  title = "";
+  revision = 1;
+  disposed = false;
+  constructor(
+    readonly options: NativeSkiaWindowOptions,
+    private readonly kit: SkiaTarget["kit"],
+  ) {
+    this.rect = { x: 200, y: 200, width: options.width, height: options.height };
+  }
+  status(): NativeSkiaStatus {
+    const { width, height } = this.rect;
+    return {
+      geometry: { geometry: { width, height, scale: 1 }, surfacePixels: { width, height } },
+      revision: this.revision,
+      submitted: 0,
+      completed: 0,
+      inFlight: 0,
+      presentedAt: 0,
+      presentedFrame: 0,
+      nativeNow: 0,
+      dark: false,
+      reducedMotion: true,
+      hidden: false,
+      focused: false,
+    };
+  }
+  /** The OS resized the window (the user, or a zoom). */
+  osResize(width: number, height: number) {
+    this.rect = { ...this.rect, width, height };
+    this.revision++;
+  }
+  window(): NativeSkiaWindow {
+    const op = (name: string) => () => {
+      this.ops.push(name);
+    };
+    const fake: Partial<NativeSkiaWindow> = {
+      poll: () => this.status(),
+      acquireFrame: (geometry) => {
+        const surface = this.kit.MakeSurface(
+          geometry.surfacePixels.width,
+          geometry.surfacePixels.height,
+        );
+        if (!surface) throw new Error("no surface");
+        return {
+          id: 0,
+          surface,
+          present: () => true,
+          release: () => {
+            surface.dispose();
+          },
+        };
+      },
+      capture: () => {},
+      textInput: () => {},
+      readClipboardText: () => null,
+      writeClipboardText: () => true,
+      setHitRegions: (regions) => {
+        this.regions = regions;
+      },
+      minimize: op("minimize"),
+      maximize: op("maximize"),
+      restore: op("restore"),
+      raise: op("raise"),
+      show: op("show"),
+      hide: op("hide"),
+      focus: op("focus"),
+      setRect: (rect) => {
+        this.ops.push(
+          `rect ${String(rect.x)},${String(rect.y)} ${String(rect.width)}x${String(rect.height)}`,
+        );
+        if (rect.width !== this.rect.width || rect.height !== this.rect.height) this.revision++;
+        this.rect = rect;
+      },
+      setTitle: (title) => {
+        this.title = title;
+      },
+      screenRect: () => this.rect,
+      displayBounds: () => ({
+        bounds: { x: 0, y: 0, width: 1440, height: 900 },
+        usable: USABLE,
+        scale: 1,
+      }),
+      dispose: () => {
+        this.disposed = true;
+      },
+    };
+    // Only what the host and the renderer call is recorded.
+    return fake as NativeSkiaWindow;
+  }
+}
+
+/** A recording native app whose frames are `kit` raster surfaces. */
+export function recordingNativeApp(kit: SkiaTarget["kit"]) {
+  const windows: FakeOsWindow[] = [];
+  const handles = new Map<NativeSkiaWindow, FakeOsWindow>();
+  const queue: NativeSkiaAppEvent[] = [];
+  const app: NativeSkiaApp = {
+    createWindow(options) {
+      const fake = new FakeOsWindow(options, kit);
+      const handle = fake.window();
+      windows.push(fake);
+      handles.set(handle, fake);
+      return handle;
+    },
+    events: () => queue.splice(0),
+    status: () => ({ dark: false, reducedMotion: true, active: true }),
+    dispose() {},
+  };
+  return {
+    app,
+    windows,
+    handleOf(fake: FakeOsWindow) {
+      for (const [handle, each] of handles) if (each === fake) return handle;
+      throw new Error("unknown fake window");
+    },
+    /** The OS reports `kind` for `fake` (null: app-wide). */
+    push(fake: FakeOsWindow | null, kind: number, fields: Record<number, number> = {}) {
+      const values = new Float64Array(16);
+      values[0] = kind;
+      for (const [index, value] of Object.entries(fields)) values[Number(index)] = value;
+      queue.push({ values, text: "", window: fake ? this.handleOf(fake) : null });
+    },
+  };
+}

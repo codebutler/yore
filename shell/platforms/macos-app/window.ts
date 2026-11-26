@@ -25,6 +25,12 @@ import { themePalette } from "../../../sdk/platform/theme-palette.ts";
 import { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
+import { createSkiaWindowRenderer } from "../../../sdk/platform/native/window-host/skia-window-renderer.ts";
+import {
+  createNativeWindowHost,
+  type NativeWindowHost,
+  type NativeWindowPolicy,
+} from "../../../sdk/system/windows/internal/native-window-host.ts";
 
 function metrics(width: number, height: number) {
   return {
@@ -419,6 +425,139 @@ export async function runStandaloneWindow(
         clearInterval(timer);
         surface.dispose();
         peer.dispose();
+        scheduler.dispose();
+        keyboard.dispose();
+        try {
+          await text.layoutsSettled();
+        } finally {
+          text.dispose();
+        }
+      }
+    }
+  }
+}
+
+/** A standalone app of many windows, each one an OS window of its own. */
+export interface StandaloneSession {
+  /** Whether the app has ended (its last window closed, or a restart). */
+  closed(): boolean;
+  dispose(): Promise<void> | void;
+}
+
+export interface StandaloneAppSpec {
+  /** What the window system answers the OS with (`desktopNativeWindowPolicy`). */
+  readonly policy: NativeWindowPolicy;
+  openLink(url: string): void;
+  /** Starts the app's session: its windows mount through `root`. */
+  mount(environment: UiEnvironment, root: NativeWindowHost): Promise<StandaloneSession>;
+  /** Hears the host and renderer once they exist (a probe's screenshots). */
+  observe?(view: {
+    readonly host: NativeWindowHost;
+    readonly surfaceOf: (win: Window) => ReturnType<SkiaTarget["kit"]["MakeSurface"]>;
+  }): void;
+}
+
+/** Runs a standalone app whose every Yore window is a borderless OS window
+ *  (`createNativeWindowHost`): one Skia renderer, text engine and clock,
+ *  a target per OS window. */
+export async function runStandaloneApp(
+  native: ReturnType<typeof createNativeSkiaFromBindings>,
+  layout: SkiaLayoutProvider,
+  readAsset: (path: string) => Promise<ArrayBuffer>,
+  spec: StandaloneAppSpec,
+) {
+  const fonts = await loadCoreFontAssets(readAsset);
+  const text = new SkiaText(native.kit, fonts);
+  const scheduler = new ManualUiScheduler();
+  const keyboard = new UiKeyboard();
+  const palette = themePalette("light", "blue");
+  const assets = {
+    async read(path: string, signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      const bytes = await readAsset(path);
+      signal?.throwIfAborted();
+      return new Uint8Array(bytes);
+    },
+  };
+  const app = native.createApp();
+  let environment: UiEnvironment | undefined;
+  const render = createSkiaWindowRenderer({
+    kit: native.kit,
+    text,
+    layout,
+    keyboard,
+    clock: scheduler,
+    assets,
+    palette: () => palette,
+    colorScheme: () => "light",
+    reducedMotion: () => true,
+    desktop: () => host.desktop(),
+    environment: () => {
+      if (!environment) throw new Error("The standalone environment is not ready");
+      return environment;
+    },
+  });
+  const fontsReady = (roles: Parameters<UiEnvironment["services"]["fonts"]["ready"]>[0]) =>
+    promiseFrom(() => {
+      requireNativeFontRoles<string>(fonts, roles);
+    });
+  const host = createNativeWindowHost(app, render, spec.policy, {
+    revealReady: () => fontsReady(["ui", "mono", "display"]),
+  });
+  environment = new UiEnvironment(
+    {
+      scheduler,
+      keyboard,
+      textInput: true,
+      geometry: {
+        read: () => host.desktop(),
+        subscribe: (listener) => host.onDesktopChange(listener),
+      },
+      assets,
+      fonts: { ready: fontsReady },
+      preferences: {
+        read: () => ({ palette, colorScheme: "light", reducedMotion: true }),
+        subscribe: () => () => {},
+      },
+      links: {
+        open(url) {
+          spec.openLink(url);
+        },
+      },
+    },
+    // A root that is not an app window (a menu, a popover) is drawn over
+    // the key window until it gets an OS window of its own.
+    (widget, owner, options) => render.mountOverlay(widget, owner, options, host.keyWindow()),
+  );
+  spec.observe?.({ host, surfaceOf: render.surfaceOf });
+  // Desktop lifecycle calls can await frames during both launch and shutdown.
+  let previousTime = performance.now();
+  const timer = setInterval(() => {
+    const now = performance.now();
+    scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
+    previousTime = now;
+  }, 8);
+  let session: StandaloneSession | undefined;
+  try {
+    session = await spec.mount(environment, host);
+    while (!session.closed()) {
+      host.pump();
+      await new Promise<void>((done) => setTimeout(done, 8));
+    }
+  } finally {
+    try {
+      await session?.dispose();
+    } finally {
+      try {
+        try {
+          environment.dispose();
+        } finally {
+          await environment.retirement.settled();
+        }
+      } finally {
+        clearInterval(timer);
+        host.dispose();
+        app.dispose();
         scheduler.dispose();
         keyboard.dispose();
         try {

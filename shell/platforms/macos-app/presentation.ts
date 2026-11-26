@@ -4,43 +4,62 @@ import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { startPackagedSession } from "./session.ts";
-import { runStandaloneWindow } from "./window.ts";
+import { runStandaloneApp, type StandaloneAppSpec } from "./window.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
 import {
   createNativeFilePanelHost,
   type NativeFilePanels,
 } from "../../../sdk/platform/native/macos/file-panels.ts";
+import {
+  desktopNativeWindowPolicy,
+  type NativeWindowHost,
+} from "../../../sdk/system/windows/internal/native-window-host.ts";
+import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
-  native: Parameters<typeof runStandaloneWindow>[0] & NativeFilePanels,
-  layout: Parameters<typeof runStandaloneWindow>[1],
+  native: Parameters<typeof runStandaloneApp>[0] & NativeFilePanels,
+  layout: Parameters<typeof runStandaloneApp>[1],
   readAsset: (path: string) => Promise<ArrayBuffer>,
   /** Where app data folders are (`~/Library/Application Support/Yore`). */
   appDataRoot: string,
+  /** Hears each run's window host and renderer (a probe's screenshots). */
+  observe?: StandaloneAppSpec["observe"],
 ) {
-  // The Mac's own Open/Save panels. They open free-standing: a panel gets no
-  // parent window until the app has native windows of its own.
-  const filePanels = createNativeFilePanelHost(native);
+  // The windows of the run in progress: each a borderless macOS window of
+  // its own (NativeWindowHost), so the Mac's own Open/Save panels open as a
+  // sheet on the window that asked.
+  let host: NativeWindowHost | null = null;
+  let windows: DesktopWindowSystem | null = null;
+  const filePanels = createNativeFilePanelHost(native, {
+    parentHandle: (win) => {
+      const os = host?.nativeWindow(win);
+      return os ? native.windowHandle(os) : null;
+    },
+  });
   const links = nativeExternalLinks((error) => {
     console.error(error);
   });
+  const policy = desktopNativeWindowPolicy(() => {
+    if (!windows) throw new Error("The app's window system is not running");
+    return windows;
+  });
   for (;;) {
     const restart = new AbortController();
-    await runStandaloneWindow(native, layout, readAsset, {
-      width: 640,
-      height: 540,
-      inset: 0,
-      fitInitialWindow: true,
+    await runStandaloneApp(native, layout, readAsset, {
+      policy,
+      ...(observe ? { observe } : {}),
       openLink: (url) => {
         links.open(url);
       },
-      async mount(environment) {
+      async mount(environment, root) {
+        host = root;
         const files = createRealFileSystem({ ops: realFileOperations(), appDataRoot });
         const suspendListeners = new Set<() => void>();
         const owner = await startPackagedSession(pkg, files, readAsset, {
           environment,
+          root,
           services: composeDesktopHostServices({
             engine: () => null,
             webContent: () => null,
@@ -66,27 +85,15 @@ export async function presentPackage(
             };
           },
         });
-        const windows = owner.windows;
-        const front = () => windows.frontmost();
+        windows = owner.windows;
         return {
-          get root() {
-            return front();
-          },
           closed: () => restart.signal.aborted || owner.signal.aborted,
-          requestClose: () => owner.requestQuit(),
-          activate(active) {
-            const win = front();
-            if (!active) windows.deactivateDesktop();
-            else if (win) windows.bringToFront(win);
-          },
-          restoreInputLead() {
-            const win = front();
-            if (win) windows.bringToFront(win);
-          },
           async dispose() {
             try {
               for (const listener of suspendListeners) listener();
             } finally {
+              windows = null;
+              host = null;
               await owner.dispose();
             }
           },

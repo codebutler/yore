@@ -2531,6 +2531,12 @@ export function createNativeSkiaFromBindings(
     effects,
     createWindow,
     createApp,
+    /** The host handle of one of this owner's windows: what a file panel
+     *  takes to open as a sheet on it (`openFilePanel`'s `host`). */
+    windowHandle(window: NativeSkiaWindow): number {
+      live();
+      return handleOfWindow(window);
+    },
     /** Starts an Open or Save panel for a JSON request (built by
      *  `sdk/platform/native/macos/file-panels.ts`): a sheet on the window
      *  whose host handle is `host`, or free-standing when it is 0. One panel

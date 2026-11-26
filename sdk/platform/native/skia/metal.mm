@@ -500,8 +500,10 @@ struct MetalHost : Host {
   ~MetalHost() {
     @autoreleasepool {
       if (app) {
-        app->windows.erase(SDL_GetWindowID(window));
-        app->purge(handle);
+        if (window) app->windows.erase(SDL_GetWindowID(window));
+        // 0 until registered: a window that failed to open queued nothing,
+        // and purging 0 would drop the app-wide events.
+        if (handle) app->purge(handle);
       }
       [accessibilityTree detach];
       accessibilityTree = nil;

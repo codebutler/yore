@@ -54,6 +54,25 @@ gpuTest("an app presents to two windows and routes events by window", async () =
       expect(after.every((event) => event.window !== blue)).toBe(true);
       expect(after.every((event) => event.values[15] === 0 || event.window !== null)).toBe(true);
 
+      // Popup and owned windows: a menu child of red at an offset draws its
+      // own frame; a utility window can be parented; a hidden one says so.
+      const menu = app.createWindow({
+        width: 80,
+        height: 60,
+        kind: "menu",
+        parent: red,
+        offset: { x: 10, y: 10 },
+      });
+      await presentColor(owner, menu, [0, 160, 0]);
+      expect(required(menu.testHooks, "menu hooks").drawablePixel(5, 5)).toEqual([0, 160, 0, 255]);
+      expect(() => app.createWindow({ width: 40, height: 30, kind: "tooltip" })).toThrow();
+      const utility = app.createWindow({ width: 90, height: 70, kind: "utility", parent: red });
+      const hidden = app.createWindow({ width: 50, height: 40, hidden: true });
+      expect(hidden.poll().hidden).toBe(true);
+      menu.dispose();
+      utility.dispose();
+      hidden.dispose();
+
       const status = app.status();
       expect(typeof status.dark).toBe("boolean");
       expect(typeof status.reducedMotion).toBe("boolean");

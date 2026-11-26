@@ -21,6 +21,7 @@ import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
 import { Menu } from "../../../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../../../sdk/gui/menu.ts";
+import { setWindowCloseAction } from "../../../../sdk/system/windows/internal/window-policy-state.ts";
 import type { StandaloneAppSpec } from "../../../../shell/platforms/macos-app/window.ts";
 import { presentPackage } from "../../../../shell/platforms/macos-app/presentation.ts";
 import { createNativeStorage } from "../../storage.ts";
@@ -238,6 +239,28 @@ test("the cursor under the pointer is shown through the app's own SDL", async ()
       "the arrow",
     );
     await quit(s);
+  } finally {
+    await s.dispose();
+  }
+}, 30_000);
+
+test("⌘Q quits the packaged app through its runtime, though its window only hides on close", async () => {
+  const s = await session();
+  try {
+    await until(
+      () => s.recorded.windows.some((window) => window.ops.includes("show")),
+      "the Glyphs window to show",
+    );
+    const [window] = appWindows("glyphs");
+    if (!window) throw new Error("Glyphs opened no window");
+    // A tray app's window: its close (the close box, the Dock's Close)
+    // keeps the app running, the window put away.
+    setWindowCloseAction(window, () => {});
+    // ⌘Q (or the Dock's Quit): SDL's app-wide quit, no window's close.
+    s.recorded.push(null, 1);
+    await until(() => s.returned(), "the app to quit");
+    await s.running;
+    expect(window.lifecycle).toBe("disposed");
   } finally {
     await s.dispose();
   }

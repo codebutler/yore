@@ -58,11 +58,20 @@ export interface NativeWindowPolicy {
   /** The window `win` belongs to (a dock panel's float its layout's
    *  window), or null. */
   ownerOf(win: Window): Window | null;
+  /** The app's own quit (⌘Q, the Dock's Quit): the app runtime's quit, with
+   *  its documents' close prompts, which may cancel it. Not a close of each
+   *  window: a window that only hides when closed (a tray app's) would keep
+   *  the app running with nothing on screen. */
+  quit(): void;
 }
 
 /** The desktop window system's policy, read when it is needed (the host is
- *  made before the runtime that owns the window system). */
-export function desktopNativeWindowPolicy(windows: () => DesktopWindowSystem): NativeWindowPolicy {
+ *  made before the runtime that owns the window system). `quit` is the app
+ *  runtime's quit (`requestQuit`). */
+export function desktopNativeWindowPolicy(
+  windows: () => DesktopWindowSystem,
+  quit: () => void,
+): NativeWindowPolicy {
   return Object.freeze({
     activate: (win: Window) => void windows().bringToFront(win),
     deactivate: () => {
@@ -76,6 +85,7 @@ export function desktopNativeWindowPolicy(windows: () => DesktopWindowSystem): N
       restoreWindow(win);
     },
     ownerOf: (win: Window) => windows().ownerOf(win),
+    quit,
   });
 }
 
@@ -198,7 +208,13 @@ export function createNativeWindowHost(
   app: NativeSkiaApp,
   render: NativeWindowRenderer,
   policy: NativeWindowPolicy,
-  options: { readonly revealReady?: () => Promise<void> } = {},
+  options: {
+    readonly revealReady?: () => Promise<void>;
+    /** Measurement only (`YORE_NATIVE_OS_DRAG=1`): the OS moves and resizes
+     *  windows from their frames' hit regions, in AppKit's tracking loops,
+     *  instead of Yore. */
+    readonly osFrameGestures?: boolean;
+  } = {},
 ): NativeWindowHost {
   const records = new Map<Window, WindowRecord>();
   const byOs = new Map<NativeSkiaWindow, WindowRecord>();
@@ -803,13 +819,16 @@ export function createNativeWindowHost(
     if (disposed) return;
     const events = app.events();
     const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
+    let quitting = false;
     for (const event of events) {
       if (event.window === null) {
         // The quit that follows the last window's close request is that
         // request's: the window's close (and its prompt) decides. A quit of
-        // its own (the app menu) closes every window the same way.
-        if (event.values[0] === 1 && !closing)
-          for (const record of records.values()) policy.close(record.win);
+        // its own (⌘Q, the Dock's Quit) is the app runtime's quit.
+        if (event.values[0] === 1 && !closing && !quitting) {
+          quitting = true;
+          policy.quit();
+        }
         continue;
       }
       const record = byOs.get(event.window);

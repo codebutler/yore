@@ -61,7 +61,15 @@ afterEach(() => {
   releaseStorage();
 });
 
-function standalone() {
+function standalone(
+  options: {
+    /** What the app's quit does (the runtime's `quitApp`). */
+    readonly quit?: () => void;
+    /** The OS moves and resizes windows from their hit regions (the debug
+     *  measurement mode) instead of Yore. */
+    readonly osFrameGestures?: boolean;
+  } = {},
+) {
   const native = recordingNativeApp(kit);
   /** The cursors the OS was asked to show, and the failures reported. */
   const cursors: (PaintState["cursor"] | null)[] = [];
@@ -97,7 +105,14 @@ function standalone() {
   host = createNativeWindowHost(
     native.app,
     render,
-    desktopNativeWindowPolicy(() => system),
+    desktopNativeWindowPolicy(
+      () => system,
+      options.quit ??
+        (() => {
+          throw new Error("This test does not quit the app");
+        }),
+    ),
+    { osFrameGestures: options.osFrameGestures === true },
   );
   environment = new UiEnvironment(
     {
@@ -320,6 +335,48 @@ test("an OS close request closes the window through the window system", async ()
     expect(b.lifecycle).toBe("mounted");
     expect(osB.disposed).toBe(false);
     expect(s.host.windows()).toEqual([b]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("⌘Q and the Dock's Quit quit the app through its runtime, not by closing each window", async () => {
+  let quits = 0;
+  const s = standalone({
+    quit: () => {
+      quits++;
+    },
+  });
+  try {
+    // A tray app's window only hides when it is closed.
+    let hidden = 0;
+    const tray = await s.mount("Tray", {
+      onClose: () => {
+        hidden++;
+      },
+    });
+    const b = await s.mount("Beta");
+    await s.settle();
+    let bAsked = 0;
+    setWindowCloseAction(b, () => {
+      bAsked++;
+    });
+    // The app's own quit (⌘Q, the Dock's Quit): no window's close request.
+    s.native.push(null, 1);
+    await s.settle(300);
+    expect(quits).toBe(1);
+    expect(hidden).toBe(0);
+    expect(bAsked).toBe(0);
+    setWindowCloseAction(b, null);
+    expect(tray.lifecycle).toBe("mounted");
+
+    // With no window open, the quit still quits.
+    tray.dispose();
+    b.dispose();
+    await s.settle();
+    s.native.push(null, 1);
+    await s.settle();
+    expect(quits).toBe(2);
   } finally {
     s.dispose();
   }

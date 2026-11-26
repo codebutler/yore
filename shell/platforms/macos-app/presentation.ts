@@ -42,10 +42,27 @@ export async function presentPackage(
   const links = nativeExternalLinks((error) => {
     console.error(error);
   });
-  const policy = desktopNativeWindowPolicy(() => {
-    if (!windows) throw new Error("The app's window system is not running");
-    return windows;
-  });
+  // The app's quit (⌘Q, the Dock's Quit) is the runtime's: its documents'
+  // close prompts run, and may cancel it. One at a time.
+  let requestQuit: (() => Promise<boolean>) | null = null;
+  let quitting = false;
+  const policy = desktopNativeWindowPolicy(
+    () => {
+      if (!windows) throw new Error("The app's window system is not running");
+      return windows;
+    },
+    () => {
+      if (quitting || !requestQuit) return;
+      quitting = true;
+      requestQuit()
+        .catch((error: unknown) => {
+          console.error("[macos-app] quit failed", error);
+        })
+        .finally(() => {
+          quitting = false;
+        });
+    },
+  );
   for (;;) {
     const restart = new AbortController();
     await runStandaloneApp(native, layout, readAsset, {
@@ -88,6 +105,7 @@ export async function presentPackage(
           },
         });
         windows = owner.windows;
+        requestQuit = () => owner.requestQuit();
         return {
           closed: () => restart.signal.aborted || owner.signal.aborted,
           async dispose() {
@@ -96,6 +114,7 @@ export async function presentPackage(
             } finally {
               windows = null;
               host = null;
+              requestQuit = null;
               await owner.dispose();
             }
           },

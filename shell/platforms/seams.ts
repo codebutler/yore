@@ -434,6 +434,14 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindRealFileOperations",
+    module: "sdk/platform/real-files.ts",
+    // YoreOS reads files through its own VFS and never binds it.
+    owner: { yoreos: "unavailable", "macos-app": "unavailable" },
+    unbound:
+      "the macOS root binds the Bun real file operations when the app moves onto real files (plan 3, task 5), and becomes `platform` then",
+  },
+  {
     seam: "bindRuntimeBundles",
     module: "sdk/platform/vendors/runtime-bundle.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },

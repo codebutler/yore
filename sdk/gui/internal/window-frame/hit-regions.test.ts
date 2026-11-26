@@ -15,7 +15,9 @@ import { Window, windowSystem } from "../widgets/window.ts";
 import { windowTitlebarHeight } from "./application-window.ts";
 import { WinButton } from "./frame-button.ts";
 import { windowFrameNode } from "./frame-node.ts";
-import { frameHitRegions } from "./hit-regions.ts";
+import { frameHitRegions, frameResizes } from "./hit-regions.ts";
+import { Artboard } from "../widgets/artboard.ts";
+import { Box } from "../widgets/box.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 
 const kit = await init({
@@ -25,11 +27,12 @@ const kit = await init({
 const face = new Uint8Array(readFileSync(new URL("../../../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
 
-function laidOut(frame: WindowFrameOptions) {
+function laidOut(frame: WindowFrameOptions, content?: WidgetNode) {
   const surface = required(kit.MakeSurface(500, 400), "hit-regions.test.ts: a surface");
   const text = new SkiaText(kit, { ui: face, mono: face, display: face });
   const renderer = new SkiaWidgetRenderer();
   const win = new Window({ frame });
+  if (content) win.child(content);
   const mounted = widgetKernel(win).mount(renderer, {
     kit,
     surface,
@@ -139,6 +142,32 @@ test("a window that cannot resize has no resize regions", () => {
     expect(regions.every((region) => region.kind === "drag" || region.kind === "normal")).toBe(
       true,
     );
+  } finally {
+    dispose();
+  }
+});
+
+test("a window frame drawn inside the content is not the window's frame", () => {
+  // Wrench's form designer: a picture of a window, real chrome widgets
+  // (`buildWindowChrome`), inside a window that cannot resize.
+  const board = new Artboard().surface(new Box().w(120).h(80));
+  board.windowFrame().look({ title: "Form1" });
+  const { win, dispose } = laidOut(
+    { name: "designer", width: 400, height: 300, noResize: true },
+    board,
+  );
+  try {
+    const regions = frameHitRegions(win);
+    expect(regions.filter((region) => region.kind === "drag")).toHaveLength(1);
+    // Only the window's own caption buttons and title.
+    expect(regions.filter((region) => region.kind === "normal")).toHaveLength(
+      buttons(windowFrameNode(win)).length - buttons(win).length + 1,
+    );
+    expect(buttons(win).length).toBeGreaterThan(0);
+    expect(regions.every((region) => region.kind === "drag" || region.kind === "normal")).toBe(
+      true,
+    );
+    expect(frameResizes(win)).toBe(false);
   } finally {
     dispose();
   }

@@ -51,7 +51,9 @@ export function frameHitRegions(win: Window): FrameHitRegion[] {
   const controls: WidgetNode[] = [];
   const grips: WindowResizeHandle[] = [];
   const walk = (node: WidgetNode) => {
-    if (node instanceof Widget && node.isHidden()) return;
+    // The window's content is the app's: a window frame drawn there (a form
+    // designer's picture of a window) is not this frame's chrome.
+    if (node === win || (node instanceof Widget && node.isHidden())) return;
     if (node instanceof WindowTitleBar) bar.push(node);
     else if (node instanceof WinButton || node instanceof WindowTitle) controls.push(node);
     else if (node instanceof WindowResizeHandle) grips.push(node);
@@ -92,6 +94,6 @@ export function frameHitRegions(win: Window): FrameHitRegion[] {
 /** Whether the frame can be resized by its user (it has a resize grip). */
 export function frameResizes(win: Window): boolean {
   const walk = (node: WidgetNode): boolean =>
-    node instanceof WindowResizeHandle || node.childNodes.some(walk);
+    node !== win && (node instanceof WindowResizeHandle || node.childNodes.some(walk));
   return walk(windowFrameNode(win));
 }

@@ -33,6 +33,10 @@ import type { AppPackage } from "./package.ts";
 import { writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
 
+// The macOS app root is the Mac's: its external links, panels and windows
+// are macOS realizations, so these sessions run only on a Mac.
+const onMac = process.platform === "darwin";
+
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -116,161 +120,178 @@ async function quit(s: Awaited<ReturnType<typeof session>>) {
   await s.running;
 }
 
-test("closing the packaged app's last window from the OS quits it", async () => {
-  const s = await session();
-  try {
-    await until(
-      () => s.recorded.windows.some((window) => window.ops.includes("show")),
-      "the Glyphs window to show",
-    );
-    const [window] = appWindows("glyphs");
-    if (!window) throw new Error("Glyphs opened no window");
-    expect(s.recorded.windows).toHaveLength(1);
-    const os = s.recorded.windows[0];
-    if (!os) throw new Error("no OS window");
-    expect(os.options).toMatchObject({ borderless: true });
-    expect(os.title).toBe(window.label());
-    expect(Math.ceil(window.frame().width)).toBe(os.rect.width);
-    expect(windowSystem(window).frameState().visible).toBe(true);
+test.skipIf(!onMac)(
+  "closing the packaged app's last window from the OS quits it",
+  async () => {
+    const s = await session();
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const [window] = appWindows("glyphs");
+      if (!window) throw new Error("Glyphs opened no window");
+      expect(s.recorded.windows).toHaveLength(1);
+      const os = s.recorded.windows[0];
+      if (!os) throw new Error("no OS window");
+      expect(os.options).toMatchObject({ borderless: true });
+      expect(os.title).toBe(window.label());
+      expect(Math.ceil(window.frame().width)).toBe(os.rect.width);
+      expect(windowSystem(window).frameState().visible).toBe(true);
 
-    // The Dock's Close: SDL reports the window's close request, then the
-    // app's quit. The window closes as its close box would, which quits
-    // the app (its last window), and the presentation returns.
-    await quit(s);
-    expect(window.lifecycle).toBe("disposed");
-    expect(os.disposed).toBe(true);
-  } finally {
-    await s.dispose();
-  }
-}, 30_000);
+      // The Dock's Close: SDL reports the window's close request, then the
+      // app's quit. The window closes as its close box would, which quits
+      // the app (its last window), and the presentation returns.
+      await quit(s);
+      expect(window.lifecycle).toBe("disposed");
+      expect(os.disposed).toBe(true);
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);
 
-test("macOS switching to dark mode repaints the packaged app dark on the next pump", async () => {
-  const seen: { view: Parameters<NonNullable<StandaloneAppSpec["observe"]>>[0] | null } = {
-    view: null,
-  };
-  const s = await session((observed) => {
-    seen.view = observed;
-  });
-  try {
-    await until(
-      () => s.recorded.windows.some((window) => window.ops.includes("show")),
-      "the Glyphs window to show",
-    );
-    const [window] = appWindows("glyphs");
-    if (!window) throw new Error("Glyphs opened no window");
-    const environment = mountedEnvironmentOf(window);
-    const observed = seen.view;
-    if (!environment || !observed) throw new Error("no environment");
-    const os = s.recorded.windows[0];
-    if (!os) throw new Error("no OS window");
-    /** The window's mean luminance over a grid of its pixels. */
-    const luminance = () => {
-      const surface = observed.surfaceOf(window);
-      const image = surface.makeImageSnapshot();
-      try {
-        let total = 0;
-        let count = 0;
-        for (let y = 4; y < surface.height() - 4; y += 16)
-          for (let x = 4; x < surface.width() - 4; x += 16) {
-            const data = image.readPixels(x, y, {
-              width: 1,
-              height: 1,
-              colorType: kit.ColorType.RGBA_8888,
-              alphaType: kit.AlphaType.Unpremul,
-              colorSpace: kit.ColorSpace.SRGB,
-            });
-            if (!(data instanceof Uint8Array)) throw new Error("no pixels");
-            total += 0.2126 * (data[0] ?? 0) + 0.7152 * (data[1] ?? 0) + 0.0722 * (data[2] ?? 0);
-            count++;
-          }
-        return total / count;
-      } finally {
-        image.delete();
-      }
+test.skipIf(!onMac)(
+  "macOS switching to dark mode repaints the packaged app dark on the next pump",
+  async () => {
+    const seen: { view: Parameters<NonNullable<StandaloneAppSpec["observe"]>>[0] | null } = {
+      view: null,
     };
-    await until(() => os.presents > 0, "the first frame");
-    expect(environment.services.preferences.read().colorScheme).toBe("light");
-    const light = luminance();
+    const s = await session((observed) => {
+      seen.view = observed;
+    });
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const [window] = appWindows("glyphs");
+      if (!window) throw new Error("Glyphs opened no window");
+      const environment = mountedEnvironmentOf(window);
+      const observed = seen.view;
+      if (!environment || !observed) throw new Error("no environment");
+      const os = s.recorded.windows[0];
+      if (!os) throw new Error("no OS window");
+      /** The window's mean luminance over a grid of its pixels. */
+      const luminance = () => {
+        const surface = observed.surfaceOf(window);
+        const image = surface.makeImageSnapshot();
+        try {
+          let total = 0;
+          let count = 0;
+          for (let y = 4; y < surface.height() - 4; y += 16)
+            for (let x = 4; x < surface.width() - 4; x += 16) {
+              const data = image.readPixels(x, y, {
+                width: 1,
+                height: 1,
+                colorType: kit.ColorType.RGBA_8888,
+                alphaType: kit.AlphaType.Unpremul,
+                colorSpace: kit.ColorSpace.SRGB,
+              });
+              if (!(data instanceof Uint8Array)) throw new Error("no pixels");
+              total += 0.2126 * (data[0] ?? 0) + 0.7152 * (data[1] ?? 0) + 0.0722 * (data[2] ?? 0);
+              count++;
+            }
+          return total / count;
+        } finally {
+          image.delete();
+        }
+      };
+      await until(() => os.presents > 0, "the first frame");
+      expect(environment.services.preferences.read().colorScheme).toBe("light");
+      const light = luminance();
 
-    // macOS goes dark (and stops reducing motion): the next pump reads it.
-    s.recorded.appStatus.dark = true;
-    s.recorded.appStatus.reducedMotion = false;
-    await until(
-      () => environment.services.preferences.read().colorScheme === "dark",
-      "the dark colour scheme",
-    );
-    expect(environment.services.preferences.read().reducedMotion).toBe(false);
-    const presents = os.presents;
-    await until(() => os.presents > presents && luminance() < light - 40, "a dark frame");
+      // macOS goes dark (and stops reducing motion): the next pump reads it.
+      s.recorded.appStatus.dark = true;
+      s.recorded.appStatus.reducedMotion = false;
+      await until(
+        () => environment.services.preferences.read().colorScheme === "dark",
+        "the dark colour scheme",
+      );
+      expect(environment.services.preferences.read().reducedMotion).toBe(false);
+      const presents = os.presents;
+      await until(() => os.presents > presents && luminance() < light - 40, "a dark frame");
 
-    // With motion on, a menu still opens in its own window and closes.
-    openContextMenu(
-      20,
-      40,
-      new Menu("Context").add(new Menu("One")).add(new Menu("Two")),
-      environment,
-    );
-    await until(
-      () => s.recorded.windows.some((each) => each.options.kind === "menu" && each.onScreen),
-      "the menu's window",
-    );
-    const menu = s.recorded.windows.find((each) => each.options.kind === "menu");
-    if (!menu) throw new Error("no menu window");
-    s.recorded.push(menu, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
-    await until(() => menu.disposed, "the menu to close");
-    await quit(s);
-  } finally {
-    await s.dispose();
-  }
-}, 30_000);
+      // With motion on, a menu still opens in its own window and closes.
+      openContextMenu(
+        20,
+        40,
+        new Menu("Context").add(new Menu("One")).add(new Menu("Two")),
+        environment,
+      );
+      await until(
+        () => s.recorded.windows.some((each) => each.options.kind === "menu" && each.onScreen),
+        "the menu's window",
+      );
+      const menu = s.recorded.windows.find((each) => each.options.kind === "menu");
+      if (!menu) throw new Error("no menu window");
+      s.recorded.push(menu, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+      await until(() => menu.disposed, "the menu to close");
+      await quit(s);
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);
 
-test("the cursor under the pointer is shown through the app's own SDL", async () => {
-  const s = await session();
-  try {
-    await until(
-      () => s.recorded.windows.some((window) => window.ops.includes("show")),
-      "the Glyphs window to show",
-    );
-    const os = s.recorded.windows[0];
-    if (!os) throw new Error("no OS window");
-    await until(() => os.presents > 0, "the first frame");
-    // A glyph tile is a pointer (SDL_SYSTEM_CURSOR_POINTER, 11).
-    s.recorded.push(os, 2, { 2: 400, 3: 300, 8: 0 });
-    await until(() => s.recorded.cursors.length > 0, "a cursor");
-    expect(s.recorded.cursors.at(-1)).toEqual({ type: "system", id: 11 });
-    // The sidebar's empty space below its rows: the arrow (0).
-    s.recorded.push(os, 2, { 2: 60, 3: 480, 8: 0 });
-    await until(
-      () => JSON.stringify(s.recorded.cursors.at(-1)) === JSON.stringify({ type: "system", id: 0 }),
-      "the arrow",
-    );
-    await quit(s);
-  } finally {
-    await s.dispose();
-  }
-}, 30_000);
+test.skipIf(!onMac)(
+  "the cursor under the pointer is shown through the app's own SDL",
+  async () => {
+    const s = await session();
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const os = s.recorded.windows[0];
+      if (!os) throw new Error("no OS window");
+      await until(() => os.presents > 0, "the first frame");
+      // A glyph tile is a pointer (SDL_SYSTEM_CURSOR_POINTER, 11).
+      s.recorded.push(os, 2, { 2: 400, 3: 300, 8: 0 });
+      await until(() => s.recorded.cursors.length > 0, "a cursor");
+      expect(s.recorded.cursors.at(-1)).toEqual({ type: "system", id: 11 });
+      // The sidebar's empty space below its rows: the arrow (0).
+      s.recorded.push(os, 2, { 2: 60, 3: 480, 8: 0 });
+      await until(
+        () =>
+          JSON.stringify(s.recorded.cursors.at(-1)) === JSON.stringify({ type: "system", id: 0 }),
+        "the arrow",
+      );
+      await quit(s);
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);
 
-test("⌘Q quits the packaged app through its runtime, though its window only hides on close", async () => {
-  const s = await session();
-  try {
-    await until(
-      () => s.recorded.windows.some((window) => window.ops.includes("show")),
-      "the Glyphs window to show",
-    );
-    const [window] = appWindows("glyphs");
-    if (!window) throw new Error("Glyphs opened no window");
-    // A tray app's window: its close (the close box, the Dock's Close)
-    // keeps the app running, the window put away.
-    setWindowCloseAction(window, () => {});
-    // ⌘Q (or the Dock's Quit): SDL's app-wide quit, no window's close.
-    s.recorded.push(null, 1);
-    await until(() => s.returned(), "the app to quit");
-    await s.running;
-    expect(window.lifecycle).toBe("disposed");
-  } finally {
-    await s.dispose();
-  }
-}, 30_000);
+test.skipIf(!onMac)(
+  "⌘Q quits the packaged app through its runtime, though its window only hides on close",
+  async () => {
+    const s = await session();
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const [window] = appWindows("glyphs");
+      if (!window) throw new Error("Glyphs opened no window");
+      // A tray app's window: its close (the close box, the Dock's Close)
+      // keeps the app running, the window put away.
+      setWindowCloseAction(window, () => {});
+      // ⌘Q (or the Dock's Quit): SDL's app-wide quit, no window's close.
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+      expect(window.lifecycle).toBe("disposed");
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);
 
 /** Text's windows, none until its runtime is up. */
 function textWindows() {
@@ -281,73 +302,81 @@ function textWindows() {
   }
 }
 
-test("a file macOS opens with the packaged app opens in a window of its own", async () => {
-  const s = await session(undefined, "text");
-  try {
-    await until(() => textWindows().length === 1, "Text's first window");
-    const path = join(s.home, "Documents", "letter.txt");
-    await writeFile(path, "Dear Yore,\n");
-    // Finder's double-click, or a drop on the Dock icon: SDL's opened file.
-    s.recorded.push(null, 35, {}, path);
-    await until(() => textWindows().length === 2, "the document's window");
-    expect(textWindows().some((win) => win.label().includes("letter"))).toBe(true);
-    // A drop on a window where nothing takes files opens the file too.
-    const other = join(s.home, "Documents", "other.txt");
-    await writeFile(other, "Other\n");
-    const os = s.recorded.windows.find((each) => !each.disposed && each.onScreen);
-    if (!os) throw new Error("no OS window");
-    s.recorded.push(os, 13);
-    s.recorded.push(os, 15, { 2: 4, 3: 4 }, other);
-    s.recorded.push(os, 16, { 2: 4, 3: 4 });
-    await until(() => textWindows().length === 3, "the dropped file's window");
-    for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
-    s.recorded.push(null, 1);
-    await until(() => s.returned(), "the app to quit");
-    await s.running;
-  } finally {
-    await s.dispose();
-  }
-}, 60_000);
-
-test("a logout asks each unsaved window in turn; a Cancel stops it and is the answer", async () => {
-  const s = await session(undefined, "text");
-  try {
-    await until(() => textWindows().length === 1, "Text's first window");
-    for (const name of ["one.txt", "two.txt"]) {
-      const path = join(s.home, "Documents", name);
-      await writeFile(path, name + "\n");
+test.skipIf(!onMac)(
+  "a file macOS opens with the packaged app opens in a window of its own",
+  async () => {
+    const s = await session(undefined, "text");
+    try {
+      await until(() => textWindows().length === 1, "Text's first window");
+      const path = join(s.home, "Documents", "letter.txt");
+      await writeFile(path, "Dear Yore,\n");
+      // Finder's double-click, or a drop on the Dock icon: SDL's opened file.
       s.recorded.push(null, 35, {}, path);
+      await until(() => textWindows().length === 2, "the document's window");
+      expect(textWindows().some((win) => win.label().includes("letter"))).toBe(true);
+      // A drop on a window where nothing takes files opens the file too.
+      const other = join(s.home, "Documents", "other.txt");
+      await writeFile(other, "Other\n");
+      const os = s.recorded.windows.find((each) => !each.disposed && each.onScreen);
+      if (!os) throw new Error("no OS window");
+      s.recorded.push(os, 13);
+      s.recorded.push(os, 15, { 2: 4, 3: 4 }, other);
+      s.recorded.push(os, 16, { 2: 4, 3: 4 });
+      await until(() => textWindows().length === 3, "the dropped file's window");
+      for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+    } finally {
+      await s.dispose();
     }
-    await until(() => textWindows().length === 3, "the documents' windows");
-    const windows = textWindows();
-    const asked: number[] = [];
-    let refuse = 1;
-    windows.forEach((win, index) => {
-      setWindowClosePrompt(win, () => {
-        asked.push(index);
-        return Promise.resolve(index !== refuse);
-      });
-    });
-    // A logout: the quit Apple Event, waiting for the app's answer. The first
-    // window closes, the second's prompt is cancelled, the third is never
-    // asked; the logout is told no and the app keeps running.
-    s.recorded.push(null, 37);
-    await until(() => s.recorded.terminateReplies.length === 1, "the answer");
-    expect(s.recorded.terminateReplies).toEqual([false]);
-    expect(asked).toEqual([0, 1]);
-    await until(() => windows[0]?.lifecycle === "disposed", "the first window to close");
-    expect(windows.map((win) => win.lifecycle)).toEqual(["disposed", "mounted", "mounted"]);
-    expect(s.returned()).toBe(false);
+  },
+  60_000,
+);
 
-    // Asked again with nothing refused: every window closes, the logout
-    // is told yes, and the app quits.
-    refuse = -1;
-    s.recorded.push(null, 37);
-    await until(() => s.returned(), "the app to quit");
-    await s.running;
-    expect(s.recorded.terminateReplies).toEqual([false, true]);
-    expect(asked).toEqual([0, 1, 1, 2]);
-  } finally {
-    await s.dispose();
-  }
-}, 60_000);
+test.skipIf(!onMac)(
+  "a logout asks each unsaved window in turn; a Cancel stops it and is the answer",
+  async () => {
+    const s = await session(undefined, "text");
+    try {
+      await until(() => textWindows().length === 1, "Text's first window");
+      for (const name of ["one.txt", "two.txt"]) {
+        const path = join(s.home, "Documents", name);
+        await writeFile(path, name + "\n");
+        s.recorded.push(null, 35, {}, path);
+      }
+      await until(() => textWindows().length === 3, "the documents' windows");
+      const windows = textWindows();
+      const asked: number[] = [];
+      let refuse = 1;
+      windows.forEach((win, index) => {
+        setWindowClosePrompt(win, () => {
+          asked.push(index);
+          return Promise.resolve(index !== refuse);
+        });
+      });
+      // A logout: the quit Apple Event, waiting for the app's answer. The first
+      // window closes, the second's prompt is cancelled, the third is never
+      // asked; the logout is told no and the app keeps running.
+      s.recorded.push(null, 37);
+      await until(() => s.recorded.terminateReplies.length === 1, "the answer");
+      expect(s.recorded.terminateReplies).toEqual([false]);
+      expect(asked).toEqual([0, 1]);
+      await until(() => windows[0]?.lifecycle === "disposed", "the first window to close");
+      expect(windows.map((win) => win.lifecycle)).toEqual(["disposed", "mounted", "mounted"]);
+      expect(s.returned()).toBe(false);
+
+      // Asked again with nothing refused: every window closes, the logout
+      // is told yes, and the app quits.
+      refuse = -1;
+      s.recorded.push(null, 37);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+      expect(s.recorded.terminateReplies).toEqual([false, true]);
+      expect(asked).toEqual([0, 1, 1, 2]);
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);

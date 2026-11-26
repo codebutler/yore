@@ -507,8 +507,26 @@ YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
                                              size_t n, const uint8_t *html,
                                              size_t m) YORE_NOEXCEPT;
 
-YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
-                                    size_t n) YORE_NOEXCEPT;
+/* out: window number, left, top (screen points), title byte length; the
+   OS window's title goes to `title` when it fits. */
+YORE_EXPORT int ys_host_window_info(uint32_t h, double *out, size_t n, uint8_t *title,
+                                    size_t titleBytes) YORE_NOEXCEPT;
+/* rects: count x [x, y, width, height] window points; kinds: count int32
+   SDL_HitTestResult values (0 normal, 1 drag, 2-9 resize top-left clockwise
+   to left). First match wins; none clears. */
+YORE_EXPORT int ys_window_set_hit_regions(uint32_t w, const float *rects, size_t rectBytes,
+                                          const int32_t *kinds, size_t kindBytes) YORE_NOEXCEPT;
+/* op: 0 minimize, 1 maximize, 2 restore, 3 raise, 4 show, 5 hide, 6 focus. */
+YORE_EXPORT int ys_window_op(uint32_t w, int op) YORE_NOEXCEPT;
+/* Screen points, top-left origin. */
+YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;
+/* out: x, y, width, height (screen points). */
+YORE_EXPORT int ys_window_rect(uint32_t w, double *out, size_t bytes) YORE_NOEXCEPT;
+/* out: display bounds x, y, w, h; usable bounds x, y, w, h; window scale. */
+YORE_EXPORT int ys_window_display(uint32_t w, double *out, size_t bytes) YORE_NOEXCEPT;
+YORE_EXPORT int ys_window_set_title(uint32_t w, const uint8_t *title, size_t bytes) YORE_NOEXCEPT;
+/* parent 0: none. modal needs a parent. */
+YORE_EXPORT int ys_window_set_parent(uint32_t w, uint32_t parent, int modal) YORE_NOEXCEPT;
 
 YORE_EXPORT uint32_t ys_effect_program(const char *vertex, const char *fragment) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_effect_buffer(uint32_t canvas, const float *vertices, size_t n) YORE_NOEXCEPT;

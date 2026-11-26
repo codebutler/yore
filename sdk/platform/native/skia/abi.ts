@@ -274,7 +274,10 @@ export const symbols = {
   ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_capture: { args: ["u32", "i32"], returns: "i32" },
   ys_host_relative_mouse: { args: ["u32", "i32"], returns: "i32" },
-  ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_window_info: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
   ys_host_clipboard_write: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read_png: { args: ["u32"], returns: "u32" },
@@ -327,6 +330,16 @@ export const symbols = {
     returns: "u32",
   },
   ys_window_destroy: { args: ["u32"], returns: "i32" },
+  ys_window_set_hit_regions: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_window_op: { args: ["u32", "i32"], returns: "i32" },
+  ys_window_set_rect: { args: ["u32", "i32", "i32", "i32", "i32"], returns: "i32" },
+  ys_window_rect: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_window_display: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_window_set_title: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_window_set_parent: { args: ["u32", "u32", "i32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32", "buffer", "buffer_length"], returns: "u32" },
   ys_frame_present: { args: ["u32", "buffer", "buffer_length", "i32"], returns: "i32" },
 } as const;

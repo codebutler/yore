@@ -423,6 +423,21 @@ struct MetalHost : Host {
   uint32_t revision = 1, active = 0, submitted = 0, completed = 0;
   int width = 0, height = 0, logicalWidth = 0, logicalHeight = 0;
   bool failInitialPoll = false;
+  // Hit regions in window points (ys_window_set_hit_regions): SDL's hit test
+  // answers from them, first match wins, normal elsewhere. AppKit asks inside
+  // its own tracking, so the answer is this table and nothing else.
+  struct HitRegion {
+    SDL_FRect rect;
+    SDL_HitTestResult kind;
+  };
+  std::vector<HitRegion> hitRegions;
+  SDL_HitTestResult hitTest(float x, float y) const {
+    for (const auto &region : hitRegions) {
+      const SDL_FRect &r = region.rect;
+      if (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) return region.kind;
+    }
+    return SDL_HITTEST_NORMAL;
+  }
   double lastPresented = 0;
   uint32_t lastPresentedFrame = 0;
   // Commit to GPUEndTime of the last completed presentation command buffer,
@@ -663,6 +678,32 @@ void MetalApp::pump() {
     case SDL_EVENT_WINDOW_RESIZED:
       out.values[0] = 12;
       break;
+    // 28 moved (values 2, 3: its new screen position, points), 29 minimized,
+    // 30 maximized, 31 restored, 32 shown, 33 hidden, 34 its display's scale
+    // changed.
+    case SDL_EVENT_WINDOW_MOVED:
+      out.values[0] = 28;
+      out.values[2] = e.window.data1;
+      out.values[3] = e.window.data2;
+      break;
+    case SDL_EVENT_WINDOW_MINIMIZED:
+      out.values[0] = 29;
+      break;
+    case SDL_EVENT_WINDOW_MAXIMIZED:
+      out.values[0] = 30;
+      break;
+    case SDL_EVENT_WINDOW_RESTORED:
+      out.values[0] = 31;
+      break;
+    case SDL_EVENT_WINDOW_SHOWN:
+      out.values[0] = 32;
+      break;
+    case SDL_EVENT_WINDOW_HIDDEN:
+      out.values[0] = 33;
+      break;
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+      out.values[0] = 34;
+      break;
     default:
       continue;
     }
@@ -819,6 +860,12 @@ uint32_t makeWindow(const std::shared_ptr<MetalApp> &app, int w, int h, int flag
   // Text input is enabled only when an editing session owns it. Shortcut
   // events are not committed text; this host has no editing session yet.
   return host->handle;
+}
+NSWindow *nativeWindowOf(const MetalHost &host) {
+  NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(
+      SDL_GetWindowProperties(host.window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+  require(window, "native window unavailable");
+  return window;
 }
 // Closes a window handle: refused while it has a frame, an export, a print
 // or GPU resources out.
@@ -1109,6 +1156,11 @@ YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
         out[3] = bgra[3];
         return 1;
       }
+      case 5:
+        // The hit test's answer at (x, y) in window points, as SDL gets it.
+        require(out && bytes >= 1, "short test hit");
+        out[0] = uint8_t(host->hitTest(float(x), float(y)));
+        return 1;
       default:
         require(false, "unknown host test hook");
         return 0;
@@ -1521,16 +1573,15 @@ YORE_EXPORT int ys_host_clipboard_write_png(uint32_t h, const uint8_t *bytes, si
   });
 }
 
-YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
-                                    size_t n) noexcept {
+// out: window number, left, top (screen points, top-left origin), and the
+// byte length of the OS window's title, which goes to `title` when it fits.
+YORE_EXPORT int ys_host_window_info(uint32_t h, double *out, size_t n, uint8_t *title,
+                                    size_t titleBytes) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
-      require(out && n >= 3 * sizeof(double), "short window info");
-      NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(
-          SDL_GetWindowProperties(host->window),
-          SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
-      require(window, "native window unavailable");
+      require(out && n >= 4 * sizeof(double), "short window info");
+      NSWindow *window = nativeWindowOf(*host);
       NSRect rect =
           [window convertRectToScreen:[window.contentView
                                           convertRect:window.contentView.bounds
@@ -1538,11 +1589,150 @@ YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
       out[0] = window.windowNumber;
       out[1] = rect.origin.x;
       out[2] = CGDisplayBounds(CGMainDisplayID()).size.height - NSMaxY(rect);
+      NSData *name = [window.title ?: @"" dataUsingEncoding:NSUTF8StringEncoding];
+      out[3] = name.length;
+      if (name.length && titleBytes >= name.length) {
+        require(title, "missing window title buffer");
+        memcpy(title, name.bytes, name.length);
+      }
       return 1;
     }
   });
 }
-
+namespace {
+SDL_Window *windowOf(uint32_t h) { return get<MetalHost>(h)->window; }
+} // namespace
+// rects: count x [x, y, width, height] in window points; kinds: count int32
+// SDL_HitTestResult values (0 normal, 1 drag, 2-9 resize top-left clockwise
+// to left). None clears the hit test.
+YORE_EXPORT int ys_window_set_hit_regions(uint32_t w, const float *rects, size_t rectBytes,
+                                          const int32_t *kinds, size_t kindBytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    auto host = get<MetalHost>(w);
+    const size_t count = kindBytes / sizeof(int32_t);
+    require(kindBytes % sizeof(int32_t) == 0 && rectBytes == count * 4 * sizeof(float),
+            "hit regions and kinds disagree");
+    require(!count || (rects && kinds), "missing hit regions");
+    std::vector<MetalHost::HitRegion> regions;
+    regions.reserve(count);
+    for (size_t i = 0; i < count; i++) {
+      const float *r = rects + i * 4;
+      for (int j = 0; j < 4; j++) require(std::isfinite(r[j]), "invalid hit region");
+      require(r[2] >= 0 && r[3] >= 0, "invalid hit region size");
+      require(kinds[i] >= SDL_HITTEST_NORMAL && kinds[i] <= SDL_HITTEST_RESIZE_LEFT,
+              "invalid hit region kind");
+      regions.push_back({{r[0], r[1], r[2], r[3]}, SDL_HitTestResult(kinds[i])});
+    }
+    host->hitRegions = std::move(regions);
+    if (host->hitRegions.empty()) {
+      require(SDL_SetWindowHitTest(host->window, nullptr, nullptr), SDL_GetError());
+      return 1;
+    }
+    require(SDL_SetWindowHitTest(
+                host->window,
+                [](SDL_Window *, const SDL_Point *point, void *data) {
+                  return static_cast<MetalHost *>(data)->hitTest(float(point->x), float(point->y));
+                },
+                host.get()),
+            SDL_GetError());
+    return 1;
+  });
+}
+// op: 0 minimize, 1 maximize, 2 restore, 3 raise (to the front without
+// activating), 4 show, 5 hide, 6 focus (the key window of the active app).
+// Asynchronous on macOS: the window's status and events follow.
+YORE_EXPORT int ys_window_op(uint32_t w, int op) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(w);
+      SDL_Window *window = host->window;
+      switch (op) {
+      case 0: require(SDL_MinimizeWindow(window), SDL_GetError()); break;
+      case 1: require(SDL_MaximizeWindow(window), SDL_GetError()); break;
+      case 2: require(SDL_RestoreWindow(window), SDL_GetError()); break;
+      case 3: [nativeWindowOf(*host) orderFront:nil]; break;
+      case 4: require(SDL_ShowWindow(window), SDL_GetError()); break;
+      case 5: require(SDL_HideWindow(window), SDL_GetError()); break;
+      case 6: require(SDL_RaiseWindow(window), SDL_GetError()); break;
+      default: require(false, "unknown window operation");
+      }
+      return 1;
+    }
+  });
+}
+// Screen points, top-left origin; the window's content area.
+YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int height) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      require(width > 0 && height > 0, "invalid window size");
+      SDL_Window *window = windowOf(w);
+      require(SDL_SetWindowPosition(window, x, y), SDL_GetError());
+      require(SDL_SetWindowSize(window, width, height), SDL_GetError());
+      get<MetalHost>(w)->geometry();
+      return 1;
+    }
+  });
+}
+// out: x, y, width, height of the content area, screen points.
+YORE_EXPORT int ys_window_rect(uint32_t w, double *out, size_t bytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    require(out && bytes >= 4 * sizeof(double), "short window rect");
+    SDL_Window *window = windowOf(w);
+    int x = 0, y = 0, width = 0, height = 0;
+    require(SDL_GetWindowPosition(window, &x, &y), SDL_GetError());
+    require(SDL_GetWindowSize(window, &width, &height), SDL_GetError());
+    out[0] = x;
+    out[1] = y;
+    out[2] = width;
+    out[3] = height;
+    return 1;
+  });
+}
+// out: the window's display bounds (x, y, width, height), its usable bounds
+// (less the menu bar and Dock), and the window's display scale.
+YORE_EXPORT int ys_window_display(uint32_t w, double *out, size_t bytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    require(out && bytes >= 9 * sizeof(double), "short window display");
+    SDL_Window *window = windowOf(w);
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
+    require(display, SDL_GetError());
+    SDL_Rect bounds{}, usable{};
+    require(SDL_GetDisplayBounds(display, &bounds), SDL_GetError());
+    require(SDL_GetDisplayUsableBounds(display, &usable), SDL_GetError());
+    const float scale = SDL_GetWindowDisplayScale(window);
+    require(scale > 0, SDL_GetError());
+    const int values[8] = {bounds.x, bounds.y, bounds.w, bounds.h,
+                           usable.x, usable.y, usable.w, usable.h};
+    for (int i = 0; i < 8; i++) out[i] = values[i];
+    out[8] = scale;
+    return 1;
+  });
+}
+// The title the Dock and the Window menu show (UTF-8, no NUL).
+YORE_EXPORT int ys_window_set_title(uint32_t w, const uint8_t *title, size_t bytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    require(title || !bytes, "missing window title");
+    const std::string text(reinterpret_cast<const char *>(title), bytes);
+    require(text.find('\0') == std::string::npos, "window title contains NUL");
+    require(SDL_SetWindowTitle(windowOf(w), text.c_str()), SDL_GetError());
+    return 1;
+  });
+}
+// Keeps `w` above `parent` (0: none) and moving with it; `modal` blocks the
+// parent's input while `w` shows, and needs a parent.
+YORE_EXPORT int ys_window_set_parent(uint32_t w, uint32_t parent, int modal) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    auto host = get<MetalHost>(w);
+    std::shared_ptr<MetalHost> owner = parent ? get<MetalHost>(parent) : nullptr;
+    require(!modal || owner, "a modal window needs a parent");
+    require(!owner || owner->app == host->app, "parent window of another app");
+    require(owner.get() != host.get(), "a window cannot be its own parent");
+    if (!modal) require(SDL_SetWindowModal(host->window, false), SDL_GetError());
+    require(SDL_SetWindowParent(host->window, owner ? owner->window : nullptr), SDL_GetError());
+    if (modal) require(SDL_SetWindowModal(host->window, true), SDL_GetError());
+    return 1;
+  });
+}
 YORE_EXPORT int ys_host_text_input_active(uint32_t h) noexcept {
   return mainBoundary<int>(-1, [&] { return SDL_TextInputActive(get<MetalHost>(h)->window) ? 1 : 0; });
 }

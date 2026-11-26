@@ -253,7 +253,47 @@ export interface NativeMetalTestHooks {
   /** RGBA of (x, y) in the last drawable a present copied into, once its
    * present buffer has completed. Throws when nothing was presented. */
   drawablePixel(x: number, y: number): number[];
+  /** What the window's hit test answers SDL at (x, y), window points. */
+  hitTest(x: number, y: number): NativeHitRegionKind;
 }
+/** A resizing edge or corner of a window. */
+export type NativeResizeEdge =
+  | "top-left"
+  | "top"
+  | "top-right"
+  | "right"
+  | "bottom-right"
+  | "bottom"
+  | "bottom-left"
+  | "left";
+export type NativeHitRegionKind = "normal" | "drag" | NativeResizeEdge;
+/** One hit region, window points (`NativeSkiaWindow.setHitRegions`). */
+export interface NativeHitRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly kind: NativeHitRegionKind;
+}
+export interface NativeScreenRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+// SDL_HitTestResult order.
+const HIT_REGION_KINDS: readonly NativeHitRegionKind[] = [
+  "normal",
+  "drag",
+  "top-left",
+  "top",
+  "top-right",
+  "right",
+  "bottom-right",
+  "bottom",
+  "bottom-left",
+  "left",
+];
 
 /** How an app window is made (`NativeSkiaApp.createWindow`). A `menu` or
  *  `tooltip` is a popup child of `parent` at `offset` in its points; any other
@@ -318,7 +358,32 @@ export interface NativeSkiaWindow {
   resize(width: number, height: number): void;
   capture(value: boolean): void;
   relativeMouse(value: boolean): void;
-  windowInfo(): { id: number; left: number; top: number };
+  /** The OS window's number, content origin (screen points) and title. */
+  windowInfo(): { id: number; left: number; top: number; title: string };
+  /** Where SDL's hit test sends a press: a drag region moves the window, a
+   *  resize edge resizes it; first match wins, normal elsewhere. */
+  setHitRegions(regions: readonly NativeHitRegion[]): void;
+  /** To the Dock. Window operations are asynchronous: `poll().hidden` and the
+   *  app's events follow. */
+  minimize(): void;
+  maximize(): void;
+  restore(): void;
+  /** To the front without activating the app. */
+  raise(): void;
+  show(): void;
+  hide(): void;
+  /** The key window of the active app. */
+  focus(): void;
+  /** The content area, screen points (top-left origin). */
+  setRect(rect: NativeScreenRect): void;
+  /** The name the Dock and the Window menu show. */
+  setTitle(title: string): void;
+  /** Keeps this window above `parent` and moving with it (null: none);
+   *  `modal` blocks the parent's input and needs a parent. */
+  setParent(parent: NativeSkiaWindow | null, modal: boolean): void;
+  screenRect(): NativeScreenRect;
+  /** The window's display, screen points, and its scale. */
+  displayBounds(): { bounds: NativeScreenRect; usable: NativeScreenRect; scale: number };
   textInput(
     rect: { left: number; top: number; width: number; height: number } | null,
     active?: boolean,
@@ -1741,12 +1806,21 @@ export function createNativeSkiaFromBindings(
       status(s.ys_host_test(h, op, x, y, out, out));
       return out;
     };
+    const windowOp = (op: number) => {
+      assertWindow();
+      status(s.ys_window_op(h, op));
+    };
     const testHooks: NativeMetalTestHooks | undefined = withTestHooks
       ? Object.freeze({
           dropNextDrawable: () => void hook(1),
           failNextAcquire: () => void hook(2),
           abandonContext: () => void hook(3),
           drawablePixel: (x: number, y: number) => Array.from(hook(4, x, y)),
+          hitTest: (x: number, y: number) => {
+            const kind = HIT_REGION_KINDS[requiredNumberAt(hook(5, x, y), 0, "Native hit test")];
+            if (!kind) throw new Error("Unknown native hit test result");
+            return kind;
+          },
         })
       : undefined;
     const window: NativeSkiaWindow = {
@@ -1969,12 +2043,89 @@ export function createNativeSkiaFromBindings(
       },
       windowInfo() {
         assertWindow();
-        const result = new Float64Array(3);
-        status(s.ys_host_window_info(h, result, result));
+        const result = new Float64Array(4);
+        let title = new Uint8Array(256);
+        status(s.ys_host_window_info(h, result, result, title, title));
+        if (requiredNumberAt(result, 3, "Skia native output") > title.length) {
+          title = new Uint8Array(requiredNumberAt(result, 3, "Skia native output"));
+          status(s.ys_host_window_info(h, result, result, title, title));
+        }
         return {
           id: requiredNumberAt(result, 0, "Skia native output"),
           left: requiredNumberAt(result, 1, "Skia native output"),
           top: requiredNumberAt(result, 2, "Skia native output"),
+          title: decoder.decode(
+            title.subarray(0, requiredNumberAt(result, 3, "Skia native output")),
+          ),
+        };
+      },
+      setHitRegions(regions) {
+        assertWindow();
+        const rects = new Float32Array(regions.length * 4);
+        const kinds = new Int32Array(regions.length);
+        regions.forEach((region, i) => {
+          rects.set([region.x, region.y, region.width, region.height], i * 4);
+          kinds[i] = HIT_REGION_KINDS.indexOf(region.kind);
+        });
+        status(s.ys_window_set_hit_regions(h, rects, rects, kinds, kinds));
+      },
+      minimize() {
+        windowOp(0);
+      },
+      maximize() {
+        windowOp(1);
+      },
+      restore() {
+        windowOp(2);
+      },
+      raise() {
+        windowOp(3);
+      },
+      show() {
+        windowOp(4);
+      },
+      hide() {
+        windowOp(5);
+      },
+      focus() {
+        windowOp(6);
+      },
+      setRect(rect) {
+        assertWindow();
+        status(
+          s.ys_window_set_rect(
+            h,
+            Math.round(rect.x),
+            Math.round(rect.y),
+            Math.round(rect.width),
+            Math.round(rect.height),
+          ),
+        );
+      },
+      setTitle(title) {
+        assertWindow();
+        if (title.includes("\0")) throw new Error("Window title contains NUL");
+        const bytes = encoder.encode(title);
+        status(s.ys_window_set_title(h, bytes, bytes));
+      },
+      setParent(parent, modal) {
+        assertWindow();
+        status(s.ys_window_set_parent(h, parent ? handleOfWindow(parent) : 0, modal ? 1 : 0));
+      },
+      screenRect() {
+        assertWindow();
+        const v = new Float64Array(4);
+        status(s.ys_window_rect(h, v, v));
+        return rectAt(v, 0);
+      },
+      displayBounds() {
+        assertWindow();
+        const v = new Float64Array(9);
+        status(s.ys_window_display(h, v, v));
+        return {
+          bounds: rectAt(v, 0),
+          usable: rectAt(v, 4),
+          scale: requiredNumberAt(v, 8, "Skia native display"),
         };
       },
       textInput(rect, active = rect !== null) {
@@ -2283,6 +2434,14 @@ export function createNativeSkiaFromBindings(
     };
     apps.add(app);
     return app;
+  }
+  function rectAt(values: Float64Array, at: number): NativeScreenRect {
+    return {
+      x: requiredNumberAt(values, at, "Skia native rect"),
+      y: requiredNumberAt(values, at + 1, "Skia native rect"),
+      width: requiredNumberAt(values, at + 2, "Skia native rect"),
+      height: requiredNumberAt(values, at + 3, "Skia native rect"),
+    };
   }
   function handleOfWindow(window: NativeSkiaWindow): number {
     const handle = windowHandles.get(window);

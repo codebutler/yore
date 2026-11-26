@@ -382,7 +382,7 @@ declare function sc_ys_host_text_input_active(a0: number): number;
 declare function sc_ys_host_text_input(a0: number, a1: number, a2: Uint8Array): number;
 declare function sc_ys_host_capture(a0: number, a1: number): number;
 declare function sc_ys_host_relative_mouse(a0: number, a1: number): number;
-declare function sc_ys_host_window_info(a0: number, a1: Uint8Array): number;
+declare function sc_ys_host_window_info(a0: number, a1: Uint8Array, a3: Uint8Array): number;
 declare function sc_ys_host_clipboard_read(a0: number): number;
 declare function sc_ys_host_clipboard_write(a0: number, a1: Uint8Array): number;
 declare function sc_ys_host_clipboard_read_png(a0: number): number;
@@ -423,6 +423,19 @@ declare function sc_ys_window_create(
   a6: number,
 ): number;
 declare function sc_ys_window_destroy(a0: number): number;
+declare function sc_ys_window_set_hit_regions(a0: number, a1: Uint8Array, a3: Uint8Array): number;
+declare function sc_ys_window_op(a0: number, a1: number): number;
+declare function sc_ys_window_set_rect(
+  a0: number,
+  a1: number,
+  a2: number,
+  a3: number,
+  a4: number,
+): number;
+declare function sc_ys_window_rect(a0: number, a1: Uint8Array): number;
+declare function sc_ys_window_display(a0: number, a1: Uint8Array): number;
+declare function sc_ys_window_set_title(a0: number, a1: Uint8Array): number;
+declare function sc_ys_window_set_parent(a0: number, a1: number, a2: number): number;
 declare function sc_ys_frame_acquire(a0: number, a1: number, a2: Uint8Array): number;
 declare function sc_ys_frame_present(a0: number, a1: Uint8Array, a3: number): number;
 declare function sc_strlen(pointer: bigint): bigint;
@@ -901,8 +914,13 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
     sc_ys_host_text_input(a0, a1, span(a2, a3)),
   ys_host_capture: (a0: number, a1: number) => sc_ys_host_capture(a0, a1),
   ys_host_relative_mouse: (a0: number, a1: number) => sc_ys_host_relative_mouse(a0, a1),
-  ys_host_window_info: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
-    sc_ys_host_window_info(a0, span(a1, a2)),
+  ys_host_window_info: (
+    a0: number,
+    a1: NativeSkiaBuffer,
+    a2: NativeSkiaBuffer,
+    a3: NativeSkiaBuffer,
+    a4: NativeSkiaBuffer,
+  ) => sc_ys_host_window_info(a0, span(a1, a2), span(a3, a4)),
   ys_host_clipboard_read: (a0: number) => sc_ys_host_clipboard_read(a0),
   ys_host_clipboard_write: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
     sc_ys_host_clipboard_write(a0, span(a1, a2)),
@@ -976,6 +994,23 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
     a6: number,
   ) => sc_ys_window_create(a0, a1, a2, a3, a4, a5, a6),
   ys_window_destroy: (a0: number) => sc_ys_window_destroy(a0),
+  ys_window_set_hit_regions: (
+    a0: number,
+    a1: NativeSkiaBuffer,
+    a2: NativeSkiaBuffer,
+    a3: NativeSkiaBuffer,
+    a4: NativeSkiaBuffer,
+  ) => sc_ys_window_set_hit_regions(a0, span(a1, a2), span(a3, a4)),
+  ys_window_op: (a0: number, a1: number) => sc_ys_window_op(a0, a1),
+  ys_window_set_rect: (a0: number, a1: number, a2: number, a3: number, a4: number) =>
+    sc_ys_window_set_rect(a0, a1, a2, a3, a4),
+  ys_window_rect: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
+    sc_ys_window_rect(a0, span(a1, a2)),
+  ys_window_display: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
+    sc_ys_window_display(a0, span(a1, a2)),
+  ys_window_set_title: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
+    sc_ys_window_set_title(a0, span(a1, a2)),
+  ys_window_set_parent: (a0: number, a1: number, a2: number) => sc_ys_window_set_parent(a0, a1, a2),
   ys_frame_acquire: (a0: number, a1: number, a2: NativeSkiaBuffer, a3: NativeSkiaBuffer) =>
     sc_ys_frame_acquire(a0, a1, span(a2, a3)),
   ys_frame_present: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer, a3: number) =>

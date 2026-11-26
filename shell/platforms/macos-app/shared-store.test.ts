@@ -7,6 +7,8 @@ import type { IdentityRecord } from "../../../sdk/system/identity/internal/ident
 import { createNativeStorage } from "../../../scripts/native/storage.ts";
 import type { StorageChange } from "../../../sdk/platform/storage-host.ts";
 import { openSharedYoreStore, withSharedPreferences } from "./shared-store.ts";
+import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import { current, loadOrCreate, setPref } from "../../../sdk/system/identity/internal/keys.ts";
 
 const roots: string[] = [];
 async function tempRoot() {
@@ -186,5 +188,45 @@ test("system preferences go to the shared store; the app's own keys stay in its 
     appB.dispose();
     sharedA.dispose();
     sharedB.dispose();
+  }
+});
+
+test("an identity field one app changes survives another app's field write, and reaches it", async () => {
+  const root = await tempRoot();
+  const a = open(root);
+  const b = open(root);
+  const release = bindIdentityPersistence(a.identity);
+  try {
+    const created = await loadOrCreate();
+    // Another app (B) changes the screen name; this app (A) then stores a pref.
+    const stored = await b.identity.getIdentity();
+    if (!stored) throw new Error("no identity stored");
+    await b.identity.setIdentity({ ...stored, screenName: "Bea" });
+    await setPref("probe.theme", "dark");
+    const after = await b.identity.getIdentity();
+    expect(after?.screenName).toBe("Bea");
+    expect(after?.prefs?.["probe.theme"]).toBe("dark");
+    // A's loaded identity follows B's change.
+    await within(2000, () => current()?.screenName === "Bea");
+    expect(current()).toBe(created);
+  } finally {
+    release();
+    a.dispose();
+    b.dispose();
+  }
+});
+
+test("a field update merges onto the stored record inside one write", async () => {
+  const root = await tempRoot();
+  const a = open(root);
+  try {
+    await a.identity.setIdentity({ ...identity(4), prefs: { kept: "yes" } });
+    if (!a.identity.updateIdentity) throw new Error("the shared identity has no field update");
+    const merged = await a.identity.updateIdentity({ screenName: "Ada", prefs: { added: true } });
+    expect(merged?.screenName).toBe("Ada");
+    expect(merged?.prefs).toEqual({ kept: "yes", added: true });
+    expect((await a.identity.getIdentity())?.prefs).toEqual({ kept: "yes", added: true });
+  } finally {
+    a.dispose();
   }
 });

@@ -87,7 +87,8 @@ export interface SharedYoreStore {
   readonly preferences: StorageHost;
   /** The identity keypair (and the neighbor identity). */
   readonly identity: IdentityPersistence;
-  /** Calls `onChange` when another process wrote the store. */
+  /** Calls `onChange` when another process wrote the settings. (The
+   *  identity's own `onIdentityChange` hears its file.) */
   watch(onChange: () => void): () => void;
   dispose(): void;
 }
@@ -136,68 +137,103 @@ export function openSharedYoreStore(root: string, sqlite: SqliteFileHost): Share
       return value;
     },
   });
-  const opened = settingsDatabases[0];
-  if (!opened) throw new Error("The shared settings database did not open");
-  const settings: SqliteDatabase = opened;
   const preferences = createNativeStoragePolicy(records);
   let identity: ReturnType<typeof createPortableIdentity>;
+  const identityDatabases: SqliteDatabase[] = [];
   try {
     identity = createPortableIdentity({
       path: join(root, "identity.sqlite3"),
-      host: waitingHost(sqlite, []),
+      host: waitingHost(sqlite, identityDatabases),
       keepStoredKeypair: true,
     });
   } catch (error) {
     preferences.dispose();
     throw error;
   }
-  const watchers = new Set<() => void>();
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let seen = 0;
-  let disposed = false;
-  function poll() {
-    let version: number;
-    try {
-      version = dataVersion(settings);
-    } catch (error) {
-      console.error("[shared-store] could not read the settings' data version", error);
-      return;
-    }
-    if (version === seen) return;
-    seen = version;
-    for (const watcher of watchers) {
-      if (watchers.has(watcher)) watcher();
-    }
+  let settingsWatch: ReturnType<typeof commitWatch>;
+  let identityWatch: ReturnType<typeof commitWatch>;
+  try {
+    settingsWatch = commitWatch(onlyConnection(settingsDatabases, "settings"), "settings");
+    identityWatch = commitWatch(onlyConnection(identityDatabases, "identity"), "identity");
+  } catch (error) {
+    preferences.dispose();
+    identity.dispose();
+    throw error;
   }
+  let disposed = false;
   return {
     preferences,
-    identity,
+    identity: {
+      ...identity,
+      onIdentityChange: (listener) => identityWatch.watch(listener),
+    },
     watch(onChange) {
       if (disposed) throw new Error("Shared Yore store disposed");
-      if (!watchers.size) {
-        seen = dataVersion(settings);
-        timer = setInterval(poll, WATCH_INTERVAL_MS);
-      }
-      watchers.add(onChange);
-      return () => {
-        watchers.delete(onChange);
-        if (!watchers.size && timer) {
-          clearInterval(timer);
-          timer = null;
-        }
-      };
+      return settingsWatch.watch(onChange);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      watchers.clear();
-      if (timer) clearInterval(timer);
-      timer = null;
+      settingsWatch.dispose();
+      identityWatch.dispose();
       try {
         preferences.dispose();
       } finally {
         identity.dispose();
       }
+    },
+  };
+}
+
+/** The one connection a record store opened: `data_version` must be read on
+ *  the connection that writes, or its own writes would look foreign. */
+function onlyConnection(opened: readonly SqliteDatabase[], name: string): SqliteDatabase {
+  const [database, ...more] = opened;
+  if (!database || more.length)
+    throw new Error(`The shared ${name} store opened ${String(opened.length)} connections, not 1`);
+  return database;
+}
+
+/** Hears other connections' commits to `database` (polled every 500 ms, one
+ *  timer however many listen). A failing poll is logged once and stops it. */
+function commitWatch(database: SqliteDatabase, name: string) {
+  const listeners = new Set<() => void>();
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let seen = 0;
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+  function poll() {
+    let version: number;
+    try {
+      version = dataVersion(database);
+    } catch (error) {
+      console.error(`[shared-store] stopped watching the ${name}: no data version`, error);
+      stop();
+      return;
+    }
+    if (version === seen) return;
+    seen = version;
+    for (const listener of listeners) {
+      if (listeners.has(listener)) listener();
+    }
+  }
+  return {
+    watch(listener: () => void): () => void {
+      if (!listeners.size) {
+        seen = dataVersion(database);
+        timer = setInterval(poll, WATCH_INTERVAL_MS);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (!listeners.size) stop();
+      };
+    },
+    dispose() {
+      listeners.clear();
+      stop();
     },
   };
 }

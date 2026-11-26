@@ -1,7 +1,11 @@
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import type { SqliteFileHost } from "../../sdk/system/files/internal/backends/sqlite-host.ts";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
-import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
+import {
+  applyIdentityPatch,
+  type IdentityPatch,
+  type IdentityRecord,
+} from "../../sdk/system/identity/internal/identity-storage.ts";
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { createSqliteRecordStore } from "./record-store-core.ts";
 import { decodePortableValue, encodePortableValue } from "./portable-value-codec.ts";
@@ -31,6 +35,17 @@ function identity(value: unknown): value is IdentityRecord {
     (value.screenName === null || typeof value.screenName === "string") &&
     (value.profile === undefined || typeof value.profile === "string") &&
     (value.createdTs === undefined || typeof value.createdTs === "number") &&
+    (value.prefs === undefined || preferences(value.prefs))
+  );
+}
+
+function identityPatch(value: unknown): value is IdentityPatch {
+  return (
+    record(value) &&
+    (value.screenName === undefined ||
+      value.screenName === null ||
+      typeof value.screenName === "string") &&
+    (value.profile === undefined || typeof value.profile === "string") &&
     (value.prefs === undefined || preferences(value.prefs))
   );
 }
@@ -113,6 +128,21 @@ export function createPortableIdentity(options: {
     setIdentity(value) {
       return promiseFrom(() => {
         write("identity", value);
+      });
+    },
+    updateIdentity(patch) {
+      return promiseFrom(() => {
+        const snapshot = decodePortableValue(encodePortableValue(patch));
+        if (!identityPatch(snapshot)) throw new TypeError("Invalid identity patch");
+        return records.transaction("readwrite", (tx) => {
+          const stored = tx.get([], "identity");
+          if (stored === null) return null;
+          if (!identity(stored)) throw new TypeError("Invalid portable identity record");
+          const next = applyIdentityPatch(stored, snapshot);
+          validate("identity", next);
+          tx.put([], "identity", next);
+          return next;
+        });
       });
     },
     readNeighborIdentity() {

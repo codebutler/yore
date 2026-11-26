@@ -31,6 +31,14 @@ import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { frameHitRegions, frameResizes } from "../../../gui/internal/window-frame/hit-regions.ts";
 import type { DesktopRootHost } from "./semantic-window-mounts.ts";
+import type { WindowManifest } from "./window-mount-contract.ts";
+import type {
+  WindowPresentationPeer,
+  WindowPresentationRequest,
+} from "./window-presentation-contract.ts";
+import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../../gui/environment.ts";
+import { SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 
@@ -47,6 +55,9 @@ export interface NativeWindowPolicy {
   minimize(win: Window): void;
   /** The OS restored the minimized window (a Dock click). */
   restore(win: Window): void;
+  /** The window `win` belongs to (a dock panel's float its layout's
+   *  window), or null. */
+  ownerOf(win: Window): Window | null;
 }
 
 /** The desktop window system's policy, read when it is needed (the host is
@@ -64,6 +75,7 @@ export function desktopNativeWindowPolicy(windows: () => DesktopWindowSystem): N
     restore: (win: Window) => {
       restoreWindow(win);
     },
+    ownerOf: (win: Window) => windows().ownerOf(win),
   });
 }
 
@@ -87,6 +99,11 @@ interface WindowRecord {
   pending: { x: number; y: number } | null;
   title: string | null;
   regions: string;
+  /** The window it is a child of (`setParent`): a sheet's parent, a tool
+   *  window's owner. */
+  parent: WindowRecord | null;
+  /** Its sheets: while one is open it only drags (`setParent` modal). */
+  readonly sheets: Set<WindowRecord>;
   /** The OS gave its keyboard to one of its popups (a menu opening): the
    *  focus gained when the popup gives it back is not news. */
   lentToPopup: boolean;
@@ -168,6 +185,9 @@ export function createNativeWindowHost(
   /** The window whose input was dispatched last: a menu or tooltip opened
    *  now is opened from it. */
   let inputWindow: WindowRecord | null = null;
+  /** The window a root that is not a popup is drawn over, while one is
+   *  opened for a particular window (a sheet's dim). */
+  let overlayOver: Window | null = null;
   let desktop = FALLBACK_DESKTOP;
   /** The screen point the desktop's (0, 0) is: the display's usable origin. */
   let origin: { x: number; y: number } | null = null;
@@ -247,6 +267,8 @@ export function createNativeWindowHost(
     byOs.delete(record.os);
     if (focused === record.win) focused = null;
     if (inputWindow === record) inputWindow = null;
+    record.parent?.sheets.delete(record);
+    record.parent = null;
     // Its popups close with it (the OS closes a window's children with it).
     for (const popup of popups.values()) if (popup.base === record) forgetPopup(popup);
     record.os.dispose();
@@ -260,6 +282,76 @@ export function createNativeWindowHost(
       popupsByOs.delete(popup.os);
       popup.os.dispose();
     }
+  }
+
+  function isSheet(record: WindowRecord): boolean {
+    return !!record.parent?.sheets.has(record);
+  }
+
+  /** A modal or sheet (`DesktopRootHost.presentWindow`): a sheet is a modal
+   *  child of its parent's OS window, so it moves with it and the parent
+   *  takes no input while it is open; a screen modal is a window of its
+   *  own. Where each goes is the shared policy's. The backdrop: a sheet dims
+   *  its parent's content, drawn in the parent; a screen modal has none (no
+   *  window of the app covers the screen). */
+  function presentWindow(win: Window, request: WindowPresentationRequest): WindowPresentationPeer {
+    const record = records.get(win);
+    if (!record) throw new Error("A transient window must be mounted first");
+    const parent = request.sheet ? records.get(request.sheet) : undefined;
+    let dim: Surface | null = null;
+    if (parent) {
+      record.parent = parent;
+      parent.sheets.add(record);
+      record.os.setParent(parent.os, true);
+      const environment = mountedEnvironmentOf(parent.win);
+      if (environment) {
+        const shade = new Surface()
+          .fixed()
+          .background(foregroundColor())
+          .opacity(SHEET_DIM_OPACITY);
+        overlayOver = parent.win;
+        try {
+          shade.open(environment);
+        } finally {
+          overlayOver = null;
+        }
+        dim = shade;
+      }
+    }
+    const release = () => {
+      if (!parent) return;
+      parent.sheets.delete(record);
+      if (record.parent === parent) record.parent = null;
+      if (!record.disposed) record.os.setParent(null, false);
+    };
+    return {
+      backdrop(rect) {
+        if (!dim || !parent) return;
+        // The policy's rect is on the desktop; the dim is in its parent.
+        const at = parent.win.frame();
+        dim
+          .left(rect.left - at.left)
+          .top(rect.top - at.top)
+          .w(rect.width)
+          .h(rect.height);
+      },
+      async appear(motion) {
+        if (motion) await motion.slide();
+      },
+      async dismiss(hide, motion) {
+        if (motion) await motion.slide();
+        const receipt = hide();
+        return !!receipt?.current() && !receipt.visible;
+      },
+      setVisible(visible) {
+        dim?.hidden(!visible);
+      },
+      dispose() {
+        dim?.dispose();
+        dim = null;
+        release();
+      },
+    };
   }
 
   function hasPopups(record: WindowRecord): boolean {
@@ -283,7 +375,8 @@ export function createNativeWindowHost(
   ): UiMount {
     const kind = popupKind(widget);
     const base = opener();
-    if (!kind || !base) return render.mountOverlay(widget, environment, mountOptions, keyWindow());
+    if (!kind || !base)
+      return render.mountOverlay(widget, environment, mountOptions, overlayOver ?? keyWindow());
     const popup: PopupRecord = {
       root: widget,
       kind,
@@ -383,13 +476,16 @@ export function createNativeWindowHost(
     }
   }
 
-  function mountWindow(win: Window) {
+  function mountWindow(win: Window, presentation?: WindowManifest) {
     if (disposed) throw new Error("The native window host is disposed");
     const resizable = frameResizes(win);
     const os = app.createWindow({
       ...PROVISIONAL_SIZE,
       borderless: true,
       resizable,
+      // A tool window (a dock panel's float) is one the OS keeps above its
+      // owner and out of the Dock's window list.
+      ...(presentation?.utility ? { kind: "utility" as const } : {}),
       hidden: true,
     });
     let record: WindowRecord | undefined;
@@ -409,6 +505,8 @@ export function createNativeWindowHost(
         pending: null,
         title: null,
         regions: "",
+        parent: null,
+        sheets: new Set(),
         lentToPopup: false,
         disposed: false,
       };
@@ -549,7 +647,19 @@ export function createNativeWindowHost(
       record.title = title;
       os.setTitle(title);
     }
-    const regions = frameHitRegions(win);
+    // An owned window (a dock float) stays above its owner.
+    const owner = policy.ownerOf(win);
+    const ownerRecord = owner ? (records.get(owner) ?? null) : null;
+    if (!isSheet(record) && ownerRecord !== record.parent) {
+      record.parent = ownerRecord;
+      os.setParent(ownerRecord?.os ?? null, false);
+    }
+    // While a sheet is open the window only drags: the sheet is modal.
+    const regions = frameHitRegions(win).map((region) =>
+      record.sheets.size && region.kind !== "drag"
+        ? { ...region, kind: "normal" as const }
+        : region,
+    );
     const key = JSON.stringify(regions);
     if (key !== record.regions) {
       record.regions = key;
@@ -621,6 +731,7 @@ export function createNativeWindowHost(
 
   return {
     mountWindow,
+    presentWindow,
     attachWindow() {},
     revealReady: options.revealReady ?? (() => Promise.resolve()),
     pump,

@@ -29,6 +29,9 @@ export class FakeOsWindow {
   onScreen = false;
   /** Frames presented, or attempted while off screen. */
   presents = 0;
+  /** What `setParent` last made it: above `parent`, blocking its input
+   *  when `modal`. */
+  parented: { parent: NativeSkiaWindow | null; modal: boolean } | null = null;
   constructor(
     readonly options: NativeSkiaWindowOptions,
     private readonly kit: SkiaTarget["kit"],
@@ -119,6 +122,10 @@ export class FakeOsWindow {
         );
         if (rect.width !== this.rect.width || rect.height !== this.rect.height) this.revision++;
         this.rect = rect;
+      },
+      setParent: (parent, modal) => {
+        this.ops.push(modal ? "parent modal" : parent ? "parent" : "unparent");
+        this.parented = { parent, modal };
       },
       setTitle: (title) => {
         this.title = title;

@@ -11,6 +11,7 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import {
   recordingNativeApp,
   USABLE,
+  type FakeOsWindow,
 } from "../../../platform/native/window-host/recording-native-app.ts";
 import { createSkiaWindowRenderer } from "../../../platform/native/window-host/skia-window-renderer.ts";
 import { wasmYogaEngine } from "../../../platform/renderer/yoga-wasm-engine.ts";
@@ -21,11 +22,14 @@ import { shellViewport } from "../../../platform/viewport.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
-import { Menu, Text } from "../../../gui/toolkit.ts";
+import { Menu, Text, type Window } from "../../../gui/toolkit.ts";
 import { openContextMenu } from "../../../gui/menu.ts";
 import { openPopover } from "../../../gui/internal/widgets/popover.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { frameHitRegions } from "../../../gui/internal/window-frame/hit-regions.ts";
+import { windowTitlebarHeight } from "../../../gui/internal/window-frame/application-window.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
@@ -471,6 +475,13 @@ test("a dialog the host makes the key window takes typed text", async () => {
 
 // ── Menus, popovers and tooltips: popup windows of their own ──
 
+/** `win`'s frame options (its titlebar's height, for one). */
+function requiredFrame(win: Window) {
+  const frame = widgetKernel(windowFrameNode(win)).state.content.windowFrame;
+  if (!frame) throw new Error("no window frame");
+  return frame;
+}
+
 /** The live popup OS windows of `kind`. */
 function popups(s: ReturnType<typeof standalone>, kind: "menu" | "tooltip") {
   return s.native.windows.filter((each) => each.options.kind === kind && !each.disposed);
@@ -668,6 +679,86 @@ test("a tooltip at the display's top edge opens below its anchor", async () => {
     if (!tip) throw new Error("no tooltip window");
     const offset = tip.options.offset ?? { x: 0, y: 0 };
     expect(offset.y).toBeGreaterThanOrEqual(at.bottom);
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Sheets, modals and utility windows ──
+
+test("a sheet is a modal child of its window, under its titlebar, moving with it", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    const resizable = (os: FakeOsWindow) =>
+      os.regions.filter((region) => region.kind !== "normal" && region.kind !== "drag");
+    expect(resizable(osA).length).toBeGreaterThan(0);
+    const answered = alertDialog("Save changes?", { title: "Sheet", parent: a });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osSheet = s.native.windows.find((each) => each.title === "Sheet");
+    if (!osSheet) throw new Error("no sheet window");
+    expect(osSheet.options).toMatchObject({ borderless: true });
+    expect(osSheet.parented).toEqual({ parent: s.native.handleOf(osA), modal: true });
+    // Hung from the parent's titlebar, centred on it.
+    const title = windowTitlebarHeight(requiredFrame(a));
+    expect(osSheet.rect.y).toBe(osA.rect.y + title);
+    expect(
+      Math.abs(osSheet.rect.x + osSheet.rect.width / 2 - (osA.rect.x + osA.rect.width / 2)),
+    ).toBeLessThanOrEqual(1);
+    // While it is open the parent only drags: no edge resizes it.
+    expect(resizable(osA)).toEqual([]);
+    expect(osA.regions.some((region) => region.kind === "drag")).toBe(true);
+    // The sheet keeps its parent painted active beside it.
+    expect(windowSystem(a).frameState().active).toBe(true);
+
+    // The parent moves (a titlebar drag): the sheet goes with it.
+    osA.rect = { ...osA.rect, x: osA.rect.x + 50, y: osA.rect.y + 30 };
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    for (let i = 0; i < 3; i++) await s.settle(50);
+    expect(osSheet.rect.y).toBe(osA.rect.y + title);
+    expect(
+      Math.abs(osSheet.rect.x + osSheet.rect.width / 2 - (osA.rect.x + osA.rect.width / 2)),
+    ).toBeLessThanOrEqual(1);
+
+    // Dismissed: the sheet's window goes, the parent resizes again.
+    s.native.push(osSheet, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osSheet, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    await answered;
+    expect(osSheet.disposed).toBe(true);
+    expect(resizable(osA).length).toBeGreaterThan(0);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a modal with no parent is a window of its own, centred on the display", async () => {
+  const s = standalone();
+  try {
+    await placedAt(s, "Alpha", 40, 40);
+    void alertDialog("Something happened.", { title: "Modal" });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osModal = s.native.windows.find((each) => each.title === "Modal");
+    if (!osModal) throw new Error("no modal window");
+    expect(osModal.parented).toBe(null);
+    const centre = osModal.rect.x + osModal.rect.width / 2;
+    expect(Math.abs(centre - (USABLE.x + USABLE.width / 2))).toBeLessThanOrEqual(1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an owned tool window (a dock float) is a utility window parented to its owner", async () => {
+  const s = standalone();
+  try {
+    const { win: owner, os: osOwner } = await placedAt(s, "Burst", 100, 100);
+    const float = await s.mount("Tools", { utility: true });
+    s.system.setOwner(float, owner);
+    await s.settle();
+    const osFloat = s.native.windows.find((each) => each.title === "Tools");
+    if (!osFloat) throw new Error("no float window");
+    expect(osFloat.options.kind).toBe("utility");
+    expect(osFloat.parented).toEqual({ parent: s.native.handleOf(osOwner), modal: false });
   } finally {
     s.dispose();
   }

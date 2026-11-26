@@ -417,6 +417,10 @@ test.skipIf(!onMac)(
     const s = await session(undefined, "text");
     try {
       await until(() => textWindows().length === 1, "Text's first window");
+      await until(
+        () => s.recorded.windows.some((each) => !each.disposed && each.onScreen),
+        "Text's window on screen",
+      );
       const os = s.recorded.windows.find((each) => !each.disposed && each.onScreen);
       if (!os) throw new Error("no OS window");
       const bar = () => {

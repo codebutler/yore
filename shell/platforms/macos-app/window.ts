@@ -457,6 +457,7 @@ export async function runStandaloneApp(
         read: () => host.desktop(),
         subscribe: (listener) => host.onDesktopChange(listener),
         floatingArea: (root) => host.floatingArea(root),
+        scaleOf: (root) => host.scaleOf(root),
       },
       assets,
       fonts: { ready: fontsReady },

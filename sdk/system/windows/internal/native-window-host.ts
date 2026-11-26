@@ -86,6 +86,8 @@ interface WindowRecord {
   /** The OS window's place and size on the screen, points. */
   screen: NativeScreenRect;
   revision: number;
+  /** Its display's scale, as its OS window last reported it. */
+  scale: number;
   shown: boolean;
   minimized: boolean;
   maximized: boolean;
@@ -184,6 +186,10 @@ export interface NativeWindowHost extends DesktopRootHost {
   /** Where popup root `root` may lie: its display, in its window's
    *  coordinates (`geometry.floatingArea`); null for any other root. */
   floatingArea(root: WidgetNode): FloatingArea | null;
+  /** The scale of the display root `root`'s window is on (a window's frame,
+   *  or a popup of it), or null for a root that is not one
+   *  (`geometry.scaleOf`). */
+  scaleOf(root: WidgetNode): number | null;
   /** Closes every OS window. */
   dispose(): void;
 }
@@ -476,6 +482,15 @@ export function createNativeWindowHost(
     }
   }
 
+  function scaleOf(root: WidgetNode): number | null {
+    const popup = popups.get(root);
+    if (popup && !popup.disposed) return popup.base.scale;
+    for (const record of records.values())
+      if (root === record.win || root.id === windowSystem(record.win).frameId())
+        return record.scale;
+    return null;
+  }
+
   function floatingArea(root: WidgetNode): FloatingArea | null {
     const popup = popups.get(root);
     if (!popup || popup.disposed) return null;
@@ -578,6 +593,7 @@ export function createNativeWindowHost(
         os,
         screen: os.screenRect(),
         revision: status.revision,
+        scale: status.geometry.geometry.scale,
         shown: false,
         minimized: false,
         maximized: false,
@@ -692,7 +708,13 @@ export function createNativeWindowHost(
     const status = record.os.poll();
     if (status.revision === record.revision) return;
     record.revision = status.revision;
-    const { width, height } = status.geometry.geometry;
+    const { width, height, scale } = status.geometry.geometry;
+    // Moved to a display of another scale: what is drawn at the display's
+    // density in it (a canvas) hears it.
+    if (scale !== record.scale) {
+      record.scale = scale;
+      for (const listener of desktopListeners) listener();
+    }
     record.screen = { ...record.screen, width: Math.round(width), height: Math.round(height) };
     render.resized(record.win, status);
     if (width > 0 && height > 0 && windowSystem(record.win).frameMounted()) {
@@ -838,6 +860,7 @@ export function createNativeWindowHost(
     windows: () => [...records.keys()],
     mountRoot,
     floatingArea,
+    scaleOf,
     dispose() {
       if (disposed) return;
       disposed = true;

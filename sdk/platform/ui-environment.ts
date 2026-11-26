@@ -40,6 +40,11 @@ export interface UiEnvironmentServices {
      *  popup root lies in its opener window's coordinates, and its display
      *  is somewhere else in them. */
     floatingArea?(this: void, root: WidgetNode): FloatingArea | null;
+    /** The scale of the display root `root` is shown on, when the roots are
+     *  not all on one display (a standalone app's windows, each its own OS
+     *  window); null for a root the host does not know. `read().scale`
+     *  otherwise. A change is heard through `subscribe`. */
+    scaleOf?(this: void, root: WidgetNode): number | null;
   };
   readonly preferences: {
     read(): {

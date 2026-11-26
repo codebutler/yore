@@ -28,6 +28,7 @@ import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { Box, Button, Input, Menu, Text, type Window } from "../../../gui/toolkit.ts";
 import { openContextMenu } from "../../../gui/menu.ts";
+import { displayScale } from "../../../gui/internal/display-scale.ts";
 import { openPopover } from "../../../gui/internal/widgets/popover.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { frameHitRegions } from "../../../gui/internal/window-frame/hit-regions.ts";
@@ -105,6 +106,7 @@ function standalone() {
         read: () => host.desktop(),
         subscribe: (listener) => host.onDesktopChange(listener),
         floatingArea: (root) => host.floatingArea(root),
+        scaleOf: (root) => host.scaleOf(root),
       },
       fonts: { ready: () => Promise.resolve() },
       preferences: {
@@ -1222,6 +1224,44 @@ test("VoiceOver reads the field being edited in the window that edits it", async
     await s.settle();
     expect(osA.textAccessibility).not.toBeNull();
     expect(osB.textAccessibility).toBeNull();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("each window reports its own display's scale, and a move to another display updates it", async () => {
+  const s = standalone();
+  try {
+    const bodyA = new Text("Alpha");
+    const bodyB = new Text("Beta");
+    const a = await s.mount("Alpha", { body: bodyA });
+    void a;
+    await s.mount("Beta", { body: bodyB });
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    let heard = 0;
+    const stop = s.environment.services.geometry.subscribe(() => {
+      heard++;
+    });
+    // Beta is on a Retina display, Alpha on a 1x one.
+    osB.osRescale(2);
+    s.native.push(osB, 34);
+    await s.settle();
+    expect(displayScale(bodyB)).toBe(2);
+    expect(displayScale(bodyA)).toBe(1);
+    expect(heard).toBeGreaterThan(0);
+    // Alpha moves to the Retina display too.
+    osA.osRescale(2);
+    s.native.push(osA, 34);
+    await s.settle();
+    expect(displayScale(bodyA)).toBe(2);
+    // And Beta back to the 1x one.
+    osB.osRescale(1);
+    s.native.push(osB, 34);
+    await s.settle();
+    expect(displayScale(bodyB)).toBe(1);
+    stop();
   } finally {
     s.dispose();
   }

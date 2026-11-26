@@ -1,4 +1,5 @@
 import { bindPortableLinkBase } from "../../sdk/platform/portable-link-base.ts";
+import { bindFilePanelHost, type FilePanelHost } from "../../sdk/platform/file-panels.ts";
 import { shellViewport } from "../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../sdk/platform/window-stack.ts";
 import {
@@ -63,6 +64,8 @@ export interface DesktopHostPlatform {
   readonly openHttp?: (url: string) => Promise<AppUrlIntentResult>;
   /** Web deployment opened by a portable link copied from this desktop. */
   readonly portableLinkBase: string;
+  /** Where Open, Save and Choose Folder come from (the Yore picker on YoreOS). */
+  readonly filePanels: FilePanelHost;
   /** Uncaught faults the crash screen reports, and how it starts over. */
   readonly faults: FaultHost;
   /** The internal URL the desktop was opened with (an invite link), taken
@@ -149,6 +152,8 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     });
     // A clicked link in styled text opens through the URL registry.
     cleanup.unshift(bindPortableLinkBase(options.platform.portableLinkBase));
+    // Open, Save and Choose Folder ask the platform's file panels.
+    cleanup.unshift(bindFilePanelHost(options.platform.filePanels));
     cleanup.unshift(installLinkOpener());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),

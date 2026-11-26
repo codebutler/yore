@@ -8,6 +8,7 @@ import { startPackagedSession } from "./session.ts";
 import { runStandaloneWindow } from "./window.ts";
 import type { UserFsBackend } from "../../../sdk/system/files/internal/user-fs-contract.ts";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
+import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
@@ -61,6 +62,8 @@ export async function presentPackage(
           platform: {
             isApple: true,
             portableLinkBase: "https://yore.computer/",
+            // The Yore picker until the app gets native panels.
+            filePanels: yoreFilePanelHost,
             faults: nativeFaultHost(() => {
               restart.abort();
             }),

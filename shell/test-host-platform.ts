@@ -2,6 +2,7 @@
 // screen installs and the restarts it asks for, so a test can inject a fault.
 
 import type { BrowserFault } from "../sdk/platform/lifecycle.ts";
+import { yoreFilePanelHost } from "../sdk/system/dialog/internal/file-picker.ts";
 import { PLAIN_DESKTOP_PRESENTATION, type DesktopHostPlatform } from "./desktop-runtime.ts";
 
 export function testHostPlatform(options: { isApple?: boolean; launchLink?: string } = {}) {
@@ -11,6 +12,7 @@ export function testHostPlatform(options: { isApple?: boolean; launchLink?: stri
   const platform: DesktopHostPlatform = {
     isApple: options.isApple ?? false,
     portableLinkBase: "https://desktop.test/",
+    filePanels: yoreFilePanelHost,
     faults: {
       onFault(fn) {
         faults.add(fn);

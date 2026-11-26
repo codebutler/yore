@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { requiredValue } from "../../sdk/platform/required-value.ts";
 import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
 import { createMeshHost } from "../../sdk/platform/renderer/mesh-host.ts";
@@ -1460,6 +1461,7 @@ export async function startNativeDesktop(options: {
       platform: {
         isApple: process.platform === "darwin",
         portableLinkBase: "https://yore.computer/",
+        filePanels: yoreFilePanelHost,
         faults: nativeFaultHost(() => {
           endSession("restart").catch((error: unknown) => {
             console.error("[native] restart after a crash failed:", error);

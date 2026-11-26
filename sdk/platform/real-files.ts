@@ -30,7 +30,11 @@ export interface RealFileOperations {
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
   /** Replaces the file atomically: a temporary file in the same folder,
-   *  renamed over it. The file at `path` is a new inode afterwards. */
+   *  renamed over it, with the original's permissions (and owner, where
+   *  allowed). The file is usually a new inode afterwards. A symlink is
+   *  written through (its target is replaced, the link stays); a file with
+   *  several hard links is rewritten in place and keeps its inode. Extended
+   *  attributes and the creation date are not carried over. */
   write(path: string, bytes: Uint8Array): Promise<void>;
   /** Appends to the file, creating it when missing. */
   append(path: string, bytes: Uint8Array): Promise<void>;

@@ -5,10 +5,14 @@ import { watch as watchPath, type FSWatcher } from "node:fs";
 import {
   access,
   appendFile,
+  chmod,
+  chown,
   copyFile,
+  lstat,
   mkdir,
   readdir,
   readFile,
+  realpath,
   rename,
   rm,
   rmdir,
@@ -80,14 +84,46 @@ export function bunRealFileOperations(
       return new Uint8Array(await readFile(path));
     },
     async write(path, bytes) {
+      // A symlink is saved through: its target gets the bytes and the link
+      // stays a link. (A dangling link's target is created by writing
+      // through it.)
+      let target = path;
+      const link = await lstat(path).catch(() => null);
+      if (link?.isSymbolicLink()) {
+        try {
+          target = await realpath(path);
+        } catch (error) {
+          if (code(error) !== "ENOENT") throw error;
+          await writeFile(path, bytes);
+          return;
+        }
+      }
+      const before = await stat(target).catch((error: unknown) => {
+        if (code(error) === "ENOENT") return null;
+        throw error;
+      });
+      // A file with several names (hard links) is one file: replacing it
+      // would split the names apart, so it is rewritten in place.
+      if (before && before.nlink > 1) {
+        await writeFile(target, bytes);
+        return;
+      }
       sequence += 1;
       const temp = join(
-        dirname(path),
-        `${REAL_WRITE_TEMP_PREFIX}${String(process.pid)}-${String(sequence)}-${basename(path)}`,
+        dirname(target),
+        `${REAL_WRITE_TEMP_PREFIX}${String(process.pid)}-${String(sequence)}-${basename(target)}`,
       );
       try {
         await writeFile(temp, bytes);
-        await rename(temp, path);
+        if (before) {
+          // The replacement keeps the original's permissions (a private
+          // 0600 note stays private) and, where allowed, its owner. A mode
+          // passed to writeFile would be cut by the umask: chmod is exact.
+          // (chown first: it may clear set-id bits the chmod restores.)
+          await chown(temp, before.uid, before.gid).catch(() => undefined);
+          await chmod(temp, before.mode & 0o7777);
+        }
+        await rename(temp, target);
       } catch (error) {
         await rm(temp, { force: true });
         throw error;

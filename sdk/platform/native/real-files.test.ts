@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import {
+  chmod,
+  link,
+  lstat,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "./real-files.ts";
@@ -32,6 +44,41 @@ test("writing over a file leaves no temporary file beside it", async () => {
   await ops().write(path, bytes("two"));
   expect(await readdir(root)).toEqual(["a.txt"]);
   expect(new TextDecoder().decode(await ops().read(path))).toBe("two");
+});
+
+test("a save keeps the file's permissions", async () => {
+  const path = join(root, "private.txt");
+  await writeFile(path, "one");
+  await chmod(path, 0o600);
+  await ops().write(path, bytes("two"));
+  expect((await stat(path)).mode & 0o777).toBe(0o600);
+  await chmod(path, 0o755);
+  await ops().write(path, bytes("three"));
+  expect((await stat(path)).mode & 0o777).toBe(0o755);
+  expect(await readFile(path, "utf8")).toBe("three");
+});
+
+test("a save through a symlink writes its target and keeps the link", async () => {
+  const target = join(root, "target.txt");
+  const link_ = join(root, "link.txt");
+  await writeFile(target, "one");
+  await symlink(target, link_);
+  await ops().write(link_, bytes("two"));
+  expect((await lstat(link_)).isSymbolicLink()).toBe(true);
+  expect(await readFile(target, "utf8")).toBe("two");
+  expect((await readdir(root)).sort()).toEqual(["link.txt", "target.txt"]);
+});
+
+test("a save of a hard-linked file writes in place: every name sees it", async () => {
+  const a = join(root, "a.txt");
+  const b = join(root, "b.txt");
+  await writeFile(a, "one");
+  await link(a, b);
+  const before = await stat(a);
+  await ops().write(a, bytes("two"));
+  expect(await readFile(b, "utf8")).toBe("two");
+  expect((await stat(a)).ino).toBe(before.ino);
+  expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt"]);
 });
 
 test("stat reports kind, size and inode; a missing path is null", async () => {

@@ -42,7 +42,7 @@
  * @wren-service
  */
 
-import { announceAlert } from "./dialog/internal/alert-announcer.ts";
+import { announceAlert, reportAnnouncementFailure } from "./dialog/internal/alert-announcer.ts";
 import { Color } from "../std/color.ts";
 import type { ColorChange, Window as AppWindow } from "../gui/toolkit.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
@@ -119,11 +119,11 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
   // Talking Alerts (Speech control panel): announce the alert through the
   // host's announcer (YoreOS's speaks it; a standalone app has none) while
   // they are on. Passing `p` cancels the announcement on dismiss. A missing
-  // announcer is reported, never the alert's failure.
+  // announcer is reported once per session, never the alert's failure.
   try {
     announceAlert(message, p, opts.signal);
   } catch (error) {
-    console.error("[dialog] Talking Alerts:", error);
+    reportAnnouncementFailure(error);
   }
   return p.then(() => undefined);
 }

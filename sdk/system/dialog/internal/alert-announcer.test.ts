@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
 import {
   announceAlert,
   bindAlertAnnouncer,
+  reportAnnouncementFailure,
   TALKING_ALERTS_KEY,
   talkingAlertsEnabled,
   type AlertAnnouncer,
@@ -80,4 +81,18 @@ test("with Talking Alerts on, the bound announcer hears the alert and its lifeti
 test("a damaged Talking Alerts record reads as off", () => {
   local.set(TALKING_ALERTS_KEY, "{not json");
   expect(talkingAlertsEnabled()).toBe(false);
+});
+
+test("a missing announcer is reported once per session, again after a new binding", () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    reportAnnouncementFailure(new Error("first"));
+    reportAnnouncementFailure(new Error("second"));
+    expect(errors).toHaveBeenCalledTimes(1);
+    bindAlertAnnouncer(() => {})();
+    reportAnnouncementFailure(new Error("third"));
+    expect(errors).toHaveBeenCalledTimes(2);
+  } finally {
+    errors.mockRestore();
+  }
 });

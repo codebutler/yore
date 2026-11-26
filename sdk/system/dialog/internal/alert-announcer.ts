@@ -20,11 +20,14 @@ export type AlertAnnouncer = (
 ) => void;
 
 let bound: AlertAnnouncer | null = null;
+/** Whether this session has already said why alerts are silent. */
+let reported = false;
 
 /** Binds the announcer; the returned function releases it. */
 export function bindAlertAnnouncer(announcer: AlertAnnouncer): () => void {
   if (bound) throw new Error("Alert announcer already bound");
   bound = announcer;
+  reported = false;
   return () => {
     if (bound === announcer) bound = null;
   };
@@ -60,4 +63,12 @@ export function announceAlert(
   if (!talkingAlertsEnabled()) return;
   if (!bound) throw new Error("Talking Alerts is not bound");
   bound(message, until, signal);
+}
+
+/** Says once per session (until an announcer is next bound) why an alert
+ *  was not announced, so a host with none does not log every alert. */
+export function reportAnnouncementFailure(error: unknown): void {
+  if (reported) return;
+  reported = true;
+  console.error("[dialog] Talking Alerts:", error);
 }

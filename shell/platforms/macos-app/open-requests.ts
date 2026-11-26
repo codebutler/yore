@@ -28,6 +28,8 @@ export function createOpenRequests(
 } {
   const waiting: OpenRequest[] = [];
   let isReady = false;
+  // Read through a call: a pause() during an open changes it.
+  const ready = () => isReady;
   /** The drain in progress: the queue opens one request at a time. */
   let running: Promise<void> | null = null;
   function drain(): Promise<void> {
@@ -36,7 +38,7 @@ export function createOpenRequests(
     // Each turn awaits an open, so the drain is held here before it ends.
     running = (async () => {
       try {
-        while (isReady) {
+        while (ready()) {
           const request = waiting.shift();
           if (!request) break;
           try {

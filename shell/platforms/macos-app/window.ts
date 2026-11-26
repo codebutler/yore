@@ -18,7 +18,8 @@ import {
   type SkiaTree,
 } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
-import { themePalette } from "../../../sdk/platform/theme-palette.ts";
+import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
+import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
@@ -52,6 +53,9 @@ export interface StandaloneWindow {
 }
 
 export interface StandaloneApp {
+  /** Where the user's appearance choices are (accent, Light/Dark); the rest
+   *  follows macOS. */
+  storage: Pick<StorageHost, "local" | "onLocalChange">;
   width: number;
   height: number;
   inset: number;
@@ -80,9 +84,13 @@ export async function runStandaloneWindow(
     }
   }
   const renderer = new WindowRenderer(layout, "broker");
-  const palette = themePalette("light", "blue");
   const peer = native.createWindow(app.width, app.height);
   let status = peer.poll();
+  // macOS's appearance (dark mode, reduced motion) with the user's choices.
+  const preferences = createAppearancePreferences(app.storage, status);
+  const stopRepaint = preferences.subscribe(() => {
+    dirty = true;
+  });
   function newSurface() {
     const pixels = status.geometry.surfacePixels;
     const surface = native.kit.MakeSurface(pixels.width, pixels.height);
@@ -118,10 +126,16 @@ export async function runStandaloneWindow(
     },
     pictureContext: native.kit,
     text,
-    palette,
-    colorScheme: "light" as const,
+    get palette() {
+      return preferences.read().palette;
+    },
+    get colorScheme() {
+      return preferences.read().colorScheme;
+    },
     clock: scheduler,
-    reducedMotion: true,
+    get reducedMotion() {
+      return preferences.read().reducedMotion;
+    },
     get scale() {
       return status.geometry.geometry.scale;
     },
@@ -159,8 +173,8 @@ export async function runStandaloneWindow(
         },
       },
       preferences: {
-        read: () => ({ palette, colorScheme: "light", reducedMotion: true }),
-        subscribe: () => () => {},
+        read: () => preferences.read(),
+        subscribe: (listener) => preferences.subscribe(listener),
       },
       links: {
         open(url) {
@@ -232,6 +246,7 @@ export async function runStandaloneWindow(
         }
       }
       const next = peer.poll();
+      preferences.updateOs(next);
       if (next.revision !== status.revision) {
         status = next;
         const { width, height } = status.geometry.geometry;
@@ -324,6 +339,8 @@ export async function runStandaloneWindow(
         }
       } finally {
         clearInterval(timer);
+        stopRepaint();
+        preferences.dispose();
         surface.dispose();
         peer.dispose();
         scheduler.dispose();
@@ -348,6 +365,9 @@ export interface StandaloneSession {
 export interface StandaloneAppSpec {
   /** What the window system answers the OS with (`desktopNativeWindowPolicy`). */
   readonly policy: NativeWindowPolicy;
+  /** Where the user's appearance choices are (accent, Light/Dark); the rest
+   *  follows macOS (`app.status()`). */
+  readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`. */
   mount(environment: UiEnvironment, root: NativeWindowHost): Promise<StandaloneSession>;
@@ -371,7 +391,6 @@ export async function runStandaloneApp(
   const text = new SkiaText(native.kit, fonts);
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
-  const palette = themePalette("light", "blue");
   const assets = {
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
@@ -381,6 +400,9 @@ export async function runStandaloneApp(
     },
   };
   const app = native.createApp();
+  // macOS's appearance (dark mode, reduced motion), read before the first
+  // frame and on every pump, with the user's own choices over it.
+  const preferences = createAppearancePreferences(spec.storage, app.status());
   let environment: UiEnvironment | undefined;
   const render = createSkiaWindowRenderer({
     kit: native.kit,
@@ -389,9 +411,9 @@ export async function runStandaloneApp(
     keyboard,
     clock: scheduler,
     assets,
-    palette: () => palette,
-    colorScheme: () => "light",
-    reducedMotion: () => true,
+    palette: () => preferences.read().palette,
+    colorScheme: () => preferences.read().colorScheme,
+    reducedMotion: () => preferences.read().reducedMotion,
     desktop: () => host.desktop(),
     environment: () => {
       if (!environment) throw new Error("The standalone environment is not ready");
@@ -418,8 +440,8 @@ export async function runStandaloneApp(
       assets,
       fonts: { ready: fontsReady },
       preferences: {
-        read: () => ({ palette, colorScheme: "light", reducedMotion: true }),
-        subscribe: () => () => {},
+        read: () => preferences.read(),
+        subscribe: (listener) => preferences.subscribe(listener),
       },
       links: {
         open(url) {
@@ -431,6 +453,10 @@ export async function runStandaloneApp(
     // root that is not an app window over the key window.
     (widget, owner, options) => host.mountRoot(widget, owner, options),
   );
+  // A new palette, colour scheme or motion setting repaints every window.
+  const stopRepaint = preferences.subscribe(() => {
+    render.appearanceChanged();
+  });
   spec.observe?.({ host, surfaceOf: render.surfaceOf });
   // Desktop lifecycle calls can await frames during both launch and shutdown.
   let previousTime = performance.now();
@@ -443,6 +469,7 @@ export async function runStandaloneApp(
   try {
     session = await spec.mount(environment, host);
     while (!session.closed()) {
+      preferences.updateOs(app.status());
       host.pump();
       await new Promise<void>((done) => setTimeout(done, 8));
     }
@@ -458,6 +485,8 @@ export async function runStandaloneApp(
         }
       } finally {
         clearInterval(timer);
+        stopRepaint();
+        preferences.dispose();
         host.dispose();
         app.dispose();
         scheduler.dispose();

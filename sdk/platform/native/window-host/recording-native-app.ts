@@ -181,6 +181,8 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
   const handles = new Map<NativeSkiaWindow, FakeOsWindow>();
   const queue: NativeSkiaAppEvent[] = [];
   let key: FakeOsWindow | null = null;
+  /** What the app reports of macOS (dark mode, reduced motion, frontmost). */
+  const appStatus = { dark: false, reducedMotion: true, active: true };
   const handleOf = (fake: FakeOsWindow) => {
     for (const [handle, each] of handles) if (each === fake) return handle;
     throw new Error("unknown fake window");
@@ -237,11 +239,13 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
       return handle;
     },
     events: () => queue.splice(0),
-    status: () => ({ dark: false, reducedMotion: true, active: true }),
+    status: () => ({ ...appStatus }),
     dispose() {},
   };
   return {
     app,
+    /** What `app.status()` answers: a test switches macOS to dark mode. */
+    appStatus,
     windows,
     handleOf,
     push,

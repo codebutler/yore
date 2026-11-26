@@ -65,6 +65,9 @@ export interface NativeWindowRenderer {
   draw(win: Window): void;
   /** The desktop changed size: frame lengths in percent follow it. */
   desktopChanged(): void;
+  /** The palette, colour scheme or motion setting changed: every window and
+   *  popup repaints. */
+  appearanceChanged(): void;
   /** Mounts a floating root (a menu, a popover, a tooltip) that a popup OS
    *  window shows: it lies in `base`'s coordinates, where it was opened. */
   mountPopup(
@@ -751,9 +754,24 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     }
   }
 
+  function appearanceChanged() {
+    const reduced = options.reducedMotion();
+    const repaint = (tree: SkiaTree | undefined) => {
+      if (!tree || tree.stopped) return;
+      tree.invalidate();
+      renderer.observeProgressMotion(tree, reduced);
+    };
+    for (const view of views.values()) {
+      for (const tree of [...treesOf(view), ...view.popups]) repaint(tree);
+      view.dirty = true;
+    }
+    for (const popup of popupViews.values()) popup.dirty = true;
+  }
+
   return {
     renderer,
     mount,
+    appearanceChanged,
     mountOverlay,
     mountPopup,
     popupBounds,

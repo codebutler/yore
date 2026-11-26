@@ -16,6 +16,7 @@ import {
   type NativeWindowHost,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
+import { storageHost } from "../../../sdk/platform/storage-host.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
@@ -49,6 +50,7 @@ export async function presentPackage(
     const restart = new AbortController();
     await runStandaloneApp(native, layout, readAsset, {
       policy,
+      storage: storageHost(),
       ...(observe ? { observe } : {}),
       openLink: (url) => {
         links.open(url);

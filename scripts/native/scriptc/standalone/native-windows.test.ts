@@ -18,6 +18,10 @@ import type { createNativeSkiaFromBindings } from "../../../../sdk/platform/nati
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
 import { appWindows } from "../../../../sdk/system/apps.ts";
 import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
+import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
+import { Menu } from "../../../../sdk/gui/toolkit.ts";
+import { openContextMenu } from "../../../../sdk/gui/menu.ts";
+import type { StandaloneAppSpec } from "../../../../shell/platforms/macos-app/window.ts";
 import { presentPackage } from "../../../../shell/platforms/macos-app/presentation.ts";
 import { createNativeStorage } from "../../storage.ts";
 import type { AppPackage } from "./package.ts";
@@ -37,7 +41,8 @@ async function until(condition: () => boolean, what: string) {
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-test("closing the packaged app's last window from the OS quits it", async () => {
+/** The packaged Glyphs app presented over a recording native app. */
+async function session(observe?: StandaloneAppSpec["observe"]) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-native-windows-")));
   const home = join(root, "home");
   await mkdir(join(home, "Documents"), { recursive: true });
@@ -70,25 +75,51 @@ test("closing the packaged app's last window from the OS quits it", async () => 
     const bytes = await readFile(resolve(repository, asset));
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   };
+  let returned = false;
+  const running = presentPackage(
+    appPackage,
+    native,
+    { engine: wasmYogaEngine, threaded: false },
+    readAsset,
+    join(root, "support"),
+    observe,
+  ).then(() => {
+    returned = true;
+  });
+  return {
+    recorded,
+    running,
+    returned: () => returned,
+    async dispose() {
+      releaseFiles();
+      releaseStorage();
+      storage.dispose();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Quits the app as the Dock's Close does, and waits for it to end. */
+async function quit(s: Awaited<ReturnType<typeof session>>) {
+  const os = s.recorded.windows[0];
+  if (!os) throw new Error("no OS window");
+  s.recorded.push(os, 1);
+  s.recorded.push(null, 1);
+  await until(() => s.returned(), "the app to quit");
+  await s.running;
+}
+
+test("closing the packaged app's last window from the OS quits it", async () => {
+  const s = await session();
   try {
-    let returned = false;
-    const running = presentPackage(
-      appPackage,
-      native,
-      { engine: wasmYogaEngine, threaded: false },
-      readAsset,
-      join(root, "support"),
-    ).then(() => {
-      returned = true;
-    });
     await until(
-      () => recorded.windows.some((window) => window.ops.includes("show")),
+      () => s.recorded.windows.some((window) => window.ops.includes("show")),
       "the Glyphs window to show",
     );
     const [window] = appWindows("glyphs");
     if (!window) throw new Error("Glyphs opened no window");
-    expect(recorded.windows).toHaveLength(1);
-    const os = recorded.windows[0];
+    expect(s.recorded.windows).toHaveLength(1);
+    const os = s.recorded.windows[0];
     if (!os) throw new Error("no OS window");
     expect(os.options).toMatchObject({ borderless: true });
     expect(os.title).toBe(window.label());
@@ -98,16 +129,88 @@ test("closing the packaged app's last window from the OS quits it", async () => 
     // The Dock's Close: SDL reports the window's close request, then the
     // app's quit. The window closes as its close box would, which quits
     // the app (its last window), and the presentation returns.
-    recorded.push(os, 1);
-    recorded.push(null, 1);
-    await until(() => returned, "the app to quit");
-    await running;
+    await quit(s);
     expect(window.lifecycle).toBe("disposed");
     expect(os.disposed).toBe(true);
   } finally {
-    releaseFiles();
-    releaseStorage();
-    storage.dispose();
-    await rm(root, { recursive: true, force: true });
+    await s.dispose();
+  }
+}, 30_000);
+
+test("macOS switching to dark mode repaints the packaged app dark on the next pump", async () => {
+  let view: Parameters<NonNullable<StandaloneAppSpec["observe"]>>[0] | null = null;
+  const s = await session((observed) => {
+    view = observed;
+  });
+  try {
+    await until(
+      () => s.recorded.windows.some((window) => window.ops.includes("show")),
+      "the Glyphs window to show",
+    );
+    const [window] = appWindows("glyphs");
+    if (!window) throw new Error("Glyphs opened no window");
+    const environment = mountedEnvironmentOf(window);
+    if (!environment || !view) throw new Error("no environment");
+    const observed: Parameters<NonNullable<StandaloneAppSpec["observe"]>>[0] = view;
+    const os = s.recorded.windows[0];
+    if (!os) throw new Error("no OS window");
+    /** The window's mean luminance over a grid of its pixels. */
+    const luminance = () => {
+      const surface = observed.surfaceOf(window);
+      const image = surface.makeImageSnapshot();
+      try {
+        let total = 0;
+        let count = 0;
+        for (let y = 4; y < surface.height() - 4; y += 16)
+          for (let x = 4; x < surface.width() - 4; x += 16) {
+            const data = image.readPixels(x, y, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            });
+            if (!(data instanceof Uint8Array)) throw new Error("no pixels");
+            total += 0.2126 * (data[0] ?? 0) + 0.7152 * (data[1] ?? 0) + 0.0722 * (data[2] ?? 0);
+            count++;
+          }
+        return total / count;
+      } finally {
+        image.delete();
+      }
+    };
+    await until(() => os.presents > 0, "the first frame");
+    expect(environment.services.preferences.read().colorScheme).toBe("light");
+    const light = luminance();
+
+    // macOS goes dark (and stops reducing motion): the next pump reads it.
+    s.recorded.appStatus.dark = true;
+    s.recorded.appStatus.reducedMotion = false;
+    await until(
+      () => environment.services.preferences.read().colorScheme === "dark",
+      "the dark colour scheme",
+    );
+    expect(environment.services.preferences.read().reducedMotion).toBe(false);
+    const presents = os.presents;
+    await until(() => os.presents > presents && luminance() < light - 40, "a dark frame");
+
+    // With motion on, a menu still opens in its own window and closes.
+    openContextMenu(
+      20,
+      40,
+      new Menu("Context").add(new Menu("One")).add(new Menu("Two")),
+      environment,
+    );
+    await until(
+      () => s.recorded.windows.some((each) => each.options.kind === "menu" && each.onScreen),
+      "the menu's window",
+    );
+    const menu = s.recorded.windows.find((each) => each.options.kind === "menu");
+    if (!menu) throw new Error("no menu window");
+    s.recorded.push(menu, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    await until(() => menu.disposed, "the menu to close");
+    await quit(s);
+  } finally {
+    await s.dispose();
   }
 }, 30_000);

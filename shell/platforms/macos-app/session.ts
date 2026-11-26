@@ -1,18 +1,15 @@
 // The package chooses the initial app, and the files are the Mac's own. A
 // native app's package boots only its own composition (./runtime.ts): the
 // window system, its one app and the bindings it needs. A Wrench package
-// keeps the full desktop runtime (../yoreos.ts), which its `.wap` runtime
-// needs; that path is imported only when such a package starts, so a native
-// app never carries it. A native app's optional bindings (the clipboard, the
+// keeps the full desktop runtime (./wrench-runtime.ts), which its `.wap`
+// runtime needs; only such a package's generated package.ts names it, so a
+// native app's graph never reaches it. A native app's optional bindings (the clipboard, the
 // link opener, …) are the build's choice from its import graph, handed in
 // by the emitted main.ts (scripts/native/scriptc/standalone/service-bindings.ts).
 import type { DesktopHostPlatform } from "../yoreos.ts";
 import { bindSeam } from "../seams.ts";
 import { appWindows } from "../../../sdk/system/apps.ts";
-import {
-  bindFileSystem,
-  type FileSystemHost,
-} from "../../../sdk/system/files/internal/files-binding.ts";
+import type { FileSystemHost } from "../../../sdk/system/files/internal/files-binding.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import { bindPortableLinkBase } from "../../../sdk/platform/portable-link-base.ts";
@@ -40,7 +37,7 @@ export interface PackagedSessionOptions {
 }
 
 /** What the session's runtime gives it, whichever composition it is. */
-interface PackagedRuntime {
+export interface PackagedRuntime {
   readonly windows: Awaited<ReturnType<typeof createSingleAppRuntime>>["windows"];
   readonly signal: AbortSignal;
   open(): Promise<void>;
@@ -53,91 +50,6 @@ function packagedBindings(platform: DesktopHostPlatform): SingleAppBinding[] {
   return [
     () => bindSeam("bindPortableLinkBase", () => bindPortableLinkBase(platform.portableLinkBase)),
   ];
-}
-
-/** A Wrench package: the full desktop runtime, with the package's own app
- *  provider (its `.wap` from the package's resources). */
-async function startWrenchRuntime(
-  pkg: AppPackage,
-  files: FileSystemHost,
-  readAsset: (path: string) => Promise<ArrayBuffer>,
-  options: PackagedSessionOptions,
-): Promise<PackagedRuntime> {
-  const [
-    { createDesktopRuntime },
-    { registerPackagedApps },
-    { composeDesktopHostServices },
-    apps,
-    { default: bindMacosLinkOpener },
-  ] = await Promise.all([
-    import("../yoreos.ts"),
-    import("./apps.ts"),
-    import("../../desktop-host-service-composition.ts"),
-    import("../../../sdk/system/apps.ts"),
-    import("./services/link-opener.ts"),
-  ]);
-  // The desktop runtime takes the files bound by its host.
-  const unbindFiles = bindSeam("bindFileSystem", () => bindFileSystem(files));
-  let desktop: Awaited<ReturnType<typeof createDesktopRuntime>>;
-  try {
-    desktop = await createDesktopRuntime({
-      ...options,
-      services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
-      vfs: files,
-      bundledWaps: pkg.bundledWaps,
-      appProviders: () => registerPackagedApps(pkg, readAsset),
-      backgroundServices: [],
-      bootServices: [],
-      missingApp: (id) => unavailable(id, "macos-app"),
-    });
-  } catch (error) {
-    unbindFiles();
-    throw error;
-  }
-  let stopProviders: (() => void | Promise<void>) | null = null;
-  try {
-    stopProviders = await apps.startAppProviders();
-  } catch (error) {
-    try {
-      await desktop.dispose();
-    } finally {
-      unbindFiles();
-    }
-    throw error;
-  }
-  // The desktop's link opener sends a web address to Surf, which a package
-  // has none of: a link opens as a native app's does (the Mac's browser).
-  const releaseLinks = await bindMacosLinkOpener({
-    environment: options.environment,
-    platform: options.platform,
-    clipboard: null,
-    provide: () => unavailable("Filling a host service", "macos-app"),
-  });
-  const signal = desktop.runtime.getProc(pkg.initialApp).signal;
-  const stop = stopProviders;
-  return {
-    windows: desktop.windows,
-    signal,
-    async open() {
-      await desktop.runtime.openApp(pkg.initialApp);
-    },
-    async requestQuit() {
-      await desktop.runtime.quitApp(pkg.initialApp);
-      return signal.aborted;
-    },
-    async dispose() {
-      try {
-        await releaseLinks();
-        await stop();
-      } finally {
-        try {
-          await desktop.dispose();
-        } finally {
-          unbindFiles();
-        }
-      }
-    },
-  };
 }
 
 export async function startPackagedSession(
@@ -181,8 +93,10 @@ export async function startPackagedSession(
     );
     const manifest = pkg.catalog[pkg.initialApp];
     let runtime: PackagedRuntime;
-    if (pkg.bundledWaps.length) runtime = await startWrenchRuntime(pkg, files, readAsset, options);
-    else {
+    if (pkg.bundledWaps.length) {
+      if (!pkg.wrenchRuntime) throw new Error("The Wrench package has no runtime to start");
+      runtime = await pkg.wrenchRuntime(pkg, files, readAsset, options);
+    } else {
       if (!manifest) throw new Error(`The package has no app “${pkg.initialApp}”`);
       runtime = await createSingleAppRuntime({
         app: { id: pkg.initialApp, manifest },

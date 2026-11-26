@@ -39,6 +39,7 @@ async function packageEntry(id: string) {
       imports: "import { manifest } from " + JSON.stringify(source) + ";",
       catalog: `{${JSON.stringify(id)}:manifest}`,
       waps: "[]",
+      runtime: null,
       assets: [],
     };
   }
@@ -54,7 +55,10 @@ async function packageEntry(id: string) {
         JSON.stringify(join(repository, "sdk/wren/runtime/project-read.ts")) +
         ";\nimport { wapPresentation } from " +
         JSON.stringify(join(repository, "shell/wap-presentation.ts")) +
+        ";\nimport { startWrenchRuntime } from " +
+        JSON.stringify(join(repository, "shell/platforms/macos-app/wrench-runtime.ts")) +
         ";",
+      runtime: "startWrenchRuntime",
       catalog: "{}",
       waps: `[{path:${JSON.stringify(wap.path)},url:${JSON.stringify(asset)},icon:${JSON.stringify(wap.icon)},present:(body:string)=>wapPresentation(parseProject(body),${JSON.stringify(wap.icon)})}]`,
       assets: [asset, "vendor/wren/wren.wasm"],
@@ -72,7 +76,7 @@ export async function writeAppPackage(id: string, destination: string) {
       "import type { AppPackage } from " +
         JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
         ";",
-      `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:${selected.catalog},bundledWaps:${selected.waps}};`,
+      `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:${selected.catalog},bundledWaps:${selected.waps}${selected.runtime ? `,wrenchRuntime:${selected.runtime}` : ""}};`,
       "",
     ].join("\n"),
   );

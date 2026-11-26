@@ -1,4 +1,6 @@
 import { bindPortableLinkBase } from "../../sdk/platform/portable-link-base.ts";
+import type { DesktopPresentation } from "./desktop-presentation.ts";
+export { PLAIN_DESKTOP_PRESENTATION, type DesktopPresentation } from "./desktop-presentation.ts";
 import { bindFilePanelHost, type FilePanelHost } from "../../sdk/platform/file-panels.ts";
 import { bindSeam } from "./seams.ts";
 import { shellViewport } from "../../sdk/platform/viewport.ts";
@@ -75,21 +77,6 @@ export interface DesktopHostPlatform {
   /** The renderer's own steps while the desktop starts. */
   readonly desktop: DesktopPresentation;
 }
-
-/** What a renderer does as the desktop comes up. Most do nothing; the DOM
- * renderer's html-in-canvas compositor takes the desktop over. */
-export interface DesktopPresentation {
-  /** The taskbar is mounted. */
-  shellMounted(): void;
-  /** The desktop icons are placed. */
-  desktopLaidOut(): void;
-}
-
-/** A renderer that draws the desktop with nothing extra to set up. */
-export const PLAIN_DESKTOP_PRESENTATION: DesktopPresentation = Object.freeze({
-  shellMounted() {},
-  desktopLaidOut() {},
-});
 
 export interface DesktopRuntimeOptions {
   readonly bootServices: DesktopBootServices;

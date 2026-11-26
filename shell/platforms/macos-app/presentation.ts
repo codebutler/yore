@@ -1,4 +1,4 @@
-import { PLAIN_DESKTOP_PRESENTATION } from "../yoreos.ts";
+import { PLAIN_DESKTOP_PRESENTATION } from "../desktop-presentation.ts";
 import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
@@ -20,7 +20,7 @@ import {
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { stat } from "../../../sdk/system/files.ts";
-import { openEntryWith } from "../../../sdk/system/files/internal/file-opener.ts";
+import { openWithApp } from "../../../sdk/system/files/internal/open-with-app.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
@@ -240,7 +240,8 @@ function runOpenRequests(pkg: AppPackage) {
       async file(path) {
         const entry = await stat(path);
         if (!entry) throw new Error(`“${path}” is not there`);
-        await openEntryWith(pkg.initialApp, entry);
+        // The package's one app opens it: nothing else is installed.
+        await openWithApp(pkg.initialApp, entry);
       },
       // The dispatcher says itself when nothing opens the URL.
       async url(url) {

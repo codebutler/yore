@@ -239,8 +239,11 @@ export interface NativeWindowHost extends DesktopRootHost {
    *  or a popup of it), or null for a root that is not one
    *  (`geometry.scaleOf`). */
   scaleOf(root: WidgetNode): number | null;
-  /** Closes every OS window. */
-  dispose(): void;
+  /** Closes every OS window. A terminate request still waiting (the Dock's
+   *  Quit, a logout) is answered as the app goes: allowed when `quitting`
+   *  (the app quit and its session is ending), cancelled otherwise (a
+   *  restart, which is not the quit macOS asked for). */
+  dispose(quitting?: boolean): void;
 }
 
 export function createNativeWindowHost(
@@ -1048,14 +1051,15 @@ export function createNativeWindowHost(
     mountRoot,
     floatingArea,
     scaleOf,
-    dispose() {
+    dispose(quitting = false) {
       if (disposed) return;
       disposed = true;
-      // A quit still waiting is not going to finish here (the session is
-      // restarting, or going): a logout must not wait on it. Cancel it.
+      // A quit still waiting is not going to finish here: a logout must not
+      // wait on it. The app quitting is the answer it asked for; a session
+      // restarting is not.
       if (waitingTerminations) {
         waitingTerminations = 0;
-        app.replyTerminate(false);
+        app.replyTerminate(quitting);
       }
       for (const popup of popups.values()) forgetPopup(popup);
       for (const record of records.values()) forget(record);

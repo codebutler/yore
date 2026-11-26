@@ -128,10 +128,24 @@ export async function presentPackage(
           },
         });
         windows = owner.windows;
-        requestQuit = () => owner.requestQuit();
+        // The app quit, and its session is ending for that (not a restart).
+        const quit = () => !restart.signal.aborted && owner.signal.aborted;
+        // A quit whose app has gone is a quit, though its last teardowns
+        // (a save, a worker) outlast the run loop: the session's disposal
+        // then cancels the runtime's wait for them.
+        requestQuit = async () => {
+          try {
+            await owner.requestQuit();
+          } catch (error) {
+            if (quit()) return true;
+            throw error;
+          }
+          return quit();
+        };
         openRequests.ready();
         return {
           closed: () => restart.signal.aborted || owner.signal.aborted,
+          quit,
           async dispose() {
             openRequests.pause();
             try {

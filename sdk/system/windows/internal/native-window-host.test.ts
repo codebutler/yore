@@ -201,13 +201,13 @@ function standalone(
         { app: "probe", title, width: 240, height: 140, body: new Text(title), ...extra },
         null,
       ),
-    dispose() {
+    dispose(quitting?: boolean) {
       unbindApps();
       unbindMounts();
       mounts.dispose();
       unbindSystem();
       system.dispose();
-      host.dispose();
+      host.dispose(quitting);
       releaseViewport();
       uninstall();
       environment.dispose();
@@ -458,6 +458,25 @@ test("a quit still waiting when the host goes (a session restart) is answered: c
     disposed = true;
     // A restart is not a quit: the logout is told no, never left waiting.
     expect(s.native.terminateReplies).toEqual([false]);
+  } finally {
+    if (!disposed) s.dispose();
+  }
+});
+
+test("a quit still waiting when the host goes because the app quit is answered: allowed", async () => {
+  const s = standalone({
+    // The app has quit; its last teardowns are still settling as it goes.
+    quit: () => new Promise<boolean>(() => {}),
+  });
+  let disposed = false;
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    s.native.push(null, 37);
+    await s.settle();
+    s.dispose(true);
+    disposed = true;
+    expect(s.native.terminateReplies).toEqual([true]);
   } finally {
     if (!disposed) s.dispose();
   }

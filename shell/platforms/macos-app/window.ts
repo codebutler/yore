@@ -367,6 +367,9 @@ export async function runStandaloneWindow(
 export interface StandaloneSession {
   /** Whether the app has ended (its last window closed, or a restart). */
   closed(): boolean;
+  /** Whether it ended because the app quit (not a restart): a terminate
+   *  request macOS is still waiting on is then allowed. */
+  quit(): boolean;
   dispose(): Promise<void> | void;
 }
 
@@ -534,7 +537,7 @@ export async function runStandaloneApp(
         clearInterval(timer);
         stopRepaint();
         preferences.dispose();
-        host.dispose();
+        host.dispose(session?.quit() ?? false);
         app.dispose();
         scheduler.dispose();
         keyboard.dispose();

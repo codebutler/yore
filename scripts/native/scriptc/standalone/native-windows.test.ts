@@ -17,7 +17,7 @@ import type { MenuBarDescription } from "../../../../sdk/platform/native/macos/m
 import { recordingNativeApp } from "../../../../sdk/platform/native/window-host/recording-native-app.ts";
 import type { createNativeSkiaFromBindings } from "../../../../sdk/platform/native/skia/objects.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
-import { appWindows } from "../../../../sdk/system/apps.ts";
+import { appWindows, getProc } from "../../../../sdk/system/apps.ts";
 import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
 import { Menu } from "../../../../sdk/gui/toolkit.ts";
@@ -451,6 +451,27 @@ test.skipIf(!onMac)(
       s.recorded.push(null, 1);
       await until(() => s.returned(), "the app to quit");
       await s.running;
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "a logout the app quits for is allowed, though the app takes several ticks to finish quitting",
+  async () => {
+    const s = await session(undefined, "text");
+    try {
+      await until(() => textWindows().length === 1, "Text's first window");
+      for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
+      // Something the app owns takes a while to wind down (a save, a worker,
+      // a stream): far longer than one turn of the run loop.
+      getProc("text").registerTeardown(() => Bun.sleep(400));
+      s.recorded.push(null, 37);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+      expect(s.recorded.terminateReplies).toEqual([true]);
     } finally {
       await s.dispose();
     }

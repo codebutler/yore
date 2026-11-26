@@ -1,5 +1,6 @@
 // A packaged app's Info.plist, from its manifest: its bundle id, name and
-// version, and the files it opens as CFBundleDocumentTypes. A Yore app never
+// version, the files it opens as CFBundleDocumentTypes and the URL schemes
+// it claims as CFBundleURLTypes. A Yore app never
 // claims to be the system's default for a type: every type it lists is an
 // Alternate handler, so it shows under Open With and changes nobody's
 // default.
@@ -8,7 +9,7 @@ import type { AppManifest } from "../../../../sdk/system/apps.ts";
 /** What the plist reads of a manifest (a whole AppManifest is one). */
 export type PlistManifest = Pick<
   AppManifest,
-  "label" | "opens" | "openExts" | "openMimes" | "secondaryOpens"
+  "label" | "opens" | "openExts" | "openMimes" | "secondaryOpens" | "scheme" | "schemes"
 > & { readonly id: string };
 
 /** Yore's record kinds that name what a record is, not its file name
@@ -24,6 +25,21 @@ const RECORD_KINDS: ReadonlySet<string> = new Set([
   "movie",
   "file",
 ]);
+
+/** The Mac's content type for what a record kind holds (user-fs.ts's
+ *  payloads): a note is plain text, an image a picture, music any sound
+ *  (MIDI included), a movie any video. A folder, an alias and a plain file
+ *  name no kind of content, so an app opening them claims nothing. */
+const KIND_CONTENT_TYPES: Readonly<Record<string, string>> = {
+  note: "public.plain-text",
+  image: "public.image",
+  music: "public.audio",
+  movie: "public.movie",
+};
+
+/** URL schemes the Mac keeps for itself: a file reaches an app as a
+ *  document, never as a `file:` URL. */
+const RESERVED_SCHEMES: ReadonlySet<string> = new Set(["file"]);
 
 function escape(text: string): string {
   return text
@@ -58,6 +74,32 @@ export function openedExtensions(manifest: PlistManifest): string[] {
   return [...out];
 }
 
+/** The content types `manifest`'s record kinds hold, once each, in
+ *  manifest order. */
+export function openedContentTypes(manifest: PlistManifest): string[] {
+  const out = new Set<string>();
+  const code = (value: string) => {
+    const type = KIND_CONTENT_TYPES[value];
+    if (type) out.add(type);
+  };
+  for (const value of manifest.opens ?? []) code(value);
+  for (const matcher of manifest.secondaryOpens ?? [])
+    if (typeof matcher === "string") code(matcher);
+  return [...out];
+}
+
+/** The URL schemes the app claims: its id (every app claims its own,
+ *  sdk/system/urls.ts), then those its manifest declares, lowercased, once
+ *  each. */
+export function claimedSchemes(manifest: PlistManifest): string[] {
+  const out = new Set<string>();
+  for (const scheme of [manifest.id, manifest.scheme ?? [], manifest.schemes ?? []].flat()) {
+    const normal = scheme.toLowerCase();
+    if (/^[a-z][a-z0-9+.-]*$/.test(normal) && !RESERVED_SCHEMES.has(normal)) out.add(normal);
+  }
+  return [...out];
+}
+
 /** The app's Info.plist (XML): bundle id `computer.yore.<id>`, its label as
  *  its name, `version`, the camera and microphone usage descriptions every
  *  Yore app carries, and one Alternate document type for what it opens. */
@@ -65,16 +107,37 @@ export function infoPlist(manifest: PlistManifest, version: string): string {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(manifest.id)) throw new Error("Invalid app ID: " + manifest.id);
   const extensions = openedExtensions(manifest);
   const mimes = [...new Set(manifest.openMimes ?? [])];
-  const documents =
-    extensions.length || mimes.length
-      ? `<key>CFBundleDocumentTypes</key><array><dict>${[
-          entry("CFBundleTypeName", `${manifest.label} Document`),
-          entry("CFBundleTypeRole", "Editor"),
-          entry("LSHandlerRank", "Alternate"),
-          ...(extensions.length ? [list("CFBundleTypeExtensions", extensions)] : []),
-          ...(mimes.length ? [list("CFBundleTypeMIMETypes", mimes)] : []),
-        ].join("\n")}</dict></array>`
-      : null;
+  const contentTypes = openedContentTypes(manifest);
+  const documentType = (name: string, rows: string[]) =>
+    `<dict>${[
+      entry("CFBundleTypeName", name),
+      entry("CFBundleTypeRole", "Editor"),
+      entry("LSHandlerRank", "Alternate"),
+      ...rows,
+    ].join("\n")}</dict>`;
+  // macOS ignores a document type's extensions and MIME types when it names
+  // content types too, so those are a document type of their own.
+  const documentTypes = [
+    ...(extensions.length || mimes.length
+      ? [
+          documentType(`${manifest.label} Document`, [
+            ...(extensions.length ? [list("CFBundleTypeExtensions", extensions)] : []),
+            ...(mimes.length ? [list("CFBundleTypeMIMETypes", mimes)] : []),
+          ]),
+        ]
+      : []),
+    ...(contentTypes.length
+      ? [documentType(`${manifest.label} Content`, [list("LSItemContentTypes", contentTypes)])]
+      : []),
+  ];
+  const documents = documentTypes.length
+    ? `<key>CFBundleDocumentTypes</key><array>${documentTypes.join("")}</array>`
+    : null;
+  const urls = `<key>CFBundleURLTypes</key><array><dict>${[
+    entry("CFBundleURLName", `computer.yore.${manifest.id}`),
+    entry("CFBundleTypeRole", "Viewer"),
+    list("CFBundleURLSchemes", claimedSchemes(manifest)),
+  ].join("\n")}</dict></array>`;
   const lines = [
     entry("CFBundleDevelopmentRegion", "en"),
     entry("CFBundleExecutable", manifest.label),
@@ -98,6 +161,7 @@ export function infoPlist(manifest: PlistManifest, version: string): string {
       `${manifest.label} uses your microphone when you record sound.`,
     ),
     ...(documents ? [documents] : []),
+    urls,
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

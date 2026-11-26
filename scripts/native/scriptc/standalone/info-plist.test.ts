@@ -69,3 +69,65 @@ test("record kinds are not extensions, and values are escaped", () => {
   expect(arrayOf(type, "CFBundleTypeExtensions")).toEqual(["page", "png", "gif"]);
   expect(valueOf(type, "LSHandlerRank")).toBe("Alternate");
 });
+
+/** Each `<dict>` inside CFBundleURLTypes' array. */
+function urlTypes(plist: string) {
+  const match = /<key>CFBundleURLTypes<\/key>\s*<array>([\s\S]*?<\/dict>)\s*<\/array>/.exec(plist);
+  if (!match?.[1]) return [];
+  return [...match[1].matchAll(/<dict>([\s\S]*?)<\/dict>/g)].map((entry) => entry[1] ?? "");
+}
+
+test("an app whose opens are record kinds lists their content types, as an Alternate", async () => {
+  // Brush opens images, Amp music, Stickies notes: what each kind of
+  // record holds, never an extension of its own.
+  const expected: Record<string, string> = {
+    brush: "public.image",
+    amp: "public.audio",
+    stickies: "public.plain-text",
+  };
+  for (const [id, contentType] of Object.entries(expected)) {
+    const { manifest } = (await import(`../../../../apps/${id}/manifest.ts`)) as {
+      manifest: Parameters<typeof infoPlist>[0];
+    };
+    const types = documentTypes(infoPlist({ ...manifest, id }, "1.0.0"));
+    const listing = types.find((type) => arrayOf(type, "LSItemContentTypes").length > 0);
+    expect(listing ? arrayOf(listing, "LSItemContentTypes") : []).toEqual([contentType]);
+    expect(listing ? valueOf(listing, "LSHandlerRank") : null).toBe("Alternate");
+  }
+});
+
+test("content types sit in a document type of their own, apart from extensions", () => {
+  // macOS ignores a document type's extensions when it also names content
+  // types, so the two never share one.
+  const types = documentTypes(
+    infoPlist(
+      { label: "Mixed", kind: "app", id: "mixed", opens: ["image", "page"], openMimes: ["x/y"] },
+      "1.0.0",
+    ),
+  );
+  expect(types).toHaveLength(2);
+  const [byExtension = "", byContent = ""] = types;
+  expect(arrayOf(byExtension, "CFBundleTypeExtensions")).toEqual(["page"]);
+  expect(arrayOf(byExtension, "LSItemContentTypes")).toEqual([]);
+  expect(arrayOf(byContent, "LSItemContentTypes")).toEqual(["public.image"]);
+  expect(arrayOf(byContent, "CFBundleTypeExtensions")).toEqual([]);
+});
+
+test("the bundle claims the app's own URL scheme and the schemes its manifest declares", () => {
+  const own = urlTypes(infoPlist({ label: "Clock", kind: "app", id: "clock" }, "1.0.0"));
+  expect(own).toHaveLength(1);
+  expect(arrayOf(own[0] ?? "", "CFBundleURLSchemes")).toEqual(["clock"]);
+  expect(valueOf(own[0] ?? "", "CFBundleURLName")).toBe("computer.yore.clock");
+  const declared = urlTypes(
+    infoPlist(
+      { label: "Surf", kind: "app", id: "surf", schemes: ["yore", "https", "Surf"], scheme: "x" },
+      "1.0.0",
+    ),
+  );
+  expect(arrayOf(declared[0] ?? "", "CFBundleURLSchemes")).toEqual(["surf", "x", "yore", "https"]);
+  // `file:` is the Mac's own: files reach an app as documents.
+  const files = urlTypes(
+    infoPlist({ label: "Filer", kind: "app", id: "filer", schemes: ["yfp", "file"] }, "1.0.0"),
+  );
+  expect(arrayOf(files[0] ?? "", "CFBundleURLSchemes")).toEqual(["filer", "yfp"]);
+});

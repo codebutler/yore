@@ -290,49 +290,60 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   }
 
   // ── The disk watcher ─────────────────────────────────────────────────
-  // One recursive ops.watch per watched folder, shared by every listener on
-  // it and stopped with the last. A listener on a folder watches that
-  // folder. A listener on the root (`followById` listens on "/") never
-  // watches the whole disk: it watches the folders of the files this backend
-  // has handed out, and hears about those files.
-  const diskWatches = new Map<string, () => void>();
+  // One ops.watch per watched folder, shared by every listener on it and
+  // stopped with the last. A listener on a folder watches that folder's
+  // whole tree. A listener on the root (`followById` listens on "/") never
+  // watches a tree: it watches, flat, the folders of the files this backend
+  // has handed out (a stat, list, read or write), and hears about those
+  // files — a document saved directly in the home watches the home's own
+  // items, not everything under it. A move out of a watched folder is heard
+  // as the file leaving it, and `/.vol` says where it went. No folder is
+  // watched twice: a folder inside a tree already watched is covered.
+  const diskWatches = new Map<string, { recursive: boolean; stop: () => void }>();
 
-  function wantedDiskWatches(): Set<string> {
-    const wanted = new Set<string>();
+  /** Wanted folder → whether its whole tree is wanted. */
+  function wantedDiskWatches(): Map<string, boolean> {
+    const wanted = new Map<string, boolean>();
     let root = false;
     for (const s of subscribers) {
       if (s.prefix === "/") root = true;
-      else wanted.add(s.prefix);
+      else wanted.set(s.prefix, true);
     }
     // Only files: a folder merely looked at (a stat of ~/Documents) must
-    // not make its parent — the whole home — a watched tree.
+    // not make its parent — the whole home — a watched folder.
     if (root)
       for (const { path, folder } of seen.values()) {
         const dir = dirname(path);
-        if (!folder && dir !== "/") wanted.add(dir);
+        if (!folder && dir !== "/" && !wanted.has(dir)) wanted.set(dir, false);
       }
+    const trees = [...wanted].filter(([, recursive]) => recursive).map(([dir]) => dir);
+    const inTree = (dir: string) => trees.some((tree) => dir.startsWith(`${tree}/`));
+    for (const [dir, recursive] of wanted)
+      if (inTree(dir) || (!recursive && trees.includes(dir))) wanted.delete(dir);
     return wanted;
   }
 
   function syncDiskWatches(): void {
     const wanted = wantedDiskWatches();
-    for (const [dir, stop] of diskWatches)
-      if (!wanted.has(dir)) {
+    for (const [dir, held] of diskWatches)
+      if (wanted.get(dir) !== held.recursive) {
         diskWatches.delete(dir);
-        stop();
+        held.stop();
       }
-    for (const dir of wanted) {
+    for (const [dir, recursive] of wanted) {
       if (diskWatches.has(dir)) continue;
       try {
-        diskWatches.set(
+        const stop = ops.watch(
           dir,
-          ops.watch(dir, (path) => {
+          (path) => {
             // A report of the watched folder itself (some hosts send one, with
             // no name, beside the children's) says nothing the children's
             // reports do not.
             if (normalize(path) !== dir) diskChanged(normalize(path));
-          }),
+          },
+          { recursive },
         );
+        diskWatches.set(dir, { recursive, stop });
       } catch (error) {
         // A folder that does not exist (yet) has nothing to report. One the
         // host will not let us watch (EPERM, EACCES: a protected folder
@@ -414,10 +425,18 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       }
     }
     const before = seen.get(id);
+    if (!before) {
+      // A file this backend never handed out: news for a folder's
+      // listeners, but not something to track. Tracking every stranger a
+      // watched tree reports would grow `seen` — and the folders watched for
+      // it — with every file another app touches.
+      notify(path, { id });
+      return;
+    }
     // A known folder's modified time moves with its children, which report
     // themselves.
-    if (before && (before.signature === signatureOf(info) || info.kind === "directory")) return;
-    seen.set(id, { path, signature: signatureOf(info), folder: info.kind === "directory" });
+    if (before.signature === signatureOf(info) || info.kind === "directory") return;
+    seen.set(id, { path, signature: signatureOf(info), folder: false });
     dropUrl(id);
     notify(path, { id });
   }

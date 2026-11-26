@@ -632,6 +632,78 @@ test("following a document watches its folder, never a folder only looked at", a
   }
 });
 
+/** A backend whose watches are recorded as `<folder> recursive|flat`, over
+ *  the real watcher or, with `fake`, over reporters the test fires itself. */
+function recordingFs(fake = false) {
+  const watched: string[] = [];
+  const reporters = new Map<string, (path: string) => void>();
+  const base = testOps(root, home);
+  const files = createRealFileSystem({
+    ops: {
+      ...base,
+      watch: (path, onChange, options) => {
+        const recursive = options?.recursive ?? true;
+        watched.push(`${path} ${recursive ? "recursive" : "flat"}`);
+        if (!fake) return base.watch(path, onChange, options);
+        reporters.set(path, onChange);
+        return () => {
+          reporters.delete(path);
+        };
+      },
+    },
+    appDataRoot: appData,
+  });
+  return { files, watched, reporters };
+}
+
+test(
+  "a document directly in the home watches the home flat, never its whole tree",
+  async () => {
+    const { files, watched } = recordingFs();
+    const id = (await files.writeText(`${home}/notes.txt`, "a")).id ?? "";
+    listening.add(followById(files, id, {}));
+    await settle();
+    // Another app churning files deep under the home.
+    await mkdir(`${home}/Library/Caches/app`, { recursive: true });
+    for (let i = 0; i < 50; i++) writeFileSync(`${home}/Library/Caches/app/f${String(i)}`, "x");
+    await Bun.sleep(300);
+    // A later handed-out file re-syncs the watches.
+    await files.writeText(`${home}/Documents/b.txt`, "b");
+    expect(watched).toEqual([`${home} flat`, `${home}/Documents flat`]);
+  },
+  WATCH_TIMEOUT,
+);
+
+test("files the watcher hears about but never handed out are not tracked or watched", async () => {
+  const { files, watched, reporters } = recordingFs(true);
+  const notes = `${home}/notes.txt`;
+  const id = (await files.writeText(notes, "a")).id ?? "";
+  const changed = Promise.withResolvers<null>();
+  const tree = files.watch(home, (event) => {
+    if ((event as { path: string }).path === notes) changed.resolve(null);
+  });
+  listening.add(followById(files, id, {}));
+  await mkdir(`${home}/Library/Caches`, { recursive: true });
+  for (let i = 0; i < 100; i++) {
+    const path = `${home}/Library/Caches/f${String(i)}`;
+    writeFileSync(path, "x");
+    reporters.get(home)?.(path);
+  }
+  // Reports are classified in order: once the document's change is heard,
+  // every stranger before it has been.
+  writeFileSync(notes, "changed");
+  reporters.get(home)?.(notes);
+  await changed.promise;
+  await files.writeText(`${home}/Documents/b.txt`, "b");
+  // One recursive watch of the home covers the document's folder and
+  // Documents; no folder of a stranger is watched.
+  expect(watched).toEqual([`${home} recursive`]);
+  // Without the tree's listener, the handed-out files' folders are
+  // watched flat — still no stranger's.
+  tree.cancel();
+  expect(watched.slice(1).sort()).toEqual([`${home} flat`, `${home}/Documents flat`]);
+});
+
 test(
   "a folder the host refuses to watch is skipped with a warning; others still follow",
   async () => {

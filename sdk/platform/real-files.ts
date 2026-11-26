@@ -48,8 +48,13 @@ export interface RealFileOperations {
   isWritable(path: string): Promise<boolean>;
   /** The user's home folder. */
   homeDirectory(): string;
-  /** Reports every changed path under `path`, recursively. Returns the stop. */
-  watch(path: string, onChange: (path: string) => void): () => void;
+  /** Reports every changed path under `path` — recursively, or with
+   *  `recursive: false` only its direct items. Returns the stop. */
+  watch(
+    path: string,
+    onChange: (path: string) => void,
+    options?: { readonly recursive?: boolean },
+  ): () => void;
 }
 
 /** How the temporary file an atomic `write` renames into place is named

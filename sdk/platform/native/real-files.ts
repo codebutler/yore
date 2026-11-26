@@ -46,7 +46,7 @@ export interface BunRealFileOptions {
   /** How a folder is watched (`node:fs` `watch` when none: tests pass a fake). */
   readonly watchPath?: (
     path: string,
-    options: { recursive: true },
+    options: { recursive: boolean },
     listener: (event: string, name: string | null) => void,
   ) => Pick<FSWatcher, "close" | "on">;
 }
@@ -158,8 +158,9 @@ export function bunRealFileOperations(
     homeDirectory() {
       return homedir();
     },
-    watch(path, onChange) {
-      const watcher = watchFolder(path, { recursive: true }, (_event, name) => {
+    watch(path, onChange, watchOptions) {
+      const recursive = watchOptions?.recursive ?? true;
+      const watcher = watchFolder(path, { recursive }, (_event, name) => {
         onChange(name ? join(path, name) : path);
       });
       // A recursive watch can fail after it starts (EPERM on a protected

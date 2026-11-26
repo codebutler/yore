@@ -321,6 +321,10 @@ export const symbols = {
   ys_app_create: { args: ["i32"], returns: "u32" },
   ys_app_close: { args: ["u32"], returns: "i32" },
   ys_app_poll: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_app_cursor: {
+    args: ["u32", "i32", "buffer", "buffer_length", "i32", "i32", "i32", "i32"],
+    returns: "i32",
+  },
   ys_app_event: {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",

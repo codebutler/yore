@@ -1208,6 +1208,7 @@ export async function startNativeDesktop(options: {
       audio.dispose();
     });
     const { createSdlCursor } = await import("../../sdk/platform/native/cursor/sdl.ts");
+    const { skiaCursorDecoder } = await import("../../sdk/platform/native/cursor/values.ts");
     const kit = renderer.native.kit;
     let headlessCursor: Parameters<ReturnType<typeof createSdlCursor>["apply"]>[0] = null;
     const cursor = renderer.headless
@@ -1217,34 +1218,7 @@ export async function startNativeDesktop(options: {
           },
           dispose() {},
         }
-      : createSdlCursor(audioManifest.sdl.path, (bytes) => {
-          const image = kit.MakeImageFromEncoded(bytes);
-          if (!image) return null;
-          try {
-            const width = image.width();
-            const height = image.height();
-            if (width < 1 || height < 1 || width > 256 || height > 256) return null;
-            const surface = kit.MakeSurface(width, height);
-            if (!surface) return null;
-            try {
-              const canvas = surface.getCanvas();
-              canvas.clear(kit.TRANSPARENT);
-              canvas.drawImage(image, 0, 0);
-              const data = canvas.readPixels(0, 0, {
-                width,
-                height,
-                colorType: kit.ColorType.RGBA_8888,
-                alphaType: kit.AlphaType.Unpremul,
-                colorSpace: kit.ColorSpace.SRGB,
-              });
-              return data instanceof Uint8Array ? { width, height, data } : null;
-            } finally {
-              surface.dispose();
-            }
-          } finally {
-            image.delete();
-          }
-        });
+      : createSdlCursor(audioManifest.sdl.path, skiaCursorDecoder(kit));
     cleanups.push(() => {
       cursor.dispose();
     });

@@ -442,6 +442,11 @@ YORE_EXPORT uint32_t ys_app_create(int failStage) YORE_NOEXCEPT;
 YORE_EXPORT int ys_app_close(uint32_t app) YORE_NOEXCEPT;
 /* out: dark, reducedMotion, active (frontmost). Drains SDL's queue too. */
 YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCEPT;
+/* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
+ * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
+ * Returns 1 once SDL shows it, -1 on failure. */
+YORE_EXPORT int ys_app_cursor(uint32_t app, int system, const uint8_t *rgba, size_t bytes,
+                              int width, int height, int hotX, int hotY) YORE_NOEXCEPT;
 /* As ys_host_event, for the whole app: values[15] is the window's handle
    (0 for app-wide events: quit, gamepads). Drains SDL's queue first when the
    app's is empty. */

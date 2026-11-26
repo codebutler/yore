@@ -21,7 +21,8 @@ import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
-import type { PaintState } from "../../../sdk/platform/renderer/types.ts";
+import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
+import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
 import { basename } from "node:path";
@@ -373,9 +374,6 @@ export interface StandaloneAppSpec {
   /** Where the user's appearance choices are (accent, Light/Dark); the rest
    *  follows macOS (`app.status()`). */
   readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
-  /** The OS pointer cursor (`createSdlCursor`), given the cursor under the
-   *  pointer in the window it is over; none: the OS keeps its arrow. */
-  readonly cursor?: (value: PaintState["cursor"] | null) => void;
   /** Saves every print to this PDF instead of showing the print panel. */
   readonly printDestination?: string;
   openLink(url: string): void;
@@ -410,6 +408,7 @@ export async function runStandaloneApp(
     },
   };
   const app = native.createApp();
+  const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
   // macOS's appearance (dark mode, reduced motion), read before the first
   // frame and on every pump, with the user's own choices over it.
   const preferences = createAppearancePreferences(spec.storage, app.status());
@@ -429,7 +428,11 @@ export async function runStandaloneApp(
       if (!environment) throw new Error("The standalone environment is not ready");
       return environment;
     },
-    ...(spec.cursor ? { cursor: spec.cursor } : {}),
+    // The cursor under the pointer, in the window it is over: the app's SDL,
+    // inside the Skia library (the compiled app has no SDL of its own).
+    cursor: (value) => {
+      cursor.apply(value);
+    },
     ...(spec.printDestination ? { printDestination: spec.printDestination } : {}),
     fileDrop: (drop) =>
       createExternalFileDrop({ ...drop, mimeOf: (path) => mimeForName(basename(path)) }),

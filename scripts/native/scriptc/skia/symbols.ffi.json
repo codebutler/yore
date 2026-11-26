@@ -1041,6 +1041,12 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_app_cursor",
+      "symbol": "ys_app_cursor",
+      "params": ["u32", "i32", "mutable-bytes", "i32", "i32", "i32", "i32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_app_event",
       "symbol": "ys_app_event",
       "params": ["u32", "mutable-bytes", "mutable-bytes"],

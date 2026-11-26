@@ -216,3 +216,29 @@ test("macOS switching to dark mode repaints the packaged app dark on the next pu
     await s.dispose();
   }
 }, 30_000);
+
+test("the cursor under the pointer is shown through the app's own SDL", async () => {
+  const s = await session();
+  try {
+    await until(
+      () => s.recorded.windows.some((window) => window.ops.includes("show")),
+      "the Glyphs window to show",
+    );
+    const os = s.recorded.windows[0];
+    if (!os) throw new Error("no OS window");
+    await until(() => os.presents > 0, "the first frame");
+    // A glyph tile is a pointer (SDL_SYSTEM_CURSOR_POINTER, 11).
+    s.recorded.push(os, 2, { 2: 400, 3: 300, 8: 0 });
+    await until(() => s.recorded.cursors.length > 0, "a cursor");
+    expect(s.recorded.cursors.at(-1)).toEqual({ type: "system", id: 11 });
+    // The sidebar's empty space below its rows: the arrow (0).
+    s.recorded.push(os, 2, { 2: 60, 3: 480, 8: 0 });
+    await until(
+      () => JSON.stringify(s.recorded.cursors.at(-1)) === JSON.stringify({ type: "system", id: 0 }),
+      "the arrow",
+    );
+    await quit(s);
+  } finally {
+    await s.dispose();
+  }
+}, 30_000);

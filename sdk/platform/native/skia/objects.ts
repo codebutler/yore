@@ -320,9 +320,26 @@ export interface NativeSkiaApp {
   events(): NativeSkiaAppEvent[];
   /** The system's appearance and whether this app is frontmost. */
   status(): { dark: boolean; reducedMotion: boolean; active: boolean };
+  /** Shows `cursor` over whichever of the app's windows the pointer is in
+   *  (one cursor per process, SDL's); true once SDL shows it. */
+  setCursor(cursor: NativeCursor): boolean;
   /** Destroys its windows, then the app. */
   dispose(): void;
 }
+
+/** A pointer cursor the app shows: an SDL_SystemCursor, none, or straight
+ *  RGBA pixels (at most 256 x 256) with the hotspot inside them. */
+export type NativeCursor =
+  | { readonly type: "system"; readonly id: number }
+  | { readonly type: "hidden" }
+  | {
+      readonly type: "image";
+      readonly rgba: Uint8Array;
+      readonly width: number;
+      readonly height: number;
+      readonly hotX: number;
+      readonly hotY: number;
+    };
 interface NativeAppMembership {
   adopt(handle: number, window: NativeSkiaWindow): void;
   forget(handle: number): void;
@@ -2458,6 +2475,34 @@ export function createNativeSkiaFromBindings(
           reducedMotion: requiredNumberAt(statusValues, 1, "Skia native app status") !== 0,
           active: requiredNumberAt(statusValues, 2, "Skia native app status") !== 0,
         };
+      },
+      setCursor(cursor) {
+        assertApp();
+        const empty = new Uint8Array(0);
+        const result =
+          cursor.type === "image"
+            ? s.ys_app_cursor(
+                a,
+                0,
+                cursor.rgba,
+                cursor.rgba,
+                cursor.width,
+                cursor.height,
+                cursor.hotX,
+                cursor.hotY,
+              )
+            : s.ys_app_cursor(
+                a,
+                cursor.type === "hidden" ? -1 : cursor.id,
+                empty,
+                empty,
+                0,
+                0,
+                0,
+                0,
+              );
+        status(result);
+        return result === 1;
       },
       dispose() {
         if (!a) return;

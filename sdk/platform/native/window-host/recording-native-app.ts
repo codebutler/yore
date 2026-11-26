@@ -3,6 +3,7 @@
 // send. For host tests on a machine with no window server.
 
 import type {
+  NativeCursor,
   NativeHitRegion,
   NativeScreenRect,
   NativeSkiaApp,
@@ -221,6 +222,8 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
   let key: FakeOsWindow | null = null;
   /** What the app reports of macOS (dark mode, reduced motion, frontmost). */
   const appStatus = { dark: false, reducedMotion: true, active: true };
+  /** Every cursor the app was asked to show, in order. */
+  const cursors: NativeCursor[] = [];
   const handleOf = (fake: FakeOsWindow) => {
     for (const [handle, each] of handles) if (each === fake) return handle;
     throw new Error("unknown fake window");
@@ -278,12 +281,17 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     },
     events: () => queue.splice(0),
     status: () => ({ ...appStatus }),
+    setCursor: (cursor) => {
+      cursors.push(cursor);
+      return true;
+    },
     dispose() {},
   };
   return {
     app,
     /** What `app.status()` answers: a test switches macOS to dark mode. */
     appStatus,
+    cursors,
     windows,
     handleOf,
     push,

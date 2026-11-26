@@ -279,6 +279,12 @@ struct MetalApp : Object {
   sk_sp<GrDirectContext> context;
   std::deque<Event> events;
   std::unordered_map<SDL_JoystickID, SDL_Gamepad *> gamepads;
+  // The pointer cursor (ys_app_cursor): system cursors made once each, and
+  // the one image cursor shown now, with its pixels.
+  std::unordered_map<int, SDL_Cursor *> systemCursors;
+  SDL_Cursor *imageCursor = nullptr;
+  SDL_Surface *imageSurface = nullptr;
+  std::vector<uint8_t> imagePixels;
   // Live windows by SDL window ID; a window leaves as it is destroyed.
   std::unordered_map<SDL_WindowID, MetalHost *> windows;
   double eventClockOffset = 0;
@@ -349,6 +355,12 @@ struct MetalApp : Object {
       for (auto &[id, pad] : gamepads)
         SDL_CloseGamepad(pad);
       gamepads.clear();
+      if (initialized && (imageCursor || !systemCursors.empty()))
+        SDL_SetCursor(SDL_GetDefaultCursor());
+      if (imageCursor) SDL_DestroyCursor(imageCursor);
+      if (imageSurface) SDL_DestroySurface(imageSurface);
+      for (auto &[id, cursor] : systemCursors) SDL_DestroyCursor(cursor);
+      systemCursors.clear();
       gpuPending.clear();
       if (context) {
         context->flushAndSubmit(GrSyncCpu::kYes);
@@ -993,6 +1005,61 @@ YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) noexcept {
       out[1] = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
       out[2] = NSApp.isActive;
       return 1;
+    }
+  });
+}
+// The app's pointer cursor, shown over whichever of its windows the pointer
+// is in (SDL's cursor is the process's). With no pixels: SDL_SystemCursor
+// `system`, or -1 to hide the cursor. With pixels: a colour cursor of
+// width x height straight RGBA with its hotspot. 1 once SDL shows it.
+YORE_EXPORT int ys_app_cursor(uint32_t app, int system, const uint8_t *rgba, size_t bytes,
+                              int width, int height, int hotX, int hotY) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto owner = get<MetalApp>(app);
+      if (!bytes) {
+        if (system < 0) {
+          require(SDL_HideCursor(), SDL_GetError());
+          return 1;
+        }
+        require(system < SDL_SYSTEM_CURSOR_COUNT, "unknown system cursor");
+        auto found = owner->systemCursors.find(system);
+        SDL_Cursor *cursor = found == owner->systemCursors.end() ? nullptr : found->second;
+        if (!cursor) {
+          cursor = SDL_CreateSystemCursor(static_cast<SDL_SystemCursor>(system));
+          require(cursor, SDL_GetError());
+          owner->systemCursors[system] = cursor;
+        }
+        require(SDL_ShowCursor(), SDL_GetError());
+        require(SDL_SetCursor(cursor), SDL_GetError());
+        return SDL_GetCursor() == cursor ? 1 : 0;
+      }
+      require(rgba, "missing cursor pixels");
+      require(width > 0 && height > 0 && width <= 256 && height <= 256, "invalid cursor size");
+      require(bytes == static_cast<size_t>(width) * height * 4, "cursor pixels do not match its size");
+      require(hotX >= 0 && hotX < width && hotY >= 0 && hotY < height, "cursor hotspot outside it");
+      std::vector<uint8_t> pixels(rgba, rgba + bytes);
+      SDL_Surface *surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_ABGR8888,
+                                                   pixels.data(), width * 4);
+      require(surface, SDL_GetError());
+      SDL_Cursor *cursor = SDL_CreateColorCursor(surface, hotX, hotY);
+      if (!cursor) {
+        SDL_DestroySurface(surface);
+        require(false, SDL_GetError());
+      }
+      require(SDL_ShowCursor(), SDL_GetError());
+      if (!SDL_SetCursor(cursor)) {
+        SDL_DestroyCursor(cursor);
+        SDL_DestroySurface(surface);
+        require(false, SDL_GetError());
+      }
+      // The one shown before is no longer SDL's: let it go.
+      if (owner->imageCursor) SDL_DestroyCursor(owner->imageCursor);
+      if (owner->imageSurface) SDL_DestroySurface(owner->imageSurface);
+      owner->imageCursor = cursor;
+      owner->imageSurface = surface;
+      owner->imagePixels = std::move(pixels);
+      return SDL_GetCursor() == cursor ? 1 : 0;
     }
   });
 }

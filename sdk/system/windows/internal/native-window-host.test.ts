@@ -390,3 +390,54 @@ test("maximize and Tile: Yore's zoom is the OS window's, and the OS's is Yore's"
     s.dispose();
   }
 });
+
+test("closing the key window is not the app going to the background", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    const b = await s.mount("Beta");
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    s.native.focus(osA);
+    await s.settle();
+    expect(windowSystem(a).frameState().active).toBe(true);
+    const focusesOfB = osB.ops.filter((op) => op === "focus").length;
+
+    // The window's close goes at once, inside the pump that read the OS's
+    // close request, as a program's own close does: the window behind it is
+    // activated and the window goes.
+    setWindowCloseAction(a, () => {
+      s.system.bringToFront(b);
+      a.dispose();
+    });
+    s.native.push(osA, 1);
+    await s.settle(300);
+    expect(a.lifecycle).toBe("disposed");
+    expect(windowSystem(b).frameState().active).toBe(true);
+    // ...and the OS is asked to make it the key window, once.
+    expect(osB.ops.filter((op) => op === "focus").length).toBe(focusesOfB + 1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window off screen is not redrawn every pump", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    minimizeWindow(a);
+    await s.settle(600);
+    expect(osA.onScreen).toBe(false);
+    // Minimized, it has no drawable: nothing is drawn while it stays so,
+    // however often the host pumps.
+    const presents = osA.presents;
+    for (let i = 0; i < 10; i++) s.host.pump();
+    expect(osA.presents).toBe(presents);
+  } finally {
+    s.dispose();
+  }
+});

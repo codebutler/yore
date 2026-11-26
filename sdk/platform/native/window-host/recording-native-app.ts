@@ -24,6 +24,11 @@ export class FakeOsWindow {
   title = "";
   revision = 1;
   disposed = false;
+  /** Shown and not minimized: off screen, the OS has no drawable to present
+   *  into (`present()` answers false), as on macOS. */
+  onScreen = false;
+  /** Frames presented, or attempted while off screen. */
+  presents = 0;
   constructor(
     readonly options: NativeSkiaWindowOptions,
     private readonly kit: SkiaTarget["kit"],
@@ -45,7 +50,7 @@ export class FakeOsWindow {
       nativeNow: 0,
       dark: false,
       reducedMotion: true,
-      hidden: false,
+      hidden: !this.onScreen,
       focused: false,
     };
   }
@@ -55,8 +60,9 @@ export class FakeOsWindow {
     this.revision++;
   }
   window(): NativeSkiaWindow {
-    const op = (name: string) => () => {
+    const op = (name: string, onScreen?: boolean) => () => {
       this.ops.push(name);
+      if (onScreen !== undefined) this.onScreen = onScreen;
     };
     const fake: Partial<NativeSkiaWindow> = {
       poll: () => this.status(),
@@ -69,7 +75,10 @@ export class FakeOsWindow {
         return {
           id: 0,
           surface,
-          present: () => true,
+          present: () => {
+            this.presents++;
+            return this.onScreen;
+          },
           release: () => {
             surface.dispose();
           },
@@ -82,12 +91,12 @@ export class FakeOsWindow {
       setHitRegions: (regions) => {
         this.regions = regions;
       },
-      minimize: op("minimize"),
+      minimize: op("minimize", false),
       maximize: op("maximize"),
-      restore: op("restore"),
+      restore: op("restore", true),
       raise: op("raise"),
-      show: op("show"),
-      hide: op("hide"),
+      show: op("show", true),
+      hide: op("hide", false),
       focus: () => {
         this.ops.push("focus");
         this.focused(this);

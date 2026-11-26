@@ -13,7 +13,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import type { WidgetMountOptions, WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { NativeSkiaAppEvent, NativeSkiaStatus, NativeSkiaWindow } from "../skia/objects.ts";
 import { NativeSkiaGeometryChanged } from "../skia/objects.ts";
-import { mapSdlShortcutKey, nativeShortcutModifiers } from "../native-sdl-shortcut-key.ts";
+import { dispatchNativeInput } from "../native-input-dispatch.ts";
 import {
   SkiaWidgetRenderer,
   type SkiaLayoutProvider,
@@ -65,12 +65,6 @@ export interface NativeWindowRenderer {
   draw(win: Window): void;
   /** The desktop changed size: frame lengths in percent follow it. */
   desktopChanged(): void;
-}
-
-function eventValue(values: Float64Array, index: number): number {
-  const value = values[index];
-  if (value === undefined || !Number.isFinite(value)) throw new Error("Invalid native event field");
-  return value;
 }
 
 /** What every window's target shares. */
@@ -237,15 +231,6 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return tree ? [tree, ...view.overlays] : [...view.overlays];
   }
 
-  function hitTree(view: WindowView, x: number, y: number) {
-    const trees = treesOf(view);
-    for (let i = trees.length - 1; i >= 0; i--) {
-      const tree = trees[i];
-      if (tree && renderer.pointerHit(tree, x, y)) return tree;
-    }
-    return undefined;
-  }
-
   function makeTarget(
     view: () => WindowView,
     os: NativeSkiaWindow,
@@ -374,110 +359,26 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const view = views.get(win);
     const tree = view && frameTree(view);
     if (!view || !tree) return;
-    const v = event.values;
-    const kind = v[0];
     view.dirty = true;
-    if (kind === 2 || kind === 3 || kind === 4) {
-      const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
-      let capture: "confirmed" | "refused" | undefined;
-      if (kind === 3) {
-        try {
-          view.os.capture(true);
-          capture = "confirmed";
-        } catch {
-          capture = "refused";
-        }
-      }
-      const x = eventValue(v, 2);
-      const y = eventValue(v, 3);
-      const destination = view.pointerOwner ?? hitTree(view, x, y) ?? tree;
-      if (kind === 3) view.pointerOwner = destination;
-      renderer.pointer(destination, {
-        type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
-        x,
-        y,
-        pointerId: 1,
-        pointerType: "mouse",
-        primary: true,
-        button,
-        modifiers: nativeShortcutModifiers(eventValue(v, 8)),
-        streamCapture: capture,
-      });
-      if (kind === 4) {
-        view.pointerOwner = undefined;
-        view.os.capture(false);
-      }
-    } else if (kind === 5) {
-      const x = eventValue(v, 2);
-      const y = eventValue(v, 3);
-      renderer.wheel(hitTree(view, x, y) ?? tree, {
-        x,
-        y,
-        deltaX: -eventValue(v, 10),
-        deltaY: -eventValue(v, 11),
-        unit: "line",
-        lineStep: 16,
-        modifiers: nativeShortcutModifiers(eventValue(v, 8)),
-      });
-    } else if (kind === 6 || kind === 7) {
-      const location = v[14];
-      if (location !== 0 && location !== 1 && location !== 2 && location !== 3)
-        throw new Error("Invalid native key location");
-      const key = mapSdlShortcutKey({
-        phase: kind === 6 ? 1 : 2,
-        location,
-        scancode: eventValue(v, 7),
-        keycode: eventValue(v, 6),
-        raw: eventValue(v, 13),
-        modifiers: eventValue(v, 8),
-        repeat: v[9] !== 0,
-      });
-      if (key.status === "mapped") {
-        const value = key.value;
-        const editor = renderer.editingTarget();
-        options.keyboard.dispatch({
-          kind: value.kind,
-          key: value.key,
-          code: value.code,
-          keyCode: value.keyCode,
-          location: value.location,
-          repeat: value.repeat,
-          ...value.modifiers,
-          inText: editor !== null,
-          inMultilineText: editor?.multiline ?? false,
-          composing: editor?.composing ?? false,
-          consume() {},
-          preventDefault() {},
-        });
-      }
-    } else if (kind === 8) {
-      renderer.textInput({ type: "text", text: event.text });
-    } else if (kind === 9) {
-      const offset = (count: number) =>
-        Array.from(event.text).slice(0, Math.max(0, count)).join("").length;
-      const start = eventValue(v, 13);
-      renderer.textInput({
-        type: "preedit",
-        text: event.text,
-        start: offset(start),
-        length: offset(start + Math.max(0, eventValue(v, 14))) - offset(start),
-      });
-    } else if (kind === 10 || kind === 11) {
-      renderer.textInput({ type: "focus", focused: kind === 11 });
-      if (kind === 10) {
-        renderer.pointer(view.pointerOwner ?? tree, {
-          type: "cancel",
-          x: 0,
-          y: 0,
-          pointerId: 1,
-          pointerType: "mouse",
-          primary: true,
-        });
-        view.pointerOwner = undefined;
-        options.keyboard.captureCancellation().finish();
-        for (const mounted of treesOf(view)) renderer.observeHostBlur(mounted);
-      }
-    }
+    dispatchNativeInput(
+      renderer,
+      options.keyboard,
+      {
+        root: tree,
+        trees: () => treesOf(view),
+        hit: (each, x, y) => renderer.pointerHit(each, x, y),
+        get pointerOwner() {
+          return view.pointerOwner;
+        },
+        set pointerOwner(owner) {
+          view.pointerOwner = owner;
+        },
+        capture: (value) => {
+          view.os.capture(value);
+        },
+      },
+      event,
+    );
   }
 
   function resized(win: Window, status: NativeSkiaStatus) {
@@ -527,9 +428,12 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const trees = treesOf(view);
     for (const each of trees) each.flush();
     if (!view.dirty) return;
-    // Two frames already wait on the GPU: draw on a later pump (the native
+    // Off screen (hidden, minimized) the window has no drawable to present
+    // into: it draws when it shows again, not every pump meanwhile. Two
+    // frames already waiting on the GPU: draw on a later pump (the native
     // host refuses a third, "presentation backpressure").
-    if (view.os.poll().inFlight >= 2) return;
+    const status = view.os.poll();
+    if (status.hidden || status.inFlight >= 2) return;
     view.dirty = false;
     try {
       const frame = view.os.acquireFrame(view.status.geometry);

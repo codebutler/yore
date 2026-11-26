@@ -126,6 +126,9 @@ export function createNativeWindowHost(
   let origin: { x: number; y: number } | null = null;
   const desktopListeners = new Set<() => void>();
   let focused: Window | null = null;
+  /** What this pump's events did: the OS took the key window from one of
+   *  ours (a field, as the events are read in helpers). */
+  const batch = { focusLost: false };
   let disposed = false;
 
   function adoptDisplay(os: NativeSkiaWindow) {
@@ -263,7 +266,10 @@ export function createNativeWindowHost(
         if (!windowSystem(win).frameState().active) policy.activate(win);
         return;
       case 10:
-        if (focused === win) focused = null;
+        if (focused === win) {
+          focused = null;
+          batch.focusLost = true;
+        }
         record.key = false;
         render.input(win, event);
         return;
@@ -377,7 +383,6 @@ export function createNativeWindowHost(
 
   function pump() {
     if (disposed) return;
-    const hadFocus = focused !== null;
     const events = app.events();
     const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
     for (const event of events) {
@@ -395,8 +400,10 @@ export function createNativeWindowHost(
     }
     // Losing the key window to another of the app's windows hands it over in
     // the same batch; losing it with no window of ours gaining it is the app
-    // going to the background.
-    if (hadFocus && focused === null) policy.deactivate();
+    // going to the background. A key window that closed lost nothing: the
+    // window system has already activated the one behind it.
+    if (batch.focusLost && focused === null) policy.deactivate();
+    batch.focusLost = false;
     for (const record of records.values()) {
       observeSize(record);
       reconcile(record);

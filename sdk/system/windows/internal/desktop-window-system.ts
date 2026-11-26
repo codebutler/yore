@@ -202,6 +202,13 @@ export class DesktopWindowSystem {
     return this.#ownerFor(win);
   }
 
+  /** The window `win` is a tool window of (a dock panel's float, owned with
+   *  `setOwner(…, { tool: true })`), or null. */
+  toolOwnerOf(win: Window): Window | null {
+    const owner = this.#ownerFor(win);
+    return owner && this.#owners.get(win)?.tool ? owner : null;
+  }
+
   /** Makes `owner` own `win` (it stays above it, closes and hides with
    *  it). A `tool` window (a dock panel's float) shares its owner's active
    *  look: raising or pressing it leaves the owner painted active, and it

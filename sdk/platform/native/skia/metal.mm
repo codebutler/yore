@@ -375,30 +375,23 @@ struct MetalApp : Object {
   std::vector<std::pair<NSAppleEventManagerSuspensionID, double>> terminations;
   double terminationTimeout = 60;
   // The menu bar (../macos/menu-bar.mm) runs a shortcut itself: SDL's copy of
-  // a key-down it took is dropped, with that key's release, so the key is
-  // not also the window's. `menuTaken` holds the virtual key codes of the
-  // key-downs the menu bar took since the last pump (each pump reads every
-  // key SDL queued for them); `menuHeld` the keys whose release is due.
+  // a key-down it took is dropped, so the key is not also the window's.
+  // `menuTaken` holds the virtual key codes of the key-downs the menu bar
+  // took since the last pump (each pump reads every key SDL queued for them).
+  // The key's release still reaches the window: AppKit often sends none
+  // while ⌘ is held, so waiting for it could swallow a later key's release.
   std::vector<unsigned short> menuTaken;
-  std::vector<unsigned short> menuHeld;
-  // Whether SDL's key event with virtual key code `raw` is the one a key
-  // the menu bar took (SDL swaps two codes on an ISO keyboard).
+  // Whether SDL's key-down with virtual key code `raw` is the one a key the
+  // menu bar took (SDL swaps two codes on an ISO keyboard).
   static bool sameKey(unsigned short taken, uint32_t raw) {
     return raw == taken || ((taken == 10 || taken == 50) && raw == 60u - taken);
   }
   bool takenByMenu(const SDL_KeyboardEvent &key) {
-    if (key.down) {
-      auto it = std::find_if(menuTaken.begin(), menuTaken.end(),
-                             [&](unsigned short taken) { return sameKey(taken, key.raw); });
-      if (it == menuTaken.end()) return false;
-      menuHeld.push_back(*it);
-      menuTaken.erase(it);
-      return true;
-    }
-    auto it = std::find_if(menuHeld.begin(), menuHeld.end(),
-                           [&](unsigned short held) { return sameKey(held, key.raw); });
-    if (it == menuHeld.end()) return false;
-    menuHeld.erase(it);
+    if (!key.down) return false;
+    auto it = std::find_if(menuTaken.begin(), menuTaken.end(),
+                           [&](unsigned short taken) { return sameKey(taken, key.raw); });
+    if (it == menuTaken.end()) return false;
+    menuTaken.erase(it);
     return true;
   }
   // Answers one waiting quit event (see replyTerminate).

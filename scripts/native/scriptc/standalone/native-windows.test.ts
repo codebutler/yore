@@ -27,6 +27,7 @@ import {
   setWindowClosePrompt,
 } from "../../../../sdk/system/windows/internal/window-policy-state.ts";
 import { writeFile } from "node:fs/promises";
+import { promptDialog } from "../../../../sdk/system/dialog.ts";
 import type { StandaloneAppSpec } from "../../../../shell/platforms/macos-app/window.ts";
 import { presentPackage } from "../../../../shell/platforms/macos-app/presentation.ts";
 import { createNativeStorage } from "../../storage.ts";
@@ -416,6 +417,29 @@ test.skipIf(!onMac)(
       expect(undo()?.enabled).toBe(false);
       s.recorded.push(os, 8, {}, "hello");
       await until(() => undo()?.enabled === true, "Undo to be enabled");
+      // A sheet over the document has the keys: the bar is no longer the
+      // document's, and an Undo chosen meanwhile undoes nothing behind it.
+      const [doc] = textWindows();
+      if (!doc) throw new Error("no Text window");
+      const answer = promptDialog("Name?", { title: "Sheet", parent: doc });
+      await until(() => undo() === undefined, "the document's Undo to leave the bar");
+      s.recorded.push(null, 38, {}, "edit.undo");
+      const sheet = s.recorded.windows.find((each) => each.title === "Sheet" && !each.disposed);
+      if (!sheet) throw new Error("no sheet window");
+      // The OS gives the document's window the keyboard (a click on it): the
+      // sheet still has the keys, so the bar stays without the document's.
+      s.recorded.focus(os);
+      await Bun.sleep(300);
+      expect(undo()).toBeUndefined();
+      s.recorded.push(null, 38, {}, "edit.undo");
+      await Bun.sleep(100);
+      s.recorded.focus(sheet);
+      s.recorded.push(sheet, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+      s.recorded.push(sheet, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+      expect(await answer).toBeNull();
+      await until(() => undo() !== undefined, "the document's bar again");
+      expect(undo()?.enabled).toBe(true);
+
       s.recorded.push(null, 38, {}, "edit.undo");
       await until(() => undo()?.enabled === false, "the typing to be undone");
 

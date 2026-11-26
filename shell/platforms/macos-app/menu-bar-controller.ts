@@ -128,7 +128,8 @@ function rowItems(
     const checked = row.current ? true : row.indicator ? false : null;
     if (row.items !== undefined) {
       const children = isMenu(row.items) ? submenuItems(row.items, id, seen) : [];
-      return { id: null, label, shortcut: null, enabled: !row.disabled, checked, children };
+      const enabled = !row.disabled && children.length > 0;
+      return { id: null, label, shortcut: null, enabled, checked, children };
     }
     return { id, label, shortcut: null, enabled: !row.disabled, checked };
   });
@@ -162,15 +163,20 @@ function commandItem(
       children: children.map((child) => commandItem(child, keys, seen)),
     };
   const submenu = command.getSubmenu();
-  if (submenu)
+  if (submenu) {
+    // A menu that fills itself as it opens (Recents) has no rows until then,
+    // and a menu bar cannot ask it while AppKit tracks the menu: it shows
+    // as a disabled item rather than an empty flyout.
+    const rows = submenuItems(submenu, command.id, seen);
     return {
       id: null,
       label,
       shortcut: null,
-      enabled,
+      enabled: enabled && rows.length > 0,
       checked,
-      children: submenuItems(submenu, command.id, seen),
+      children: rows,
     };
+  }
   return { id: command.id, label, shortcut: keys.get(command) ?? null, enabled, checked };
 }
 
@@ -203,6 +209,28 @@ export function menuBarFor(
   for (const [title, menu] of menus) if (!(title in ROLES)) ordered.push(menu);
   ordered.push(own("Window"), own("Help"));
   return { appLabel, menus: ordered };
+}
+
+/** What `menuBarWindowOf` reads of the window system. */
+export interface MenuBarWindowSystem<W> {
+  /** The window `win` is a tool window (a dock panel's float) of, or null. */
+  toolOwnerOf(win: W): W | null;
+  /** Whether `win` takes keys now (not while a modal of the app has them). */
+  acceptsWindowInput(win: W): boolean;
+}
+
+/**
+ * The window whose commands the menu bar shows while `key` has the keyboard:
+ * `key` itself, or the window it is a tool window of (the History float
+ * shows its document's File and Edit, and Close closes the document, which
+ * takes its floats with it). None while a modal of the app has the keys (a
+ * sheet's or dialog's own window is the key window then), so no item acts
+ * on a window behind it.
+ */
+export function menuBarWindowOf<W>(key: W | null, system: MenuBarWindowSystem<W>): W | null {
+  if (key === null) return null;
+  const win = system.toolOwnerOf(key) ?? key;
+  return system.acceptsWindowInput(key) && system.acceptsWindowInput(win) ? win : null;
 }
 
 /** The command `id` names among `win`'s, its submenus' children included. */

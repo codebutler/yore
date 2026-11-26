@@ -4,7 +4,12 @@ import { Menu } from "../../../sdk/gui/toolkit.ts";
 import type { MenuBarDescription } from "../../../sdk/platform/native/macos/menu-bar.ts";
 import { signal } from "../../../sdk/std/signal.ts";
 import { required } from "../../../sdk/std/testing/required.ts";
-import { menuBarFor, startMenuBar, type MenuBarWindow } from "./menu-bar-controller.ts";
+import {
+  menuBarFor,
+  menuBarWindowOf,
+  startMenuBar,
+  type MenuBarWindow,
+} from "./menu-bar-controller.ts";
 
 /** A window of these commands (a signal, as a `Window`'s are). */
 function windowOf(commands: Command[]): MenuBarWindow & { add(command: Command): void } {
@@ -295,4 +300,34 @@ test("after dispose nothing more is pushed", () => {
   undo.label("Undo Typing");
   bar.refresh();
   expect(native.pushed).toHaveLength(1);
+});
+
+test("the bar's window is the key window, a tool window's owner, and none behind a modal", () => {
+  const doc = windowOf([]);
+  const float = windowOf([]);
+  const sheet = windowOf([]);
+  let modal = false;
+  const system = {
+    toolOwnerOf: (win: MenuBarWindow) => (win === float ? doc : null),
+    // A sheet over the document has the keys: the document and its float take none.
+    acceptsWindowInput: (win: MenuBarWindow) => !modal || win === sheet,
+  };
+  expect(menuBarWindowOf(null, system)).toBeNull();
+  expect(menuBarWindowOf(doc, system)).toBe(doc);
+  // The History float shows the document's File and Edit; its Close is the document's.
+  expect(menuBarWindowOf(float, system)).toBe(doc);
+  modal = true;
+  expect(menuBarWindowOf(sheet, system)).toBe(sheet);
+  expect(menuBarWindowOf(doc, system)).toBeNull();
+  expect(menuBarWindowOf(float, system)).toBeNull();
+});
+
+test("a Menu submenu with no rows yet (it fills as it opens) is a disabled item", () => {
+  const recents = new Menu("Recents").onOpen(() => {});
+  const win = windowOf([cmd("doc.recents", "Recents").submenu(recents)]);
+  expect(menu(menuBarFor(win, "Text"), "File").items[0]).toMatchObject({
+    label: "Recents",
+    enabled: false,
+    children: [],
+  });
 });

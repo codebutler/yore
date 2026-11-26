@@ -22,6 +22,7 @@ import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engi
 import { appWindows, getProc } from "../../../../sdk/system/apps.ts";
 import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
+import { hostServicesOf } from "../../../../sdk/gui/internal/host-services.ts";
 import { Menu } from "../../../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../../../sdk/gui/menu.ts";
 import {
@@ -585,6 +586,47 @@ test.skipIf(!onMac)(
     }
   },
   90_000,
+);
+
+test.skipIf(!onMac)(
+  "a DockLayout's Float opens a tool window of the app's own",
+  async () => {
+    const s = await session(undefined, "text");
+    try {
+      await until(() => textWindows().length === 1, "Text's first window");
+      const [doc] = textWindows();
+      const environment = doc ? mountedEnvironmentOf(doc) : null;
+      if (!doc || !environment) throw new Error("no Text window");
+      const host = hostServicesOf(environment).dockFloat;
+      expect(host?.available()).toBe(true);
+      const shown = s.recorded.windows.filter((each) => !each.disposed).length;
+      const float = await host?.open({
+        owner: doc,
+        panel: "probe",
+        title: "Floating Probe",
+        rect: { x: 40, y: 40, width: 200, height: 160 },
+        onClose: () => {},
+      });
+      if (!float) throw new Error("no float");
+      await until(
+        () =>
+          s.recorded.windows.some((each) => each.title === "Floating Probe" && !each.disposed) &&
+          s.recorded.windows.filter((each) => !each.disposed).length > shown,
+        "the tool window's OS window",
+      );
+      host?.close(float);
+      for (const each of textWindows()) {
+        setWindowClosePrompt(each, () => Promise.resolve(true));
+        setWindowCloseAction(each, () => {});
+      }
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
 );
 
 test.skipIf(!onMac)(

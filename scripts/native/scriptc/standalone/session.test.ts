@@ -17,6 +17,7 @@ import { bunRealFileOperations } from "../../../../sdk/platform/native/real-file
 import type { RealFileOperations } from "../../../../sdk/platform/real-files.ts";
 import { listRunningProcesses, openApp } from "../../../../sdk/system/apps.ts";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
+import { openLink } from "../../../../sdk/platform/link-opener.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import type { AppPackage } from "./package.ts";
@@ -109,9 +110,16 @@ for (const id of ["glyphs", "calc"]) {
       screen.scheduler.advance(16);
     }, 16);
     try {
+      const opened: string[] = [];
       const session = await startPackagedSession(appPackage, files, readAsset, {
         environment,
-        platform: testHostPlatform().platform,
+        platform: {
+          ...testHostPlatform().platform,
+          openHttp(url) {
+            opened.push(url);
+            return Promise.resolve({ disposition: "delegated", target: "external-os" });
+          },
+        },
         onSuspend: () => () => {},
         // What the build gives it (a Wrench package's runtime binds its own).
         bindings: appPackage.bundledWaps.length ? [] : await appBindings(id),
@@ -135,6 +143,10 @@ for (const id of ["glyphs", "calc"]) {
           ),
         ).toContain("is not available in a standalone app");
         if (!window) throw new Error("Package did not open its initial window");
+        // A clicked web link opens in the Mac's browser, a Wrench package's
+        // as a native app's (no Surf to send it to).
+        openLink("https://example.com/");
+        expect(opened).toEqual(["https://example.com/"]);
         minimizeWindow(window);
         expect(session.signal.aborted).toBe(false);
         restoreWindow(window);

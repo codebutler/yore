@@ -63,13 +63,19 @@ async function startWrenchRuntime(
   readAsset: (path: string) => Promise<ArrayBuffer>,
   options: PackagedSessionOptions,
 ): Promise<PackagedRuntime> {
-  const [{ createDesktopRuntime }, { registerPackagedApps }, { composeDesktopHostServices }, apps] =
-    await Promise.all([
-      import("../yoreos.ts"),
-      import("./apps.ts"),
-      import("../../desktop-host-service-composition.ts"),
-      import("../../../sdk/system/apps.ts"),
-    ]);
+  const [
+    { createDesktopRuntime },
+    { registerPackagedApps },
+    { composeDesktopHostServices },
+    apps,
+    { default: bindMacosLinkOpener },
+  ] = await Promise.all([
+    import("../yoreos.ts"),
+    import("./apps.ts"),
+    import("../../desktop-host-service-composition.ts"),
+    import("../../../sdk/system/apps.ts"),
+    import("./services/link-opener.ts"),
+  ]);
   // The desktop runtime takes the files bound by its host.
   const unbindFiles = bindSeam("bindFileSystem", () => bindFileSystem(files));
   let desktop: Awaited<ReturnType<typeof createDesktopRuntime>>;
@@ -99,6 +105,14 @@ async function startWrenchRuntime(
     }
     throw error;
   }
+  // The desktop's link opener sends a web address to Surf, which a package
+  // has none of: a link opens as a native app's does (the Mac's browser).
+  const releaseLinks = await bindMacosLinkOpener({
+    environment: options.environment,
+    platform: options.platform,
+    clipboard: null,
+    provide: () => unavailable("Filling a host service", "macos-app"),
+  });
   const signal = desktop.runtime.getProc(pkg.initialApp).signal;
   const stop = stopProviders;
   return {
@@ -113,6 +127,7 @@ async function startWrenchRuntime(
     },
     async dispose() {
       try {
+        await releaseLinks();
         await stop();
       } finally {
         try {

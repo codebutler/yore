@@ -5,7 +5,7 @@
 // folder) is copied to the Desktop, as Finder would save it. Given to an
 // app whose code reaches the toolkit's drop targets.
 
-import type { ExternalDropFile } from "../../../../sdk/gui/toolkit.ts";
+import type { ExternalDropFile } from "../../../../sdk/platform/renderer/file-transfer-contract.ts";
 import { folder, mkdir, uniqueName, writeBlob } from "../../../../sdk/system/files.ts";
 import { notify } from "../../../../sdk/system/notify.ts";
 import type { SingleAppBinding } from "../runtime.ts";

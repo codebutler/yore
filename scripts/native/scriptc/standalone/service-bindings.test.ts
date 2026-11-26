@@ -5,6 +5,7 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import { mainEntrySource } from "./build-app.ts";
 import { repository } from "./build.ts";
 import { loadBindings, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
@@ -72,4 +73,41 @@ test("the emitted main.ts imports just the bindings the app reaches", async () =
   }
   // A Wrench package keeps the full runtime, which binds its own.
   expect(imports(await mainEntrySource("calc", { bun: false, wren: true }))).toEqual([]);
+});
+
+test("Glyphs' bindings bring in nothing the standalone graph must leave out", async () => {
+  // The Global Constraints' target for Glyphs; what the runtime itself
+  // still reaches (dialog.ts → speech alerts) is Task 3's to cut.
+  const banned = (file: string) =>
+    /^(sdk\/wren\/|shell\/file-manager\/|sdk\/system\/speech\/)/.test(file) ||
+    file === "shell/app-providers.ts" ||
+    file === "shell/wrap-app-provider.ts";
+  const reach = (entries: string[]) =>
+    inspectImportGraph({
+      root: repository,
+      entries,
+      trusted: (name: string) =>
+        name.startsWith("vendor/") || name.includes("node_modules/") || name.startsWith("../"),
+    }).files.filter(banned);
+  const bindings = await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS);
+  const runtime = new Set(reach(["shell/platforms/macos-app/runtime.ts"]));
+  expect(reach(bindings.map((row) => row.binding)).filter((file) => !runtime.has(file))).toEqual(
+    [],
+  );
+});
+
+test("every module that makes a link reaches the link opener's binding", async () => {
+  // The producers of a link event's href (a Link's `linkHref`, styled
+  // text's links): an app that has one must get the opener, or a click
+  // throws "Link opener is not bound".
+  for (const producer of [
+    "sdk/gui/internal/widgets/link.ts",
+    "sdk/gui/internal/styled-text-state.ts",
+    "sdk/gui/styled-document.ts",
+    "sdk/gui/internal/widgets/slide.ts",
+    "sdk/lib/gecko/web-content.ts",
+  ]) {
+    const reached = named(await reachedBindings(producer, SERVICE_BINDINGS));
+    expect(reached).toContain("link-opener.ts");
+  }
 });

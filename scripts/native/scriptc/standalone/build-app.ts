@@ -125,9 +125,7 @@ export async function buildApp(id: string, args: string[]) {
     [
       'import { appPackage } from "./package.ts";',
       'import { Worker } from "node:worker_threads";',
-      "import { runPackagedApp } from " +
-        JSON.stringify(fileURLToPath(new URL("./launch.ts", import.meta.url))) +
-        ";",
+      "import { runPackagedApp } from " + JSON.stringify(launchEntryPath()) + ";",
       ...(wren
         ? [
             "import { bindPackagedWren } from " +
@@ -160,3 +158,8 @@ export async function buildApp(id: string, args: string[]) {
 }
 
 if (import.meta.main) await buildApp(process.argv[2] ?? "", process.argv.slice(3));
+
+/** The macOS app root's entry, as the emitted main.ts imports it. */
+export function launchEntryPath() {
+  return fileURLToPath(new URL("../../../../shell/platforms/macos-app/launch.ts", import.meta.url));
+}

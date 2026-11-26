@@ -1,53 +1,58 @@
-import { bindPortableLinkBase } from "../sdk/platform/portable-link-base.ts";
-import { shellViewport } from "../sdk/platform/viewport.ts";
-import { installWindowStack } from "../sdk/platform/window-stack.ts";
-import { frontmostAt, stackedWindow } from "../sdk/system/windows/internal/window-stack-query.ts";
-import { bindWindowMounts } from "../sdk/system/windows/mount.ts";
-import { attachHostServices } from "../sdk/gui/internal/host-services.ts";
-import type { UiHostServices } from "../sdk/gui/internal/host-services.ts";
-import type { DesktopBackgroundServices } from "./desktop/index.ts";
-import type { DesktopBootServices } from "./boot-services.ts";
-import type { BundledWap } from "../sdk/system/apps/internal/app-volumes.ts";
-import { bindAppRuntime } from "../sdk/system/apps.ts";
+import { bindPortableLinkBase } from "../../sdk/platform/portable-link-base.ts";
+import { bindFilePanelHost, type FilePanelHost } from "../../sdk/platform/file-panels.ts";
+import { bindSeam } from "./seams.ts";
+import { shellViewport } from "../../sdk/platform/viewport.ts";
+import { installWindowStack } from "../../sdk/platform/window-stack.ts";
+import {
+  frontmostAt,
+  stackedWindow,
+} from "../../sdk/system/windows/internal/window-stack-query.ts";
+import { bindWindowMounts } from "../../sdk/system/windows/mount.ts";
+import { attachHostServices } from "../../sdk/gui/internal/host-services.ts";
+import type { UiHostServices } from "../../sdk/gui/internal/host-services.ts";
+import type { DesktopBackgroundServices } from "../desktop/index.ts";
+import type { DesktopBootServices } from "../boot-services.ts";
+import type { BundledWap } from "../../sdk/system/apps/internal/app-volumes.ts";
+import { bindAppRuntime } from "../../sdk/system/apps.ts";
 // The desktop entry point chooses its renderer before launching any UI.
 // Library imports cannot install or replace the desktop's environment.
-import { registerDesktopAppProviders } from "./app-providers.ts";
+import { registerDesktopAppProviders } from "../app-providers.ts";
 import {
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
-} from "../sdk/system/apps/internal/app-runtime-events.ts";
-import { createDesktopWindowMounts } from "../sdk/system/windows/internal/browser-window-mounts.ts";
-import { emit as busEmit, on as busOn } from "../sdk/system/bus.ts";
-import { alertDialog } from "../sdk/system/dialog.ts";
-import { createDesktopAppRuntime } from "../sdk/system/apps/internal/desktop-runtime-composition.ts";
-import { createDesktopUiDisposer } from "./desktop-ui-disposal.ts";
-import { installDesktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
-import { loadGeom, saveGeom } from "../sdk/system/windows/internal/window-geom-store.ts";
+} from "../../sdk/system/apps/internal/app-runtime-events.ts";
+import { createDesktopWindowMounts } from "../../sdk/system/windows/internal/browser-window-mounts.ts";
+import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
+import { createDesktopUiDisposer } from "../desktop-ui-disposal.ts";
+import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { loadGeom, saveGeom } from "../../sdk/system/windows/internal/window-geom-store.ts";
 import {
   closeWindow,
   hideWindowGroup,
   SHOW_HIDE_MS,
   showWindowGroup,
   TOPIC_BEFORE_CLOSE,
-} from "../sdk/system/windows.ts";
+} from "../../sdk/system/windows.ts";
 import {
   TOPIC_WINDOW_CLOSED,
   type WindowClosedSettlement,
-} from "../sdk/system/windows/internal/window-close-events.ts";
+} from "../../sdk/system/windows/internal/window-close-events.ts";
 import {
   createDesktopWindowSystem,
   bindDesktopWindowSystem,
-} from "../sdk/system/windows/internal/desktop-window-binding.ts";
-import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
-import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
+} from "../../sdk/system/windows/internal/desktop-window-binding.ts";
+import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
+import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import {
   environmentRootHost,
   type DesktopRootHost,
-} from "../sdk/system/windows/internal/semantic-window-mounts.ts";
-import type { AppUrlIntentResult } from "../sdk/system/apps/internal/app-registry-types.ts";
-import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
-import { installLinkOpener } from "./link-opener.ts";
-import { installCrashScreen, type FaultHost } from "./bsod.ts";
+} from "../../sdk/system/windows/internal/semantic-window-mounts.ts";
+import type { AppUrlIntentResult } from "../../sdk/system/apps/internal/app-registry-types.ts";
+import { setShortcutPlatform } from "../../sdk/gui/shortcuts.ts";
+import { installLinkOpener } from "../link-opener.ts";
+import { installCrashScreen, type FaultHost } from "../bsod.ts";
 
 /** What only the host knows. The desktop's boot policy is the same on every
  * host; these are its inputs. */
@@ -60,6 +65,8 @@ export interface DesktopHostPlatform {
   readonly openHttp?: (url: string) => Promise<AppUrlIntentResult>;
   /** Web deployment opened by a portable link copied from this desktop. */
   readonly portableLinkBase: string;
+  /** Where Open, Save and Choose Folder come from (the Yore picker on YoreOS). */
+  readonly filePanels: FilePanelHost;
   /** Uncaught faults the crash screen reports, and how it starts over. */
   readonly faults: FaultHost;
   /** The internal URL the desktop was opened with (an invite link), taken
@@ -113,11 +120,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
   // Runtime/window owners are unshifted ahead of these process-wide services.
   // Finish already accepted imports while the host's VFS binding is still live.
   cleanup.push(
-    (await import("./file-manager/external-drop.ts")).beginExternalDropImports(),
-    (await import("../sdk/system/files/internal/file-transfer.ts")).beginFileExports(),
-    (await import("../sdk/system/speech/internal/lifetime.ts")).beginSpeechSession(),
-    (await import("../sdk/platform/media.ts")).beginAudioMediaSession(),
-    (await import("../sdk/system/files/internal/magic.ts")).beginMagicSnifferSession(),
+    (await import("../file-manager/external-drop.ts")).beginExternalDropImports(),
+    (await import("../../sdk/system/files/internal/file-transfer.ts")).beginFileExports(),
+    (await import("../../sdk/system/speech/internal/lifetime.ts")).beginSpeechSession(),
+    (await import("../../sdk/platform/media.ts")).beginAudioMediaSession(),
+    (await import("../../sdk/system/files/internal/magic.ts")).beginMagicSnifferSession(),
   );
   const rollback = async () => {
     const errors: unknown[] = [];
@@ -145,7 +152,15 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       setShortcutPlatform("other");
     });
     // A clicked link in styled text opens through the URL registry.
-    cleanup.unshift(bindPortableLinkBase(options.platform.portableLinkBase));
+    cleanup.unshift(
+      bindSeam("bindPortableLinkBase", () =>
+        bindPortableLinkBase(options.platform.portableLinkBase),
+      ),
+    );
+    // Open, Save and Choose Folder ask the platform's file panels.
+    cleanup.unshift(
+      bindSeam("bindFilePanelHost", () => bindFilePanelHost(options.platform.filePanels)),
+    );
     cleanup.unshift(installLinkOpener());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),
@@ -157,7 +172,9 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.unshift(() => {
       desktopWindows.dispose();
     });
-    const unbindWindows = bindDesktopWindowSystem(desktopWindows);
+    const unbindWindows = bindSeam("bindDesktopWindowSystem", () =>
+      bindDesktopWindowSystem(desktopWindows),
+    );
     cleanup.splice(1, 0, unbindWindows);
     // Cross-window drags (DocumentLayout's tabs) ask which window is under
     // the pointer; the answer is the window system's own stacking.
@@ -236,11 +253,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       },
       loadDevelopmentHost: async () => {
         const [guiApp, documentWindow, vfs, windowManager, windowActions] = await Promise.all([
-          import("../sdk/system/windows/toolkit-app.ts"),
-          import("../sdk/system/documents.ts"),
-          import("../sdk/system/files.ts"),
-          import("../sdk/system/windows/internal/index.ts"),
-          import("../sdk/system/windows.ts"),
+          import("../../sdk/system/windows/toolkit-app.ts"),
+          import("../../sdk/system/documents.ts"),
+          import("../../sdk/system/files.ts"),
+          import("../../sdk/system/windows/internal/index.ts"),
+          import("../../sdk/system/windows.ts"),
         ]);
         return {
           isInstanceWindow: guiApp.isInstanceWindow,
@@ -255,9 +272,9 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       },
     });
     cleanup.unshift(runtime.dispose);
-    const unbindAppRuntime = bindAppRuntime(runtime);
+    const unbindAppRuntime = bindSeam("bindAppRuntime", () => bindAppRuntime(runtime));
     cleanup.splice(1, 0, unbindAppRuntime);
-    const unbindMounts = bindWindowMounts(windowMounts);
+    const unbindMounts = bindSeam("bindWindowMounts", () => bindWindowMounts(windowMounts));
     cleanup.splice(2, 0, unbindMounts);
     cleanup.splice(2, 0, registerDesktopAppProviders(options.bundledWaps));
 

@@ -72,6 +72,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
   // The Atlas TIGER disc build (scripts/atlas/tiger) and the shared formats it imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.atlas-tiger.json"]),
+  // The macOS app platform root: product code under shell/ that needs node types.
+  () => run("bun", ["--bun", "tsc", "-p", "scripts/native/scriptc/standalone/tsconfig.json"]),
 ];
 
 /** @type {[string,string[]][]} */
@@ -116,6 +118,9 @@ const light = [
   // Renderer-boundary rule 4 (.claude/rules/platform-layering.md): shared
   // services and shell chrome stay off the DOM renderer.
   ["bun", ["scripts/check-renderer-dom-imports.mjs"]],
+  // Every host seam has an entry in the platform roots' registry
+  // (shell/platforms/seams.ts).
+  ["bun", ["scripts/check-platform-seams.mjs"]],
   ["bun", ["scripts/migrate-tree.mjs", "--check"]],
 ];
 

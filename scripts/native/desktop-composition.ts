@@ -1,7 +1,7 @@
 // Native session policy, shared by Bun and scriptc. Host bindings and the
 // event pump are supplied by the launcher and outlive this session owner.
-import { createDesktopRuntime } from "../../shell/desktop-runtime-composition.ts";
-import type { DesktopRuntimeOptions } from "../../shell/desktop-runtime-composition.ts";
+import { createDesktopRuntime } from "../../shell/platforms/yoreos.ts";
+import type { DesktopRuntimeOptions } from "../../shell/platforms/yoreos.ts";
 import { createRetainedBootPresentation } from "../../shell/boot-curtain.ts";
 import { bindBootPresentation } from "../../sdk/platform/boot-presentation.ts";
 import { runDesktop } from "../../shell/run-desktop.ts";

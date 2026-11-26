@@ -20,5 +20,5 @@
     "noEmit": true
   },
   "include": ["sdk/**/*.ts", "shell/**/*.ts", "apps/**/*.ts"],
-  "exclude": ["**/*.test.ts", "node_modules", "vendor"]
+  "exclude": ["**/*.test.ts", "node_modules", "vendor", "shell/platforms/macos-app/**"]
 }

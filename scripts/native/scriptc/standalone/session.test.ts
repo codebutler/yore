@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,9 +17,9 @@ import { createNativeVfs } from "../../../../sdk/system/apps/internal/native-app
 import { listRunningProcesses, openApp } from "../../../../sdk/system/apps.ts";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
 import { createNativeStorage } from "../../storage.ts";
-import { startPackagedSession } from "./session.ts";
+import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import type { AppPackage } from "./package.ts";
-import { writeAppPackage } from "./build-app.ts";
+import { launchEntryPath, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
 
 for (const id of ["glyphs", "calc"]) {
@@ -100,3 +101,7 @@ for (const id of ["glyphs", "calc"]) {
     }
   }, 30_000);
 }
+
+test("the main.ts build-app emits imports a launch.ts that exists", () => {
+  expect(existsSync(launchEntryPath())).toBe(true);
+});

@@ -1,13 +1,14 @@
-import { composeDesktopHostServices } from "../../../../shell/desktop-host-service-composition.ts";
-import { PLAIN_DESKTOP_PRESENTATION } from "../../../../shell/desktop-runtime-composition.ts";
-import { createCatalogVfs } from "../../../../sdk/system/apps/internal/catalog-vfs.ts";
-import { nativeExternalLinks } from "../../external-links.ts";
-import { nativeFaultHost } from "../../faults.ts";
-import type { AppPackage } from "./package.ts";
+import { composeDesktopHostServices } from "../../desktop-host-service-composition.ts";
+import { PLAIN_DESKTOP_PRESENTATION } from "../yoreos.ts";
+import { createCatalogVfs } from "../../../sdk/system/apps/internal/catalog-vfs.ts";
+import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
+import { nativeFaultHost } from "../../../scripts/native/faults.ts";
+import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { startPackagedSession } from "./session.ts";
 import { runStandaloneWindow } from "./window.ts";
-import type { UserFsBackend } from "../../../../sdk/system/files/internal/user-fs-contract.ts";
-import { mimeForName } from "../../../../sdk/system/files/internal/mime.ts";
+import type { UserFsBackend } from "../../../sdk/system/files/internal/user-fs-contract.ts";
+import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
+import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
@@ -61,6 +62,8 @@ export async function presentPackage(
           platform: {
             isApple: true,
             portableLinkBase: "https://yore.computer/",
+            // The Yore picker until the app gets native panels.
+            filePanels: yoreFilePanelHost,
             faults: nativeFaultHost(() => {
               restart.abort();
             }),

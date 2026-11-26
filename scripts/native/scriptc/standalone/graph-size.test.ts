@@ -9,7 +9,7 @@ import { mainEntrySource, writeAppPackage } from "./build-app.ts";
 
 /** What a standalone native app must never carry. */
 const DESKTOP_ONLY =
-  /^(sdk\/wren\/|shell\/file-manager\/|sdk\/system\/speech\/|vendor\/(sam|dectalk|espeak|flite|pico|macintalk)\/|shell\/app-providers\.ts$|shell\/wrap-app-provider\.ts$)/;
+  /^(sdk\/wren\/|shell\/file-manager\/|sdk\/system\/speech\/|vendor\/(sam|dectalk|mespeak|flite|pico|macintalk)\/|shell\/app-providers\.ts$|shell\/wrap-app-provider\.ts$)/;
 
 interface Input {
   readonly bytes: number;

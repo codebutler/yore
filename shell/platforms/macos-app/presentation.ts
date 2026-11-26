@@ -23,6 +23,7 @@ import { notify } from "../../../sdk/system/notify.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
 import { createQuitRequests } from "./quit.ts";
+import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
 import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 
 /** What the app was launched to open: `localStorage["yore.native.openDebug"]
@@ -88,7 +89,11 @@ export async function presentPackage(
     (error) => {
       quitDebug("failed", error);
       console.error("[macos-app] quit failed", error);
-      notify(`Could not quit: ${error instanceof Error ? error.message : String(error)}`);
+      try {
+        notify(`Could not quit: ${error instanceof Error ? error.message : String(error)}`);
+      } catch (notifyError) {
+        console.error("[macos-app] could not show the failed quit", notifyError);
+      }
     },
   );
   // What macOS asks the app to open waits for the session (a document
@@ -169,8 +174,15 @@ export async function presentPackage(
           try {
             await owner.requestQuit();
           } catch (error) {
-            if (quit()) return true;
-            throw error;
+            // A restart cut the quit short: not a failure, and not a quit.
+            if (restart.signal.aborted) {
+              quitDebug("cut short by a restart", error);
+              return false;
+            }
+            if (!quit()) throw error;
+            // The app quit; what failed on its way out is still worth a log.
+            if (!(error instanceof AppRuntimeDisposedError))
+              console.error("[macos-app] the app quit, though its teardown failed", error);
           }
           return quit();
         };

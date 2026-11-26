@@ -491,3 +491,44 @@ test("a watcher report of a save, before the save finishes, adds no id and no ev
   watch.cancel();
   expect(events).toEqual([`change ${path} id`, `move ${path} id`, `move ${docs}/renamed.txt id`]);
 });
+
+test("following a document watches its folder, never a folder only looked at", async () => {
+  const watched: string[] = [];
+  const base = testOps(root, home);
+  const recording = createRealFileSystem({
+    ops: {
+      ...base,
+      watch: (path, onChange) => {
+        watched.push(path);
+        return base.watch(path, onChange);
+      },
+    },
+    appDataRoot: appData,
+  });
+  // Looking at a folder (here, the home's Documents) must not make its
+  // parent — the whole home — a watched tree.
+  await recording.stat(`${home}/Documents`);
+  const id = (await recording.writeText(`${home}/Documents/open.txt`, "a")).id ?? "";
+  const stop = followById(recording, id, {});
+  try {
+    await settle();
+    expect(watched).toEqual([`${home}/Documents`]);
+  } finally {
+    stop();
+  }
+});
+
+test("a folder the host refuses to watch is skipped, not thrown", async () => {
+  const refusing = createRealFileSystem({
+    ops: {
+      ...testOps(root, home),
+      watch: () => {
+        throw Object.assign(new Error("EPERM: operation not permitted, watch"), { code: "EPERM" });
+      },
+    },
+    appDataRoot: appData,
+  });
+  const id = (await refusing.writeText(`${home}/Documents/open.txt`, "a")).id ?? "";
+  const stop = followById(refusing, id, {});
+  stop();
+});

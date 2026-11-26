@@ -103,12 +103,12 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   // backend's own mutations and by the watcher; a plain stat only records an
   // id it has not seen, so reading a file never hides a change the watcher
   // has yet to report.
-  const seen = new Map<string, { path: string; signature: string }>();
+  const seen = new Map<string, { path: string; signature: string; folder: boolean }>();
   const signatureOf = (stat: RealStat) => `${String(stat.modifiedAt)}:${String(stat.size)}`;
 
   function track(id: string, path: string, stat: RealStat): void {
     const known = seen.get(id);
-    seen.set(id, { path, signature: signatureOf(stat) });
+    seen.set(id, { path, signature: signatureOf(stat), folder: stat.kind === "directory" });
     if (!known || dirname(known.path) !== dirname(path)) syncDiskWatches();
   }
 
@@ -255,10 +255,12 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       if (s.prefix === "/") root = true;
       else wanted.add(s.prefix);
     }
+    // Only files: a folder merely looked at (a stat of ~/Documents) must
+    // not make its parent — the whole home — a watched tree.
     if (root)
-      for (const { path } of seen.values()) {
+      for (const { path, folder } of seen.values()) {
         const dir = dirname(path);
-        if (dir !== "/") wanted.add(dir);
+        if (!folder && dir !== "/") wanted.add(dir);
       }
     return wanted;
   }
@@ -283,9 +285,13 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
           }),
         );
       } catch (error) {
-        // A folder that does not exist (yet) has nothing to report.
+        // A folder that does not exist (yet) has nothing to report. One the
+        // host will not let us watch (EPERM, EACCES: a protected folder
+        // inside it) goes unwatched: its outside changes are not heard.
         const code = (error as { code?: unknown }).code;
-        if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+        if (code === "EPERM" || code === "EACCES")
+          console.warn(`[real-files] cannot watch ${dir}:`, error);
+        else if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
       }
     }
   }
@@ -362,7 +368,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     // A known folder's modified time moves with its children, which report
     // themselves.
     if (before && (before.signature === signatureOf(info) || info.kind === "directory")) return;
-    seen.set(id, { path, signature: signatureOf(info) });
+    seen.set(id, { path, signature: signatureOf(info), folder: info.kind === "directory" });
     dropUrl(id);
     notify(path, { id });
   }

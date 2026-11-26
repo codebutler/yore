@@ -276,6 +276,8 @@ export function createNativeWindowHost(
    *  ours (a field, as the events are read in helpers). */
   const batch = { focusLost: false };
   let disposed = false;
+  /** Terminate requests (event 37) whose quit has not settled. */
+  let waitingTerminations = 0;
   const osFrameGestures = options.osFrameGestures === true;
 
   function adoptDisplay(os: NativeSkiaWindow) {
@@ -997,16 +999,24 @@ export function createNativeWindowHost(
         // The Dock's Quit or a logout, waiting for the answer: the app's quit
         // decides, and a cancelled one stops the logout. An app that has
         // gone answers it as it goes (allowed).
+        // A host disposed first (a session restart) has answered it already.
+        waitingTerminations++;
         void policy.quit().then(
           (allowed) => {
-            if (!disposed) app.replyTerminate(allowed);
+            answerTermination(allowed);
           },
           () => {
-            if (!disposed) app.replyTerminate(false);
+            answerTermination(false);
           },
         );
         return;
     }
+  }
+
+  function answerTermination(allowed: boolean) {
+    if (disposed || waitingTerminations === 0) return;
+    waitingTerminations--;
+    app.replyTerminate(allowed);
   }
 
   function keyWindow(): Window | null {
@@ -1036,6 +1046,12 @@ export function createNativeWindowHost(
     dispose() {
       if (disposed) return;
       disposed = true;
+      // A quit still waiting is not going to finish here (the session is
+      // restarting, or going): a logout must not wait on it. Cancel it.
+      if (waitingTerminations) {
+        waitingTerminations = 0;
+        app.replyTerminate(false);
+      }
       for (const popup of popups.values()) forgetPopup(popup);
       for (const record of records.values()) forget(record);
       desktopListeners.clear();

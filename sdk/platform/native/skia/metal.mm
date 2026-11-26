@@ -368,20 +368,39 @@ struct MetalApp : Object {
   // file is a drop of no window, and a quit is SDL's quit.
   bool systemRequests = false;
   // Quit Apple Events waiting for the app's answer (YoreQuitEvents).
-  std::vector<NSAppleEventManagerSuspensionID> terminations;
+  // Each with when it arrived (CACurrentMediaTime seconds): one the app
+  // has not answered within `terminationTimeout` is cancelled by pump(), so
+  // a logout never waits on an app that cannot answer.
+  std::vector<std::pair<NSAppleEventManagerSuspensionID, double>> terminations;
+  double terminationTimeout = 60;
+  // Answers one waiting quit event (see replyTerminate).
+  static void answerTermination(NSAppleEventManagerSuspensionID suspension, bool allow) {
+    NSAppleEventManager *manager = NSAppleEventManager.sharedAppleEventManager;
+    if (!allow) {
+      NSAppleEventDescriptor *reply = [manager replyAppleEventForSuspensionID:suspension];
+      [reply setParamDescriptor:[NSAppleEventDescriptor descriptorWithInt32:userCanceledErr]
+                     forKeyword:keyErrorNumber];
+    }
+    [manager resumeWithSuspensionID:suspension];
+  }
+  // Cancels the waiting quit events older than the timeout.
+  void expireTerminations() {
+    const double now = CACurrentMediaTime();
+    std::erase_if(terminations, [&](const auto &waiting) {
+      if (now - waiting.second < terminationTimeout) return false;
+      fprintf(stderr,
+              "[yore-skia] warning: a quit request went unanswered for %.0f s; "
+              "cancelled\n",
+              terminationTimeout);
+      answerTermination(waiting.first, false);
+      return true;
+    });
+  }
   // Answers every waiting quit event: allowed, or cancelled by the user
   // (userCanceledErr, which stops a logout). The number answered.
   int replyTerminate(bool allow) {
-    NSAppleEventManager *manager = NSAppleEventManager.sharedAppleEventManager;
     const int answered = int(terminations.size());
-    for (auto suspension : terminations) {
-      if (!allow) {
-        NSAppleEventDescriptor *reply = [manager replyAppleEventForSuspensionID:suspension];
-        [reply setParamDescriptor:[NSAppleEventDescriptor descriptorWithInt32:userCanceledErr]
-                       forKeyword:keyErrorNumber];
-      }
-      [manager resumeWithSuspensionID:suspension];
-    }
+    for (const auto &waiting : terminations) answerTermination(waiting.first, allow);
     terminations.clear();
     return answered;
   }
@@ -657,6 +676,7 @@ SDL_WindowID eventWindow(const SDL_Event &e) {
 }
 // Drains SDL's queue into the app's, each event under its window.
 void MetalApp::pump() {
+  if (!terminations.empty()) expireTerminations();
   SDL_Event e;
   while (SDL_PollEvent(&e)) {
     Event out;
@@ -861,6 +881,9 @@ std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime, bool systemReques
   require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), SDL_GetError());
   app->initialized = true;
   app->systemRequests = systemRequests;
+  // How long a quit request may wait for the app's answer (tests shorten it).
+  if (const char *timeout = getenv("YORE_NATIVE_QUIT_TIMEOUT_MS"))
+    if (const double ms = atof(timeout); ms > 0) app->terminationTimeout = ms / 1000;
   if (systemRequests) [YoreQuitEvents install];
   require(failStage != 1, "injected SDL initialization failure");
   app->device = MTLCreateSystemDefaultDevice();
@@ -1015,11 +1038,22 @@ int closeWindow(uint32_t h) {
     [NSApp terminate:nil];
     return;
   }
-  app->terminations.push_back([NSAppleEventManager.sharedAppleEventManager suspendCurrentAppleEvent]);
-  Event out;
-  out.values[0] = 37;
-  out.values[1] = CACurrentMediaTime() * 1000;
-  app->push(std::move(out));
+  const auto suspension = [NSAppleEventManager.sharedAppleEventManager suspendCurrentAppleEvent];
+  // No C++ exception may unwind through AppKit's frames (a full event
+  // queue throws): the quit is then cancelled, and the app keeps running.
+  try {
+    Event out;
+    out.values[0] = 37;
+    out.values[1] = CACurrentMediaTime() * 1000;
+    app->push(std::move(out));
+    app->terminations.emplace_back(suspension, CACurrentMediaTime());
+  } catch (const std::exception &error) {
+    fprintf(stderr, "[yore-skia] warning: a quit request could not be queued (%s); cancelled\n",
+            error.what());
+    MetalApp::answerTermination(suspension, false);
+  } catch (...) {
+    MetalApp::answerTermination(suspension, false);
+  }
 }
 @end
 // A one-window app: the full desktop's window (resizable, with a title bar).

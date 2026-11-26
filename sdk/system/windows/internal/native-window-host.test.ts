@@ -437,6 +437,27 @@ test("a terminate request (the Dock's Quit, a logout) is answered by the app's q
   }
 });
 
+test("a quit still waiting when the host goes (a session restart) is answered: cancelled", async () => {
+  const s = standalone({
+    // The quit's prompt is up when the session is torn down.
+    quit: () => new Promise<boolean>(() => {}),
+  });
+  let disposed = false;
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    s.native.push(null, 37);
+    await s.settle();
+    expect(s.native.terminateReplies).toEqual([]);
+    s.dispose();
+    disposed = true;
+    // A restart is not a quit: the logout is told no, never left waiting.
+    expect(s.native.terminateReplies).toEqual([false]);
+  } finally {
+    if (!disposed) s.dispose();
+  }
+});
+
 test("a file or URL macOS opens with the app reaches its open, in order", async () => {
   const opened: NativeOpenRequest[] = [];
   const s = standalone({

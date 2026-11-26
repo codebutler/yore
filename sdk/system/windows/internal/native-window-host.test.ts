@@ -786,17 +786,64 @@ test("a sheet is a modal child of its window, under its titlebar, moving with it
   }
 });
 
-test("a modal with no parent is a window of its own, centred on the display", async () => {
+test("a modal with no parent is app-modal, centred on its opener's display", async () => {
   const s = standalone();
   try {
-    await placedAt(s, "Alpha", 40, 40);
-    void alertDialog("Something happened.", { title: "Modal" });
+    const { os: osB } = await placedAt(s, "Beta", 40, 40);
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    // Alpha is on a second display, right of the first.
+    const second = {
+      bounds: { x: 1440, y: 0, width: 1920, height: 1080 },
+      usable: { x: 1440, y: 25, width: 1920, height: 1055 },
+      scale: 2,
+    };
+    osA.display = second;
+    osA.rect = { ...osA.rect, x: 2000, y: 300 };
+    s.native.push(osA, 28, { 2: 2000, 3: 300 });
+    s.native.push(osA, 2, { 2: 10, 3: 10, 8: 0 });
+    await s.settle();
+    const resizable = (os: FakeOsWindow) =>
+      os.regions.filter((region) => region.kind !== "normal" && region.kind !== "drag");
+    expect(resizable(osB).length).toBeGreaterThan(0);
+    const answered = alertDialog("Something happened.", { title: "Modal" });
     for (let i = 0; i < 6; i++) await s.settle(100);
     const osModal = s.native.windows.find((each) => each.title === "Modal");
     if (!osModal) throw new Error("no modal window");
     expect(osModal.parented).toBe(null);
-    const centre = osModal.rect.x + osModal.rect.width / 2;
-    expect(Math.abs(centre - (USABLE.x + USABLE.width / 2))).toBeLessThanOrEqual(1);
+    // Centred on the display of the window it was opened from.
+    const centre = {
+      x: osModal.rect.x + osModal.rect.width / 2,
+      y: osModal.rect.y + osModal.rect.height / 2,
+    };
+    expect(Math.abs(centre.x - (second.usable.x + second.usable.width / 2))).toBeLessThanOrEqual(1);
+    expect(Math.abs(centre.y - (second.usable.y + second.usable.height / 2))).toBeLessThanOrEqual(
+      1,
+    );
+    // App-modal: while it is up, no other window of the app resizes (their
+    // content already takes no input).
+    expect(resizable(osA)).toEqual([]);
+    expect(resizable(osB)).toEqual([]);
+    expect(osA.regions.some((region) => region.kind === "drag")).toBe(true);
+    s.native.push(osModal, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osModal, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    await answered;
+    expect(osModal.disposed).toBe(true);
+    expect(resizable(osB).length).toBeGreaterThan(0);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an app's own utility window (a compact frame) is a normal OS window", async () => {
+  const s = standalone();
+  try {
+    await s.mount("Tips", { utility: true });
+    await s.settle();
+    const os = s.native.windows.find((each) => each.title === "Tips");
+    if (!os) throw new Error("no OS window");
+    expect(os.options.kind ?? "normal").toBe("normal");
+    expect(os.parented).toBe(null);
   } finally {
     s.dispose();
   }
@@ -806,13 +853,65 @@ test("an owned tool window (a dock float) is a utility window parented to its ow
   const s = standalone();
   try {
     const { win: owner, os: osOwner } = await placedAt(s, "Burst", 100, 100);
-    const float = await s.mount("Tools", { utility: true });
-    s.system.setOwner(float, owner);
+    // As floatDockPanel makes one: a tool window, owned once it mounts.
+    const float = await s.mount("Tools", { utility: true, toolWindow: true });
+    s.system.setOwner(float, owner, { tool: true });
     await s.settle();
     const osFloat = s.native.windows.find((each) => each.title === "Tools");
     if (!osFloat) throw new Error("no float window");
     expect(osFloat.options.kind).toBe("utility");
     expect(osFloat.parented).toEqual({ parent: s.native.handleOf(osOwner), modal: false });
+    // The OS makes it the key window (a click in it): its owner keeps the
+    // active look, as it does beside a sheet.
+    s.native.focus(osFloat);
+    await s.settle();
+    expect(windowSystem(owner).frameState().active).toBe(true);
+    expect(windowSystem(float).frameState().active).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Children of a window that goes ──
+
+test("a tool window outlives its owner's OS window instead of breaking the pump", async () => {
+  const s = standalone();
+  try {
+    const { win: owner } = await placedAt(s, "Burst", 100, 100);
+    const float = await s.mount("Tools", { utility: true, toolWindow: true });
+    s.system.setOwner(float, owner, { tool: true });
+    await s.settle();
+    const osFloat = s.native.windows.find((each) => each.title === "Tools");
+    if (!osFloat) throw new Error("no float window");
+    expect(osFloat.parented?.parent).not.toBe(null);
+    // The owner goes by a path that does not take its float with it first.
+    owner.dispose();
+    await s.settle();
+    expect(osFloat.disposed).toBe(false);
+    expect(osFloat.parented?.parent ?? null).toBe(null);
+    expect(s.host.windows()).toEqual([float]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window's menus and popovers close with it", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const popover = openPopover(
+      { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content: new Text("Popover") },
+      s.environment,
+    );
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("no popover window");
+    a.dispose();
+    await s.settle();
+    expect(window.disposed).toBe(true);
+    expect(popover.lifecycle).toBe("disposed");
   } finally {
     s.dispose();
   }

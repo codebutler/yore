@@ -263,6 +263,8 @@ export interface ToolkitAdHocWindowOpts {
   noActivate?: boolean;
   noTaskButton?: boolean;
   utility?: boolean;
+  /** A tool window its maker will own (a dock panel's float). */
+  toolWindow?: boolean;
   compact?: boolean;
   paper?: boolean;
   sticky?: boolean;
@@ -360,6 +362,7 @@ export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
         title: `dock-float:${request.panel}:${String(++floatSerial)}`,
         label: request.title,
         utility: true,
+        toolWindow: true,
         noMinimize: true,
         noMaximize: true,
         noTaskButton: true,
@@ -375,7 +378,7 @@ export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
       },
       (tool) => tool,
     );
-    desktopWindowSystem().setOwner(win, owner);
+    desktopWindowSystem().setOwner(win, owner, { tool: true });
     win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 
     const focus = request.focus !== false;

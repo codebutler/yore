@@ -29,6 +29,12 @@ export class FakeOsWindow {
   onScreen = false;
   /** Frames presented, or attempted while off screen. */
   presents = 0;
+  /** The display it is on (a test moves it to another). */
+  display: { bounds: NativeScreenRect; usable: NativeScreenRect; scale: number } = {
+    bounds: { x: 0, y: 0, width: 1440, height: 900 },
+    usable: USABLE,
+    scale: 1,
+  };
   /** Whether text input was last started (`textInput`) in it. */
   textInputActive = false;
   /** What `setParent` last made it: above `parent`, blocking its input
@@ -79,7 +85,10 @@ export class FakeOsWindow {
       if (onScreen !== undefined) this.onScreen = onScreen;
     };
     const fake: Partial<NativeSkiaWindow> = {
-      poll: () => this.status(),
+      poll: () => {
+        if (this.disposed) throw new Error("Native window disposed");
+        return this.status();
+      },
       acquireFrame: (geometry) => {
         const surface = this.kit.MakeSurface(
           geometry.surfacePixels.width,
@@ -135,11 +144,7 @@ export class FakeOsWindow {
         this.title = title;
       },
       screenRect: () => this.rect,
-      displayBounds: () => ({
-        bounds: { x: 0, y: 0, width: 1440, height: 900 },
-        usable: USABLE,
-        scale: 1,
-      }),
+      displayBounds: () => this.display,
       dispose: () => {
         if (this.disposed) return;
         this.disposed = true;
@@ -187,8 +192,17 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     shown(fake: FakeOsWindow) {
       if (fake.options.kind === "menu") focused(fake);
     },
-    // ...and gives it back to its parent as it goes.
+    // ...and gives it back to its parent as it goes. A window's children
+    // (popups, and windows parented with setParent) close with it, as SDL
+    // closes them.
     disposed(fake: FakeOsWindow) {
+      const handle = handleOf(fake);
+      for (const child of windows)
+        if (
+          !child.disposed &&
+          (child.options.parent === handle || child.parented?.parent === handle)
+        )
+          child.window().dispose();
       if (key !== fake) return;
       key = null;
       const parent = fake.options.parent && handles.get(fake.options.parent);

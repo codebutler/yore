@@ -27,6 +27,9 @@ export interface WindowManifest {
   noActivate?: boolean;
   noTaskButton?: boolean;
   utility?: boolean;
+  /** A tool window its maker will own (a dock panel's float): a host with
+   *  real OS windows keeps it above its owner as a utility window. */
+  toolWindow?: boolean;
   compact?: boolean;
   paper?: boolean;
   sticky?: boolean;

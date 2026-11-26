@@ -102,6 +102,9 @@ interface WindowRecord {
   /** The window it is a child of (`setParent`): a sheet's parent, a tool
    *  window's owner. */
   parent: WindowRecord | null;
+  /** A screen modal: centred on `display` (its opener's), whatever place
+   *  the shared policy `asked` for (which is what it reads back). */
+  modal: { readonly display: NativeScreenRect; asked: { left: number; top: number } } | null;
   /** Its sheets: while one is open it only drags (`setParent` modal). */
   readonly sheets: Set<WindowRecord>;
   /** The OS gave its keyboard to one of its popups (a menu opening): the
@@ -132,6 +135,19 @@ function popupKind(root: WidgetNode): "menu" | "tooltip" | null {
   if (state.semantics.role === "tooltip") return "tooltip";
   if (root.kind === "popover" || state.semantics.role === "menu") return "menu";
   return null;
+}
+
+/** A `size` rect centred on `display`, screen points. */
+function centredOn(
+  display: NativeScreenRect,
+  size: { readonly width: number; readonly height: number },
+): NativeScreenRect {
+  return {
+    x: display.x + (display.width - size.width) / 2,
+    y: display.y + (display.height - size.height) / 2,
+    width: size.width,
+    height: size.height,
+  };
 }
 
 /** Until a window says which display the app is on. */
@@ -188,6 +204,8 @@ export function createNativeWindowHost(
   /** The window a root that is not a popup is drawn over, while one is
    *  opened for a particular window (a sheet's dim). */
   let overlayOver: Window | null = null;
+  /** The screen modals up now (`presentWindow` with no parent). */
+  const screenModals = new Set<WindowRecord>();
   let desktop = FALLBACK_DESKTOP;
   /** The screen point the desktop's (0, 0) is: the display's usable origin. */
   let origin: { x: number; y: number } | null = null;
@@ -237,12 +255,21 @@ export function createNativeWindowHost(
   function placement(record: () => WindowRecord): NativeWindowPlacement {
     return {
       position() {
-        const { screen } = record();
+        const current = record();
+        // A screen modal's place is its display's centre; the policy's own
+        // place for it is what it reads back.
+        if (current.modal) return current.modal.asked;
+        const { screen } = current;
         return { left: screen.x - at().x, top: screen.y - at().y };
       },
       moveTo(left, top) {
         const current = record();
         if (current.disposed) return;
+        if (current.modal) {
+          current.modal.asked = { left, top };
+          setRect(current, centredOn(current.modal.display, current.screen));
+          return;
+        }
         const x = left + at().x;
         const y = top + at().y;
         // A maximized or minimized window's place is the OS's until it is
@@ -269,8 +296,24 @@ export function createNativeWindowHost(
     if (inputWindow === record) inputWindow = null;
     record.parent?.sheets.delete(record);
     record.parent = null;
-    // Its popups close with it (the OS closes a window's children with it).
-    for (const popup of popups.values()) if (popup.base === record) forgetPopup(popup);
+    screenModals.delete(record);
+    // Its popups close with it (the OS closes a window's children with
+    // it), and so do their roots: a menu with no window to show in is not
+    // left open.
+    for (const popup of popups.values())
+      if (popup.base === record) {
+        forgetPopup(popup);
+        if (popup.root.lifecycle !== "disposed") popup.root.dispose();
+      }
+    // A window parented to it (a sheet, a tool window) is the window
+    // system's to close: it is unparented first, so the OS does not close
+    // it underneath its window.
+    for (const child of records.values())
+      if (child.parent === record) {
+        child.parent = null;
+        record.sheets.delete(child);
+        child.os.setParent(null, false);
+      }
     record.os.dispose();
   }
 
@@ -299,6 +342,16 @@ export function createNativeWindowHost(
     if (!record) throw new Error("A transient window must be mounted first");
     const parent = request.sheet ? records.get(request.sheet) : undefined;
     let dim: Surface | null = null;
+    if (!parent) {
+      // App-modal: on the display of the window it was opened from (the
+      // key window's, else its own), and the app's other windows only drag
+      // while it is up.
+      const from = opener(record);
+      const display = (from ?? record).os.displayBounds().usable;
+      const frame = win.frame();
+      record.modal = { display, asked: { left: frame.left, top: frame.top } };
+      screenModals.add(record);
+    }
     if (parent) {
       record.parent = parent;
       parent.sheets.add(record);
@@ -319,7 +372,11 @@ export function createNativeWindowHost(
       }
     }
     const release = () => {
-      if (!parent) return;
+      if (!parent) {
+        screenModals.delete(record);
+        record.modal = null;
+        return;
+      }
       parent.sheets.delete(record);
       if (record.parent === parent) record.parent = null;
       if (!record.disposed) record.os.setParent(null, false);
@@ -363,11 +420,11 @@ export function createNativeWindowHost(
 
   /** The window a menu or tooltip opened now is opened from: the one whose
    *  input was dispatched last, else the key window, else the newest. */
-  function opener(): WindowRecord | null {
-    if (inputWindow && !inputWindow.disposed) return inputWindow;
+  function opener(except: WindowRecord | null = null): WindowRecord | null {
+    if (inputWindow && !inputWindow.disposed && inputWindow !== except) return inputWindow;
     const key = focused && records.get(focused);
-    if (key) return key;
-    return [...records.values()].at(-1) ?? null;
+    if (key && key !== except) return key;
+    return [...records.values()].filter((each) => each !== except).at(-1) ?? null;
   }
 
   function mountRoot(
@@ -494,8 +551,9 @@ export function createNativeWindowHost(
       borderless: true,
       resizable,
       // A tool window (a dock panel's float) is one the OS keeps above its
-      // owner and out of the Dock's window list.
-      ...(presentation?.utility ? { kind: "utility" as const } : {}),
+      // owner and out of the Dock's window list. An app's own utility-framed
+      // window (`utility`: Yore's compact frame) is an ordinary window.
+      ...(presentation?.toolWindow ? { kind: "utility" as const } : {}),
       hidden: true,
     });
     let record: WindowRecord | undefined;
@@ -516,6 +574,7 @@ export function createNativeWindowHost(
         title: null,
         regions: "",
         parent: null,
+        modal: null,
         sheets: new Set(),
         lentToPopup: false,
         disposed: false,
@@ -651,8 +710,15 @@ export function createNativeWindowHost(
       const frame = win.frame();
       const place = record.pending ?? record.screen;
       record.pending = null;
-      if (frame.width > 0 && frame.height > 0)
-        setRect(record, { x: place.x, y: place.y, width: frame.width, height: frame.height });
+      if (frame.width > 0 && frame.height > 0) {
+        const size = { width: frame.width, height: frame.height };
+        setRect(
+          record,
+          record.modal
+            ? centredOn(record.modal.display, size)
+            : { x: place.x, y: place.y, ...size },
+        );
+      }
     }
     const title = win.label();
     if (title !== record.title) {
@@ -666,11 +732,11 @@ export function createNativeWindowHost(
       record.parent = ownerRecord;
       os.setParent(ownerRecord?.os ?? null, false);
     }
-    // While a sheet is open the window only drags: the sheet is modal.
+    // While a sheet is open the window only drags: the sheet is modal. So
+    // does every other window while a screen modal is up (app-modal).
+    const blocked = record.sheets.size > 0 || [...screenModals].some((modal) => modal !== record);
     const regions = frameHitRegions(win).map((region) =>
-      record.sheets.size && region.kind !== "drag"
-        ? { ...region, kind: "normal" as const }
-        : region,
+      blocked && region.kind !== "drag" ? { ...region, kind: "normal" as const } : region,
     );
     const key = JSON.stringify(regions);
     if (key !== record.regions) {

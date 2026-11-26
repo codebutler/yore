@@ -13,17 +13,20 @@ function droppedName(path: string): string {
 /** What a dropped file's MIME type is, from its path (the host's table). */
 export type DroppedFileMime = (path: string) => string;
 
+/** Reads a dropped file (a folder: its tree). With `keepPath` each item
+ *  carries its own path: a drop of files that stay where they are. */
 export async function readDroppedFile(
   path: string,
   mimeOf: DroppedFileMime,
+  keepPath = false,
 ): Promise<ExternalDropFile> {
   const info = await lstat(path);
   if (info.isSymbolicLink()) throw new Error(`Symbolic links cannot be imported: ${path}`);
   if (info.isDirectory()) {
     const children: ExternalDropFile[] = [];
     for (const name of await readdir(path))
-      children.push(await readDroppedFile(join(path, name), mimeOf));
-    return { name: droppedName(path), children };
+      children.push(await readDroppedFile(join(path, name), mimeOf, keepPath));
+    return { name: droppedName(path), children, ...(keepPath ? { path } : {}) };
   }
   // Validate and read the same descriptor. O_NONBLOCK prevents a raced-in
   // FIFO from hanging admission before fstat can reject it.
@@ -35,6 +38,7 @@ export async function readDroppedFile(
       name: droppedName(path),
       mime: mimeOf(path),
       bytes: new Uint8Array(await file.readFile()),
+      ...(keepPath ? { path } : {}),
     };
   } finally {
     await file.close();
@@ -62,7 +66,10 @@ export function createExternalFileDrop(options: {
   cancel(): void;
   /** A dropped file's MIME type, from its path. */
   mimeOf: DroppedFileMime;
-  read?: (path: string) => Promise<ExternalDropFile>;
+  /** Reads one dropped path; `stays` is true for files that stay where
+   *  they are (SDL's dropped paths), false for a promise drop's temporary
+   *  copies. */
+  read?: (path: string, stays: boolean) => Promise<ExternalDropFile>;
   remove?: (root: string) => Promise<void>;
   onError(error: unknown): void;
   /** Hears the paths of a drop no target took (dropped where nothing takes
@@ -107,10 +114,13 @@ export function createExternalFileDrop(options: {
     batch: readonly string[],
     receipt: (files: readonly ExternalDropFile[]) => boolean,
     acquired: number,
+    stays: boolean,
   ) {
     // Await every read even after one fails, so teardown never abandons IO.
-    const read = options.read ?? ((path: string) => readDroppedFile(path, options.mimeOf));
-    const results = await Promise.allSettled(batch.map(read));
+    const read =
+      options.read ??
+      ((path: string, keep: boolean) => readDroppedFile(path, options.mimeOf, keep));
+    const results = await Promise.allSettled(batch.map((path) => read(path, stays)));
     if (retired || generation !== acquired) return;
     const failures = results.flatMap((result): unknown[] =>
       result.status === "rejected" ? [result.reason] : [],
@@ -153,7 +163,7 @@ export function createExternalFileDrop(options: {
             if (generation === entry.acquired) cancel();
             return;
           }
-          await deliver(files.paths, entry.receipt, entry.acquired);
+          await deliver(files.paths, entry.receipt, entry.acquired, false);
         } finally {
           await remove(files.root);
         }
@@ -185,7 +195,7 @@ export function createExternalFileDrop(options: {
             }
           return;
         }
-        track(deliver(batch, receipt, generation));
+        track(deliver(batch, receipt, generation, true));
       }
     },
     cancel,

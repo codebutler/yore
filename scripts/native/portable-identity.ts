@@ -1,7 +1,11 @@
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import type { SqliteFileHost } from "../../sdk/system/files/internal/backends/sqlite-host.ts";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
-import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
+import {
+  applyIdentityPatch,
+  type IdentityPatch,
+  type IdentityRecord,
+} from "../../sdk/system/identity/internal/identity-storage.ts";
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { createSqliteRecordStore } from "./record-store-core.ts";
 import { decodePortableValue, encodePortableValue } from "./portable-value-codec.ts";
@@ -35,6 +39,17 @@ function identity(value: unknown): value is IdentityRecord {
   );
 }
 
+function identityPatch(value: unknown): value is IdentityPatch {
+  return (
+    record(value) &&
+    (value.screenName === undefined ||
+      value.screenName === null ||
+      typeof value.screenName === "string") &&
+    (value.profile === undefined || typeof value.profile === "string") &&
+    (value.prefs === undefined || preferences(value.prefs))
+  );
+}
+
 function neighbors(value: unknown): value is NetFsIdentity {
   if (!record(value)) return false;
   const paths = value.sharedPaths;
@@ -53,6 +68,10 @@ function neighbors(value: unknown): value is NetFsIdentity {
 export function createPortableIdentity(options: {
   path: string;
   host: SqliteFileHost;
+  /** Several processes share the file (standalone apps): the first keypair
+   *  stored stays, and a write of a different one is dropped, in the same
+   *  transaction, so two apps creating the identity at once keep one. */
+  keepStoredKeypair?: boolean;
 }): IdentityPersistence & { dispose(): void; disposeAsync(): Promise<void> } {
   const records = createSqliteRecordStore<unknown>({
     ...options,
@@ -90,6 +109,10 @@ export function createPortableIdentity(options: {
     const snapshot = decodePortableValue(encodePortableValue(value));
     validate(key, snapshot);
     records.transaction("readwrite", (tx) => {
+      if (options.keepStoredKeypair && key === "identity" && identity(snapshot)) {
+        const stored = tx.get([], key);
+        if (identity(stored) && stored.nostrPubkey !== snapshot.nostrPubkey) return;
+      }
       tx.put([], key, snapshot);
     });
   }
@@ -105,6 +128,21 @@ export function createPortableIdentity(options: {
     setIdentity(value) {
       return promiseFrom(() => {
         write("identity", value);
+      });
+    },
+    updateIdentity(patch) {
+      return promiseFrom(() => {
+        const snapshot = decodePortableValue(encodePortableValue(patch));
+        if (!identityPatch(snapshot)) throw new TypeError("Invalid identity patch");
+        return records.transaction("readwrite", (tx) => {
+          const stored = tx.get([], "identity");
+          if (stored === null) return null;
+          if (!identity(stored)) throw new TypeError("Invalid portable identity record");
+          const next = applyIdentityPatch(stored, snapshot);
+          validate("identity", next);
+          tx.put([], "identity", next);
+          return next;
+        });
       });
     },
     readNeighborIdentity() {

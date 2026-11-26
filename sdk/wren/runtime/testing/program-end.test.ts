@@ -1,6 +1,6 @@
 import { captureMethod } from "./capture-method.ts";
 import { required as strictFixture } from "../../../std/testing/required.ts";
-import { expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import {
   addForm,
   blankProject,
@@ -18,6 +18,16 @@ import {
   type Program,
 } from "../../../system/program/internal/program.ts";
 import { until } from "../../test-vm.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 function codeProgram(body: string) {
   return setModuleCode(

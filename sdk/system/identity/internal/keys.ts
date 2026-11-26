@@ -15,7 +15,14 @@ import {
 // Buzz's sign-on flow) fills it in via setScreenName.
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
-import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
+import {
+  getIdentity,
+  onIdentityChange,
+  setIdentity,
+  updateIdentityFields,
+  type IdentityPatch,
+  type IdentityRecord,
+} from "./identity-storage.ts";
 import { migrateLegacyBuzzPrefs } from "./legacy-buzz-prefs.ts";
 import { getAppValue, setAppValue } from "../../prefs.ts";
 import {
@@ -50,6 +57,8 @@ export type PrefValue = string | boolean | Record<string, unknown>;
 let cached: Identity | null = null;
 let loadPromise: Promise<Identity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
 
+let stopFollowing: (() => void) | null = null; // the stored identity's change watch
+
 let cacheRevision = identityPersistenceRevision();
 function syncIdentityLifetime(): void {
   const revision = identityPersistenceRevision();
@@ -57,6 +66,45 @@ function syncIdentityLifetime(): void {
   cacheRevision = revision;
   cached = null;
   loadPromise = null;
+  stopFollowing?.();
+  stopFollowing = null;
+}
+
+/** Copies the stored fields another app may change onto the loaded
+ *  identity (the same object: callers hold it). */
+function adoptFields(identity: Identity, rec: IdentityRecord): void {
+  identity.screenName = rec.screenName;
+  identity.profile = rec.profile || "";
+  identity.prefs = { ...(rec.prefs ?? DEFAULT_PREFS) };
+}
+
+/** Keeps the loaded identity's fields current when another process (another
+ *  standalone app sharing the store) changes the stored record. */
+function followStoredIdentity(revision: number): void {
+  stopFollowing?.();
+  stopFollowing = onIdentityChange(() => {
+    void getIdentity().then(
+      (rec) => {
+        if (revision !== cacheRevision || !cached || !rec) return;
+        if (rec.nostrPubkey === cached.nostrPubkey) adoptFields(cached, rec);
+      },
+      (error: unknown) => {
+        console.error("[identity] could not re-read the changed identity", error);
+      },
+    );
+  });
+}
+
+/** Writes the patch onto the stored identity and adopts what was stored. */
+async function updateFields(patch: IdentityPatch): Promise<void> {
+  syncIdentityLifetime();
+  const revision = cacheRevision;
+  const cur = cached ?? (await loadOrCreate());
+  assertIdentityPersistenceRevision(revision);
+  const rec = await updateIdentityFields(patch);
+  assertIdentityPersistenceRevision(revision);
+  if (!rec) throw new Error("identity record missing"); // loadOrCreate() always writes one first
+  adoptFields(cur, rec);
 }
 
 /** Mint a throwaway secp keypair (tests / one-shot). Not persisted. */
@@ -112,6 +160,11 @@ export async function loadOrCreate() {
         createdTs: Date.now(),
       };
       await setIdentity(rec);
+      // Another process sharing the store may have created its keypair at
+      // the same moment, and a store that keeps the first one dropped this
+      // one: hold what was stored.
+      rec = (await getIdentity()) ?? rec;
+      assertIdentityPersistenceRevision(revision);
     } else if (!rec.prefs) {
       rec.prefs = { ...DEFAULT_PREFS };
     } else {
@@ -123,46 +176,29 @@ export async function loadOrCreate() {
     }
     assertIdentityPersistenceRevision(revision);
     cached = toIdentity(rec);
+    followStoredIdentity(revision);
     return cached;
   })();
   return loadPromise;
 }
 
-async function currentRecord(): Promise<IdentityRecord> {
-  const rec = await getIdentity();
-  if (!rec) throw new Error("identity record missing"); // loadOrCreate() always writes one first
-  return rec;
-}
-
 /** Saves screen name and/or profile on the identity (the public
- *  setScreenName / setProfile call this). */
+ *  setScreenName / setProfile call this). Only these fields are written, so
+ *  another app's change to a different field stays. */
 export async function saveIdentityFields(fields: {
   screenName?: string;
   profile?: string;
 }): Promise<void> {
-  syncIdentityLifetime();
-  const revision = cacheRevision;
-  const cur = cached ?? (await loadOrCreate());
-  assertIdentityPersistenceRevision(revision);
-  const rec = await currentRecord();
-  assertIdentityPersistenceRevision(revision);
-  if (fields.screenName !== undefined) cur.screenName = rec.screenName = fields.screenName;
-  if (fields.profile !== undefined) cur.profile = rec.profile = fields.profile;
-  await setIdentity(rec);
+  await updateFields({
+    ...(fields.screenName !== undefined ? { screenName: fields.screenName } : {}),
+    ...(fields.profile !== undefined ? { profile: fields.profile } : {}),
+  });
 }
 
 /** Stores one desktop preference on the identity record (the script
  *  permission grants live here). Programs keep their values with Prefs. */
 export async function setPref(key: string, value: PrefValue) {
-  syncIdentityLifetime();
-  const revision = cacheRevision;
-  const cur = cached ?? (await loadOrCreate());
-  assertIdentityPersistenceRevision(revision);
-  cur.prefs[key] = value;
-  const rec = await currentRecord();
-  assertIdentityPersistenceRevision(revision);
-  rec.prefs = { ...rec.prefs, [key]: value };
-  await setIdentity(rec);
+  await updateFields({ prefs: { [key]: value } });
 }
 
 /** The loaded identity, private key included, or null before loadOrCreate. */

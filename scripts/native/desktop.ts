@@ -1242,6 +1242,11 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/native/audio/speech.ts"),
     ]);
     cleanups.push(bindSpeechAudio(() => createNativeSpeechAudio(audio)));
+    const [{ bindAlertAnnouncer }, { speechAlertAnnouncer }] = await Promise.all([
+      import("../../sdk/system/dialog/internal/alert-announcer.ts"),
+      import("../../shell/talking-alerts.ts"),
+    ]);
+    cleanups.push(bindAlertAnnouncer(speechAlertAnnouncer));
     const [{ bindAudioMedia }, { nativeAudioMedia }] = await Promise.all([
       import("../../sdk/platform/media.ts"),
       import("../../sdk/platform/native/audio/media.ts"),

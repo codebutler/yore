@@ -291,6 +291,7 @@ export function createDesktopAppRuntime(options: DesktopAppRuntimeOptions) {
     scheduling: options.scheduling,
     windows: options.windows,
     loadDevelopmentHost: options.loadDevelopmentHost,
+    ...(options.missingApp ? { missingApp: options.missingApp } : {}),
     createFactoryContext: (scope, catalog, program) =>
       createProcessContext(
         scope,

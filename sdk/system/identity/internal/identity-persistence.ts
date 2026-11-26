@@ -1,4 +1,4 @@
-import type { IdentityRecord } from "./identity-storage.ts";
+import type { IdentityPatch, IdentityRecord } from "./identity-storage.ts";
 import type { NetFsIdentity } from "../../neighbors/identity.ts";
 
 /** Existing identity records; key generation and migration stay in system policy. */
@@ -7,6 +7,14 @@ export interface IdentityPersistence {
   setIdentity(record: IdentityRecord): Promise<unknown>;
   readNeighborIdentity(): Promise<NetFsIdentity | null>;
   writeNeighborIdentity(record: NetFsIdentity): Promise<void>;
+  /** Changes only the patch's fields (its prefs merged key by key) on the
+   *  stored record, in one write: a store several processes share keeps
+   *  another's change to a different field. Resolves with the stored record,
+   *  or null when there is none. Absent: read, merge and set. */
+  updateIdentity?(patch: IdentityPatch): Promise<IdentityRecord | null>;
+  /** Hears another process change the stored identity (absent: a store no
+   *  other process writes). */
+  onIdentityChange?(listener: () => void): () => void;
 }
 
 let selected: IdentityPersistence | null = null;

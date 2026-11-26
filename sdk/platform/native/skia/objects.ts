@@ -2174,10 +2174,61 @@ export function createNativeSkiaFromBindings(
       );
     },
   };
+  /** The picked paths a finished file panel reports, `{"paths":[...]}`. */
+  function panelPaths(bytes: Uint8Array): string[] {
+    const end = bytes.indexOf(0);
+    const parsed: unknown = JSON.parse(
+      decoder.decode(bytes.subarray(0, end < 0 ? undefined : end)),
+    );
+    const paths: unknown =
+      parsed && typeof parsed === "object" && "paths" in parsed ? parsed.paths : null;
+    if (!Array.isArray(paths) || !paths.every((path) => typeof path === "string"))
+      throw new Error("File panel reported malformed paths");
+    return paths;
+  }
   return {
     kit,
     effects,
     createWindow,
+    /** Starts an Open or Save panel for a JSON request (built by
+     *  `sdk/platform/native/macos/file-panels.ts`): a sheet on the window
+     *  whose host handle is `host`, or free-standing when it is 0. One panel
+     *  at a time; poll `filePanelStatus`. */
+    openFilePanel(request: string, host = 0): void {
+      live();
+      const bytes = encoder.encode(request);
+      status(s.ys_host_file_panel_open(host, bytes, bytes));
+    },
+    /** The showing panel's outcome: `pending`, then the paths picked or
+     *  `cancelled`. Reading an outcome frees the slot for the next panel;
+     *  throws when no panel was opened. */
+    filePanelStatus():
+      | { readonly state: "pending" | "cancelled" }
+      | { readonly state: "picked"; readonly paths: string[] } {
+      live();
+      let out = new Uint8Array(16 * 1024);
+      for (;;) {
+        const value = status(s.ys_host_file_panel_status(out, out));
+        if (value === 0) return { state: "pending" };
+        if (value === 2) return { state: "cancelled" };
+        if (value === 1) return { state: "picked", paths: panelPaths(out) };
+        if (value !== 3) throw new Error(`Unknown file panel status ${String(value)}`);
+        out = new Uint8Array(new DataView(out.buffer).getUint32(0, true));
+      }
+    },
+    /** Closes the showing panel as if cancelled; false when none shows. */
+    cancelFilePanel(): boolean {
+      live();
+      return status(s.ys_host_file_panel_cancel()) === 1;
+    },
+    /** Moves an item to the Trash; its path there. */
+    trash(path: string): string {
+      live();
+      const bytes = encoder.encode(path);
+      const out = new Uint8Array(64 * 1024);
+      const length = status(s.ys_host_trash(bytes, bytes, out, out));
+      return decoder.decode(out.subarray(0, length));
+    },
     /** Replays GpuAttribution (metal.mm) over a scripted arrival order, for
      * tests: `["span", created, start, end]` or `["frame", id, markerStart,
      * markerEnd, presentStart, presentEnd, flushed, committed]`, seconds. */

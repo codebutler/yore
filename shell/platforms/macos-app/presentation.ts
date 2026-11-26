@@ -1,22 +1,28 @@
 import { composeDesktopHostServices } from "../../desktop-host-service-composition.ts";
 import { PLAIN_DESKTOP_PRESENTATION } from "../yoreos.ts";
-import { createCatalogVfs } from "../../../sdk/system/apps/internal/catalog-vfs.ts";
 import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { startPackagedSession } from "./session.ts";
 import { runStandaloneWindow } from "./window.ts";
-import type { UserFsBackend } from "../../../sdk/system/files/internal/user-fs-contract.ts";
-import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
-import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
+import { realFileOperations } from "../../../sdk/platform/real-files.ts";
+import {
+  createNativeFilePanelHost,
+  type NativeFilePanels,
+} from "../../../sdk/platform/native/macos/file-panels.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
-  native: Parameters<typeof runStandaloneWindow>[0],
+  native: Parameters<typeof runStandaloneWindow>[0] & NativeFilePanels,
   layout: Parameters<typeof runStandaloneWindow>[1],
   readAsset: (path: string) => Promise<ArrayBuffer>,
-  openUserFs: () => UserFsBackend,
+  /** Where app data folders are (`~/Library/Application Support/Yore`). */
+  appDataRoot: string,
 ) {
+  // The Mac's own Open/Save panels. They open free-standing: a panel gets no
+  // parent window until the app has native windows of its own.
+  const filePanels = createNativeFilePanelHost(native);
   const links = nativeExternalLinks((error) => {
     console.error(error);
   });
@@ -31,30 +37,10 @@ export async function presentPackage(
         links.open(url);
       },
       async mount(environment) {
-        const files = createCatalogVfs({
-          userFs: openUserFs(),
-          catalog: pkg.catalog,
-          bundledWaps: pkg.bundledWaps,
-          readBundledBody: async (path) => new TextDecoder().decode(await readAsset(path)),
-          fileContent: {
-            async readSiteFile(path) {
-              return new Blob([await readAsset(path)], { type: mimeForName(path) });
-            },
-            createReadUrl(blob) {
-              const url = URL.createObjectURL(blob);
-              return {
-                url,
-                release: () => {
-                  URL.revokeObjectURL(url);
-                },
-              };
-            },
-          },
-        });
+        const files = createRealFileSystem({ ops: realFileOperations(), appDataRoot });
         const suspendListeners = new Set<() => void>();
-        const owner = await startPackagedSession(pkg.initialApp, files, {
+        const owner = await startPackagedSession(pkg, files, readAsset, {
           environment,
-          bundledWaps: pkg.bundledWaps,
           services: composeDesktopHostServices({
             engine: () => null,
             webContent: () => null,
@@ -62,8 +48,7 @@ export async function presentPackage(
           platform: {
             isApple: true,
             portableLinkBase: "https://yore.computer/",
-            // The Yore picker until the app gets native panels.
-            filePanels: yoreFilePanelHost,
+            filePanels,
             faults: nativeFaultHost(() => {
               restart.abort();
             }),

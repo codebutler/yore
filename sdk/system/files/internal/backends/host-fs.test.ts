@@ -356,6 +356,14 @@ describe("hostFS write side", () => {
     expect(await root.file("raw.bin").blob.text()).toBe("RAW");
   });
 
+  test("a text body that begins with data: is written verbatim", async () => {
+    const { root, fs } = makeFs((r) => r.addFile("n.txt", "old", "text/plain"));
+    await fs.write("/notes.yaml", { type: "note", body: "data:x,y" });
+    expect(await root.file("notes.yaml").blob.text()).toBe("data:x,y");
+    await fs.patch("/n.txt", { body: "data: a, b" });
+    expect(await root.file("n.txt").blob.text()).toBe("data: a, b");
+  });
+
   test("mkdir creates nested folders idempotently", async () => {
     const { root, fs } = makeFs();
     const rec = await fs.mkdir("/A/B");

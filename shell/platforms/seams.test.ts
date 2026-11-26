@@ -2,7 +2,7 @@
 // `owner` column says it does.
 
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,6 +16,9 @@ import { recordingWindowEnvironment } from "../../sdk/gui/test-environment.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
+import { createRealFileSystem } from "../../sdk/system/files/internal/real-file-system.ts";
+import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
+import { realFileOperations } from "../../sdk/platform/real-files.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { bindFilePanelHost } from "../../sdk/platform/file-panels.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
@@ -53,7 +56,8 @@ function expectedRootBindings(platform: Platform): SeamName[] {
   return SEAMS.filter((entry) => {
     const owner = entry.owner[platform];
     if (platform === "yoreos" && "adapters" in entry) return false;
-    if (owner === "unavailable") return !("unbound" in entry);
+    // Only the macOS root stubs what it does not provide.
+    if (owner === "unavailable") return platform === "macos-app" && !("unbound" in entry);
     return true;
   })
     .map((entry) => entry.seam)
@@ -111,12 +115,13 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
   const path = join(profile, "package.ts");
   await writeAppPackage("glyphs", path);
   const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
-  const files = createNativeVfs({
-    catalog: appPackage.catalog,
-    rootDirectory: profile,
-    bundledWaps: appPackage.bundledWaps,
-    readBundledBody: (url) => readFile(resolve(repository, url), "utf8"),
-  });
+  const home = join(profile, "home");
+  await mkdir(join(home, "Documents"), { recursive: true });
+  const ops = { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home };
+  const readAsset = async (asset: string) => {
+    const bytes = await readFile(resolve(repository, asset));
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  };
   const storage = createNativeStorage(profile);
   const screen = recordingWindowEnvironment(800, 600);
   const environment = new UiEnvironment(
@@ -131,10 +136,13 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
     screen.scheduler.advance(16);
   }, 16);
   const recording = recordSeamBindings();
-  const release = bindMacosAppPlatform(storage);
+  const release = bindMacosAppPlatform(storage, ops);
   try {
-    const session = await startPackagedSession(appPackage.initialApp, files, {
-      bundledWaps: appPackage.bundledWaps,
+    const files = createRealFileSystem({
+      ops: realFileOperations(),
+      appDataRoot: join(profile, "support"),
+    });
+    const session = await startPackagedSession(appPackage, files, readAsset, {
       environment,
       platform: testHostPlatform({ isApple: true }).platform,
       services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
@@ -182,7 +190,10 @@ test("every seam the macOS app stubs throws the unavailable error when reached",
   expect(Object.keys(STUBBED).sort()).toEqual([...stubbed].sort());
   const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
   const storage = createNativeStorage(profile);
-  const release = bindMacosAppPlatform(storage);
+  const release = bindMacosAppPlatform(
+    storage,
+    bunRealFileOperations(() => Promise.resolve(null)),
+  );
   try {
     for (const seam of stubbed) {
       const reaches = STUBBED[seam];

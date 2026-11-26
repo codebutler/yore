@@ -8,21 +8,31 @@
  * not bound": there is no silent fallback to another picker.
  */
 
+import type { Window } from "../gui/toolkit.ts";
+
 /** What a dialog asks the panel for. */
 export interface FilePanelRequest {
-  /** One file, several files, a folder, or a place to save. */
-  readonly mode: "file" | "files" | "directory" | "save";
+  /** A file, a folder, either one, or a place to save. */
+  readonly mode: "file" | "directory" | "any" | "save";
+  /** Several items can be picked (never for "save"). */
+  readonly multiple?: boolean;
   readonly title?: string;
   /** Guidance shown inside the panel. */
   readonly message?: string;
+  /** The OK button's label; none: the host's own. */
+  readonly okLabel?: string;
   /** The folder the panel starts in. */
   readonly startPath?: string;
   /** The name a Save panel suggests. */
   readonly defaultName?: string;
-  /** The kinds of file that can be picked: extensions, MIME types or file kinds. */
+  /** The kinds of file that can be picked: extensions (".png"), MIME types
+   *  ("image/png", "image/*") or Yore file kinds ("note", "image", "music",
+   *  "movie", "file"). */
   readonly types?: readonly string[];
-  /** The native window the panel is a sheet on; none: a free-standing panel. */
-  readonly parent?: number | null;
+  /** The window the panel belongs to, as a sheet; none: a free-standing
+   *  panel. A host that cannot hang a panel from this window opens it
+   *  free-standing. */
+  readonly parent?: Window | null;
 }
 
 /** A host's file panels. */

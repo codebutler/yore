@@ -482,10 +482,13 @@ export function installedAppProgram(
   title: string,
   path: string,
   entry?: string,
+  source?: () => Promise<string>,
 ): () => Promise<MadeAppProgram> {
   return async () => {
-    let project = parseProject(await readText(file));
-    const record = await stat(file);
+    // A project read from elsewhere (a packaged app's resources) has no file
+    // record, and so no saved source path or libraries.
+    let project = parseProject(source ? await source() : await readText(file));
+    const record = source ? null : await stat(file);
     const entries = project.project.app.entries;
     if (entries.length) {
       const own = entries.find((item) => item.id === entry);

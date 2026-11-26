@@ -5,6 +5,7 @@
 // backend turns semantic host nodes into VFS records and owns only VFS IDs.
 
 import { mimeForName, iconForMime } from "../mime.ts";
+import { contentBlob } from "../record-content.ts";
 import { YoreError } from "../../../../std/errors.ts";
 import type { FileEntry } from "../entries.ts";
 import {
@@ -16,6 +17,7 @@ import {
 } from "../../../../platform/host-directory.ts";
 
 type HostWriteRecord = {
+  type?: string;
   blob?: Blob;
   body?: string;
   mime?: string;
@@ -29,29 +31,6 @@ function dirnameOf(sub: string): string {
 
 function basenameOf(sub: string): string {
   return sub.slice(sub.lastIndexOf("/") + 1);
-}
-
-function contentBlob(record: HostWriteRecord): Blob {
-  if (record.blob instanceof Blob) return record.blob;
-  const body = record.body;
-  if (typeof body !== "string") return new Blob([], { type: record.mime || "" });
-  if (body.startsWith("data:")) {
-    const comma = body.indexOf(",");
-    if (comma < 0) return new Blob([]);
-    const header = body.slice(5, comma);
-    const payload = body.slice(comma + 1);
-    const semi = header.lastIndexOf(";");
-    const isB64 = semi >= 0 && header.slice(semi + 1) === "base64";
-    const mime = (isB64 ? header.slice(0, semi) : header) || "application/octet-stream";
-    if (isB64) {
-      const bin = atob(payload);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new Blob([bytes], { type: mime });
-    }
-    return new Blob([decodeURIComponent(payload)], { type: mime });
-  }
-  return new Blob([body], { type: record.mime || "text/plain" });
 }
 
 function hostFileName(name: string, record: HostWriteRecord): string {
@@ -149,7 +128,7 @@ export function createHostFs({
       const name = hostFileName(basenameOf(sub), record);
       const parent = dirnameOf(sub);
       const outSub = (parent === "/" ? "" : parent) + "/" + name;
-      await call(() => access.write(grant, outSub, contentBlob(record)));
+      await call(() => access.write(grant, outSub, contentBlob({ ...record, name })));
       return fs.stat(outSub);
     },
 
@@ -161,7 +140,9 @@ export function createHostFs({
 
     async patch(sub: string, partial: HostWriteRecord) {
       if ("body" in partial || "blob" in partial) {
-        await call(() => access.patch(grant, sub, contentBlob(partial)));
+        await call(() =>
+          access.patch(grant, sub, contentBlob({ ...partial, name: basenameOf(sub) })),
+        );
       }
       const rec = await fs.stat(sub);
       if (!rec) throw new YoreError(`No such path: ${sub}`, "ENOENT");

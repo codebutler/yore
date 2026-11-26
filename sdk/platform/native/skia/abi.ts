@@ -307,6 +307,13 @@ export const symbols = {
     returns: "i32",
   },
   ys_host_print_status: { args: ["u32"], returns: "i32" },
+  ys_host_file_panel_open: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_file_panel_status: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_host_file_panel_cancel: { args: [], returns: "i32" },
+  ys_host_trash: {
+    args: ["buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_close: { args: ["u32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32", "buffer", "buffer_length"], returns: "u32" },
   ys_frame_present: { args: ["u32", "buffer", "buffer_length", "i32"], returns: "i32" },

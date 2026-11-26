@@ -404,6 +404,10 @@ declare function sc_ys_host_print_pdf(
   a7: number,
 ): number;
 declare function sc_ys_host_print_status(a0: number): number;
+declare function sc_ys_host_file_panel_open(a0: number, a1: Uint8Array): number;
+declare function sc_ys_host_file_panel_status(a0: Uint8Array): number;
+declare function sc_ys_host_file_panel_cancel(): number;
+declare function sc_ys_host_trash(a0: Uint8Array, a2: Uint8Array): number;
 declare function sc_ys_host_close(a0: number): number;
 declare function sc_ys_frame_acquire(a0: number, a1: number, a2: Uint8Array): number;
 declare function sc_ys_frame_present(a0: number, a1: Uint8Array, a3: number): number;
@@ -925,6 +929,17 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
     a7: number,
   ) => sc_ys_host_print_pdf(a0, span(a1, a2), span(a3, a4), span(a5, a6), a7),
   ys_host_print_status: (a0: number) => sc_ys_host_print_status(a0),
+  ys_host_file_panel_open: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
+    sc_ys_host_file_panel_open(a0, span(a1, a2)),
+  ys_host_file_panel_status: (a0: NativeSkiaBuffer, a1: NativeSkiaBuffer) =>
+    sc_ys_host_file_panel_status(span(a0, a1)),
+  ys_host_file_panel_cancel: () => sc_ys_host_file_panel_cancel(),
+  ys_host_trash: (
+    a0: NativeSkiaBuffer,
+    a1: NativeSkiaBuffer,
+    a2: NativeSkiaBuffer,
+    a3: NativeSkiaBuffer,
+  ) => sc_ys_host_trash(span(a0, a1), span(a2, a3)),
   ys_host_close: (a0: number) => sc_ys_host_close(a0),
   ys_frame_acquire: (a0: number, a1: number, a2: NativeSkiaBuffer, a3: NativeSkiaBuffer) =>
     sc_ys_frame_acquire(a0, a1, span(a2, a3)),

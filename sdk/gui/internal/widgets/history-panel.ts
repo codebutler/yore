@@ -96,6 +96,9 @@ export interface HistoryPanelOptions {
   readonly onNameVersion?: (id: number) => void;
   /** Name the document as it is now (keep it as a named version). */
   readonly onNameCurrent?: () => void;
+  /** The file keeps no saved versions (its filesystem has none): Saved says
+   *  so and Name This Version… is not offered. */
+  readonly versionsUnavailable?: ReadSignal<boolean>;
 }
 
 /** The label of the state a history starts from. */
@@ -254,8 +257,12 @@ export class HistoryPanel extends Widget {
           }
         }),
     ).semantics({ label: "Saved versions" });
+    const unavailable = opts.versionsUnavailable ?? signal(false);
     const noSaved = note("No saved versions yet.").bindVisible(
-      computed(() => savedRows.get().length === 0),
+      computed(() => savedRows.get().length === 0 && !unavailable.get()),
+    );
+    const noVersions = note("Version history isn't available for this file").bindVisible(
+      computed(() => unavailable.get()),
     );
     savedList.bindVisible(computed(() => savedRows.get().length > 0));
 
@@ -294,6 +301,7 @@ export class HistoryPanel extends Widget {
         new Text("Saved").style("section").padX(10).padT(8),
         savedList,
         noSaved,
+        noVersions,
       ]);
 
     // ── The picked version or session ──
@@ -393,7 +401,9 @@ export class HistoryPanel extends Widget {
       .padY(6)
       .borderTop(foregroundColor(0.15))
       .child(nameCurrent)
-      .bindVisible(computed(() => !!opts.onNameCurrent && !savedPicked.get()));
+      .bindVisible(
+        computed(() => !!opts.onNameCurrent && !savedPicked.get() && !unavailable.get()),
+      );
 
     this.flexCol().fill().minH(0).minW(0).gap(4).padT(4).children([lists, details, footer]);
 

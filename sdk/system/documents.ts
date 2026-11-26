@@ -69,6 +69,7 @@ import {
   setWindowCloseAction,
 } from "./windows/internal/window-policy-state.ts";
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
+import { documentVersions } from "./documents/internal/version-availability.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
@@ -168,6 +169,8 @@ interface DocumentFacts {
   writable: boolean;
   recents: string[];
   versions: VersionRow[];
+  /** False when the file's filesystem keeps no versions (ENOTSUP). */
+  versionsAvailable: boolean;
   /** The Export command as it was read: its label, and either the formats
    *  to choose from or (with one format) what runs it; null when there is no export. */
   exporting: { label: string; formats: Menu | null; run: (() => void) | null } | null;
@@ -198,6 +201,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     writable: false,
     recents: [],
     versions: [],
+    versionsAvailable: true,
     exporting: null,
   };
   const row = (id: string, label: string) =>
@@ -255,7 +259,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
   );
 
   const apply = () => {
-    const { path, writable, recents: recent, versions, exporting } = found;
+    const { path, writable, recents: recent, versions, versionsAvailable, exporting } = found;
     const draft = isDraftPath(documentCfg, path);
     recents.enabled(recent.length > 0);
     save.enabled(draft && !!path);
@@ -269,7 +273,8 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     // Revert: a live predicate (off during a collab session, where a whole-doc
     // restore would clobber peers), and nothing to go back to is nothing.
     revert.enabled(revertAllowed(win) && versions.length > 0);
-    nameVersion.enabled(!!path && writable);
+    // A file that keeps no versions (a real Mac file) cannot keep a named one.
+    nameVersion.enabled(!!path && writable && versionsAvailable);
   };
 
   const members = (): Command[] => {
@@ -306,10 +311,12 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
       const recent = (await presentRecents(documentCfg)).filter((p) => p !== path);
       const inode = windowSystem(win).instanceKey();
       let versions: VersionRow[] = [];
-      if (inode && getWindowRevert(win)) {
-        try {
-          versions = await vfs.listVersionsById(String(inode));
-        } catch {}
+      let versionsAvailable = true;
+      // Revert and Name This Version both need the file's versions.
+      if (inode && (getWindowRevert(win) || getWindowHistory(win))) {
+        const listed = await documentVersions(() => vfs.listVersionsById(String(inode)));
+        versionsAvailable = listed !== null;
+        versions = listed ?? [];
       }
       if (request !== revision) return;
       // One format is the row itself ("Export to PDF…"); several are its submenu.
@@ -320,6 +327,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
         writable,
         recents: recent,
         versions,
+        versionsAvailable,
         exporting: exportRow
           ? {
               label: exportRow.getText(),
@@ -693,7 +701,10 @@ function installDocumentSession(win: DocWin) {
       return gone ? null : session;
     },
     (e: unknown) => {
-      console.warn("[document] session did not open:", e);
+      // A filesystem that keeps no sessions (real Mac files) says ENOTSUP;
+      // the document opens all the same.
+      if (!(e instanceof Error && "code" in e && e.code === "ENOTSUP"))
+        console.warn("[document] session did not open:", e);
       return null;
     },
   );

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,7 +13,9 @@ import { testHostPlatform } from "../../../../shell/test-host-platform.ts";
 import { widgetKernel } from "../../../../sdk/gui/internal/widget-kernel-access.ts";
 import { recordingWindowEnvironment } from "../../../../sdk/gui/test-environment.ts";
 import { UiEnvironment } from "../../../../sdk/platform/ui-environment.ts";
-import { createNativeVfs } from "../../../../sdk/system/apps/internal/native-app-vfs.ts";
+import { createRealFileSystem } from "../../../../sdk/system/files/internal/real-file-system.ts";
+import { bunRealFileOperations } from "../../../../sdk/platform/native/real-files.ts";
+import type { RealFileOperations } from "../../../../sdk/platform/real-files.ts";
 import { listRunningProcesses, openApp } from "../../../../sdk/system/apps.ts";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
 import { createNativeStorage } from "../../storage.ts";
@@ -22,19 +24,76 @@ import type { AppPackage } from "./package.ts";
 import { launchEntryPath, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
 
+/** Where an inode is, found by walking the test's folder (macOS's `/.vol`
+ *  is not portable). */
+function scanInodePath(base: string) {
+  return async (device: number, inode: number): Promise<string | null> => {
+    const walk = async (dir: string): Promise<string | null> => {
+      for (const name of await readdir(dir)) {
+        const path = join(dir, name);
+        const info = await stat(path).catch(() => null);
+        if (!info) continue;
+        if (info.dev === device && info.ino === inode) return path;
+        if (info.isDirectory()) {
+          const found = await walk(path);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return walk(base);
+  };
+}
+
+/** Real file operations confined to a temporary home, each path they are
+ *  asked about recorded: the packaged session must touch nothing else on
+ *  the Mac (no /Apps, no /System, no SQLite profile). */
+function recordedOps(root: string, home: string) {
+  const touched: string[] = [];
+  const ops = bunRealFileOperations(scanInodePath(root));
+  const at =
+    <A extends unknown[], R>(call: (...args: A) => R) =>
+    (...args: A): R => {
+      for (const arg of args) if (typeof arg === "string") touched.push(arg);
+      return call(...args);
+    };
+  const recorded: RealFileOperations = {
+    stat: at(ops.stat.bind(ops)),
+    list: at(ops.list.bind(ops)),
+    read: at(ops.read.bind(ops)),
+    write: at(ops.write.bind(ops)),
+    append: at(ops.append.bind(ops)),
+    mkdir: at(ops.mkdir.bind(ops)),
+    move: at(ops.move.bind(ops)),
+    copy: at(ops.copy.bind(ops)),
+    remove: at(ops.remove.bind(ops)),
+    pathOfInode: ops.pathOfInode.bind(ops),
+    isWritable: at(ops.isWritable.bind(ops)),
+    homeDirectory: () => home,
+    watch: at(ops.watch.bind(ops)),
+  };
+  return { ops: recorded, outside: () => touched.filter((path) => !path.startsWith(root + "/")) };
+}
+
+// Text is checked in the running app: the recording renderer has no code
+// editor to answer its document.
 for (const id of ["glyphs", "calc"]) {
-  test(`YoreOS discovers and launches the packaged ${id} through its ordinary provider`, async () => {
-    const profile = await mkdtemp(join(tmpdir(), "yore-package-"));
-    const path = join(profile, "package.ts");
+  test(`the packaged ${id} launches on real files, served from its own resources`, async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "yore-package-")));
+    const home = join(root, "home");
+    const appData = join(root, "support");
+    await mkdir(join(home, "Documents"), { recursive: true });
+    const profile = join(root, "profile");
+    await mkdir(profile);
+    const path = join(root, "package.ts");
     await writeAppPackage(id, path);
     const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
-    const { catalog, bundledWaps: wap } = appPackage;
-    const files = createNativeVfs({
-      catalog,
-      rootDirectory: profile,
-      bundledWaps: wap,
-      readBundledBody: (url) => readFile(resolve(repository, url), "utf8"),
-    });
+    const recorded = recordedOps(root, home);
+    const files = createRealFileSystem({ ops: recorded.ops, appDataRoot: appData });
+    const readAsset = async (asset: string) => {
+      const bytes = await readFile(resolve(repository, asset));
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    };
     const storage = createNativeStorage(profile);
     const releaseStorage = bindStorageHost(storage);
     const screen = recordingWindowEnvironment(800, 600);
@@ -50,8 +109,7 @@ for (const id of ["glyphs", "calc"]) {
       screen.scheduler.advance(16);
     }, 16);
     try {
-      const session = await startPackagedSession(appPackage.initialApp, files, {
-        bundledWaps: wap,
+      const session = await startPackagedSession(appPackage, files, readAsset, {
         environment,
         platform: testHostPlatform().platform,
         services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
@@ -97,8 +155,9 @@ for (const id of ["glyphs", "calc"]) {
       screen.environment.dispose();
       releaseStorage();
       storage.dispose();
-      await rm(profile, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
     }
+    expect(recorded.outside()).toEqual([]);
   }, 30_000);
 }
 

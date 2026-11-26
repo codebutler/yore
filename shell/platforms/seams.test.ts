@@ -1,0 +1,211 @@
+// Each platform root, booted with fakes, binds exactly what the registry's
+// `owner` column says it does.
+
+import { expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
+import { bindMacosAppPlatform } from "./macos-app/bindings.ts";
+import { startPackagedSession } from "./macos-app/session.ts";
+import { createDesktopRuntime } from "../desktop-runtime.ts";
+import { testHostPlatform } from "../test-host-platform.ts";
+import { composeDesktopHostServices } from "../desktop-host-service-composition.ts";
+import { recordingWindowEnvironment } from "../../sdk/gui/test-environment.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
+import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
+import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
+import { bindFilePanelHost } from "../../sdk/platform/file-panels.ts";
+import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { mountBootCurtain } from "../../sdk/platform/boot-presentation.ts";
+import { scaleImage, sampleImage } from "../../sdk/platform/blob.ts";
+import { controlBounds, onWindowResize } from "../../sdk/platform/display.ts";
+import { fontsReady } from "../../sdk/platform/fonts.ts";
+import { createMidiSynthBackend } from "../../sdk/platform/midi-synth.ts";
+import { networkHost } from "../../sdk/platform/network-host.ts";
+import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
+import { serviceStorageHost } from "../../sdk/platform/service-storage-host.ts";
+import { createSpeechAudio } from "../../sdk/platform/speech.ts";
+import { webDocumentHost } from "../../sdk/platform/web-document-host.ts";
+import { createNativeStorage } from "../../scripts/native/storage.ts";
+import { writeAppPackage } from "../../scripts/native/scriptc/standalone/build-app.ts";
+import { repository } from "../../scripts/native/scriptc/standalone/build.ts";
+import type { AppPackage } from "../../scripts/native/scriptc/standalone/package.ts";
+import { inspectImportGraph } from "../../scripts/renderer/import-graph.mjs";
+
+const ROOT = resolve(import.meta.dir, "../..");
+
+/** The message a call fails with, thrown or rejected; null when it succeeds. */
+async function failure(call: () => unknown): Promise<string | null> {
+  try {
+    await call();
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/** What a root binds itself: everything it provides, less what YoreOS's host
+ *  adapters bind, plus the unavailable seams it stubs. */
+function expectedRootBindings(platform: Platform): SeamName[] {
+  return SEAMS.filter((entry) => {
+    const owner = entry.owner[platform];
+    if (platform === "yoreos" && "adapters" in entry) return false;
+    if (owner === "unavailable") return !("unbound" in entry);
+    return true;
+  })
+    .map((entry) => entry.seam)
+    .sort();
+}
+
+async function desktopFixture() {
+  const directory = await mkdtemp(join(tmpdir(), "yore-seams-"));
+  const vfs = createNativeVfs({ rootDirectory: directory, catalog: {} });
+  await vfs.init();
+  const host = recordingWindowEnvironment();
+  return {
+    options: {
+      environment: host.environment,
+      vfs: applicationVfs(vfs),
+      onSuspend: () => () => {},
+      platform: testHostPlatform().platform,
+    },
+    async dispose() {
+      host.environment.dispose();
+      await vfs.dispose();
+      await rm(directory, { recursive: true, force: true });
+    },
+  };
+}
+
+test("the YoreOS root binds exactly the seams it owns that no host adapter binds", async () => {
+  const f = await desktopFixture();
+  const recording = recordSeamBindings();
+  try {
+    const owner = await createDesktopRuntime(f.options);
+    await owner.dispose();
+  } finally {
+    recording.stop();
+    await f.dispose();
+  }
+  expect(recording.seams().sort()).toEqual(expectedRootBindings("yoreos"));
+});
+
+test("a seam a host already bound makes the root refuse to boot", async () => {
+  const f = await desktopFixture();
+  const release = bindFilePanelHost(yoreFilePanelHost);
+  try {
+    expect(await failure(() => createDesktopRuntime(f.options))).toBe(
+      "File panels are already bound",
+    );
+  } finally {
+    release();
+    await f.dispose();
+  }
+});
+
+test("the macOS app root binds what it provides and stubs what it does not", async () => {
+  const profile = await mkdtemp(join(tmpdir(), "yore-seams-macos-"));
+  const path = join(profile, "package.ts");
+  await writeAppPackage("glyphs", path);
+  const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
+  const files = createNativeVfs({
+    catalog: appPackage.catalog,
+    rootDirectory: profile,
+    bundledWaps: appPackage.bundledWaps,
+    readBundledBody: (url) => readFile(resolve(repository, url), "utf8"),
+  });
+  const storage = createNativeStorage(profile);
+  const screen = recordingWindowEnvironment(800, 600);
+  const environment = new UiEnvironment(
+    {
+      ...screen.environment.services,
+      assets: { read: async (p) => new Uint8Array(await readFile(resolve(repository, p))) },
+    },
+    (widget, owner, options) =>
+      widgetKernel(widget).mount(screen.renderer, "recording", owner, options),
+  );
+  const timer = setInterval(() => {
+    screen.scheduler.advance(16);
+  }, 16);
+  const recording = recordSeamBindings();
+  const release = bindMacosAppPlatform(storage);
+  try {
+    const session = await startPackagedSession(appPackage.initialApp, files, {
+      bundledWaps: appPackage.bundledWaps,
+      environment,
+      platform: testHostPlatform({ isApple: true }).platform,
+      services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
+      onSuspend: () => () => {},
+    });
+    await session.dispose();
+  } finally {
+    recording.stop();
+    release();
+    clearInterval(timer);
+    environment.dispose();
+    screen.environment.dispose();
+    storage.dispose();
+    await rm(profile, { recursive: true, force: true });
+  }
+  expect(recording.seams().sort()).toEqual(expectedRootBindings("macos-app"));
+}, 30_000);
+
+// Each seam the macOS app stubs, reached the way a program reaches it.
+const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
+  bindBootPresentation: [() => mountBootCurtain()],
+  bindDisplayHost: [() => controlBounds("x"), () => onWindowResize(() => {})],
+  bindFontsReady: [() => fontsReady()],
+  bindImageScalingHost: [
+    () => scaleImage(new Blob(), { maxDim: 1 }),
+    () => sampleImage(new Blob(), 1),
+  ],
+  bindMidiSynthFactory: [() => createMidiSynthBackend("font.sf2")],
+  bindNetworkHost: [() => networkHost().read()],
+  bindPixelEncodingHost: [
+    () =>
+      encodePixels({ width: 1, height: 1, data: new Uint8ClampedArray(4) }, { type: "image/png" }),
+  ],
+  bindServiceStorageHost: [
+    () => serviceStorageHost().transaction("web", [], "readonly", () => Promise.resolve(null)),
+  ],
+  bindSpeechAudio: [() => createSpeechAudio()],
+  bindWebDocumentHost: [() => webDocumentHost().prepare("")],
+};
+
+test("every seam the macOS app stubs throws the unavailable error when reached", async () => {
+  const stubbed = SEAMS.filter(
+    (entry) => entry.owner["macos-app"] === "unavailable" && !("unbound" in entry),
+  ).map((entry) => entry.seam);
+  expect(Object.keys(STUBBED).sort()).toEqual([...stubbed].sort());
+  const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
+  const storage = createNativeStorage(profile);
+  const release = bindMacosAppPlatform(storage);
+  try {
+    for (const seam of stubbed) {
+      const reaches = STUBBED[seam];
+      if (!reaches) throw new Error(`no probe for ${seam}`);
+      for (const reach of reaches) {
+        expect(await failure(reach)).toMatch(/ is not available in a standalone app$/);
+      }
+    }
+  } finally {
+    release();
+    storage.dispose();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
+test("the browser entry's import graph never reaches the macOS app root", () => {
+  const graph = inspectImportGraph({
+    root: ROOT,
+    entries: ["shell/main.ts"],
+    forbidden: (name: string) => name.startsWith("shell/platforms/macos-app/"),
+    // Vendored code never imports the shell; its own graph is not ours to walk.
+    trusted: (name: string) => name.startsWith("vendor/") || name.startsWith("node_modules/"),
+  });
+  expect(graph.files).toContain("shell/platforms/yoreos.ts");
+  expect(graph.failures.filter((failure) => failure.includes("forbidden dependency"))).toEqual([]);
+});

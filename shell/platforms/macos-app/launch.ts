@@ -1,10 +1,10 @@
+import { bindMacosAppPlatform } from "./bindings.ts";
 import { presentPackage } from "./presentation.ts";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { editorBidiWorkers } from "../../../sdk/gui/internal/editor-worker-factories.ts";
-import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createSqliteUserFs } from "../../../sdk/system/files/internal/backends/sqlite-user-fs.ts";
 import { nodeWorker } from "../../../scripts/native/node-worker.ts";
 import { readEmbeddedAsset } from "../../../scripts/native/scriptc/fonts/embedded.ts";
@@ -19,7 +19,7 @@ export async function runPackagedApp(pkg: AppPackage, createBidiWorker: () => Wo
   mkdirSync(profile, { recursive: true });
   const storage = createScriptcStorage(profile);
   try {
-    const unbind = bindStorageHost(storage);
+    const unbind = bindMacosAppPlatform(storage);
     try {
       const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
       try {

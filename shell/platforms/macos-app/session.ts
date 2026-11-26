@@ -1,6 +1,7 @@
 // The package chooses the initial app. Discovery, process ownership and window
 // registration all belong to the same runtime used by the desktop.
 import { createDesktopRuntime, type DesktopRuntimeOptions } from "../yoreos.ts";
+import { bindSeam } from "../seams.ts";
 import { startAppProviders } from "../../../sdk/system/apps.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import {
@@ -31,7 +32,11 @@ export async function startPackagedSession(
   try {
     await files.init();
     const vfs = applicationVfs(files);
-    cleanup.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
+    cleanup.push(
+      bindSeam("bindFileSystem", () =>
+        bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }),
+      ),
+    );
     const desktop = await createDesktopRuntime({
       ...options,
       vfs,

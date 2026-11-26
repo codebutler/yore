@@ -1,5 +1,6 @@
 import { bindPortableLinkBase } from "../../sdk/platform/portable-link-base.ts";
 import { bindFilePanelHost, type FilePanelHost } from "../../sdk/platform/file-panels.ts";
+import { bindSeam } from "./seams.ts";
 import { shellViewport } from "../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../sdk/platform/window-stack.ts";
 import {
@@ -151,9 +152,15 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       setShortcutPlatform("other");
     });
     // A clicked link in styled text opens through the URL registry.
-    cleanup.unshift(bindPortableLinkBase(options.platform.portableLinkBase));
+    cleanup.unshift(
+      bindSeam("bindPortableLinkBase", () =>
+        bindPortableLinkBase(options.platform.portableLinkBase),
+      ),
+    );
     // Open, Save and Choose Folder ask the platform's file panels.
-    cleanup.unshift(bindFilePanelHost(options.platform.filePanels));
+    cleanup.unshift(
+      bindSeam("bindFilePanelHost", () => bindFilePanelHost(options.platform.filePanels)),
+    );
     cleanup.unshift(installLinkOpener());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),
@@ -165,7 +172,9 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.unshift(() => {
       desktopWindows.dispose();
     });
-    const unbindWindows = bindDesktopWindowSystem(desktopWindows);
+    const unbindWindows = bindSeam("bindDesktopWindowSystem", () =>
+      bindDesktopWindowSystem(desktopWindows),
+    );
     cleanup.splice(1, 0, unbindWindows);
     // Cross-window drags (DocumentLayout's tabs) ask which window is under
     // the pointer; the answer is the window system's own stacking.
@@ -263,9 +272,9 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       },
     });
     cleanup.unshift(runtime.dispose);
-    const unbindAppRuntime = bindAppRuntime(runtime);
+    const unbindAppRuntime = bindSeam("bindAppRuntime", () => bindAppRuntime(runtime));
     cleanup.splice(1, 0, unbindAppRuntime);
-    const unbindMounts = bindWindowMounts(windowMounts);
+    const unbindMounts = bindSeam("bindWindowMounts", () => bindWindowMounts(windowMounts));
     cleanup.splice(2, 0, unbindMounts);
     cleanup.splice(2, 0, registerDesktopAppProviders(options.bundledWaps));
 

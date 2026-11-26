@@ -5,6 +5,15 @@
 // export, the magic sniffer); none of them is reached from here. A service
 // left unbound throws its own "not bound" error, and asking for any other
 // app throws "<id> is not available in a standalone app".
+//
+// The optional bindings are chosen by the build from the app's import graph
+// (scripts/native/scriptc/standalone/service-bindings.ts): each is given
+// the host (`SingleAppHost`) and binds one seam or fills one host service.
+// The host services a binding may fill (outside drops, floating dock
+// panels) are attached here as delegates over slots, because a UI
+// environment takes its host services once, before any binding runs. One
+// no binding filled, and the engine sessions (the macOS app has none),
+// fail with "… is not available in a standalone app".
 
 import { bindSeam } from "../seams.ts";
 import { unavailable } from "../unavailable.ts";
@@ -14,7 +23,13 @@ import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { shellViewport } from "../../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
-import { attachHostServices } from "../../../sdk/gui/internal/host-services.ts";
+import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
+import {
+  attachHostServices,
+  type DockFloatHost,
+  type ExternalFileHost,
+  type SessionHost,
+} from "../../../sdk/gui/internal/host-services.ts";
 import { setShortcutPlatform } from "../../../sdk/gui/shortcuts.ts";
 import { bindAppRuntime, type AppManifest } from "../../../sdk/system/apps.ts";
 import {
@@ -56,11 +71,33 @@ import type { DesktopRootHost } from "../../../sdk/system/windows/internal/seman
 import { installCrashScreen } from "../../bsod.ts";
 import { boundFileHost, desktopWindowHost, storageWidgetState } from "../../core-host-services.ts";
 
+/** The host services a binding may fill (`SingleAppHost.provide`). */
+export interface SingleAppHostServices {
+  readonly externalFiles: ExternalFileHost;
+  readonly dockFloat: DockFloatHost;
+}
+
+/** What a binding is given: the app's environment and platform, and what
+ *  only the host that presents it has. */
+export interface SingleAppHost {
+  readonly environment: UiEnvironment;
+  readonly platform: DesktopRuntimeOptions["platform"];
+  /** The OS clipboard, as the presenting host reaches it; null when it has
+   *  none. */
+  readonly clipboard: ClipboardHost | null;
+  /** Fills one of the app's host services; the returned function empties it
+   *  again. A service filled twice throws. */
+  provide<K extends keyof SingleAppHostServices>(
+    service: K,
+    value: SingleAppHostServices[K],
+  ): () => void;
+}
+
 /** Binds one optional seam (the clipboard, the link opener, …) and returns
  *  how to release it. */
-export type SingleAppBinding = () =>
-  | (() => void | Promise<void>)
-  | Promise<() => void | Promise<void>>;
+export type SingleAppBinding = (
+  host: SingleAppHost,
+) => (() => void | Promise<void>) | Promise<() => void | Promise<void>>;
 
 export interface SingleAppRuntimeOptions {
   /** The package's one app. */
@@ -70,6 +107,8 @@ export interface SingleAppRuntimeOptions {
   readonly root: DesktopRootHost;
   readonly files: FileSystemHost;
   readonly platform: DesktopRuntimeOptions["platform"];
+  /** The OS clipboard a clipboard binding binds (absent: none). */
+  readonly clipboard?: ClipboardHost | null;
   /** The optional seams the app's code reaches, bound in order after the
    *  window system and app runtime, released in reverse after the app quits. */
   readonly bindings: readonly SingleAppBinding[];
@@ -88,6 +127,77 @@ export interface SingleAppRuntime {
 }
 
 type Release = () => void | Promise<void>;
+
+/** The standalone message for `feature`, as an error to reject with. */
+function standaloneError(feature: string): Error {
+  try {
+    return unavailable(feature, "macos-app");
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+}
+
+/** The macOS app has no engines: an EngineSurface, WebView or PdfPages
+ *  starts, and shows the standalone message where it shows a failure. */
+const standaloneSessions: SessionHost = {
+  engine: (kind) => ({
+    label: kind,
+    start: () => Promise.reject(standaloneError(`The ${kind} engine`)),
+  }),
+  webContent: () => ({
+    label: "Web pages",
+    start: () => Promise.reject(standaloneError("Showing web pages")),
+  }),
+  pdf: () => ({
+    open: () => Promise.reject(standaloneError("Opening PDF documents")),
+    rasterize: () => Promise.reject(standaloneError("Opening PDF documents")),
+    textRuns: () => Promise.reject(standaloneError("Opening PDF documents")),
+  }),
+};
+
+/** The fillable host services, each a delegate over a slot a binding fills
+ *  (`SingleAppHost.provide`). */
+function hostServiceSlots() {
+  const slots: {
+    externalFiles: ExternalFileHost | null;
+    dockFloat: DockFloatHost | null;
+  } = { externalFiles: null, dockFloat: null };
+  const externalFiles: ExternalFileHost = {
+    import: (files) =>
+      slots.externalFiles
+        ? slots.externalFiles.import(files)
+        : Promise.reject(standaloneError("Dropping files from outside the app")),
+    reportError(error) {
+      if (slots.externalFiles) slots.externalFiles.reportError(error);
+      else console.error("[macos-app] a drop from outside failed", error);
+    },
+  };
+  // Unfilled, Float is still offered (never a row that silently goes
+  // missing), and floating says it is not available.
+  const dockFloat: DockFloatHost = {
+    available: () => slots.dockFloat?.available() ?? true,
+    open: (request) =>
+      slots.dockFloat
+        ? slots.dockFloat.open(request)
+        : Promise.reject(standaloneError("Floating panels")),
+    close(win) {
+      slots.dockFloat?.close(win);
+    },
+  };
+  return {
+    services: { externalFiles, dockFloat },
+    provide<K extends keyof SingleAppHostServices>(
+      service: K,
+      value: SingleAppHostServices[K],
+    ): () => void {
+      if (slots[service]) throw new Error(`The ${service} host service is already provided`);
+      slots[service] = value;
+      return () => {
+        if (slots[service] === value) slots[service] = null;
+      };
+    },
+  };
+}
 
 /** Runs `releases` last-bound first, collecting every failure. */
 async function releaseAll(releases: Release[], failures: unknown[]) {
@@ -129,6 +239,7 @@ export async function createSingleAppRuntime(
       if (failures.length) throw new AggregateError(failures, "Standalone app cleanup failed");
     })());
 
+  const slots = hostServiceSlots();
   try {
     releases.push(bindSeam("bindFileSystem", () => bindFileSystem(options.files)));
     if (!environment.hasHostServices)
@@ -136,6 +247,8 @@ export async function createSingleAppRuntime(
         windows: desktopWindowHost,
         files: boundFileHost,
         widgetState: storageWidgetState,
+        ...slots.services,
+        sessions: standaloneSessions,
       });
     releases.push(installDesktopEnvironment(environment));
     // A fault shows the crash screen, whose Restart is the platform's.
@@ -234,7 +347,13 @@ export async function createSingleAppRuntime(
     quitApps = runtime.dispose;
     releases.push(bindSeam("bindAppRuntime", () => bindAppRuntime(runtime)));
 
-    for (const bind of options.bindings) releases.push(await bind());
+    const host: SingleAppHost = {
+      environment,
+      platform,
+      clipboard: options.clipboard ?? null,
+      provide: (service, value) => slots.provide(service, value),
+    };
+    for (const bind of options.bindings) releases.push(await bind(host));
 
     const signal = runtime.getProc(app.id).signal;
     return {

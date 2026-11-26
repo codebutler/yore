@@ -3,6 +3,9 @@ import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { startPackagedSession } from "./session.ts";
+import type { SingleAppBinding } from "./runtime.ts";
+import { openLink } from "../../../sdk/platform/link-opener.ts";
+import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import { runStandaloneApp, type StandaloneAppSpec } from "./window.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
@@ -54,6 +57,8 @@ export async function presentPackage(
   readAsset: (path: string) => Promise<ArrayBuffer>,
   /** Where app data folders are (`~/Library/Application Support/Yore`). */
   appDataRoot: string,
+  /** The optional seams the app's code reaches (the build's choice). */
+  bindings: readonly SingleAppBinding[],
   /** Hears each run's window host and renderer (a probe's screenshots). */
   observe?: StandaloneAppSpec["observe"],
 ) {
@@ -70,6 +75,11 @@ export async function presentPackage(
   });
   const links = nativeExternalLinks((error) => {
     console.error(error);
+  });
+  // The Mac's pasteboard, through the key window (or any open one).
+  const clipboard = nativeClipboardHost(() => {
+    const win = host?.keyWindow() ?? host?.windows()[0] ?? null;
+    return win ? (host?.nativeWindow(win) ?? null) : null;
   });
   // The app's quit (⌘Q, the Dock's Quit, a logout) is the runtime's: its
   // documents' close prompts run, and may cancel it. One at a time: a
@@ -128,8 +138,11 @@ export async function presentPackage(
         ),
       storage: storageHost(),
       ...(observe ? { observe } : {}),
+      // A clicked link goes where the app's link opener sends it (its
+      // binding: a web address to the browser, any other through the URL
+      // registry).
       openLink: (url) => {
-        links.open(url);
+        openLink(url);
       },
       async mount(environment, root) {
         host = root;
@@ -152,6 +165,8 @@ export async function presentPackage(
               return Promise.resolve({ disposition: "delegated", target: "external-os" });
             },
           },
+          bindings,
+          clipboard,
           onSuspend: (callback) => {
             suspendListeners.add(callback);
             return () => {

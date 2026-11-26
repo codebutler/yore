@@ -3,7 +3,8 @@
 // widget reads, and where widgets keep their state. The full desktop adds
 // floats, outside drops and engine sessions
 // (desktop-host-service-composition.ts); a standalone app
-// (platforms/macos-app/runtime.ts) has only these. Each member looks up what
+// (platforms/macos-app/runtime.ts) adds what its bindings fill (outside
+// drops, floats) and engine sessions that say they are not available. Each member looks up what
 // the host has bound when it is CALLED, never when the set is attached.
 
 import type { FileHost, WindowHost, WidgetStateStore } from "../sdk/gui/internal/host-services.ts";

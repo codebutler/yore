@@ -22,6 +22,7 @@ import { startPackagedSession } from "../../../../shell/platforms/macos-app/sess
 import type { AppPackage } from "./package.ts";
 import { launchEntryPath, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
+import { appBindings } from "./service-bindings.ts";
 
 /** Where an inode is, found by walking the test's folder (macOS's `/.vol`
  *  is not portable). */
@@ -112,6 +113,14 @@ for (const id of ["glyphs", "calc"]) {
         environment,
         platform: testHostPlatform().platform,
         onSuspend: () => () => {},
+        // What the build gives it (a Wrench package's runtime binds its own).
+        bindings: appPackage.bundledWaps.length ? [] : await appBindings(id),
+        clipboard: {
+          readText: () => Promise.resolve(null),
+          writeText: () => Promise.resolve(false),
+          readImage: () => Promise.resolve(null),
+          writeImage: () => Promise.resolve(false),
+        },
       });
       try {
         await session.openApp();

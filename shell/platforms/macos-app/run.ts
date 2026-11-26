@@ -14,6 +14,7 @@ import { macInodePath } from "../../../sdk/platform/native/macos/inode-path.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { nodeWorker } from "../../../scripts/native/node-worker.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
+import type { SingleAppBinding } from "./runtime.ts";
 
 /** What a toolchain gives the packaged app. */
 export interface PackagedAppPlatform {
@@ -29,6 +30,8 @@ export async function runPackagedAppOn(
   pkg: AppPackage,
   createBidiWorker: () => Worker,
   platform: PackagedAppPlatform,
+  /** The optional seams the app's code reaches (the emitted main.ts's). */
+  bindings: readonly SingleAppBinding[],
 ) {
   const appDataRoot = join(homedir(), "Library", "Application Support", "Yore");
   const profile = join(appDataRoot, pkg.initialApp);
@@ -47,6 +50,7 @@ export async function runPackagedAppOn(
             platform.layout,
             (path) => platform.readAsset(path),
             appDataRoot,
+            bindings,
           );
         } finally {
           native.dispose();

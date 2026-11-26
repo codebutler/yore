@@ -17,6 +17,7 @@ import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
 import { bundleApp, bundleVersion } from "./bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
+import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 
 /** Produce literal module imports for just the selected native catalog entry.
  * Wrench entries use the same package bytes and decoder as an installed .wap. */
@@ -124,6 +125,58 @@ function bundleFlags(args: readonly string[]) {
   return { flags, rest };
 }
 
+/** The packaged app's entry (main.ts): its package, the launcher, and the
+ *  optional bindings its own code reaches (service-bindings.ts), imported
+ *  by path; a Wrench package's full runtime binds its own. */
+export async function mainEntrySource(
+  id: string,
+  { bun, wren }: { bun: boolean; wren: boolean },
+): Promise<string> {
+  const bindings = wren
+    ? []
+    : [
+        ...new Set(
+          (await reachedBindings(`apps/${id}/manifest.ts`, SERVICE_BINDINGS)).map((row) =>
+            join(repository, row.binding),
+          ),
+        ),
+      ];
+  return bun
+    ? [
+        // The resource root is set before any module that reads it loads.
+        `Reflect.set(globalThis,Symbol.for("yore.packaged.resources"),${JSON.stringify(pathToFileURL(repository).href)});`,
+        'const { appPackage } = await import("./package.ts");',
+        "const { runBunPackagedApp } = await import(" +
+          JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
+          ");",
+        "const bindings = (await Promise.all([" +
+          bindings.map((path) => `import(${JSON.stringify(path)})`).join(",") +
+          "])).map((module) => module.default);",
+        "await runBunPackagedApp(appPackage, bindings);",
+        "",
+      ].join("\n")
+    : [
+        'import { appPackage } from "./package.ts";',
+        'import { Worker } from "node:worker_threads";',
+        "import { runPackagedApp } from " + JSON.stringify(launchEntryPath()) + ";",
+        ...bindings.map((path, i) => `import binding${String(i)} from ${JSON.stringify(path)};`),
+        ...(wren
+          ? [
+              "import { bindPackagedWren } from " +
+                JSON.stringify(fileURLToPath(new URL("./wren.ts", import.meta.url))) +
+                ";",
+              'const release=bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)));',
+              "try {",
+            ]
+          : []),
+        'await runPackagedApp(appPackage,()=>new Worker(new URL("./bidi-worker.mjs",import.meta.url)),[' +
+          bindings.map((_, i) => `binding${String(i)}`).join(",") +
+          "]);",
+        ...(wren ? ["} finally { await release(); }"] : []),
+        "",
+      ].join("\n");
+}
+
 /** Writes the app's source tree (its package, workers and entry) under
  *  `<destination>/source`; returns where it is and what it holds. */
 async function writeSource(id: string, destination: string, bun: boolean) {
@@ -159,37 +212,7 @@ async function writeSource(id: string, destination: string, bun: boolean) {
         JSON.stringify(fileURLToPath(new URL("./wren-worker.ts", import.meta.url))) +
         ";\n",
     );
-  writeFileSync(
-    entry,
-    bun
-      ? [
-          // The resource root is set before any module that reads it loads.
-          `Reflect.set(globalThis,Symbol.for("yore.packaged.resources"),${JSON.stringify(pathToFileURL(repository).href)});`,
-          'const { appPackage } = await import("./package.ts");',
-          "const { runBunPackagedApp } = await import(" +
-            JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
-            ");",
-          "await runBunPackagedApp(appPackage);",
-          "",
-        ].join("\n")
-      : [
-          'import { appPackage } from "./package.ts";',
-          'import { Worker } from "node:worker_threads";',
-          "import { runPackagedApp } from " + JSON.stringify(launchEntryPath()) + ";",
-          ...(wren
-            ? [
-                "import { bindPackagedWren } from " +
-                  JSON.stringify(fileURLToPath(new URL("./wren.ts", import.meta.url))) +
-                  ";",
-                'const release=bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)));',
-                "try {",
-              ]
-            : []),
-          'await runPackagedApp(appPackage,()=>new Worker(new URL("./bidi-worker.mjs",import.meta.url)));',
-          ...(wren ? ["} finally { await release(); }"] : []),
-          "",
-        ].join("\n"),
-  );
+  writeFileSync(entry, await mainEntrySource(id, { bun, wren }));
   writeFileSync(
     join(source, "tsconfig.json"),
     JSON.stringify({

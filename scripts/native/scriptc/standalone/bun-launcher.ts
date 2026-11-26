@@ -13,6 +13,7 @@ import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engi
 import { runPackagedAppOn } from "../../../../shell/platforms/macos-app/run.ts";
 import { createNativeStorage } from "../../storage.ts";
 import type { AppPackage } from "./package.ts";
+import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
 /** The resource root's path (a `file:` URL the executable set). */
 function resourceRoot(): string {
@@ -21,19 +22,28 @@ function resourceRoot(): string {
   return fileURLToPath(root);
 }
 
-export async function runBunPackagedApp(pkg: AppPackage) {
+export async function runBunPackagedApp(
+  pkg: AppPackage,
+  /** The optional seams the app's code reaches (the build's choice). */
+  bindings: readonly SingleAppBinding[],
+) {
   if (pkg.bundledWaps.length)
     throw new Error("A Bun-launched bundle runs native apps only (no Wren worker)");
   const contents = resolve(dirname(process.execPath), "..");
   const library = join(contents, "Resources/native/libyore-skia.dylib");
   const root = resourceRoot();
-  await runPackagedAppOn(pkg, () => new Worker(join(contents, "Resources/app/bidi-worker.mjs")), {
-    native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
-    layout: { engine: wasmYogaEngine, threaded: false },
-    async readAsset(path) {
-      const bytes = await readFile(join(root, path));
-      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  await runPackagedAppOn(
+    pkg,
+    () => new Worker(join(contents, "Resources/app/bidi-worker.mjs")),
+    {
+      native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
+      layout: { engine: wasmYogaEngine, threaded: false },
+      async readAsset(path) {
+        const bytes = await readFile(join(root, path));
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      },
+      storage: createNativeStorage,
     },
-    storage: createNativeStorage,
-  });
+    bindings,
+  );
 }

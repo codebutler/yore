@@ -3,7 +3,9 @@
 // window system, its one app and the bindings it needs. A Wrench package
 // keeps the full desktop runtime (../yoreos.ts), which its `.wap` runtime
 // needs; that path is imported only when such a package starts, so a native
-// app never carries it.
+// app never carries it. A native app's optional bindings (the clipboard, the
+// link opener, …) are the build's choice from its import graph, handed in
+// by the emitted main.ts (scripts/native/scriptc/standalone/service-bindings.ts).
 import type { DesktopHostPlatform } from "../yoreos.ts";
 import { bindSeam } from "../seams.ts";
 import { appWindows } from "../../../sdk/system/apps.ts";
@@ -15,11 +17,11 @@ import type { AppPackage } from "../../../scripts/native/scriptc/standalone/pack
 import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import { bindPortableLinkBase } from "../../../sdk/platform/portable-link-base.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
 import {
   environmentRootHost,
   type DesktopRootHost,
 } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
-import { installLinkOpener } from "../../link-opener.ts";
 import { unavailable } from "../unavailable.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
 
@@ -30,6 +32,11 @@ export interface PackagedSessionOptions {
   readonly platform: DesktopHostPlatform;
   /** Hears the app leaving (a quit, a restart). */
   readonly onSuspend: (callback: () => void) => () => void;
+  /** The optional seams the app's code reaches (the build's choice); a
+   *  Wrench package's full runtime binds its own. */
+  readonly bindings: readonly SingleAppBinding[];
+  /** The OS clipboard, for the clipboard binding (absent: none). */
+  readonly clipboard?: ClipboardHost | null;
 }
 
 /** What the session's runtime gives it, whichever composition it is. */
@@ -41,12 +48,10 @@ interface PackagedRuntime {
   dispose(): Promise<void>;
 }
 
-/** The optional seams a packaged app is given today. */
+/** The seams every packaged native app is given: Copy Link's web address. */
 function packagedBindings(platform: DesktopHostPlatform): SingleAppBinding[] {
   return [
-    // Copy Link's web address, and a clicked link in styled text.
     () => bindSeam("bindPortableLinkBase", () => bindPortableLinkBase(platform.portableLinkBase)),
-    () => installLinkOpener(),
   ];
 }
 
@@ -170,7 +175,8 @@ export async function startPackagedSession(
         root: options.root ?? environmentRootHost(options.environment),
         files,
         platform: options.platform,
-        bindings: packagedBindings(options.platform),
+        clipboard: options.clipboard ?? null,
+        bindings: [...packagedBindings(options.platform), ...options.bindings],
       });
     }
     cleanup.push(() => runtime.dispose());

@@ -35,6 +35,10 @@ import { createNativeStorage } from "../../scripts/native/storage.ts";
 import { writeAppPackage } from "../../scripts/native/scriptc/standalone/build-app.ts";
 import { repository } from "../../scripts/native/scriptc/standalone/build.ts";
 import type { AppPackage } from "../../scripts/native/scriptc/standalone/package.ts";
+import {
+  loadBindings,
+  SERVICE_BINDINGS,
+} from "../../scripts/native/scriptc/standalone/service-bindings.ts";
 import { inspectImportGraph } from "../../scripts/renderer/import-graph.mjs";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -141,10 +145,19 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
       ops: realFileOperations(),
       appDataRoot: join(profile, "support"),
     });
+    // Every optional binding: a seam the macOS app binds only for an app
+    // that reaches it is bound here, as the `owner` column says it can be.
     const session = await startPackagedSession(appPackage, files, readAsset, {
       environment,
       platform: testHostPlatform({ isApple: true }).platform,
       onSuspend: () => () => {},
+      bindings: await loadBindings(SERVICE_BINDINGS),
+      clipboard: {
+        readText: () => Promise.resolve(null),
+        writeText: () => Promise.resolve(false),
+        readImage: () => Promise.resolve(null),
+        writeImage: () => Promise.resolve(false),
+      },
     });
     await session.dispose();
   } finally {

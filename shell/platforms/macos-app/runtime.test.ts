@@ -19,6 +19,7 @@ import { createNativeStorage } from "../../../scripts/native/storage.ts";
 import { inspectImportGraph } from "../../../scripts/renderer/import-graph.mjs";
 import { testHostPlatform } from "../../test-host-platform.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
+import { hostServicesOf } from "../../../sdk/gui/internal/host-services.ts";
 
 const ROOT = resolve(import.meta.dir, "../../..");
 
@@ -81,7 +82,8 @@ async function fixture(
     releaseStorage();
     prefs.dispose();
   });
-  const screen = recordingWindowEnvironment(800, 600);
+  // No host services of its own: the runtime attaches the app's.
+  const screen = recordingWindowEnvironment(800, 600, { host: null });
   cleanups.push(() => {
     screen.environment.dispose();
   });
@@ -104,7 +106,7 @@ async function fixture(
     bindings,
   });
   cleanups.push(() => runtime.dispose());
-  return runtime;
+  return Object.assign(runtime, { environment: screen.environment });
 }
 
 test("the app opens and its window registers", async () => {
@@ -233,4 +235,64 @@ test("the runtime imports none of the desktop's services", () => {
       )
       .map((edge) => `${edge.from} -> ${edge.to}`),
   ).toEqual([]);
+});
+
+test("a host service no binding filled, and the engines, are not available in a standalone app", async () => {
+  const { environment } = await fixture([]);
+  const services = hostServicesOf(environment);
+  const message = "is not available in a standalone app";
+  expect(
+    await failure(() =>
+      services.externalFiles?.import([{ name: "a", mime: "", bytes: new Uint8Array() }]),
+    ),
+  ).toContain(message);
+  // Float is offered, and says why it cannot float.
+  expect(services.dockFloat?.available()).toBe(true);
+  expect(
+    await failure(() =>
+      services.dockFloat?.open({ title: "Panel", width: 100, height: 100, owner: null } as never),
+    ),
+  ).toContain(message);
+  expect(await failure(() => services.sessions?.pdf()?.open(new Uint8Array(), {} as never))).toBe(
+    "Opening PDF documents is not available in a standalone app",
+  );
+  const engine = services.sessions?.engine("doom");
+  expect(
+    await failure(() =>
+      engine?.start(
+        {} as never,
+        {} as never,
+        {} as never,
+        new AbortController().signal,
+        {} as never,
+      ),
+    ),
+  ).toBe("The doom engine is not available in a standalone app");
+});
+
+test("a binding fills a host service for as long as it is bound", async () => {
+  const imported: string[] = [];
+  const runtime = await fixture([
+    (host) =>
+      host.provide("externalFiles", {
+        import: (files) => {
+          imported.push(...files.map((file) => file.name));
+          return Promise.resolve(["/dropped"]);
+        },
+        reportError() {},
+      }),
+  ]);
+  const services = hostServicesOf(runtime.environment);
+  expect(
+    await services.externalFiles?.import([
+      { name: "a.txt", mime: "text/plain", bytes: new Uint8Array() },
+    ]),
+  ).toEqual(["/dropped"]);
+  expect(imported).toEqual(["a.txt"]);
+  await runtime.dispose();
+  expect(
+    await failure(() =>
+      services.externalFiles?.import([{ name: "b", mime: "", bytes: new Uint8Array() }]),
+    ),
+  ).toContain("is not available in a standalone app");
 });

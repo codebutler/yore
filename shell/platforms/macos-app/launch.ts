@@ -7,12 +7,23 @@ import { createStaticNativeSkia } from "../../../scripts/native/scriptc/skia/bin
 import { nativeYogaEngine } from "../../../scripts/native/scriptc/yoga/engine.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { runPackagedAppOn } from "./run.ts";
+import type { SingleAppBinding } from "./runtime.ts";
 
-export async function runPackagedApp(pkg: AppPackage, createBidiWorker: () => Worker) {
-  await runPackagedAppOn(pkg, createBidiWorker, {
-    native: () => createStaticNativeSkia(undefined, { systemFontFallback: true }),
-    layout: { engine: nativeYogaEngine, threaded: false },
-    readAsset: readEmbeddedAsset,
-    storage: createScriptcStorage,
-  });
+export async function runPackagedApp(
+  pkg: AppPackage,
+  createBidiWorker: () => Worker,
+  /** The optional seams the app's code reaches (the build's choice). */
+  bindings: readonly SingleAppBinding[],
+) {
+  await runPackagedAppOn(
+    pkg,
+    createBidiWorker,
+    {
+      native: () => createStaticNativeSkia(undefined, { systemFontFallback: true }),
+      layout: { engine: nativeYogaEngine, threaded: false },
+      readAsset: readEmbeddedAsset,
+      storage: createScriptcStorage,
+    },
+    bindings,
+  );
 }

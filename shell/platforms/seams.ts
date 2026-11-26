@@ -27,6 +27,10 @@ export type Platform = PlatformName;
  *   does not provide stays unbound there.
  */
 export type SeamOwner = "shared" | "platform" | "unavailable";
+// For the macOS app, `shared`/`platform` may mean "bound when the app's code
+// reaches it": an optional binding the build chooses from the app's import
+// graph (macos-app/services/, scripts/native/scriptc/standalone/
+// service-bindings.ts). seams.test boots the root with every one of them.
 
 export interface SeamEntry {
   /** The `bind*` function's name. */
@@ -253,9 +257,11 @@ export const SEAMS = [
   {
     seam: "bindClipboardHost",
     module: "sdk/platform/clipboard.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The Mac's pasteboard, bound for an app whose code reaches the
+    // clipboard (macos-app/services/clipboard.ts, chosen by the build:
+    // scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindCompressionHost",

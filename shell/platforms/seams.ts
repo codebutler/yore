@@ -21,7 +21,10 @@ export type Platform = PlatformName;
  * How a platform provides a seam:
  * - `shared`: bound to the implementation every platform uses;
  * - `platform`: bound to this platform's own implementation;
- * - `unavailable`: this platform does not provide it (`unavailable.ts`).
+ * - `unavailable`: this platform does not provide it. The macOS root binds
+ *   such a seam to `unavailable()` (`unavailable.ts`) unless its entry gives
+ *   an `unbound` reason; the YoreOS root stubs nothing, so a seam YoreOS
+ *   does not provide stays unbound there.
  */
 export type SeamOwner = "shared" | "platform" | "unavailable";
 
@@ -73,8 +76,9 @@ export const SEAMS = [
   {
     seam: "bindFilePanelHost",
     module: "sdk/platform/file-panels.ts",
-    // The root binds `platform.filePanels`. Both pass the Yore picker today;
-    // the macOS app gets native panels in a later plan.
+    // The root binds `platform.filePanels`: the Yore picker on YoreOS, the
+    // Mac's own panels (sdk/platform/native/macos/file-panels.ts) in the
+    // macOS app.
     owner: { yoreos: "platform", "macos-app": "platform" },
   },
   {
@@ -338,9 +342,9 @@ export const SEAMS = [
   {
     seam: "bindLifecycleHost",
     module: "sdk/platform/lifecycle.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS session binds its own (macos-app/session.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindMobileHost",
@@ -432,6 +436,13 @@ export const SEAMS = [
     owner: { yoreos: "shared", "macos-app": "unavailable" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: PROBED,
+  },
+  {
+    seam: "bindRealFileOperations",
+    module: "sdk/platform/real-files.ts",
+    // The macOS root binds the Bun real file operations its files are built
+    // over. YoreOS reads files through its own VFS and never binds it.
+    owner: { yoreos: "unavailable", "macos-app": "platform" },
   },
   {
     seam: "bindRuntimeBundles",

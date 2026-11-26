@@ -2,7 +2,8 @@
 // registry (../seams.ts) marks `unavailable` for it and does not leave
 // unbound, bound to `unavailable()` so reaching one names the feature
 // instead of failing as "not bound". The YoreOS root it runs binds the
-// shared seams; session.ts binds the app's files.
+// shared seams; session.ts binds the app's files, which are built over the
+// real file operations bound here.
 
 import { bindSeam } from "../seams.ts";
 import { unavailable } from "../unavailable.ts";
@@ -13,6 +14,10 @@ import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
+import {
+  bindRealFileOperations,
+  type RealFileOperations,
+} from "../../../sdk/platform/real-files.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
 import { bindSpeechAudio } from "../../../sdk/platform/speech.ts";
 import { bindStorageHost, type StorageHost } from "../../../sdk/platform/storage-host.ts";
@@ -26,10 +31,14 @@ const missingLater = (feature: string) =>
   });
 
 /** Binds the macOS app's seams; the returned function releases them. */
-export function bindMacosAppPlatform(storage: StorageHost): () => void {
+export function bindMacosAppPlatform(
+  storage: StorageHost,
+  realFiles: RealFileOperations,
+): () => void {
   const releases: Array<() => void> = [];
   try {
     releases.push(bindSeam("bindStorageHost", () => bindStorageHost(storage)));
+    releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
     releases.push(
       bindSeam("bindBootPresentation", () =>
         bindBootPresentation({

@@ -294,10 +294,6 @@ export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<st
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
 export async function pickPath(opts: PickPathOpts = {}): Promise<string | string[] | null> {
   const host = boundFilePanels();
-  // The request is the narrow protocol every host's panels answer. The Yore
-  // picker is given the dialog's own options instead: its button label, the
-  // kinds of file it offers and the window it hangs from as a sheet.
-  if (host === yoreFilePanelHost) return yorePickPath(opts);
   const picked = await host.pick(panelRequest(opts), opts.signal);
   if (!picked?.length) return null;
   return opts.multi ? picked : (picked[0] ?? null);
@@ -312,8 +308,9 @@ function boundFilePanels(): FilePanelHost {
 
 const FILE_KINDS: readonly string[] = ["note", "image", "music", "movie", "file"];
 
-/** A dialog's options as the request every host's panels answer. */
-function panelRequest(opts: PickPathOpts): FilePanelRequest {
+/** A picker's options as the request every host's panels answer. Nothing is
+ *  lost: `yorePickerOptions` turns it back into the same options. */
+export function panelRequest(opts: PickPathOpts): FilePanelRequest {
   const types = [
     ...(opts.accept ?? []),
     ...(opts.fileAccept ?? "")
@@ -321,44 +318,49 @@ function panelRequest(opts: PickPathOpts): FilePanelRequest {
       .map((type) => type.trim())
       .filter(Boolean),
   ];
-  const mode = opts.multi
-    ? "files"
-    : opts.mode === "directory" || opts.mode === "save"
-      ? opts.mode
-      : "file";
+  const mode =
+    opts.mode === "file" || opts.mode === "directory" || opts.mode === "save" ? opts.mode : "any";
   return {
     mode,
+    ...(opts.multi ? { multiple: true } : {}),
     ...(opts.title ? { title: opts.title } : {}),
     ...(opts.description ? { message: opts.description } : {}),
+    ...(opts.okLabel ? { okLabel: opts.okLabel } : {}),
     ...(opts.startPath ? { startPath: opts.startPath } : {}),
     ...(opts.defaultName ? { defaultName: opts.defaultName } : {}),
     ...(types.length ? { types } : {}),
-    // A native window handle comes from the window host; a Yore window has none.
-    parent: null,
+    ...(opts.parent ? { parent: opts.parent } : {}),
+  };
+}
+
+/** A request as the Yore picker's own options. */
+export function yorePickerOptions(request: FilePanelRequest, signal?: AbortSignal): PickPathOpts {
+  const types = request.types ?? [];
+  const kinds = types.filter((type) => FILE_KINDS.includes(type));
+  const accept = types.filter((type) => !FILE_KINDS.includes(type));
+  return {
+    mode: request.mode,
+    ...(request.multiple ? { multi: true } : {}),
+    ...(request.title ? { title: request.title } : {}),
+    ...(request.message ? { description: request.message } : {}),
+    ...(request.okLabel ? { okLabel: request.okLabel } : {}),
+    ...(request.startPath ? { startPath: request.startPath } : {}),
+    ...(request.defaultName ? { defaultName: request.defaultName } : {}),
+    ...(kinds.length ? { accept: kinds } : {}),
+    ...(accept.length ? { fileAccept: accept.join(",") } : {}),
+    ...(request.parent ? { parent: request.parent } : {}),
+    ...(signal ? { signal } : {}),
   };
 }
 
 /**
  * The Yore file picker as a platform's file panels: YoreOS binds it. A
- * request made through `pick` opens the same picker the dialogs open, and
- * `trash` is the Files service's Move to Trash.
+ * request opens the picker as a sheet on its window, and `trash` is the Files
+ * service's Move to Trash.
  */
 export const yoreFilePanelHost: FilePanelHost = {
   async pick(request, signal) {
-    const types = request.types ?? [];
-    const kinds = types.filter((type) => FILE_KINDS.includes(type));
-    const accept = types.filter((type) => !FILE_KINDS.includes(type));
-    const picked = await yorePickPath({
-      mode: request.mode === "files" ? "file" : request.mode,
-      multi: request.mode === "files",
-      ...(request.title ? { title: request.title } : {}),
-      ...(request.message ? { description: request.message } : {}),
-      ...(request.startPath ? { startPath: request.startPath } : {}),
-      ...(request.defaultName ? { defaultName: request.defaultName } : {}),
-      ...(kinds.length ? { accept: kinds } : {}),
-      ...(accept.length ? { fileAccept: accept.join(",") } : {}),
-      ...(signal ? { signal } : {}),
-    });
+    const picked = await yorePickPath(yorePickerOptions(request, signal));
     if (picked === null) return null;
     return typeof picked === "string" ? [picked] : picked;
   },

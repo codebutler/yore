@@ -151,11 +151,16 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     throw new Error("unknown fake window");
   };
   /** The OS reports `kind` for `fake` (null: app-wide). */
-  const push = (fake: FakeOsWindow | null, kind: number, fields: Record<number, number> = {}) => {
+  const push = (
+    fake: FakeOsWindow | null,
+    kind: number,
+    fields: Record<number, number> = {},
+    text = "",
+  ) => {
     const values = new Float64Array(16);
     values[0] = kind;
     for (const [index, value] of Object.entries(fields)) values[Number(index)] = value;
-    queue.push({ values, text: "", window: fake ? handleOf(fake) : null });
+    queue.push({ values, text, window: fake ? handleOf(fake) : null });
   };
   // Like the OS, a focus request takes the key window from the one that had
   // it: focus lost there, then focus gained here.

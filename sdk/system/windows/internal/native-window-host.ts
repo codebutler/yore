@@ -87,6 +87,9 @@ interface WindowRecord {
   pending: { x: number; y: number } | null;
   title: string | null;
   regions: string;
+  /** The OS gave its keyboard to one of its popups (a menu opening): the
+   *  focus gained when the popup gives it back is not news. */
+  lentToPopup: boolean;
   disposed: boolean;
 }
 
@@ -406,6 +409,7 @@ export function createNativeWindowHost(
         pending: null,
         title: null,
         regions: "",
+        lentToPopup: false,
         disposed: false,
       };
       record = created;
@@ -440,7 +444,10 @@ export function createNativeWindowHost(
         return;
       case 11:
         // The keyboard back from one of its own popups: it never left.
-        if (record.key && focused === win) return;
+        if (record.lentToPopup) {
+          record.lentToPopup = false;
+          return;
+        }
         focused = win;
         record.key = true;
         render.input(win, event);
@@ -449,7 +456,11 @@ export function createNativeWindowHost(
       case 10:
         // The keyboard went to one of its own popups (a menu opening): the
         // window stays the app's key window, its roots keep their focus.
-        if (hasPopups(record) && app.status().active) return;
+        if (hasPopups(record) && app.status().active) {
+          record.lentToPopup = true;
+          return;
+        }
+        record.lentToPopup = false;
         if (focused === win) {
           focused = null;
           batch.focusLost = true;

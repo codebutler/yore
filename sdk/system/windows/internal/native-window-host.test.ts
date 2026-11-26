@@ -31,7 +31,7 @@ import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
 import { minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
-import { alertDialog } from "../../dialog.ts";
+import { alertDialog, promptDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
@@ -441,6 +441,29 @@ test("a window off screen is not redrawn every pump", async () => {
     const presents = osA.presents;
     for (let i = 0; i < 10; i++) s.host.pump();
     expect(osA.presents).toBe(presents);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a dialog the host makes the key window takes typed text", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    s.system.bringToFront(a);
+    await s.settle();
+    const answer = promptDialog("Name?", { title: "Prompt" });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osPrompt = s.native.windows.find((each) => each.title === "Prompt");
+    if (!osPrompt) throw new Error("no prompt window");
+    expect(osPrompt.ops).toContain("focus");
+    // Typed text reaches the dialog's field (its window holds the focus).
+    s.native.push(osPrompt, 8, {}, "Ada");
+    await s.settle();
+    s.native.push(osPrompt, 6, { 6: 13, 7: 40, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osPrompt, 7, { 6: 13, 7: 40, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    expect(await answer).toBe("Ada");
   } finally {
     s.dispose();
   }

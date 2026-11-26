@@ -1143,7 +1143,8 @@ test("VoiceOver reads and presses a popover's controls in the popover's own wind
       },
       s.environment,
     );
-    await s.settle();
+    // Past its opening animation (when motion is on), where it rests.
+    await s.settle(300);
     const [window] = popups(s, "menu");
     if (!window) throw new Error("no popover window");
     const button = accessible(window.accessibility, "Go");

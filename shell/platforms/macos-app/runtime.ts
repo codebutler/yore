@@ -10,6 +10,7 @@ import { bindSeam } from "../seams.ts";
 import { unavailable } from "../unavailable.ts";
 import type { DesktopRuntimeOptions } from "../yoreos.ts";
 import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
+import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { shellViewport } from "../../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
@@ -202,6 +203,8 @@ export async function createSingleAppRuntime(
         assets: environment.services.assets,
         // There is no in-process browser to fall back to.
         openHttp: platform.openHttp ?? (() => unavailable("Opening web pages", "macos-app")),
+        // Leaving (a quit, a restart) is the bound lifecycle host's page hide.
+        onSuspend: (callback) => onPageHide(callback),
       },
       appWindows: {
         mounts,

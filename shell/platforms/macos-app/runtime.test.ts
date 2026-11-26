@@ -9,6 +9,7 @@ import { Box } from "../../../sdk/gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import type { AppManifest, AppFactoryContext } from "../../../sdk/system/apps.ts";
 import { appWindows, loadAppModule, openApp } from "../../../sdk/system/apps.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
@@ -37,14 +38,15 @@ afterEach(async () => {
 });
 
 /** A minimal app with one toolkit window, recording when it quits. */
-function fixtureApp(log: string[]): AppManifest {
+function fixtureApp(log: string[], onCreate?: (context: AppFactoryContext) => void): AppManifest {
   return {
     label: "Probe",
     kind: "app",
     module: () =>
       Promise.resolve({
-        create: (context: AppFactoryContext) =>
-          toolkitApp(
+        create: (context: AppFactoryContext) => {
+          onCreate?.(context);
+          return toolkitApp(
             context,
             { app: "probe", title: "Probe", singleton: true, width: 200, height: 120 },
             (window) => {
@@ -56,12 +58,17 @@ function fixtureApp(log: string[]): AppManifest {
                 log.push("quit");
               },
             },
-          ),
+          );
+        },
       }),
   };
 }
 
-async function fixture(bindings: readonly SingleAppBinding[], log: string[] = []) {
+async function fixture(
+  bindings: readonly SingleAppBinding[],
+  log: string[] = [],
+  onCreate?: (context: AppFactoryContext) => void,
+) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "yore-single-app-")));
   cleanups.push(() => rm(directory, { recursive: true, force: true }));
   const home = join(directory, "home");
@@ -89,7 +96,7 @@ async function fixture(bindings: readonly SingleAppBinding[], log: string[] = []
     appDataRoot: join(directory, "support"),
   });
   const runtime = await createSingleAppRuntime({
-    app: { id: "probe", manifest: fixtureApp(log) },
+    app: { id: "probe", manifest: fixtureApp(log, onCreate) },
     environment: screen.environment,
     root: environmentRootHost(screen.environment),
     files,
@@ -108,6 +115,31 @@ test("the app opens and its window registers", async () => {
   expect(appWindows("probe").length).toBe(1);
   expect(await runtime.requestQuit()).toBe(true);
   expect(runtime.signal.aborted).toBe(true);
+});
+
+test("the app hears the host's suspend through its factory context", async () => {
+  const hides = new Set<() => void>();
+  const releaseLifecycle = bindLifecycleHost({
+    onUnhandledRejection: () => () => {},
+    onPageHide: (callback) => {
+      hides.add(callback);
+      return () => {
+        hides.delete(callback);
+      };
+    },
+    isPageHidden: () => false,
+    onVisibilityChange: () => () => {},
+  });
+  cleanups.push(releaseLifecycle);
+  const log: string[] = [];
+  const runtime = await fixture([], log, (context) => {
+    context.lifecycle.onSuspend(() => {
+      log.push("suspend");
+    });
+  });
+  await runtime.open();
+  for (const hide of hides) hide();
+  expect(log).toEqual(["suspend"]);
 });
 
 test("another app is not available in a standalone app, not unknown", async () => {

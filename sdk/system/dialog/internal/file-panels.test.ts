@@ -57,14 +57,14 @@ test("a dialog asks the bound panels with a request built from its options", asy
     title: "Save As",
     startPath: "/x",
     defaultName: "a.txt",
-    parent: null,
+    okLabel: "Save",
   });
   expect(await openFileDialog({ folder: "/x", kinds: ["image"], fileAccept: ".png, .gif" })).toBe(
     "/x/a.txt",
   );
   expect(requests[1]?.types).toEqual(["image", ".png", ".gif"]);
   expect(await openFilesDialog({ folder: "/x" })).toEqual(["/x/a.txt"]);
-  expect(requests[2]?.mode).toBe("files");
+  expect(requests[2]).toMatchObject({ mode: "file", multiple: true });
   expect(await openFolderDialog({ folder: "/x" })).toBe("/x/a.txt");
   expect(requests[3]?.mode).toBe("directory");
 });

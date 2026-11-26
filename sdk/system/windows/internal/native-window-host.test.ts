@@ -68,7 +68,7 @@ afterEach(() => {
 function standalone(
   options: {
     /** What the app's quit does (the runtime's `quitApp`). */
-    readonly quit?: () => void;
+    readonly quit?: () => Promise<boolean>;
     /** Hears what macOS asks the app to open. */
     readonly open?: (request: NativeOpenRequest) => void;
     /** The OS moves and resizes windows from their hit regions (the debug
@@ -366,6 +366,7 @@ test("⌘Q and the Dock's Quit quit the app through its runtime, not by closing 
   const s = standalone({
     quit: () => {
       quits++;
+      return Promise.resolve(true);
     },
   });
   try {
@@ -397,6 +398,39 @@ test("⌘Q and the Dock's Quit quit the app through its runtime, not by closing 
     await s.settle();
     s.native.push(null, 1);
     await s.settle();
+    expect(quits).toBe(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a terminate request (the Dock's Quit, a logout) is answered by the app's quit", async () => {
+  const answers: Array<(allowed: boolean) => void> = [];
+  let quits = 0;
+  const s = standalone({
+    quit: () => {
+      quits++;
+      return new Promise<boolean>((done) => answers.push(done));
+    },
+  });
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    // A logout: the quit runs (its prompts), and the logout waits for it.
+    s.native.push(null, 37);
+    await s.settle();
+    expect(quits).toBe(1);
+    expect(s.native.terminateReplies).toEqual([]);
+    // The user cancels a prompt: the logout is cancelled.
+    answers.shift()?.(false);
+    await s.settle();
+    expect(s.native.terminateReplies).toEqual([false]);
+    // Asked again, the quit goes through: the logout goes on.
+    s.native.push(null, 37);
+    await s.settle();
+    answers.shift()?.(true);
+    await s.settle();
+    expect(s.native.terminateReplies).toEqual([false, true]);
     expect(quits).toBe(2);
   } finally {
     s.dispose();

@@ -323,6 +323,10 @@ export interface NativeSkiaApp {
   /** Shows `cursor` over whichever of the app's windows the pointer is in
    *  (one cursor per process, SDL's); true once SDL shows it. */
   setCursor(cursor: NativeCursor): boolean;
+  /** Answers the terminate requests waiting now (app event 37: the Dock's
+   *  Quit, a logout): `allow` lets the quit go on, false cancels it (a
+   *  logout stops). How many were waiting. */
+  replyTerminate(allow: boolean): number;
   /** Destroys its windows, then the app. */
   dispose(): void;
 }
@@ -2503,6 +2507,12 @@ export function createNativeSkiaFromBindings(
               );
         status(result);
         return result === 1;
+      },
+      replyTerminate(allow) {
+        assertApp();
+        const answered = s.ys_app_reply_terminate(a, allow ? 1 : 0);
+        status(answered);
+        return answered;
       },
       dispose() {
         if (!a) return;

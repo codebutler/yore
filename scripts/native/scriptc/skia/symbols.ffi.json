@@ -1035,6 +1035,12 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_app_reply_terminate",
+      "symbol": "ys_app_reply_terminate",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_app_poll",
       "symbol": "ys_app_poll",
       "params": ["u32", "mutable-bytes"],

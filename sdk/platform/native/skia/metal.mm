@@ -246,6 +246,18 @@ struct GpuAttribution {
   return [_queue conformsToProtocol:protocol];
 }
 @end
+// The process's quit Apple Event (the Dock's Quit, logout, restart, shut
+// down, `tell application … to quit`): suspended, not answered, and queued
+// to the live app as an app-wide terminate request (event 37), so the app
+// can ask about its unsaved documents and answer with ys_app_reply_terminate.
+// AppKit's own route (applicationShouldTerminate: and NSTerminateLater) runs
+// a modal loop inside -terminate: until the answer; the app's code that
+// answers runs on this thread between event polls, so it would never run.
+// Installed once per process, after SDL_Init (which installs AppKit's own).
+@interface YoreQuitEvents : NSObject
++ (void)install;
+- (void)quit:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply;
+@end
 namespace {
 struct MetalHost;
 // One per process: SDL, the Metal device and queue, the Skia context every
@@ -350,12 +362,33 @@ struct MetalApp : Object {
     std::erase_if(events, [&](const Event &event) { return event.values[15] == window; });
   }
   void pump();
-  // A many-window app (ys_app_create) is told what the system asks it to
-  // open (events 35, 36). A one-window app (ys_host_create: the desktop)
-  // keeps SDL's own: an opened file is a drop of no window.
+  // A many-window app (ys_app_create) answers what the system asks of the
+  // app itself: what it opens (events 35, 36) and its quit (37). A
+  // one-window app (ys_host_create: the desktop) keeps SDL's own: an opened
+  // file is a drop of no window, and a quit is SDL's quit.
   bool systemRequests = false;
+  // Quit Apple Events waiting for the app's answer (YoreQuitEvents).
+  std::vector<NSAppleEventManagerSuspensionID> terminations;
+  // Answers every waiting quit event: allowed, or cancelled by the user
+  // (userCanceledErr, which stops a logout). The number answered.
+  int replyTerminate(bool allow) {
+    NSAppleEventManager *manager = NSAppleEventManager.sharedAppleEventManager;
+    const int answered = int(terminations.size());
+    for (auto suspension : terminations) {
+      if (!allow) {
+        NSAppleEventDescriptor *reply = [manager replyAppleEventForSuspensionID:suspension];
+        [reply setParamDescriptor:[NSAppleEventDescriptor descriptorWithInt32:userCanceledErr]
+                       forKeyword:keyErrorNumber];
+      }
+      [manager resumeWithSuspensionID:suspension];
+    }
+    terminations.clear();
+    return answered;
+  }
   ~MetalApp() {
     @autoreleasepool {
+      // A quit still waiting when the app goes is the app quitting.
+      replyTerminate(true);
       for (auto &[id, pad] : gamepads)
         SDL_CloseGamepad(pad);
       gamepads.clear();
@@ -828,6 +861,7 @@ std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime, bool systemReques
   require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), SDL_GetError());
   app->initialized = true;
   app->systemRequests = systemRequests;
+  if (systemRequests) [YoreQuitEvents install];
   require(failStage != 1, "injected SDL initialization failure");
   app->device = MTLCreateSystemDefaultDevice();
   app->queue = [app->device newCommandQueue];
@@ -963,6 +997,31 @@ int closeWindow(uint32_t h) {
   return 1;
 }
 } // namespace
+@implementation YoreQuitEvents
++ (void)install {
+  static YoreQuitEvents *installed = nil;
+  if (installed) return;
+  installed = [YoreQuitEvents new];
+  [NSAppleEventManager.sharedAppleEventManager setEventHandler:installed
+                                                   andSelector:@selector(quit:reply:)
+                                                 forEventClass:kCoreEventClass
+                                                    andEventID:kAEQuitApplication];
+}
+- (void)quit:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
+  auto app = liveApp.lock();
+  // No app (it is going away), or a one-window app that answers no quit
+  // requests: nothing is left to ask, the quit stands (SDL's quit).
+  if (!app || !app->systemRequests) {
+    [NSApp terminate:nil];
+    return;
+  }
+  app->terminations.push_back([NSAppleEventManager.sharedAppleEventManager suspendCurrentAppleEvent]);
+  Event out;
+  out.values[0] = 37;
+  out.values[1] = CACurrentMediaTime() * 1000;
+  app->push(std::move(out));
+}
+@end
 // A one-window app: the full desktop's window (resizable, with a title bar).
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noexcept {
   return mainBoundary<uint32_t>(0, [&] {
@@ -986,6 +1045,15 @@ YORE_EXPORT int ys_app_close(uint32_t app) noexcept {
     get<MetalApp>(app);
     handles.erase(app);
     return 1;
+  });
+}
+// Answers the quit requests (event 37) waiting now: allow != 0 lets the quit
+// (a logout) go on, 0 cancels it. Returns how many were waiting.
+YORE_EXPORT int ys_app_reply_terminate(uint32_t app, int allow) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      return get<MetalApp>(app)->replyTerminate(allow != 0);
+    }
   });
 }
 YORE_EXPORT uint32_t ys_window_create(uint32_t app, int w, int h, int flags, uint32_t parent,

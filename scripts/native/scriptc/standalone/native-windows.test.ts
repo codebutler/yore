@@ -308,3 +308,46 @@ test("a file macOS opens with the packaged app opens in a window of its own", as
     await s.dispose();
   }
 }, 60_000);
+
+test("a logout asks each unsaved window in turn; a Cancel stops it and is the answer", async () => {
+  const s = await session(undefined, "text");
+  try {
+    await until(() => textWindows().length === 1, "Text's first window");
+    for (const name of ["one.txt", "two.txt"]) {
+      const path = join(s.home, "Documents", name);
+      await writeFile(path, name + "\n");
+      s.recorded.push(null, 35, {}, path);
+    }
+    await until(() => textWindows().length === 3, "the documents' windows");
+    const windows = textWindows();
+    const asked: number[] = [];
+    let refuse = 1;
+    windows.forEach((win, index) => {
+      setWindowClosePrompt(win, () => {
+        asked.push(index);
+        return Promise.resolve(index !== refuse);
+      });
+    });
+    // A logout: the quit Apple Event, waiting for the app's answer. The first
+    // window closes, the second's prompt is cancelled, the third is never
+    // asked; the logout is told no and the app keeps running.
+    s.recorded.push(null, 37);
+    await until(() => s.recorded.terminateReplies.length === 1, "the answer");
+    expect(s.recorded.terminateReplies).toEqual([false]);
+    expect(asked).toEqual([0, 1]);
+    await until(() => windows[0]?.lifecycle === "disposed", "the first window to close");
+    expect(windows.map((win) => win.lifecycle)).toEqual(["disposed", "mounted", "mounted"]);
+    expect(s.returned()).toBe(false);
+
+    // Asked again with nothing refused: every window closes, the logout
+    // is told yes, and the app quits.
+    refuse = -1;
+    s.recorded.push(null, 37);
+    await until(() => s.returned(), "the app to quit");
+    await s.running;
+    expect(s.recorded.terminateReplies).toEqual([false, true]);
+    expect(asked).toEqual([0, 1, 1, 2]);
+  } finally {
+    await s.dispose();
+  }
+}, 60_000);

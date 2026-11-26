@@ -411,6 +411,7 @@ declare function sc_ys_host_trash(a0: Uint8Array, a2: Uint8Array): number;
 declare function sc_ys_host_close(a0: number): number;
 declare function sc_ys_app_create(a0: number): number;
 declare function sc_ys_app_close(a0: number): number;
+declare function sc_ys_app_reply_terminate(a0: number, a1: number): number;
 declare function sc_ys_app_poll(a0: number, a1: Uint8Array): number;
 declare function sc_ys_app_cursor(
   a0: number,
@@ -984,6 +985,7 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
   ys_host_close: (a0: number) => sc_ys_host_close(a0),
   ys_app_create: (a0: number) => sc_ys_app_create(a0),
   ys_app_close: (a0: number) => sc_ys_app_close(a0),
+  ys_app_reply_terminate: (a0: number, a1: number) => sc_ys_app_reply_terminate(a0, a1),
   ys_app_poll: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
     sc_ys_app_poll(a0, span(a1, a2)),
   ys_app_cursor: (

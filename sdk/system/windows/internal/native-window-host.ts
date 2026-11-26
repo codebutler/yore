@@ -72,11 +72,12 @@ export interface NativeWindowPolicy {
   acceptsInput(win: Window): boolean;
   /** Whether keys go to `win` (it is the window system's input lead). */
   isInputLead(win: Window): boolean;
-  /** The app's own quit (⌘Q, the Dock's Quit): the app runtime's quit, with
-   *  its documents' close prompts, which may cancel it. Not a close of each
-   *  window: a window that only hides when closed (a tray app's) would keep
-   *  the app running with nothing on screen. */
-  quit(): void;
+  /** The app's own quit (⌘Q, the Dock's Quit, a logout): the app runtime's
+   *  quit, with its documents' close prompts, which may cancel it. Not a
+   *  close of each window: a window that only hides when closed (a tray
+   *  app's) would keep the app running with nothing on screen. True once the
+   *  app has quit, false when it was cancelled. */
+  quit(): Promise<boolean>;
   /** What macOS asked the app to open: a file (Finder, its Dock icon, a
    *  Finder drop on a window that takes no drop), or a URL. */
   open(request: NativeOpenRequest): void;
@@ -93,7 +94,7 @@ export interface NativeOpenRequest {
  *  runtime's quit (`requestQuit`). */
 export function desktopNativeWindowPolicy(
   windows: () => DesktopWindowSystem,
-  quit: () => void,
+  quit: () => Promise<boolean>,
   open: (request: NativeOpenRequest) => void,
 ): NativeWindowPolicy {
   return Object.freeze({
@@ -976,20 +977,34 @@ export function createNativeWindowHost(
     }
   }
 
-  /** An app-wide event: a quit, or something to open. */
+  /** An app-wide event: a quit, a terminate request to answer, something
+   *  to open. */
   function appEvent(event: NativeSkiaAppEvent, closing: boolean, quitting: boolean) {
     switch (event.values[0]) {
       case 1:
         // The quit that follows the last window's close request is that
         // request's: the window's close (and its prompt) decides. A quit of
-        // its own (⌘Q, the Dock's Quit) is the app runtime's quit.
-        if (!closing && !quitting) policy.quit();
+        // its own (⌘Q) is the app runtime's quit.
+        if (!closing && !quitting) void policy.quit();
         return;
       case 35:
         if (event.text) policy.open({ kind: "file", value: event.text });
         return;
       case 36:
         if (event.text) policy.open({ kind: "url", value: event.text });
+        return;
+      case 37:
+        // The Dock's Quit or a logout, waiting for the answer: the app's quit
+        // decides, and a cancelled one stops the logout. An app that has
+        // gone answers it as it goes (allowed).
+        void policy.quit().then(
+          (allowed) => {
+            if (!disposed) app.replyTerminate(allowed);
+          },
+          () => {
+            if (!disposed) app.replyTerminate(false);
+          },
+        );
         return;
     }
   }

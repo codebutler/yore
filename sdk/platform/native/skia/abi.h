@@ -440,6 +440,10 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE
    applied to each window. ys_host_create is a one-window app. */
 YORE_EXPORT uint32_t ys_app_create(int failStage) YORE_NOEXCEPT;
 YORE_EXPORT int ys_app_close(uint32_t app) YORE_NOEXCEPT;
+/* Answers the quit requests (app event 37: the Dock's Quit, logout) waiting
+   now: allow != 0 lets the quit go on, 0 cancels it (a logout stops).
+   Returns how many were waiting. */
+YORE_EXPORT int ys_app_reply_terminate(uint32_t app, int allow) YORE_NOEXCEPT;
 /* out: dark, reducedMotion, active (frontmost). Drains SDL's queue too. */
 YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCEPT;
 /* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
@@ -449,7 +453,8 @@ YORE_EXPORT int ys_app_cursor(uint32_t app, int system, const uint8_t *rgba, siz
                               int width, int height, int hotX, int hotY) YORE_NOEXCEPT;
 /* As ys_host_event, for the whole app: values[15] is the window's handle
    (0 for app-wide events: quit, gamepads, 35 a file the system opens with
-   the app (text: its path), 36 a URL it opens (text: the URL)). Drains SDL's queue first when the
+   the app (text: its path), 36 a URL it opens (text: the URL), 37 a quit
+   request to answer with ys_app_reply_terminate). Drains SDL's queue first when the
    app's is empty. */
 YORE_EXPORT int ys_app_event(uint32_t app, double *out, size_t n, uint8_t *text,
                              size_t length) YORE_NOEXCEPT;

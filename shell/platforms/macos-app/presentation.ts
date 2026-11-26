@@ -22,6 +22,7 @@ import { openEntryWith } from "../../../sdk/system/files/internal/file-opener.ts
 import { notify } from "../../../sdk/system/notify.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
+import { createQuitRequests } from "./quit.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
@@ -47,10 +48,16 @@ export async function presentPackage(
   const links = nativeExternalLinks((error) => {
     console.error(error);
   });
-  // The app's quit (⌘Q, the Dock's Quit) is the runtime's: its documents'
-  // close prompts run, and may cancel it. One at a time.
+  // The app's quit (⌘Q, the Dock's Quit, a logout) is the runtime's: its
+  // documents' close prompts run, and may cancel it. One at a time: a
+  // second request while one runs gets the same answer.
   let requestQuit: (() => Promise<boolean>) | null = null;
-  let quitting = false;
+  const quit = createQuitRequests(
+    () => (requestQuit ? requestQuit() : Promise.resolve(false)),
+    (error) => {
+      console.error("[macos-app] quit failed", error);
+    },
+  );
   // What macOS asks the app to open waits for the session (a document
   // double-clicked while the app was not running arrives as it starts).
   let openRequests = runOpenRequests(pkg);
@@ -59,17 +66,7 @@ export async function presentPackage(
       if (!windows) throw new Error("The app's window system is not running");
       return windows;
     },
-    () => {
-      if (quitting || !requestQuit) return;
-      quitting = true;
-      requestQuit()
-        .catch((error: unknown) => {
-          console.error("[macos-app] quit failed", error);
-        })
-        .finally(() => {
-          quitting = false;
-        });
-    },
+    () => quit.request(),
     (request) => {
       openRequests.push(request);
     },

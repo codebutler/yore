@@ -1,5 +1,5 @@
 import { composeDesktopHostServices } from "../../../../shell/desktop-host-service-composition.ts";
-import { PLAIN_DESKTOP_PRESENTATION } from "../../../../shell/desktop-runtime-composition.ts";
+import { PLAIN_DESKTOP_PRESENTATION } from "../../../../shell/platforms/yoreos.ts";
 import { createCatalogVfs } from "../../../../sdk/system/apps/internal/catalog-vfs.ts";
 import { nativeExternalLinks } from "../../external-links.ts";
 import { nativeFaultHost } from "../../faults.ts";

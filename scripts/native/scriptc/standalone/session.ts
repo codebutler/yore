@@ -3,7 +3,7 @@
 import {
   createDesktopRuntime,
   type DesktopRuntimeOptions,
-} from "../../../../shell/desktop-runtime-composition.ts";
+} from "../../../../shell/platforms/yoreos.ts";
 import { startAppProviders } from "../../../../sdk/system/apps.ts";
 import { bindFileSystem } from "../../../../sdk/system/files/internal/files-binding.ts";
 import {

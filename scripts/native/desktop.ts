@@ -1443,7 +1443,7 @@ export async function startNativeDesktop(options: {
       { nativeFaultHost },
     ] = await Promise.all([
       import("./desktop-composition.ts"),
-      import("../../shell/desktop-runtime-composition.ts"),
+      import("../../shell/platforms/yoreos.ts"),
       import("../../shell/desktop-host-services.ts"),
       import("../../shell/background-services.ts"),
       import("../../shell/boot-services-full.ts"),

@@ -114,6 +114,45 @@ test("a text body that begins with data: is written verbatim, never decoded", as
   expect([...(await readFile(png))]).toEqual([0, 1, 2]);
 });
 
+test("a document written as a text record reads back with its body", async () => {
+  const docs = `${home}/Documents`;
+  // Page: a page record under the bare name the user saved it as.
+  const page = (await fs.write(`${docs}/Essay`, { type: "page", creator: "page", body: "<p>Hé</p>" }))
+    .id ?? "";
+  expect((await fs.readById(page)).body).toBe("<p>Hé</p>");
+  expect((await fs.read(`${docs}/Essay`)).body).toBe("<p>Hé</p>");
+  expect((await fs.stat(`${docs}/Essay`))?.body).toBe("<p>Hé</p>");
+  expect((await fs.statById(page))?.body).toBe("<p>Hé</p>");
+  // Calendar: an extensionless event named by its title.
+  const event = JSON.stringify({ title: "Lunch", start: "2026-11-25T12:00" });
+  await fs.write(`${docs}/(untitled)`, { type: "event", creator: "calendar", body: event });
+  expect((await fs.read(`${docs}/(untitled)`)).body).toBe(event);
+  // Text files by MIME.
+  await fs.writeText(`${docs}/a.json`, "{}");
+  expect((await fs.read(`${docs}/a.json`)).body).toBe("{}");
+  // Binary files have none, and a listing reads no file.
+  await fs.writeBlob(`${docs}/blob`, new Uint8Array([0, 159, 146, 150]));
+  expect((await fs.read(`${docs}/blob`)).body).toBeUndefined();
+  await fs.writeBlob(`${docs}/p.png`, new Uint8Array([137, 80, 78, 71]));
+  expect((await fs.read(`${docs}/p.png`)).body).toBeUndefined();
+  expect((await fs.list(docs)).every((entry) => entry.body === undefined)).toBe(true);
+});
+
+test("a Slide stack round-trips: what was written is what the next open reads", async () => {
+  const path = `${home}/Documents/Deck`;
+  const stack = JSON.stringify({
+    version: 1,
+    current: 0,
+    cards: [{ id: "c1", objects: [{ id: "obj-1", kind: "text", content: "Hello, data: 1, 2" }] }],
+  });
+  const id = (await fs.write(path, { type: "slide", body: stack })).id ?? "";
+  const opened = await fs.readById(id);
+  expect(opened.body).toBe(stack);
+  // Its autosave writes back what it read: the file is unchanged.
+  await fs.writeById(id, { type: "slide", body: opened.body ?? "" });
+  expect(await readFile(path, "utf8")).toBe(stack);
+});
+
 test("a folder is a folder record; list sorts by name", async () => {
   const docs = `${home}/Documents`;
   await fs.writeText(`${docs}/b.txt`, "b");

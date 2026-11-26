@@ -13,7 +13,8 @@
 // inode instead of minting another.
 //
 // Records: a directory is `{ type: "folder" }`, a file `{ type: "file", mime,
-// size, modifiedAt }`. Writes store the bytes a Mac app expects: a note's
+// size, modifiedAt }`, plus `body` (its text) when a stat or read finds it
+// is text. Writes store the bytes a Mac app expects: a note's
 // body as UTF-8 (verbatim, even when it begins with `data:`), an image's
 // data URL or Blob as its bytes.
 import { YoreError } from "../../../std/errors.ts";
@@ -97,6 +98,18 @@ async function recordBytes(record: object, path: string): Promise<Uint8Array> {
     });
   else throw new TypeError("A file's `body` must be a string; pass binary data as `blob`");
   return new Uint8Array(await blob.arrayBuffer());
+}
+
+/** The largest file a stat or read hands back as `body` text. */
+const TEXT_BODY_MAX = 4 * 1024 * 1024;
+
+function isTextMime(mime: string): boolean {
+  return (
+    mime.startsWith("text/") ||
+    mime === "application/json" ||
+    mime === "application/xml" ||
+    mime === "image/svg+xml"
+  );
 }
 
 function hasContent(record: object): boolean {
@@ -410,14 +423,47 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   }
 
   // ── Reads ────────────────────────────────────────────────────────────
-  async function stat(path: string): Promise<FileEntry | null> {
+  /** The entry at `path`, without its content. */
+  async function entryAt(path: string): Promise<FileEntry | null> {
     path = normalize(path);
     const info = await ops.stat(path);
     return info ? entryFor(path, info) : null;
   }
 
+  /** The entry with its text as `body`, the shape the VFS gives a text
+   *  record (Page, Slide and Calendar read their documents back that way).
+   *  A file is text when its name says so, or — a document saved under a
+   *  bare name, as the document windows and Calendar do — when its name says
+   *  nothing (no or an unknown extension) and its bytes are UTF-8 with no
+   *  NUL. A listing never reads files: only a stat or read of one does. */
+  async function withBody(entry: FileEntry | null): Promise<FileEntry | null> {
+    if (!entry || entry.type !== "file" || typeof entry.path !== "string") return entry;
+    const mime = typeof entry.mime === "string" ? entry.mime : "";
+    const named = isTextMime(mime);
+    if (!named && mime !== "application/octet-stream") return entry;
+    if (typeof entry.size === "number" && entry.size > TEXT_BODY_MAX) return entry;
+    const bytes = await ops.read(entry.path);
+    if (!named && bytes.includes(0)) return entry;
+    try {
+      return { ...entry, body: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    } catch {
+      return entry;
+    }
+  }
+
+  async function stat(path: string): Promise<FileEntry | null> {
+    return withBody(await entryAt(path));
+  }
+
   async function read(path: string): Promise<FileEntry> {
     const entry = await stat(path);
+    if (!entry) throw notFound(path);
+    return entry;
+  }
+
+  /** `read` without the content, for a mutation's result. */
+  async function readEntry(path: string): Promise<FileEntry> {
+    const entry = await entryAt(path);
     if (!entry) throw notFound(path);
     return entry;
   }
@@ -481,7 +527,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   async function patchAt(path: string, partial: FileRecord, id?: string): Promise<FileEntry> {
     let entry = hasContent(partial)
       ? await writeBytes(path, await recordBytes(partial, path), id)
-      : await read(path);
+      : await readEntry(path);
     if (typeof partial.name === "string" && partial.name !== entry.name) {
       const to = join(dirname(path), partial.name);
       entry = await move(path, to);
@@ -661,7 +707,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     return atIdPath(
       id,
       async (from) => {
-        if (to === from) return read(from);
+        if (to === from) return readEntry(from);
         if (!overwrite && (await ops.stat(to))) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
         return move(from, to);
       },
@@ -761,7 +807,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     readBlob,
     openReadSource: readBlob,
     async readURL(path: string) {
-      const entry = await read(path);
+      const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
       if (held !== undefined) return held;

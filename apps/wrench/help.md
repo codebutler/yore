@@ -2246,7 +2246,10 @@ Selected to it and bind detail fields to `store.selection.value.name`),
 running form's **History** (Undo, Redo and the History panel are in the
 run window's title palette; `transact(label) { … }` makes several one).
 **Persist** names a file: the Store reads it as it loads, saves after
-each change, and reloads when another program writes it.
+each change, and reloads when another program writes it. A name with no
+leading `/` (`Favorites.json`) is a file in the program's own data folder:
+an app's (`Files.appDataFolder` of its app id), or, for a run in Wrench, a
+folder named after the project in the scripting service's data folder.
 
 ### Sharing a Store (Share)
 

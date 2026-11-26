@@ -50,13 +50,13 @@ export const DOCUMENT_SHARE_COMMAND = "document.share";
  *
  * Drafts are kept in the program's app data folder (`Files.appDataFolder`,
  * in `Drafts/<label>`, so each kind restores only its own; a program that is
- * no installed app keeps them in `label`'s app data folder) and saved
- * documents in `label`'s folder in Documents.
+ * no installed app keeps them in `Files.appDataFolder("scripts")`, in
+ * `Drafts/<label>`) and saved documents in `label`'s folder in Documents.
  */
 export interface DocumentKindSpec {
   /** The file type its documents are written with (a `.notes` file: `"notes"`). */
   readonly type: string;
-  /** Its folders' name ("Notes"): no slashes. */
+  /** Its folders' name ("Notes"): one folder name — no slashes, not "." or "..". */
   readonly label: string;
   /** The glyph its files and windows show (`"book"`, without `px-`), or null. */
   readonly icon?: string | null;
@@ -172,8 +172,11 @@ export function makeDocumentKind(
 function specProblem(spec: DocumentKindSpec): string | null {
   if (!spec.type || /[/\s.]/.test(spec.type))
     return "A document kind needs a file type: letters and digits, no dots or slashes.";
-  if (!spec.label || spec.label.includes("/"))
-    return "A document kind needs a name for its folders, with no slashes.";
+  // The label names folders (its Drafts folder, its folder in Documents):
+  // one path segment, as an app data id is (vfs-folders.ts checkAppDataId),
+  // so ".." or "a/b" never reaches outside them.
+  if (!isFolderName(spec.label))
+    return `A document kind's label ${JSON.stringify(spec.label)} is not a folder name: give it one name, not "." or "..", with no slashes.`;
   const content: unknown = spec.content;
   if (content && content !== "text" && content !== "json")
     return `A document's content is "text" or "json", not "${templateText(content)}".`;
@@ -181,6 +184,23 @@ function specProblem(spec: DocumentKindSpec): string | null {
     return "A shared document kind needs a URL scheme: its invites open with it.";
   return null;
 }
+
+/** Whether `name` is exactly one path segment. */
+function isFolderName(name: string): boolean {
+  return (
+    name !== "" &&
+    name !== "." &&
+    name !== ".." &&
+    !name.includes("/") &&
+    !name.includes("\\") &&
+    !name.includes("\0")
+  );
+}
+
+/** Where an app-less program's document kinds keep their drafts: the
+ *  scripting service's data folder, `<appDataFolder("scripts")>/Drafts/<label>`
+ *  — never a real app's. */
+const APPLESS_DRAFTS_APP = "scripts";
 
 /** What asking the program for a window came to. */
 interface Opened {
@@ -302,10 +322,12 @@ export class DocumentKind {
       // Drafts are the app's, each kind's in a folder of its own in the
       // app's Drafts, so two kinds of one program restore only their own. A
       // program that runs as no registry app (a script, a run in Wrench or a
-      // test) keeps them under its kind's label instead, a folder that is
-      // already the kind's alone.
-      app: app || spec.label,
-      ...(app ? { draftsFolder: spec.label } : {}),
+      // test) keeps them in the scripting service's Drafts, in its kind's
+      // folder there: never a real app's (a kind labelled "text" must not
+      // write into Text's drafts), and the same folder from one run (or test
+      // host) to the next, so a run's drafts are the next one's to restore.
+      app: app || APPLESS_DRAFTS_APP,
+      draftsFolder: spec.label,
       appLabel: spec.label,
       ...(icon ? { fileIcon: icon } : {}),
       draftBody: { type: spec.type, creator: this.#creator(), body: "" },

@@ -1155,8 +1155,9 @@ export async function startProgramHost(
       title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
       path: "",
       // A test run is no registry app, as a run in Wrench is not: its
-      // document kinds keep their drafts under their labels (kind.ts), so
-      // one host's drafts are the next host's to restore.
+      // document kinds keep their drafts in the scripting service's Drafts,
+      // under their labels (kind.ts), so one host's drafts are the next
+      // host's to restore.
       app: "",
       ...(opts.resources || p.resources?.length
         ? {

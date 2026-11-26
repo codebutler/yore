@@ -388,6 +388,30 @@ describe("the launch", () => {
   });
 });
 
+describe("where a kind's drafts are", () => {
+  const appless = () => makeProgram({ title: "Scratch", path: "", app: "", end() {} });
+
+  test("a program that is no app never keeps drafts in a real app's folder", async () => {
+    const f = fake();
+    // A kind labelled like a real app's id: its drafts must not land in
+    // Text's own Drafts.
+    const { kind, windows } = kindWith(f, { type: "txt", label: "text" }, appless());
+    expect(await kind.create()).toBe(true);
+    const path = fixtureValue(windows[0], "draft window").doc.path;
+    expect(path.startsWith(`${vfsAppDataFolder("text")}/`)).toBe(false);
+    expect(path).toBe(`${vfsAppDataFolder("scripts")}/Drafts/text/Draft 1`);
+  });
+
+  test("a label that is not one folder name is refused where the kind is declared", () => {
+    const f = fake();
+    for (const label of ["a/b", "..", ".", ""]) {
+      expect(() =>
+        makeDocumentKind(program(), { type: "jot", label }, new AbortController().signal, f.deps),
+      ).toThrow(`label ${JSON.stringify(label)}`);
+    }
+  });
+});
+
 describe("a new document", () => {
   test("create opens a new draft through onOpen", async () => {
     const f = fake({ "/Home/Documents/Jots/Old.jot": "x" });

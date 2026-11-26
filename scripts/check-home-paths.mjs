@@ -7,7 +7,10 @@
 // real Mac paths. This gate fails on a quoted `/Home` (code or comment, so
 // examples teach the API too) in apps/, sdk/ and shell/. Exempt: tests (VFS
 // fixtures), generated Wren bindings, and sdk/system/files/internal/ — the
-// Yore VFS itself, which defines /Home. There is no ledger: zero hits.
+// Yore VFS itself, which defines /Home. In .wap, .wren and .wrench sources
+// (YAML and Wren), an unquoted `/Home` that starts a value or a word — a
+// YAML `persist: /Home/…`, a list item, a comment's path — counts too:
+// YAML values need no quotes. There is no ledger: zero hits.
 // `--root <dir>` scans another tree (the gate's own test). Wired into
 // `bun run typecheck`.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -19,17 +22,25 @@ const ROOT =
 const EXTENSIONS = [".ts", ".tsx", ".wap", ".wren", ".wrench"];
 const EXEMPT = [/\.test\.tsx?$/, /^sdk\/wren\/generated\//, /^sdk\/system\/files\/internal\//];
 const HOME = /["'`]\/Home(?![\w-])/;
+/** An unquoted /Home that starts a token: line start, or after a space, a
+ *  YAML `:`, a bracket, a comma or `=`. */
+const UNQUOTED_HOME = /(?:^|[\s:,[({=])\/Home(?![\w-])/;
+/** Sources where a path needs no quotes (YAML projects, Wren comments). */
+const UNQUOTED = [".wap", ".wren", ".wrench"];
 
 /**
- * The lines of one source that quote a /Home path.
+ * The lines of one source that quote a /Home path — or, with `unquoted`
+ * (a YAML or Wren source), name one unquoted at the start of a token.
  * @param {string} source
+ * @param {{ unquoted?: boolean }} [options]
  * @returns {{ line: number; text: string }[]}
  */
-export function findHomePaths(source) {
+export function findHomePaths(source, options = {}) {
   /** @type {{ line: number; text: string }[]} */
   const hits = [];
   source.split("\n").forEach((text, index) => {
-    if (HOME.test(text)) hits.push({ line: index + 1, text: text.trim() });
+    if (HOME.test(text) || (options.unquoted && UNQUOTED_HOME.test(text)))
+      hits.push({ line: index + 1, text: text.trim() });
   });
   return hits;
 }
@@ -57,7 +68,8 @@ function scan() {
     for (const path of walk(dir)) {
       const rel = relative(ROOT, path);
       if (EXEMPT.some((pattern) => pattern.test(rel))) continue;
-      const hits = findHomePaths(readFileSync(path, "utf8"));
+      const unquoted = UNQUOTED.some((ext) => path.endsWith(ext));
+      const hits = findHomePaths(readFileSync(path, "utf8"), { unquoted });
       if (hits.length) found.set(rel, hits);
     }
   }

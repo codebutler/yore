@@ -1,25 +1,28 @@
 // scripts/atlas/tiger/routing-fixture.ts
-// Layered chains as a disc's routing data: graph.bin / graph-geom.bin /
-// local.bin, encoded and decoded again, so tests route on exactly what the
-// worker would read. `routingFixture` is the committed Middlesex County, CT
-// records; `routingFixtureFromIso` is a built edition disc.
+// Layered chains as routing data for the router's tests: the graph and the
+// chains by local tile, encoded and decoded again (the tile and graph codecs
+// in apps/atlas/tiger/format.ts). `routingFixture` is the committed
+// Middlesex County, CT records; `routingFixtureFromIso` is a built
+// street-format edition disc, read through the street store.
 
 import { atIndex } from "../../../apps/atlas/must.ts";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
-  decodeGraph,
   decodeLine,
-  encodeGraph,
-  encodeTiles,
-  tileChains,
-  tileDirectory,
   tileKey,
-  tileReader,
   TILE_DEG,
   uniqueChains,
   type TigerGraph,
   type TileChain,
 } from "../../../apps/atlas/tiger/format.ts";
+import {
+  decodeGraph,
+  encodeGraph,
+  encodeTiles,
+  tileChains,
+  tileDirectory,
+  tileReader,
+} from "./routing-codecs.ts";
 import { localNet, type LocalNet } from "../../../apps/atlas/tiger/graph-router.ts";
 import { layerChains, topoInput, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
 import { assembleCounty } from "./county.ts";
@@ -81,12 +84,8 @@ async function routingData(chains: TopoChain[], deg: number = TILE_DEG): Promise
   return { ...fx, chains };
 }
 
-/**
- * A disc's routing files (graph.bin, graph-geom.bin, local.bin) decoded as
- * the worker reads them; `chains` is every decoded chain (the disc carries
- * no other copy).
- */
-export async function decodeRouting(
+/** Encoded graph, edge lines and tiles decoded; `chains` is every decoded chain. */
+async function decodeRouting(
   graphBin: Uint8Array,
   geom: Uint8Array,
   localBin: Uint8Array,
@@ -120,42 +119,27 @@ export async function decodeRouting(
   };
 }
 
-/** A built edition disc's meta.json, the fields the oracle reads, by format. */
-export type DiscRoutingMeta = {
+/** A built edition disc's meta.json, the fields the oracle reads. */
+export interface DiscRoutingMeta {
   routing: number;
   datum: string;
-} & (
-  | {
-      /** Absent on a disc built before the field. */
-      format?: "pmtiles";
-      tiger: {
-        year: number;
-        tileDeg: number;
-        graph: string;
-        graphGeom: string;
-        local: string;
-        states: string[];
-      };
-    }
-  | {
-      format: "street";
-      tiger: {
-        year: number;
-        tileDeg: number;
-        graph: string;
-        streets: string;
-        classes: StreetClass[];
-        states: string[];
-      };
-    }
-);
+  /** "street" on every disc this reads; anything else is refused. */
+  format: string;
+  tiger: {
+    year: number;
+    tileDeg: number;
+    graph: string;
+    streets: string;
+    classes: StreetClass[];
+    states: string[];
+  };
+}
 
 /**
- * A built edition disc (scripts/atlas/build-tiger-edition.mjs) read as the
- * worker reads it: its meta.json and its routing files decoded, the
- * exhaustive network rebuilt from every local tile. A street disc is read
- * through the street store (street-fixture.ts `decodeStreetRouting`), its
- * tile bytes the reader's, as the app budgets them.
+ * A built street-format edition disc (scripts/atlas/build-tiger-edition.mjs)
+ * read as the worker reads it: its meta.json, and its routing data through
+ * the street store (street-fixture.ts `decodeStreetRouting`), its tile bytes
+ * the reader's, as the app budgets them.
  */
 export async function routingFixtureFromIso(
   iso: Uint8Array,
@@ -163,19 +147,11 @@ export async function routingFixtureFromIso(
   const file = await isoReader(iso);
   const meta = JSON.parse(gunzipSync(file("/meta.json")).toString()) as DiscRoutingMeta;
   if (meta.routing !== 1) throw new Error("the disc carries no routing data");
-  if (meta.format === "street") {
-    const fixture = await decodeStreetRouting(
-      file(meta.tiger.streets),
-      file(meta.tiger.graph),
-      meta.tiger.classes,
-    );
-    return { meta, fixture };
-  }
-  const fixture = await decodeRouting(
+  if (meta.format !== "street") throw new Error(`the disc's format ${meta.format} is not street`);
+  const fixture = await decodeStreetRouting(
+    file(meta.tiger.streets),
     file(meta.tiger.graph),
-    file(meta.tiger.graphGeom),
-    file(meta.tiger.local),
-    meta.tiger.tileDeg,
+    meta.tiger.classes,
   );
   return { meta, fixture };
 }

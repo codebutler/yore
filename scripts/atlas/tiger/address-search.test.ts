@@ -1,6 +1,6 @@
 // searchAddress (apps/atlas/address-search.ts) over real discs, read as the
-// routing worker reads them: the committed statewide CT 1992 ISO
-// (test-fixtures/atlas-1992-ct.iso), and Middlesex County 2000 and 2006 built
+// routing worker reads them: the committed statewide CT 1992 street ISO
+// (test-fixtures/atlas-1992-ct-street.iso), and Middlesex County 2000 and 2006 built
 // from the committed records into a temporary disc tree. The ISO is read
 // through the `internal/` ISO parser and the discs are built with disc.ts, so
 // this test lives under scripts/.
@@ -51,15 +51,8 @@ async function open(files: TigerFiles): Promise<Disc> {
   };
 }
 
-/** The committed CT 1992 ISO's files as Blobs (as the worker gets them). */
+/** The committed CT 1992 street ISO's files as Blobs (as the worker gets them). */
 function isoFiles(): Promise<TigerFiles> {
-  return tigerFilesFromIso(
-    new Uint8Array(readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso"))),
-  );
-}
-
-/** The committed street-format CT 1992 ISO's files. */
-function streetIsoFiles(): Promise<TigerFiles> {
   return tigerFilesFromIso(
     new Uint8Array(
       readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct-street.iso")),
@@ -83,17 +76,18 @@ function middlesexFiles(year: 2000 | 2006): TigerFiles {
   });
   b.addCounty("09", "007", ctFiles(year));
   b.endCounties();
-  b.buildRouting(disc, ["09"]);
+  const { classes } = b.buildStreets(disc, ["09"]);
   const blob = (path: string) => new Blob([readFileSync(join(disc, path))]);
   return {
-    format: "pmtiles",
+    format: "street",
     year,
+    streets: blob(DISC_PATHS.streets),
     graph: blob(DISC_PATHS.graph),
-    graphGeom: blob(DISC_PATHS.graphGeom),
-    local: blob(DISC_PATHS.local),
+    lines: blob(DISC_PATHS.lines),
     places: blob(DISC_PATHS.places),
     highways: blob(DISC_PATHS.highways),
     address: { "09": blob(DISC_PATHS.address.replace("{ss}", "09")) },
+    classes,
   };
 }
 
@@ -271,43 +265,4 @@ describe("address search on the CT discs", () => {
           ).toEqual(want);
       }
     }, 60_000);
-});
-
-// The same COW HILL-style cases on the street-format fixture: chain ids stand
-// for TLIDs, so the ids differ but the answers read the same.
-describe("address search on the street CT 1992 disc", () => {
-  let street: Disc;
-  beforeAll(async () => {
-    street = await open(await streetIsoFiles());
-  }, 120_000);
-  const ask = (q: string) => searchAddress(street.src, street.shards, "atlas-1992", q);
-
-  test("finds Cow Hill, with and without the type", async () => {
-    const hits = hitsOf(await ask("199 Cow Hill Road, Clinton, CT"));
-    expect(hits.map((h) => [h.label, h.detail])).toEqual([
-      ["199 Cow Hill Rd", "Clinton, CT 06413"],
-    ]);
-    expect(hitsOf(await ask("199 Cow Hill, Clinton")).map((h) => h.label)).toEqual([
-      "199 Cow Hill Rd",
-    ]);
-    const v1 = hitsOf(await find(1992, "199 Cow Hill Road, Clinton, CT"));
-    const h = requiredFixtureValue(hits[0], "hit");
-    const w = requiredFixtureValue(v1[0], "v1 hit");
-    expect(haversineMeters(h.lon, h.lat, w.lon, w.lat)).toBeLessThan(6);
-  }, 120_000);
-
-  test("one address is one row; alike rows name their block", async () => {
-    const hits = hitsOf(await ask("100 Route 81, Clinton"));
-    expect(hits.length).toBe(2);
-    for (const h of hits) expect(h.detail).toMatch(/ · nos\. \d+–\d+$/);
-  }, 120_000);
-
-  test("not found, bare, unsupported", async () => {
-    expect(await ask("99999 Cow Hill Road, Clinton, CT")).toEqual({ kind: "notFound", year: 1992 });
-    expect(await ask("123 Main St")).toEqual({ kind: "needLocality" });
-    expect(await ask("10-01 Cow Hill Road, Clinton, CT")).toEqual({
-      kind: "notFound",
-      year: 1992,
-    });
-  }, 120_000);
 });

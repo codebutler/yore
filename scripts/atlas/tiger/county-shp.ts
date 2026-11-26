@@ -8,7 +8,8 @@
 //   is the edge's MTFCC when that is an S code; otherwise the primary FEATNAMES
 //   row's MTFCC when that is one; otherwise the edge counts in
 //   quirks["road-without-s-code"] and is left out. A road's one part is its
-//   points, file order, as integer microdegrees NAD83 (no shift).
+//   points, file order, as integer microdegrees NAD83: unshifted, unless the
+//   .prj names the Old Hawaiian datum (below).
 // - FEATNAMES: the PAFLAG = P row is the primary (a blank NAME means none), A
 //   rows with a NAME are the alternates, in file order.
 // - FACES is read through its .dbf only: TFIDL/TFIDR give each side's state,
@@ -30,6 +31,20 @@
 // naming the county's file and the record (numbered from 1, as the readers
 // number them). An ADDR row on an edge that is not read as a road counts in
 // quirks["addr-off-road"] and is dropped with that edge.
+// The datum is the .prj's, never the year's or the state's:
+// - an Old Hawaiian GEOGCS (Clarke 1866) is shifted to NAD83 with NADCON's
+//   Hawaii grid (datum.ts `oldHawaiianToNad83`), every road point and every
+//   boundary stub, quirks["datum-old-hawaiian"] once per county. 2007's First
+//   Edition files Hawaii, Kalawao, Kauai and Maui counties that way; 2008 and
+//   2009 file all five in NAD83, and no other state's county differs.
+// - Census's own "Undefined - See Tiger/Line Shapefile User Notes…" text
+//   (`UNDEFINED_PRJ`, exactly) reads as NAD83 unshifted,
+//   quirks["prj-undefined"]. 2007 writes it for Honolulu County alone, whose
+//   metadata gives NAD83 for Oahu and local astronomic datums only for the
+//   islands west of 161°W, which have no road edges. Oahu's roads agree with
+//   2008's NAD83 file to a 26 m median (2008's realignment), where Kauai's
+//   Old Hawaiian ones are 437 m off until shifted (then 30 m).
+// - Anything else throws, naming the .prj.
 // What the 2010 national survey found, each read and counted (Task 8):
 // - a .prj that is TIGER_PRJ with its numbers written another way
 //   ("6378137.0"; 04012 and 04015) reads, quirks["prj-number-format"];
@@ -84,7 +99,9 @@ import {
   type DbfTable,
   type DbfValue,
 } from "../shp/dbf.ts";
+import { parsePrj, type Crs } from "../shp/prj.ts";
 import { readShapefile } from "../shp/shapefile.ts";
+import { oldHawaiianToNad83 } from "./datum.ts";
 import {
   placeLocalities,
   type AssembleOptions,
@@ -101,6 +118,40 @@ import { TIGER_PRJ, type ShpYearSpec } from "./shp-years.ts";
 export interface DbfInput {
   dbf: Uint8Array;
   cpg: string | null;
+}
+
+/**
+ * The .prj text 2007's First Edition writes where it names no coordinate
+ * system (Honolulu County), compared after trimming. Read as NAD83, the
+ * datum TIGER/Line files everywhere it does not say otherwise.
+ */
+export const UNDEFINED_PRJ =
+  "Undefined - See Tiger/Line Shapefile User Notes for Coordinate System and Projection Information.";
+
+/** How a county's EDGES .prj is read: the datum, and the quirk it is counted under. */
+export interface EdgesDatum {
+  datum: "NAD83" | "OldHawaiian";
+  quirk: "prj-number-format" | "prj-undefined" | "datum-old-hawaiian" | null;
+}
+
+/**
+ * What a county's EDGES .prj says: TIGER_PRJ exactly, TIGER_PRJ with its
+ * numbers written another way, `UNDEFINED_PRJ`, or an Old Hawaiian GEOGCS.
+ * Anything else throws "not the TIGER/Line NAD83 GEOGCS", naming the file.
+ */
+export function edgesDatum(prj: string, what: string): EdgesDatum {
+  if (prj === TIGER_PRJ) return { datum: "NAD83", quirk: null };
+  if (sameNumbersAsTigerPrj(prj)) return { datum: "NAD83", quirk: "prj-number-format" };
+  if (prj.trim() === UNDEFINED_PRJ) return { datum: "NAD83", quirk: "prj-undefined" };
+  let crs: Crs | null = null;
+  try {
+    crs = parsePrj(prj, `${what}.prj`, ["OldHawaiian"]);
+  } catch {
+    // Named below as the near miss it is.
+  }
+  if (crs?.kind === "geographic" && crs.datum === "OldHawaiian")
+    return { datum: "OldHawaiian", quirk: "datum-old-hawaiian" };
+  throw new Error(`${what}.prj: not the TIGER/Line NAD83 GEOGCS (${prj})`);
 }
 
 /** The layer files of one county that the build reads. */
@@ -306,14 +357,23 @@ export function assembleShpCounty(
   if (countyName === undefined)
     throw new Error(`${base}: county ${state}${county} is not in the county layer`);
 
-  // EDGES: the exact .prj first, so a near miss is named as one.
+  // EDGES: the .prj first, so a near miss is named as one. Its datum decides
+  // the shift; an undefined .prj has no WKT to parse, so it is read as the
+  // TIGER/Line GEOGCS it is taken for.
   const edgesWhat = `${base}_edges`;
-  const prjNumbersDiffer = files.edges.prj !== TIGER_PRJ;
-  if (prjNumbersDiffer && !sameNumbersAsTigerPrj(files.edges.prj))
-    throw new Error(`${edgesWhat}.prj: not the TIGER/Line NAD83 GEOGCS (${files.edges.prj})`);
-  const sf = readShapefile(files.edges, { accept: [3], what: edgesWhat });
+  const prjDatum = edgesDatum(files.edges.prj, edgesWhat);
+  const sf = readShapefile(
+    prjDatum.quirk === "prj-undefined" ? { ...files.edges, prj: TIGER_PRJ } : files.edges,
+    { accept: [3], what: edgesWhat, datums: [prjDatum.datum] },
+  );
   if (sf.crs.kind !== "geographic")
     throw new Error(`${edgesWhat}.prj: not a geographic coordinate system`);
+  // Every point the county keeps goes through this, in microdegrees: a pure
+  // function of the point, so two counties' copies of a shared edge agree.
+  const toNad83 =
+    prjDatum.datum === "OldHawaiian"
+      ? oldHawaiianToNad83
+      : (lon: number, lat: number): [number, number] => [lon, lat];
   const edges = new Rows(sf.table, `${edgesWhat}.dbf`, [
     ...EDGES_FIELDS,
     ...(spec.tnid ? TNID_FIELDS : []),
@@ -422,7 +482,7 @@ export function assembleShpCounty(
   const quirk = (k: string, n = 1): void => {
     stats.quirks[k] = (stats.quirks[k] ?? 0) + n;
   };
-  if (prjNumbersDiffer) quirk("prj-number-format");
+  if (prjDatum.quirk) quirk(prjDatum.quirk);
   const routeCtx = { sc: state === "45" };
   const noteRouteLike = (f: Feature): void => {
     const s = `${f.dirp} ${f.name} ${f.type} ${f.dirs}`.replace(/\s+/g, " ").trim();
@@ -460,7 +520,21 @@ export function assembleShpCounty(
       if (mtfcc.startsWith("P")) {
         const part = sf.shapes[i]?.parts;
         const line = part?.length === 1 ? part[0] : undefined;
-        if (line?.length === 4) stubs.push(line);
+        if (line?.length === 4) {
+          if (prjDatum.datum === "NAD83") stubs.push(line);
+          else {
+            const shifted = new Float64Array(4);
+            for (let k = 0; k < 4; k += 2) {
+              const [x, y] = toNad83(
+                Math.round(must(line[k], "stub") * 1e6),
+                Math.round(must(line[k + 1], "stub") * 1e6),
+              );
+              shifted[k] = x / 1e6;
+              shifted[k + 1] = y / 1e6;
+            }
+            stubs.push(shifted);
+          }
+        }
       }
       continue;
     }
@@ -515,7 +589,7 @@ export function assembleShpCounty(
       return r;
     };
     for (let k = 0; k < part.length; k += 2)
-      pts.push([micro(must(part[k], "part[k]")), micro(must(part[k + 1], "part[k + 1]"))]);
+      pts.push(toNad83(micro(must(part[k], "part[k]")), micro(must(part[k + 1], "part[k + 1]"))));
     if (offGrid > 0) quirk("off-grid-edge");
 
     if (spec.tnid) {

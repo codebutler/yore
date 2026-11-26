@@ -26,7 +26,7 @@ import {
 } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 import { choiceFromEdition } from "./map-choice.ts";
-import { tigerEditionYear } from "./editions.ts";
+import { editionById } from "./editions.ts";
 import type { RouteOptions } from "./router.ts";
 import { createViews } from "./views.ts";
 import { openDocumentFile } from "../../sdk/lib/documents/internal/value-document.ts";
@@ -485,7 +485,7 @@ describe("bindTrip", () => {
     const { doc, sets } = fakeDoc(tripValue());
     const f = fakeModels();
     // Nothing after 2000 is published (the phase 1 rows before their discs are).
-    const upTo2000 = (e: string): boolean => (tigerEditionYear(e) ?? 0) <= 2000;
+    const upTo2000 = (e: string): boolean => (editionById(e)?.year ?? 0) <= 2000;
     const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"], upTo2000, upTo2000));
     await settle();
     f.models.edition.set("atlas-1992");

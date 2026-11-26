@@ -74,6 +74,8 @@ test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… l
     "atlas.add-to-calendar",
     "atlas.mail-directions",
     "separator",
+    "atlas.play-years",
+    "separator",
     "document.share",
   ]);
   for (const id of ["atlas.print", "atlas.add-to-calendar", "atlas.mail-directions"])
@@ -83,6 +85,18 @@ test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… l
   ).toEqual(["mod+p"]);
   expect(win.toolbarEntries()).toEqual(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"]);
   expect(win.toolbarItems()).toEqual([]);
+  view.onQuit();
+});
+
+test("Play Years is a Map command, in the title list, off until it can play", () => {
+  const view = build();
+  const play = requiredFixtureValue(view.root.command("atlas.play-years"), "Play Years");
+  expect([play.getLabel(), play.getIcon(), play.getGroup()]).toEqual(["Play Years", "play", "Map"]);
+  // No directions yet (and a fresh desktop's map is Built-in): it says why.
+  expect(play.isEnabled()).toBe(false);
+  expect(view.context.playBlocked.get()).not.toBeNull();
+  view.context.mapChoice.set({ map: "base", year: 1999 });
+  expect(view.context.playBlocked.get()).toBe("Choose a year's map first");
   view.onQuit();
 });
 

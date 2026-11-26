@@ -114,13 +114,37 @@ test("a current disc's meta says whether it has routing data; other ids are igno
   const discs = createDiscStatuses({
     ids: IDS,
     list: () => Promise.resolve([row("atlas-2000", "current"), row("omnia", "current")]),
-    meta: () => Promise.resolve({ routing: 1 }),
+    meta: () => Promise.resolve({ format: "street", routing: 1 }),
   });
   await discs.loaded;
   await Promise.resolve();
   await new Promise((r) => setTimeout(r, 0));
   expect(discs.status("atlas-2000")?.directions).toBe(true);
   expect(discs.status("omnia")).toBeNull();
+});
+
+test("an installed TIGER disc in the retired pmtiles layout is stale, so Update is offered", async () => {
+  // The catalog calls all three current (its host could not be read, so the
+  // installed version stands); their meta says the layout is not street.
+  const metas: Record<string, unknown> = {
+    "atlas-1992": { format: "pmtiles", routing: 1, tiger: { year: 1992 } },
+    "atlas-2000": { tiles: "/roads.pmtiles" }, // built before `format`
+    "atlas-2006": { format: "street", routing: 1 },
+    "atlas-data": { routing: 1 }, // Detailed has no format and is not TIGER
+  };
+  const discs = createDiscStatuses({
+    ids: IDS,
+    list: () => Promise.resolve(IDS.map((id) => row(id, "current"))),
+    meta: (id) => Promise.resolve(metas[id]),
+  });
+  await discs.loaded;
+  await new Promise((r) => setTimeout(r, 0));
+  expect(discs.status("atlas-1992")?.state).toBe("stale");
+  expect(discs.status("atlas-2000")?.state).toBe("stale");
+  expect(discs.current("atlas-1992")).toBe(false);
+  expect(discs.status("atlas-2006")?.state).toBe("current");
+  expect(discs.status("atlas-2006")?.directions).toBe(true);
+  expect(discs.status("atlas-data")?.state).toBe("current");
 });
 
 test("whenLoaded settles on the first answer, before the routing markers are read", async () => {

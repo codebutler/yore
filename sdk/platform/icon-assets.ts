@@ -45,6 +45,7 @@ export const ICON_ASSETS = {
   "check-double": "img/icons/pixelarticons/check-double.svg",
   checkbox: "img/icons/pixelarticons/checkbox.svg",
   "checkbox-on": "img/icons/pixelarticons/checkbox-on.svg",
+  "checkbox-mixed": "img/icons/yore/checkbox-mixed.svg",
   checklist: "img/icons/pixelarticons/v1/checklist.svg",
   clock: "img/icons/pixelarticons/clock.svg",
   "alarm-clock": "img/icons/pixelarticons/alarm-clock.svg",

@@ -96,7 +96,9 @@ test("Filer keeps composed folder glyphs in its tree", () => {
   });
 
   const row = itemAt(view.tree.childNodes, 0);
-  const icon = row && itemAt(row.childNodes, 1);
+  // The row's glyph, wherever it sits among the row's parts (a check box may
+  // come before it).
+  const icon = row?.childNodes.find((child) => child.state.content.glyph !== undefined);
   expect(icon?.state.content.glyph?.spec).toEqual({ base: "px-folder", inside: "px-home" });
   view.dispose();
 });

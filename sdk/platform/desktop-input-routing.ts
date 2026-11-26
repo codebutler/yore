@@ -44,6 +44,9 @@ export interface DesktopWheelSample {
   /** Host-selected logical pixels per line for line-mode input. */
   readonly lineStep?: number;
   readonly modifiers?: EventModifiers;
+  /** A pinch the host recognized (the wheel event's `pinch`): `deltaY` is
+   *  −100 × ln(the step's scale). */
+  readonly pinch?: boolean;
 }
 
 /** One transport-admitted keyboard observation. Protocol identifiers and

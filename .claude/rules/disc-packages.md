@@ -98,9 +98,28 @@ packages: [{ id: "omnia" }, { id: "omnia-extras", optional: true }]
 ```
 
 A bare string is a **required** component; `{ id, optional: true }` is a
-selectable optional one. Read it with `appPackages(appId)` (normalizes to
-`{ id, optional }[]`); reverse lookup is `ownerOfPackage(pkgId)` — both in
-`sdk/system/apps.ts`. The field drives two things: the `ensureApp` Choose
+selectable optional one. An entry may also say how the Setup wizard's
+component tree shows it: `label` (the row's text; the registry title by
+default), `group` (the folder it sits in; none = top level) and
+`description` (the description box). Read it with `appPackages(appId)`
+(normalizes to `{ id, optional, … }[]`, manifest order); reverse lookup is
+`ownerOfPackage(pkgId)` — both in `sdk/system/apps.ts`.
+
+**The component tree.** `installAppCore` shows the app itself first (greyed,
+checked), then its packages in manifest order, each group gathered where
+its first member sits (`apps/installer/components.ts`, the pure model).
+Required and installed rows start checked (installed-current ones greyed:
+removing is the control panel's), a group's box is partly checked when some
+members are, a package with nothing published is greyed ("Not published
+yet") and never installed, and Space required sums the checked rows that
+download. When the app that owns a disc **groups** its packages (Atlas),
+`ensureDisc` of that disc, when it needs a fetch, opens the owner's whole
+tree with the disc preselected and answers its path (CancelError when the
+user unchecked it); a current disc still mounts at once, and an owner with
+no groups (Omnia) keeps the single-disc page. Add/Remove Programs installs
+through `ensureDisc`, so it gets the same tree.
+
+The field drives two things: the `ensureApp` Choose
 Components page, and the **Add/Remove Programs** control panel
 (`apps/settings-packages/`, in `/System/Settings`), which lists every
 catalog package with its owning app / size / version / status and offers
@@ -343,19 +362,8 @@ builds read the mirror:
   `scripts/atlas/tiger/vintage-params.ts`: 2025 reads Census whatever the
   `source` input says, and shapefile years run at `ATLAS_POOL` 4 (below,
   "TIGER build memory"). An oversize disc fails the build step and its
-  `<iso>.json` is still reported. Its `format`
-  input is `street` (the default: no tippecanoe at all) or `pmtiles` (the
-  legacy layout, record years only: a shapefile year with `pmtiles` fails
-  its first step with `shapefile years build the street format only`);
-  only a `pmtiles` run builds tippecanoe, from `felt/tippecanoe`
-  source since it is not packaged for the ARM64 noble lima runner — at the
-  commit pinned in `scripts/atlas/tippecanoe.ref` (`<version> <commit>`, today
-  2.79.0, the version Homebrew installs locally). With `--format pmtiles`,
-  `build-tiger-edition.mjs` refuses any other tippecanoe version unless given
-  `--any-tippecanoe`; it records the tools' versions in `<iso>.json` (`tools`):
-  a pmtiles disc's sha256 only
-  repeats with the same tippecanoe (and xorriso). Bump the pin file to move
-  every workflow and local build together. Publishing a
+  `<iso>.json` is still reported. The build needs no tippecanoe; it records
+  xorriso's version in `<iso>.json` (`tools`). Publishing a
   rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
   go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
   --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.
@@ -368,11 +376,15 @@ builds read the mirror:
   carries the size, sha256 and build report. A publish needs Eric's
   go-ahead at the time, like the other Atlas discs.
 - **TIGER disc layouts** (`atlas-1992`/`2000`/`2006`, built by
-  `scripts/atlas/build-tiger-edition.mjs --format street|pmtiles` — no GDAL;
-  our own record reader in `scripts/atlas/tiger/`, then `xorriso`). The app
-  reads both, dispatching on `meta.json`'s top-level `format` (absent =
-  `pmtiles`); formats are `apps/atlas/tiger/format.ts` and its siblings.
-  - **`street` (the default, `docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md`)**
+  `scripts/atlas/build-tiger-edition.mjs` — no GDAL; our own record reader
+  in `scripts/atlas/tiger/`, then `xorriso`). Every published edition is in
+  the one `street` layout. The legacy `pmtiles` layout (tippecanoe drawing
+  tiles, local.bin, graph-geom.bin, v1 address shards) was retired in Phase
+  5 of the spec: the app reads no such disc. An installed one whose
+  meta.json says `format: "pmtiles"`, or says no `format`, is stale
+  (`isRetiredDisc` in `apps/atlas/editions.ts`): Layers offers its update
+  and loading it says the disc is out of date.
+  - **`street` (`docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md`)**
     — the compact "CD-size" layout, no tippecanoe: `/meta.json` (gzip JSON,
     `format: "street"`, `routing: 1`, `datum: "NAD83"`, `tiger: {year,
     tileDeg, bucketDeg, q, streets, graph, lines, places, highways, address,
@@ -382,21 +394,10 @@ builds read the mirror:
     `/routing/lines.bin` (the graph's lines at two levels, for z4–9),
     `/address/<ss>.bin` v3 (`ATA3`), `/places.json.gz` (towns, counties,
     ZIPs and the RT7 landmarks) and `/find/highways.json.gz`. Measured: the
-    CT 1992 street ISO is **3.9 MB** against 21.8 MB for the pmtiles one
-    (`test-fixtures/atlas-1992-ct-street.iso` / `atlas-1992-ct.iso`). The
+    CT 1992 street ISO is **3.9 MB** against 21.8 MB for the retired
+    pmtiles one (`test-fixtures/atlas-1992-ct-street.iso`). The
     target is a **650 MiB CD for every year**; the national builds that
     decide it (and 2006's levers) are Phase 4 of the spec.
-  - **`pmtiles` (legacy)** — the layout every published disc has today, kept
-    byte-identical (its pins: `compare-pin` against
-    `test-fixtures/tiger/pins/atlas-1992-ct.json`) and still read, so
-    installed discs keep working until Phase 5 republishes each year:
-    `/meta.json` (`format: "pmtiles"`, `tiger: {year, tileDeg, graph,
-    graphGeom, local, places, highways, address, states}`), `/roads.pmtiles`
-    (tippecanoe drawing tiles), `/routing/graph.bin` +
-    `/routing/graph-geom.bin`, `/routing/local.bin` (every routable chain by
-    0.05° tile), `/address/<ss>.bin` (v1 shards), `/places.json.gz` and
-    `/find/highways.json.gz`. It needs the pinned tippecanoe.
-
   - **Shapefile years (2007–2025; `scripts/atlas/tiger/shp-years.ts`)** —
     the same `street` layout, built from TIGER/Line Shapefiles by
     `county-shp.ts`: per county EDGES (`.shp` + `.dbf`; a road is
@@ -474,9 +475,20 @@ builds read the mirror:
   A disc without `meta.routing` draws only. The build runs in bounded memory
   (0.5° buckets on disk, `scripts/atlas/tiger/buckets.ts`/`disc.ts`/
   `street-pass.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
-  each part's bytes, stats totals, peak RSS). The committed CT fixtures are
-  statewide builds: `test-fixtures/atlas-1992-ct.iso` (pmtiles,
-  `--max-zoom 12`) and `test-fixtures/atlas-1992-ct-street.iso`.
+  each part's bytes, stats totals, peak RSS). The committed CT fixture is a
+  statewide build: `test-fixtures/atlas-1992-ct-street.iso` (its pin
+  `test-fixtures/tiger/pins/atlas-1992-ct-street.json`).
+- **NHPN gap-year discs** (`atlas-1995`/`1997`/`1998`/`2004`, built by
+  `scripts/atlas/build-nhpn-edition.mjs`, published by `atlas-nhpn-disc.yml`):
+  the street layout, major roads only (no address shards, no towns: Find on
+  them searches the built-in towns). Each year's NHPN member is one entry of
+  an NTAD archive on `ntlrepository.blob.core.windows.net`, read with an HTTP
+  range and pinned by sha256 (`scripts/atlas/nhpn/sources.ts`; mirror
+  `<root>/nhpn/<year>/`). NHPN has no ramps, so a year routes only if its
+  topology measurement passed (`scripts/atlas/nhpn/measure-years.mjs` →
+  the committed `measurements.json`, which needs the TIGER 1999 mirror for
+  CT's and WY's ramps); a routable year is layered with every shared node a
+  junction (`junctions: "noded"`). National discs are 13–15 MB.
 - **TIGER build memory (the lima runner's 4,500 MiB cap).** National
   **street** builds fit, every year measured: 2026-11-20 in `docker run
   --platform linux/arm64 --memory=4500m --memory-swap=4500m` (Debian trixie +
@@ -501,13 +513,10 @@ builds read the mirror:
   `ATLAS_MEM_DEBUG=1` (`scripts/atlas/tiger/mem-debug.ts`) prints an
   `[atlas-mem]` line per stage with RSS, the kernel's peak, the cgroup's
   `anon`, heap and typed-array memory, and each stage's worst county or
-  bucket; `=2` adds the most numerous object types. A national 2006
-  **pmtiles** build measured 3,639 MiB `anon` on 2026-11-17 (before the
-  graph rewrite, which it shares); the cgroup hit `memory.max` there only
-  through page cache (tippecanoe's mmapped temp files), which is
-  reclaimable. Before the address shards streamed their entries
-  (`AddressShardBuilder`, `forEachLine` in `disc.ts`) that build was
-  OOM-killed on California's 508 MB address NDJSON. Measure the cgroup's
+  bucket; `=2` adds the most numerous object types. The address shards
+  stream their postings (`AddressShard3Builder`, `forEachLine` in
+  `disc.ts`): before that, a national 2006 build was OOM-killed on
+  California's 508 MB address NDJSON. Measure the cgroup's
   `anon` (`/sys/fs/cgroup/memory.stat`), not Bun's RSS, when a stage grows.
   **Shapefile years:** the national 2010 build at 8 m (the heaviest
   shapefile year so far) measured 2026-11-20 in the same container shape
@@ -534,6 +543,14 @@ builds read the mirror:
   above are against the old 4,500 MiB cap.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
+
+**A disc built outside CI** (its sources only on a local machine: the 1980
+DIME files, the phone-directory dumps) is published without local R2
+credentials: attach `<pkg>.iso` and its build report `<pkg>.iso.json` to a
+prerelease tagged `disc-<pkg>` (`gh release create disc-<pkg> --prerelease
+…`), then `gh workflow run publish-staged-disc.yml -f package=<pkg>`. The run
+checks the ISO against the report's `bytes` and `sha256`, uploads it as the
+next channel version and flips `latest.json`. Delete the release afterwards.
 
 ## Deploy gotchas (learned the hard way)
 

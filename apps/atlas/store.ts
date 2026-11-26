@@ -23,6 +23,10 @@ export function worldX(lon: number): number {
 export function worldY(lat: number): number {
   return -lat;
 }
+/** The longitude and latitude of a world point (worldX/worldY reversed). */
+export function lonLatOfWorld(x: number, y: number): [number, number] {
+  return [x / PROJECTION_K, -y];
+}
 
 const EARTH_MI = 3958.8;
 /** Great-circle distance in miles between two lon/lat points. */

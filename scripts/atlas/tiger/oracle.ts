@@ -223,26 +223,6 @@ function* pairStream(src: PairSource, near: boolean, seed: number): Generator<St
 }
 
 /**
- * The oracle's candidate pairs, routable or not: the first `pairs` near
- * pairs then the first `pairs` far ones `runOracle` would draw with this
- * seed (it skips no candidate; it stops each kind once enough route). Stops
- * are chain midpoints in degrees, so another fixture of the same ground can
- * route the same points (format-parity.test.ts).
- */
-export function samplePairs(
-  fx: RoutingFixture,
-  opts: { pairs: number; seed: number; farMeters?: number },
-): StopPair[] {
-  const src = pairSource(fx, opts.farMeters);
-  const out: StopPair[] = [];
-  for (const near of [true, false]) {
-    const it = pairStream(src, near, opts.seed);
-    for (let n = 0; n < opts.pairs; n++) out.push(it.next().value as StopPair);
-  }
-  return out;
-}
-
-/**
  * Runs the oracle. Stops are chain midpoints, picked from the chains in TLID
  * order, so a seed picks the same far pairs at every tile size; near pairs
  * (Chebyshev tile distance ≤ 1) and far pairs draw from separate streams

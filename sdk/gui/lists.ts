@@ -71,10 +71,13 @@ export { Select } from "./internal/widgets/select.ts";
 export {
   Tree,
   treeBranchIds,
+  treeCheckState,
+  treeCheckTargets,
   type TreeContext,
   type TreeKey,
   type TreeNode,
   type TreeNodeToggle,
+  type TreeCheck,
   type TreeNodeGlyph,
   type TreeReorder,
   type TreeSelection,

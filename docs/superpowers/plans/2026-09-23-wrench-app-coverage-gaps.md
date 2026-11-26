@@ -179,7 +179,7 @@ is omitted.
 | viewer | app | PDF/image viewer: PdfPages/PdfThumbnails, Tree, tabs | blocked | L3 C2 C3 C4 S8 |
 | walls | game | toy-shell canvas game | blocked | L6 C6 |
 | wasm4 | app | WASM-4 console | poor fit | P3 |
-| wine | app | BoxedWine/wine-assembly host, worker + SAB | poor fit | P3 |
+| wine | app | BoxedWine/berrry-wine host, worker + SAB | poor fit | P3 |
 | wire | app | YoreWire transfers: DataTable, tabs, YoreNet rooms, identity, tray | blocked | L5 L7 L8 C3 C5 S1 S2 S3 |
 | wrench | app | the IDE itself | poor fit | — |
 

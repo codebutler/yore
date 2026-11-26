@@ -109,6 +109,12 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
         "A remote document tree is a recursive worker data structure; Wren receives Page collaboration through HTML until its value format can represent that tree.",
     },
     {
+      key: "TreeNode.legend",
+      file: "sdk/gui/internal/widgets/tree.ts",
+      reason:
+        "Pictures are recorded with recordPicture, a TypeScript-only seam (sdk/gui/canvas-surface.ts).",
+    },
+    {
       key: "WebView.postMessageWithTransfer",
       file: "sdk/gui/internal/widgets/web-view.ts",
       reason:

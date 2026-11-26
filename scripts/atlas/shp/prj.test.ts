@@ -61,4 +61,17 @@ describe("parsePrj", () => {
     expect(() => parsePrj('GEOGCS["x"', "b.prj")).toThrow(/b\.prj.*malformed/);
     expect(() => parsePrj("", "e.prj")).toThrow(/e\.prj.*malformed/);
   });
+  test("Old Hawaiian is read only when the caller names it, and only on Clarke 1866", () => {
+    const oh =
+      'GEOGCS["GCS_Old_Hawaiian",DATUM["D_Old_Hawaiian",SPHEROID["Clarke_1866",6378206.4,294.9786982]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+    expect(() => parsePrj(oh, "oh.prj")).toThrow(/oh\.prj.*unsupported projection.*D_Old_Hawaiian/);
+    expect(parsePrj(oh, "oh.prj", ["OldHawaiian"])).toEqual({
+      kind: "geographic",
+      datum: "OldHawaiian",
+    });
+    expect(() => parsePrj(NEWBERRY, "n.prj", ["OldHawaiian"])).toThrow(/unsupported projection/);
+    expect(() =>
+      parsePrj(oh.replace("6378206.4", "6378249.145"), "c.prj", ["OldHawaiian"]),
+    ).toThrow(/c\.prj.*Clarke 1866/);
+  });
 });

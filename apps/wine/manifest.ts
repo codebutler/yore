@@ -1,11 +1,11 @@
 // Wine — runs Windows 98 (Win32 PE) executables via the vendored
-// wine-assembly interpreter (vendor/wine-assembly/, MIT). One app: a catalog
-// window that browses ~60 demo programs (games, accessories, screensavers,
+// berrry-wine interpreter (vendor/berrry-wine/, MIT). One app: a catalog
+// window that browses ~110 programs (games, accessories, screensavers,
 // DirectX samples) and downloads+runs them, plus an "Open…" for a local .exe,
 // plus the default opener for .exe/.scr/.hlp. openFile sniffs the PE header and
 // hands DOS-only MZ programs to DOSBox (which keeps .com/.bat), so
 // double-clicking any exe does the right thing; `.hlp` boots the vendored
-// Microsoft winhlp32.exe under wine-assembly. Guest windows render with their
+// Microsoft winhlp32.exe under berrry-wine. Guest windows render with their
 // own Win98 frames (native/CSD) by default.
 export const manifest = {
   label: "Wine",
@@ -13,7 +13,7 @@ export const manifest = {
   category: "legacy",
   icon: "px-wine",
   description:
-    "Runs Windows 98 programs (.exe) and classic WinHelp files (.hlp) — browse & download classic demos or open your own; an x86 PE interpreter in WebAssembly (wine-assembly).",
+    "Runs Windows 98 programs (.exe) and classic WinHelp files (.hlp) — browse & download classic demos or open your own; an x86 PE interpreter in WebAssembly (berrry-wine).",
   keywords: [
     "windows",
     "win98",

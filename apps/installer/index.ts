@@ -11,7 +11,7 @@
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
-import { buildInstallerView, type ComponentSpec, type InstallerView } from "./view.ts";
+import { buildInstallerView, type ComponentsRequest, type InstallerView } from "./view.ts";
 
 interface BeginOpts {
   title: string;
@@ -28,8 +28,9 @@ export function create(context: AppFactoryContext) {
       singleton: true,
       noResize: true,
       noMaximize: true,
-      width: 480,
-      height: 320,
+      // NSIS Modern UI's proportions, with room for the component tree.
+      width: 560,
+      height: 460,
     },
     (window) => buildInstallerView(window),
     {
@@ -50,6 +51,9 @@ export function create(context: AppFactoryContext) {
   function installerUI() {
     let welcomed = false;
     let pkgTitle = "";
+    // The title the Choose Components page set: the window and the Finish
+    // page keep it while each of its discs downloads under its own name.
+    let setupTitle: string | null = null;
     let updating = false;
     return {
       async begin({ title, totalBytes, isUpdate = false }: BeginOpts) {
@@ -57,7 +61,7 @@ export function create(context: AppFactoryContext) {
         pkgTitle = title;
         updating = isUpdate;
         const verb = isUpdate ? "Update" : "Install";
-        view.retitle(`${title} Setup`);
+        view.retitle(`${setupTitle ?? title} Setup`);
         const controller = new AbortController();
 
         // Welcome page (first attempt only — retries skip straight to install).
@@ -131,28 +135,26 @@ export function create(context: AppFactoryContext) {
         return "cancel";
       },
 
-      // NSIS-style "Choose Components" page. Required components are checked
-      // and locked; optional ones are user-toggleable. Resolves to the list
+      // NSIS-style "Choose Components" page: the components as a tree
+      // (components.ts). Required and installed components are checked and
+      // greyed; the rest toggle, singly or by group. Resolves to the list
       // of checked pkgIds (null on Cancel). Sets the welcome latch so the
       // per-component begin() calls go straight to the progress page.
-      async chooseComponents({
-        appTitle,
-        components,
-      }: {
-        appTitle: string;
-        components: ComponentSpec[];
-      }) {
+      async chooseComponents(request: ComponentsRequest & { appIcon?: string }) {
+        const { appTitle } = request;
         const view = await ensureView();
         pkgTitle = appTitle;
+        setupTitle = appTitle;
         view.retitle(`${appTitle} Setup`);
         view.showComponents(
           "Choose Components",
-          `Choose which features of ${appTitle} to install.`,
-          components,
+          `Choose which features of ${appTitle} you want to install.`,
+          request,
+          request.appIcon,
         );
         view.setFooter({
           back: { enabled: false },
-          next: { enabled: true },
+          next: { enabled: true, label: "Install" },
           cancel: { enabled: true },
         });
         const choice = await view.awaitClick({ next: "next", cancel: "cancel" });
@@ -175,8 +177,8 @@ export function create(context: AppFactoryContext) {
         const view = await ensureView();
         view.showBanner(
           "finish",
-          `Completed the ${pkgTitle} Setup`,
-          `${pkgTitle} has been ${isUpdate ? "updated" : "installed"} and mounted.\n\n` +
+          `Completed the ${setupTitle ?? pkgTitle} Setup`,
+          `${setupTitle ?? pkgTitle} has been ${isUpdate ? "updated" : "installed"} and mounted.\n\n` +
             "Click Finish to close Setup.",
         );
         view.setFooter({ back: { enabled: false }, next: { enabled: true, label: "Finish" } });

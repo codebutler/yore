@@ -1,6 +1,7 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
+  alongResult,
   ADDRESS_NOTE_ID,
   countLine,
   findRows,
@@ -10,6 +11,7 @@ import {
   moveSelection,
 } from "./find-model.ts";
 import type { Hit, SearchResult } from "./search-index.ts";
+import { alongRoute } from "./places/along-route.ts";
 
 const hit = (id: string): Hit => ({ id, label: id, detail: "", marks: [], lon: 1, lat: 2 });
 const result: SearchResult = {
@@ -142,4 +144,78 @@ test("Former places is a group after Highways", () => {
     "former:1",
   ]);
   expect(rows.find((r) => r.id === "hdr:former")?.label).toBe("Former places");
+});
+
+test("alongResult narrows cities to the route, in route order, and keeps highways", () => {
+  const route = alongRoute([
+    [-105, 40],
+    [-100, 40],
+  ]);
+  if (!route) throw new Error("no route");
+  const hit = (id: string, label: string, lon: number, lat: number): Hit => ({
+    id,
+    label,
+    detail: "CO",
+    marks: [],
+    lon,
+    lat,
+  });
+  const result: SearchResult = {
+    groups: [
+      {
+        kind: "cities",
+        items: [
+          hit("c1", "Far", -101, 45),
+          hit("c2", "East", -101, 40.01),
+          hit("c3", "West", -104, 40),
+        ],
+      },
+      { kind: "places", items: [hit("p1", "Rest", -103, 40)] },
+      { kind: "highways", items: [hit("h1", "I-76", -103, 41)] },
+    ],
+    total: 5,
+  };
+  const r = alongResult(result, route, 5, 50, 7);
+  expect(r.groups.map((g) => [g.kind, g.items.map((h) => h.label)])).toEqual([
+    ["cities", ["West", "East"]],
+    ["places", ["Rest"]],
+    ["highways", ["I-76"]],
+  ]);
+  expect(r.groups[0]?.items[0]?.detail).toBe("mile 53 · on route · CO");
+  expect(r.total).toBe(2 + 7 + 1);
+  expect(alongResult(result, route, 5, 1, 7).groups.map((g) => g.items.length)).toEqual([1]);
+});
+
+test("suggested streets join the Addresses group; a dimmed one is never the first, nor hides the note", () => {
+  const street = (id: string, dim: boolean) => ({
+    ...hit(id),
+    detail: "Clinton, CT 06413",
+    dim,
+    house: dim ? null : 199,
+    town: "Clinton",
+  });
+  const fits = findRows(result, { kind: "needLocality" }, [street("s1", false)]);
+  expect(fits.map((r) => r.id)).toEqual([
+    "hdr:addresses",
+    "s1",
+    "hdr:cities",
+    "a",
+    "b",
+    "hdr:highways",
+    "c",
+  ]);
+  expect(firstHit(fits)).toBe("s1");
+  // Not address-shaped: the streets come last.
+  expect(
+    findRows(result, null, [street("s1", false)], false)
+      .map((r) => r.id)
+      .at(-1),
+  ).toBe("s1");
+  // Every street dimmed: the address's own note stays, and Enter skips them.
+  const empty: SearchResult = { total: 0, groups: [] };
+  const dimmed = findRows(empty, { kind: "notFound", year: 1992 }, [street("s2", true)]);
+  expect(dimmed.map((r) => r.id)).toEqual([ADDRESS_NOTE_ID, "hdr:addresses", "s2"]);
+  expect(dimmed.find((r) => r.id === "s2")?.dim).toBe(true);
+  expect(firstHit(dimmed)).toBeNull();
+  expect(goToTarget(dimmed, null)).toBeNull();
 });

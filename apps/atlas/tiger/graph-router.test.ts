@@ -13,11 +13,11 @@ import {
   findNode,
   NO_IDENTITY,
   TILE_DEG,
-  tileChains,
   tileOf,
   uniqueChains,
   type TileChain,
 } from "./format.ts";
+import { tileChains } from "../../../scripts/atlas/tiger/routing-codecs.ts";
 import { layerChains, topoInput } from "./topology.ts";
 import {
   compositeTlids,

@@ -1,0 +1,166 @@
+# Manually-triggered build + publish of the Atlas NHPN gap-year editions:
+# "Atlas USA 1995 / 1997 / 1998 / 2004", the years no TIGER/Line copy
+# survives for, drawn from the FHWA National Highway Planning Network of each
+# year (scripts/atlas/build-nhpn-edition.mjs; spec
+# docs/superpowers/specs/2026-11-18-atlas-complete-the-years-design.md,
+# "NHPN editions"). Each year is a channel disc package (atlas-<year>).
+#
+# Per year:
+#   1. fetch the year's NHPN member out of its NTAD archive on the National
+#      Transportation Library's blob store (an HTTP range, its sha256 pinned
+#      in scripts/atlas/nhpn/sources.ts) into $RUNNER_TEMP;
+#   2. build a Connecticut slice and run the routing oracle on it at the
+#      existing bar (scripts/atlas/tiger/oracle-iso.ts): a routable year whose
+#      oracle fails stops here, before anything is built or uploaded;
+#   3. build the national street-format disc (about 15 MB; routing follows
+#      the committed topology measurement, scripts/atlas/nhpn/measurements.json);
+#   4. (publish=true only) upload it to R2 at pc-packages/atlas-<year>/<v>.iso
+#      and flip pc-packages/atlas-<year>/latest.json.
+# Publishing is OFF by default: a dispatch builds and reports sizes only.
+#
+# On the heavy pool, like every disc workflow, in a concurrency group of its
+# own (cancel-in-progress false): it queues behind a running vintage build
+# and never cancels one. A national build takes a few minutes and about
+# 3 GB of memory on a Mac (unmeasured in the container).
+#
+# Secrets are needed only with publish=true: R2_ACCESS_KEY_ID,
+# R2_SECRET_ACCESS_KEY and CLOUDFLARE_ACCOUNT_ID (rclone's R2 S3 keys).
+
+name: Rebuild Atlas NHPN editions
+
+on:
+  # Manual only: a publish changes every user's install.
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Which year to (re)build"
+        type: choice
+        options: ["1995", "1997", "1998", "2004", "all"]
+        default: "all"
+      publish:
+        description: "Upload to R2 and flip the channel pointer (needs an explicit go-ahead)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: atlas-nhpn-disc
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        year: ${{ fromJSON(inputs.year == 'all' && '["1995","1997","1998","2004"]' || format('["{0}"]', inputs.year)) }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # The pointer step runs `node -e`; the runner's ambient node is v20.
+      # See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+
+      - name: Install xorriso
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso unzip
+
+      - name: Resolve channel version
+        if: inputs.publish
+        id: params
+        env:
+          YEAR: ${{ matrix.year }}
+        run: |
+          channel_version() {
+            curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$1/latest.json" 2>/dev/null \
+              | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null \
+              || echo 0
+          }
+          VERSION=$(( $(channel_version "atlas-${YEAR}") + 1 ))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publishing atlas-${YEAR} v$VERSION"
+
+      - name: Routing oracle on the Connecticut slice
+        env:
+          YEAR: ${{ matrix.year }}
+        run: |
+          bun scripts/atlas/build-nhpn-edition.mjs --year "$YEAR" --states 09 \
+            --mirror "$RUNNER_TEMP/mirror" --out "$RUNNER_TEMP/atlas-${YEAR}-ct.iso"
+          if [ "$(node -pe "require('$RUNNER_TEMP/atlas-${YEAR}-ct.iso.json').routing")" = "true" ]; then
+            bun scripts/atlas/tiger/oracle-iso.ts "$RUNNER_TEMP/atlas-${YEAR}-ct.iso"
+          else
+            echo "atlas-${YEAR} draws only (its measurement): no oracle"
+          fi
+
+      - name: Build edition disc
+        env:
+          YEAR: ${{ matrix.year }}
+        run: |
+          bun scripts/atlas/build-nhpn-edition.mjs --year "$YEAR" \
+            --mirror "$RUNNER_TEMP/mirror" --out "data/atlas/_dist/atlas-${YEAR}.iso"
+
+      - name: Report
+        if: ${{ !cancelled() }}
+        env:
+          YEAR: ${{ matrix.year }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          record="data/atlas/_dist/atlas-${YEAR}.iso.json"
+          echo "### Atlas USA ${YEAR} (NHPN; publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -f "$record" ]; then
+            echo "no disc record" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node -e '
+            const r = require(process.argv[1]);
+            const lines = [
+              `- ${r.source.version} (NTAD ${r.source.ntad}), member ${r.source.member}`,
+              `- ${r.bytes} bytes, sha256 ${r.sha256}; routing ${r.routing}`,
+              `- parts ${JSON.stringify(r.parts)}`,
+              `- chains ${r.counts.chains}, graph ${r.counts.graphNodes} nodes / ${r.counts.graphEdges} edges, left out ${JSON.stringify(r.counts.leftOut)}`,
+            ];
+            console.log(lines.join("\n"));
+          ' "$PWD/$record" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install rclone (S3 → R2)
+        if: inputs.publish
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Upload to R2 + publish channel pointer
+        if: inputs.publish
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+          VERSION: ${{ steps.params.outputs.version }}
+          YEAR: ${{ matrix.year }}
+        run: |
+          # --no-check-dest: a first publish of a new key 403s on rclone's HEAD
+          # (see .claude/rules/disc-packages.md).
+          rclone copyto "data/atlas/_dist/atlas-${YEAR}.iso" \
+            "r2:pc-packages/atlas-${YEAR}/${VERSION}.iso" \
+            --no-check-dest --s3-no-check-bucket -v
+          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/atlas-${YEAR}/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
+          node -e '
+            const fs = require("node:fs");
+            const { bytes, sha256 } = require(`./data/atlas/_dist/atlas-${process.env.YEAR}.iso.json`);
+            const version = Number(process.env.VERSION);
+            const url = `https://pc-previews.eric-c6b.workers.dev/packages/atlas-${process.env.YEAR}/${version}.iso`;
+            fs.writeFileSync("data/atlas/_dist/latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
+          '
+          rclone copyto "data/atlas/_dist/latest.json" \
+            "r2:pc-packages/atlas-${YEAR}/latest.json" \
+            --no-check-dest --s3-no-check-bucket -v
+          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/atlas-${YEAR}/latest.json"

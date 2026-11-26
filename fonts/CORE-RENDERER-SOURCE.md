@@ -237,13 +237,13 @@ documentFamilies: true })`); a name outside the table is "not found", as an
 uninstalled family is in the DOM.
 
 The twelve files are copied byte-for-byte from
-`vendor/wine-assembly/fonts/subset/` (Liberation 2.1.5, cut to the
+`vendor/berrry-wine/fonts/subset/` (Liberation 2.1.5, cut to the
 Windows-1252 repertoire with hinting kept; provenance, the source archive's
-SHA-256 and each file's hash are in `vendor/wine-assembly/fonts/README.md`).
-They are copies rather than references because `vendor/wine-assembly/` is
+SHA-256 and each file's hash are in `vendor/berrry-wine/fonts/README.md`).
+They are copies rather than references because `vendor/berrry-wine/` is
 replaced wholesale by its `fetch.sh`. Characters outside Windows-1252 fall
 back as any missing glyph does. The notice is
-`vendor/wine-assembly/fonts/liberation/LICENSE`, copied as
+`vendor/berrry-wine/fonts/liberation/LICENSE`, copied as
 `licenses/Liberation-OFL.txt`. "Liberation" is a Reserved Font Name and these
 are subsets; pc already deploys the same subset files for Wine.
 

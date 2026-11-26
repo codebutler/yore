@@ -18,7 +18,7 @@ import {
   type Signal,
 } from "../../sdk/std/signal.ts";
 import { NO_ROADS, editionById } from "./catalog.ts";
-import { isTigerEdition, tigerEditionYear } from "./editions.ts";
+import { editionRoutes, hasStreetFiles } from "./editions.ts";
 import { editionInEffect, type MapChoice, type PublishedLookup } from "./map-choice.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { STOP_INKS } from "./map-inks.ts";
@@ -47,18 +47,19 @@ const TOLL_EDITIONS: readonly string[] = ["base", "atlas-data"];
  * the shown edition's own roads (Detailed or a TIGER edition) unless its disc
  * has none (`discRouting` false; null is "not read yet"), the built-in
  * highways for everything else — and null on the road-less map, where
- * nothing is planned (ruling 2).
+ * nothing is planned (ruling 2), and on an edition that never routes (the
+ * 1980 city maps: never the built-in highways under them).
  */
 export function routingEdition(shown: string, discRouting: boolean | null): string | null {
-  if (shown === NO_ROADS) return null;
-  const own = shown === "atlas-data" || isTigerEdition(shown);
+  if (shown === NO_ROADS || !editionRoutes(shown)) return null;
+  const own = shown === "atlas-data" || hasStreetFiles(shown);
   return own && discRouting !== false ? shown : "base";
 }
 
 /** Whether an edition's roads include ferries (Natural Earth's, and TIGER's A65). */
 export function hasFerryData(edition: string | null): boolean {
   if (edition === null) return false;
-  return edition === "base" || edition === "atlas-data" || isTigerEdition(edition);
+  return edition === "base" || edition === "atlas-data" || hasStreetFiles(edition);
 }
 
 /** Whether a re-read of the Detailed disc's routing marker means its roads
@@ -77,7 +78,8 @@ export function hasTollData(edition: string | null): boolean {
 /** The Directions panel's data-limits line: what the roads directions use
  *  cannot know, naming the edition they come from. On the road-less map it
  *  says why there are no directions: no road map for the year, or the
- *  edition in effect is not installed. */
+ *  edition in effect is not installed; on an edition that never routes,
+ *  its catalog line (`noDirections`). */
 export function dataLimitsLine(
   shown: string,
   discRouting: boolean | null,
@@ -91,7 +93,12 @@ export function dataLimitsLine(
       ? `The ${spec.label} is not installed. Install it from Layers to get directions.`
       : `No road map for ${String(choice.year)}.`;
   }
-  const year = tigerEditionYear(shown);
+  const noDirections = editionById(shown)?.noDirections ?? null;
+  if (noDirections !== null) return noDirections;
+  const spec = hasStreetFiles(shown) ? editionById(shown) : null;
+  const year = spec?.year ?? null;
+  if (spec?.detail === "major")
+    return `${String(year)} map: major roads only, no one-way or turn data; times are estimates.`;
   if (year !== null) {
     return discRouting === false
       ? `${String(year)} map shown; directions use the built-in highways.`
@@ -167,7 +174,8 @@ export interface RequestInput {
  * ends the route at the stop before it (spec, "Editions and routing rules"):
  * the rows after it are not asked about, a round trip is not closed, and it
  * blocks only when fewer than two places come before it. `noRoads`: the
- * map shows no roads, so nothing is planned.
+ * map shows no roads, or roads that never route (the 1980 city maps), so
+ * nothing is planned.
  */
 export type RequestPlan =
   | { kind: "ready"; req: PlanRequest; letters: string[] }
@@ -178,7 +186,7 @@ export type RequestPlan =
 export function buildPlanRequest(input: RequestInput): RequestPlan {
   // The road-less map has nothing to plan on (ruling 2): never a plan, not
   // even on the built-in highways.
-  if (input.edition === NO_ROADS) return { kind: "noRoads" };
+  if (input.edition === NO_ROADS || !editionRoutes(input.edition)) return { kind: "noRoads" };
   const blocked: string[] = [];
   const stops: PlanRequest["stops"] = [];
   const letters: string[] = [];

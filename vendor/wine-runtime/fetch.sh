@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetch the Visual C++ 6.0 (MFC 4.2) usermode runtime DLLs and vendor them here.
 #
-# These are the classic Win9x/NT4-era runtime libraries that wine-assembly apps
+# These are the classic Win9x/NT4-era runtime libraries that berrry-wine apps
 # (mspaint, wordpad, and other MFC/VB6 programs) import but the interpreter does
 # not implement natively — it implements the Win32 *core* (kernel32/user32/…),
 # not the shipped C/C++/MFC runtime. See js/apps/wine/worker/guest-main.ts

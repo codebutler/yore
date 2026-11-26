@@ -7,7 +7,7 @@
 //     persists straight to YoreFS (replacing the old debounced createVfsMirror
 //     / mirror-ops / persistMirrorOps write-back). READS stay the importSiblings
 //     boot seed — Wine's guest FS is the vendored Map-based VirtualFS
-//     (vendor/wine-assembly/lib/filesystem.js) whose read path (findFirstFile's
+//     (vendor/berrry-wine/lib/filesystem.js) whose read path (findFirstFile's
 //     basename/8.3/DX-CD fallbacks, MapViewOfFile reading entry.data directly,
 //     RCT's natural-sort enumeration) is fragile Win32 emulation we can't verify
 //     across the whole game matrix headless. Seeding runs it on byte-identical

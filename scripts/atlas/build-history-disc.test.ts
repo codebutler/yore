@@ -197,7 +197,10 @@ describe("the atlas-history package", () => {
       }),
     );
     try {
-      expect(appPackages("atlas")).toContainEqual({ id: "atlas-history", optional: true });
+      expect(appPackages("atlas").find((p) => p.id === "atlas-history")).toMatchObject({
+        optional: true,
+        group: "Extras",
+      });
       expect(ownerOfPackage("atlas-history")).toBe("atlas");
     } finally {
       release();

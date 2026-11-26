@@ -27,16 +27,21 @@ const callbacks = (over: Partial<AmpDriverCallbacks> = {}): AmpDriverCallbacks =
 });
 
 test("now-playing marquee clips overflowing track text to its host", () => {
-  const driver = createAmpDriver(createAmpStore(), callbacks());
-  const host = new Box();
+  const releaseStorage = bindTestStorage(new Map());
+  try {
+    const driver = createAmpDriver(createAmpStore(), callbacks());
+    const host = new Box();
 
-  driver.attachNowPlaying(host);
+    driver.attachNowPlaying(host);
 
-  expect(host.state.layout).toMatchObject({
-    overflowX: "hidden",
-    overflowY: "hidden",
-  });
-  driver.teardown();
+    expect(host.state.layout).toMatchObject({
+      overflowX: "hidden",
+      overflowY: "hidden",
+    });
+    driver.teardown();
+  } finally {
+    releaseStorage();
+  }
 });
 
 // ── MilkDrop ────────────────────────────────────────────────────────────────

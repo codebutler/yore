@@ -1,11 +1,21 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { buildWasm4View } from "./view.ts";
 import { createWasm4Driver } from "./wasm4-window.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 function build() {
   const renderer = new RecordingRenderer();

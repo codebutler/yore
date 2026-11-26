@@ -6,7 +6,7 @@ import { required as requireFixture } from "../../std/testing/required.ts";
 // the first slot by default, a Toolbar's own flow, TabbedPane pages and
 // DockLayout panels, containers made in code, and state looks.
 
-import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, onTestFinished, spyOn, test } from "bun:test";
 import {
   addControl,
   blankForm,
@@ -27,6 +27,16 @@ import {
   Widget,
 } from "../../gui/toolkit.ts";
 import { colorThemeValue } from "../../platform/renderer/color-value.ts";
+import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 const FORM1 = `import "gui/form" for Form
 class Form1 is Form {

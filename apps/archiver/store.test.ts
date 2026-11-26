@@ -1,5 +1,15 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createArchiverStore } from "./store.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 test("Back and Forward retrace the folders visited inside an archive", () => {
   const store = createArchiverStore(null);

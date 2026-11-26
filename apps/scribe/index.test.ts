@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import type { RenderSnapshot, WidgetId } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -11,6 +11,16 @@ import * as follow from "../../sdk/system/files/follow.ts";
 import * as views from "./view.ts";
 import * as state from "./store.ts";
 import { create } from "./index.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 const realBuildView = views.buildScribeView;
 const realDiagnostics = state.createScribeDiagnostics;

@@ -261,7 +261,7 @@ export class HistoryPanel extends Widget {
     const noSaved = note("No saved versions yet.").bindVisible(
       computed(() => savedRows.get().length === 0 && !unavailable.get()),
     );
-    const noVersions = note("Version history isn't available for this file.").bindVisible(
+    const noVersions = note("Version history isn't available for this file").bindVisible(
       computed(() => unavailable.get()),
     );
     savedList.bindVisible(computed(() => savedRows.get().length > 0));

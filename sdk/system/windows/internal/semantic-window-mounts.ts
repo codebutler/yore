@@ -246,6 +246,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "noActivate",
   "noTaskButton",
   "utility",
+  "toolWindow",
   "compact",
   "paper",
   "sticky",

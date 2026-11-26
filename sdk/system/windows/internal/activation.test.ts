@@ -330,6 +330,58 @@ describe("DesktopWindowSystem", () => {
     }
   });
 
+  // A tool window (a dock panel's float) is part of its owner, as a sheet
+  // is: pressing it does not paint the owner inactive, and it is active
+  // exactly while its owner is.
+  test("an owned tool window shares its owner's active look", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const burst = fakeWindow({ app: "burst", left: 0 });
+    const tools = fakeWindow({ app: "burst", left: 220 });
+    const calc = fakeWindow({ app: "calc", left: 440 });
+    system.register(burst.window);
+    system.register(tools.window);
+    system.register(calc.window);
+    system.setOwner(tools.window, burst.window, { tool: true });
+    try {
+      system.bringToFront(burst.window);
+      expect(burst.state().active).toBe(true);
+      expect(tools.state().active).toBe(true);
+      // A press in the tool window: the owner keeps its look.
+      system.activateFromPress(tools.window, 1);
+      expect(burst.state().active).toBe(true);
+      expect(tools.state().active).toBe(true);
+      // Another app's window: both go inactive, and come back together.
+      system.bringToFront(calc.window);
+      expect(burst.state().active).toBe(false);
+      expect(tools.state().active).toBe(false);
+      system.bringToFront(burst.window);
+      expect(tools.state().active).toBe(true);
+      expect(calc.state().active).toBe(false);
+      system.deactivateDesktop();
+      expect(burst.state().active).toBe(false);
+      expect(tools.state().active).toBe(false);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  test("an owned window that is not a tool window still takes the active look", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const text = fakeWindow({ app: "text", left: 0 });
+    const editor = fakeWindow({ app: "text", left: 220 });
+    system.register(text.window);
+    system.register(editor.window);
+    system.setOwner(editor.window, text.window);
+    try {
+      system.bringToFront(text.window);
+      system.bringToFront(editor.window);
+      expect(text.state().active).toBe(false);
+      expect(editor.state().active).toBe(true);
+    } finally {
+      system.dispose();
+    }
+  });
+
   test("activating a group member releases a sibling's focus and reselecting it restores its lead", () => {
     const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
     const lead = fakeWindow({ app: "cluster", group: "g", lead: true });

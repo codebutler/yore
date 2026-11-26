@@ -1,7 +1,7 @@
 import { open, readdir, lstat, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, join } from "node:path";
-import type { ExternalDropFile } from "../../sdk/platform/renderer/file-transfer-contract.ts";
+import type { ExternalDropFile } from "../renderer/file-transfer-contract.ts";
 
 /** A dropped item's name as Yore shows it. macOS file URLs decompose names
  * (NFD), so an "é" typed in Finder would otherwise arrive as "e" plus a
@@ -10,12 +10,19 @@ function droppedName(path: string): string {
   return basename(path).normalize("NFC");
 }
 
-export async function readDroppedFile(path: string): Promise<ExternalDropFile> {
+/** What a dropped file's MIME type is, from its path (the host's table). */
+export type DroppedFileMime = (path: string) => string;
+
+export async function readDroppedFile(
+  path: string,
+  mimeOf: DroppedFileMime,
+): Promise<ExternalDropFile> {
   const info = await lstat(path);
   if (info.isSymbolicLink()) throw new Error(`Symbolic links cannot be imported: ${path}`);
   if (info.isDirectory()) {
     const children: ExternalDropFile[] = [];
-    for (const name of await readdir(path)) children.push(await readDroppedFile(join(path, name)));
+    for (const name of await readdir(path))
+      children.push(await readDroppedFile(join(path, name), mimeOf));
     return { name: droppedName(path), children };
   }
   // Validate and read the same descriptor. O_NONBLOCK prevents a raced-in
@@ -26,7 +33,7 @@ export async function readDroppedFile(path: string): Promise<ExternalDropFile> {
       throw new Error(`Only regular file drops are supported: ${path}`);
     return {
       name: droppedName(path),
-      mime: Bun.file(path).type || "application/octet-stream",
+      mime: mimeOf(path),
       bytes: new Uint8Array(await file.readFile()),
     };
   } finally {
@@ -53,7 +60,9 @@ export function createExternalFileDrop(options: {
   over(x: number, y: number): boolean;
   accept(x: number, y: number): ((files: readonly ExternalDropFile[]) => boolean) | null;
   cancel(): void;
-  read?: typeof readDroppedFile;
+  /** A dropped file's MIME type, from its path. */
+  mimeOf: DroppedFileMime;
+  read?: (path: string) => Promise<ExternalDropFile>;
   remove?: (root: string) => Promise<void>;
   onError(error: unknown): void;
 }) {
@@ -97,7 +106,8 @@ export function createExternalFileDrop(options: {
     acquired: number,
   ) {
     // Await every read even after one fails, so teardown never abandons IO.
-    const results = await Promise.allSettled(batch.map(options.read ?? readDroppedFile));
+    const read = options.read ?? ((path: string) => readDroppedFile(path, options.mimeOf));
+    const results = await Promise.allSettled(batch.map(read));
     if (retired || generation !== acquired) return;
     const failures = results.flatMap((result): unknown[] =>
       result.status === "rejected" ? [result.reason] : [],

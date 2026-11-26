@@ -9,12 +9,25 @@ import {
   type StandaloneWindow,
 } from "../../../../shell/platforms/macos-app/window.ts";
 
+/** Calc keeps no appearance choices: it follows macOS's. */
+const NO_STORED_APPEARANCE = {
+  local: {
+    get: () => null,
+    set() {},
+    delete() {},
+    clear() {},
+    entries: () => [],
+  },
+  onLocalChange: () => () => {},
+};
+
 export async function runCalc(
   native: ReturnType<typeof createNativeSkiaFromBindings>,
   layout: SkiaLayoutProvider,
   readAsset: (path: string) => Promise<ArrayBuffer>,
 ) {
   await runStandaloneWindow(native, layout, readAsset, {
+    storage: NO_STORED_APPEARANCE,
     width: 320,
     height: 480,
     inset: 16,

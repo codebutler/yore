@@ -5,6 +5,7 @@ import { widgetKernel } from "./widget-kernel-access.ts";
 import type { UiEnvironment, UiMount } from "../../platform/ui-environment.ts";
 import type { Rect, WidgetEvent, TooltipHoverObservation } from "../../platform/renderer/types.ts";
 import { Z_LAYERS } from "../../platform/z-bands.ts";
+import { floatingArea } from "./floating-layer.ts";
 
 const controllers = new WeakMap<UiEnvironment, TooltipController>();
 const px = (value: number) => ({ unit: "px" as const, value });
@@ -128,7 +129,20 @@ class TooltipController {
       this.#mount = mount;
       try {
         mount.flush();
-        const placed = tooltipPlacement(anchor, surface.measure(), viewport);
+        // Inside the area it may lie in, in its own coordinates.
+        const area = floatingArea(surface, this.environment);
+        const inArea = tooltipPlacement(
+          {
+            ...anchor,
+            left: anchor.left - area.left,
+            right: anchor.right - area.left,
+            top: anchor.top - area.top,
+            bottom: anchor.bottom - area.top,
+          },
+          surface.measure(),
+          area,
+        );
+        const placed = { left: inArea.left + area.left, top: inArea.top + area.top };
         widgetKernel(surface).layout({ left: px(placed.left), top: px(placed.top) });
         mount.flush();
       } catch (error) {

@@ -3,6 +3,7 @@ import type { DesktopKeyboardIngress, DesktopKeySample } from "../desktop-input-
 import type { KeyInput } from "../keyboard.ts";
 import type { UiKeyboard } from "../ui-keyboard.ts";
 import type { SkiaDesktopEnvironment } from "./skia-desktop-environment.ts";
+import type { SkiaTree } from "./skia-renderer-core.ts";
 import { accessibleTree, type AccessibleNode } from "./accessible-tree.ts";
 import type { WidgetId } from "./types.ts";
 
@@ -58,19 +59,29 @@ export function skiaAccessibleDesktop(
   const roots: SkiaAccessibleRoot[] = [];
   for (const root of host.inputRoots.snapshot().roots) {
     if (!root.current()) continue;
-    const tree = host.renderer.tree(root.rootId);
-    if (!tree.visible || tree.stopped) continue;
-    const focus =
-      tree.focus !== null && tree.inputs.editingFocused?.(tree.focus) === true ? tree.focus : null;
-    const nodes = accessibleTree({
-      rootId: tree.scene.rootId,
-      get: (id) => (tree.scene.has(id) ? tree.scene.get(id) : null),
-      ...(options.frames ? { frame: (id: WidgetId) => tree.visualRect(id) } : {}),
-      focus,
-    });
-    if (nodes.length) roots.push({ rootId: root.rootId, role: root.role, nodes });
+    const accessible = skiaAccessibleRoot(host.renderer.tree(root.rootId), root.role, options);
+    if (accessible) roots.push(accessible);
   }
   return roots;
+}
+
+/** One root's accessibility tree, with its focused editor marked; null when
+ *  it is hidden, stopped or has nothing to tell. */
+export function skiaAccessibleRoot(
+  tree: SkiaTree,
+  role: SkiaAccessibleRoot["role"],
+  options: { readonly frames?: boolean } = {},
+): SkiaAccessibleRoot | null {
+  if (!tree.visible || tree.stopped) return null;
+  const focus =
+    tree.focus !== null && tree.inputs.editingFocused?.(tree.focus) === true ? tree.focus : null;
+  const nodes = accessibleTree({
+    rootId: tree.scene.rootId,
+    get: (id) => (tree.scene.has(id) ? tree.scene.get(id) : null),
+    ...(options.frames ? { frame: (id: WidgetId) => tree.visualRect(id) } : {}),
+    focus,
+  });
+  return nodes.length ? { rootId: tree.scene.rootId, role, nodes } : null;
 }
 
 /** A root and widget a host names by number (a native accessibility

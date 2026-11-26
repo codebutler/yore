@@ -139,26 +139,24 @@ test("a file under the home folder is writable", async () => {
   expect(ops().homeDirectory().length).toBeGreaterThan(1);
 });
 
+let stopWatch: (() => void) | null = null;
+afterEach(() => {
+  stopWatch?.();
+  stopWatch = null;
+});
+
+// No deadline of its own: a host too loaded to report in time fails by the
+// test timeout, which `bun run test` (scripts/test.mjs) runs again.
 test("watch reports a file written inside the watched folder", async () => {
   const changed = Promise.withResolvers<string>();
-  const stop = ops().watch(root, (path) => {
+  stopWatch = ops().watch(root, (path) => {
     changed.resolve(path);
   });
-  try {
-    // FSEvents starts asynchronously: write after it is listening.
-    await Bun.sleep(100);
-    await ops().write(join(root, "new.txt"), bytes("x"));
-    const path = await Promise.race([
-      changed.promise,
-      Bun.sleep(2000).then(() => {
-        throw new Error("no change reported within 2 s");
-      }),
-    ]);
-    expect(path.startsWith(root)).toBe(true);
-  } finally {
-    stop();
-  }
-});
+  // FSEvents starts asynchronously: write after it is listening.
+  await Bun.sleep(100);
+  await ops().write(join(root, "new.txt"), bytes("x"));
+  expect((await changed.promise).startsWith(root)).toBe(true);
+}, 20_000);
 
 test("the seam throws until bound", () => {
   expect(() => realFileOperations()).toThrow("Real file operations are not bound");

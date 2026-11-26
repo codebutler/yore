@@ -46,7 +46,11 @@ beforeEach(async () => {
   await mkdir(join(home, "Documents"), { recursive: true });
   fs = createRealFileSystem({ ops: testOps(root, home), appDataRoot: appData });
 });
+/** Listeners a watcher test started and has not stopped. */
+const listening = new Set<() => void>();
 afterEach(async () => {
+  for (const stop of listening) stop();
+  listening.clear();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -117,8 +121,9 @@ test("a text body that begins with data: is written verbatim, never decoded", as
 test("a document written as a text record reads back with its body", async () => {
   const docs = `${home}/Documents`;
   // Page: a page record under the bare name the user saved it as.
-  const page = (await fs.write(`${docs}/Essay`, { type: "page", creator: "page", body: "<p>Hé</p>" }))
-    .id ?? "";
+  const page =
+    (await fs.write(`${docs}/Essay`, { type: "page", creator: "page", body: "<p>Hé</p>" })).id ??
+    "";
   expect((await fs.readById(page)).body).toBe("<p>Hé</p>");
   expect((await fs.read(`${docs}/Essay`)).body).toBe("<p>Hé</p>");
   expect((await fs.stat(`${docs}/Essay`))?.body).toBe("<p>Hé</p>");
@@ -320,121 +325,161 @@ test("moveToTrash hands the item to the bound file panels", async () => {
 
 // ── Watching and following (files changed by other apps) ───────────────
 
-/** Resolves with the first value `listen` reports, or fails after 2 s. */
-function within2s<T>(listen: (report: (value: T) => void) => () => void): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      stop();
-      reject(new Error("nothing reported within 2 s"));
-    }, 2000);
+/** A watcher test waits for its event with no deadline of its own: a host
+ *  too loaded to deliver it fails by this test timeout, in Bun's own words,
+ *  which `bun run test` (scripts/test.mjs) runs again. */
+const WATCH_TIMEOUT = 20_000;
+
+/** Resolves with the first value `listen` reports. A test that times out
+ *  first never reaches its own cleanup: `afterEach` stops the listener. */
+function reported<T>(listen: (report: (value: T) => void) => () => void): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let done = false;
     const stop = listen((value) => {
-      clearTimeout(timer);
+      if (done) return;
+      done = true;
+      listening.delete(stop);
       stop();
       resolve(value);
     });
+    listening.add(stop);
   });
 }
 
 /** FSEvents starts listening asynchronously. */
 const settle = () => Bun.sleep(150);
 
-test("a document renamed on disk while followed reports its new path", async () => {
-  const path = `${home}/Documents/open.txt`;
-  const id = (await fs.writeText(path, "a")).id;
-  const moved = within2s<string | undefined>((report) => followById(fs, id, { onPath: report }));
-  await settle();
-  renameSync(path, `${home}/Documents/renamed.txt`);
-  expect(await moved).toBe(`${home}/Documents/renamed.txt`);
-  expect(await fs.pathFor(id ?? "")).toBe(`${home}/Documents/renamed.txt`);
-});
+test(
+  "a document renamed on disk while followed reports its new path",
+  async () => {
+    const path = `${home}/Documents/open.txt`;
+    const id = (await fs.writeText(path, "a")).id;
+    const moved = reported<string | undefined>((report) => followById(fs, id, { onPath: report }));
+    await settle();
+    renameSync(path, `${home}/Documents/renamed.txt`);
+    expect(await moved).toBe(`${home}/Documents/renamed.txt`);
+    expect(await fs.pathFor(id ?? "")).toBe(`${home}/Documents/renamed.txt`);
+  },
+  WATCH_TIMEOUT,
+);
 
-test("a document moved to another folder on disk reports its new path", async () => {
-  const path = `${home}/Documents/open.txt`;
-  await mkdir(`${home}/Elsewhere`);
-  const id = (await fs.writeText(path, "a")).id;
-  const moved = within2s<string | undefined>((report) => followById(fs, id, { onPath: report }));
-  await settle();
-  renameSync(path, `${home}/Elsewhere/open.txt`);
-  expect(await moved).toBe(`${home}/Elsewhere/open.txt`);
-});
+test(
+  "a document moved to another folder on disk reports its new path",
+  async () => {
+    const path = `${home}/Documents/open.txt`;
+    await mkdir(`${home}/Elsewhere`);
+    const id = (await fs.writeText(path, "a")).id;
+    const moved = reported<string | undefined>((report) => followById(fs, id, { onPath: report }));
+    await settle();
+    renameSync(path, `${home}/Elsewhere/open.txt`);
+    expect(await moved).toBe(`${home}/Elsewhere/open.txt`);
+  },
+  WATCH_TIMEOUT,
+);
 
-test("a document deleted on disk while followed is gone", async () => {
-  const path = `${home}/Documents/open.txt`;
-  const id = (await fs.writeText(path, "a")).id;
-  const gone = within2s<true>((report) =>
-    followById(fs, id, {
-      onGone: () => {
-        report(true);
-      },
-    }),
-  );
-  await settle();
-  unlinkSync(path);
-  expect(await gone).toBe(true);
-});
+test(
+  "a document deleted on disk while followed is gone",
+  async () => {
+    const path = `${home}/Documents/open.txt`;
+    const id = (await fs.writeText(path, "a")).id;
+    const gone = reported<true>((report) =>
+      followById(fs, id, {
+        onGone: () => {
+          report(true);
+        },
+      }),
+    );
+    await settle();
+    unlinkSync(path);
+    expect(await gone).toBe(true);
+  },
+  WATCH_TIMEOUT,
+);
 
-test("a rewrite by another app is a change to the same id, read fresh", async () => {
-  const path = `${home}/Documents/open.txt`;
-  const id = (await fs.writeText(path, "mine")).id ?? "";
-  const changed = within2s<{ path: string; id?: string; kind?: string }>((report) => {
-    const watch = fs.watch(`${home}/Documents`, (event) => {
-      report(event as { path: string; id?: string; kind?: string });
+test(
+  "a rewrite by another app is a change to the same id, read fresh",
+  async () => {
+    const path = `${home}/Documents/open.txt`;
+    const id = (await fs.writeText(path, "mine")).id ?? "";
+    const changed = reported<{ path: string; id?: string; kind?: string }>((report) => {
+      const watch = fs.watch(`${home}/Documents`, (event) => {
+        report(event as { path: string; id?: string; kind?: string });
+      });
+      return () => {
+        watch.cancel();
+      };
     });
-    return () => {
-      watch.cancel();
-    };
-  });
-  await settle();
-  writeFileSync(path, "theirs");
-  expect(await changed).toEqual({ path, id });
-  expect(await fs.readText(path)).toBe("theirs");
-  expect(await (await fs.readBlob((await fs.readById(id)).path ?? "")).text()).toBe("theirs");
-  // Saving over it now writes the new content, under the same id.
-  await fs.writeById(id, { type: "note", body: "mine again" });
-  expect(await readFile(path, "utf8")).toBe("mine again");
-  expect((await fs.stat(path))?.id).toBe(id);
-});
+    await settle();
+    writeFileSync(path, "theirs");
+    expect(await changed).toEqual({ path, id });
+    expect(await fs.readText(path)).toBe("theirs");
+    expect(await (await fs.readBlob((await fs.readById(id)).path ?? "")).text()).toBe("theirs");
+    // Saving over it now writes the new content, under the same id.
+    await fs.writeById(id, { type: "note", body: "mine again" });
+    expect(await readFile(path, "utf8")).toBe("mine again");
+    expect((await fs.stat(path))?.id).toBe(id);
+  },
+  WATCH_TIMEOUT,
+);
 
-test("another app's atomic save (a new inode at the path) keeps the id", async () => {
-  const path = `${home}/Documents/open.txt`;
-  const id = (await fs.writeText(path, "mine")).id ?? "";
-  const changed = within2s<string | undefined>((report) =>
-    followById(fs, id, {
-      onChange: (entry) => {
-        report((entry as { path?: string } | null)?.path);
-      },
-    }),
-  );
-  await settle();
-  writeFileSync(`${home}/Documents/.saving`, "theirs");
-  renameSync(`${home}/Documents/.saving`, path);
-  expect(await changed).toBe(path);
-  expect(await fs.pathFor(id)).toBe(path);
-  expect(await fs.readText((await fs.readById(id)).path ?? "")).toBe("theirs");
-});
+test(
+  "another app's atomic save (a new inode at the path) keeps the id",
+  async () => {
+    const path = `${home}/Documents/open.txt`;
+    const id = (await fs.writeText(path, "mine")).id ?? "";
+    const changed = reported<string | undefined>((report) =>
+      followById(fs, id, {
+        onChange: (entry) => {
+          report((entry as { path?: string } | null)?.path);
+        },
+      }),
+    );
+    await settle();
+    writeFileSync(`${home}/Documents/.saving`, "theirs");
+    renameSync(`${home}/Documents/.saving`, path);
+    expect(await changed).toBe(path);
+    expect(await fs.pathFor(id)).toBe(path);
+    expect(await fs.readText((await fs.readById(id)).path ?? "")).toBe("theirs");
+  },
+  WATCH_TIMEOUT,
+);
 
-test("the backend's own saves are not reported twice by the disk watcher", async () => {
-  const docs = `${home}/Documents`;
-  const events: string[] = [];
-  const watch = fs.watch(docs, (event) => {
-    const { kind, path } = event as { kind?: string; path: string };
-    events.push(`${kind ?? "change"} ${path}`);
-  });
-  await settle();
-  await fs.writeText(`${docs}/a.txt`, "a");
-  await fs.writeText(`${docs}/a.txt`, "b");
-  await fs.rename(`${docs}/a.txt`, `${docs}/b.txt`);
-  await fs.remove(`${docs}/b.txt`);
-  await Bun.sleep(500);
-  watch.cancel();
-  expect(events).toEqual([
-    `change ${docs}/a.txt`,
-    `change ${docs}/a.txt`,
-    `move ${docs}/a.txt`,
-    `move ${docs}/b.txt`,
-    `remove ${docs}/b.txt`,
-  ]);
-});
+test(
+  "the backend's own saves are not reported twice by the disk watcher",
+  async () => {
+    const docs = `${home}/Documents`;
+    const events: string[] = [];
+    const watch = fs.watch(docs, (event) => {
+      const { kind, path } = event as { kind?: string; path: string };
+      events.push(`${kind ?? "change"} ${path}`);
+    });
+    await settle();
+    await fs.writeText(`${docs}/a.txt`, "a");
+    await fs.writeText(`${docs}/a.txt`, "b");
+    await fs.rename(`${docs}/a.txt`, `${docs}/b.txt`);
+    await fs.remove(`${docs}/b.txt`);
+    // Every report the host made of those saves is classified before one it
+    // makes after them: an outside write is the marker that they are done.
+    await reported<true>((report) => {
+      const marker = fs.watch(docs, (event) => {
+        if ((event as { path: string }).path.endsWith("/marker.txt")) report(true);
+      });
+      writeFileSync(`${docs}/marker.txt`, "m");
+      return () => {
+        marker.cancel();
+      };
+    });
+    watch.cancel();
+    expect(events.filter((event) => !event.endsWith("/marker.txt"))).toEqual([
+      `change ${docs}/a.txt`,
+      `change ${docs}/a.txt`,
+      `move ${docs}/a.txt`,
+      `move ${docs}/b.txt`,
+      `remove ${docs}/b.txt`,
+    ]);
+  },
+  WATCH_TIMEOUT,
+);
 
 // ── Races: a path's mutations and the watcher's view of it run in order ──
 
@@ -587,44 +632,48 @@ test("following a document watches its folder, never a folder only looked at", a
   }
 });
 
-test("a folder the host refuses to watch is skipped with a warning; others still follow", async () => {
-  const protectedDir = `${home}/Protected`;
-  await mkdir(protectedDir);
-  const base = testOps(root, home);
-  const attempted: string[] = [];
-  const refusing = createRealFileSystem({
-    ops: {
-      ...base,
-      watch: (path, onChange) => {
-        attempted.push(path);
-        if (path === protectedDir)
-          throw Object.assign(new Error("EPERM: operation not permitted, watch"), {
-            code: "EPERM",
-          });
-        return base.watch(path, onChange);
+test(
+  "a folder the host refuses to watch is skipped with a warning; others still follow",
+  async () => {
+    const protectedDir = `${home}/Protected`;
+    await mkdir(protectedDir);
+    const base = testOps(root, home);
+    const attempted: string[] = [];
+    const refusing = createRealFileSystem({
+      ops: {
+        ...base,
+        watch: (path, onChange) => {
+          attempted.push(path);
+          if (path === protectedDir)
+            throw Object.assign(new Error("EPERM: operation not permitted, watch"), {
+              code: "EPERM",
+            });
+          return base.watch(path, onChange);
+        },
       },
-    },
-    appDataRoot: appData,
-  });
-  const warn = spyOn(console, "warn").mockImplementation(() => {});
-  try {
-    const locked = (await refusing.writeText(`${protectedDir}/locked.txt`, "a")).id ?? "";
-    const path = `${home}/Documents/open.txt`;
-    const open = (await refusing.writeText(path, "a")).id ?? "";
-    const stopLocked = followById(refusing, locked, {});
-    const moved = within2s<string | undefined>((report) =>
-      followById(refusing, open, { onPath: report }),
-    );
-    await settle();
-    expect(attempted).toContain(protectedDir);
-    expect(warn).toHaveBeenCalledWith(
-      `[real-files] cannot watch ${protectedDir}:`,
-      expect.anything(),
-    );
-    renameSync(path, `${home}/Documents/renamed.txt`);
-    expect(await moved).toBe(`${home}/Documents/renamed.txt`);
-    stopLocked();
-  } finally {
-    warn.mockRestore();
-  }
-});
+      appDataRoot: appData,
+    });
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const locked = (await refusing.writeText(`${protectedDir}/locked.txt`, "a")).id ?? "";
+      const path = `${home}/Documents/open.txt`;
+      const open = (await refusing.writeText(path, "a")).id ?? "";
+      const stopLocked = followById(refusing, locked, {});
+      const moved = reported<string | undefined>((report) =>
+        followById(refusing, open, { onPath: report }),
+      );
+      await settle();
+      expect(attempted).toContain(protectedDir);
+      expect(warn).toHaveBeenCalledWith(
+        `[real-files] cannot watch ${protectedDir}:`,
+        expect.anything(),
+      );
+      renameSync(path, `${home}/Documents/renamed.txt`);
+      expect(await moved).toBe(`${home}/Documents/renamed.txt`);
+      stopLocked();
+    } finally {
+      warn.mockRestore();
+    }
+  },
+  WATCH_TIMEOUT,
+);

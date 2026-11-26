@@ -413,6 +413,7 @@ export async function runStandaloneApp(
       geometry: {
         read: () => host.desktop(),
         subscribe: (listener) => host.onDesktopChange(listener),
+        floatingArea: (root) => host.floatingArea(root),
       },
       assets,
       fonts: { ready: fontsReady },
@@ -426,9 +427,9 @@ export async function runStandaloneApp(
         },
       },
     },
-    // A root that is not an app window (a menu, a popover) is drawn over
-    // the key window until it gets an OS window of its own.
-    (widget, owner, options) => render.mountOverlay(widget, owner, options, host.keyWindow()),
+    // A menu, popover or tooltip in a popup window of its own; any other
+    // root that is not an app window over the key window.
+    (widget, owner, options) => host.mountRoot(widget, owner, options),
   );
   spec.observe?.({ host, surfaceOf: render.surfaceOf });
   // Desktop lifecycle calls can await frames during both launch and shutdown.

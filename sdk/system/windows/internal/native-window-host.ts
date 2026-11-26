@@ -20,9 +20,13 @@ import type {
 } from "../../../platform/native/skia/objects.ts";
 import type {
   NativeDesktopGeometry,
+  NativePopupBounds,
   NativeWindowPlacement,
   NativeWindowRenderer,
 } from "../../../platform/native/window-host/skia-window-renderer.ts";
+import type { FloatingArea, UiEnvironment, UiMount } from "../../../platform/ui-environment.ts";
+import type { WidgetMountOptions, WidgetNode } from "../../../gui/widget-kernel.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { frameHitRegions, frameResizes } from "../../../gui/internal/window-frame/hit-regions.ts";
@@ -86,6 +90,30 @@ interface WindowRecord {
   disposed: boolean;
 }
 
+/** A floating root shown in a popup OS window of the window it was opened
+ *  from (`kind: "menu"` or `"tooltip"`). */
+interface PopupRecord {
+  readonly root: WidgetNode;
+  readonly kind: "menu" | "tooltip";
+  /** The window whose coordinates it lies in, and whose child it is. */
+  readonly base: WindowRecord;
+  os: NativeSkiaWindow | null;
+  /** Where its window is, in `base`'s coordinates. */
+  bounds: NativePopupBounds | null;
+  disposed: boolean;
+}
+
+/** Which popup window a root that is not an app window gets, from what it
+ *  declares: a popover or a menu is a menu, a tooltip a tooltip. Anything
+ *  else (a modal's backdrop, the dock's drag guides) is drawn over a
+ *  window. */
+function popupKind(root: WidgetNode): "menu" | "tooltip" | null {
+  const state = widgetKernel(root).state;
+  if (state.semantics.role === "tooltip") return "tooltip";
+  if (root.kind === "popover" || state.semantics.role === "menu") return "menu";
+  return null;
+}
+
 /** Until a window says which display the app is on. */
 const FALLBACK_DESKTOP: NativeDesktopGeometry = Object.freeze({
   width: 1280,
@@ -109,6 +137,17 @@ export interface NativeWindowHost extends DesktopRootHost {
   keyWindow(): Window | null;
   /** Every window still open, oldest first. */
   windows(): Window[];
+  /** Mounts a root that is not an app window (`UiEnvironment`'s root mount):
+   *  a menu, popover or tooltip in a popup window of the window it was
+   *  opened from; anything else over the key window. */
+  mountRoot(
+    widget: WidgetNode,
+    environment: UiEnvironment,
+    options: WidgetMountOptions | undefined,
+  ): UiMount;
+  /** Where popup root `root` may lie: its display, in its window's
+   *  coordinates (`geometry.floatingArea`); null for any other root. */
+  floatingArea(root: WidgetNode): FloatingArea | null;
   /** Closes every OS window. */
   dispose(): void;
 }
@@ -121,6 +160,11 @@ export function createNativeWindowHost(
 ): NativeWindowHost {
   const records = new Map<Window, WindowRecord>();
   const byOs = new Map<NativeSkiaWindow, WindowRecord>();
+  const popups = new Map<WidgetNode, PopupRecord>();
+  const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
+  /** The window whose input was dispatched last: a menu or tooltip opened
+   *  now is opened from it. */
+  let inputWindow: WindowRecord | null = null;
   let desktop = FALLBACK_DESKTOP;
   /** The screen point the desktop's (0, 0) is: the display's usable origin. */
   let origin: { x: number; y: number } | null = null;
@@ -199,7 +243,141 @@ export function createNativeWindowHost(
     records.delete(record.win);
     byOs.delete(record.os);
     if (focused === record.win) focused = null;
+    if (inputWindow === record) inputWindow = null;
+    // Its popups close with it (the OS closes a window's children with it).
+    for (const popup of popups.values()) if (popup.base === record) forgetPopup(popup);
     record.os.dispose();
+  }
+
+  function forgetPopup(popup: PopupRecord) {
+    if (popup.disposed) return;
+    popup.disposed = true;
+    popups.delete(popup.root);
+    if (popup.os) {
+      popupsByOs.delete(popup.os);
+      popup.os.dispose();
+    }
+  }
+
+  function hasPopups(record: WindowRecord): boolean {
+    for (const popup of popups.values()) if (popup.base === record && popup.os) return true;
+    return false;
+  }
+
+  /** The window a menu or tooltip opened now is opened from: the one whose
+   *  input was dispatched last, else the key window, else the newest. */
+  function opener(): WindowRecord | null {
+    if (inputWindow && !inputWindow.disposed) return inputWindow;
+    const key = focused && records.get(focused);
+    if (key) return key;
+    return [...records.values()].at(-1) ?? null;
+  }
+
+  function mountRoot(
+    widget: WidgetNode,
+    environment: UiEnvironment,
+    mountOptions: WidgetMountOptions | undefined,
+  ): UiMount {
+    const kind = popupKind(widget);
+    const base = opener();
+    if (!kind || !base) return render.mountOverlay(widget, environment, mountOptions, keyWindow());
+    const popup: PopupRecord = {
+      root: widget,
+      kind,
+      base,
+      os: null,
+      bounds: null,
+      disposed: false,
+    };
+    popups.set(widget, popup);
+    try {
+      const mounted = render.mountPopup(widget, environment, mountOptions, base.win);
+      widget.own(() => {
+        forgetPopup(popup);
+      });
+      return mounted;
+    } catch (error) {
+      forgetPopup(popup);
+      throw error;
+    }
+  }
+
+  function floatingArea(root: WidgetNode): FloatingArea | null {
+    const popup = popups.get(root);
+    if (!popup || popup.disposed) return null;
+    const { usable } = popup.base.os.displayBounds();
+    const at = popup.base.screen;
+    return {
+      left: usable.x - at.x,
+      top: usable.y - at.y,
+      width: usable.width,
+      height: usable.height,
+    };
+  }
+
+  /** Gives a popup root its window once it has a size, and keeps the
+   *  window where the root is. */
+  function reconcilePopup(popup: PopupRecord) {
+    const bounds = render.popupBounds(popup.root);
+    if (!bounds) return;
+    const rect = {
+      x: Math.round(bounds.left),
+      y: Math.round(bounds.top),
+      width: Math.max(1, Math.ceil(bounds.width)),
+      height: Math.max(1, Math.ceil(bounds.height)),
+    };
+    const placed = { left: rect.x, top: rect.y, width: rect.width, height: rect.height };
+    if (!popup.os) {
+      const os = app.createWindow({
+        width: rect.width,
+        height: rect.height,
+        borderless: true,
+        kind: popup.kind,
+        parent: popup.base.os,
+        offset: { x: rect.x, y: rect.y },
+        hidden: true,
+      });
+      popup.os = os;
+      popup.bounds = placed;
+      popupsByOs.set(os, popup);
+      render.showPopup(popup.root, os, placed);
+      os.show();
+      return;
+    }
+    const was = popup.bounds;
+    if (
+      was &&
+      was.left === placed.left &&
+      was.top === placed.top &&
+      was.width === placed.width &&
+      was.height === placed.height
+    )
+      return;
+    popup.bounds = placed;
+    // A popup's place is in its parent's coordinates.
+    popup.os.setRect(rect);
+    render.showPopup(popup.root, popup.os, placed);
+  }
+
+  /** What the OS sent a popup window: its pointer and keys are its base
+   *  window's input; its focus is its base window's (a popup menu takes the
+   *  keyboard from it while it is open, and gives it back). */
+  function popupEvent(popup: PopupRecord, event: NativeSkiaAppEvent) {
+    const kind = event.values[0];
+    if (kind === 10) {
+      // Focus moves between the window and its popups as they open and
+      // close; the app leaving with a menu open is the app leaving.
+      if (!app.status().active) {
+        if (focused === popup.base.win) focused = null;
+        batch.focusLost = true;
+      }
+      return;
+    }
+    if (kind === 11 || kind === 1) return;
+    if (kind !== undefined && kind >= 2 && kind <= 9) {
+      inputWindow = popup.base;
+      render.popupInput(popup.root, event);
+    }
   }
 
   function mountWindow(win: Window) {
@@ -255,17 +433,23 @@ export function createNativeWindowHost(
     const v = event.values;
     const kind = v[0];
     const { win } = record;
+    if (kind !== undefined && kind >= 2 && kind <= 9) inputWindow = record;
     switch (kind) {
       case 1:
         policy.close(win);
         return;
       case 11:
+        // The keyboard back from one of its own popups: it never left.
+        if (record.key && focused === win) return;
         focused = win;
         record.key = true;
         render.input(win, event);
         if (!windowSystem(win).frameState().active) policy.activate(win);
         return;
       case 10:
+        // The keyboard went to one of its own popups (a menu opening): the
+        // window stays the app's key window, its roots keep their focus.
+        if (hasPopups(record) && app.status().active) return;
         if (focused === win) {
           focused = null;
           batch.focusLost = true;
@@ -395,8 +579,11 @@ export function createNativeWindowHost(
         continue;
       }
       const record = byOs.get(event.window);
-      if (!record || record.disposed) continue;
-      osEvent(record, event);
+      if (record && !record.disposed) osEvent(record, event);
+      else {
+        const popup = popupsByOs.get(event.window);
+        if (popup && !popup.disposed) popupEvent(popup, event);
+      }
     }
     // Losing the key window to another of the app's windows hands it over in
     // the same batch; losing it with no window of ours gaining it is the app
@@ -409,6 +596,16 @@ export function createNativeWindowHost(
       reconcile(record);
     }
     for (const record of records.values()) render.draw(record.win);
+    for (const popup of popups.values()) {
+      if (popup.disposed) continue;
+      reconcilePopup(popup);
+      if (popup.os) render.drawPopup(popup.root);
+    }
+  }
+
+  function keyWindow(): Window | null {
+    if (focused && records.has(focused)) return focused;
+    return [...records.keys()].at(-1) ?? null;
   }
 
   return {
@@ -424,14 +621,14 @@ export function createNativeWindowHost(
         desktopListeners.delete(listener);
       };
     },
-    keyWindow() {
-      if (focused && records.has(focused)) return focused;
-      return [...records.keys()].at(-1) ?? null;
-    },
+    keyWindow,
     windows: () => [...records.keys()],
+    mountRoot,
+    floatingArea,
     dispose() {
       if (disposed) return;
       disposed = true;
+      for (const popup of popups.values()) forgetPopup(popup);
       for (const record of records.values()) forget(record);
       desktopListeners.clear();
     },

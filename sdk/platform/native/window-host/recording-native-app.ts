@@ -32,10 +32,19 @@ export class FakeOsWindow {
   constructor(
     readonly options: NativeSkiaWindowOptions,
     private readonly kit: SkiaTarget["kit"],
-    /** The OS answers a focus request: key moves to this window. */
-    private readonly focused: (window: FakeOsWindow) => void = () => {},
+    /** What the OS does as the window is asked to take the keyboard, shows
+     *  and goes: the key window moves (a popup menu takes it as it shows,
+     *  and gives it back to its parent as it goes). */
+    private readonly os: {
+      focused(window: FakeOsWindow): void;
+      shown(window: FakeOsWindow): void;
+      disposed(window: FakeOsWindow): void;
+    } = { focused() {}, shown() {}, disposed() {} },
   ) {
-    this.rect = { x: 200, y: 200, width: options.width, height: options.height };
+    // A popup's place is in its parent's coordinates, from its offset.
+    this.rect = options.offset
+      ? { ...options.offset, width: options.width, height: options.height }
+      : { x: 200, y: 200, width: options.width, height: options.height };
   }
   status(): NativeSkiaStatus {
     const { width, height } = this.rect;
@@ -95,11 +104,14 @@ export class FakeOsWindow {
       maximize: op("maximize"),
       restore: op("restore", true),
       raise: op("raise"),
-      show: op("show", true),
+      show: () => {
+        op("show", true)();
+        this.os.shown(this);
+      },
       hide: op("hide", false),
       focus: () => {
         this.ops.push("focus");
-        this.focused(this);
+        this.os.focused(this);
       },
       setRect: (rect) => {
         this.ops.push(
@@ -118,7 +130,9 @@ export class FakeOsWindow {
         scale: 1,
       }),
       dispose: () => {
+        if (this.disposed) return;
         this.disposed = true;
+        this.os.disposed(this);
       },
     };
     // Only what the host and the renderer call is recorded.
@@ -151,9 +165,23 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     key = fake;
     push(fake, 11);
   };
+  const os = {
+    focused,
+    // A popup menu takes the keyboard as it shows (SDL_WINDOW_POPUP_MENU).
+    shown(fake: FakeOsWindow) {
+      if (fake.options.kind === "menu") focused(fake);
+    },
+    // ...and gives it back to its parent as it goes.
+    disposed(fake: FakeOsWindow) {
+      if (key !== fake) return;
+      key = null;
+      const parent = fake.options.parent && handles.get(fake.options.parent);
+      if (parent && !parent.disposed) focused(parent);
+    },
+  };
   const app: NativeSkiaApp = {
     createWindow(options) {
-      const fake = new FakeOsWindow(options, kit, focused);
+      const fake = new FakeOsWindow(options, kit, os);
       const handle = fake.window();
       windows.push(fake);
       handles.set(handle, fake);

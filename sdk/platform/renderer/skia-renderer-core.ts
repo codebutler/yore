@@ -484,6 +484,12 @@ export interface SurfaceDrawResult {
 export interface SurfaceFrame {
   readonly bufferAge: 0 | 1;
   readonly displayPeriodMs?: number;
+  /** Where the surface's top-left corner lies in the roots' coordinates,
+   *  CSS px, when it is not (0, 0): the surface shows part of a larger
+   *  plane (a standalone app's popup window shows its menu at the place the
+   *  menu has in its opener window's coordinates). A frame with an origin
+   *  composes whole, and takes no window effects. */
+  readonly origin?: { readonly left: number; readonly top: number };
 }
 
 const UNDRAWN: SurfaceDrawResult = Object.freeze({ drawn: false, damage: NO_DAMAGE });
@@ -6929,9 +6935,15 @@ export class SkiaWidgetRenderer
     const record = this.#surfaces.get(surface);
     const backgroundKey = `${palette.background.rgb.join(",")}/${String(palette.background.opacity)}`;
     const age = frame?.bufferAge ?? 0;
-    // A frame that is not this surface's next one composes in full.
-    const fullBecause =
-      age !== 1
+    // The plane point the surface's top-left corner shows (`SurfaceFrame`).
+    const origin =
+      frame?.origin && (frame.origin.left !== 0 || frame.origin.top !== 0) ? frame.origin : null;
+    if (origin && effects) throw new Error("A surface with an origin takes no window effects");
+    // A frame that is not this surface's next one composes in full; so does
+    // one with an origin, whose damage is not in surface coordinates.
+    const fullBecause = origin
+      ? "origin"
+      : age !== 1
         ? "age 0"
         : !record
           ? "no previous frame"
@@ -7265,6 +7277,8 @@ export class SkiaWidgetRenderer
                   });
               } else canvas.drawPaint(background);
             }
+            // Under the clip and the background, both in surface pixels.
+            if (origin) canvas.translate(-origin.left * scale, -origin.top * scale);
             if (effects)
               effects.paint(canvas, trees, scale, size.width / scale, size.height / scale, draw);
             else for (const tree of trees) if (tree.visible) draw(tree, canvas);
@@ -7369,7 +7383,13 @@ export class SkiaWidgetRenderer
           diffRoots(geometryOnly(before ?? presentations), geometryOnly(stacked())),
         );
       }
-      let region2 = state.nested ? FULL_DAMAGE : clipRegion(deviceDamage(css, scale, size));
+      let region2 = state.nested
+        ? FULL_DAMAGE
+        : origin
+          ? damageIsEmpty(css)
+            ? NO_DAMAGE
+            : FULL_DAMAGE
+          : clipRegion(deviceDamage(css, scale, size));
       // While effects run (or a drain callback queued one, which starts in
       // `paint`), a second compose redraws their frame: whole, never cut
       // by a clip that would leave part of the first one's meshes or let

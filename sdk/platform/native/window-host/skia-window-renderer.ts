@@ -65,6 +65,40 @@ export interface NativeWindowRenderer {
   draw(win: Window): void;
   /** The desktop changed size: frame lengths in percent follow it. */
   desktopChanged(): void;
+  /** Mounts a floating root (a menu, a popover, a tooltip) that a popup OS
+   *  window shows: it lies in `base`'s coordinates, where it was opened. */
+  mountPopup(
+    widget: WidgetNode,
+    environment: UiEnvironment,
+    options: WidgetMountOptions | undefined,
+    base: Window,
+  ): UiMount;
+  /** Mounts a root that is not an app window over `over`'s window, drawn
+   *  in its surface (a modal's backdrop, the dock's drag guides). */
+  mountOverlay(
+    widget: WidgetNode,
+    environment: UiEnvironment,
+    options: WidgetMountOptions | undefined,
+    over: Window | null,
+  ): UiMount;
+  /** Where popup root `root` lies, laid out, in its base window's
+   *  coordinates; null when it has no size (yet). */
+  popupBounds(root: WidgetNode): NativePopupBounds | null;
+  /** Shows popup root `root` in `os`, whose top-left corner is at `origin`
+   *  in its base window's coordinates. */
+  showPopup(root: WidgetNode, os: NativeSkiaWindow, origin: NativePopupBounds): void;
+  /** A pointer, wheel, key or text event for popup root `root`'s window. */
+  popupInput(root: WidgetNode, event: NativeSkiaAppEvent): void;
+  /** Draws popup root `root`'s window if anything in it changed. */
+  drawPopup(root: WidgetNode): void;
+}
+
+/** A popup root's place in its base window's coordinates, points. */
+export interface NativePopupBounds {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** What every window's target shares. */
@@ -95,12 +129,31 @@ interface WindowView {
   };
   status: NativeSkiaStatus;
   surface: ReturnType<SkiaTarget["kit"]["MakeSurface"]> & object;
-  /** Roots drawn over the window (menus and popovers until they get OS
-   *  windows of their own), in stack order. */
+  /** Roots drawn over the window (a modal's backdrop), in stack order. */
   readonly overlays: SkiaTree[];
+  /** Floating roots in the window's coordinates that popup windows show:
+   *  hit like the window's own roots, drawn in their own windows. */
+  readonly popups: SkiaTree[];
   /** The window's frame tree, once mounted. */
   tree: SkiaTree | undefined;
   pointerOwner: SkiaTree | undefined;
+  dirty: boolean;
+}
+
+/** A floating root a popup OS window shows. */
+interface PopupView {
+  /** The window whose coordinates it lies in. */
+  readonly base: WindowView;
+  readonly target: SkiaTarget;
+  tree: SkiaTree | undefined;
+  /** Its popup window, once the host has made one. */
+  os: NativeSkiaWindow | null;
+  /** Where the popup window's top-left corner is, in `base`'s coordinates. */
+  origin: NativePopupBounds;
+  scale: number;
+  surface: ReturnType<SkiaTarget["kit"]["MakeSurface"]> & object;
+  /** The popup window's `poll()` revision its surface was made for. */
+  revision: number;
   dirty: boolean;
 }
 
@@ -130,6 +183,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   const byRoot = new Map<WidgetId, WindowView>();
   /** The window an overlay was mounted over, by its tree's root. */
   const overlayViews = new Map<WidgetId, WindowView>();
+  /** Popup roots, by their tree's root. */
+  const popupViews = new Map<WidgetId, PopupView>();
 
   function placementOf(tree: SkiaTree): WindowView | undefined {
     return byRoot.get(tree.scene.rootId);
@@ -142,6 +197,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         const [tree] = args;
         const view = byRoot.get(tree.scene.rootId) ?? overlayViews.get(tree.scene.rootId);
         if (view) view.dirty = true;
+        const popup = popupViews.get(tree.scene.rootId);
+        if (popup) popup.dirty = true;
       }
       return changed;
     }
@@ -226,13 +283,25 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return view.tree && !view.tree.stopped ? view.tree : undefined;
   }
 
+  /** What the window's surface draws: its frame, then its overlays. */
   function treesOf(view: WindowView): SkiaTree[] {
     const tree = frameTree(view);
     return tree ? [tree, ...view.overlays] : [...view.overlays];
   }
 
+  /** What input in the window's coordinates may hit: its popups too. */
+  function inputTreesOf(view: WindowView): SkiaTree[] {
+    return [...treesOf(view), ...view.popups];
+  }
+
+  /** A target drawing into `backing`'s surface at its scale; changes
+   *  mark it dirty. Clipboard and text input are `os`'s. */
   function makeTarget(
-    view: () => WindowView,
+    backing: {
+      surface(): WindowView["surface"];
+      scale(): number;
+      invalidate(): void;
+    },
     os: NativeSkiaWindow,
     layoutEnvironment: WindowView["layoutEnvironment"],
   ): SkiaTarget {
@@ -248,7 +317,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       },
       kit: options.kit,
       get surface() {
-        return view().surface;
+        return backing.surface();
       },
       pictureContext: options.kit,
       text: options.text,
@@ -263,13 +332,13 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         return options.reducedMotion();
       },
       get scale() {
-        return view().status.geometry.geometry.scale;
+        return backing.scale();
       },
       left: 0,
       top: 0,
       environment: layoutEnvironment,
       invalidate() {
-        view().dirty = true;
+        backing.invalidate();
       },
     };
   }
@@ -295,11 +364,22 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       frameId,
       os,
       placement,
-      target: makeTarget(current, os, layoutEnvironment),
+      target: makeTarget(
+        {
+          surface: () => current().surface,
+          scale: () => current().status.geometry.geometry.scale,
+          invalidate: () => {
+            current().dirty = true;
+          },
+        },
+        os,
+        layoutEnvironment,
+      ),
       layoutEnvironment,
       status,
       surface: newSurface(status),
       overlays: [],
+      popups: [],
       tree: undefined,
       pointerOwner: undefined,
       dirty: true,
@@ -330,6 +410,122 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     view.surface.dispose();
   }
 
+  function popupOf(root: WidgetNode): PopupView {
+    const popup = popupViews.get(root.id);
+    if (!popup) throw new Error("Root is not a popup");
+    return popup;
+  }
+
+  function mountPopup(
+    widget: WidgetNode,
+    environment: UiEnvironment,
+    mountOptions: WidgetMountOptions | undefined,
+    base: Window,
+  ) {
+    const view = viewOf(base);
+    let popup: PopupView | undefined;
+    const current = () => {
+      if (!popup) throw new Error("Popup view is not ready");
+      return popup;
+    };
+    // Clipboard and text input stay the base window's: a popup menu holds
+    // the keyboard only for as long as it is open.
+    const target = makeTarget(
+      {
+        surface: () => current().surface,
+        scale: () => current().scale,
+        invalidate: () => {
+          current().dirty = true;
+        },
+      },
+      view.os,
+      view.layoutEnvironment,
+    );
+    const created: PopupView = {
+      base: view,
+      target,
+      tree: undefined,
+      os: null,
+      origin: { left: 0, top: 0, width: 0, height: 0 },
+      // Until it has a window: the base window's scale, a placeholder pixel.
+      scale: view.target.scale,
+      surface: placeholderSurface(),
+      revision: -1,
+      dirty: true,
+    };
+    popup = created;
+    const mounted = widget._mountAsRoot(renderer, target, environment, mountOptions);
+    const tree = renderer.tree(widget.id);
+    created.tree = tree;
+    popupViews.set(widget.id, created);
+    view.popups.push(tree);
+    widget.own(() => {
+      popupViews.delete(widget.id);
+      const index = view.popups.indexOf(tree);
+      if (index >= 0) view.popups.splice(index, 1);
+      if (view.pointerOwner === tree) view.pointerOwner = undefined;
+      created.surface.dispose();
+    });
+    return mounted;
+  }
+
+  function placeholderSurface() {
+    const surface = options.kit.MakeSurface(1, 1);
+    if (!surface) throw new Error("Could not allocate a popup's backing surface");
+    return surface;
+  }
+
+  function popupBounds(root: WidgetNode): NativePopupBounds | null {
+    const tree = popupOf(root).tree;
+    if (!tree || tree.stopped) return null;
+    root.flush();
+    tree.flush();
+    const rect = tree.rect(tree.scene.rootId);
+    if (!(rect.width > 0 && rect.height > 0)) return null;
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }
+
+  function showPopup(root: WidgetNode, os: NativeSkiaWindow, origin: NativePopupBounds) {
+    const popup = popupOf(root);
+    popup.os = os;
+    popup.origin = origin;
+    popup.dirty = true;
+  }
+
+  function popupInput(root: WidgetNode, event: NativeSkiaAppEvent) {
+    const popup = popupOf(root);
+    if (!popup.os) return;
+    const kind = event.values[0];
+    // Pointer positions come in the popup window's coordinates: the base
+    // window's are where the popup's corner lies, plus them.
+    if (kind === 2 || kind === 3 || kind === 4 || kind === 5) {
+      const values = Float64Array.from(event.values);
+      values[2] = (values[2] ?? 0) + popup.origin.left;
+      values[3] = (values[3] ?? 0) + popup.origin.top;
+      dispatch(popup.base, { ...event, values }, popup.os);
+    } else if (kind !== 10 && kind !== 11) dispatch(popup.base, event, popup.os);
+  }
+
+  function drawPopup(root: WidgetNode) {
+    const popup = popupOf(root);
+    const { os, tree } = popup;
+    if (!os || !tree || tree.stopped) return;
+    root.flush();
+    tree.flush();
+    const status = os.poll();
+    if (status.revision !== popup.revision) {
+      popup.revision = status.revision;
+      popup.scale = status.geometry.geometry.scale;
+      const previous = popup.surface;
+      popup.surface = newSurface(status);
+      previous.dispose();
+      popup.dirty = true;
+    }
+    if (!popup.dirty || status.hidden || status.inFlight >= 2) return;
+    popup.dirty = false;
+    present(popup, os, status, [tree], { left: popup.origin.left, top: popup.origin.top });
+  }
+
   /** Mounts a root that is not an app window (a menu, a popover) over
    *  `over`'s window. */
   function mountOverlay(
@@ -357,15 +553,20 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
 
   function input(win: Window, event: NativeSkiaAppEvent) {
     const view = views.get(win);
-    const tree = view && frameTree(view);
-    if (!view || !tree) return;
+    if (view) dispatch(view, event, view.os);
+  }
+
+  /** Input in `view`'s coordinates, from `source` (its window or a popup's). */
+  function dispatch(view: WindowView, event: NativeSkiaAppEvent, source: NativeSkiaWindow) {
+    const tree = frameTree(view);
+    if (!tree) return;
     view.dirty = true;
     dispatchNativeInput(
       renderer,
       options.keyboard,
       {
         root: tree,
-        trees: () => treesOf(view),
+        trees: () => inputTreesOf(view),
         hit: (each, x, y) => renderer.pointerHit(each, x, y),
         get pointerOwner() {
           return view.pointerOwner;
@@ -374,7 +575,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
           view.pointerOwner = owner;
         },
         capture: (value) => {
-          view.os.capture(value);
+          source.capture(value);
         },
       },
       event,
@@ -435,26 +636,39 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const status = view.os.poll();
     if (status.hidden || status.inFlight >= 2) return;
     view.dirty = false;
+    present(view, view.os, view.status, trees, null);
+  }
+
+  /** Composes `trees` on `into`'s backing surface and presents it in `os`;
+   *  `into` stays dirty when the frame did not reach the screen. */
+  function present(
+    into: { readonly target: SkiaTarget; readonly surface: WindowView["surface"]; dirty: boolean },
+    os: NativeSkiaWindow,
+    status: NativeSkiaStatus,
+    trees: readonly SkiaTree[],
+    origin: { readonly left: number; readonly top: number } | null,
+  ) {
     try {
-      const frame = view.os.acquireFrame(view.status.geometry);
+      const frame = os.acquireFrame(status.geometry);
       try {
-        if (renderer.drawSurface(view.target, trees).drawn) {
-          const image = view.surface.makeImageSnapshot();
+        const surfaceFrame = origin ? { bufferAge: 0 as const, origin } : undefined;
+        if (renderer.drawSurface(into.target, trees, undefined, surfaceFrame).drawn) {
+          const image = into.surface.makeImageSnapshot();
           try {
             frame.surface.getCanvas().drawImage(image, 0, 0);
           } finally {
             image.delete();
           }
-          if (!frame.present()) view.dirty = true;
+          if (!frame.present()) into.dirty = true;
         } else {
-          view.dirty = true;
+          into.dirty = true;
         }
       } finally {
         frame.release();
       }
     } catch (error) {
       if (!(error instanceof NativeSkiaGeometryChanged)) throw error;
-      view.dirty = true;
+      into.dirty = true;
     }
   }
 
@@ -469,6 +683,11 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     renderer,
     mount,
     mountOverlay,
+    mountPopup,
+    popupBounds,
+    showPopup,
+    popupInput,
+    drawPopup,
     input,
     resized,
     moved,

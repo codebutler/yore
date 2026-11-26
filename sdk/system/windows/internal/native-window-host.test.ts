@@ -21,7 +21,9 @@ import { shellViewport } from "../../../platform/viewport.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
-import { Text } from "../../../gui/toolkit.ts";
+import { Menu, Text } from "../../../gui/toolkit.ts";
+import { openContextMenu } from "../../../gui/menu.ts";
+import { openPopover } from "../../../gui/internal/widgets/popover.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { frameHitRegions } from "../../../gui/internal/window-frame/hit-regions.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
@@ -84,6 +86,7 @@ function standalone() {
       geometry: {
         read: () => host.desktop(),
         subscribe: (listener) => host.onDesktopChange(listener),
+        floatingArea: (root) => host.floatingArea(root),
       },
       fonts: { ready: () => Promise.resolve() },
       preferences: {
@@ -92,7 +95,7 @@ function standalone() {
       },
       assets: { read: () => fixturePromise(() => new Uint8Array()) },
     },
-    (widget, owner, options) => render.mountOverlay(widget, owner, options, host.keyWindow()),
+    (widget, owner, options) => host.mountRoot(widget, owner, options),
   );
   const uninstall = installDesktopEnvironment(environment);
   // The desktop runtime's viewport (Tile and maximize read it): the display.
@@ -121,6 +124,7 @@ function standalone() {
     native,
     host,
     system,
+    environment,
     settle,
     mount: (title: string, extra: Record<string, unknown> = {}) =>
       mounts.mountWindow(
@@ -437,6 +441,210 @@ test("a window off screen is not redrawn every pump", async () => {
     const presents = osA.presents;
     for (let i = 0; i < 10; i++) s.host.pump();
     expect(osA.presents).toBe(presents);
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Menus, popovers and tooltips: popup windows of their own ──
+
+/** The live popup OS windows of `kind`. */
+function popups(s: ReturnType<typeof standalone>, kind: "menu" | "tooltip") {
+  return s.native.windows.filter((each) => each.options.kind === kind && !each.disposed);
+}
+
+/** `win` placed at (left, top) on the desktop, and made the key window. */
+async function placedAt(
+  s: ReturnType<typeof standalone>,
+  title: string,
+  left: number,
+  top: number,
+  extra: Record<string, unknown> = {},
+) {
+  const win = await s.mount(title, extra);
+  await s.settle();
+  win.setGeometry({ left, top });
+  s.system.bringToFront(win);
+  await s.settle();
+  const os = s.native.windows.find((each) => each.title === title);
+  if (!os) throw new Error("no OS window");
+  return { win, os };
+}
+
+test("a context menu opens in a popup window of the window it was opened from", async () => {
+  const s = standalone();
+  try {
+    await placedAt(s, "Beta", 100, 100);
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    // The pointer that opens it is over Alpha: the menu is Alpha's.
+    s.native.push(osA, 2, { 2: 100, 3: 60, 8: 0 });
+    await s.settle();
+    let picked = 0;
+    openContextMenu(
+      100,
+      60,
+      new Menu("Context").add(
+        new Menu("First").onClick(() => {
+          picked++;
+        }),
+      ),
+      s.environment,
+    );
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    expect(menu.options).toMatchObject({
+      kind: "menu",
+      borderless: true,
+      parent: s.native.handleOf(osA),
+      offset: { x: 100, y: 60 },
+    });
+    expect(menu.ops).toContain("show");
+    // The popup took the keyboard (the OS's focus moves to a popup menu);
+    // its owner keeps the active look, and the menu stays open.
+    expect(windowSystem(a).frameState().active).toBe(true);
+    expect(menu.disposed).toBe(false);
+    // The menu is drawn in its own window, not over Alpha.
+    expect(menu.presents).toBeGreaterThan(0);
+    // A click in the popup window, in its own coordinates, lands on its row.
+    const { width, height } = menu.rect;
+    expect(width / 2).toBeLessThan(100);
+    s.native.push(menu, 3, { 2: width / 2, 3: height / 2, 4: 1, 8: 0 });
+    s.native.push(menu, 4, { 2: width / 2, 3: height / 2, 4: 1, 8: 0 });
+    await s.settle(300);
+    expect(picked).toBe(1);
+    expect(menu.disposed).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a press outside the menu, or Escape, dismisses it and its window", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 10, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(20, 20, new Menu("Context").add(new Menu("First")), s.environment);
+    await s.settle();
+    const [first] = popups(s, "menu");
+    if (!first) throw new Error("no menu window");
+    s.native.push(osA, 3, { 2: 200, 3: 100, 4: 1, 8: 0 });
+    s.native.push(osA, 4, { 2: 200, 3: 100, 4: 1, 8: 0 });
+    await s.settle(300);
+    expect(first.disposed).toBe(true);
+
+    openContextMenu(20, 20, new Menu("Context").add(new Menu("First")), s.environment);
+    await s.settle();
+    const [second] = popups(s, "menu");
+    if (!second) throw new Error("no menu window");
+    // The popup holds the keyboard: Escape arrives there.
+    s.native.push(second, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(second, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    await s.settle(300);
+    expect(second.disposed).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a menu past its window's edge stays there while the display has room", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 230, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(230, 10, new Menu("Context").add(new Menu("A longer item")), s.environment);
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    // Wider than the 10 px left of a 240 px window: it runs past the
+    // window's edge, not flipped back inside it.
+    expect(menu.rect.width).toBeGreaterThan(10);
+    expect(menu.options.offset).toEqual({ x: 230, y: 10 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a menu that would leave the display flips onto it, whatever the window", async () => {
+  const s = standalone();
+  try {
+    // Alpha's right edge is the display's.
+    const { os: osA } = await placedAt(s, "Alpha", USABLE.width - 240, 300);
+    s.native.push(osA, 2, { 2: 230, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(230, 10, new Menu("Context").add(new Menu("A longer item")), s.environment);
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    const width = menu.rect.width;
+    // Flipped to the left of the point, on the display.
+    expect(menu.options.offset).toEqual({ x: 230 - width, y: 10 });
+    expect(osA.rect.x + 230 - width + width).toBeLessThanOrEqual(USABLE.x + USABLE.width);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a popover past the display's left edge is kept on the display", async () => {
+  const s = standalone();
+  try {
+    // Alpha hangs 100 px off the display's left edge.
+    const { os: osA } = await placedAt(s, "Alpha", -100, 300);
+    expect(osA.rect.x).toBe(USABLE.x - 100);
+    s.native.push(osA, 2, { 2: 50, 3: 30, 8: 0 });
+    await s.settle();
+    openPopover(
+      { anchor: { left: 50, right: 90, top: 30, bottom: 40 }, content: new Text("Popover") },
+      s.environment,
+    );
+    await s.settle();
+    const [popover] = popups(s, "menu");
+    if (!popover) throw new Error("no popover window");
+    // Not at the anchor's x (50, off the display), but inside the display.
+    const offset = popover.options.offset ?? { x: 0, y: 0 };
+    expect(osA.rect.x + offset.x).toBeGreaterThanOrEqual(USABLE.x);
+    expect(offset.y).toBe(40);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a tooltip opens above its window when the display has room there", async () => {
+  const s = standalone();
+  try {
+    const hint = new Text("Hover me").tooltip("A hint");
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300, { body: hint });
+    const at = hint.measure();
+    s.native.push(osA, 2, { 2: at.left + 4, 3: at.top + 4, 8: 0 });
+    for (let i = 0; i < 4; i++) await s.settle(200);
+    const [tip] = popups(s, "tooltip");
+    if (!tip) throw new Error("no tooltip window");
+    expect(tip.options.parent).toBe(s.native.handleOf(osA));
+    // Above the anchor, which is near the window's top: above the window.
+    const offset = tip.options.offset ?? { x: 0, y: 0 };
+    expect(offset.y + tip.rect.height).toBeLessThanOrEqual(at.top);
+    expect(offset.y).toBeLessThan(0);
+    // The owner keeps its look; a tooltip takes no keyboard.
+    expect(tip.ops).not.toContain("focus");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a tooltip at the display's top edge opens below its anchor", async () => {
+  const s = standalone();
+  try {
+    const hint = new Text("Hover me").tooltip("A hint");
+    const { os: osA } = await placedAt(s, "Alpha", 600, 0, { body: hint });
+    const at = hint.measure();
+    s.native.push(osA, 2, { 2: at.left + 4, 3: at.top + 4, 8: 0 });
+    for (let i = 0; i < 4; i++) await s.settle(200);
+    const [tip] = popups(s, "tooltip");
+    if (!tip) throw new Error("no tooltip window");
+    const offset = tip.options.offset ?? { x: 0, y: 0 };
+    expect(offset.y).toBeGreaterThanOrEqual(at.bottom);
   } finally {
     s.dispose();
   }

@@ -38,8 +38,11 @@ export interface NativeInputWindow<Tree> {
   pointerOwner: Tree | undefined;
   /** The mouse buttons held (a pointer sample's mask: left 1, right 2,
    *  middle 4), kept between records: SDL's motion records carry none, and
-   *  a move with none held ends a drag. */
-  buttons: number;
+   *  a move with none held ends a drag. A window that keeps none (absent)
+   *  sends samples without it, so the renderer's frame drag and resize end
+   *  on their first move: a host that cannot carry a frame's move to its OS
+   *  window (the single-window loop) relies on that. */
+  buttons?: number;
   /** Captures the OS pointer (throws when the OS refuses). */
   capture(value: boolean): void;
 }
@@ -77,8 +80,10 @@ export function dispatchNativeInput<Tree>(
   if (kind === 2 || kind === 3 || kind === 4) {
     const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
     const mask = button === 2 ? 2 : button === 1 ? 4 : 1;
-    if (kind === 3) window.buttons |= mask;
-    else if (kind === 4) window.buttons &= ~mask;
+    if (window.buttons !== undefined) {
+      if (kind === 3) window.buttons |= mask;
+      else if (kind === 4) window.buttons &= ~mask;
+    }
     let capture: "confirmed" | "refused" | undefined;
     if (kind === 3) {
       try {
@@ -100,7 +105,7 @@ export function dispatchNativeInput<Tree>(
       pointerType: "mouse",
       primary: true,
       button,
-      buttons: window.buttons,
+      ...(window.buttons === undefined ? {} : { buttons: window.buttons }),
       modifiers: nativeShortcutModifiers(eventValue(v, 8)),
       streamCapture: capture,
     });
@@ -186,7 +191,7 @@ export function dispatchNativeInput<Tree>(
         primary: true,
       });
       window.pointerOwner = undefined;
-      window.buttons = 0;
+      if (window.buttons !== undefined) window.buttons = 0;
       keyboard.captureCancellation().finish();
       for (const tree of window.trees()) renderer.observeHostBlur(tree);
     }

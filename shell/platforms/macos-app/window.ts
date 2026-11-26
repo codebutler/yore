@@ -154,7 +154,6 @@ export async function runStandaloneWindow(
   };
   const trees: SkiaTree[] = [];
   let pointerOwner: SkiaTree | undefined;
-  let buttons = 0;
   let standalone: StandaloneWindow | undefined;
   const geometryListeners = new Set<() => void>();
   const environment = new UiEnvironment(
@@ -296,12 +295,6 @@ export async function runStandaloneWindow(
             },
             set pointerOwner(owner) {
               pointerOwner = owner;
-            },
-            get buttons() {
-              return buttons;
-            },
-            set buttons(value) {
-              buttons = value;
             },
             capture: (value) => {
               peer.capture(value);

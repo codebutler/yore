@@ -71,6 +71,8 @@ function standalone(
   } = {},
 ) {
   const native = recordingNativeApp(kit);
+  /** Every place and size the window system saved for a window to reopen at. */
+  const saved: { left: number; top: number; width: number; height: number }[] = [];
   /** The cursors the OS was asked to show, and the failures reported. */
   const cursors: (PaintState["cursor"] | null)[] = [];
   const errors: unknown[] = [];
@@ -148,7 +150,15 @@ function standalone(
   const mounts = createDesktopWindowMounts({
     environment,
     windowSystem: system,
-    geometry: { load: () => null, save: () => {} },
+    geometry: {
+      load: () => null,
+      save: (
+        _key: string | number,
+        geometry: { left: number; top: number; width: number; height: number },
+      ) => {
+        saved.push({ ...geometry });
+      },
+    },
     root: host,
   });
   const unbindMounts = bindWindowMounts(mounts);
@@ -162,6 +172,7 @@ function standalone(
   };
   return {
     native,
+    saved,
     host,
     render,
     appearance,
@@ -493,6 +504,65 @@ test("an edge drag resizes the window within its minimum size", async () => {
     const low = { ...osA.rect };
     await dragBy(s, osA, low.x + 100, low.y + low.height - 1, 0, 25);
     expect(osA.rect).toMatchObject({ y: low.y, height: low.height + 25, width: low.width });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a frame gesture saves the place and size the window reopens at", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, {
+      width: 400,
+      height: 300,
+      instanceKey: "alpha",
+    });
+    const last = () => s.saved.at(-1);
+    const at = titlebarPoint(a, osA);
+    await dragBy(s, osA, at.x, at.y, 50, 30);
+    expect(last()).toEqual({ left: 350, top: 230, width: 400, height: 300 });
+    // Pushed against the display's top: it does not move, and what is saved
+    // is still where it is.
+    a.setGeometry({ top: 0 });
+    await s.settle();
+    const top = titlebarPoint(a, osA);
+    await dragBy(s, osA, top.x, top.y, 0, -50);
+    expect(osA.rect.y).toBe(USABLE.y);
+    expect(last()).toMatchObject({ left: 350, top: 0 });
+    // The right edge: the place stays, the size is saved.
+    await dragBy(s, osA, osA.rect.x + osA.rect.width - 1, osA.rect.y + 150, 40, 0);
+    expect(last()).toEqual({ left: 350, top: 0, width: 440, height: 300 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window with a sheet open still drags, its sheet with it, and does not resize", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    const answered = alertDialog("Save changes?", { title: "Sheet", parent: a });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osSheet = s.native.windows.find((each) => each.title === "Sheet");
+    if (!osSheet) throw new Error("no sheet window");
+    const start = { ...osA.rect };
+    // Its edges do not resize it: the right one (under the sheet's dim), and
+    // the top one, which is its titlebar's edge, drags it instead.
+    await dragBy(s, osA, start.x + start.width - 1, start.y + 250, 40, 0);
+    expect(osA.rect).toEqual(start);
+    await dragBy(s, osA, start.x + 200, start.y + 1, 0, -40);
+    expect(osA.rect).toEqual({ ...start, y: start.y - 40 });
+    // Its titlebar moves it, the sheet still hung under the titlebar.
+    const at = titlebarPoint(a, osA);
+    await dragBy(s, osA, at.x, at.y, 60, 30);
+    expect(osA.rect).toMatchObject({ x: start.x + 60, y: start.y - 10, width: start.width });
+    expect(osA.rect.height).toBe(start.height);
+    for (let i = 0; i < 3; i++) await s.settle(50);
+    expect(osSheet.rect.y).toBe(osA.rect.y + windowTitlebarHeight(requiredFrame(a)));
+    s.native.push(osSheet, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osSheet, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    await answered;
   } finally {
     s.dispose();
   }

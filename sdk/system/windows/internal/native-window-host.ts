@@ -130,6 +130,8 @@ interface WindowRecord {
   /** What the hit regions were last computed from, and what was sent. */
   regionsFrom: string;
   regions: string;
+  /** Whether its frame's edges resize it (`render.edgeResize`). */
+  edgeResize: boolean;
   /** Where a window Yore maximized was before (its OS window takes the
    *  usable area by `setRect`, not by the OS's zoom). */
   unzoomed: NativeScreenRect | null;
@@ -658,6 +660,7 @@ export function createNativeWindowHost(
         title: null,
         regionsFrom: "",
         regions: "",
+        edgeResize: true,
         unzoomed: null,
         parent: null,
         modal: null,
@@ -898,6 +901,13 @@ export function createNativeWindowHost(
       os.setParent(ownerRecord?.os ?? null, false);
     }
     if (osFrameGestures) reconcileRegions(record, state);
+    // While a sheet is open the window only drags: its edges do not resize
+    // it (its grip is under the sheet's dim).
+    const resizes = record.sheets.size === 0;
+    if (resizes !== record.edgeResize) {
+      record.edgeResize = resizes;
+      render.edgeResize(win, resizes);
+    }
     const shown = state.visible && !state.closed;
     if (shown !== record.shown) {
       record.shown = shown;

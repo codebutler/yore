@@ -76,6 +76,9 @@ export interface NativeWindowRenderer {
   resized(win: Window, status: NativeSkiaStatus): void;
   /** `win`'s OS window moved: the frame has settled there. */
   moved(win: Window): void;
+  /** Whether a press on `win`'s frame edges resizes it (off while a sheet
+   *  of it is open: the window only drags). */
+  edgeResize(win: Window, on: boolean): void;
   /** Draws `win`'s OS window if anything in it changed. */
   draw(win: Window): void;
   /** The desktop changed size: frame lengths in percent follow it. */
@@ -1020,6 +1023,11 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     });
   }
 
+  function edgeResize(win: Window, on: boolean) {
+    const tree = views.get(win)?.tree;
+    if (tree) tree.edgeResize = on;
+  }
+
   function moved(win: Window) {
     const view = views.get(win);
     if (view) settle(view);
@@ -1120,6 +1128,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     input,
     resized,
     moved,
+    edgeResize,
     draw,
     desktopChanged,
     /** The backing surface `win`'s OS window shows (a renderer screenshot). */

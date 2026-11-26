@@ -14,36 +14,54 @@ import {
 
 export function createAppCursor(app: Pick<NativeSkiaApp, "setCursor">, decode: CursorImageDecoder) {
   let current: string | null = null;
+  /** Shows `value`; throws when SDL refuses it (`ys_app_cursor` failing). */
+  function show(value: Cursor | null): void {
+    if (value === "none") {
+      app.setCursor({ type: "hidden" });
+      return;
+    }
+    if (value != null && typeof value !== "string") {
+      const [x, y] = value.hotspot;
+      const image =
+        Number.isFinite(x) && Number.isFinite(y) ? decodeCursorImage(value.image, decode) : null;
+      if (image) {
+        const clamp = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.round(v)));
+        app.setCursor({
+          type: "image",
+          rgba: image.data,
+          width: image.width,
+          height: image.height,
+          hotX: clamp(x, image.width),
+          hotY: clamp(y, image.height),
+        });
+        return;
+      }
+      app.setCursor({ type: "system", id: sdlSystemCursor(value.fallback) });
+      return;
+    }
+    app.setCursor({ type: "system", id: sdlSystemCursor(value ?? "default") });
+  }
   return {
-    /** Shows `value` (null: the default arrow). Repeating a value is free. */
+    /** Shows `value` (null: the default arrow). Repeating a value is free. A
+     *  cursor SDL refuses is reported and the arrow shows instead: a cursor
+     *  never ends the app (this runs inside the window host's pump). */
     apply(value: Cursor | null): void {
       const key = cursorKey(value);
       if (key === current) return;
       current = key;
-      if (value === "none") {
-        app.setCursor({ type: "hidden" });
+      try {
+        show(value);
         return;
+      } catch (error) {
+        console.warn("[native-cursor] could not show the cursor; showing the arrow", error);
       }
-      if (value != null && typeof value !== "string") {
-        const [x, y] = value.hotspot;
-        const image =
-          Number.isFinite(x) && Number.isFinite(y) ? decodeCursorImage(value.image, decode) : null;
-        if (image) {
-          const clamp = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.round(v)));
-          app.setCursor({
-            type: "image",
-            rgba: image.data,
-            width: image.width,
-            height: image.height,
-            hotX: clamp(x, image.width),
-            hotY: clamp(y, image.height),
-          });
-          return;
-        }
-        app.setCursor({ type: "system", id: sdlSystemCursor(value.fallback) });
-        return;
+      // Tried again the next time a cursor is asked for.
+      current = null;
+      try {
+        app.setCursor({ type: "system", id: sdlSystemCursor("default") });
+      } catch (error) {
+        console.warn("[native-cursor] could not show the arrow either", error);
       }
-      app.setCursor({ type: "system", id: sdlSystemCursor(value ?? "default") });
     },
   };
 }

@@ -62,8 +62,14 @@ export function dataUrlBytes(url: string): Uint8Array | null {
   if (!match) return null;
   const payload = match[2];
   if (payload === undefined) return null;
-  if (match[1]) return Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
-  return new TextEncoder().encode(decodeURIComponent(payload));
+  // A malformed payload is no image (its fallback stands in), never an
+  // exception out of the frame that shows the cursor.
+  try {
+    if (match[1]) return Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+    return new TextEncoder().encode(decodeURIComponent(payload));
+  } catch {
+    return null;
+  }
 }
 
 /** A cursor image decoded and held to the limits, or null to fall back. */

@@ -35,8 +35,12 @@ export class FakeOsWindow {
     usable: USABLE,
     scale: 1,
   };
-  /** Whether text input was last started (`textInput`) in it. */
+  /** Whether text input was last started (`textInput`) in it, and where
+   *  (the IME's area, in the window's points). */
   textInputActive = false;
+  textInputRect: { left: number; top: number; width: number; height: number } | null = null;
+  /** Its backing scale: points to pixels (a display's). */
+  scale = 1;
   /** What `setParent` last made it: above `parent`, blocking its input
    *  when `modal`. */
   parented: { parent: NativeSkiaWindow | null; modal: boolean } | null = null;
@@ -60,7 +64,13 @@ export class FakeOsWindow {
   status(): NativeSkiaStatus {
     const { width, height } = this.rect;
     return {
-      geometry: { geometry: { width, height, scale: 1 }, surfacePixels: { width, height } },
+      geometry: {
+        geometry: { width, height, scale: this.scale },
+        surfacePixels: {
+          width: Math.ceil(width * this.scale),
+          height: Math.ceil(height * this.scale),
+        },
+      },
       revision: this.revision,
       submitted: 0,
       completed: 0,
@@ -77,6 +87,14 @@ export class FakeOsWindow {
   /** The OS resized the window (the user, or a zoom). */
   osResize(width: number, height: number) {
     this.rect = { ...this.rect, width, height };
+    this.revision++;
+  }
+  /** The window moved to a display of another scale: its pixel size, and so
+   *  its geometry revision, changes (SDL's display-scale and pixel-size
+   *  events). */
+  osRescale(scale: number) {
+    this.scale = scale;
+    this.display = { ...this.display, scale };
     this.revision++;
   }
   window(): NativeSkiaWindow {
@@ -110,6 +128,7 @@ export class FakeOsWindow {
       capture: () => {},
       textInput: (rect, active = rect !== null) => {
         this.textInputActive = active;
+        this.textInputRect = rect ? { ...rect } : null;
       },
       readClipboardText: () => null,
       writeClipboardText: () => true,

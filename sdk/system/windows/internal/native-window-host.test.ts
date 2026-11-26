@@ -127,6 +127,7 @@ function standalone() {
   return {
     native,
     host,
+    render,
     system,
     environment,
     settle,
@@ -912,6 +913,102 @@ test("a window's menus and popovers close with it", async () => {
     await s.settle();
     expect(window.disposed).toBe(true);
     expect(popover.lifecycle).toBe("disposed");
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Per-window platform features ──
+
+/** The RGBA pixel at (x, y) of `surface`. */
+function pixel(
+  surface: ReturnType<ReturnType<typeof standalone>["render"]["surfaceOf"]>,
+  x: number,
+  y: number,
+) {
+  const image = surface.makeImageSnapshot();
+  try {
+    const data = image.readPixels(x, y, {
+      width: 1,
+      height: 1,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    });
+    if (!(data instanceof Uint8Array)) throw new Error("no pixels");
+    return [...data];
+  } finally {
+    image.delete();
+  }
+}
+
+test("a window moved to a display of another scale redraws at that scale, its hit regions unchanged", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Probe", { body: new Text("") });
+    const b = await s.mount("Probe", { body: new Text("") });
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    const regions = osB.regions;
+    const presents = osB.presents;
+    // B moves to a Retina display, in the same pump as A stays at 1x.
+    osB.osRescale(2);
+    s.native.push(osB, 34);
+    await s.settle();
+    const surfaceA = s.render.surfaceOf(a);
+    const surfaceB = s.render.surfaceOf(b);
+    expect(surfaceA.width()).toBe(osA.rect.width);
+    expect(surfaceB.width()).toBe(osB.rect.width * 2);
+    expect(surfaceB.height()).toBe(osB.rect.height * 2);
+    expect(osB.presents).toBeGreaterThan(presents);
+    // Drawn at 2x, not at 1x in a corner: each point of A's 1x picture is
+    // the 2x2 block of B's at twice the place (the two windows show the
+    // same frame and body).
+    const { width, height } = osA.rect;
+    for (const [x, y] of [
+      [width - 1, height - 1],
+      [width - 1, Math.floor(height / 2)],
+      [Math.floor(width / 2), height - 1],
+      [Math.floor(width / 2), Math.floor(height / 2)],
+      [2, 2],
+    ] as const) {
+      expect(pixel(surfaceB, 2 * x + 1, 2 * y + 1)).toEqual(pixel(surfaceA, x, y));
+    }
+    // Hit regions are in points: the same frame answers the same.
+    expect(osB.regions).toEqual(regions);
+    expect(osB.regions).toEqual(frameHitRegions(b));
+  } finally {
+    s.dispose();
+  }
+});
+
+test("text input in a window puts the IME's area in that window, in its own points", async () => {
+  const s = standalone();
+  try {
+    const fieldA = new Input();
+    const fieldB = new Input();
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: fieldA });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, { body: fieldB });
+    s.native.focus(osB);
+    fieldB.focus();
+    await s.settle();
+    expect(osB.textInputActive).toBe(true);
+    expect(osA.textInputActive).toBe(false);
+    const rect = osB.textInputRect;
+    if (!rect) throw new Error("no IME area in Beta");
+    // Window-local: inside Beta's own surface, not at its desktop place.
+    expect(rect.left).toBeGreaterThanOrEqual(0);
+    expect(rect.left).toBeLessThan(osB.rect.width);
+    expect(rect.top).toBeGreaterThanOrEqual(0);
+    expect(rect.top).toBeLessThan(osB.rect.height);
+
+    // The keyboard moves to Alpha: so does the IME.
+    s.native.focus(osA);
+    fieldA.focus();
+    await s.settle();
+    expect(osA.textInputActive).toBe(true);
+    expect(osB.textInputActive).toBe(false);
   } finally {
     s.dispose();
   }

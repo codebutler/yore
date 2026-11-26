@@ -238,6 +238,40 @@ describe("watchdog on a worker VM", () => {
   );
 
   test(
+    "disposing ends a runaway loop through the interrupt hook, so its thread exits promptly",
+    async () => {
+      // A budget that never runs out: only disposal ends the loop. Once the
+      // loop has run long enough to be optimized, Bun's terminate() alone
+      // left the thread spinning for 2-5 s idle (30 s and more under load):
+      // the optimized interpreter loop and the hook's small poll function
+      // give JavaScriptCore no point to stop it at. Disposal ends the script
+      // through the hook first; the thread then exits in milliseconds.
+      const w = await watched(600_000);
+      const printed = new Promise<void>((resolve) => {
+        const poll = (): void => {
+          if (w.output().includes("spinning")) resolve();
+          else setTimeout(poll, 5);
+        };
+        poll();
+      });
+      void w.vm.interpret('System.print("spinning")\nwhile (true) {}').catch(() => {});
+      await printed;
+      // Let the loop warm up: a fresh one still ends at once without the fix.
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      const exited = await Promise.race([
+        w.vm.dispose().then(() => "exited"),
+        new Promise<string>((resolve) =>
+          setTimeout(() => {
+            resolve("still running");
+          }, 1_500),
+        ),
+      ]);
+      expect(exited).toBe("exited");
+    },
+    WORKER_VM_TIMEOUT_MS,
+  );
+
+  test(
     "End names the line of the loop it stopped",
     async () => {
       const frames: number[] = [];

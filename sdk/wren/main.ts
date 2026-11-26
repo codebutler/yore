@@ -5,7 +5,7 @@ import { resolveModuleName } from "./module-names.ts";
 import { wasmHost } from "../platform/wasm.ts";
 import { loadWren, type WrenCallbacks, type WrenWasm } from "./wasm.ts";
 import { createDebugEngine, type DebugEngine, type DebugMessage } from "./debug-engine.ts";
-import { ABORT } from "./debug-protocol.ts";
+import { ABORT, ABORT_ANY } from "./debug-protocol.ts";
 import { LOCAL_LOAD } from "./local-loader.ts";
 import { POST, POST_ARGS } from "./host-source.ts";
 import {
@@ -174,8 +174,11 @@ const callbacks: WrenCallbacks = {
   // Only VMs with a watchdog install that hook.
   watchdogPoll(id: number) {
     const h = hosts.get(id);
-    if (!h?.watchdog || !h.running) return 0;
-    return Atomics.load(h.watchdog, ABORT) === h.running ? 1 : 0;
+    if (!h?.watchdog) return 0;
+    const abort = Atomics.load(h.watchdog, ABORT);
+    // Disposing ends whatever runs, timed or not.
+    if (abort === ABORT_ANY) return 1;
+    return h.running && abort === h.running ? 1 : 0;
   },
   async callBin(id: number, name: string, bytes: Uint8Array, context: number) {
     const h = defined(hosts.get(id), "VM host missing");

@@ -238,12 +238,15 @@ function findCommand(win: MenuBarWindow, id: string): Command | null {
   return keymapOrder(win.commands()).find((command) => command.id === id) ?? null;
 }
 
-/** Chooses the row of `command`'s `Menu` submenu at `path`. */
-function chooseRow(command: Command, path: readonly number[]): boolean {
+/** Chooses the row of `command`'s `Menu` submenu at `path`, provided the
+ *  rows on the way still have the labels the bar showed (`labels`). */
+function chooseRow(command: Command, path: readonly number[], labels: readonly string[]): boolean {
   let menu: Menu | null = command.getSubmenu();
   for (let i = 0; i < path.length && menu; i++) {
     const row = menuRows(menu)[path[i] ?? -1];
-    if (!row || row.disabled) return false;
+    // A row at that place that is not the one the bar showed (its rows
+    // changed since the push) is never run in its stead.
+    if (!row || row.disabled || (row.header ?? row.label ?? "") !== labels[i]) return false;
     if (i + 1 === path.length) {
       const action = row.action ?? row.run;
       if (!action) return false;
@@ -255,6 +258,27 @@ function chooseRow(command: Command, path: readonly number[]): boolean {
     menu = isMenu(row.items) ? row.items : null;
   }
   return false;
+}
+
+/** The labels from a `Menu` submenu's top down to each of its rows in
+ *  `description`, by the row's id (`<command>#<path>`). */
+function labelsOfRows(description: MenuBarDescription): Map<string, readonly string[]> {
+  const out = new Map<string, readonly string[]>();
+  const walk = (items: readonly MenuBarItem[], trail: readonly string[], inRows: boolean) => {
+    for (const item of items) {
+      if (item.separator) continue;
+      // A command's submenu children are commands; a row's id has a path.
+      const isRow = inRows || (item.id?.includes(ROW_PATH) ?? false);
+      const here = isRow ? [...trail, item.label] : [];
+      if (item.id?.includes(ROW_PATH)) out.set(item.id, here);
+      if (item.children) {
+        const rows = item.children.some((child) => child.id?.includes(ROW_PATH) ?? false);
+        walk(item.children, isRow ? here : [], isRow || rows);
+      }
+    }
+  };
+  for (const menu of description.menus) walk(menu.items, [], false);
+  return out;
 }
 
 /** A running menu bar (`startMenuBar`). */
@@ -304,9 +328,13 @@ export function startMenuBar(
     });
     return dispose;
   });
+  // The labels on the way to each `Menu` row the pushed bar shows, by id: a
+  // click on one is checked against them.
+  let rowLabels = new Map<string, readonly string[]>();
   const push = () => {
     if (disposed || latest === pushed) return;
     pushed = latest;
+    rowLabels = labelsOfRows(JSON.parse(latest) as MenuBarDescription);
     native.setMenu(latest);
   };
   push();
@@ -328,13 +356,15 @@ export function startMenuBar(
       const command = findCommand(win, at < 0 ? id : id.slice(0, at));
       if (!command) return false;
       if (at < 0) return command.run();
-      if (!command.isEnabled()) return false;
+      const labels = rowLabels.get(id);
+      if (!labels || !command.isEnabled()) return false;
       return chooseRow(
         command,
         id
           .slice(at + 1)
           .split(".")
           .map(Number),
+        labels,
       );
     },
     dispose() {

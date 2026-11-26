@@ -331,3 +331,24 @@ test("a Menu submenu with no rows yet (it fills as it opens) is a disabled item"
     children: [],
   });
 });
+
+test("a click on a Menu row whose rows changed since the push runs no other row", () => {
+  const picked: string[] = [];
+  const row = (name: string) => new Menu(name).onClick(() => picked.push(name));
+  const voices = new Menu("Voice").add(row("Fred")).add(row("Victoria"));
+  const win = windowOf([cmd("text.voice", "Voice", "Speech").submenu(voices)]);
+  const native = recorder();
+  const bar = startMenuBar(native.host, () => win, "Text");
+  try {
+    // Shown: Fred #0, Victoria #1. A row arrives first before the click.
+    voices.add(row("Alex"), 0);
+    expect(bar.run("text.voice#1")).toBe(false);
+    expect(picked).toEqual([]);
+    // Once the bar shows the new rows, the same place is Fred.
+    bar.refresh();
+    expect(bar.run("text.voice#1")).toBe(true);
+    expect(picked).toEqual(["Fred"]);
+  } finally {
+    bar.dispose();
+  }
+});

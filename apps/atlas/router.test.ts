@@ -991,23 +991,24 @@ describe("A* equals Dijkstra on us-routing.json", () => {
       throw new Error(`${label}: A* ${String(got)} vs Dijkstra ${String(want)}`);
   };
 
+  // Batch 1 also compares the avoid options (tolls, ferries, both): one test
+  // per option, so each test does about a batch's work (all four in one test
+  // took ~6 s idle, past the 15 s limit on a loaded CI runner).
+  const AVOIDS = [
+    { label: "", avoidTolls: false, avoidFerries: false },
+    { label: ", avoid tolls", avoidTolls: true, avoidFerries: false },
+    { label: ", avoid ferries", avoidTolls: false, avoidFerries: true },
+    { label: ", avoid tolls and ferries", avoidTolls: true, avoidFerries: true },
+  ] as const;
   for (let batch = 0; batch < BATCHES; batch++) {
-    // Batch 1 also compares the avoid options (tolls, ferries, both).
-    const avoids =
-      batch === 0
-        ? [
-            { avoidTolls: false, avoidFerries: false },
-            { avoidTolls: true, avoidFerries: false },
-            { avoidTolls: false, avoidFerries: true },
-            { avoidTolls: true, avoidFerries: true },
-          ]
-        : [{ avoidTolls: false, avoidFerries: false }];
-    test(`batch ${String(batch + 1)} of ${String(BATCHES)}: both objectives${batch === 0 ? ", avoid options" : ""}`, () => {
-      const per = Math.ceil(pairs.length / BATCHES);
-      for (const [a, b] of pairs.slice(batch * per, (batch + 1) * per))
-        for (const objective of ["quickest", "shortest"] as const)
-          for (const avoid of avoids) check(a, b, { objective, ...avoid });
-    });
+    for (const { label, avoidTolls, avoidFerries } of batch === 0 ? AVOIDS : AVOIDS.slice(0, 1)) {
+      test(`batch ${String(batch + 1)} of ${String(BATCHES)}: both objectives${label}`, () => {
+        const per = Math.ceil(pairs.length / BATCHES);
+        for (const [a, b] of pairs.slice(batch * per, (batch + 1) * per))
+          for (const objective of ["quickest", "shortest"] as const)
+            check(a, b, { objective, avoidTolls, avoidFerries });
+      });
+    }
   }
 
   test("the avoid options change some routes in batch 1", () => {

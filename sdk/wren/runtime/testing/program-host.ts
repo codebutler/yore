@@ -29,7 +29,7 @@ import {
   stepsOn,
   type ProgramLines,
 } from "../debug-lines.ts";
-import { ProgramFailure } from "./program-failure.ts";
+import { ProgramFailure, ProgramStopped } from "./program-failure.ts";
 import {
   createFakes,
   notSettled,
@@ -592,7 +592,7 @@ export async function startProgramHost(
   const prepared = preparation.program;
   const resolved = prepared.resolved;
   const signal = opts.signal;
-  const stoppedError = () => new Error("the program was ended before it started");
+  const stoppedError = () => new ProgramStopped();
   // Ended before anything is in place: nothing to undo.
   if (signal?.aborted) throw stoppedError();
   const libraryUnits = libraryControlsOf(resolved);
@@ -2079,8 +2079,13 @@ export async function startProgramHost(
     if (signal?.aborted) throw stoppedError();
     await maybeEnd();
   } catch (e) {
+    // Whether it was stopped is decided by the failure, not by the teardown:
+    // a boot that failed on its own (a compile error) keeps that error even
+    // if the signal aborts while the VM is disposed (a deadline running out
+    // under a slow worker teardown).
+    const stopped = signal?.aborted === true;
     await teardown();
-    throw signal?.aborted ? stoppedError() : e;
+    throw stopped ? stoppedError() : e;
   }
 
   // `Form` with no form named is the startup form (a one-form sample's).

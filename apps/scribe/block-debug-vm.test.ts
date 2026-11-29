@@ -140,6 +140,61 @@ System.print("try: %(waiting.try())")
   }
 });
 
+test("a timer due while the worker computes runs at the script's next wait", async () => {
+  // The timer comes due while the script is still computing before its
+  // sleep (a slow worker on a loaded runner): it runs inside the sleep, not
+  // after the whole run.
+  const s = entry(`import "std/timers" for Timers
+import "std/time" for Time
+Timers.after(5) { null.boom() }
+var spin = System.clock + 0.05
+while (System.clock < spin) {}
+var waiting = Fiber.new {
+  Time.sleep(60)
+  System.print("after sleep")
+  return null
+}
+System.print("try: %(waiting.try())")
+`);
+  try {
+    await runEditor(s.state);
+    expect(s.output).toContain(
+      "main:3: Runtime error in after(_,_) block argument: Null does not implement 'boom()'.",
+    );
+    expect(s.output.join("")).toContain("after sleep");
+    expect(s.output.join("")).toContain("try: null");
+    expect(s.statuses.at(-1)).toBe("Run finished with errors");
+  } finally {
+    releaseVM(s.state);
+  }
+});
+
+test("ticks that pile up while the worker computes still coalesce at its next wait", async () => {
+  // Timers.every coalesces: the ~60 ticks due while the script computes for
+  // 300 ms run once at its next wait (Time.sleep(0)), not once each. A loaded
+  // runner adds a few runs of ticks due during the wait itself; uncoalesced,
+  // the pile alone ran about 55 times.
+  const s = entry(`import "std/timers" for Timers
+import "std/time" for Time
+var n = 0
+var t = Timers.every(5) { n = n + 1 }
+var spin = System.clock + 0.3
+while (System.clock < spin) {}
+Time.sleep(0)
+var seen = n
+t.cancel()
+System.print("ticks %(seen)")
+`);
+  try {
+    await runEditor(s.state);
+    const ticks = Number(/ticks (\d+)/.exec(s.output.join(""))?.[1]);
+    expect(ticks).toBeGreaterThanOrEqual(1);
+    expect(ticks).toBeLessThan(20);
+  } finally {
+    releaseVM(s.state);
+  }
+});
+
 test("Scribe steps into a host-called bus block", async () => {
   const s = entry(BUS);
   s.state.breakpoints = [3];

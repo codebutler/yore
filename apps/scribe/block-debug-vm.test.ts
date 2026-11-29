@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createVM, type WrenDebugPause } from "../../sdk/wren/index.ts";
 import { deferred, tick, until } from "../../sdk/wren/test-vm.ts";
 import { createWrenErrorPrinter } from "../../sdk/wren/diagnostics.ts";
@@ -10,6 +10,16 @@ import {
   stopVM,
   type ScribeRuntimeState,
 } from "./store.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 function entry(source = "") {
   const output: string[] = [];

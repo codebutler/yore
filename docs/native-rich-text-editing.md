@@ -4467,7 +4467,7 @@ set of rules.
   behavior a pointer or key would (a Button's assistive activation, a
   check's activation, a press event; focus for focusable kinds).
 - **Cost:** the tree is recomputed at most every 100 ms and published only
-  when it changed (`scripts/native/accessibility-tree.ts`). Frames are not
+  when it changed (`sdk/platform/native/accessibility-tree.ts`). Frames are not
   in it: projecting every widget cost ~12 ms a poll (0.3 ms per widget),
   so an element asks for its frame when VoiceOver does
   (`ys_host_accessibility_frames` → `skiaAccessibleFrame`). With Page open

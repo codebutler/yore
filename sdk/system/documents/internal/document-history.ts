@@ -35,7 +35,7 @@ import {
   type SessionInfo,
   type VersionListRow,
 } from "../../files.ts";
-import { buildVersionPreview } from "../../../../shell/file-manager/version-history.ts";
+import { buildVersionPreview } from "./version-preview.ts";
 import { nameDocumentVersion, restoreDocumentVersion } from "../../documents.ts";
 import { appFaceOf } from "./app-face.ts";
 import { currentIdentity } from "../../identity.ts";

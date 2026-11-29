@@ -1,11 +1,21 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Box, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { buildFilerView, type FilerDocumentTab } from "./view.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "filer-commands", noTitlebar: true, noResize: true } });

@@ -356,6 +356,23 @@ test("a Skia window's owner command updates shared desktop ownership", async () 
   }
 });
 
+test("only a tool window (a dock panel's float) has a tool owner", async () => {
+  const d = await desktop();
+  try {
+    const parent = await d.mount("Parent");
+    const owned = await d.mount("Owned");
+    const float = await d.mount("Float");
+    d.system.setOwner(owned, parent);
+    d.system.setOwner(float, parent, { tool: true });
+    expect(d.system.ownerOf(owned)).toBe(parent);
+    expect(d.system.toolOwnerOf(owned)).toBeNull();
+    expect(d.system.toolOwnerOf(float)).toBe(parent);
+    expect(d.system.toolOwnerOf(parent)).toBeNull();
+  } finally {
+    d.dispose();
+  }
+});
+
 test("a progress dialog's titlebar close cancels it on the native renderer", async () => {
   const d = await desktop();
   try {

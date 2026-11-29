@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
+import { createAppearancePreferences } from "../../../../sdk/system/appearance/internal/preferences.ts";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { composeDesktopHostServices } from "../../../../shell/desktop-host-service-composition.ts";
 import * as registry from "../../../../sdk/system/apps.ts";
 import { minimizeWindow, restoreWindow } from "../../../../sdk/system/windows.ts";
 import { createAppDispatcher } from "../../../../sdk/wren/app-dispatch.ts";
@@ -18,11 +18,13 @@ import { bunRealFileOperations } from "../../../../sdk/platform/native/real-file
 import type { RealFileOperations } from "../../../../sdk/platform/real-files.ts";
 import { listRunningProcesses, openApp } from "../../../../sdk/system/apps.ts";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
+import { openLink } from "../../../../sdk/platform/link-opener.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import type { AppPackage } from "./package.ts";
 import { launchEntryPath, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
+import { appBindings } from "./service-bindings.ts";
 
 /** Where an inode is, found by walking the test's folder (macOS's `/.vol`
  *  is not portable). */
@@ -109,13 +111,29 @@ for (const id of ["glyphs", "calc"]) {
       screen.scheduler.advance(16);
     }, 16);
     try {
+      const opened: string[] = [];
       const session = await startPackagedSession(appPackage, files, readAsset, {
         environment,
-        platform: testHostPlatform().platform,
-        services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
+        platform: {
+          ...testHostPlatform().platform,
+          openHttp(url) {
+            opened.push(url);
+            return Promise.resolve({ disposition: "delegated", target: "external-os" });
+          },
+        },
         onSuspend: () => () => {},
+        preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
+        // What the build gives it (a Wrench package's runtime binds its own).
+        bindings: appPackage.bundledWaps.length ? [] : await appBindings(id),
+        clipboard: {
+          readText: () => Promise.resolve(null),
+          writeText: () => Promise.resolve(false),
+          readImage: () => Promise.resolve(null),
+          writeImage: () => Promise.resolve(false),
+        },
       });
       try {
+        await session.openApp();
         for (let i = 0; i < 100 && !session.windows.frontmost(id); i++) await Bun.sleep(20);
         expect(listRunningProcesses().some((p) => p.id === id && p.windowCount > 0)).toBe(true);
         const window = session.windows.frontmost(id);
@@ -125,8 +143,12 @@ for (const id of ["glyphs", "calc"]) {
             () => "",
             (error: unknown) => (error instanceof Error ? error.message : String(error)),
           ),
-        ).toContain("Unknown app");
+        ).toContain("is not available in a standalone app");
         if (!window) throw new Error("Package did not open its initial window");
+        // A clicked web link opens in the Mac's browser, a Wrench package's
+        // as a native app's (no Surf to send it to).
+        openLink("https://example.com/");
+        expect(opened).toEqual(["https://example.com/"]);
         minimizeWindow(window);
         expect(session.signal.aborted).toBe(false);
         restoreWindow(window);

@@ -35,9 +35,9 @@ import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
-import { createNativeTextAccessibility } from "./text-accessibility.ts";
-import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
-import { createExternalFileDrop } from "./external-file-drop.ts";
+import { createNativeTextAccessibility } from "../../sdk/platform/native/text-accessibility.ts";
+import { createNativeAccessibilityTree } from "../../sdk/platform/native/accessibility-tree.ts";
+import { createExternalFileDrop } from "../../sdk/platform/native/external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
 import { createNativeStorage } from "./storage.ts";
 export { createNativeStorage } from "./storage.ts";
@@ -52,6 +52,9 @@ import type {
   SkiaWorkerSurfaces,
 } from "../../sdk/platform/renderer/skia-renderer.ts";
 import {
+  skiaAccessibleAction,
+  skiaAccessibleDesktop,
+  skiaAccessibleFrame,
   skiaControlBounds,
   skiaKeyboardIngress,
   skiaDesktopBackgroundAt,
@@ -834,7 +837,17 @@ export async function createNativeRenderer(options: {
     cleanups.push(() => {
       accessibility.dispose();
     });
-    const accessibilityTree = createNativeAccessibilityTree(host, window);
+    // The desktop's one window shows every visible root.
+    const accessibilityTree = createNativeAccessibilityTree(
+      {
+        roots: () => skiaAccessibleDesktop(host),
+        frame: (root, widget) => skiaAccessibleFrame(host, root, widget),
+        action: (root, widget, action) => {
+          skiaAccessibleAction(host, root, widget, action);
+        },
+      },
+      window,
+    );
     cleanups.push(() => {
       accessibilityTree.dispose();
     });
@@ -1195,6 +1208,7 @@ export async function startNativeDesktop(options: {
       audio.dispose();
     });
     const { createSdlCursor } = await import("../../sdk/platform/native/cursor/sdl.ts");
+    const { skiaCursorDecoder } = await import("../../sdk/platform/native/cursor/values.ts");
     const kit = renderer.native.kit;
     let headlessCursor: Parameters<ReturnType<typeof createSdlCursor>["apply"]>[0] = null;
     const cursor = renderer.headless
@@ -1204,34 +1218,7 @@ export async function startNativeDesktop(options: {
           },
           dispose() {},
         }
-      : createSdlCursor(audioManifest.sdl.path, (bytes) => {
-          const image = kit.MakeImageFromEncoded(bytes);
-          if (!image) return null;
-          try {
-            const width = image.width();
-            const height = image.height();
-            if (width < 1 || height < 1 || width > 256 || height > 256) return null;
-            const surface = kit.MakeSurface(width, height);
-            if (!surface) return null;
-            try {
-              const canvas = surface.getCanvas();
-              canvas.clear(kit.TRANSPARENT);
-              canvas.drawImage(image, 0, 0);
-              const data = canvas.readPixels(0, 0, {
-                width,
-                height,
-                colorType: kit.ColorType.RGBA_8888,
-                alphaType: kit.AlphaType.Unpremul,
-                colorSpace: kit.ColorSpace.SRGB,
-              });
-              return data instanceof Uint8Array ? { width, height, data } : null;
-            } finally {
-              surface.dispose();
-            }
-          } finally {
-            image.delete();
-          }
-        });
+      : createSdlCursor(audioManifest.sdl.path, skiaCursorDecoder(kit));
     cleanups.push(() => {
       cursor.dispose();
     });
@@ -1255,6 +1242,11 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/native/audio/speech.ts"),
     ]);
     cleanups.push(bindSpeechAudio(() => createNativeSpeechAudio(audio)));
+    const [{ bindAlertAnnouncer }, { speechAlertAnnouncer }] = await Promise.all([
+      import("../../sdk/system/dialog/internal/alert-announcer.ts"),
+      import("../../shell/talking-alerts.ts"),
+    ]);
+    cleanups.push(bindAlertAnnouncer(speechAlertAnnouncer));
     const [{ bindAudioMedia }, { nativeAudioMedia }] = await Promise.all([
       import("../../sdk/platform/media.ts"),
       import("../../sdk/platform/native/audio/media.ts"),
@@ -1543,6 +1535,7 @@ export async function startNativeDesktop(options: {
       }
     });
     const externalDrop = createExternalFileDrop({
+      mimeOf: (path) => Bun.file(path).type || "application/octet-stream",
       over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
       accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
       cancel: () => {
@@ -1901,7 +1894,7 @@ export async function startNativeDesktop(options: {
         } else if (kind === 6 || kind === 7) {
           const mapped = mapSdlShortcutKey({
             phase: kind === 6 ? 1 : 2,
-            location: eventValue(15) as 0 | 1 | 2 | 3,
+            location: eventValue(14) as 0 | 1 | 2 | 3,
             scancode: eventValue(7),
             keycode: eventValue(6),
             raw: eventValue(13),
@@ -1919,7 +1912,7 @@ export async function startNativeDesktop(options: {
               console.debug("[native-key] dropped", mapped.reason, {
                 scancode: eventValue(7),
                 keycode: eventValue(6),
-                location: eventValue(15),
+                location: eventValue(14),
               });
             continue;
           }

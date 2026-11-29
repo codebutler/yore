@@ -314,7 +314,7 @@ async function main() {
     values[6] = keycode;
     values[7] = scancode;
     values[8] = mods;
-    values[15] = scancode >= 224 ? (scancode >= 228 ? 2 : 1) : 0;
+    values[14] = scancode >= 224 ? (scancode >= 228 ? 2 : 1) : 0;
     inject(values);
   };
   const driver: RecorderDriver = {

@@ -1,0 +1,106 @@
+// One native app with several OS windows (metal.mm MetalApp): each window
+// presents its own frames from the shared Skia context, and events name the
+// window they belong to. Needs YORE_SKIA_FFI_LIBRARY and YORE_SKIA_GPU_TESTS=1.
+import { expect, test } from "bun:test";
+import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
+import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/objects.ts";
+import { required } from "../../sdk/std/testing/required.ts";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+
+type Owner = ReturnType<typeof createNativeSkia>;
+
+/** Presents one frame cleared to `color` and waits for its present buffer. */
+async function presentColor(owner: Owner, window: NativeSkiaWindow, color: number[]) {
+  const frame = window.acquireFrame(window.poll().geometry);
+  frame.surface.getCanvas().clear(owner.kit.Color(color[0], color[1], color[2]));
+  expect(frame.present()).toBe(true);
+  frame.release();
+  const deadline = performance.now() + 3000;
+  while (window.poll().inFlight > 0 && performance.now() < deadline) await Bun.sleep(2);
+  expect(window.poll().inFlight).toBe(0);
+}
+
+gpuTest("an app presents to two windows and routes events by window", async () => {
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const app = owner.createApp(5);
+    try {
+      const red = app.createWindow({ width: 200, height: 150 });
+      const blue = app.createWindow({ width: 220, height: 160, borderless: true });
+      const redHooks = required(red.testHooks, "stage-5 app windows have test hooks");
+      const blueHooks = required(blue.testHooks, "stage-5 app windows have test hooks");
+      await presentColor(owner, red, [255, 0, 0]);
+      await presentColor(owner, blue, [0, 0, 255]);
+      expect(redHooks.drawablePixel(10, 10)).toEqual([255, 0, 0, 255]);
+      expect(blueHooks.drawablePixel(10, 10)).toEqual([0, 0, 255, 255]);
+      // Each window keeps its own frame: presenting blue did not touch red.
+      expect(redHooks.drawablePixel(100, 70)).toEqual([255, 0, 0, 255]);
+
+      // A resize is reported on the window that changed.
+      app.events();
+      red.resize(240, 170);
+      const resized = [...app.events()];
+      expect(resized.some((event) => event.window === red && event.values[0] === 12)).toBe(true);
+      expect(resized.every((event) => event.window !== blue)).toBe(true);
+
+      // Events still queued for a window are gone once it is destroyed:
+      // polling moves blue's resize into the app's queue before it closes.
+      blue.resize(260, 180);
+      blue.poll();
+      blue.dispose();
+      const after = [...app.events()];
+      expect(after.every((event) => event.window !== blue)).toBe(true);
+      expect(after.every((event) => event.values[15] === 0 || event.window !== null)).toBe(true);
+
+      // Popup and owned windows: a menu child of red at an offset draws its
+      // own frame; a utility window can be parented; a hidden one says so.
+      const menu = app.createWindow({
+        width: 80,
+        height: 60,
+        kind: "menu",
+        parent: red,
+        offset: { x: 10, y: 10 },
+      });
+      await presentColor(owner, menu, [0, 160, 0]);
+      expect(required(menu.testHooks, "menu hooks").drawablePixel(5, 5)).toEqual([0, 160, 0, 255]);
+      expect(() => app.createWindow({ width: 40, height: 30, kind: "tooltip" })).toThrow();
+      const utility = app.createWindow({ width: 90, height: 70, kind: "utility", parent: red });
+      const hidden = app.createWindow({ width: 50, height: 40, hidden: true });
+      expect(hidden.poll().hidden).toBe(true);
+      menu.dispose();
+      utility.dispose();
+      hidden.dispose();
+
+      const status = app.status();
+      expect(typeof status.dark).toBe("boolean");
+      expect(typeof status.reducedMotion).toBe("boolean");
+      expect(typeof status.active).toBe("boolean");
+      red.dispose();
+    } finally {
+      app.dispose();
+    }
+    // The app is gone: a second one can start.
+    const again = owner.createApp();
+    again.dispose();
+  } finally {
+    owner.dispose();
+  }
+});
+
+gpuTest("the one-window createWindow still works beside no app", async () => {
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const window = owner.createWindow(160, 120, 5);
+    try {
+      await presentColor(owner, window, [0, 200, 0]);
+      expect(required(window.testHooks, "hooks").drawablePixel(5, 5)).toEqual([0, 200, 0, 255]);
+      expect(() => owner.createApp()).toThrow();
+    } finally {
+      window.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});

@@ -1,0 +1,113 @@
+// Which optional bindings a packaged app is given: those whose services its
+// own code reaches, through any value import (sdk/gui included), and no
+// others.
+
+import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
+import { mainEntrySource } from "./build-app.ts";
+import { repository } from "./build.ts";
+import { loadBindings, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
+
+const FIXTURES = "scripts/native/scriptc/standalone/fixtures";
+const named = (rows: readonly { binding: string }[]) =>
+  [...new Set(rows.map((row) => row.binding.split("/").at(-1) ?? ""))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+
+test("Glyphs reaches the clipboard and its links, and not speech or audio", async () => {
+  const reached = named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS));
+  // Its Link (sdk/gui) opens through the link opener; nothing in Glyphs
+  // imports the opener itself.
+  expect(reached).toContain("link-opener.ts");
+  expect(reached).toContain("clipboard.ts");
+  // Its icon grid takes file drops from Finder.
+  expect(reached).toContain("external-files.ts");
+  expect(reached).not.toContain("speech.ts");
+  expect(reached).not.toContain("audio-media.ts");
+});
+
+test("an app that speaks is given speech", async () => {
+  const reached = named(await reachedBindings(`${FIXTURES}/speaking-app.ts`, SERVICE_BINDINGS));
+  expect(reached).toContain("speech.ts");
+});
+
+test("a type-only import needs no binding", async () => {
+  const reached = named(await reachedBindings(`${FIXTURES}/typed-speech-app.ts`, SERVICE_BINDINGS));
+  expect(reached).not.toContain("speech.ts");
+});
+
+test("a prefix row matches any module under it, once per binding", async () => {
+  const table = [
+    { service: "sdk/system/speech/*", binding: "a.ts" },
+    { service: "sdk/system/speech.ts", binding: "a.ts" },
+    { service: "sdk/net/*", binding: "b.ts" },
+  ];
+  expect(await reachedBindings(`${FIXTURES}/speaking-app.ts`, table)).toEqual([
+    { service: "sdk/system/speech/*", binding: "a.ts" },
+  ]);
+});
+
+test("every row names a module that exists and a binding with a default", async () => {
+  for (const row of SERVICE_BINDINGS) {
+    const service = row.service.endsWith("*") ? row.service.slice(0, -1) : row.service;
+    expect(existsSync(join(repository, service))).toBe(true);
+  }
+  const bindings = await loadBindings(SERVICE_BINDINGS);
+  expect(bindings.every((binding) => typeof binding === "function")).toBe(true);
+});
+
+test("the emitted main.ts imports just the bindings the app reaches", async () => {
+  const services = "shell/platforms/macos-app/services/";
+  const imports = (source: string) =>
+    [...source.matchAll(new RegExp(`${services}([a-z-]+\\.ts)`, "g"))]
+      .map((m) => m[1] ?? "")
+      .sort((a, b) => a.localeCompare(b));
+  for (const bun of [false, true]) {
+    const glyphs = imports(await mainEntrySource("glyphs", { bun, wren: false }));
+    expect(glyphs).toContain("clipboard.ts");
+    expect(glyphs).toContain("link-opener.ts");
+    expect(glyphs).not.toContain("speech.ts");
+    expect(imports(await mainEntrySource("text", { bun, wren: false }))).toContain("speech.ts");
+  }
+  // A Wrench package keeps the full runtime, which binds its own.
+  expect(imports(await mainEntrySource("calc", { bun: false, wren: true }))).toEqual([]);
+});
+
+test("Glyphs' bindings bring in nothing the standalone graph must leave out", async () => {
+  // The Global Constraints' target for Glyphs; what the runtime itself
+  // still reaches (dialog.ts → speech alerts) is Task 3's to cut.
+  const banned = (file: string) =>
+    /^(sdk\/wren\/|shell\/file-manager\/|sdk\/system\/speech\/)/.test(file) ||
+    file === "shell/app-providers.ts" ||
+    file === "shell/wrap-app-provider.ts";
+  const reach = (entries: string[]) =>
+    inspectImportGraph({
+      root: repository,
+      entries,
+      trusted: (name: string) =>
+        name.startsWith("vendor/") || name.includes("node_modules/") || name.startsWith("../"),
+    }).files.filter(banned);
+  const bindings = await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS);
+  const runtime = new Set(reach(["shell/platforms/macos-app/runtime.ts"]));
+  expect(reach(bindings.map((row) => row.binding)).filter((file) => !runtime.has(file))).toEqual(
+    [],
+  );
+});
+
+test("every module that makes a link reaches the link opener's binding", async () => {
+  // The producers of a link event's href (a Link's `linkHref`, styled
+  // text's links): an app that has one must get the opener, or a click
+  // throws "Link opener is not bound".
+  for (const producer of [
+    "sdk/gui/internal/widgets/link.ts",
+    "sdk/gui/internal/styled-text-state.ts",
+    "sdk/gui/styled-document.ts",
+    "sdk/gui/internal/widgets/slide.ts",
+    "sdk/lib/gecko/web-content.ts",
+  ]) {
+    const reached = named(await reachedBindings(producer, SERVICE_BINDINGS));
+    expect(reached).toContain("link-opener.ts");
+  }
+});

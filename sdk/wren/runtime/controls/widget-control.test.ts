@@ -6,7 +6,7 @@ import { required as requireFixture } from "../../../std/testing/required.ts";
 // program made is recognized as its type. The generated designer metadata
 // (sdk/wren/generated/designer/) is the one source; nothing is hand-listed.
 
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./registry.ts";
 import {
   BUILTIN_DESIGNS,
@@ -27,6 +27,16 @@ import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import type { PropValue } from "../form-model.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 /** A value for a row other than its default, of the row's kind. */
 function another(

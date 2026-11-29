@@ -20,5 +20,5 @@
     "noEmit": true
   },
   "include": ["sdk/**/*.ts", "shell/**/*.ts", "apps/**/*.ts"],
-  "exclude": ["**/*.test.ts", "node_modules", "vendor", "shell/platforms/macos-app/**", "sdk/platform/native/real-files.ts", "sdk/platform/native/macos/**"]
+  "exclude": ["**/*.test.ts", "node_modules", "vendor", "shell/platforms/macos-app/**", "sdk/platform/native/real-files.ts", "sdk/platform/native/external-file-drop.ts", "sdk/platform/native/macos/**"]
 }

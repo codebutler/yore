@@ -97,7 +97,7 @@ try {
     assert.equal(await page.evaluate(() => window.__machinesDownloadProof?.downloads), 1);
 
     await page.evaluate(() => {
-      const view = window.__machinesDownloadProof?.current;
+      const view = window.__machinesDownloadProof?.current?.handle;
       if (!view) throw new Error("Download view is missing");
       view.setPhase("downloading");
       view.setProgress({
@@ -115,7 +115,7 @@ try {
     assert.equal(await progress.getAttribute("aria-valuenow"), "50");
 
     await page.evaluate(() =>
-      window.__machinesDownloadProof?.current?.setError("Network proof failed"),
+      window.__machinesDownloadProof?.current?.handle.setError("Network proof failed"),
     );
     await sheet.getByText("Network proof failed", { exact: true }).waitFor();
     assert.equal(await download.isEnabled(), true);
@@ -126,7 +126,7 @@ try {
     assert.deepEqual(
       await page.evaluate(() => ({
         connected: window.__retainedMachinesDownloadRoot?.isConnected,
-        lifecycle: window.__machinesDownloadProof?.views.at(0)?.root.lifecycle,
+        lifecycle: window.__machinesDownloadProof?.views.at(0)?.handle.root.lifecycle,
         cancels: window.__machinesDownloadProof?.cancels,
       })),
       { connected: false, lifecycle: "disposed", cancels: 0 },
@@ -150,7 +150,7 @@ try {
     await sheet.waitFor({ state: "detached", timeout: 5_000 });
     assert.deepEqual(
       await page.evaluate(() => ({
-        lifecycle: window.__machinesDownloadProof?.views.at(1)?.root.lifecycle,
+        lifecycle: window.__machinesDownloadProof?.views.at(1)?.handle.root.lifecycle,
         cancels: window.__machinesDownloadProof?.cancels,
       })),
       { lifecycle: "disposed", cancels: 1 },

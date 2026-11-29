@@ -1,6 +1,6 @@
 // The app owns catalog UI and navigation; the capability owns only Ruffle.
 import { computed, effect, signal } from "../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   Box,
   Button,
@@ -50,16 +50,17 @@ export interface FlashCommands {
   pause: Command;
   about: Command;
 }
-export interface FlashView {
+export type FlashView = MountedView<FlashViewControls>;
+
+interface FlashViewControls {
   root: Window;
   console: FlashConsole;
   commands: FlashCommands;
   recentsMenu: Menu;
   backToCatalog(this: void): void;
   setStatus(text: string): void;
-  dispose(): void;
 }
-function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
+function flashView(cx: ViewCx): FlashViewControls {
   const hovered = signal(false);
   const store = createFlashStore();
   cx.window.own(() => {

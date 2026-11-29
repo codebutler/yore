@@ -24,5 +24,5 @@ function doomView(cx: ViewCx): DoomView {
 }
 
 export function buildDoomView(window: Window): DoomView {
-  return mountView(window, doomView);
+  return mountView(window, doomView).handle;
 }

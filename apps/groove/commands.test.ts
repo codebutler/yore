@@ -70,7 +70,7 @@ const IDS = [
 ];
 
 test("Groove declares its commands, a title list and the old toolbar as the default slot", () => {
-  const win = build(recordingWindow()).view.root;
+  const win = build(recordingWindow()).view.handle.root;
   const ids = win.commands().map((c) => c.id);
   for (const id of IDS) expect(ids).toContain(id);
   expect(win.getTitleCommands()).toEqual(["groove.library"]);
@@ -86,7 +86,7 @@ test("Groove declares its commands, a title list and the old toolbar as the defa
 });
 
 test("labels, icons, groups and chords", () => {
-  const win = build(recordingWindow()).view.root;
+  const win = build(recordingWindow()).view.handle.root;
   const play = requiredFixtureValue(
     win.command("groove.play"),
     'labels, icons, groups and chords requires win.command("groove.play")',
@@ -141,7 +141,7 @@ test("labels, icons, groups and chords", () => {
 test("the play command is checked while the song plays", () => {
   const { view, transport } = build(recordingWindow());
   const play = requiredFixtureValue(
-    view.root.command("groove.play"),
+    view.handle.root.command("groove.play"),
     'the play command is checked while the song plays requires view.root.command("groove.play")',
   );
   expect(play.isChecked()).toBe(false);
@@ -150,7 +150,7 @@ test("the play command is checked while the song plays", () => {
 });
 
 test("the tool commands follow and set the piano roll's tool", () => {
-  const win = build(recordingWindow()).view.root;
+  const win = build(recordingWindow()).view.handle.root;
   const select = requiredFixtureValue(
     win.command("groove.tool-select"),
     'the tool commands follow and set the piano roll\'s tool requires win.command("groove.tool-select")',
@@ -170,11 +170,11 @@ test("the tool commands follow and set the piano roll's tool", () => {
 test("the octave commands move the visible range within bounds", () => {
   const { editor, view } = build(recordingWindow());
   const down = requiredFixtureValue(
-    view.root.command("groove.octave-down"),
+    view.handle.root.command("groove.octave-down"),
     'the octave commands move the visible range within bounds requires view.root.command("groove.octave-down")',
   );
   const up = requiredFixtureValue(
-    view.root.command("groove.octave-up"),
+    view.handle.root.command("groove.octave-up"),
     'the octave commands move the visible range within bounds requires view.root.command("groove.octave-up")',
   );
   expect(editor.topPitch.get()).toBe(84);
@@ -190,17 +190,17 @@ test("the octave buttons say what they do, in their tooltips and names", () => {
   const { view } = build(recordingWindow());
   expect(
     requiredFixtureValue(
-      view.root.command("groove.octave-down"),
+      view.handle.root.command("groove.octave-down"),
       'the octave buttons say what they do, in their tooltips and names requires view.root.command("groove.octave-down")',
     ).getTooltip(),
   ).toBe("Lower octave");
   expect(
     requiredFixtureValue(
-      view.root.command("groove.octave-up"),
+      view.handle.root.command("groove.octave-up"),
       'the octave buttons say what they do, in their tooltips and names requires view.root.command("groove.octave-up")',
     ).getTooltip(),
   ).toBe("Higher octave");
-  const names = descendants(view.root)
+  const names = descendants(view.handle.root)
     .filter((node) => node.kind === "button")
     .map((node) => node.state.semantics.label);
   expect(names).toContain("Lower octave");
@@ -211,14 +211,14 @@ test("Space toggles playback once, but not while a text field has focus", () => 
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
   const { view } = build(recordingWindow(renderer), calls);
-  press(renderer, view.canvas.id, " ");
+  press(renderer, view.handle.canvas.id, " ");
   expect(calls).toEqual(["toggle"]);
   calls.length = 0;
   // The tempo field (or any input) is a text field: typing a space is its own.
-  press(renderer, view.canvas.id, " ", {}, true);
+  press(renderer, view.handle.canvas.id, " ", {}, true);
   expect(calls).toEqual([]);
   // A focused control that uses the key itself (the Select, a button) keeps it.
-  press(renderer, view.canvas.id, " ", {}, false, true);
+  press(renderer, view.handle.canvas.id, " ", {}, false, true);
   expect(calls).toEqual([]);
 });
 
@@ -236,15 +236,15 @@ test("Delete removes the selected notes once and is left alone with none", () =>
   expect(count()).toBe(1);
   expect(
     requiredFixtureValue(
-      view.root.command("groove.delete"),
+      view.handle.root.command("groove.delete"),
       'Delete removes the selected notes once and is left alone with none requires view.root.command("groove.delete")',
     ).isEnabled(),
   ).toBe(true);
-  press(renderer, view.canvas.id, "Delete");
+  press(renderer, view.handle.canvas.id, "Delete");
   expect(count()).toBe(0);
   expect(
     requiredFixtureValue(
-      view.root.command("groove.delete"),
+      view.handle.root.command("groove.delete"),
       'Delete removes the selected notes once and is left alone with none requires view.root.command("groove.delete")',
     ).isEnabled(),
   ).toBe(false);
@@ -255,10 +255,10 @@ test("pressing the piano roll gives it the focus, so the edit keys reach it", ()
   const { view } = build(recordingWindow(renderer));
   renderer.emit({
     type: "vector-canvas-pointer",
-    id: view.canvas.id,
+    id: view.handle.canvas.id,
     sample: { phase: "down", x: 1, y: 1, pointerId: 1, pointerType: "mouse", button: 0 },
   } as never);
-  expect(renderer.focusRequests.map((request) => request.id)).toContain(view.canvas.id);
+  expect(renderer.focusRequests.map((request) => request.id)).toContain(view.handle.canvas.id);
 });
 
 test("with the piano roll focused, Copy and Paste run once and Undo uses the history", () => {
@@ -280,7 +280,7 @@ test("with the piano roll focused, Copy and Paste run once and Undo uses the his
     requiredFixtureValue(
       host.renderer.mounts.at(-1),
       "with the piano roll focused, Copy and Paste run once and Undo uses the history requires host.renderer.mounts.at(-1)",
-    ).inputs.observeFocus({ id: view.canvas.id, focused: true });
+    ).inputs.observeFocus({ id: view.handle.canvas.id, focused: true });
     requiredFixtureValue(
       win.command("edit.copy"),
       'with the piano roll focused, Copy and Paste run once and Undo uses the history requires win.command("edit.copy")',
@@ -337,7 +337,7 @@ test("after a track row is pressed, Copy, Paste and Select All still act on the 
       ),
     );
     // A track row is a button with the track's name in it.
-    const trackButton = descendants(view.root).find(
+    const trackButton = descendants(view.handle.root).find(
       (node) =>
         node.kind === "button" &&
         descendants(node).some(
@@ -374,7 +374,7 @@ test("after a track row is pressed, Copy, Paste and Select All still act on the 
     requiredFixtureValue(
       host.renderer.mounts.at(-1),
       "after a track row is pressed, Copy, Paste and Select All still act on the notes once requires host.renderer.mounts.at(-1)",
-    ).inputs.observeFocus({ id: view.canvas.id, focused: true });
+    ).inputs.observeFocus({ id: view.handle.canvas.id, focused: true });
     requiredFixtureValue(
       win.command("edit.paste"),
       'after a track row is pressed, Copy, Paste and Select All still act on the notes once requires win.command("edit.paste")',

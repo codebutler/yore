@@ -104,7 +104,7 @@ function build(
 
 test("Archiver declares its commands, no title list, and its toolbar as default", () => {
   const { view } = build([]);
-  const win = view.root;
+  const win = view.handle.root;
   const spec: Array<[string, string, string]> = [
     ["archiver.extract", "Extract", "download"],
     ["archiver.view", "View", "eye"],
@@ -139,7 +139,7 @@ test("Archiver declares its commands, no title list, and its toolbar as default"
 test("the commands follow the store's state and drive it", async () => {
   const calls: string[] = [];
   const { view, selected, cwd, file } = build(calls);
-  const win = view.root;
+  const win = view.handle.root;
 
   const extract = requiredFixtureValue(
     win.command("archiver.extract"),
@@ -199,10 +199,13 @@ test("View command keeps async failure owned after reentrant window disposal", a
     },
   });
   disposeWindow = () => {
-    made.view.root.dispose();
+    made.view.handle.root.dispose();
   };
   made.selected.set(made.file);
-  const command = requiredFixtureValue(made.view.root.command("archiver.view"), "View command");
+  const command = requiredFixtureValue(
+    made.view.handle.root.command("archiver.view"),
+    "View command",
+  );
   const own = spyOn(host.environment.retirement, "own");
   command.run();
   expect(own).toHaveBeenCalledWith(operation);

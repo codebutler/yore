@@ -42,10 +42,10 @@ export function create(context: AppFactoryContext) {
 
   // Step changes reuse the active view. Showing an already-mounted window
   // replays its arrival animation, making the wizard appear to reopen.
-  async function ensureView(): Promise<InstallerView> {
+  async function ensureView(): Promise<InstallerView["handle"]> {
     const view = app.active() ?? (await app.show());
     if (!view) throw new Error("installer: window failed to mount");
-    return view;
+    return view.handle;
   }
 
   function installerUI() {
@@ -105,13 +105,13 @@ export function create(context: AppFactoryContext) {
       },
 
       progress(loaded: number) {
-        app.active()?.progress(loaded);
+        app.active()?.handle.progress(loaded);
       },
 
       // Post-download: verify → write → mount have no byte-level progress, so
       // drop the stuck 100% bar for a marching indeterminate hatch.
       beginInstalling() {
-        const view = app.active();
+        const view = app.active()?.handle;
         if (!view) return;
         view.showProgress(
           updating ? "Updating" : "Installing",
@@ -181,7 +181,10 @@ export function create(context: AppFactoryContext) {
           `${setupTitle ?? pkgTitle} has been ${isUpdate ? "updated" : "installed"} and mounted.\n\n` +
             "Click Finish to close Setup.",
         );
-        view.setFooter({ back: { enabled: false }, next: { enabled: true, label: "Finish" } });
+        view.setFooter({
+          back: { enabled: false },
+          next: { enabled: true, label: "Finish" },
+        });
         await view.awaitClick({ next: "finish" });
         app.hide();
       },

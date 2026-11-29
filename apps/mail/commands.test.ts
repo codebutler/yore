@@ -32,7 +32,7 @@ function build(calls: string[]) {
     onFromClick() {},
     onCopyAddress() {},
   });
-  return { renderer, view, win: view.root };
+  return { renderer, view, win: view.handle.root };
 }
 
 function press(
@@ -104,7 +104,7 @@ test("the four message commands follow the selection; Compose is always enabled"
       ).isEnabled(),
     ),
   ).toEqual([false, false, false, false]);
-  view.setSelected("a");
+  view.handle.setSelected("a");
   expect(
     message.map((id) =>
       requiredFixtureValue(
@@ -113,7 +113,7 @@ test("the four message commands follow the selection; Compose is always enabled"
       ).isEnabled(),
     ),
   ).toEqual([true, true, true, true]);
-  view.setSelected(null);
+  view.handle.setSelected(null);
   expect(
     message.map((id) =>
       requiredFixtureValue(
@@ -122,7 +122,7 @@ test("the four message commands follow the selection; Compose is always enabled"
       ).isEnabled(),
     ),
   ).toEqual([false, false, false, false]);
-  view.clearPreview();
+  view.handle.clearPreview();
   expect(
     requiredFixtureValue(
       win.command("mail.reply"),
@@ -141,7 +141,7 @@ test("the four message commands follow the selection; Compose is always enabled"
 test("each chord runs its command once; a disabled one runs nothing", () => {
   const calls: string[] = [];
   const { renderer, view } = build(calls);
-  const id = view.root.id;
+  const id = view.handle.root.id;
   press(renderer, id, "n", { ctrl: true });
   expect(calls).toEqual(["compose"]);
   calls.length = 0;
@@ -149,7 +149,7 @@ test("each chord runs its command once; a disabled one runs nothing", () => {
   press(renderer, id, "r", { ctrl: true });
   press(renderer, id, "Delete");
   expect(calls).toEqual([]);
-  view.setSelected("a");
+  view.handle.setSelected("a");
   press(renderer, id, "r", { ctrl: true });
   press(renderer, id, "Delete");
   expect(calls).toEqual(["reply", "delete"]);
@@ -160,12 +160,12 @@ test("Delete typed into a text field is text, not a command", () => {
   const calls: string[] = [];
   const { renderer, view } = build(calls);
   const input = new Input();
-  view.root.child(input);
-  view.setSelected("a");
+  view.handle.root.child(input);
+  view.handle.setSelected("a");
   press(renderer, input.id, "Delete", {}, true);
   expect(calls).toEqual([]);
   // The same key from the message list (not text) deletes.
-  press(renderer, view.root.id, "Delete");
+  press(renderer, view.handle.root.id, "Delete");
   expect(calls).toEqual(["delete"]);
   view.dispose();
 });
@@ -174,11 +174,11 @@ test("Backspace (the Mac delete key) deletes too, and stays text in a field", ()
   const calls: string[] = [];
   const { renderer, view } = build(calls);
   const input = new Input();
-  view.root.child(input);
-  view.setSelected("a");
+  view.handle.root.child(input);
+  view.handle.setSelected("a");
   press(renderer, input.id, "Backspace", {}, true);
   expect(calls).toEqual([]);
-  press(renderer, view.root.id, "Backspace");
+  press(renderer, view.handle.root.id, "Backspace");
   expect(calls).toEqual(["delete"]);
   view.dispose();
 });
@@ -186,17 +186,17 @@ test("Backspace (the Mac delete key) deletes too, and stays text in a field", ()
 test("Delete reaches Mail while the message table has focus", () => {
   const calls: string[] = [];
   const { renderer, view } = build(calls);
-  view.setSelected("a");
-  const findTable = (node: typeof view.root): DataTable | null => {
+  view.handle.setSelected("a");
+  const findTable = (node: typeof view.handle.root): DataTable | null => {
     if (node instanceof DataTable) return node;
     for (const child of node.childNodes) {
-      const found = findTable(child as typeof view.root);
+      const found = findTable(child as typeof view.handle.root);
       if (found) return found;
     }
     return null;
   };
   const table = requiredFixtureValue(
-    findTable(view.root),
+    findTable(view.handle.root),
     "Delete reaches Mail while the message table has focus requires findTable(view.root)",
   );
   press(renderer, table.id, "Delete");
@@ -238,7 +238,7 @@ for (const route of ["compose", "reply", "send"] as const) {
       onSend: action,
     };
     if (route === "send") buildComposeView(window, composeCallbacks);
-    else buildMailView(window, callbacks).setSelected("message");
+    else buildMailView(window, callbacks).handle.setSelected("message");
     windowSystem(window).reveal(false);
     window.setVisibility(true).activate();
     window.flush();

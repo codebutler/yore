@@ -117,13 +117,17 @@ export interface ViewCx {
 export type ViewRoot = Window;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
 
-// Build `setup` against `window` under a Solid ownership root, so all of its
-// bindings/effects/entities auto-dispose together when `dispose` is called.
-// Returns the setup's handle plus that disposer.
+export interface MountedView<H> {
+  readonly handle: H;
+  /** Discard this content generation. The owning window can mount another. */
+  readonly dispose: Dispose;
+}
+
+/** Run setup under the window's reactive owner and retain the handle it returns. */
 export function mountView<H extends { root: ViewRoot }>(
   window: Window,
   setup: ViewSetup<H>,
-): H & { dispose: Dispose } {
+): MountedView<H> {
   const actions = new Map<string, () => unknown>();
   const bindings: Array<{ chord: Chord; action: string; source: string }> = [];
   let keysBound = false;
@@ -225,5 +229,5 @@ export function mountView<H extends { root: ViewRoot }>(
     disposed = true;
     disposeGeneration();
   };
-  return { ...handle, dispose };
+  return { handle, dispose };
 }

@@ -357,7 +357,7 @@ export function create() {
         buildSlideView(
           window,
           slideViewOpts(() => entryRef, { canShare: false }),
-        ),
+        ).handle,
     );
     const view = value;
     const mountedWin = win;
@@ -516,7 +516,7 @@ export function create() {
         buildSlideView(
           window,
           slideViewOpts(() => entryRef, { canShare: true }),
-        ),
+        ).handle,
     );
     const mountedWin = win;
     if (!getWindowInstance(mountedWin, slideWindowInstanceKey)) {

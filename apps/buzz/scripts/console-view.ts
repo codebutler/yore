@@ -14,7 +14,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { ConsoleEntryKind, Window } from "../../../sdk/gui/toolkit.ts";
 import type { WrenDebugVariable } from "../../../sdk/wren/index.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../../sdk/gui/view.ts";
 
 /** One row of the VM list: a script, whether it has a live VM, its errors. */
 export interface ScriptEntry {
@@ -23,7 +23,9 @@ export interface ScriptEntry {
   errors: number;
 }
 
-export interface ConsoleViewHandle {
+export type ConsoleViewHandle = MountedView<ConsoleViewControls>;
+
+interface ConsoleViewControls {
   root: Window;
   prompt: Console;
   append(text: string, kind: ConsoleEntryKind): void;
@@ -33,7 +35,6 @@ export interface ConsoleViewHandle {
   focusPrompt(): void;
   setScripts(scripts: ScriptEntry[], selected: string | null): void;
   setInspector(globals: WrenDebugVariable[] | string): void;
-  dispose(): void;
 }
 
 export function buildConsoleView(

@@ -335,7 +335,7 @@ export function create(context: AppFactoryContext) {
         view = buildBrushView(
           window,
           brushViewOpts(() => entryRef, { canShare: false }),
-        );
+        ).handle;
       },
     });
     const peerView = readView();
@@ -474,7 +474,7 @@ export function create(context: AppFactoryContext) {
         createdView = buildBrushView(
           window,
           brushViewOpts(() => entryRef, { canShare: true }),
-        );
+        ).handle;
       },
     });
     if (!getWindowInstance(mountedWin, brushWindowInstanceKey)) {

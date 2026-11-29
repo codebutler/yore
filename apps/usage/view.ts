@@ -371,6 +371,9 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
 }
 
 export function buildUsageView(window: Window): UsageView {
-  const { rescan, dispose } = mountView(window, usageView);
+  const {
+    handle: { rescan },
+    dispose,
+  } = mountView(window, usageView);
   return { rescan, dispose };
 }

@@ -64,14 +64,14 @@ function scriptEntries(): ScriptEntry[] {
 }
 
 function renderScripts(): void {
-  consoleView?.setScripts(scriptEntries(), selectedScript);
+  consoleView?.handle.setScripts(scriptEntries(), selectedScript);
 }
 
 function selectScript(name: string | null): void {
   if (name === selectedScript) return;
   selectedScript = name;
   replBuffer = "";
-  consoleView?.continuation(false);
+  consoleView?.handle.continuation(false);
   renderScripts();
   renderTranscript();
   updateCompletion();
@@ -86,14 +86,14 @@ function noteScript(name: string): void {
 }
 
 function updateCompletion(): void {
-  consoleView?.prompt.promptEditor()?.completions(language.completionScope("repl"));
+  consoleView?.handle.prompt.promptEditor()?.completions(language.completionScope("repl"));
 }
 
 function renderTranscript(): void {
-  consoleView?.clear();
+  consoleView?.handle.clear();
   for (const line of lines) {
     if (line.script === selectedScript || (!selectedScript && !line.script))
-      consoleView?.append(line.text, line.kind);
+      consoleView?.handle.append(line.text, line.kind);
   }
 }
 
@@ -112,13 +112,14 @@ function statsText(): string {
 }
 
 function renderStats() {
-  consoleView?.setStats(statsText());
+  consoleView?.handle.setStats(statsText());
 }
 
 function appendLine(script: string, text: string, kind: ConsoleEntryKind) {
   lines.push({ script, text, kind });
   if (lines.length > LINE_CAP) lines.shift();
-  if (script === selectedScript || (!selectedScript && !script)) consoleView?.append(text, kind);
+  if (script === selectedScript || (!selectedScript && !script))
+    consoleView?.handle.append(text, kind);
 }
 
 function stopRepl(): void {
@@ -134,16 +135,19 @@ async function refreshInspector(): Promise<void> {
   const script = name ? scriptVMs.get(name) : undefined;
   const inspect = script?.vm.inspectGlobals;
   if (!inspect) {
-    view.setInspector(!name ? "No VM selected." : script ? "VM unavailable." : "Not loaded.");
+    view.handle.setInspector(
+      !name ? "No VM selected." : script ? "VM unavailable." : "Not loaded.",
+    );
     return;
   }
   if (inspectorPending) return;
   inspectorPending = true;
   try {
     const globals = await inspect();
-    if (view === consoleView && name === selectedScript) view.setInspector(globals);
+    if (view === consoleView && name === selectedScript) view.handle.setInspector(globals);
   } catch {
-    if (view === consoleView && name === selectedScript) view.setInspector("VM unavailable.");
+    if (view === consoleView && name === selectedScript)
+      view.handle.setInspector("VM unavailable.");
   } finally {
     inspectorPending = false;
   }
@@ -174,12 +178,12 @@ function submitRepl(line: string): void {
   appendLine(name, `${replBuffer ? "…" : ">"} ${line}`, "input");
   replBuffer += (replBuffer ? "\n" : "") + line;
   if (needsMore(replBuffer)) {
-    consoleView?.continuation(true);
+    consoleView?.handle.continuation(true);
     return;
   }
   const source = replBuffer;
   replBuffer = "";
-  consoleView?.continuation(false);
+  consoleView?.handle.continuation(false);
   if (!source.trim()) return;
   const epoch = replEpoch;
   replQueue = replQueue.then(() => runRepl(source, name, epoch));
@@ -234,8 +238,8 @@ async function ensureConsole(): Promise<void> {
     if (!value) throw new Error("Buzz Console view did not mount");
     consoleWin = win;
     consoleView = value;
-    value.clear();
-    value.prompt.onPromptChange((text) => {
+    value.handle.clear();
+    value.handle.prompt.onPromptChange((text) => {
       promptSource = text;
       updateCompletion();
     });
@@ -246,7 +250,7 @@ async function ensureConsole(): Promise<void> {
       }),
     );
     renderTranscript();
-    value.setStats(statsText());
+    value.handle.setStats(statsText());
     renderScripts();
     updateCompletion();
     void refreshInspector();
@@ -308,6 +312,6 @@ export async function showConsole() {
   await ensureConsole();
   if (!consoleWin) throw new Error("Buzz Console window did not mount");
   showWindowGroup(consoleWin);
-  consoleView?.focusPrompt();
+  consoleView?.handle.focusPrompt();
   return consoleWin;
 }

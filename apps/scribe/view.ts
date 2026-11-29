@@ -39,7 +39,7 @@ import { signal, computed, effect, type ReadSignal, type Signal } from "../../sd
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { Color } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
-import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { stackRows, variableRows, type ScribeDebugState } from "./store.ts";
 import type { WrenDebugAction, WrenDebugPause, WrenDebugVariable } from "../../sdk/wren/index.ts";
 import {
@@ -860,7 +860,7 @@ function statusColor(state: "running" | "error" | null): Color {
   return fg(0.5);
 }
 
-export type ScribeView = ReturnType<typeof mountView<ReturnType<typeof scribeView>>>;
+export type ScribeView = MountedView<ReturnType<typeof scribeView>>;
 
 export function buildScribeView(window: Window, opts: ScribeViewOpts): ScribeView {
   return mountView(window, (cx) => scribeView(cx, opts));

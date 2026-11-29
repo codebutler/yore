@@ -514,7 +514,12 @@ System.print("%(trip.miles) mi in %(trip.minutes) min")
 for (step in trip.steps) System.print(step.text)
 ```
 
-`Atlas.find(query)` lists places as Find does,
+`Atlas.find(query)` lists Find matches, including Places and Businesses
+from their enabled discs. Each result has a `kind` such as `"city"`,
+`"place"` or `"business"`. A business's `years` lists the years it was
+listed. On a year map, Find uses the listings in effect for that year and
+hides modern points of interest before 2021.
+
 `Atlas.route(stops, options)` plans a route without changing the trip, `Atlas.pins()`,
 `Atlas.addPin(lon, lat, label)` and `Atlas.removePin(id)` work on the trip's
 pushpins (each an edit you can undo in the window), `Atlas.edition()` names

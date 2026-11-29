@@ -873,10 +873,42 @@ function fakeDesktop() {
   const atlas = stub(Atlas, {
     props: { shownRoute: { get: () => denverToCheyenne(["Denver", "Cheyenne"]) } },
     onShownRouteChange: () => {},
-    find: ({ query }) =>
-      query === "Denver"
-        ? [{ name: "Denver", detail: "CO · 715k", lon: -104.99, lat: 39.74, kind: "city" }]
-        : [],
+    find: ({ query }) => {
+      if (query === "Denver")
+        return [
+          {
+            name: "Denver",
+            detail: "CO · 715k",
+            lon: -104.99,
+            lat: 39.74,
+            kind: "city",
+            years: [],
+          },
+        ];
+      if (query === "rest areas")
+        return [
+          {
+            name: "Hilltop Rest Area",
+            detail: "Rest area · CT",
+            lon: -72.6,
+            lat: 41.7,
+            kind: "place",
+            years: [],
+          },
+        ];
+      if (query === "restaurants")
+        return [
+          {
+            name: "Elm Diner",
+            detail: "Restaurants · Middletown, CT",
+            lon: -72.65,
+            lat: 41.55,
+            kind: "business",
+            years: [1995, 1998],
+          },
+        ];
+      return [];
+    },
     route: ({ stops }) => denverToCheyenne([...stops]),
     pins: () => atlasPins,
     addPin: ({ lon, lat, label }) => {

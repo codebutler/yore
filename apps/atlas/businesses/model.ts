@@ -17,6 +17,7 @@ import {
   tileBox,
   yearBit,
   yearsLabel,
+  yearsOf,
   type BusinessRow,
   type BusinessesMeta,
   type TileEntry,
@@ -141,6 +142,12 @@ export interface BusinessSearch {
   limit: number;
 }
 
+export interface BusinessAnswer {
+  hits: (Hit & { years: number[] })[];
+  total: number;
+  category: string | null;
+}
+
 /**
  * Find's Businesses group (spec ruling 9): businesses near the map's centre
  * whose name has every query word as a word prefix, or whose SIC heading
@@ -152,12 +159,12 @@ export function searchBusinesses(
   tiles: LoadedTiles,
   meta: BusinessesMeta,
   s: BusinessSearch,
-): { hits: Hit[]; total: number; category: string | null } {
+): BusinessAnswer {
   const qw = words(s.query);
   if (!qw.length) return { hits: [], total: 0, category: null };
   const cat = categoryOfQuery(s.query);
   const phrase = s.query.trim().toUpperCase();
-  const found: { hit: Hit; d: number }[] = [];
+  const found: { hit: Hit; years: number; d: number }[] = [];
   for (const [ti, rows] of tiles)
     for (const [ri, r] of rows.entries()) {
       if (s.year !== null && !shownAt(r, s.year, meta)) continue;
@@ -173,6 +180,7 @@ export function searchBusinesses(
       const lat = r.lat / 1e5;
       const heading = headingOf(r.sic, meta);
       found.push({
+        years: r.years,
         d: haversineMeters(lon, lat, s.center[0], s.center[1]),
         hit: {
           id: bizId(ti, ri),
@@ -194,7 +202,7 @@ export function searchBusinesses(
     }
   found.sort((a, b) => a.d - b.d || (a.hit.label < b.hit.label ? -1 : 1));
   return {
-    hits: found.slice(0, s.limit).map((f) => f.hit),
+    hits: found.slice(0, s.limit).map(({ hit, years }) => ({ ...hit, years: yearsOf(years) })),
     total: found.length,
     category: cat === null ? null : (BUSINESS_CATEGORIES[cat]?.label ?? null),
   };

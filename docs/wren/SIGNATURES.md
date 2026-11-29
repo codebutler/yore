@@ -11,7 +11,7 @@ answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 Atlas, from a script: find places, plan routes, keep pushpins, and follow the route Atlas is showing.
 
 - `static shownRoute` → `atlas.Atlas.shownRoute` — `shownRoute as AtlasRoute or Null (read-only)`. The route the trip window you worked in last is showing, or null when it shows none (or no Atlas window is open). Reading it never opens Atlas.
-- `static find(_)` → `atlas.Atlas.find` — `find(query as String) as List(of AtlasPlace)`. The places Find lists for `query`, best first: towns, highways, pushpins and coordinates on the map shown, and street addresses on a TIGER map.
+- `static find(_)` → `atlas.Atlas.find` — `find(query as String) as List(of AtlasPlace)`. Find matches on the shown map, best first within each group. Towns, highways, former places, addresses, pushpins and coordinates are followed by matches from the installed Places and Businesses discs. Modern points of interest stay off year maps before 2021. A year map searches the business listings in effect for its year. A modern map searches all listing years.
 - `static route(_)` → `atlas.Atlas.route` — `route(stops as List(of String)) as AtlasRoute`. Plans a route through `stops`, each written as you would type it in a Directions stop row ("Denver, CO", an address, a pushpin's label, "39.74, -104.99"). The trip in the window is left as it is.
 - `static route(_,_)` → `atlas.Atlas.route` — `route(stops as List(of String), options as AtlasRouteOptions) as AtlasRoute`. Plans a route through `stops`, each written as you would type it in a Directions stop row ("Denver, CO", an address, a pushpin's label, "39.74, -104.99"). The trip in the window is left as it is.
 - `static pins()` → `atlas.Atlas.pins` — `pins() as List(of AtlasPin)`. The trip's pushpins, in the order they were dropped.
@@ -22,13 +22,14 @@ Atlas, from a script: find places, plan routes, keep pushpins, and follow the ro
 
 ## AtlasPlace (value, import "atlas")
 
-A place Find knows: a town, a highway, a street address, a pushpin or a coordinate pair.
+A match from one of Atlas Find’s groups.
 
 - `name` — `name as String`. Its name as Find lists it ("Denver", "I-25", "42 Elm St").
 - `detail` — `detail as String`. The dim line beside it: the state, population or kind of place.
 - `lon` — `lon as Num`. Longitude, in degrees east.
 - `lat` — `lat as Num`. Latitude, in degrees north.
-- `kind` — `kind as "city" or "highway" or "former" or "address" or "pin" or "coordinates"`. Which of Find's groups it is in.
+- `kind` — `kind as "city" or "highway" or "former" or "address" or "pin" or "coordinates" or "place" or "business"`. Which of Find's groups it is in.
+- `years` — `years as List(of Num)`. The years a business was listed, oldest first. Empty for other matches.
 
 ## AtlasRoute (value, import "atlas")
 

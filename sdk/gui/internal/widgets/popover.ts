@@ -5,7 +5,7 @@ import { desktopWorkArea } from "../../../platform/desktop-area.ts";
 import {
   SLIDE_MS,
   Z_BANDS,
-  computePlacement,
+  fitFloating,
   floatingArea,
   slideFrom,
   type Bounds,
@@ -62,6 +62,8 @@ export class Popover extends Widget {
   readonly #dismiss: ((reason: "escape" | "outside" | "close") => void)[] = [];
   // Where it slides in from and back to: toward the anchor it hangs from.
   #from: { x: number; y: number } = { x: 0, y: 0 };
+  // Whether the last placement capped it below its natural height.
+  #capped = false;
 
   /** A popover showing `options.content`, hung from `options.anchor`. */
   constructor(options: PopoverOptions) {
@@ -168,26 +170,45 @@ export class Popover extends Widget {
       right: clampX(pane.right),
       bottom: clampY(pane.bottom),
     };
-    this.maxW(Math.max(1, boundary ? boundary.right - boundary.left - 8 : area.width - 16))
-      .maxH(Math.max(1, boundary ? boundary.bottom - boundary.top - 8 : area.height - 16))
-      .scrollY();
-    const size = this.measure();
+    const roomH = Math.max(1, boundary ? boundary.bottom - boundary.top - 8 : area.height - 16);
+    this.maxW(
+      Math.max(1, boundary ? boundary.right - boundary.left - 8 : area.width - 16),
+    ).scrollY();
+    // A cap from the last placement stays while this one measures (lifting
+    // it would lay the popover out at full height in between).
+    if (!this.#capped) this.maxH(roomH);
+    const outer = this.measure();
+    // Once capped, its natural height is its content's: the content keeps
+    // its size inside the popover's scroller, so the cap from an earlier
+    // placement does not hide how tall it wants to be (and a re-placement on
+    // resize lands where the last one did).
+    const natural = this.#capped
+      ? Math.max(outer.height, this.#options.content.measure().height)
+      : outer.height;
     const corner = boundary ?? area;
-    const placed = computePlacement(
+    const placed = fitFloating(
       {
         left: anchor.left - corner.left,
         right: anchor.right - corner.left,
         top: anchor.top - corner.top,
         bottom: anchor.bottom - corner.top,
       },
-      size.width,
-      size.height,
+      outer.width,
+      natural,
       this.#options.placement ?? "bottom-start",
       boundary
         ? { width: boundary.right - boundary.left, height: boundary.bottom - boundary.top }
         : area,
       boundary ? 4 : undefined,
     );
+    // Taller than the room on the side it opens: capped there, it scrolls,
+    // rather than covering its anchor.
+    this.#capped = placed.maxHeight != null;
+    this.maxH(placed.maxHeight != null ? Math.max(1, Math.min(roomH, placed.maxHeight)) : roomH);
+    const size = {
+      width: outer.width,
+      height: Math.min(natural, placed.maxHeight ?? roomH, roomH),
+    };
     const left = placed.left + corner.left;
     const top = placed.top + corner.top;
     this.left(left).top(top).inert(false);

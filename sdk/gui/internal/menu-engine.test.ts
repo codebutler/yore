@@ -143,11 +143,15 @@ test("placeRootMenu flips above when there's more room above than below", () => 
 });
 
 test("placeRootMenu clamps maxHeight+scroll when NEITHER side fits (oversize)", () => {
-  // A 600px-tall menu at y=400: space above=392, space below=392 — spaceAbove>=spaceBelow
-  // picks above, but 600 > 392, so it clamps to the margin and sets maxHeight.
+  // A 600px-tall menu at y=400: space above=392, space below=392 — a tie
+  // keeps the preferred side (below), capped to its room.
   const { top, maxHeight } = placeRootMenu(100, 400, 150, 600, VP);
-  expect(top).toBe(8); // EDGE_MARGIN
+  expect(top).toBe(400);
   expect(maxHeight).toBe(392);
+  // A little lower, above has more room: the menu ends at the point.
+  const up = placeRootMenu(100, 500, 150, 600, VP);
+  expect(up.maxHeight).toBe(492);
+  expect(up.top).toBe(500 - 492);
 });
 
 test("placeRootMenu clamps maxHeight when only the below side is picked and it doesn't fit", () => {
@@ -182,6 +186,14 @@ test("placeFlyoutMenu clamps top so it doesn't overflow the bottom edge", () => 
   const rowRect = { left: 100, top: 700, right: 220, bottom: 730 };
   const { top } = placeFlyoutMenu(parentRect, rowRect, 150, 300, VP);
   expect(top).toBe(800 - 300 - 8);
+});
+
+test("placeFlyoutMenu caps a submenu taller than the viewport and lines it up with the top", () => {
+  const parentRect = { left: 100, top: 100, right: 220, bottom: 400 };
+  const rowRect = { left: 100, top: 300, right: 220, bottom: 330 };
+  const { top, maxHeight } = placeFlyoutMenu(parentRect, rowRect, 150, 1500, VP);
+  expect(top).toBe(8);
+  expect(maxHeight).toBe(800 - 16);
 });
 
 // ── clampToViewport (final re-clamp) ──
@@ -431,6 +443,69 @@ test("a muted row is drawn dim and still chosen, unlike a disabled one", async (
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
     expect(chosen).toBe("other");
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a drop-down taller than its room opens on the roomier side, capped, and shows its choice", async () => {
+  const host = recordingEnvironment(500, false);
+  const command = host.renderer.command.bind(host.renderer);
+  // Every level measures 1000px tall: far more than the 240px screen.
+  const log: string[] = [];
+  host.renderer.command = (tree, request) => {
+    if (request.type === "scroll-into-view") {
+      const capped = host.renderer.batches
+        .flat()
+        .some(
+          (patch) =>
+            patch.type === "layout" &&
+            "maxHeight" in patch.changes &&
+            patch.changes.maxHeight != null,
+        );
+      log.push(`reveal ${String(request.id)} capped=${String(capped)}`);
+    }
+    return request.type === "measure-layout" ? rect(0, 0, 100, 1000) : command(tree, request);
+  };
+  try {
+    const items = Array.from({ length: 40 }, (_, i) => ({
+      label: `Row ${String(i + 1)}`,
+      current: i === 30,
+    }));
+    // The anchor sits low: 62px below it, 142px above.
+    openMenu({ anchor: { left: 10, top: 150, right: 110, bottom: 170 }, items }, host.environment);
+    await settleMenu();
+    const patches = host.renderer.batches.flat();
+    const root = host.renderer.mounts[0].root.id;
+    // The frame inside the surface is capped at the room above and scrolls.
+    expect(patches).toContainEqual(
+      objectContaining({
+        type: "layout",
+        changes: objectContaining({
+          maxHeight: { unit: "px", value: 142 },
+          overflowY: "auto",
+        }),
+      }),
+    );
+    // The surface ends at the anchor's top: placed above, inside the gutter.
+    expect(patches).toContainEqual(
+      objectContaining({
+        type: "layout",
+        id: root,
+        changes: objectContaining({ top: { unit: "px", value: 8 } }),
+      }),
+    );
+    // The current row is revealed once the level has its cap.
+    expect(log.some((line) => line.endsWith("capped=true"))).toBe(true);
+    // Keyboard moves keep the highlighted row in view: End, Home, arrows,
+    // and type-ahead each reveal the row they land on.
+    const revealed = () => log.length;
+    for (const key of ["End", "Home", "ArrowUp", "ArrowDown", "r"]) {
+      const before = revealed();
+      host.keyboard.dispatch({ ...arrowRight, key, code: key });
+      await settleMenu();
+      expect(`${key}: ${String(revealed() - before)}`).toBe(`${key}: 1`);
+    }
   } finally {
     host.environment.dispose();
   }

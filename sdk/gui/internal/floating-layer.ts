@@ -169,6 +169,101 @@ export function computePlacement(
   return { left, top };
 }
 
+/** Where a floating layer goes, and how tall it may be there. */
+export interface FloatingFit {
+  readonly left: number;
+  readonly top: number;
+  /** The height it is capped at (its rows scroll), or null when it fits whole. */
+  readonly maxHeight: number | null;
+  /** Which side of the anchor it landed on. */
+  readonly side: "below" | "above" | "right" | "left" | "center";
+}
+
+/**
+ * Places a floating layer (a menu, a drop-down, a submenu, a popover) of
+ * natural size `popW`×`popH` around `anchor`, inside `viewport` less a
+ * `margin` gutter, and says how tall it may be.
+ *
+ * Above/below placements open on the preferred side when the layer fits
+ * there, else on the other side when it fits there, else on the side with
+ * more room, capped to that room: it never covers its anchor and never
+ * leaves the viewport, and a long list scrolls instead. Beside placements
+ * (a submenu, `right-start`/`left-start`) flip sideways as `computePlacement`
+ * does, line up with the anchor's top, shift up to stay on screen and are
+ * capped at the viewport's height. A point anchor is a zero-size box.
+ *
+ * Pure value geometry: every renderer realizes the result the same way
+ * (`maxH` + `scrollY` on the layer's frame).
+ */
+export function fitFloating(
+  anchor: Bounds,
+  popW: number,
+  popH: number,
+  placement: Placement,
+  viewport: Viewport,
+  margin = EDGE_MARGIN,
+): FloatingFit {
+  const usable = Math.max(0, viewport.height - 2 * margin);
+  const fitWidth = (preferred: number): number =>
+    popW <= viewport.width - 2 * margin
+      ? Math.min(Math.max(preferred, margin), viewport.width - popW - margin)
+      : margin;
+
+  if (placement === "center") {
+    const h = Math.min(popH, usable);
+    return {
+      left: fitWidth((viewport.width - popW) / 2),
+      top: Math.max(margin, (viewport.height - h) / 2),
+      maxHeight: popH > usable ? usable : null,
+      side: "center",
+    };
+  }
+
+  if (placement === "right-start" || placement === "left-start") {
+    let left = placement === "right-start" ? anchor.right : anchor.left - popW;
+    if (placement === "right-start") {
+      if (left + popW > viewport.width - margin && anchor.left - popW >= margin)
+        left = anchor.left - popW;
+    } else if (left < margin && anchor.right + popW <= viewport.width - margin) {
+      left = anchor.right;
+    }
+    left = fitWidth(left);
+    const h = Math.min(popH, usable);
+    const top = Math.min(Math.max(anchor.top, margin), viewport.height - margin - h);
+    return {
+      left,
+      top: Math.max(margin, top),
+      maxHeight: popH > usable ? usable : null,
+      side: left >= anchor.right - 1 ? "right" : "left",
+    };
+  }
+
+  // Above or below.
+  const below = Math.max(0, viewport.height - margin - anchor.bottom);
+  const above = Math.max(0, anchor.top - margin);
+  const preferBelow = placement !== "top-start";
+  const first = preferBelow ? below : above;
+  const second = preferBelow ? above : below;
+  let onBelow: boolean;
+  if (popH <= first) onBelow = preferBelow;
+  else if (popH <= second) onBelow = !preferBelow;
+  else onBelow = second > first ? !preferBelow : preferBelow;
+  const room = onBelow ? below : above;
+  const h = Math.min(popH, room);
+  // An anchor partly off the viewport still leaves the layer on it.
+  const top = Math.max(
+    margin,
+    Math.min(onBelow ? anchor.bottom : anchor.top - h, viewport.height - margin - h),
+  );
+
+  return {
+    left: fitWidth(placement === "bottom-end" ? anchor.right - popW : anchor.left),
+    top,
+    maxHeight: popH > room ? room : null,
+    side: onBelow ? "below" : "above",
+  };
+}
+
 /** Where the floating root `root` may lie, in its own coordinates: the
  *  host's area for it (`geometry.floatingArea`), else the viewport at
  *  (0, 0). Placement works inside it, so a host whose roots do not start at

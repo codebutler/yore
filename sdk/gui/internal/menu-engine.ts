@@ -45,7 +45,7 @@ import { menuFrame } from "./menu-frame.ts";
 import {
   EDGE_MARGIN,
   SLIDE_MS,
-  computePlacement,
+  fitFloating,
   floatingArea,
   slideFrom,
   type Bounds,
@@ -149,12 +149,11 @@ export interface RootPlacement {
   maxHeight?: number;
 }
 
-/** The context-menu root placement algorithm — anchored at a point (x, y):
- *  flips left when it would overflow the right edge; when it would overflow
- *  the bottom edge, picks whichever side (above/below) has more room and
- *  flips there, and when NEITHER side fits clamps `maxHeight` to that space
- *  so the menu scrolls instead of overflowing past the viewport. Mirrors
- *  js/menu.js's point-anchor branch line for line. */
+/** The context-menu root placement — anchored at a point (x, y), through
+ *  the shared `fitFloating`: below the point when it fits, else above when
+ *  it fits there, else on the side with more room with `maxHeight` capped to
+ *  it so the menu scrolls; flipped left of the point when it would overflow
+ *  the right edge. */
 export function placeRootMenu(
   x: number,
   y: number,
@@ -163,39 +162,33 @@ export function placeRootMenu(
   vp: Viewport,
   margin = EDGE_MARGIN,
 ): RootPlacement {
-  let left = x;
-  let top = y;
-  if (left + menuW + margin > vp.width) {
-    left = Math.max(margin, x - menuW);
-  }
-  let maxHeight: number | undefined;
-  if (top + menuH + margin > vp.height) {
-    const spaceAbove = y - margin;
-    const spaceBelow = vp.height - y - margin;
-    if (spaceAbove >= spaceBelow) {
-      if (menuH <= spaceAbove) {
-        top = y - menuH;
-      } else {
-        top = margin;
-        maxHeight = spaceAbove;
-      }
-    } else if (menuH > spaceBelow) {
-      maxHeight = spaceBelow;
-    }
-  }
-  return { left, top, maxHeight };
+  const fit = fitFloating(
+    { left: x, right: x, top: y, bottom: y },
+    menuW,
+    menuH,
+    "bottom-start",
+    vp,
+    margin,
+  );
+  // Past the right edge it opens to the point's left, as a context menu does.
+  const left = x + menuW + margin > vp.width ? Math.max(margin, x - menuW) : fit.left;
+  return fit.maxHeight == null
+    ? { left, top: fit.top }
+    : { left, top: fit.top, maxHeight: fit.maxHeight };
 }
 
 export interface FlyoutPlacement {
   left: number;
   top: number;
   side: "left" | "right";
+  /** The height it is capped at (it scrolls), when taller than the viewport. */
+  maxHeight?: number;
 }
 
-/** The flyout placement algorithm — opens right of the parent menu at the
- *  row's top edge, flips to the parent's left edge when it wouldn't fit, and
- *  clamps `top` so it never overflows the bottom edge. Mirrors js/menu.js's
- *  `attachTo` branch. */
+/** The flyout placement — through the shared `fitFloating`: opens right of
+ *  the parent menu at the row's top edge, flips to the parent's left edge
+ *  when it wouldn't fit, shifts up so it never overflows the bottom edge,
+ *  and is capped (it scrolls) when taller than the viewport. */
 export function placeFlyoutMenu(
   parentRect: Bounds,
   rowRect: Bounds,
@@ -204,17 +197,18 @@ export function placeFlyoutMenu(
   vp: Viewport,
   margin = EDGE_MARGIN,
 ): FlyoutPlacement {
-  let left = parentRect.right;
-  let top = rowRect.top;
-  let side: "left" | "right" = "right";
-  if (left + menuW + margin > vp.width) {
-    left = Math.max(margin, parentRect.left - menuW);
-    side = "left";
-  }
-  if (top + menuH + margin > vp.height) {
-    top = Math.max(margin, vp.height - menuH - margin);
-  }
-  return { left, top, side };
+  const fit = fitFloating(
+    { left: parentRect.left, right: parentRect.right, top: rowRect.top, bottom: rowRect.bottom },
+    menuW,
+    menuH,
+    "right-start",
+    vp,
+    margin,
+  );
+  const side = fit.side === "left" ? "left" : "right";
+  return fit.maxHeight == null
+    ? { left: fit.left, top: fit.top, side }
+    : { left: fit.left, top: fit.top, side, maxHeight: fit.maxHeight };
 }
 
 /** Final re-clamp after layout (max-height may have shrunk the box) — pulls
@@ -457,6 +451,9 @@ interface KbRow {
 interface MenuKeyboard {
   /** Swaps in a rebuilt level's rows, keeping the highlight where it was. */
   replace(items: KbRow[]): void;
+  /** Scrolls the highlighted row into view (once the level is placed and
+   *  capped: the reveal at mount runs before the level has a height). */
+  reveal(): void;
   dispose(): void;
 }
 
@@ -469,6 +466,12 @@ function wireMenuKeyboard(
 ): MenuKeyboard {
   let items: KbRow[] = [];
   let active = 0;
+  // Where the pointer last was over a row, and whether a key moved the
+  // highlight since. A key that scrolls a long level slides rows under a
+  // pointer that has not moved; the row it lands on reports a hover at the
+  // same place, which must not take the highlight back from the keyboard.
+  let pointer: { x: number; y: number } | null = null;
+  let keyed = false;
   const adopt = (next: KbRow[], keep: number | null) => {
     items = next;
     if (keep === null) {
@@ -476,8 +479,12 @@ function wireMenuKeyboard(
       if (active < 0) active = 0;
     } else active = Math.max(0, Math.min(items.length - 1, keep));
     items.forEach((it, i) =>
-      it.row.onHoverChange((hovered: boolean) => {
+      it.row.onHoverChange((hovered, at) => {
+        const still = pointer !== null && pointer.x === at.x && pointer.y === at.y;
+        pointer = { x: at.x, y: at.y };
         if (!hovered || items !== next) return;
+        if (keyed && still) return;
+        keyed = false;
         if (active !== i) {
           active = i;
           applyHighlight(items, active);
@@ -490,6 +497,7 @@ function wireMenuKeyboard(
 
   const unregisterBroker = environment.services.keyboard.push("context-menu", (e) => {
     if (e.kind !== "down" || items.length === 0) return;
+    keyed = true;
     if (e.key === "Escape") {
       onClose();
       return true;
@@ -579,6 +587,9 @@ function wireMenuKeyboard(
   return {
     replace: (next) => {
       adopt(next, active);
+    },
+    reveal: () => {
+      items[active]?.row.scrollIntoView();
     },
     dispose: unregisterBroker,
   };
@@ -752,6 +763,8 @@ function fillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): KbRow[
   const glyphSlot = items.some((it) => !it.separator && (it.icon || it.iconName || it.swatch));
   for (const it of items) {
     const { el, kb } = buildRow(it, ctrl, openedAt, glyphSlot);
+    // A capped level scrolls its rows; they never squeeze to fit.
+    el.shrink(0);
     if (it.header != null && rowCount > 0) el.borderTop(accentColor(0.4));
     ctrl.container.child(el);
     if (kb) kbItems.push(kb);
@@ -808,18 +821,25 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   // What it opened out of: the parent menu, the point, or the box.
   let anchor: Bounds | null = null;
 
+  // A level taller than the room it gets is capped there and its rows
+  // scroll inside the frame (the frame's border and shadow stay put).
+  const cap = (maxHeight: number | null | undefined) => {
+    if (maxHeight != null) ctrl.container.maxH(maxHeight).scrollY();
+  };
+
   if (opts.attachTo) {
     const attachment = opts.attachTo;
     const parentRect = attachment.parentCtrl.surface.measureLayout();
     anchor = parentRect;
     const rowRect = attachment.parentRow.measureLayout();
-    const { left, top, side } = placeFlyoutMenu(
+    const { left, top, side, maxHeight } = placeFlyoutMenu(
       inArea(parentRect),
       inArea(rowRect),
       menuW,
       menuH,
       vp,
     );
+    cap(maxHeight);
     position(left, top);
     opts.attachTo.parentRow.setOpen(true);
     if (opts.cursor) {
@@ -846,22 +866,22 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
       menuH,
       vp,
     );
+    cap(maxHeight);
     position(left, top);
-    if (maxHeight != null) {
-      ctrl.surface.maxH(maxHeight).scrollY();
-    }
   } else if (opts.root?.mode === "rect") {
     const bounds = opts.root.bounds;
     anchor = bounds;
-    const { left, top } = computePlacement(
+    if (opts.root.matchWidth) ctrl.surface.minW(bounds.right - bounds.left);
+    const width = opts.root.matchWidth ? Math.max(menuW, bounds.right - bounds.left) : menuW;
+    const { left, top, maxHeight } = fitFloating(
       inArea(bounds),
-      menuW,
+      width,
       menuH,
       opts.root.placement ?? "bottom-start",
       vp,
     );
+    cap(maxHeight);
     position(left, top);
-    if (opts.root.matchWidth) ctrl.surface.minW(bounds.right - bounds.left);
   }
 
   // Final clamp — pulls the box back to at least EDGE_MARGIN from every
@@ -879,6 +899,9 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   const at = fromArea(clamped.left, clamped.top);
   const placed = { left: at.x, top: at.y };
   ctrl.surface.position(placed.left, placed.top);
+  // The highlighted row (a drop-down's current choice) shows on open, now
+  // that the level has its height.
+  ctrl.keyboard?.reveal();
 
   ctrl.surface.visibility("visible");
   // It slides out of what it opened from (a dropdown down from its button,

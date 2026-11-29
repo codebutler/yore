@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -74,17 +75,23 @@ test("dynamic runtime registration cannot mutate the frozen static catalog", asy
     },
     scheduling: {
       setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),
-      clearTimeout: (timer) => globalThis.clearTimeout(timer),
+      clearTimeout: (timer) => {
+        globalThis.clearTimeout(timer);
+      },
       setInterval: (callback, milliseconds) => globalThis.setInterval(callback, milliseconds),
-      clearInterval: (timer) => globalThis.clearInterval(timer),
+      clearInterval: (timer) => {
+        globalThis.clearInterval(timer);
+      },
       scheduleFrame: () => () => {},
     },
-    windows: { showHideMilliseconds: 500, close: async () => true },
+    windows: { showHideMilliseconds: 500, close: () => fixturePromise(() => true) },
     createFactoryContext: () => {
       throw new Error("Catalog registration does not construct factory contexts");
     },
-    loadDevelopmentHost: async () => {
-      throw new Error("Catalog registration does not load development hosts");
+    loadDevelopmentHost: () => {
+      return fixturePromise(() => {
+        throw new Error("Catalog registration does not load development hosts");
+      });
     },
   });
   expect(Object.isFrozen(APPS)).toBe(true);
@@ -102,15 +109,16 @@ test("dynamic runtime registration cannot mutate the frozen static catalog", asy
       icon: "px-test",
       fileIcon: "px-test",
       description: "test-only dynamic entry",
-      module: async () => ({
-        create: () => ({
-          show: async () => {},
-          hide: () => {},
-          isVisible: () => false,
-          openFile: async () => {},
-          onQuit: () => {},
-        }),
-      }),
+      module: () =>
+        fixturePromise(() => ({
+          create: () => ({
+            show: async () => {},
+            hide: () => {},
+            isVisible: () => false,
+            openFile: async () => {},
+            onQuit: () => {},
+          }),
+        })),
     });
     expect(registry.APPS[id]?._dynamic).toBe(true);
     expect(APPS[id]).toBeUndefined();

@@ -9,6 +9,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+/** @type {string[]} */
 const logs = [];
 page.on("console", (m) => {
   const t = m.text();
@@ -17,10 +18,12 @@ page.on("console", (m) => {
     console.log("[c]", t.slice(0, 500));
   }
 });
-page.on("pageerror", (e) => console.log("[pe]", e.message));
+page.on("pageerror", (e) => {
+  console.log("[pe]", e.message);
+});
 
 await page.goto("http://localhost:8000/?user=PuttyCrash&mocknet=1");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.evaluate(() => {
@@ -35,7 +38,7 @@ await page.evaluate(() => {
   localStorage.setItem("yore.shellServer.serving", "1");
 });
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.waitForTimeout(2000);
@@ -70,8 +73,8 @@ await page.evaluate(async (b64) => {
 
 console.log("launch -telnet");
 await page.evaluate(async () => {
-  const reg = await import("/sdk/system/apps.ts");
-  const wine = await reg.loadAppModule("wine");
+  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+  const wine = await loadWineApp();
   await wine.openExe("/Home/Programs/PuTTY/putty.exe", { args: "-telnet 10.0.2.1" });
 });
 
@@ -84,7 +87,7 @@ for (let i = 0; i < 12; i++) {
     const { getStatus } = await import("/sdk/system/shell-server.ts");
     return { wins, sessions: getStatus().sessions.length };
   });
-  console.log(`t=${i + 1}`, JSON.stringify(s));
+  console.log(`t=${String(i + 1)}`, JSON.stringify(s));
   if (logs.some((l) => /FATAL|UNIMPLEMENTED API/i.test(l)) && i >= 3) break;
 }
 

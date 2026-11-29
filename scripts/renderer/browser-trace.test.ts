@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   parseBrowserTrace,
@@ -49,15 +50,18 @@ test("lossy profiler-export identities fail before display grouping", () => {
   const rounded = [-5594062355553525760n, 4710507060686360576n, 4710507060686361600n];
   const repeated = Array.from(
     { length: 9 },
-    (_, i) => `{"args":{"event_latency":{"display_trace_id":${rounded[i % 3]}}}}`,
+    (_, i) => `{"args":{"event_latency":{"display_trace_id":${String(rounded[i % 3])}}}}`,
   );
   expect(() => parseBrowserTrace(`{"traceEvents":[${repeated.join(",")}]}`)).toThrow(
     "trace start/stop",
   );
   expect(
-    parseBrowserTrace(
-      '{"traceEvents":[{"args":{"event_latency":{"display_trace_id":-3343252412289354617,"event_latency_id":-1617172208273539935}}}]}',
-    )[0]!.args!.event_latency,
+    requirePresent(
+      parseBrowserTrace(
+        '{"traceEvents":[{"args":{"event_latency":{"display_trace_id":-3343252412289354617,"event_latency_id":-1617172208273539935}}}]}',
+      )[0].args,
+      'parseBrowserTrace(\n      \'{"traceEvents":[{"args":{"event_latency":{"display_trace_id":-3343252412289354617,"event_latency_id":-1617172208273539935}}}]}\',\n    )[0].args',
+    ).event_latency,
   ).toEqual({
     display_trace_id: "-3343252412289354617",
     event_latency_id: "-1617172208273539935",
@@ -65,7 +69,7 @@ test("lossy profiler-export identities fail before display grouping", () => {
   const aligned = Array.from(
     { length: 8 },
     (_, i) =>
-      `{"args":{"frame_reporter":{"display_trace_id":${1152921504606846976n + BigInt(i) * 256n}}}}`,
+      `{"args":{"frame_reporter":{"display_trace_id":${String(1152921504606846976n + BigInt(i) * 256n)}}}}`,
   );
   expect(() => parseBrowserTrace(`{"traceEvents":[${aligned.join(",")}]}`)).toThrow(
     "trace start/stop",
@@ -91,13 +95,13 @@ test("EventLatency discovers stages, separates termination from presentation and
   ].reverse();
   const result = summarizeEventLatency(events, 30, 80);
   expect(result.incompleteEvents).toBe(0);
-  expect(result.eventLatency!.KEY_PRESSED).toMatchObject({
+  expect(requirePresent(result.eventLatency, "result.eventLatency").KEY_PRESSED).toMatchObject({
     count: 1,
     presentedCount: 1,
     presentationLatencyMs: { median: 0.04 },
     incompleteStages: 0,
   });
-  expect(result.eventLatency!.KEY_RELEASED).toMatchObject({
+  expect(requirePresent(result.eventLatency, "result.eventLatency").KEY_RELEASED).toMatchObject({
     count: 1,
     presentedCount: 0,
     presentationLatencyMs: null,
@@ -108,11 +112,11 @@ test("EventLatency discovers stages, separates termination from presentation and
   });
   expect(summarizeEventLatency([], 0, 10)).toMatchObject({
     eventLatency: null,
-    reason: expect.any(String),
+    reason: expect.any(String) as unknown,
   });
   expect(summarizeEventLatency(events, 100, 200)).toMatchObject({
     eventLatency: null,
-    reason: expect.any(String),
+    reason: expect.any(String) as unknown,
   });
 });
 
@@ -133,7 +137,10 @@ test("presented input stages exclude coalesced events of the same type", () => {
     event("CoalescedOnly", "e", 22030, "input"),
     event("EventLatency", "e", 23000, "input"),
   ];
-  const group = summarizeEventLatency(events.reverse(), 0, 30000).eventLatency!.MOUSE_WHEEL!;
+  const group = requirePresent(
+    summarizeEventLatency(events.reverse(), 0, 30000).eventLatency,
+    "summarizeEventLatency(events.reverse(), 0, 30000).eventLatency",
+  ).MOUSE_WHEEL;
   expect(group).toMatchObject({ count: 2, presentedCount: 1 });
   expect(group.stagesMs.RendererMainProcessing).toMatchObject({ count: 2, min: 0.01, max: 10 });
   expect(group.presentationStagesMs.RendererMainProcessing).toMatchObject({ count: 1, median: 10 });
@@ -213,7 +220,7 @@ test("input feedback excludes unrelated displays and deduplicates shared present
     ...frame("resource", 15000, 20000, "4", "5"),
   ].reverse();
   const result = summarizeEventLatency(events, 0, 40000);
-  expect(result.eventLatency!.MOUSE_WHEEL).toMatchObject({
+  expect(requirePresent(result.eventLatency, "result.eventLatency").MOUSE_WHEEL).toMatchObject({
     presentedCount: 4,
     presentationFeedback: {
       displayIds: 3,
@@ -222,13 +229,18 @@ test("input feedback excludes unrelated displays and deduplicates shared present
       gapsMs: { count: 1, min: 25, max: 25 },
     },
   });
-  expect(result.eventLatency!.KEY_PRESSED!.presentationFeedback.gapsMs).toBeNull();
+  expect(
+    requirePresent(result.eventLatency, "result.eventLatency").KEY_PRESSED.presentationFeedback
+      .gapsMs,
+  ).toBeNull();
   const conflict = summarizeEventLatency(
     [...events, ...input("outside", 36000, 45000, "3")],
     0,
     40000,
   );
-  expect(conflict.eventLatency!.MOUSE_WHEEL!.presentationFeedback).toMatchObject({
+  expect(
+    requirePresent(conflict.eventLatency, "conflict.eventLatency").MOUSE_WHEEL.presentationFeedback,
+  ).toMatchObject({
     displayIds: 3,
     conflictingDisplayIds: 1,
     gapsMs: null,
@@ -265,7 +277,7 @@ test("input pairing isolates categories and reports unfinished children and root
     0,
     10,
   );
-  expect(result.eventLatency!.MOUSE_WHEEL).toMatchObject({
+  expect(requirePresent(result.eventLatency, "result.eventLatency").MOUSE_WHEEL).toMatchObject({
     count: 1,
     incompleteStages: 1,
     presentedCount: 0,
@@ -318,10 +330,13 @@ test("trace ids remain distinct beyond JavaScript's exact integer range", () => 
   const events = parseBrowserTrace(
     '{"traceEvents":[{"args":{"frame_reporter":{"display_trace_id":198748251612759405}}},{"args":{"frame_reporter":{"display_trace_id":198748251612759406}}}]}',
   );
-  expect(events.map((e) => e.args!.frame_reporter!.display_trace_id)).toEqual([
-    "198748251612759405",
-    "198748251612759406",
-  ]);
+  expect(
+    events.map(
+      (e) =>
+        requirePresent(requirePresent(e.args, "e.args").frame_reporter, "e.args!.frame_reporter")
+          .display_trace_id,
+    ),
+  ).toEqual(["198748251612759405", "198748251612759406"]);
   expect(() => parseBrowserTrace("{}")).toThrow("traceEvents");
 });
 
@@ -338,18 +353,24 @@ test("forks group by display, recycled async ids pair by time, and warmup uses p
   const result = summarizePresentation(events, 30, 70);
   expect(result.displayFrames).toBe(2);
   expect(result.states).toEqual({ allOnly: 0, allAndPartial: 2, partialOnly: 0 });
-  expect(result.observedMainUpdateLagFrames!.median).toBe(1);
+  expect(
+    requirePresent(result.observedMainUpdateLagFrames, "result.observedMainUpdateLagFrames").median,
+  ).toBe(1);
   expect(result.observedLateMainUpdates).toBe(2);
-  expect(result.animateMs!.median).toBe(11);
-  expect(result.mainScheduleDelayMs!.median).toBe(0.06);
+  expect(requirePresent(result.animateMs, "result.animateMs").median).toBe(11);
+  expect(requirePresent(result.mainScheduleDelayMs, "result.mainScheduleDelayMs").median).toBe(
+    0.06,
+  );
   expect(result.droppedIntervals).toBe(1);
   expect(result.incompleteReporters).toBe(1);
 });
 
 test("missing display ids and wrapped timing fields do not become plausible metrics", () => {
   const events = frame("main", 0, 40, "10", "100");
-  events[1]!.args!.send_begin_mainframe_to_commit_breakdown!.begin_main_sent_to_started_us =
-    Number("18446742629376111302");
+  requirePresent(
+    requirePresent(events[1].args, "events[1].args").send_begin_mainframe_to_commit_breakdown,
+    "events[1].args!.send_begin_mainframe_to_commit_breakdown",
+  ).begin_main_sent_to_started_us = Number("18446742629376111302");
   events.push(
     event("PipelineReporter", "b", 1, "missing", {
       frame_reporter: { state: "STATE_PRESENTED_ALL" },
@@ -420,11 +441,14 @@ test("conflicting feedback timestamps cannot become cadence, including across th
     summarizePresentation(frame("only", 0, 40, "10", "100"), 0, 50).displayFeedback.gapsMs,
   ).toBeNull();
   expect(
-    summarizePresentation(
-      [...frame("one", 0, 40, "10", "100"), ...frame("two", 1, 41, "11", "101")],
-      0,
-      50,
-    ).displayFeedback.gapsMs!.min,
+    requirePresent(
+      summarizePresentation(
+        [...frame("one", 0, 40, "10", "100"), ...frame("two", 1, 41, "11", "101")],
+        0,
+        50,
+      ).displayFeedback.gapsMs,
+      'summarizePresentation(\n      [...frame("one", 0, 40, "10", "100"), ...frame("two", 1, 41, "11", "101")],\n      0,\n      50,\n    ).displayFeedback.gapsMs',
+    ).min,
   ).toBe(0.001);
 });
 
@@ -473,21 +497,25 @@ test("scheduler samples preserve refresh intervals and pair sends only with the 
   ].reverse();
   const result = summarizeScheduler(events, 1000, 17000);
   expect(result.frames).toBe(2);
-  expect(result.intervalMs!.median).toBe(8.333);
+  expect(requirePresent(result.intervalMs, "result.intervalMs").median).toBe(8.333);
   expect(result.missedLastDeadline).toBe(1);
   expect(result.knownDeadlineStates).toBe(2);
   expect(result.framesWithoutMainSend).toBe(1);
   expect(result.unmatchedSends).toBe(2);
-  expect(result.beginMainFrameSendDelayMs!.median).toBe(2);
-  expect(result.beginFrameDeliveryDelayMs!.median).toBe(1);
+  expect(
+    requirePresent(result.beginMainFrameSendDelayMs, "result.beginMainFrameSendDelayMs").median,
+  ).toBe(2);
+  expect(
+    requirePresent(result.beginFrameDeliveryDelayMs, "result.beginFrameDeliveryDelayMs").median,
+  ).toBe(1);
   expect(result.deadlineModeUpdates).toEqual({ REGULAR: 1, IMMEDIATE: 1 });
-  expect(result.samples[0]!.drawOffsetsMs).toEqual([3.1]);
-  expect(result.samples[0]!.ackOffsetsMs).toEqual([3.2]);
+  expect(result.samples[0].drawOffsetsMs).toEqual([3.1]);
+  expect(result.samples[0].ackOffsetsMs).toEqual([3.2]);
   expect(result.sendAfterAckMs).toBeNull();
-  expect(result.samples[0]!.deadlineUpdates[0]!.deadlineMs).toBe(7);
+  expect(result.samples[0].deadlineUpdates[0].deadlineMs).toBe(7);
   expect(() => summarizeScheduler(events, 20, 10)).toThrow("Invalid capture interval");
   const complete = summarizeScheduler(events, 1000, 19000);
-  expect(complete.sendAfterAckMs!.median).toBe(0.3);
+  expect(requirePresent(complete.sendAfterAckMs, "complete.sendAfterAckMs").median).toBe(0.3);
 });
 
 test("scheduler malformed begins do not inherit a previous frame's identity", () => {
@@ -500,4 +528,20 @@ test("scheduler malformed begins do not inherit a previous frame's identity", ()
   expect(result.invalidBegins).toBe(1);
   expect(result.unmatchedSends).toBe(1);
   expect(result.intervalMs).toBeNull();
+});
+
+test("trace parser preserves untimed metadata and rejects malformed consumed fields", () => {
+  const metadata = {
+    args: { frame_reporter: { display_trace_id: "7" } },
+    annotation: { custom: true },
+  };
+  expect(parseBrowserTrace(JSON.stringify({ traceEvents: [metadata] }))).toEqual([metadata]);
+  expect(() => parseBrowserTrace('{"traceEvents":[{"ts":"bad"}]}')).toThrow();
+  expect(() =>
+    parseBrowserTrace('{"traceEvents":[{"args":{"frame_reporter":{"has_high_latency":"yes"}}}]}'),
+  ).toThrow();
+  expect(
+    summarizePresentation(parseBrowserTrace(JSON.stringify({ traceEvents: [metadata] })), 0, 10)
+      .displayFrames,
+  ).toBe(0);
 });

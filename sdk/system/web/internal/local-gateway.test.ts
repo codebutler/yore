@@ -3,6 +3,7 @@ import {
   LOCAL_FILE_LABEL,
   isSameLocalOrigin,
   matchLocalFileHost,
+  renderNoFolderPage,
   vfsPathFromRequestPath,
 } from "./local-gateway-host.ts";
 
@@ -61,5 +62,13 @@ describe("isSameLocalOrigin", () => {
 
   test("rejects a malformed header", () => {
     expect(isSameLocalOrigin(HOST, "not a url")).toBe(false);
+  });
+});
+
+describe("renderNoFolderPage", () => {
+  test("names the folder, escaped, and lists nothing", () => {
+    const html = renderNoFolderPage("/System/<x>/");
+    expect(html).toContain("<title>/System/&lt;x&gt; has no page</title>");
+    expect(html).not.toContain("<a ");
   });
 });

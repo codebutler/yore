@@ -34,7 +34,7 @@ import {
 import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import {
   SPLIT_KEY,
   SPLIT_MIN,
@@ -67,9 +67,9 @@ export interface TextViewOpts {
   onSpeakToggle: () => void;
   /** Start sharing the document over YoreLink, or stop; absent where the
    *  window cannot share (a joining peer's). */
-  onShare?: () => void;
+  onShare?: (() => void) | (() => Promise<void> | undefined);
   /** The share-status chip was clicked (toggles the share-info dialog). */
-  onShareStatusClick: () => void;
+  onShareStatusClick: (() => void) | (() => Promise<void> | undefined);
 }
 
 export interface TextViewHandle {
@@ -95,10 +95,9 @@ export interface TextViewHandle {
   setShareStatus(info: ShareStatusInfo): void;
   /** Hide the collab chip. */
   clearShareStatus(): void;
-  dispose(): void;
 }
 
-function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dispose"> {
+function textView(window: Window, opts: TextViewOpts): TextViewHandle {
   const bannerText = signal<string | null>(null);
   const previewNoticeText = signal<string | null>(null);
   const previewVisible = signal(false);
@@ -200,16 +199,20 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .group("View")
     .bindEnabled(previewToggleVisible)
     .bindChecked(previewOn)
-    .onRun(() => opts.onPreviewToggle());
+    .onRun(() => {
+      opts.onPreviewToggle();
+    });
   effect(() => void previewCommand.tooltip(previewOn.get() ? "Hide preview" : "Show preview"));
   const wordWrapCommand = new Command("text.word-wrap", "Word Wrap")
     .group("View")
     .bindChecked(opts.wordWrap)
-    .onRun(() => opts.onWordWrapToggle());
+    .onRun(() => {
+      opts.onWordWrapToggle();
+    });
   const voiceCommand = new Command("text.voice", "Voice").group("Speech").submenu(opts.voiceMenu);
-  const speakCommand = new Command("text.speak", "Speak")
-    .group("Speech")
-    .onRun(() => opts.onSpeakToggle());
+  const speakCommand = new Command("text.speak", "Speak").group("Speech").onRun(() => {
+    opts.onSpeakToggle();
+  });
   effect(() => void speakCommand.label(speaking.get() ? "Stop Speaking" : "Speak"));
   // A joining peer's window has no YoreLink command: it leaves by closing.
   const onShare = opts.onShare;
@@ -264,16 +267,26 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
       if (v) realizePreview();
       previewVisible.set(v);
     },
-    setPreviewToggleVisible: (v) => previewToggleVisible.set(v),
-    setPreviewToggleActive: (v) => previewToggleActive.set(v),
-    setBanner: (text) => bannerText.set(text),
-    setSharing: (on) => sharing.set(on),
-    setPreviewNotice: (text) => previewNoticeText.set(text),
+    setPreviewToggleVisible: (v) => {
+      previewToggleVisible.set(v);
+    },
+    setPreviewToggleActive: (v) => {
+      previewToggleActive.set(v);
+    },
+    setBanner: (text) => {
+      bannerText.set(text);
+    },
+    setSharing: (on) => {
+      sharing.set(on);
+    },
+    setPreviewNotice: (text) => {
+      previewNoticeText.set(text);
+    },
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };
 }
 
-export function buildTextView(window: Window, opts: TextViewOpts): TextViewHandle {
+export function buildTextView(window: Window, opts: TextViewOpts): MountedView<TextViewHandle> {
   return mountView(window, (cx) => textView(cx.window, opts));
 }

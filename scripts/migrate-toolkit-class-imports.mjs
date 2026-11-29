@@ -13,6 +13,27 @@ import {
 import { execFileSync } from "node:child_process";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 
+/**
+ * @typedef {{ start: number, end: number, replacement: string, before?: string, after?: string }} SourceEdit
+ * @typedef {ts.ImportSpecifier | ts.ExportSpecifier} NamedBinding
+ * @typedef {{ helpersOnly?: boolean, typedColorsOnly?: boolean, renameTypedColors?: boolean,
+ * renameWidgetExports?: boolean, renameWidgetInternals?: boolean, renameKernelTerminology?: boolean,
+ * renameReactiveHelpers?: boolean, routeLegacyWidgets?: boolean, renameMountApi?: boolean, write?: boolean }} MigrationOptions
+ * @typedef {{ renameMap?: Map<string,string>, declarationPaths?: Map<string,string>, moduleRenames?: Map<string,string> | null,
+ * tracked?: boolean, paths?: string[] | null, allowUnsupported?: boolean }} KernelOptions
+ * @typedef {{ text: string, changes: SourceEdit[], unsupported: string[] }} MigrationOutput
+ * @typedef {ts.ImportDeclaration & {importClause:ts.ImportClause}} BoundImport
+ * @typedef {{statement: BoundImport, bindings: ts.NamedImports}} ToolkitImportRecord
+ * @typedef {ToolkitImportRecord & {canonical: string}} DirectImportRecord
+ */
+
+/** @template K,V @param {Map<K,V>} map @param {K} key @returns {V} */
+function requiredEntry(map, key) {
+  const value = map.get(key);
+  if (value === undefined) throw new MigrationError(`Missing migration entry: ${String(key)}`);
+  return value;
+}
+
 const CORE_WIDGET_RENAMES = new Map([
   ["RWidget", "Widget"],
   ["RBox", "Box"],
@@ -103,7 +124,7 @@ const KERNEL_DECLARATION_PATHS = new Map([
     "RetainedKeyedChildren",
     "MountedTree",
     "resetRetainedIdsForTest",
-  ].map((name) => [name, "sdk/gui/widget-kernel.ts"]),
+  ].map(/** @returns {[string,string]} */ (name) => [name, "sdk/gui/widget-kernel.ts"]),
   ...[
     "RetainedRenderer",
     "RetainedSnapshot",
@@ -111,11 +132,10 @@ const KERNEL_DECLARATION_PATHS = new Map([
     "RetainedEvent",
     "RetainedEventResponse",
     "RetainedEventSink",
-  ].map((name) => [name, "sdk/platform/renderer/types.ts"]),
-  ...["DomRetainedRenderer", "setRetainedGlyphProvider"].map((name) => [
-    name,
-    "sdk/platform/renderer/dom/dom-renderer.ts",
-  ]),
+  ].map(/** @returns {[string,string]} */ (name) => [name, "sdk/platform/renderer/types.ts"]),
+  ...["DomRetainedRenderer", "setRetainedGlyphProvider"].map(
+    /** @returns {[string,string]} */ (name) => [name, "sdk/platform/renderer/dom/dom-renderer.ts"],
+  ),
 ]);
 const MOUNT_API_RENAMES = new Map([
   ["mountRetainedRoot", "mountWidgetRoot"],
@@ -147,7 +167,7 @@ function currentMountApiDeclarationPaths() {
     [...MOUNT_API_DECLARATION_PATHS].map(([name, path]) => [
       name,
       !existsSync(resolve(root, path)) && MOUNT_API_MODULE_RENAMES.has(path)
-        ? MOUNT_API_MODULE_RENAMES.get(path)
+        ? (MOUNT_API_MODULE_RENAMES.get(path) ?? path)
         : path,
     ]),
   );
@@ -159,16 +179,20 @@ const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
 
 function widgetExports() {
+  /** @type {Map<string,Set<string>>} */
   const result = new Map();
   const directory = resolve(root, "sdk", "gui", "internal", "widgets");
   if (!existsSync(directory)) return result;
-  for (const filename of readdirSync(directory).filter((name) => name.endsWith(".ts"))) {
+  for (const filename of readdirSync(directory).filter(
+    /** @param {string} name */ (name) => name.endsWith(".ts"),
+  )) {
     const file = ts.createSourceFile(
       resolve(directory, filename),
       readFileSync(resolve(directory, filename), "utf8"),
       ts.ScriptTarget.Latest,
       true,
     );
+    /** @type {Set<string>} */
     const names = new Set();
     for (const statement of file.statements) {
       if (
@@ -183,7 +207,14 @@ function widgetExports() {
           names.add(item.name.text);
           if (item.propertyName) names.add(item.propertyName.text);
         }
-      if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
+      if (
+        !(
+          ts.canHaveModifiers(statement) &&
+          ts
+            .getModifiers(statement)
+            ?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+        )
+      )
         continue;
       if (
         ts.isClassDeclaration(statement) ||
@@ -205,6 +236,7 @@ const WIDGET_EXPORTS = widgetExports();
 /** Resolves a relative module specifier written in `fromPath` to an absolute
  * on-disk path, or null when it is not a local relative specifier (a bare
  * package import) or the target file does not exist. */
+/** @param {string} fromPath @param {string} specifierText */
 function resolveRelativeSpecifier(fromPath, specifierText) {
   if (!specifierText.startsWith(".")) return null;
   const resolved = resolve(dirname(fromPath), specifierText.replace(/[?#].*$/, ""));
@@ -214,7 +246,9 @@ function resolveRelativeSpecifier(fromPath, specifierText) {
 /** Every name importable from `path`, following `export * from "<local>"`
  * barrels (toolkit.ts's Bars/Status/Lists/Content group modules) so a name
  * only reachable through one of them is not missed. */
+/** @param {string} path @param {Set<string>} visited @returns {Set<string>} */
 function collectExportedNames(path, visited = new Set()) {
+  /** @type {Set<string>} */
   const names = new Set();
   const real = resolve(path);
   if (visited.has(real) || !existsSync(real)) return names;
@@ -240,7 +274,14 @@ function collectExportedNames(path, visited = new Set()) {
       }
       continue;
     }
-    if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
+    if (
+      !(
+        ts.canHaveModifiers(statement) &&
+        ts
+          .getModifiers(statement)
+          ?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+      )
+    )
       continue;
     if (
       ts.isClassDeclaration(statement) ||
@@ -268,11 +309,13 @@ const TOOLKIT_EXPORTS = toolkitExports();
  * way `collectExportedNames` does — so a widget class re-exported through a
  * group module (bars.ts, status.ts, lists.ts, content.ts, …) is found the
  * same as one toolkit.ts exports directly. */
+/** @param {string} path @param {Set<string>} visited @returns {ts.ExportSpecifier[]} */
 function widgetExportItems(path, visited = new Set()) {
   const real = resolve(path);
   if (visited.has(real) || !existsSync(real)) return [];
   visited.add(real);
   const file = ts.createSourceFile(real, readFileSync(real, "utf8"), ts.ScriptTarget.Latest, true);
+  /** @type {ts.ExportSpecifier[]} */
   const items = [];
   for (const statement of file.statements) {
     if (
@@ -295,6 +338,7 @@ function widgetExportItems(path, visited = new Set()) {
 }
 
 function widgetRenameMap() {
+  /** @type {Map<string,string>} */
   const result = new Map();
   const path = resolve(root, "sdk/gui/toolkit.ts");
   if (!existsSync(path)) return result;
@@ -326,6 +370,7 @@ function widgetRenameMap() {
 const WIDGET_RENAMES = widgetRenameMap();
 const WIDGET_EXPORT_RENAMES = new Map([...WIDGET_RENAMES, ...CORE_WIDGET_RENAMES]);
 
+/** @param {string[]} args */
 export function parseArgs(args) {
   let write = false;
   let helpersOnly = false;
@@ -336,6 +381,7 @@ export function parseArgs(args) {
   let renameReactiveHelpers = false;
   let renameMountApi = false;
   let routeLegacyWidgets = false;
+  /** @type {string[]} */
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
@@ -435,10 +481,12 @@ export function parseArgs(args) {
     paths,
   };
 }
+/** @param {string} path */
 function isInsideRoot(path) {
   const rel = relative(root, path);
   return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
 }
+/** @param {string} input @param {boolean} allowJavaScript */
 function resolveInputPath(input, allowJavaScript = false) {
   const path = resolve(root, input);
   if (!isInsideRoot(path)) throw new Error(`path is outside the repository: ${input}`);
@@ -452,40 +500,49 @@ function resolveInputPath(input, allowJavaScript = false) {
     throw new Error(`path resolves outside the repository: ${input}`);
   return path;
 }
+/** @param {string} path */
 function sourceKind(path) {
   return path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
 }
+/** @param {string} path */
 function projectSourceKind(path) {
   if (path.endsWith(".tsx")) return ts.ScriptKind.TSX;
   if (path.endsWith(".js") || path.endsWith(".mjs")) return ts.ScriptKind.JS;
   return ts.ScriptKind.TS;
 }
+/** @param {string} value */
 function isToolkitModule(value) {
   return value.endsWith(TOOLKIT_SUFFIX);
 }
+/** @param {string} sourcePath @param {string} value */
 function isToolkitModuleFrom(sourcePath, value) {
   if (isToolkitModule(value)) return true;
   const modulePath = value.replace(/[?#].*$/, "");
   if (!modulePath.startsWith(".")) return false;
   return resolve(dirname(resolve(root, sourcePath)), modulePath) === resolve(root, TOOLKIT_SUFFIX);
 }
+/** @param {string} value */
 function canonicalWidgetModule(value) {
   const match = /^(.*\/sdk\/gui)\/widgets\/[^/]+\.ts([?#].*)?$/.exec(value);
-  return match ? `${match[1]}/toolkit.ts${match[2] ?? ""}` : null;
+  return match ? `${String(match[1])}/toolkit.ts${match.at(2) ?? ""}` : null;
 }
+/** @param {string} imported */
 function canonicalWidgetImportName(imported) {
-  if (WIDGET_EXPORT_RENAMES.has(imported)) return WIDGET_EXPORT_RENAMES.get(imported);
-  return imported;
+  return WIDGET_EXPORT_RENAMES.get(imported) ?? imported;
 }
+/** @param {NamedBinding} element */
 function importedText(element) {
   return (element.propertyName ?? element.name).text;
 }
+/** @param {NamedBinding} element */
 function localText(element) {
   return element.name.text;
 }
+/** @param {ts.ImportSpecifier} element @param {ts.ImportDeclaration} statement */
 function typeOnly(element, statement) {
-  return Boolean(statement.importClause?.isTypeOnly || element.isTypeOnly);
+  return statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword || element.isTypeOnly;
 }
+/** @param {string} imported */
 function naturalAlias(imported) {
   return (
     HELPER_ALIASES.get(imported) ??
@@ -494,14 +551,17 @@ function naturalAlias(imported) {
       : null)
   );
 }
+/** @param {ts.Node} statement @param {string} text */
 function hasInlineComment(statement, text) {
   return /\/\/|\/\*/.test(text.slice(statement.getStart(), statement.end));
 }
+/** @param {string} imported @param {string} local @param {boolean} isType */
 function key(imported, local, isType) {
   return `${imported}\u0000${local}\u0000${isType ? "type" : "value"}`;
 }
 class MigrationError extends Error {}
 
+/** @param {NamedBinding} element @param {string} source @param {string | null | undefined} selectedAlias @param {boolean} renameTypedColor @param {string | null} importedOverride */
 function semanticElement(
   element,
   source,
@@ -520,7 +580,7 @@ function semanticElement(
     const importedNode = element.propertyName;
     const before = source.slice(importedNode.getStart(), importedNode.end);
     const replacement = ts.isStringLiteral(importedNode)
-      ? `${before[0]}${publicName}${before[before.length - 1]}`
+      ? `${String(before[0])}${publicName}${String(before[before.length - 1])}`
       : publicName;
     return replacement + source.slice(importedNode.end, element.end);
   }
@@ -528,10 +588,11 @@ function semanticElement(
   if (publicName === alias) return publicName;
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
-    ? `${raw[0]}${publicName}${raw[raw.length - 1]}`
+    ? `${String(raw[0])}${publicName}${String(raw[raw.length - 1])}`
     : publicName;
   return `${name} as ${alias}`;
 }
+/** @param {NamedBinding} element @param {string} source @param {string | null | undefined} selectedAlias @param {boolean} renameTypedColor @param {string | null} importedOverride */
 function semanticName(
   element,
   source,
@@ -550,7 +611,7 @@ function semanticName(
     const importedNode = element.propertyName;
     const before = source.slice(importedNode.getStart(), importedNode.end);
     const replacement = ts.isStringLiteral(importedNode)
-      ? `${before[0]}${publicName}${before[before.length - 1]}`
+      ? `${String(before[0])}${publicName}${String(before[before.length - 1])}`
       : publicName;
     return replacement + source.slice(importedNode.end, element.end);
   }
@@ -559,10 +620,11 @@ function semanticName(
   if (publicName === alias) return publicName;
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
-    ? `${raw[0]}${publicName}${raw[raw.length - 1]}`
+    ? `${String(raw[0])}${publicName}${String(raw[raw.length - 1])}`
     : publicName;
   return `${name} as ${alias}`;
 }
+/** @param {NamedBinding} element @param {string} source @param {string | null | undefined} selectedAlias @param {string | null} importedOverride */
 function canonicalElementChange(element, source, selectedAlias, importedOverride = null) {
   const alias = selectedAlias ?? naturalAlias(importedOverride ?? importedText(element));
   if (element.propertyName || !alias) return null;
@@ -578,6 +640,7 @@ function canonicalElementChange(element, source, selectedAlias, importedOverride
         after: replacement,
       };
 }
+/** @param {NamedBinding} element @param {string} source */
 function typedColorChange(element, source) {
   const imported = importedText(element);
   const replacementName = TYPED_COLOR_RENAMES.get(imported);
@@ -585,7 +648,7 @@ function typedColorChange(element, source) {
   const importedNode = element.propertyName ?? element.name;
   const before = source.slice(importedNode.getStart(), importedNode.end);
   const replacement = ts.isStringLiteral(importedNode)
-    ? `${before[0]}${replacementName}${before[before.length - 1]}`
+    ? `${String(before[0])}${replacementName}${String(before[before.length - 1])}`
     : replacementName;
   if (element.propertyName && localText(element) === replacementName) {
     const raw = source.slice(element.getStart(), element.end);
@@ -619,6 +682,7 @@ function typedColorChange(element, source) {
     after: `${leading}${next}`,
   };
 }
+/** @template {NamedBinding} T @param {string} source @param {readonly T[]} elements @param {(element: T) => string} mapper */
 function editElements(source, elements, mapper) {
   return elements.flatMap((element) => {
     const before = source.slice(element.name.getStart(), element.name.end);
@@ -636,6 +700,7 @@ function editElements(source, elements, mapper) {
         ];
   });
 }
+/** @param {string} source @param {SourceEdit[]} edits */
 function applyEdits(source, edits) {
   return [...edits]
     .sort((a, b) => b.start - a.start)
@@ -644,6 +709,7 @@ function applyEdits(source, edits) {
       source,
     );
 }
+/** @param {string} source @param {number} start @param {number} end @param {SourceEdit[]} edits */
 function applyRangeEdits(source, start, end, edits) {
   const range = source.slice(start, end);
   return applyEdits(
@@ -652,6 +718,7 @@ function applyRangeEdits(source, start, end, edits) {
   );
 }
 
+/** @param {string} sourcePath @param {string} targetPath */
 function moduleSpecifierFrom(sourcePath, targetPath) {
   let specifier = relative(
     dirname(resolve(root, sourcePath)),
@@ -664,9 +731,12 @@ function moduleSpecifierFrom(sourcePath, targetPath) {
 /** Route only the four DOM-backed compatibility classes out of toolkit.ts.
  * Local bindings are deliberately preserved; this pass changes ownership,
  * not application vocabulary or behavior. */
+/** @param {string} path @param {string} text */
 export function routeLegacyWidgetImportsSource(path, text) {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
+  /** @type {SourceEdit[]} */
   const edits = [];
+  /** @type {string[]} */
   const unsupported = [];
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
@@ -685,16 +755,17 @@ export function routeLegacyWidgetImportsSource(path, text) {
       );
       continue;
     }
-    if (statement.importClause.name || statement.attributes || statement.assertClause) {
+    if (statement.importClause.name || statement.attributes) {
       unsupported.push(`${path}: decorated legacy toolkit import cannot be safely split`);
       continue;
     }
     const remaining = bindings.elements.filter((element) => !legacy.includes(element));
     const quote = text[statement.moduleSpecifier.getStart()] || '"';
-    const importKeyword = statement.importClause.isTypeOnly ? "import type" : "import";
+    const importKeyword =
+      statement.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword ? "import type" : "import";
     const routed = legacy.map((element) => {
       const imported = importedText(element);
-      const target = moduleSpecifierFrom(path, LEGACY_WIDGET_MODULES.get(imported));
+      const target = moduleSpecifierFrom(path, requiredEntry(LEGACY_WIDGET_MODULES, imported));
       return `${importKeyword} { ${text.slice(element.getStart(), element.end)} } from ${quote}${target}${quote};`;
     });
     const replacement = remaining.length
@@ -710,6 +781,7 @@ export function routeLegacyWidgetImportsSource(path, text) {
   }
   return { text: applyEdits(text, edits), changes: edits, unsupported };
 }
+/** @param {NamedBinding} element @param {string} source @param {Map<string, string>} renameMap */
 function widgetImportChange(element, source, renameMap = WIDGET_RENAMES) {
   const imported = importedText(element);
   const replacementName = renameMap.get(imported);
@@ -718,7 +790,7 @@ function widgetImportChange(element, source, renameMap = WIDGET_RENAMES) {
   const prefix = source.slice(element.getStart(), importedNode.getStart());
   const beforeImported = source.slice(importedNode.getStart(), importedNode.end);
   const importedReplacement = ts.isStringLiteral(importedNode)
-    ? `${beforeImported[0]}${replacementName}${beforeImported[beforeImported.length - 1]}`
+    ? `${String(beforeImported[0])}${replacementName}${String(beforeImported[beforeImported.length - 1])}`
     : replacementName;
   const local = localText(element);
   const next =
@@ -731,6 +803,7 @@ function widgetImportChange(element, source, renameMap = WIDGET_RENAMES) {
     : { start: element.getStart(), end: element.end, replacement: next, before, after: next };
 }
 
+/** @param {string} path @param {string} source @param {ts.SourceFile} sourceFile @param {ts.ImportSpecifier[]} imports */
 function coreBindingReferenceChanges(path, source, sourceFile, imports) {
   const candidates = imports.filter((element) => {
     const imported = importedText(element);
@@ -741,27 +814,32 @@ function coreBindingReferenceChanges(path, source, sourceFile, imports) {
   if (!candidates.length) return [];
   const language = createLanguageService(path, source);
   const program = language.service.getProgram();
-  const checker = program?.getTypeChecker();
-  if (!checker) throw new MigrationError(`cannot create TypeScript program for ${path}`);
+  if (!program) throw new MigrationError(`cannot create TypeScript program for ${path}`);
+  const checker = program.getTypeChecker();
+
+  /** @type {SourceEdit[]} */
   const edits = [];
   for (const element of candidates) {
     const imported = importedText(element);
     const target = CORE_WIDGET_RENAMES.get(imported);
     if (!target) continue;
     const programSource = program.getSourceFile(language.fileName);
-    let node = null;
+    /** @type {{node: ts.Node | null}} */
+    const found = { node: null };
+    /** @param {ts.Node} candidate */
     const findNode = (candidate) => {
-      if (node) return;
+      if (found.node) return;
       if (candidate.getStart() === element.name.getStart() && candidate.end === element.name.end)
-        node = candidate;
+        found.node = candidate;
       ts.forEachChild(candidate, findNode);
     };
     if (programSource) findNode(programSource);
-    if (!node) throw new MigrationError(`cannot rename ${imported} in ${path}: unresolved binding`);
-    const symbol = checker.getSymbolAtLocation(node);
+    if (!found.node)
+      throw new MigrationError(`cannot rename ${imported} in ${path}: unresolved binding`);
+    const symbol = checker.getSymbolAtLocation(found.node);
     const collision = checker
       .getSymbolsInScope(
-        node,
+        found.node,
         ts.SymbolFlags.Value | ts.SymbolFlags.Type | ts.SymbolFlags.Namespace,
       )
       .find((candidate) => candidate.name === target && candidate !== symbol);
@@ -771,9 +849,10 @@ function coreBindingReferenceChanges(path, source, sourceFile, imports) {
       );
     for (const location of language.service.findRenameLocations(
       language.fileName,
-      node.getStart(),
+      found.node.getStart(),
       false,
       false,
+      { providePrefixAndSuffixTextForRename: false },
     ) ?? []) {
       const locationPath = resolve(location.fileName);
       if (locationPath !== language.fileName) continue;
@@ -799,6 +878,7 @@ function coreBindingReferenceChanges(path, source, sourceFile, imports) {
   }
   return edits;
 }
+/** @param {ts.Node | undefined} node @param {string} sourcePath */
 function isToolkitDynamicImport(node, sourcePath) {
   if (!node) return false;
   const expression = ts.isAwaitExpression(node) ? node.expression : node;
@@ -810,10 +890,12 @@ function isToolkitDynamicImport(node, sourcePath) {
     isToolkitModuleFrom(sourcePath, expression.arguments[0].text)
   );
 }
+/** @param {ts.BindingElement} element */
 function bindingPropertyText(element) {
   const property = element.propertyName ?? element.name;
   return ts.isIdentifier(property) || ts.isStringLiteral(property) ? property.text : null;
 }
+/** @param {ts.BindingElement} element @param {string} source @param {Map<string,string>} renameMap */
 function dynamicDestructureChange(element, source, renameMap = WIDGET_RENAMES) {
   const imported = bindingPropertyText(element);
   const replacementName = imported ? renameMap.get(imported) : null;
@@ -833,6 +915,7 @@ function dynamicDestructureChange(element, source, renameMap = WIDGET_RENAMES) {
     ? null
     : { start: element.getStart(), end: element.end, replacement: next, before, after: next };
 }
+/** @param {ts.SourceFile} sourceFile @param {string} source @param {string} sourcePath @param {string[]} unsupported @param {Map<string,string>} renameMap */
 function widgetNamespaceChanges(
   sourceFile,
   source,
@@ -840,15 +923,20 @@ function widgetNamespaceChanges(
   unsupported,
   renameMap = WIDGET_RENAMES,
 ) {
+  /** @type {SourceEdit[]} */
   const edits = [];
+  /** @type {Set<string>} */
   const staticNamespaces = new Set();
+  /** @type {Set<string>} */
   const dynamicNamespaces = new Set();
+  /** @type {SourceEdit[]} */
   const dynamicDestructures = [];
+  /** @param {ts.Node} node @param {ts.Node} property @param {string} replacement */
   const addPropertyChange = (node, property, replacement) => {
     const before = source.slice(property.getStart(), property.end);
     const next =
       ts.isStringLiteral(property) || ts.isNoSubstitutionTemplateLiteral(property)
-        ? `${before[0] === "`" ? "`" : before[0]}${replacement}${before[before.length - 1]}`
+        ? `${String(before[0] === "`" ? "`" : before[0])}${replacement}${String(before[before.length - 1])}`
         : replacement;
     if (before !== next)
       edits.push({
@@ -866,6 +954,7 @@ function widgetNamespaceChanges(
     const bindings = statement.importClause?.namedBindings;
     if (bindings && ts.isNamespaceImport(bindings)) staticNamespaces.add(bindings.name.text);
   }
+  /** @param {ts.Node} node */
   const visitBindings = (node) => {
     if (ts.isVariableDeclaration(node) && isToolkitDynamicImport(node.initializer, sourcePath)) {
       if (ts.isIdentifier(node.name)) dynamicNamespaces.add(node.name.text);
@@ -879,6 +968,7 @@ function widgetNamespaceChanges(
     ts.forEachChild(node, visitBindings);
   };
   visitBindings(sourceFile);
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
       const namespace = node.expression.text;
@@ -886,7 +976,7 @@ function widgetNamespaceChanges(
         (staticNamespaces.has(namespace) || dynamicNamespaces.has(namespace)) &&
         renameMap.has(node.name.text)
       )
-        addPropertyChange(node, node.name, renameMap.get(node.name.text));
+        addPropertyChange(node, node.name, requiredEntry(renameMap, node.name.text));
     }
     if (ts.isElementAccessExpression(node) && ts.isIdentifier(node.expression)) {
       const namespace = node.expression.text;
@@ -895,10 +985,7 @@ function widgetNamespaceChanges(
         return;
       }
       const argument = node.argumentExpression;
-      if (
-        argument &&
-        (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
-      ) {
+      if (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument)) {
         const replacement = renameMap.get(argument.text);
         if (replacement) addPropertyChange(node, argument, replacement);
       } else if (staticNamespaces.has(namespace)) {
@@ -913,7 +1000,9 @@ function widgetNamespaceChanges(
   edits.push(...dynamicDestructures);
   return edits;
 }
+/** @param {ts.SourceFile} sourceFile @param {string} source */
 function toolkitExportChanges(sourceFile, source) {
+  /** @type {SourceEdit[]} */
   const edits = [];
   const naturalExports = new Set(TOOLKIT_EXPORTS);
   for (const statement of sourceFile.statements) {
@@ -924,6 +1013,7 @@ function toolkitExportChanges(sourceFile, source) {
     )
       continue;
     const elements = statement.exportClause.elements;
+    /** @type {Set<number>} */
     const removals = new Set();
     for (const element of elements) {
       const imported = element.propertyName?.text ?? element.name.text;
@@ -960,8 +1050,8 @@ function toolkitExportChanges(sourceFile, source) {
       if (!removals.has(index) || (index > 0 && removals.has(index - 1))) continue;
       let endIndex = index;
       while (endIndex + 1 < elements.length && removals.has(endIndex + 1)) endIndex++;
-      const next = elements[endIndex + 1];
-      const previous = elements[index - 1];
+      const next = elements.at(endIndex + 1);
+      const previous = elements.at(index - 1);
       const start = elements[index].getStart();
       const end = next ? next.getStart() : elements[endIndex].end;
       const actualStart = next ? start : (previous?.end ?? start);
@@ -976,12 +1066,16 @@ function toolkitExportChanges(sourceFile, source) {
   }
   return edits;
 }
+/** @param {string} path @param {string} text */
 function migrateWidgetSource(path, text) {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
+  /** @type {SourceEdit[]} */
   const edits = [];
+  /** @type {string[]} */
   const unsupported = [];
   const imports = source.statements.filter(
-    (statement) => ts.isImportDeclaration(statement) && statement.importClause,
+    /** @param {ts.Statement} statement @returns {statement is BoundImport} */
+    (statement) => ts.isImportDeclaration(statement) && !!statement.importClause,
   );
   for (const statement of imports) {
     if (
@@ -1002,7 +1096,7 @@ function migrateWidgetSource(path, text) {
       !isToolkitModuleFrom(path, statement.moduleSpecifier.text)
     )
       return [];
-    const bindings = statement.importClause?.namedBindings;
+    const bindings = statement.importClause.namedBindings;
     return bindings && ts.isNamedImports(bindings)
       ? bindings.elements.filter((element) => CORE_WIDGET_RENAMES.has(importedText(element)))
       : [];
@@ -1021,7 +1115,9 @@ function migrateWidgetSource(path, text) {
 // sources are versioned by their text and on-disk files, which nothing here
 // rewrites mid-process, stay at "0".
 const documentRegistry = ts.createDocumentRegistry();
+/** @type {Map<string, {text: string, version: string}>} */
 const scriptVersions = new Map();
+/** @param {string} path @param {string} text */
 function scriptVersion(path, text) {
   const entry = scriptVersions.get(path);
   if (entry && entry.text === text) return entry.version;
@@ -1030,8 +1126,10 @@ function scriptVersion(path, text) {
   return version;
 }
 
+/** @param {string} path @param {string} source */
 function createLanguageService(path, source) {
   const fileName = resolve(root, path);
+  /** @type {ts.LanguageServiceHost} */
   const host = {
     getCompilationSettings: () => ({
       target: ts.ScriptTarget.Latest,
@@ -1051,14 +1149,16 @@ function createLanguageService(path, source) {
     },
     getCurrentDirectory: () => root,
     getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
-    fileExists: ts.sys.fileExists,
-    readFile: ts.sys.readFile,
-    readDirectory: ts.sys.readDirectory,
+    fileExists: (...args) => ts.sys.fileExists(...args),
+    readFile: (...args) => ts.sys.readFile(...args),
+    readDirectory: (...args) => ts.sys.readDirectory(...args),
   };
   return { fileName, service: ts.createLanguageService(host, documentRegistry) };
 }
 function sdkGuiFiles() {
+  /** @type {string[]} */
   const result = [];
+  /** @param {string} directory */
   const walk = (directory) => {
     for (const name of readdirSync(directory)) {
       const path = resolve(directory, name);
@@ -1068,20 +1168,24 @@ function sdkGuiFiles() {
   };
   const directory = resolve(root, "sdk/gui");
   if (existsSync(directory)) walk(directory);
-  return result.sort();
+  return result.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
+/** @param {string} path */
 function isSdkGuiPath(path) {
   const rel = relative(root, resolve(root, path));
   return rel.startsWith("sdk/gui/") && /\.(?:ts|tsx)$/.test(rel);
 }
+/** @param {string} path */
 function isWidgetSourcePath(path) {
   const rel = relative(root, resolve(root, path));
   return rel.startsWith("sdk/gui/internal/widgets/") && /\.(?:ts|tsx)$/.test(rel);
 }
 // Only in-memory fixture programs share the registry: a whole-project program
 // would pin ~2800 parsed trees (and their text) for the life of the process.
+/** @param {Map<string,string>} sources @param {{shareLib?: boolean, rootPaths?: string[] | null}} options */
 function createProjectLanguageService(sources, { shareLib = false, rootPaths = null } = {}) {
   const fileNames = rootPaths ?? [...sources.keys()];
+  /** @type {ts.LanguageServiceHost} */
   const host = {
     getCompilationSettings: () => ({
       target: ts.ScriptTarget.Latest,
@@ -1094,11 +1198,13 @@ function createProjectLanguageService(sources, { shareLib = false, rootPaths = n
     getScriptFileNames: () => fileNames,
     getScriptVersion: (name) => {
       const path = resolve(name);
-      return shareLib && sources.has(path) ? scriptVersion(path, sources.get(path)) : "0";
+      return shareLib && sources.has(path)
+        ? scriptVersion(path, requiredEntry(sources, path))
+        : "0";
     },
     getScriptSnapshot: (name) => {
       const path = resolve(name);
-      if (sources.has(path)) return ts.ScriptSnapshot.fromString(sources.get(path));
+      if (sources.has(path)) return ts.ScriptSnapshot.fromString(requiredEntry(sources, path));
       if (!ts.sys.fileExists(name)) return undefined;
       return ts.ScriptSnapshot.fromString(ts.sys.readFile(name) ?? "");
     },
@@ -1106,7 +1212,7 @@ function createProjectLanguageService(sources, { shareLib = false, rootPaths = n
     getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
     fileExists: (name) => sources.has(resolve(name)) || ts.sys.fileExists(name),
     readFile: (name) => sources.get(resolve(name)) ?? ts.sys.readFile(name),
-    readDirectory: ts.sys.readDirectory,
+    readDirectory: (...args) => ts.sys.readDirectory(...args),
   };
   return ts.createLanguageService(host, shareLib ? documentRegistry : undefined);
 }
@@ -1136,10 +1242,13 @@ function trackedProjectFiles() {
       .filter((path) => existsSync(path))
       .sort();
   } catch (error) {
-    throw new MigrationError(`cannot enumerate tracked source files: ${error.message}`);
+    throw new MigrationError(
+      `cannot enumerate tracked source files: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 
+/** @param {ts.Node} node */
 function kernelDeclarationName(node) {
   if (
     ts.isClassDeclaration(node) ||
@@ -1148,15 +1257,18 @@ function kernelDeclarationName(node) {
     ts.isTypeAliasDeclaration(node) ||
     ts.isEnumDeclaration(node)
   )
-    return ts.isIdentifier(node.name) ? node.name : null;
+    return node.name && ts.isIdentifier(node.name) ? node.name : null;
   if (ts.isMethodDeclaration(node) || ts.isMethodSignature(node))
     return ts.isIdentifier(node.name) ? node.name : null;
   if (ts.isVariableDeclaration(node)) return ts.isIdentifier(node.name) ? node.name : null;
   return null;
 }
 
+/** @param {ts.SourceFile} sourceFile @param {Map<string,string>} renameMap */
 function kernelIdentifierNodes(sourceFile, renameMap = KERNEL_TERMINOLOGY_RENAMES) {
+  /** @type {ts.Identifier[]} */
   const nodes = [];
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (ts.isIdentifier(node) && renameMap.has(node.text)) nodes.push(node);
     ts.forEachChild(node, visit);
@@ -1165,8 +1277,11 @@ function kernelIdentifierNodes(sourceFile, renameMap = KERNEL_TERMINOLOGY_RENAME
   return nodes;
 }
 
+/** @param {ts.SourceFile} sourceFile @param {Map<string,string>} renameMap */
 function kernelDeclarationNodes(sourceFile, renameMap = KERNEL_TERMINOLOGY_RENAMES) {
+  /** @type {ts.Identifier[]} */
   const nodes = [];
+  /** @param {ts.Node} node */
   const visit = (node) => {
     const name = kernelDeclarationName(node);
     if (name && renameMap.has(name.text)) nodes.push(name);
@@ -1176,8 +1291,10 @@ function kernelDeclarationNodes(sourceFile, renameMap = KERNEL_TERMINOLOGY_RENAM
   return nodes;
 }
 
+/** @param {ts.SourceFile} sourceFile @param {string} expectedName */
 function hasKernelDeclaration(sourceFile, expectedName) {
   let found = false;
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (found) return;
     const name = kernelDeclarationName(node);
@@ -1191,10 +1308,12 @@ function hasKernelDeclaration(sourceFile, expectedName) {
   return found;
 }
 
+/** @param {string} path @param {number} start @param {number} end */
 function kernelEditKey(path, start, end) {
-  return `${path}\u0000${start}\u0000${end}`;
+  return `${path}\u0000${String(start)}\u0000${String(end)}`;
 }
 
+/** @param {string} path @param {string} source @param {ts.Node} literal @param {Map<string,string>} moduleRenames */
 function mountModuleChange(path, source, literal, moduleRenames) {
   if (!ts.isStringLiteral(literal) || !/\.tsx?$/.test(path)) return null;
   const raw = literal.text;
@@ -1220,7 +1339,9 @@ function mountModuleChange(path, source, literal, moduleRenames) {
       };
 }
 
+/** @param {Map<string,string>} overrides @param {{tracked?:boolean,paths?:string[] | null}} options */
 function kernelTerminologySources(overrides = new Map(), { tracked = true, paths = null } = {}) {
+  /** @type {Map<string,string>} */
   const sources = new Map();
   if (tracked)
     for (const path of trackedProjectFiles()) sources.set(path, readFileSync(path, "utf8"));
@@ -1233,7 +1354,9 @@ function kernelTerminologySources(overrides = new Map(), { tracked = true, paths
   return { sources, selected: paths ? new Set(paths.map((path) => resolve(root, path))) : null };
 }
 
+/** @param {Map<string,string>} moduleRenames */
 function moduleSpecifierStems(moduleRenames) {
+  /** @type {Set<string>} */
   const stems = new Set();
   for (const from of moduleRenames.keys()) {
     const base = from
@@ -1256,11 +1379,13 @@ function moduleSpecifierStems(moduleRenames) {
 // falls back to disk for anything a root file imports, so semantic
 // resolution (declarations, findRenameLocations, alias checks) is
 // unaffected.
+/** @param {Map<string,string>} sources @param {Map<string,string>} overrides @param {{renameMap:Map<string,string>,declarationPaths:Map<string,string>,moduleRenames:Map<string,string> | null}} options */
 function kernelTerminologyScanPaths(
   sources,
   overrides,
   { renameMap, declarationPaths, moduleRenames },
 ) {
+  /** @type {Set<string>} */
   const scan = new Set();
   for (const path of overrides.keys()) scan.add(resolve(root, path));
   // A declaration path may name a file that no longer exists (a stale
@@ -1284,6 +1409,7 @@ function kernelTerminologyScanPaths(
   return scan;
 }
 
+/** @param {Map<string,string>} overrides @param {KernelOptions} options */
 export function migrateKernelTerminologySources(overrides = new Map(), options = {}) {
   const { allowUnsupported = false } = options;
   const renameMap = options.renameMap ?? KERNEL_TERMINOLOGY_RENAMES;
@@ -1307,9 +1433,11 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
   const checker = program.getTypeChecker();
   // The language service already parses the scanned files. Reuse its trees;
   // only parse directly if the compiler omitted a source from the program.
+  /** @type {Map<string,ts.SourceFile>} */
   const parsed = new Map();
   for (const path of scanPaths) {
-    const text = sources.get(path);
+    const text = requiredEntry(sources, path);
+
     parsed.set(
       path,
       program.getSourceFile(path) ??
@@ -1317,6 +1445,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     );
   }
   const declarations = [];
+  /** @type {Map<ts.Symbol,{path:string,name:ts.Identifier}>} */
   const declarationSymbols = new Map();
   for (const [path, sourceFile] of parsed) {
     for (const name of kernelDeclarationNodes(sourceFile, renameMap)) {
@@ -1337,7 +1466,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     for (const [name, path] of declarationPaths) {
       if (found.has(name)) continue;
       const sourceFile = parsed.get(resolve(root, path));
-      const target = renameMap.get(name);
+      const target = requiredEntry(renameMap, name);
       if (!sourceFile || !hasKernelDeclaration(sourceFile, target))
         throw new MigrationError(
           `cannot rename ${name}: neither it nor ${target} is declared in ${path}`,
@@ -1345,10 +1474,14 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     }
   }
 
+  /** @type {Map<string,SourceEdit[]>} */
   const editsByPath = new Map();
+  /** @type {Map<string,string[]>} */
   const unsupportedByPath = new Map();
+  /** @param {string} path @param {string} message */
   const addUnsupported = (path, message) =>
     unsupportedByPath.set(path, [...(unsupportedByPath.get(path) ?? []), message]);
+  /** @param {string} path @param {SourceEdit} edit */
   const addEdit = (path, edit) => {
     const key = kernelEditKey(path, edit.start, edit.end);
     const prior = (editsByPath.get(path) ?? []).find(
@@ -1357,24 +1490,23 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     if (!prior) editsByPath.set(path, [...(editsByPath.get(path) ?? []), edit]);
   };
   for (const record of declarations) {
-    const target = renameMap.get(record.name.text);
+    const target = requiredEntry(renameMap, record.name.text);
     const fileName = resolve(record.path);
     const renameInfo = language.getRenameInfo(fileName, record.name.getStart(), {
       allowRenameOfImportPath: false,
     });
     if (!renameInfo.canRename) {
       if (allowUnsupported) {
-        addUnsupported(
-          record.path,
-          `${record.path}: ${renameInfo.localizedErrorMessage ?? "unsupported symbol"}`,
-        );
+        addUnsupported(record.path, `${record.path}: ${renameInfo.localizedErrorMessage}`);
         continue;
       }
       throw new MigrationError(
-        `cannot rename ${record.name.text} in ${record.path}: ${renameInfo.localizedErrorMessage ?? "unsupported symbol"}`,
+        `cannot rename ${record.name.text} in ${record.path}: ${renameInfo.localizedErrorMessage}`,
       );
     }
-    const locations = language.findRenameLocations(fileName, record.name.getStart(), false, false);
+    const locations = language.findRenameLocations(fileName, record.name.getStart(), false, false, {
+      providePrefixAndSuffixTextForRename: false,
+    });
     if (!locations?.length) {
       if (allowUnsupported) {
         addUnsupported(record.path, `${record.path}: no references found for ${record.name.text}`);
@@ -1391,7 +1523,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     const collision = scopeSymbols.find(
       (symbol) => symbol.name === target && symbol !== record.symbol,
     );
-    const owner = record.name.parent?.parent;
+    const owner = record.name.parent.parent;
     const memberCollision =
       (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) &&
       owner.members.some(
@@ -1433,7 +1565,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
       }
       const start = location.textSpan.start;
       const end = start + location.textSpan.length;
-      const before = sources.get(locationPath).slice(start, end);
+      const before = requiredEntry(sources, locationPath).slice(start, end);
       if (before !== record.name.text) {
         if (allowUnsupported) {
           addUnsupported(
@@ -1453,7 +1585,9 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
   if (moduleRenames) {
     for (const [path, sourceFile] of parsed) {
       if (!/\.tsx?$/.test(path)) continue;
-      const source = sources.get(path);
+      const source = requiredEntry(sources, path);
+
+      /** @param {ts.Node} literal */
       const addModuleEdit = (literal) => {
         const change = mountModuleChange(path, source, literal, moduleRenames);
         if (change) addEdit(path, change);
@@ -1466,6 +1600,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
         )
           addModuleEdit(statement.moduleSpecifier);
       }
+      /** @param {ts.Node} node */
       const visit = (node) => {
         if (
           ts.isCallExpression(node) &&
@@ -1499,7 +1634,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
         if (tracked) {
           const symbol = checker.getSymbolAtLocation(node);
           let resolved = symbol;
-          if (resolved?.flags & ts.SymbolFlags.Alias) {
+          if (resolved && resolved.flags & ts.SymbolFlags.Alias) {
             try {
               resolved = checker.getAliasedSymbol(resolved);
             } catch {}
@@ -1517,6 +1652,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     }
   }
 
+  /** @type {Map<string,MigrationOutput>} */
   const results = new Map();
   for (const [path, source] of sources) {
     if (selected && !selected.has(path)) continue;
@@ -1530,6 +1666,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
   return results;
 }
 
+/** @param {string} path @param {string} text */
 function migrateKernelTerminologySource(path, text) {
   const results = migrateKernelTerminologySources(new Map([[resolve(root, path), text]]), {
     tracked: false,
@@ -1542,11 +1679,13 @@ function migrateKernelTerminologySource(path, text) {
     }
   );
 }
+/** @param {string} name */
 function internalRenameName(name) {
-  if (INTERNAL_COLOR_RENAMES.has(name)) return INTERNAL_COLOR_RENAMES.get(name);
+  if (INTERNAL_COLOR_RENAMES.has(name)) return requiredEntry(INTERNAL_COLOR_RENAMES, name);
   if (/^R[A-Z][a-z]/.test(name)) return name.slice(1);
   return null;
 }
+/** @param {ts.Node} node */
 function declarationName(node) {
   if (
     ts.isClassDeclaration(node) ||
@@ -1556,11 +1695,14 @@ function declarationName(node) {
     ts.isEnumDeclaration(node) ||
     ts.isVariableDeclaration(node)
   )
-    return ts.isIdentifier(node.name) ? node.name : null;
+    return node.name && ts.isIdentifier(node.name) ? node.name : null;
   return null;
 }
+/** @param {ts.SourceFile} sourceFile */
 function collectWidgetDeclarations(sourceFile) {
+  /** @type {{node:ts.Node,name:ts.Identifier}[]} */
   const declarations = [];
+  /** @param {ts.Node} node */
   const visit = (node) => {
     const name = declarationName(node);
     if (name && internalRenameName(name.text)) declarations.push({ node, name });
@@ -1569,11 +1711,15 @@ function collectWidgetDeclarations(sourceFile) {
   visit(sourceFile);
   return declarations;
 }
+/** @param {ts.SourceFile} sourceFile @param {Set<ts.Node>} excludedStatements */
 function collectBindingNames(sourceFile, excludedStatements) {
+  /** @type {Set<string>} */
   const names = new Set();
+  /** @param {ts.Node | undefined} name */
   const add = (name) => {
     if (name && ts.isIdentifier(name)) names.add(name.text);
   };
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (excludedStatements.has(node)) return;
     if (ts.isImportSpecifier(node) || ts.isNamespaceImport(node) || ts.isImportClause(node))
@@ -1585,12 +1731,15 @@ function collectBindingNames(sourceFile, excludedStatements) {
   visit(sourceFile);
   return names;
 }
+/** @param {ts.Node} node @param {Map<string,string>} renameNames */
 function redundantTypeAlias(node, renameNames) {
   if (!ts.isTypeAliasDeclaration(node) || !ts.isIdentifier(node.name)) return false;
   if (!ts.isTypeReferenceNode(node.type) || !ts.isIdentifier(node.type.typeName)) return false;
   return renameNames.get(node.type.typeName.text) === node.name.text;
 }
+/** @param {ts.SourceFile} sourceFile @param {string} source @param {string} path @param {Map<string,string>} renameNames */
 function exportRewrite(sourceFile, source, path, renameNames) {
+  /** @type {SourceEdit[]} */
   const edits = [];
   const ranges = [];
   for (const statement of sourceFile.statements) {
@@ -1607,7 +1756,7 @@ function exportRewrite(sourceFile, source, path, renameNames) {
       const sourceToken = source.slice(importedNode.getStart(), importedNode.end);
       const nextSource =
         ts.isStringLiteral(importedNode) || ts.isNoSubstitutionTemplateLiteral(importedNode)
-          ? `${sourceToken[0]}${replacementName}${sourceToken[sourceToken.length - 1]}`
+          ? `${String(sourceToken[0])}${replacementName}${String(sourceToken[sourceToken.length - 1])}`
           : replacementName;
       const next = compatibility
         ? `${prefix}${nextSource} as ${sourceName}`
@@ -1629,27 +1778,35 @@ function exportRewrite(sourceFile, source, path, renameNames) {
   }
   return { edits, ranges };
 }
+/** @param {Map<string,string>} overrides */
 export function migrateWidgetInternalsSources(overrides) {
+  /** @type {Map<string,string>} */
   const sources = new Map();
   for (const path of sdkGuiFiles()) sources.set(path, readFileSync(path, "utf8"));
   for (const [path, text] of overrides) sources.set(resolve(root, path), text);
+  /** @type {Map<string,ts.SourceFile>} */
   const parsed = new Map();
   for (const [path, text] of sources)
     parsed.set(
       path,
       ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path)),
     );
+  /** @type {Map<string,string>} */
   const renameNames = new Map();
   const declarations = [];
+  /** @type {Map<string,Set<ts.Node>>} */
   const aliasStatements = new Map();
   for (const [path, sourceFile] of parsed) {
     if (!isWidgetSourcePath(path)) continue;
+    /** @type {Set<ts.Node>} */
     const fileAliases = new Set();
     for (const statement of sourceFile.statements)
       if (redundantTypeAlias(statement, renameNames)) fileAliases.add(statement);
     aliasStatements.set(path, fileAliases);
     for (const record of collectWidgetDeclarations(sourceFile)) {
       const replacement = internalRenameName(record.name.text);
+      if (replacement === null)
+        throw new MigrationError(`Unknown internal declaration: ${record.name.text}`);
       renameNames.set(record.name.text, replacement);
       declarations.push({ path, sourceFile, ...record });
     }
@@ -1658,16 +1815,20 @@ export function migrateWidgetInternalsSources(overrides) {
   // after collecting symbols from every widget module.
   for (const [path, sourceFile] of parsed) {
     if (!isWidgetSourcePath(path)) continue;
+    /** @type {Set<ts.Node>} */
     const aliases = new Set();
     for (const statement of sourceFile.statements)
       if (redundantTypeAlias(statement, renameNames)) aliases.add(statement);
     aliasStatements.set(path, aliases);
   }
+  /** @type {Map<string,{start:number,end:number}[]>} */
   const exportRanges = new Map();
+  /** @type {Map<string,SourceEdit[]>} */
   const editsByPath = new Map();
+  /** @param {string} path @param {SourceEdit} edit */
   const addEdit = (path, edit) => editsByPath.set(path, [...(editsByPath.get(path) ?? []), edit]);
   for (const [path, sourceFile] of parsed) {
-    const rewritten = exportRewrite(sourceFile, sources.get(path), path, renameNames);
+    const rewritten = exportRewrite(sourceFile, requiredEntry(sources, path), path, renameNames);
     exportRanges.set(path, rewritten.ranges);
     for (const edit of rewritten.edits) addEdit(path, edit);
     for (const statement of aliasStatements.get(path) ?? [])
@@ -1675,7 +1836,7 @@ export function migrateWidgetInternalsSources(overrides) {
         start: statement.getStart(),
         end: statement.end,
         replacement: "",
-        before: sources.get(path).slice(statement.getStart(), statement.end),
+        before: requiredEntry(sources, path).slice(statement.getStart(), statement.end),
         after: "",
       });
   }
@@ -1691,14 +1852,18 @@ export function migrateWidgetInternalsSources(overrides) {
     });
     if (!renameInfo.canRename)
       throw new MigrationError(
-        `cannot rename ${record.name.text} in ${record.path}: ${renameInfo.localizedErrorMessage ?? "unsupported symbol"}`,
+        `cannot rename ${record.name.text} in ${record.path}: ${renameInfo.localizedErrorMessage}`,
       );
-    const locations = language.findRenameLocations(fileName, record.name.getStart(), false, false);
+    const locations = language.findRenameLocations(fileName, record.name.getStart(), false, false, {
+      providePrefixAndSuffixTextForRename: false,
+    });
     if (!locations?.length)
       throw new MigrationError(
         `cannot rename ${record.name.text} in ${record.path}: no references found`,
       );
     const target = internalRenameName(record.name.text);
+    if (target === null)
+      throw new MigrationError(`Unknown internal declaration: ${record.name.text}`);
     const excluded = aliasStatements.get(fileName) ?? new Set();
     const localNames = collectBindingNames(record.sourceFile, excluded);
     if (localNames.has(target) && target !== record.name.text)
@@ -1723,18 +1888,19 @@ export function migrateWidgetInternalsSources(overrides) {
         )
       )
         continue;
-      const key = `${locationPath}\u0000${start}\u0000${end}`;
+      const key = `${locationPath}\u0000${String(start)}\u0000${String(end)}`;
       if (seen.has(key)) continue;
       seen.add(key);
       addEdit(locationPath, {
         start,
         end,
         replacement: target,
-        before: sources.get(locationPath).slice(start, end),
+        before: requiredEntry(sources, locationPath).slice(start, end),
         after: target,
       });
     }
   }
+  /** @type {Map<string,MigrationOutput>} */
   const results = new Map();
   for (const [path, source] of sources) {
     const changes = editsByPath.get(path) ?? [];
@@ -1746,6 +1912,7 @@ export function migrateWidgetInternalsSources(overrides) {
   }
   return results;
 }
+/** @param {string} path @param {string} text */
 function migrateWidgetInternalsSource(path, text) {
   const results = migrateWidgetInternalsSources(new Map([[resolve(root, path), text]]));
   return (
@@ -1756,10 +1923,13 @@ function migrateWidgetInternalsSource(path, text) {
     }
   );
 }
+/** @param {string} path @param {string} source @param {ts.SourceFile} sourceFile @param {ts.ImportSpecifier} element @param {string} nextName @param {ReturnType<typeof createLanguageService>} language */
 function renameBindingReferences(path, source, sourceFile, element, nextName, language) {
   if (!ts.isIdentifier(element.name) || element.name.text === nextName) return [];
   const { fileName, service } = language;
-  const locations = service.findRenameLocations(fileName, element.name.getStart(), false, false);
+  const locations = service.findRenameLocations(fileName, element.name.getStart(), false, false, {
+    providePrefixAndSuffixTextForRename: false,
+  });
   return (locations ?? [])
     .filter((location) => resolve(location.fileName) === fileName)
     .filter((location) => {
@@ -1792,18 +1962,23 @@ function renameBindingReferences(path, source, sourceFile, element, nextName, la
       };
     });
 }
+/** @param {ts.SourceFile} sourceFile @param {string} source @param {{binding:ts.NamespaceImport}[]} namespaceBindings @param {string[]} unsupported */
 function namespaceColorChanges(sourceFile, source, namespaceBindings, unsupported) {
+  /** @type {SourceEdit[]} */
   const edits = [];
   const namespaceNames = new Map(
     namespaceBindings.map(({ binding }) => [binding.name.text, binding.name]),
   );
+  /** @type {Set<string>} */
   const shadowed = new Set();
+  /** @param {ts.BindingName} name */
   const addBindingName = (name) => {
     if (ts.isIdentifier(name)) shadowed.add(name.text);
     else if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name))
       for (const element of name.elements)
         if (ts.isBindingElement(element)) addBindingName(element.name);
   };
+  /** @param {ts.Node} node */
   const collectShadowingDeclarations = (node) => {
     if (ts.isImportDeclaration(node)) return;
     if (
@@ -1825,7 +2000,9 @@ function namespaceColorChanges(sourceFile, source, namespaceBindings, unsupporte
     ts.forEachChild(node, collectShadowingDeclarations);
   };
   collectShadowingDeclarations(sourceFile);
+  /** @type {Set<string>} */
   const dynamicNamespaceNames = new Set();
+  /** @param {ts.Node | undefined} node */
   const isToolkitDynamicImport = (node) => {
     if (!node) return false;
     const expression = ts.isAwaitExpression(node) ? node.expression : node;
@@ -1837,6 +2014,7 @@ function namespaceColorChanges(sourceFile, source, namespaceBindings, unsupporte
       isToolkitModule(expression.arguments[0].text)
     );
   };
+  /** @param {ts.Node} node */
   const collectDynamicNamespaces = (node) => {
     if (
       ts.isVariableDeclaration(node) &&
@@ -1847,6 +2025,7 @@ function namespaceColorChanges(sourceFile, source, namespaceBindings, unsupporte
     ts.forEachChild(node, collectDynamicNamespaces);
   };
   collectDynamicNamespaces(sourceFile);
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
       const namespace = namespaceNames.get(node.expression.text);
@@ -1887,15 +2066,12 @@ function namespaceColorChanges(sourceFile, source, namespaceBindings, unsupporte
         );
       } else if (namespace) {
         const argument = node.argumentExpression;
-        if (
-          argument &&
-          (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
-        ) {
+        if (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument)) {
           const replacement = TYPED_COLOR_RENAMES.get(argument.text);
           if (replacement) {
             const before = source.slice(argument.getStart(), argument.end);
             const quote = before[0] === "`" ? "`" : before[0];
-            const next = `${quote}${replacement}${quote}`;
+            const next = `${String(quote)}${replacement}${String(quote)}`;
             edits.push({
               start: argument.getStart(),
               end: argument.end,
@@ -1916,15 +2092,17 @@ function namespaceColorChanges(sourceFile, source, namespaceBindings, unsupporte
   visit(sourceFile);
   return edits;
 }
+/** @param {NamedBinding} element @param {ts.ImportDeclaration} statement @param {{renameTypedColors?:boolean}} options */
 function checkExport(element, statement, { renameTypedColors = false } = {}) {
   const imported = importedText(element);
   const publicName = renameTypedColors ? (TYPED_COLOR_RENAMES.get(imported) ?? imported) : imported;
   if (!TOOLKIT_EXPORTS.has(publicName))
     throw new MigrationError(
-      `cannot canonicalize ${imported} from ${statement.moduleSpecifier.text}: it is not exported by sdk/gui/toolkit.ts`,
+      `cannot canonicalize ${imported} from ${ts.isStringLiteral(statement.moduleSpecifier) ? statement.moduleSpecifier.text : statement.moduleSpecifier.getText()}: it is not exported by sdk/gui/toolkit.ts`,
     );
 }
 
+/** @param {string} sourcePath @param {string} module */
 function reactiveModuleKind(sourcePath, module) {
   if (isToolkitModuleFrom(sourcePath, module)) return "toolkit";
   const clean = module.replace(/[?#].*$/, "");
@@ -1935,10 +2113,12 @@ function reactiveModuleKind(sourcePath, module) {
   return null;
 }
 
+/** @param {string} source @param {ts.Node} element */
 function reactiveElementHasComment(source, element) {
   return /\/\/|\/\*/.test(source.slice(element.getStart(), element.end));
 }
 
+/** @param {{language:ts.LanguageService,checker:ts.TypeChecker,sources:Map<string,string>,path:string,node:ts.Identifier,target:string,label:string,addEdit:(path:string,edit:SourceEdit)=>void,allowCollision?:boolean,skipLocation?:(path:string,start:number,end:number)=>boolean | undefined}} options */
 function reactiveRenameSymbol({
   language,
   checker,
@@ -1954,42 +2134,46 @@ function reactiveRenameSymbol({
   const fileName = resolve(path);
   const program = language.getProgram();
   const sourceFile = program?.getSourceFile(fileName);
-  let compilerNode = null;
+  /** @type {{node: ts.Identifier | null}} */
+  const found = { node: null };
   if (sourceFile) {
+    /** @param {ts.Node} candidate */
     const findNode = (candidate) => {
-      if (compilerNode) return;
+      if (found.node) return;
       if (
         ts.isIdentifier(candidate) &&
         candidate.getStart() === node.getStart() &&
         candidate.end === node.end &&
         candidate.text === node.text
       ) {
-        compilerNode = candidate;
+        found.node = candidate;
         return;
       }
       ts.forEachChild(candidate, findNode);
     };
     findNode(sourceFile);
   }
-  const symbol = compilerNode ? checker.getSymbolAtLocation(compilerNode) : null;
-  if (!symbol)
+  const symbol = found.node ? checker.getSymbolAtLocation(found.node) : null;
+  if (!symbol || !found.node)
     throw new MigrationError(`cannot rename ${label} in ${path}: unresolved compiler symbol`);
   const collision = checker
     .getSymbolsInScope(
-      compilerNode,
+      found.node,
       ts.SymbolFlags.Value | ts.SymbolFlags.Type | ts.SymbolFlags.Namespace,
     )
     .find((candidate) => candidate.name === target && candidate !== symbol);
   if (collision && !allowCollision)
     throw new MigrationError(`cannot rename ${label} in ${path}: local binding ${target} collides`);
-  const renameInfo = language.getRenameInfo(fileName, compilerNode.getStart(), {
+  const renameInfo = language.getRenameInfo(fileName, found.node.getStart(), {
     allowRenameOfImportPath: false,
   });
   if (!renameInfo.canRename)
     throw new MigrationError(
-      `cannot rename ${label} in ${path}: ${renameInfo.localizedErrorMessage ?? "unsupported symbol"}`,
+      `cannot rename ${label} in ${path}: ${renameInfo.localizedErrorMessage}`,
     );
-  const locations = language.findRenameLocations(fileName, compilerNode.getStart(), false, false);
+  const locations = language.findRenameLocations(fileName, found.node.getStart(), false, false, {
+    providePrefixAndSuffixTextForRename: false,
+  });
   if (!locations?.length)
     throw new MigrationError(`cannot rename ${label} in ${path}: no references found`);
   for (const location of locations) {
@@ -2003,17 +2187,20 @@ function reactiveRenameSymbol({
     const start = location.textSpan.start;
     const end = start + location.textSpan.length;
     if (skipLocation?.(locationPath, start, end)) continue;
-    const before = sources.get(locationPath).slice(start, end);
+    const before = requiredEntry(sources, locationPath).slice(start, end);
     if (before !== node.text)
       throw new MigrationError(`cannot rename ${label} in ${path}: unknown compiler rename shape`);
     addEdit(locationPath, { start, end, replacement: target, before, after: target });
   }
 }
 
+/** @param {Map<string,string>} overrides */
 export function migrateReactiveHelpersSources(overrides = new Map()) {
+  /** @type {Map<string,string>} */
   const sources = new Map();
   for (const [path, text] of overrides) sources.set(resolve(root, path), text);
   if (!sources.size) throw new MigrationError("at least one source path is required");
+  /** @type {Map<string,ts.SourceFile>} */
   const parsed = new Map();
   for (const [path, text] of sources)
     parsed.set(
@@ -2027,7 +2214,9 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
   // Keep the source files parsed from `sources`: the language service may
   // resolve a same-path checkout file while constructing its program, but all
   // edit spans must refer to the caller-provided text.
+  /** @type {Map<string,SourceEdit[]>} */
   const editsByPath = new Map();
+  /** @param {string} path @param {SourceEdit} edit */
   const addEdit = (path, edit) => {
     const edits = editsByPath.get(path) ?? [];
     const duplicate = edits.find(
@@ -2053,6 +2242,7 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
     edits.push(edit);
     editsByPath.set(path, edits);
   };
+  /** @type {Set<ts.ImportSpecifier>} */
   const duplicateToolkitElements = new Set();
   for (const [path, sourceFile] of parsed) {
     const seen = new Set();
@@ -2070,7 +2260,9 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
           ? localText(element)
           : (REACTIVE_HELPER_RENAMES.get(imported) ?? localText(element));
         const bindingKey = `${finalImported}\u0000${local}\u0000${
-          statement.importClause.isTypeOnly || element.isTypeOnly ? "type" : "value"
+          statement.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword || element.isTypeOnly
+            ? "type"
+            : "value"
         }`;
         if (seen.has(bindingKey)) duplicateToolkitElements.add(element);
         else seen.add(bindingKey);
@@ -2089,9 +2281,9 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
       }
       if (ts.isVariableStatement(statement)) {
         const declaration = statement.declarationList.declarations.find(
-          (item) => item.name?.text === "bindRetained",
+          (item) => ts.isIdentifier(item.name) && item.name.text === "bindRetained",
         );
-        if (declaration) {
+        if (declaration && ts.isIdentifier(declaration.name)) {
           bindDeclaration = declaration.name;
           break;
         }
@@ -2120,9 +2312,11 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
     });
 
   for (const [path, sourceFile] of parsed) {
-    const source = sources.get(path);
+    const source = requiredEntry(sources, path);
+
     const imports = sourceFile.statements.filter(
-      (statement) => ts.isImportDeclaration(statement) && statement.importClause,
+      /** @param {ts.Statement} statement @returns {statement is BoundImport} */
+      (statement) => ts.isImportDeclaration(statement) && !!statement.importClause,
     );
     for (const statement of imports) {
       if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
@@ -2132,6 +2326,7 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
       if (!kind) {
         if (isToolkitModuleFrom(path, module) && bindings && ts.isNamespaceImport(bindings)) {
           const namespace = bindings.name.text;
+          /** @param {ts.Node} node */
           const visit = (node) => {
             if (
               (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
@@ -2157,6 +2352,7 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
       if (!bindings || !ts.isNamedImports(bindings)) {
         if (bindings && ts.isNamespaceImport(bindings)) {
           const namespace = bindings.name.text;
+          /** @param {ts.Node} node */
           const visit = (node) => {
             if (
               (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
@@ -2241,7 +2437,7 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
           continue;
         }
         if (kind === "toolkit" && REACTIVE_HELPER_RENAMES.has(imported)) {
-          const target = REACTIVE_HELPER_RENAMES.get(imported);
+          const target = requiredEntry(REACTIVE_HELPER_RENAMES, imported);
           if (reactiveElementHasComment(source, element))
             throw new MigrationError(
               `cannot migrate ${imported} in ${path}: unsupported commented alias`,
@@ -2323,7 +2519,7 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
       // Some TypeScript versions expose export aliases with the source and
       // public names reversed. Keep the natural each alias deterministic.
       const statementText = source.slice(statement.getStart(), statement.end);
-      const eachAlias = statementText.match(/each\s+as\s+retainedEach/);
+      const eachAlias = /each\s+as\s+retainedEach/.exec(statementText);
       if (eachAlias) {
         const start = statement.getStart() + eachAlias.index;
         addEdit(path, {
@@ -2340,7 +2536,8 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
   // rollout (and can occur in two separate toolkit imports). Once both bind
   // to the same final local, retain the first specifier only.
   for (const [path, sourceFile] of parsed) {
-    const source = sources.get(path);
+    const source = requiredEntry(sources, path);
+
     const seen = new Set();
     for (const statement of sourceFile.statements) {
       if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
@@ -2358,7 +2555,9 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
           ? localText(element)
           : (REACTIVE_HELPER_RENAMES.get(imported) ?? localText(element));
         const bindingKey = `${finalImported}\u0000${local}\u0000${
-          statement.importClause.isTypeOnly || element.isTypeOnly ? "type" : "value"
+          statement.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword || element.isTypeOnly
+            ? "type"
+            : "value"
         }`;
         if (!seen.has(bindingKey)) {
           seen.add(bindingKey);
@@ -2375,9 +2574,9 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
             after: "",
           });
         } else {
-          const next = elements[index + 1];
-          const previous = elements[index - 1];
-          const start = next ? element.getStart() : previous.end;
+          const next = elements.at(index + 1);
+          const previous = elements.at(index - 1);
+          const start = next ? element.getStart() : (previous?.end ?? element.getStart());
           const end = next ? next.getStart() : element.end;
           addEdit(path, {
             start,
@@ -2391,6 +2590,7 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
       }
     }
   }
+  /** @type {Map<string,MigrationOutput>} */
   const results = new Map();
   for (const [path, source] of sources) {
     const changes = editsByPath.get(path) ?? [];
@@ -2399,11 +2599,13 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
   return results;
 }
 
+/** @param {string} path @param {string} text */
 function migrateReactiveHelpersSource(path, text) {
   const results = migrateReactiveHelpersSources(new Map([[resolve(root, path), text]]));
   return results.get(resolve(root, path)) ?? { text, changes: [], unsupported: [] };
 }
 
+/** @param {string} path @param {string} text @param {MigrationOptions} options */
 export function migrateSource(
   path,
   text,
@@ -2426,20 +2628,29 @@ export function migrateSource(
   typedColorsOnly ||= renameTypedColors;
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
   const imports = source.statements.filter(
-    (statement) => ts.isImportDeclaration(statement) && statement.importClause,
+    /** @param {ts.Statement} statement @returns {statement is BoundImport} */
+    (statement) => ts.isImportDeclaration(statement) && !!statement.importClause,
   );
+  /** @type {Map<string,ToolkitImportRecord[]>} */
   const toolkit = new Map();
+  /** @type {DirectImportRecord[]} */
   const widgets = [];
+  /** @type {SourceEdit[]} */
   const edits = [];
+  /** @type {SourceEdit[]} */
   const renameEdits = [];
+  /** @type {string[]} */
   const unsupported = [];
+  /** @type {Set<string>} */
   const declaredNames = new Set();
+  /** @param {ts.BindingName} name */
   const addBindingName = (name) => {
     if (ts.isIdentifier(name)) declaredNames.add(name.text);
     else if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name))
       for (const element of name.elements)
         if (ts.isBindingElement(element)) addBindingName(element.name);
   };
+  /** @param {ts.Node} node */
   const collectDeclarations = (node) => {
     if (ts.isImportDeclaration(node)) return;
     if (
@@ -2461,6 +2672,7 @@ export function migrateSource(
     ts.forEachChild(node, collectDeclarations);
   };
   collectDeclarations(source);
+  /** @param {string} imported */
   const aliasCandidate = (imported) =>
     typedColorsOnly
       ? null
@@ -2469,16 +2681,17 @@ export function migrateSource(
         : naturalAlias(imported);
   const reservedNames = new Set(declaredNames);
   for (const record of imports) {
-    const bindings = record.importClause?.namedBindings;
+    const bindings = record.importClause.namedBindings;
     if (!bindings || !ts.isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
       if (element.propertyName || !aliasCandidate(importedText(element)))
         reservedNames.add(localText(element));
     }
   }
+  /** @type {Map<ts.ImportSpecifier,string>} */
   const selectedAliases = new Map();
   for (const record of imports) {
-    const bindings = record.importClause?.namedBindings;
+    const bindings = record.importClause.namedBindings;
     if (!bindings || !ts.isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
       if (element.propertyName) continue;
@@ -2491,8 +2704,10 @@ export function migrateSource(
       reservedNames.add(selected);
     }
   }
+  /** @param {ts.ImportSpecifier} element */
   const aliasOf = (element) =>
     selectedAliases.get(element) ?? aliasCandidate(importedText(element));
+  /** @type {ReturnType<typeof createLanguageService> | undefined} */
   let language;
   const getLanguage = () => (language ??= createLanguageService(path, text));
   for (const statement of imports) {
@@ -2501,7 +2716,7 @@ export function migrateSource(
     const bindings = statement.importClause.namedBindings;
     if (isToolkitModule(module)) {
       if (bindings && ts.isNamedImports(bindings)) {
-        const k = `${module}\u0000${statement.importClause.isTypeOnly ? "type" : "value"}`;
+        const k = `${module}\u0000${statement.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword ? "type" : "value"}`;
         toolkit.set(k, [...(toolkit.get(k) ?? []), { statement, bindings }]);
       }
       continue;
@@ -2512,10 +2727,12 @@ export function migrateSource(
       throw new MigrationError(
         `cannot safely canonicalize ${module}: only named imports are supported`,
       );
-    const filename = `${module
-      .replace(/[?#].*$/, "")
-      .split("/")
-      .pop()}`;
+    const filename = String(
+      module
+        .replace(/[?#].*$/, "")
+        .split("/")
+        .pop(),
+    );
     const sourceExports = WIDGET_EXPORTS.get(filename);
     // An invalid direct import (for example `{ Box }` from box.ts, which only
     // exports RBox) is left alone. It was never a valid widget-module import.
@@ -2530,9 +2747,10 @@ export function migrateSource(
   }
 
   // Validate all resulting locals before constructing edits.
+  /** @type {Map<string,{imported:string,key:string,statement:ts.ImportDeclaration,element:ts.ImportSpecifier}[]>} */
   const locals = new Map();
   for (const record of imports) {
-    const bindings = record.importClause?.namedBindings;
+    const bindings = record.importClause.namedBindings;
     if (!bindings || !ts.isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
       const imported = importedText(element);
@@ -2590,6 +2808,7 @@ export function migrateSource(
       );
     }
   }
+  /** @type {Map<string,{imported:string,local:string,key:string}>} */
   const targets = new Map();
   for (const record of widgets)
     for (const element of record.bindings.elements) {
@@ -2625,22 +2844,25 @@ export function migrateSource(
       );
     }
 
+  /** @type {Map<ToolkitImportRecord,DirectImportRecord[]>} */
   const merges = new Map();
   for (const record of widgets) {
     if (hasInlineComment(record.statement, text)) continue;
     const candidates =
       toolkit.get(
-        `${record.canonical}\u0000${record.statement.importClause.isTypeOnly ? "type" : "value"}`,
+        `${record.canonical}\u0000${record.statement.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword ? "type" : "value"}`,
       ) ?? [];
     if (candidates[0]) merges.set(candidates[0], [...(merges.get(candidates[0]) ?? []), record]);
   }
   const mergedIntoToolkit = new Set([...merges.values()].flat().map((record) => record.statement));
+  /** @type {Map<string,DirectImportRecord[]>} */
   const directGroups = new Map();
   for (const record of widgets) {
     if (mergedIntoToolkit.has(record.statement)) continue;
-    const groupKey = `${record.canonical}\u0000${record.statement.importClause.isTypeOnly ? "type" : "value"}`;
+    const groupKey = `${record.canonical}\u0000${record.statement.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword ? "type" : "value"}`;
     directGroups.set(groupKey, [...(directGroups.get(groupKey) ?? []), record]);
   }
+  /** @type {Map<DirectImportRecord,DirectImportRecord[]>} */
   const directMerges = new Map();
   for (const records of directGroups.values()) {
     const clean = records.filter(({ statement }) => !hasInlineComment(statement, text));
@@ -2675,6 +2897,7 @@ export function migrateSource(
         return key(effective, local, typeOnly(element, target.statement));
       }),
     );
+    /** @type {string[]} */
     const additions = [];
     for (const { bindings: incoming, statement: incomingStatement } of records)
       for (const element of incoming.elements) {
@@ -2748,6 +2971,7 @@ export function migrateSource(
         return key(effective, local, typeOnly(element, statement));
       }),
     );
+    /** @type {string[]} */
     const additions = [];
     for (const { bindings: incoming, statement: incomingStatement } of records)
       for (const element of incoming.elements) {
@@ -2783,7 +3007,7 @@ export function migrateSource(
       });
     const module = statement.moduleSpecifier;
     const beforeModule = text.slice(module.getStart(), module.end);
-    const replacementModule = `${beforeModule[0]}${target.canonical}${beforeModule[beforeModule.length - 1]}`;
+    const replacementModule = `${String(beforeModule[0])}${target.canonical}${String(beforeModule[beforeModule.length - 1])}`;
     if (beforeModule !== replacementModule)
       edits.push({
         start: module.getStart(),
@@ -2808,7 +3032,7 @@ export function migrateSource(
   }
   const mergedWidgetStatements = new Set([
     ...mergedIntoToolkit,
-    ...directMerges.keys().map((record) => record.statement),
+    ...[...directMerges.keys()].map((record) => record.statement),
     ...[...directMerges.values()].flat().map((record) => record.statement),
   ]);
   for (const record of imports) {
@@ -2843,7 +3067,7 @@ export function migrateSource(
     );
     const node = record.statement.moduleSpecifier;
     const before = text.slice(node.getStart(), node.end);
-    const replacement = `${before[0]}${record.canonical}${before[before.length - 1]}`;
+    const replacement = `${String(before[0])}${record.canonical}${String(before[before.length - 1])}`;
     if (before !== replacement)
       edits.push({
         start: node.getStart(),
@@ -2859,7 +3083,7 @@ export function migrateSource(
       if (
         !ts.isStringLiteral(statement.moduleSpecifier) ||
         !isToolkitModule(statement.moduleSpecifier.text) ||
-        statement.importClause?.isTypeOnly
+        statement.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword
       )
         return [];
       const bindings = statement.importClause.namedBindings;
@@ -2874,15 +3098,21 @@ export function migrateSource(
   };
 }
 
+/** @param {string} path @param {string} before @param {string} after @param {SourceEdit[]} changes */
 function displayDiff(path, before, after, changes) {
   if (before === after) return "";
   const lines = [`--- ${path}`, `+++ ${path}`];
   for (const change of [...changes].sort((a, b) => a.start - b.start)) {
     const line = before.slice(0, change.start).split(/\r?\n/).length;
-    lines.push(`@@ line ${line} @@`, `- ${change.before}`, `+ ${change.after}`);
+    lines.push(
+      `@@ line ${String(line)} @@`,
+      `- ${String(change.before)}`,
+      `+ ${String(change.after)}`,
+    );
   }
   return lines.join("\n");
 }
+/** @param {string[]} inputs @param {MigrationOptions} options */
 export function migrateFiles(
   inputs,
   {
@@ -2963,7 +3193,7 @@ export function migrateFiles(
     const results = [];
     for (const [path, result] of resultsByPath) {
       if (!result.changes.length && !result.unsupported.length) continue;
-      const before = sources.get(path);
+      const before = requiredEntry(sources, path);
       const relativePath = relative(root, path);
       results.push({
         path,
@@ -3100,9 +3330,12 @@ function main() {
   let options;
   try {
     options = parseArgs(process.argv.slice(2));
-    if (options.help) return console.log(usage());
+    if (options.help) {
+      console.log(usage());
+      return;
+    }
   } catch (error) {
-    console.error(`✗ ${error.message}`);
+    console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
     console.error(usage());
     process.exitCode = 2;
     return;
@@ -3121,13 +3354,13 @@ function main() {
     });
     const mode = options.write ? "updated" : "would update";
     console.log(
-      `${mode} ${results.length} file(s), ${results.reduce((total, result) => total + result.changes.length, 0)} edit(s).`,
+      `${mode} ${String(results.length)} file(s), ${String(results.reduce((total, result) => total + result.changes.length, 0))} edit(s).`,
     );
     if (!options.write) for (const result of results) console.log(`\n${result.diff}`);
     for (const result of results)
-      for (const finding of result.unsupported ?? []) console.log(`\n? ${finding}`);
+      for (const finding of result.unsupported) console.log(`\n? ${finding}`);
   } catch (error) {
-    console.error(`✗ ${error.message}`);
+    console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 2;
   }
 }

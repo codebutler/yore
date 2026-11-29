@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Every paint recipe is realized in Skia or only names structure; what Skia
 // admits but only partly realizes is reported, once, by name (renderer-boundary
 // audit C1, C2; issues #1493, #1508).
@@ -59,7 +60,7 @@ test("a recipe a DOM stylesheet styles is realized, never structural", () => {
   for (const match of sheets.matchAll(/data-yore-recipe(\^?)="([a-z-]+)"/g)) {
     // A prefix selector styles every recipe it starts.
     const named = recipes.filter((recipe) =>
-      match[1] ? recipe.startsWith(match[2]!) : recipe === match[2],
+      match[1] ? recipe.startsWith(match[2]) : recipe === match[2],
     );
     for (const recipe of named) styled.add(recipe);
   }
@@ -74,7 +75,7 @@ test("the reporter names each gap once, with the first widget that showed it", (
   reporter.report([skiaPaintDegradation(7 as never, "vector-canvas", "vector-text")]);
   reporter.report([skiaPaintDegradation(9 as never, "vector-canvas", "vector-text")]);
   expect(seen.map((value) => value.widget.id)).toEqual([7]);
-  expect(formatSkiaDegradation(seen[0]!)).toBe(
+  expect(formatSkiaDegradation(seen[0])).toBe(
     "[skia-admission] widget 7 (vector-canvas) uses text: Skia could not lay out one of its " +
       "text shapes and leaves it out (missing vector-text). Reported once per renderer; later " +
       "widgets with this gap are not.",
@@ -90,7 +91,10 @@ test("a window of every recipe mounts on Skia with nothing to report", () => {
   const pictureBytesBefore = windowPictures.bytes;
   const seen: SkiaDegradation[] = [];
   const renderer = new SkiaWidgetRenderer("direct", undefined, (value) => seen.push(value));
-  const surface = kit.MakeSurface(80, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 80),
+    "skia-degradation.test.ts:93: expected kit.MakeSurface(80, 80)",
+  );
   const face = readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url));
   const text = new SkiaText(kit, { ui: new Uint8Array(face).buffer });
   const root = new Window({

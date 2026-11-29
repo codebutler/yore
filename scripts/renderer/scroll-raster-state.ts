@@ -114,6 +114,9 @@ export function scrollRasterHazard(
   return visit(tree.scene.rootId, false);
 }
 
+function shift(rect: Rect, top: number): Rect;
+function shift(rect: undefined, top: number): undefined;
+function shift(rect: Rect | undefined, top: number): Rect | undefined;
 function shift(rect: Rect | undefined, top: number): Rect | undefined {
   return rect && { ...rect, top: rect.top + top, bottom: rect.bottom + top };
 }
@@ -128,13 +131,13 @@ export function captureScrollRasterState(
 ): ScrollRasterState | null {
   if (tree.scene.size > 5000) return null;
   const nodes = new Map<WidgetId, NodeState>();
-  let unsupported = false;
+  const status = { unsupported: false };
   const visit = (id: WidgetId, scrolled: boolean) => {
     if (!tree.layout.has(id)) return;
     const node = tree.scene.get(id),
       item = tree.layout.get(id);
     // Their embedded geometry is not normalized by this experiment.
-    if (item.inlineParagraph || item.textWrap) unsupported = true;
+    if (item.inlineParagraph || item.textWrap) status.unsupported = true;
     const source = tree.maskSources.get(id);
     const extent = extents.get(id);
     nodes.set(id, {
@@ -145,8 +148,8 @@ export function captureScrollRasterState(
       layout: scrolled
         ? {
             ...item,
-            rect: shift(item.rect, top)!,
-            contentRect: shift(item.contentRect, top)!,
+            rect: shift(item.rect, top),
+            contentRect: shift(item.contentRect, top),
             checkRect: shift(item.checkRect, top),
             textRect: shift(item.textRect, top),
             textClipRect: shift(item.textClipRect, top),
@@ -159,7 +162,7 @@ export function captureScrollRasterState(
     for (const child of node.children) visit(child, scrolled || id === scroller);
   };
   visit(tree.scene.rootId, false);
-  return unsupported ? null : { nodes };
+  return status.unsupported ? null : { nodes };
 }
 
 function keptOrder(before: readonly WidgetId[], after: readonly WidgetId[]): boolean {

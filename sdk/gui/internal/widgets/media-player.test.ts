@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { VideoPlayer } from "./video-player.ts";
@@ -10,7 +11,7 @@ test("media player exposes playback as value commands and events", async () => {
     .onLoaded(() => events.push("loaded"))
     .onTime((currentTime, duration) => events.push(["time", currentTime, duration]))
     .onPlayingChange((playing) => events.push(["playing", playing]));
-  player.mount(renderer, "media-test");
+  widgetKernel(player).mount(renderer, "media-test");
 
   await player.load("blob:movie");
   const playing = player.play();
@@ -28,7 +29,8 @@ test("media player exposes playback as value commands and events", async () => {
     requestId: 1,
     error: null,
   });
-  await expect(playing).resolves.toBeUndefined();
+  expect(playing).resolves.toBeUndefined();
+  await Promise.resolve();
 
   renderer.emit({ type: "media-loaded", id: player.id });
   renderer.emit({
@@ -53,7 +55,7 @@ test("media player exposes playback as value commands and events", async () => {
 test("media player rejects failed and abandoned play requests", async () => {
   const renderer = new RecordingRenderer();
   const player = new VideoPlayer();
-  player.mount(renderer, "media-test");
+  widgetKernel(player).mount(renderer, "media-test");
 
   const failed = player.play();
   renderer.emit({
@@ -62,9 +64,11 @@ test("media player rejects failed and abandoned play requests", async () => {
     requestId: 1,
     error: "playback blocked",
   });
-  await expect(failed).rejects.toThrow("playback blocked");
+  expect(failed).rejects.toThrow("playback blocked");
+  await Promise.resolve();
 
   const abandoned = player.play();
   player.dispose();
-  await expect(abandoned).rejects.toThrow("media player disposed");
+  expect(abandoned).rejects.toThrow("media player disposed");
+  await Promise.resolve();
 });

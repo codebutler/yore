@@ -16,22 +16,62 @@ export async function verifyGhosttyGraphics() {
     theme: { background: "#ffffff", foreground: "#000000" },
   });
   term.open(host);
+  /** @type {string[]} */
   const replies = [];
-  term.onData((s) => replies.push(s));
+  term.onData((/** @type {unknown} */ s) => {
+    if (typeof s !== "string") throw new Error("Ghostty emitted non-text data");
+    replies.push(s);
+  });
   const wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  /** @param {string} s */
   const write = async (s) => {
     term.write(new TextEncoder().encode(s));
     await wait();
   };
+  /** @param {string} s */
   const gfx = (s) => `\x1b_G${s}\x1b\\`;
   const canvas = host.querySelector("canvas");
+  if (!canvas) throw new Error("Ghostty canvas is missing");
   const ctx = canvas.getContext("2d");
-  const cw = term.renderer.getMetrics().width,
-    ch = term.renderer.getMetrics().height;
+  if (!ctx) throw new Error("Ghostty canvas context is missing");
+  const renderer = /** @type {unknown} */ (term.renderer);
+  if (
+    !renderer ||
+    typeof renderer !== "object" ||
+    !("getMetrics" in renderer) ||
+    typeof renderer.getMetrics !== "function" ||
+    !("render" in renderer) ||
+    typeof renderer.render !== "function"
+  )
+    throw new Error("Ghostty renderer ABI is unavailable");
+  const metrics = /** @type {unknown} */ (Reflect.apply(renderer.getMetrics, renderer, []));
+  if (
+    !metrics ||
+    typeof metrics !== "object" ||
+    !("width" in metrics) ||
+    typeof metrics.width !== "number" ||
+    !("height" in metrics) ||
+    typeof metrics.height !== "number"
+  )
+    throw new Error("Ghostty cell metrics are unavailable");
+  const cw = metrics.width,
+    ch = metrics.height;
+  const wasm = /** @type {unknown} */ (term.wasmTerm);
+  if (
+    !wasm ||
+    typeof wasm !== "object" ||
+    !("iterPlacements" in wasm) ||
+    typeof wasm.iterPlacements !== "function" ||
+    !("getKittyGraphics" in wasm) ||
+    typeof wasm.getKittyGraphics !== "function"
+  )
+    throw new Error("Ghostty graphics ABI is unavailable");
+  /** @param {number} x @param {number} y */
   const pixel = (x, y) => [
     ...ctx.getImageData(Math.round(x * devicePixelRatio), Math.round(y * devicePixelRatio), 1, 1)
       .data,
   ];
+  /** @param {unknown} a @param {unknown} b @param {string} label */
   const equal = (a, b, label) => {
     if (JSON.stringify(a) !== JSON.stringify(b))
       throw Error(label + ": " + JSON.stringify(a) + " != " + JSON.stringify(b));
@@ -41,15 +81,37 @@ export async function verifyGhosttyGraphics() {
     equal(replies.splice(0), [gfx("i=9;OK")], "query");
     await write(gfx("a=T,f=32,s=1,v=1,i=1,c=6,r=4,q=2;/wAAgA"));
     const first = pixel(cw * 2, ch * 2);
-    term.renderer.render(term.wasmTerm, true, 0, term);
+    Reflect.apply(renderer.render, renderer, [wasm, true, 0, term]);
     equal(pixel(cw * 2, ch * 2), first, "alpha stability");
     await write("\x1b[H" + gfx("a=T,f=32,s=1,v=1,i=1,c=6,r=4,q=2;AAD//w=="));
     equal(pixel(cw * 2, ch * 2), [0, 0, 255, 255], "replacement");
     await write(gfx("a=d,d=I,i=1"));
     equal(pixel(cw * 2, ch * 2), [255, 255, 255, 255], "delete restores background");
     await write("\x1b[H" + gfx("a=T,f=24,s=1,v=1,i=2,c=6,r=4,q=2;/wAA") + "\r\n".repeat(16));
-    const row = [...term.wasmTerm.iterPlacements(term.wasmTerm.getKittyGraphics(), false)][0]
-      .viewportRow;
+    const graphics = /** @type {unknown} */ (Reflect.apply(wasm.getKittyGraphics, wasm, []));
+    const placements = /** @type {unknown} */ (
+      Reflect.apply(wasm.iterPlacements, wasm, [graphics, false])
+    );
+    /** The vendor returns an iterable; its entries stay unknown until inspected.
+     * @param {unknown} value @returns {value is Iterable<unknown>} */
+    function iterable(value) {
+      return (
+        value !== null &&
+        (typeof value === "object" || typeof value === "function") &&
+        Symbol.iterator in value &&
+        typeof value[Symbol.iterator] === "function"
+      );
+    }
+    if (!iterable(placements)) throw new Error("Ghostty placements are not iterable");
+    const placement = [...placements].at(0);
+    if (
+      !placement ||
+      typeof placement !== "object" ||
+      !("viewportRow" in placement) ||
+      typeof placement.viewportRow !== "number"
+    )
+      throw new Error("Ghostty placement row is missing");
+    const row = placement.viewportRow;
     term.scrollToLine(term.getScrollbackLength());
     await wait();
     equal(

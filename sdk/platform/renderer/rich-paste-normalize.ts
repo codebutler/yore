@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // Foreign HTML pasted into a rich document, brought into the document's own
 // vocabulary (`rich-page-vocabulary.ts`) before it is inserted, the same way
 // for both renderers. What a word processor, a spreadsheet or a web page puts
@@ -179,7 +180,7 @@ function normalizeNode(node: RichHtmlNode, vocabulary: RichTextVocabulary): Rich
   if (tag === "TABLE") return normalizeTable(node, vocabulary);
   let children = normalizeNodes(node.childNodes, vocabulary);
   if (tag === "Q") children = [text("“"), ...children, text("”")];
-  const look = looks[tag];
+  const look = propertyAt(looks, tag);
   const name = look?.tag ?? (vocabulary.tags.has(tag) ? tag : blocks.has(tag) ? "DIV" : null);
   // An element the vocabulary has no word for and the user agent gives no
   // look: its contents stand in its place.

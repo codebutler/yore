@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Brush's sharing surface. Wraps sdk/net/yorelink/internal/yorelink-doc.ts (the generic Yjs +
 // Trystero session controller shared with Page/Sheet/Slide) with a stroke-
 // streaming binding: instead of diffing whole document state on a schedule,
@@ -30,6 +31,7 @@ import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts"
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
+import { brushCursorState } from "./cursor-state.ts";
 
 // Cursor pulses: ~20 fps is smooth enough and keeps the network from being
 // flooded by hundreds of pointermoves a second.
@@ -63,7 +65,7 @@ const collab = createYoreLink<BrushShareEntry>({
     // applyStroke.
     const onRemote = (event: Y.YArrayEvent<StrokeEnvelope>, transaction: { origin: string }) => {
       if (transaction.origin === "local") return;
-      const delta = event.changes?.delta || [];
+      const delta = event.changes.delta;
       for (const op of delta) {
         if (op.insert != null) {
           const items = (Array.isArray(op.insert) ? op.insert : [op.insert]) as StrokeEnvelope[];
@@ -102,21 +104,23 @@ export const { isSharing, startHost, startPeer, stopSharing } = collab;
 // it to peers via Y.Array. The transact origin 'local' prevents the
 // binding's own observer from double-painting strokes that the local
 // pointer handler already drew.
-export async function broadcastStroke(entry: BrushShareEntry, stroke: BrushDraft): Promise<void> {
-  const share = shareState(entry);
-  if (!isSharing(entry) || !share) return;
-  const id = currentIdentity();
-  const enriched: StrokeEnvelope = {
-    ...stroke,
-    strokeId: stroke.strokeId || newStrokeId(),
-    fromPubkey: id?.pubkey,
-    fromName: id?.screenName ?? undefined,
-    ts: Date.now(),
-  };
-  share.ydoc.transact(() => {
-    share.yArr.push([enriched]);
-  }, "local");
-  share.trace("publish", { origin: "local", strokeId: enriched.strokeId });
+export function broadcastStroke(entry: BrushShareEntry, stroke: BrushDraft): Promise<void> {
+  return promiseFrom(() => {
+    const share = shareState(entry);
+    if (!isSharing(entry) || !share) return;
+    const id = currentIdentity();
+    const enriched: StrokeEnvelope = {
+      ...stroke,
+      strokeId: stroke.strokeId || newStrokeId(),
+      fromPubkey: id?.pubkey,
+      fromName: id?.screenName ?? undefined,
+      ts: Date.now(),
+    };
+    share.ydoc.transact(() => {
+      share.yArr.push([enriched]);
+    }, "local");
+    share.trace("publish", { origin: "local", strokeId: enriched.strokeId });
+  });
 }
 
 export function broadcastCursor(entry: BrushShareEntry, x: number, y: number): void {
@@ -125,7 +129,7 @@ export function broadcastCursor(entry: BrushShareEntry, x: number, y: number): v
   const now = Date.now();
   if (now - share.lastCursorSentAt < CURSOR_THROTTLE_MS) return;
   share.lastCursorSentAt = now;
-  const local = share.awareness.getLocalState() || {};
+  const local: Record<string, unknown> = share.awareness.getLocalState() || {};
   share.awareness.setLocalState({
     ...local,
     cursor: { x: x | 0, y: y | 0 },
@@ -178,10 +182,10 @@ function renderCursors(entry: BrushShareEntry, cursors: VectorCanvas): void {
   const localId = awareness.clientID;
   for (const [clientId, st] of awareness.getStates()) {
     if (clientId === localId) continue;
-    const cursor = st?.cursor;
-    const user = st?.user;
-    if (!cursor || !user) continue;
-    const color = cursorColorForPubkey(user.pubkey || String(clientId));
+    const state: unknown = st;
+    const cursor = brushCursorState(state, clientId);
+    if (!cursor) continue;
+    const color = cursorColorForPubkey(cursor.pubkey);
     const paint = { type: "solid" as const, color: hexColor(color) };
     nodes.push({
       kind: "path",
@@ -194,7 +198,7 @@ function renderCursors(entry: BrushShareEntry, cursors: VectorCanvas): void {
       ],
       paint,
     });
-    const name = user.name || "";
+    const name = cursor.name;
     if (name) {
       const w = name.length * 7 + 6;
       nodes.push(

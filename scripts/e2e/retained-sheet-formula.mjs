@@ -14,7 +14,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Sheet Formula ${Date.now().toString(36)}`;
@@ -38,8 +38,9 @@ try {
 
   const metrics = await formula.evaluate((input) => {
     const style = getComputedStyle(input);
+    const rect = input.getBoundingClientRect();
     return {
-      rect: input.getBoundingClientRect().toJSON(),
+      rect: { width: rect.width, height: rect.height },
       border: style.border,
       padding: style.padding,
       background: style.backgroundColor,

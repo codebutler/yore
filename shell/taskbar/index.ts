@@ -29,7 +29,9 @@ export function createDesktopShell(options: Omit<DesktopSessionOptions, "service
         taskbarEdge,
         isVertical,
         taskbarOwnsFrame: () => taskbarPlacement().ownsFrame(),
-        placeTaskbar: (edge, thickness) => taskbarPlacement().place(edge, thickness),
+        placeTaskbar: (edge, thickness) => {
+          taskbarPlacement().place(edge, thickness);
+        },
         createDesktopPager,
         initEdge,
         initTaskbarContextMenu,
@@ -44,7 +46,7 @@ export function createDesktopShell(options: Omit<DesktopSessionOptions, "service
   const unbindMenu = bindStartMenu(session.menu);
   return {
     ...session,
-    dispose() {
+    dispose(this: void) {
       unbind();
       unbindMenu();
       session.dispose();

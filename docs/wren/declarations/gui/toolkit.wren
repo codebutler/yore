@@ -160,6 +160,7 @@ record RgbColor {
 
 record SearchFieldOptions {
   placeholder as String or Null
+  magnifier as Bool or Null
 }
 
 record SplitViewOptions {
@@ -261,6 +262,12 @@ class Toolkit {
   // of the `Color`: it is frozen, and stops following the theme. A hex has no
   // alpha, so the colour's opacity is dropped.
   static resolveColorHex(color as Color) as String
+
+  // A slash path's crumbs: the root, then each part down to the last.
+  static slashCrumbs(path as String) as List(of AddressCrumb)
+
+  // A slash path's crumbs: the root, then each part down to the last.
+  static slashCrumbs(path as String, rootLabel as String) as List(of AddressCrumb)
 
   // Opens a listbox on the desktop's floating layer, above its anchor by
   // default, at most 60% of the screen tall.
@@ -379,7 +386,7 @@ class Widget is WidgetNode {
   // The widget's text: a string, or styled runs (`.text(["Saved ",
   // run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings
   // — alignment, line spacing, wrapping — stay on the widget.
-  text as String or Run or List(of String or Run)
+  text as String
 
   // The widget's text: a string, or styled runs (`.text(["Saved ",
   // run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings
@@ -438,7 +445,7 @@ class Widget is WidgetNode {
 
   // Sets the name a screen reader says for the widget, whatever its own text
   // or title (empty: back to the name the widget works out for itself).
-  ariaLabel=(value as String)
+  ariaLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
@@ -458,7 +465,7 @@ class Widget is WidgetNode {
 
   // Sets the top offset (which places a positioned widget): pixels, or a
   // Length.
-  top as String or Num or Length
+  top as Num
 
   // Sets the top offset (which places a positioned widget): pixels, or a
   // Length.
@@ -466,7 +473,7 @@ class Widget is WidgetNode {
 
   // Sets the left offset (which places a positioned widget): pixels, or a
   // Length.
-  left as String or Num or Length
+  left as Num
 
   // Sets the left offset (which places a positioned widget): pixels, or a
   // Length.
@@ -524,9 +531,15 @@ class Widget is WidgetNode {
   // Rounds the widget's corners, by a radius in pixels.
   rounded=(value as Num)
 
+  // Sets how opaque the widget is, from 0 (invisible) to 1.
+  opacity as Num
+
+  // Sets how opaque the widget is, from 0 (invisible) to 1.
+  opacity=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))
+
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
-  font as String or Font
+  font as Font
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
@@ -537,6 +550,14 @@ class Widget is WidgetNode {
 
   // Sets how the text lines up: "left", "center", "right" or "justify".
   textAlign=(value as "left" or "center" or "right" or "justify")
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis as Bool
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis=(value as Bool)
 
   // Marks the widget selected (a list's picked row, a tab): it takes its
   // selectedStyle.
@@ -556,7 +577,7 @@ class Widget is WidgetNode {
 
   // The height of a line of text: a multiple of the text size (0 is
   // "normal"), a length, or a CSS value.
-  lineHeight as String or Num or Length
+  lineHeight as Num
 
   // The height of a line of text: a multiple of the text size (0 is
   // "normal"), a length, or a CSS value.
@@ -755,6 +776,9 @@ class Widget is WidgetNode {
   // The name a screen reader says for the widget: the one given, else its
   // own, or "" when it has none.
   getAriaLabel() as String
+
+  // Follows a signal with the name a screen reader says for the widget.
+  bindAriaLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
 
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
@@ -1439,6 +1463,9 @@ class Widget is WidgetNode {
   // Sets how opaque the widget is, from 0 (invisible) to 1.
   opacity(value as Num) as Widget
 
+  // How opaque the widget is, from 0 (invisible) to 1.
+  getOpacity() as Num
+
   // Paint this subtree as the desktop would in light or dark mode — theme
   // colours and light/dark pairs resolve for that mode, in the user's current
   // accent — whatever mode the desktop is in; null follows the desktop. For
@@ -1573,8 +1600,16 @@ class Widget is WidgetNode {
   // the parent's).
   letterSpacing(value as "inherit" or Num) as Widget
 
-  // Ends text that does not fit with an ellipsis (…) instead of wrapping it.
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
   ellipsis() as Widget
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis(on as Bool) as Widget
+
+  // Whether text that does not fit ends with an ellipsis.
+  isEllipsis() as Bool
 
   // Sets how the widget looks while the pointer is over it (what `style`
   // sets; the rest stays).
@@ -2273,7 +2308,7 @@ class Button is Widget {
   // bind its items' state, or fill it from its `onOpen`, and the open menu
   // shows the change. An icon-only tool button gets the renderer's corner
   // caret; a labeled one (a menubar's File, Help) draws no arrow.
-  menu as Menu
+  menu as Menu or Null
 
   // Pressing the button (click, Enter, Space or Down) opens this menu's
   // items, anchored under it; pressing it again closes it. The menu is live:
@@ -2710,10 +2745,12 @@ class Style {
 // its own text (`value`); `onInput` reports every change, the clear button's
 // included.
 class SearchField is Widget {
-  // An empty search box; `placeholder` is its hint (default "Find").
+  // An empty search box; `placeholder` is its hint (default "Find"), and
+  // `magnifier: false` leaves its magnifier out.
   construct new()
 
-  // An empty search box; `placeholder` is its hint (default "Find").
+  // An empty search box; `placeholder` is its hint (default "Find"), and
+  // `magnifier: false` leaves its magnifier out.
   construct new(opts as SearchFieldOptions)
 
   // Sets the text (without reporting it).
@@ -2946,7 +2983,7 @@ class Window is Widget {
   construct new(options as WindowOptions)
 
   // Sets the title in the window's titlebar (null: its name).
-  title as String or Null
+  title as String
 
   // Sets the title in the window's titlebar (null: its name).
   title=(value as String or Null)
@@ -3005,12 +3042,14 @@ class Window is Widget {
 
   // Prints `content` without ever showing it — a report, a listing, pages
   // composed only for paper — on this window's page setup. The window must be
-  // showing. It keeps the content until the next print.
+  // showing. The content is released (disposed) once the print has ended, or
+  // at the next print on a renderer that cannot tell when it ends.
   printContent(content as WidgetNode) as Window
 
   // Prints `content` without ever showing it — a report, a listing, pages
   // composed only for paper — on this window's page setup. The window must be
-  // showing. It keeps the content until the next print.
+  // showing. The content is released (disposed) once the print has ended, or
+  // at the next print on a renderer that cannot tell when it ends.
   printContent(content as WidgetNode, options as PrintOptions) as Window
 
   // Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels
@@ -3855,7 +3894,7 @@ class SplitView is Widget {
 
   // Puts the divider: the fixed pane's size in pixels, or in a ratio split
   // pane A's share of the width (0 to 1). Dragging the divider moves it too.
-  position as Num
+  position as Num or Null
 
   // Puts the divider: the fixed pane's size in pixels, or in a ratio split
   // pane A's share of the width (0 to 1). Dragging the divider moves it too.
@@ -4103,6 +4142,10 @@ class SelectEntry {
 
   // An icon shown after the label.
   trailingIcon as String or Null
+
+  // Shown dimmed: still picked like any other, but not what the list suggests
+  // (a binding source that does not fit its row).
+  muted as Bool or Null
 
   // A header's text (a row that cannot be picked).
   header as String or Null
@@ -4841,6 +4884,14 @@ class WidgetWheelEvent(of T as Widget) {
 
   // The modifier keys held.
   modifiers as EventModifiers
+
+  // True when the host knows this is a pinch (Safari's trackpad gesture):
+  // `deltaY` is then −100 × ln(the step's scale), so spreading the fingers
+  // gives a negative `deltaY`, as a wheel turned up does. Absent where the
+  // host cannot tell: a Chromium or Firefox pinch arrives as a wheel with
+  // `modifiers.ctrl` in pixels, in the same units, and cannot be told from
+  // Ctrl held over a smooth-scrolling mouse.
+  pinch as Bool or Null
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

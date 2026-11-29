@@ -22,9 +22,15 @@ export function create(context: AppFactoryContext) {
     },
     (window) => buildSpeechView(window),
     {
-      onShow: (view) => view.refresh(),
-      onHide: (view) => view.stop(),
-      onQuit: (view) => view.dispose(),
+      onShow: (view) => {
+        view.refresh();
+      },
+      onHide: (view) => {
+        view.stop();
+      },
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
   return app;

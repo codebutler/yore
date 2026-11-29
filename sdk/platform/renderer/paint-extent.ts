@@ -319,7 +319,7 @@ export function animatedPaintExtent(
   if (!scene.has(id) || !layout.has(id)) return undefined;
   for (
     let parent = scene.get(id).parent;
-    parent !== null && parent !== undefined && scene.has(parent);
+    parent !== null && scene.has(parent);
     parent = scene.get(parent).parent
   ) {
     if (!layout.has(parent)) return undefined;

@@ -72,8 +72,7 @@ export class TextControl extends Widget {
     const edit = applyTextKey(sample.key, was, this.getSelection());
     if (!edit) return;
     const max = this.getMaxLen();
-    if (max !== null && max > 0 && edit.value.length > max && edit.value.length > was.length)
-      return;
+    if (max > 0 && edit.value.length > max && edit.value.length > was.length) return;
     this.editValue(edit.value, edit.caret);
   }
   readonly #inputHandlers: Array<(value: string) => void> = [];
@@ -102,7 +101,9 @@ export class TextControl extends Widget {
   #offerEditCommands(): void {
     claimEditingKeys(this);
     this.deriveEditOperations(() => this.#editOperationsNow());
-    this.onEditCommand((operation) => this.#performEdit(operation));
+    this.onEditCommand((operation) => {
+      this.#performEdit(operation);
+    });
   }
 
   #editOperationsNow(): EditOperation[] {
@@ -373,7 +374,9 @@ export class TextControl extends Widget {
   /** A changed user value commits on Enter in Input, or on focus loss in Input or TextArea. */
   onCommit(handler: (value: string) => void): this {
     this.interactions({ textCommit: true });
-    return this.onChangeEvent((event) => handler(event.value));
+    return this.onChangeEvent((event) => {
+      handler(event.value);
+    });
   }
 
   /** The field lost the focus: its text. */

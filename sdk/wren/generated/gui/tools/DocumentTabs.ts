@@ -35,7 +35,11 @@ export const DocumentTabs = defineClass("DocumentTabs", {
         ),
       ),
       "The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.",
-      { wren: { get: "return this.getTabs()", set: "this.tabs(value)" }, bind: "bindTabs" },
+      {
+        wren: { get: "return this.getTabs()", set: "this.tabs(value)" },
+        bind: "bindTabs",
+        reads: t.list(t.value(DocumentTab)),
+      },
     ),
     activeTab: prop(
       t.optional(t.string),
@@ -48,6 +52,7 @@ export const DocumentTabs = defineClass("DocumentTabs", {
     empty: prop(t.string, 'The note shown while it has no tabs ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
   },
   methods: {

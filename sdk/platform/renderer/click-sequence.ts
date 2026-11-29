@@ -35,7 +35,8 @@ export class EditorClicks {
   #last: (ClickPoint & { count: number }) | null = null;
   press(x: number, y: number, time: number): number {
     const prior = this.#last;
-    const count = continuesClickSequence(prior, { x, y, time }) ? (prior!.count % 3) + 1 : 1;
+    const count =
+      prior && continuesClickSequence(prior, { x, y, time }) ? (prior.count % 3) + 1 : 1;
     this.#last = { x, y, time, count };
     return count;
   }

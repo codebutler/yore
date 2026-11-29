@@ -72,19 +72,31 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
         o.value(a.value);
       },
       getValue: (_a, _c) => o.getValue(),
+      marks: (a, _c) => {
+        o.marks(a.marks.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getMarks: (_a, _c) => {
+        const r = o.getMarks();
+        return r.map((x) => x);
+      },
+      valueScale: (a, _c) => {
+        o.valueScale([...a.segments]);
+      },
+      getValueScale: (_a, _c) => {
+        const r = o.getValueScale();
+        return [...r];
+      },
     },
     events: {
       ...base.events,
       Input: (fire) => {
-        o.onInput((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onInput event");
-                return value;
-              })(p0),
-            },
-          });
+        o.onInput((p0, p1) => {
+          fire({ e: { value: p0, cause: p1 } });
+        });
+      },
+      Change: (fire) => {
+        o.onChange((p0, p1) => {
+          fire({ e: { value: p0, cause: p1 } });
         });
       },
     },
@@ -116,18 +128,7 @@ export const membersColorPicker = (o: M.ColorPicker): ClassImpl<typeof D.ColorPi
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onChange event");
-                return value;
-              })(p0.value),
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onChange event");
-                return value;
-              })(p0.phase),
-            },
-          });
+          fire({ e: { value: p0.value, phase: p0.phase } });
         });
       },
       Open: (fire) => {
@@ -177,18 +178,7 @@ export const membersColorPickerPanel = (
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onChange event");
-                return value;
-              })(p0.value),
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onChange event");
-                return value;
-              })(p0.phase),
-            },
-          });
+          fire({ e: { value: p0.value, phase: p0.phase } });
         });
       },
     },
@@ -211,7 +201,7 @@ export const bindings: readonly ServiceBinding[] = [
         new M.Slider(
           a.valueOrOpts == null
             ? undefined
-            : typeof a.valueOrOpts === "object" && a.valueOrOpts !== null
+            : typeof a.valueOrOpts === "object"
               ? ((r) => ({ ...compact(r) }))(a.valueOrOpts)
               : a.valueOrOpts,
           opt(a.min),

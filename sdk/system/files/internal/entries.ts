@@ -64,8 +64,9 @@ export interface FileRecord {
   mime?: string;
   /** Its size in bytes. */
   size?: number;
-  /** An app entry's kind ("app", "wallpaper", "saver"). */
-  kind?: string;
+  /** An app entry's kind ("app", "wallpaper", "saver"), or null for
+   * imported files without an application kind. */
+  kind?: string | null;
   /** The name it arrived with (a dropped file). */
   origName?: string;
   /** In the Trash: where it came from. */
@@ -79,3 +80,15 @@ export interface FileRecord {
   /** The app that made it ("script" for a script's). */
   creator?: string;
 }
+
+/** Native ingestion payload before VFS icon projection. Imported files retain
+ * their bytes, resource forks and legacy metadata. */
+export type WriteRecord = Omit<FileRecord, "icon"> & {
+  icon?: FileIcon | string | null;
+  blob?: Blob;
+  forks?: Record<string, Blob>;
+  macType?: string;
+  macCreator?: string;
+  finderFlags?: number;
+  title?: string;
+};

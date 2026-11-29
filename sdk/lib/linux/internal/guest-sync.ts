@@ -15,7 +15,7 @@ export function syncGuestFilesystems(
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const stamp = Date.now();
   const sequence = ++syncSequence;
-  const marker = `__YORE_SYNC_${stamp}_${sequence}__`;
+  const marker = `__YORE_SYNC_${String(stamp)}_${String(sequence)}__`;
   const decoder = new TextDecoder();
 
   return new Promise((resolve, reject) => {
@@ -37,21 +37,21 @@ export function syncGuestFilesystems(
       output += decoder.decode(bytes, { stream: true });
       if (output.includes(marker)) finish();
     });
-    timer = setTimeout(
-      () =>
-        finish(
-          new Error(
-            `Linux filesystem sync timed out after ${timeoutMs}ms${output ? ` — ${output.slice(-1000)}` : ""}`,
-          ),
+    timer = setTimeout(() => {
+      finish(
+        new Error(
+          `Linux filesystem sync timed out after ${String(timeoutMs)}ms${output ? ` — ${output.slice(-1000)}` : ""}`,
         ),
-      timeoutMs,
-    );
+      );
+    }, timeoutMs);
 
     try {
       // Assemble the marker in printf output. Embedding the complete marker in
       // the input lets a buffered prompt or line-wrapped command echo satisfy
       // the wait before sync has actually returned.
-      console.write(`sync && printf '__YORE_SYNC_%s_%s__\\n' '${stamp}' '${sequence}'\n`);
+      console.write(
+        `sync && printf '__YORE_SYNC_%s_%s__\\n' '${String(stamp)}' '${String(sequence)}'\n`,
+      );
     } catch (error) {
       finish(error instanceof Error ? error : new Error(String(error)));
     }

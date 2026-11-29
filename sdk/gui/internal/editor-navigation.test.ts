@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { editorLineDestination } from "./editor-navigation.ts";
 import { TextEditingSession } from "./text-editing.ts";
@@ -33,7 +34,10 @@ test("go to line accepts a toolkit field value, navigates read-only and preserve
     type: "go-to-line",
     action: "submit",
     text: "3:2",
-    revision: opened.goToLine!.revision,
+    revision: requiredFixtureValue(
+      opened.goToLine,
+      "go to line accepts a toolkit field value, navigates read-only and preserves undo requires opened.goToLine",
+    ).revision,
   });
   expect(submitted.goToLine).toBeNull();
   expect(submitted.state.selection).toEqual({ anchor: 11, focus: 11 });
@@ -52,9 +56,15 @@ test("go to line accepts a toolkit field value, navigates read-only and preserve
 test("retired navigation submissions cannot navigate a reopened field", () => {
   const session = new TextEditingSession("one\ntwo\nthree");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true });
-  const old = apply(open).goToLine!.revision;
+  const old = requiredFixtureValue(
+    apply(open).goToLine,
+    "retired navigation submissions cannot navigate a reopened field requires apply(open).goToLine",
+  ).revision;
   apply({ type: "go-to-line", action: "close", revision: old });
-  const current = apply(open).goToLine!.revision;
+  const current = requiredFixtureValue(
+    apply(open).goToLine,
+    "retired navigation submissions cannot navigate a reopened field requires apply(open).goToLine",
+  ).revision;
   expect(current).not.toBe(old);
   expect(apply({ type: "go-to-line", revision: old, action: "submit", text: "3" }).handled).toBe(
     false,

@@ -71,8 +71,8 @@ System.print("%(contact["name"]) %(of) %(or)")
 const EXPECTED = "renamed 3 10 3 [100, 20, 30]\n[100, 20, 30] 2 left\nAda of or\n";
 
 const vms: TestVM[] = [];
-afterEach(() => {
-  for (const vm of vms.splice(0)) vm.dispose();
+afterEach(async () => {
+  for (const vm of vms.splice(0)) await vm.dispose();
 });
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {

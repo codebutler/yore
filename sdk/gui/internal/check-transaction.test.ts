@@ -220,7 +220,9 @@ describe("CheckTransactionCoordinator", () => {
               state.first = false;
             },
             publish: () => {
-              calls.push(`publish:${state.semantic}:${state.first}:${state.second}`);
+              calls.push(
+                `publish:${String(state.semantic)}:${String(state.first)}:${String(state.second)}`,
+              );
               current = false;
             },
           },

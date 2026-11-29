@@ -1,5 +1,5 @@
 abi: version 1, live 0
-error probe: 0 "stale handle"
+error probe: 0 "stale or foreign-thread handle"
 surface: 800x600 (logical 400x300)
 frame: presented
 pixel background 20,20: 26,31,51,255

@@ -43,21 +43,23 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
 function slideClass(): LangClass {
   const cls = outline(SLIDE_PRELUDE).classes.find((c) => c.name === "Slide");
   // The prelude's annotations are the types (count as Num, goTo(n as Num)).
-  const members = (cls?.members ?? []).map((m): LangMember => {
-    const types = memberTypes(cls!, m);
-    return {
-      name: m.name,
-      kind: m.parens ? "method" : "getter",
-      isStatic: m.isStatic,
-      display: memberHead(SLIDE_PRELUDE, m).replace(/^static /, ""),
-      ...(DESCRIPTIONS[m.name] ? { description: DESCRIPTIONS[m.name] } : {}),
-      params: m.params.map((name, i) => {
-        const type = types.params[i];
-        return type ? { name, type } : { name };
-      }),
-      ...(types.returns ? { returns: types.returns } : {}),
-    };
-  });
+  const members = cls
+    ? cls.members.map((m): LangMember => {
+        const types = memberTypes(cls, m);
+        return {
+          name: m.name,
+          kind: m.parens ? "method" : "getter",
+          isStatic: m.isStatic,
+          display: memberHead(SLIDE_PRELUDE, m).replace(/^static /, ""),
+          ...(DESCRIPTIONS[m.name] ? { description: DESCRIPTIONS[m.name] } : {}),
+          params: m.params.map((name, i) => {
+            const type = types.params[i];
+            return type ? { name, type } : { name };
+          }),
+          ...(types.returns ? { returns: types.returns } : {}),
+        };
+      })
+    : [];
   return {
     name: "Slide",
     origin: "model",

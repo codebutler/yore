@@ -3,6 +3,10 @@
 // the other. Both ends run in this process so the test can read both trees;
 // the app-worker runtime's test runs the same protocol across a Bun Worker.
 
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { optionalTestKernel } from "./test-widget-node.ts";
+import { TestWidgetNode } from "./test-widget-node.ts";
 import { expect, jest, test } from "bun:test";
 import { Engine } from "../../../apps/calc/engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "../../../apps/calc/view.ts";
@@ -35,6 +39,7 @@ import { Command } from "../commands.ts";
 import { ToolbarItem } from "../toolbar-item.ts";
 import { Menu, menuOpening } from "./menu-tree.ts";
 import { PaletteSearch } from "./palette-search.ts";
+import { itemAt } from "../../std/array.ts";
 
 interface Harness {
   readonly renderer: RecordingRenderer;
@@ -86,7 +91,7 @@ function harness(
   const channel = new MessageChannel();
   const renderer = new RecordingRenderer();
   const real = new Window({ frame });
-  real.mount(renderer, "desktop");
+  widgetKernel(real).mount(renderer, "desktop");
   windowSystem(real).reveal(false);
   let mainSeq = 0;
   let workerSeq = 0;
@@ -118,7 +123,9 @@ function harness(
     },
   });
   root.attach();
-  onWindowKeymap(remote, (chords) => shadow.declareKeymap(chords));
+  onWindowKeymap(remote, (chords) => {
+    shadow.declareKeymap(chords);
+  });
   // Main's end: what the worker posted on port2 arrives on port1.
   channel.port1.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     inFlight--;
@@ -212,13 +219,14 @@ function harness(
         break;
     }
   };
+  const pendingCount = (): number => inFlight;
   const settle = async () => {
     for (let round = 0; round < 50; round++) {
       await new Promise((resolve) => setTimeout(resolve, 0));
       root.flush();
-      if (inFlight === 0) {
+      if (pendingCount() === 0) {
         await new Promise((resolve) => setTimeout(resolve, 0));
-        if (inFlight === 0) return;
+        if (pendingCount() === 0) return;
       }
     }
     throw new Error("the channel did not settle");
@@ -236,13 +244,22 @@ function harness(
     settle,
     shadowOf: (workerId) => {
       const worker = find(remote, (node) => node.id === workerId);
-      if (!worker) throw new Error(`no worker node ${workerId}`);
+      if (!worker) throw new Error(`no worker node ${String(workerId)}`);
       // Match by position: the shadow mirrors the worker tree's shape.
       const path: number[] = [];
       for (let node: WidgetNode | null = worker; node && node !== remote; node = node.parent)
-        path.unshift(node.parent!.childNodes.indexOf(node));
+        path.unshift(
+          requiredFixtureValue(
+            node.parent,
+            "sdk/gui/internal/remote-root.test.ts requires node.parent",
+          ).childNodes.indexOf(node),
+        );
       let current: WidgetNode = real;
-      for (const index of path) current = current.childNodes[index]!;
+      for (const index of path)
+        current = requiredFixtureValue(
+          current.childNodes[index],
+          "sdk/gui/internal/remote-root.test.ts requires current.childNodes[index]",
+        );
       return current;
     },
     emit: (event) => void renderer.emit(event),
@@ -270,9 +287,9 @@ const press = (id: WidgetId): WidgetEvent => ({
 test("bulk removal sends retained ids and one typed disposal list", async () => {
   const h = harness();
   try {
-    const container = new WidgetNode("column");
+    const container = new TestWidgetNode("column");
     const rows = Array.from({ length: 120 }, (_, index) =>
-      new WidgetNode("row").append(new Text(String(index))),
+      new TestWidgetNode("row").append(new Text(String(index))),
     );
     container.replaceChildren(rows);
     h.remote.append(container);
@@ -283,18 +300,24 @@ test("bulk removal sends retained ids and one typed disposal list", async () => 
     detachForDisposal(rows.slice(0, 80));
     for (const row of rows.slice(0, 80)) row.dispose();
     await h.settle();
-    const batch = h.batches.at(-1)!;
+    const batch = requiredFixtureValue(
+      h.batches.at(-1),
+      "bulk removal sends retained ids and one typed disposal list requires h.batches.at(-1)",
+    );
     const children = batch.find((patch) => patch.type === "children" && patch.id === container.id);
     expect(children?.type).toBe("children");
     if (children?.type !== "children") throw new Error("missing children patch");
     expect(children.children).toEqual(kept.map((row) => ({ id: row.id })));
     const disposals = batch.filter((patch) => patch.type === "dispose-many");
     expect(disposals).toHaveLength(1);
-    if (disposals[0]?.type !== "dispose-many") throw new Error("missing bulk disposal patch");
+    if (itemAt(disposals, 0)?.type !== "dispose-many")
+      throw new Error("missing bulk disposal patch");
     expect(disposals[0].ids.length).toBe(160);
     expect(h.shadowOf(container.id).childNodes).toEqual(shadows);
     expect(
-      h.shadowOf(container.id).childNodes.map((row) => row.childNodes[0]?.state.content.text),
+      h
+        .shadowOf(container.id)
+        .childNodes.map((row) => optionalTestKernel(row.childNodes[0])?.state.content.text),
     ).toEqual(kept.map((row) => row.childNodes[0]?.state.content.text));
     for (const row of removedShadows) expect(row.lifecycle).toBe("disposed");
   } finally {
@@ -305,8 +328,8 @@ test("bulk removal sends retained ids and one typed disposal list", async () => 
 test("a moved child survives disposal of its former parent in the same batch", async () => {
   const h = harness();
   try {
-    const oldRow = new WidgetNode("row");
-    const newRow = new WidgetNode("row");
+    const oldRow = new TestWidgetNode("row");
+    const newRow = new TestWidgetNode("row");
     const child = new Text("moved");
     oldRow.append(child);
     h.remote.append(oldRow).append(newRow);
@@ -318,7 +341,7 @@ test("a moved child survives disposal of its former parent in the same batch", a
     await h.settle();
     expect(h.shadowOf(newRow.id).childNodes).toEqual([shadowChild]);
     expect(shadowChild.lifecycle).toBe("mounted");
-    expect(shadowChild.state.content.text).toBe("moved");
+    expect(widgetKernel(shadowChild).state.content.text).toBe("moved");
   } finally {
     h.dispose();
   }
@@ -327,7 +350,7 @@ test("a moved child survives disposal of its former parent in the same batch", a
 test("remove and reattach in one batch keeps identity and detached edits", async () => {
   const h = harness();
   try {
-    const row = new WidgetNode("row");
+    const row = new TestWidgetNode("row");
     const label = new Text("before");
     row.append(label);
     h.remote.append(row);
@@ -338,7 +361,7 @@ test("remove and reattach in one batch keeps identity and detached edits", async
     row.append(label);
     await h.settle();
     expect(h.shadowOf(label.id)).toBe(shadowLabel);
-    expect(shadowLabel.state.content.text).toBe("after");
+    expect(widgetKernel(shadowLabel).state.content.text).toBe("after");
   } finally {
     h.dispose();
   }
@@ -353,7 +376,7 @@ test("an edit and revert after a snapshot flush is still applied in order", asyn
     label.text("other");
     h.root.flush();
     await h.settle();
-    expect(h.shadowOf(label.id).state.content.text).toBe("other");
+    expect(widgetKernel(h.shadowOf(label.id)).state.content.text).toBe("other");
     h.remote.remove(label);
     label.text("detached");
     h.remote.append(label);
@@ -362,7 +385,7 @@ test("an edit and revert after a snapshot flush is still applied in order", asyn
     label.text("detached");
     h.root.flush();
     await h.settle();
-    expect(h.shadowOf(label.id).state.content.text).toBe("detached");
+    expect(widgetKernel(h.shadowOf(label.id)).state.content.text).toBe("detached");
     expect(
       h.batches
         .flat()
@@ -383,24 +406,33 @@ test("the shadow of Calc's view is the tree a direct mount builds, and a relayed
   await h.settle();
 
   const direct = new Window({ frame: CALC_FRAME_OPTIONS });
-  direct.mount(new RecordingRenderer(), "desktop");
+  widgetKernel(direct).mount(new RecordingRenderer(), "desktop");
   mountCalc(direct, new Engine());
   direct.flush();
-  expect(shape(h.real.snapshot())).toEqual(shape(direct.snapshot()));
+  expect(shape(widgetKernel(h.real).snapshot())).toEqual(shape(widgetKernel(direct).snapshot()));
   expect(h.real.childNodes.length).toBe(2);
 
-  const seven = find(h.remote, (n) => n.kind === "button" && n.state.content.text === "7")!;
+  const seven = requiredFixtureValue(
+    find(h.remote, (n) => n.kind === "button" && widgetKernel(n).state.content.text === "7"),
+    'the shadow of Calc\'s view is the tree a direct mount builds, and a relayed press updates it requires find(h.remote, (n) => n.kind === "button" && widgetKernel(n).state.content.text === "7")',
+  );
   const shadowSeven = h.shadowOf(seven.id);
   expect(shadowSeven.kind).toBe("button");
   // The shadow holds no handlers; the relay at the root posts the press once.
   h.emit(press(shadowSeven.id));
   await h.settle();
   expect(engine.display.get()).toBe("7");
-  const display = find(h.remote, (n) => n.kind === "text" && n.state.content.text === "7")!;
-  expect(h.shadowOf(display.id).state.content.text).toBe("7");
+  const display = requiredFixtureValue(
+    find(h.remote, (n) => n.kind === "text" && widgetKernel(n).state.content.text === "7"),
+    'the shadow of Calc\'s view is the tree a direct mount builds, and a relayed press updates it requires find(h.remote, (n) => n.kind === "text" && widgetKernel(n).state.content.text === "7")',
+  );
+  expect(widgetKernel(h.shadowOf(display.id)).state.content.text).toBe("7");
   expect(h.log.filter((line) => line === "worker<-events")).toHaveLength(1);
   // The patch reached the renderer: the last recorded batch carries the text.
-  const last = h.renderer.batches.at(-1)!;
+  const last = requiredFixtureValue(
+    h.renderer.batches.at(-1),
+    "the shadow of Calc's view is the tree a direct mount builds, and a relayed press updates it requires h.renderer.batches.at(-1)",
+  );
   expect(last.some((p) => p.type === "content" && p.changes.text === "7")).toBe(true);
   direct.dispose();
   h.dispose();
@@ -483,9 +515,9 @@ test("a worker text control receives one main-owned commit without relaying its 
   await h.settle();
   const shadow = h.shadowOf(field.id);
   const frame = windowFrameNode(h.real).id;
-  expect(shadow.state.interactions.textCommit).toBe(true);
-  expect(shadow.state.interactions.keyboard).toBeUndefined();
-  expect(shadow.state.interactions.focus).toBeUndefined();
+  expect(widgetKernel(shadow).state.interactions.textCommit).toBe(true);
+  expect(widgetKernel(shadow).state.interactions.keyboard).toBeUndefined();
+  expect(widgetKernel(shadow).state.interactions.focus).toBeUndefined();
   const relayedBefore = h.shadow.stats.events;
 
   h.emit({ type: "focus", id: shadow.id, focused: true });
@@ -554,7 +586,7 @@ test("a worker text field restores its latest program value on Escape", async ()
     composing: false,
     modifiers: { shift: false, alt: false, ctrl: false, meta: false },
   });
-  expect(shadow.state.control.value).toBe("program");
+  expect(widgetKernel(shadow).state.control.value).toBe("program");
   h.emit({ type: "focus", id: shadow.id, focused: false });
   await h.settle();
   expect(commits).toEqual([]);
@@ -683,7 +715,7 @@ test("a declared chord is consumed on main and dispatched by the worker", async 
   mountCalc(h.remote, engine);
   await h.settle();
   expect(windowKeymap(h.remote)).toContain("8");
-  const result = h.renderer.mounts[0]!.inputs.key({
+  const result = h.renderer.mounts[0].inputs.key({
     kind: "down",
     key: "8",
     code: "Digit8",
@@ -719,7 +751,10 @@ test("worker commands mirror their state, title list, toolbar and toolbar widget
   h.remote.addToolbarItem(new ToolbarItem("app.search", "Search").icon("search").content(search));
   h.remote.toolbar(["app.search", "app.find"], { id: "main", labels: "icons-and-text" });
   await h.settle();
-  const mirrored = h.real.command("app.find")!;
+  const mirrored = requiredFixtureValue(
+    h.real.command("app.find"),
+    'worker commands mirror their state, title list, toolbar and toolbar widget requires h.real.command("app.find")',
+  );
   expect(mirrored.getLabel()).toBe("Find");
   expect(mirrored.getIcon()).toBe("search");
   expect(mirrored.getGroup()).toBe("Edit");
@@ -758,7 +793,7 @@ test("a worker command chord is consumed on main and runs only once", async () =
   h.remote.toolbar(["app.control"], { id: "main" });
   await h.settle();
   const key = () =>
-    h.renderer.mounts[0]!.inputs.key({
+    h.renderer.mounts[0].inputs.key({
       kind: "down",
       key: "f",
       code: "KeyF",
@@ -855,21 +890,51 @@ test("a toolbar item's widget sends its press to the worker once", async () => {
   await h.settle();
   const shadow = h.real.toolbarItems()[0]?.getContent();
   expect(shadow).not.toBeNull();
-  h.emit(press(shadow!.id));
+  h.emit(
+    press(
+      requiredFixtureValue(
+        shadow,
+        "a toolbar item's widget sends its press to the worker once requires shadow",
+      ).id,
+    ),
+  );
   await h.settle();
   expect(presses).toBe(1);
   h.real.setToolbarEntries([]);
   await h.settle();
   expect(h.remote.toolbarEntries()).toEqual([]);
   expect(button.lifecycle).toBe("mounted");
-  expect(shadow!.lifecycle).toBe("mounted");
-  shadow!.focus();
+  expect(
+    requiredFixtureValue(
+      shadow,
+      "a toolbar item's widget sends its press to the worker once requires shadow",
+    ).lifecycle,
+  ).toBe("mounted");
+  requiredFixtureValue(
+    shadow,
+    "a toolbar item's widget sends its press to the worker once requires shadow",
+  ).focus();
   h.real.setToolbarEntries(["app.control"]);
   await h.settle();
   expect(h.remote.toolbarEntries()).toEqual(["app.control"]);
-  expect(shadow!.lifecycle).toBe("mounted");
-  shadow!.focus();
-  h.emit(press(shadow!.id));
+  expect(
+    requiredFixtureValue(
+      shadow,
+      "a toolbar item's widget sends its press to the worker once requires shadow",
+    ).lifecycle,
+  ).toBe("mounted");
+  requiredFixtureValue(
+    shadow,
+    "a toolbar item's widget sends its press to the worker once requires shadow",
+  ).focus();
+  h.emit(
+    press(
+      requiredFixtureValue(
+        shadow,
+        "a toolbar item's widget sends its press to the worker once requires shadow",
+      ).id,
+    ),
+  );
   await h.settle();
   expect(presses).toBe(2);
   h.dispose();
@@ -938,11 +1003,30 @@ test("an older toolbar snapshot cannot overwrite main's accepted field value", a
   await h.settle();
   const shadow = h.real.toolbarItems()[0]?.getContent();
   expect(shadow).not.toBeNull();
-  widgetKernel(shadow!).updateControlFromRenderer({ value: "accepted" });
-  h.emit({ type: "input", id: shadow!.id, value: "accepted" });
+  widgetKernel(
+    requiredFixtureValue(
+      shadow,
+      "an older toolbar snapshot cannot overwrite main's accepted field value requires shadow",
+    ),
+  ).updateControlFromRenderer({ value: "accepted" });
+  h.emit({
+    type: "input",
+    id: requiredFixtureValue(
+      shadow,
+      "an older toolbar snapshot cannot overwrite main's accepted field value requires shadow",
+    ).id,
+    value: "accepted",
+  });
   command.label("Find again");
   await h.settle();
-  expect(widgetKernel(shadow!).state.control.value).toBe("accepted");
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        shadow,
+        "an older toolbar snapshot cannot overwrite main's accepted field value requires shadow",
+      ),
+    ).state.control.value,
+  ).toBe("accepted");
   h.dispose();
 });
 
@@ -964,7 +1048,12 @@ test("worker command children and a live Menu submenu run in the worker", async 
   expect(runs).toEqual(["child"]);
   const mirroredMenu = h.real.command("app.recent")?.getSubmenu();
   expect(mirroredMenu).not.toBeNull();
-  menuOpening(mirroredMenu!);
+  menuOpening(
+    requiredFixtureValue(
+      mirroredMenu,
+      "worker command children and a live Menu submenu run in the worker requires mirroredMenu",
+    ),
+  );
   await h.settle();
   expect(mirroredMenu?.items().map((row) => row.getText())).toEqual(["Recent file"]);
   mirroredMenu?.items()[0]?.click();
@@ -990,8 +1079,19 @@ test("stale command and menu picks are ignored; a throwing handler leaves the wo
   expect(oldToken).toBeNumber();
   menu.replaceItems([new Menu("New").onClick(() => void healthyRuns++)]);
   await h.settle();
-  expect(h.root.menuEvent("menu-pick", oldToken!)).toBe(false);
-  const stale = h.real.command("app.healthy")!;
+  expect(
+    h.root.menuEvent(
+      "menu-pick",
+      requiredFixtureValue(
+        oldToken,
+        "stale command and menu picks are ignored; a throwing handler leaves the worker usable requires oldToken",
+      ),
+    ),
+  ).toBe(false);
+  const stale = requiredFixtureValue(
+    h.real.command("app.healthy"),
+    'stale command and menu picks are ignored; a throwing handler leaves the worker usable requires h.real.command("app.healthy")',
+  );
   h.remote.removeCommand("app.healthy");
   stale.run();
   await h.settle();
@@ -1002,7 +1102,15 @@ test("stale command and menu picks are ignored; a throwing handler leaves the wo
   expect(h.root.stopped).toBe(false);
   const newToken = h.chrome.at(-1)?.commands.find((c) => c.id === "app.menu")?.menu
     ?.children[0]?.token;
-  expect(h.root.menuEvent("menu-pick", newToken!)).toBe(true);
+  expect(
+    h.root.menuEvent(
+      "menu-pick",
+      requiredFixtureValue(
+        newToken,
+        "stale command and menu picks are ignored; a throwing handler leaves the worker usable requires newToken",
+      ),
+    ),
+  ).toBe(true);
   expect(healthyRuns).toBe(1);
   h.dispose();
 });
@@ -1035,7 +1143,7 @@ test("a checkbox with no onChange toggled by main's controller reads checked in 
   h.remote.child(box);
   await h.settle();
   const shadowBox = h.shadowOf(box.id);
-  const inputs = h.renderer.mounts[0]!.inputs;
+  const inputs = h.renderer.mounts[0].inputs;
   const operation = inputs.beginCheckOperation(shadowBox.id, "pointer");
   const sample = {
     pointerId: 1,
@@ -1070,18 +1178,18 @@ test("a checkbox with no onChange toggled by main's controller reads checked in 
     inside: true,
     sample: { ...sample, buttons: 0, pressure: 0 },
   });
-  expect(shadowBox.state.control.checked).toBe(true);
+  expect(widgetKernel(shadowBox).state.control.checked).toBe(true);
   await h.settle();
   expect(box.isChecked()).toBe(true);
-  expect(box.state.semantics.checked).toBe(true);
+  expect(widgetKernel(box).state.semantics.checked).toBe(true);
   // A later children snapshot does not put the old value back on main.
   h.remote.child(new Button("later"));
   await h.settle();
-  expect(shadowBox.state.control.checked).toBe(true);
+  expect(widgetKernel(shadowBox).state.control.checked).toBe(true);
   // And the program's own write is a proposal main accepts.
   box.checked(false);
   await h.settle();
-  expect(shadowBox.state.control.checked).toBe(false);
+  expect(widgetKernel(shadowBox).state.control.checked).toBe(false);
   h.dispose();
 });
 
@@ -1145,7 +1253,7 @@ test("a widget edited while detached paints its snapshot state when it comes bac
   h.remote.child(button);
   await h.settle();
   expect(h.shadowOf(button.id)).toBe(shadow);
-  expect(shadow.state.content.text).toBe("after");
+  expect(widgetKernel(shadow).state.content.text).toBe("after");
   h.emit(press(shadow.id));
   await h.settle();
   expect(relayed()).toBe(before + 1);
@@ -1160,13 +1268,17 @@ test("widget references inside state cross as main's ids, and back", async () =>
   widgetKernel(label).semantics({ accessTarget: target.id });
   h.remote.child(label).child(target);
   await h.settle();
-  expect(h.shadowOf(label.id).state.semantics.accessTarget).toBe(h.shadowOf(target.id).id);
+  expect(widgetKernel(h.shadowOf(label.id)).state.semantics.accessTarget).toBe(
+    h.shadowOf(target.id).id,
+  );
   const other = new Button("Other");
   h.remote.child(other);
   await h.settle();
   widgetKernel(label).semantics({ accessTarget: other.id });
   await h.settle();
-  expect(h.shadowOf(label.id).state.semantics.accessTarget).toBe(h.shadowOf(other.id).id);
+  expect(widgetKernel(h.shadowOf(label.id)).state.semantics.accessTarget).toBe(
+    h.shadowOf(other.id).id,
+  );
   // The reverse: an outside press names main's widgets; the worker hears its own.
   let seen: readonly WidgetId[] = [];
   widgetKernel(target).onOutsidePressEvent((e) => {
@@ -1194,7 +1306,11 @@ test("readiness asked after the last batch was acknowledged settles at once", as
     widgetKernel(button)
       .whenReady()
       .then(() => "ready"),
-    new Promise((resolve) => setTimeout(() => resolve("timeout"), 300)),
+    new Promise((resolve) =>
+      setTimeout(() => {
+        resolve("timeout");
+      }, 300),
+    ),
   ]);
   expect(outcome).toBe("ready");
   h.dispose();
@@ -1218,7 +1334,7 @@ test("the first measure reads live geometry without declaring resize, and later 
     height: 200,
   });
   const shadowGrid = h.shadowOf(grid.id);
-  expect(shadowGrid.state.interactions.resize).not.toBe(true);
+  expect(widgetKernel(shadowGrid).state.interactions.resize).not.toBe(true);
   h.renderer.commandResults.push({
     type: "rect",
     rect: { left: 55, top: 68, right: 535, bottom: 268, width: 480, height: 200 },
@@ -1231,20 +1347,22 @@ test("the first measure reads live geometry without declaring resize, and later 
     width: 480,
     height: 200,
   });
-  expect(shadowGrid.state.interactions.resize).not.toBe(true);
+  expect(widgetKernel(shadowGrid).state.interactions.resize).not.toBe(true);
   h.dispose();
 });
 
-test("a gone or disposed shadow answers a synchronous measure with none", async () => {
-  const h = harness({ name: "gone-measure" });
-  const gone = createSyncRectRead();
-  h.shadow.applyCommand({ type: "measure", id: 999_999 as WidgetId }, 1, gone);
-  expect(waitForSyncRectRead(gone)).toEqual({ type: "none" });
-  h.shadow.dispose();
-  const disposed = createSyncRectRead();
-  h.shadow.applyCommand({ type: "measure-layout", id: h.remote.id }, 2, disposed);
-  expect(waitForSyncRectRead(disposed)).toEqual({ type: "none" });
-  h.dispose();
+test("a gone or disposed shadow answers a synchronous measure with none", () => {
+  return fixturePromise(() => {
+    const h = harness({ name: "gone-measure" });
+    const gone = createSyncRectRead();
+    h.shadow.applyCommand({ type: "measure", id: 999_999 as WidgetId }, 1, gone);
+    expect(waitForSyncRectRead(gone)).toEqual({ type: "none" });
+    h.shadow.dispose();
+    const disposed = createSyncRectRead();
+    h.shadow.applyCommand({ type: "measure-layout", id: h.remote.id }, 2, disposed);
+    expect(waitForSyncRectRead(disposed)).toEqual({ type: "none" });
+    h.dispose();
+  });
 });
 
 test("a worker SplitView reads its fixed pane before the first drag and keyboard resize", async () => {
@@ -1335,7 +1453,10 @@ test("events dispatched in one task travel as one message and one flush", async 
   mountCalc(h.remote, engine);
   await h.settle();
   const digit = (text: string) => {
-    const node = find(h.remote, (n) => n.kind === "button" && n.state.content.text === text)!;
+    const node = requiredFixtureValue(
+      find(h.remote, (n) => n.kind === "button" && widgetKernel(n).state.content.text === text),
+      'events dispatched in one task travel as one message and one flush requires find(h.remote, (n) => n.kind === "button" && widgetKernel(n).state.content.text === text)',
+    );
     return h.shadowOf(node.id);
   };
   const before = h.log.length;
@@ -1385,13 +1506,15 @@ test("a worker root runs its widgets' host-service hooks with its own services, 
   const h = harness({ name: "hooks" }, true, services, remote);
   await h.settle();
   // Restored before the first flush: the shadow never saw "early".
-  expect(h.shadowOf(early.id).state.content.text).toBe("restored");
+  expect(widgetKernel(h.shadowOf(early.id)).state.content.text).toBe("restored");
   // And it crossed in order: the content's children patch introduces
   // "early" before any patch that targets it.
-  const first = h.batches[0]!.map((patch) => `${patch.type}:${patch.id}`);
-  const introduced = first.indexOf(`children:${remote.id}`);
+  const first = h.batches[0].map((patch) => `${patch.type}:${String(patch.id)}`);
+  const introduced = first.indexOf(`children:${String(remote.id)}`);
   expect(introduced).toBeGreaterThanOrEqual(0);
-  const targets = first.flatMap((entry, at) => (entry.endsWith(`:${early.id}`) ? [at] : []));
+  const targets = first.flatMap((entry, at) =>
+    entry.endsWith(`:${String(early.id)}`) ? [at] : [],
+  );
   expect(targets.every((at) => at > introduced)).toBe(true);
   expect(widgetKernel(early).hostServices).toBe(services);
   // A widget inserted later runs its hook on insert.

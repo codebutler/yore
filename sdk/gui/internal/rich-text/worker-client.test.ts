@@ -1,5 +1,59 @@
+import { controlledEditorWorker } from "../editor-worker-host.fixture.ts";
+import type { RichWorkerRequest, RichWorkerReply, RichWorkerSnapshot } from "./worker-contract.ts";
+import { workerService } from "../../../platform/host-worker.ts";
+import { webWorker } from "../../../platform/web-worker.ts";
 import { expect, test } from "bun:test";
 import { RichEditingWorker } from "./worker-client.ts";
+
+function errorMessage(value: unknown): string {
+  if (!(value instanceof Error)) throw new Error("Expected a worker error object");
+  return value.message;
+}
+
+async function seededSnapshotWithFragment(): Promise<RichWorkerSnapshot> {
+  const client = new RichEditingWorker(() => false);
+  try {
+    const opened = await client.open("<p><b>abcd</b></p>");
+    const selected = await client.apply({
+      session: client.session,
+      baseRevision: opened.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } },
+    });
+    const captured = await client.apply(
+      {
+        session: client.session,
+        baseRevision: selected.state.revision,
+        command: { type: "read-selection-fragment" },
+      },
+      true,
+    );
+    if (!captured.selectionFragment) throw new Error("Expected a seeded selection fragment");
+    return captured;
+  } finally {
+    await client.dispose();
+  }
+}
+
+async function expectMalformedSuccess(
+  snapshot: RichWorkerSnapshot,
+  message: string,
+): Promise<void> {
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>();
+  const client = new RichEditingWorker(() => false, host.spawn);
+  try {
+    const opened = client.open("valid request").catch((error: unknown) => error);
+    const request = host.sent[0];
+    if (!request) throw new Error("Expected the open request to be sent");
+    host.deliver({ type: "result", id: request.id, ok: true, snapshot });
+    const failure = await opened;
+    expect(failure).toBeInstanceOf(Error);
+    if (!(failure instanceof Error)) throw new Error("Expected malformed reply to reject");
+    expect(failure.message).toBe(message);
+    await client.dispose();
+  } finally {
+    await host.release();
+  }
+}
 
 test("real rich worker owns edits, provisional composition and history", async () => {
   const client = new RichEditingWorker(() => false);
@@ -28,9 +82,7 @@ test("real rich worker owns edits, provisional composition and history", async (
       baseRevision: 0,
       command: { type: "read" },
     });
-    expect(await stale.catch((error: Error) => error.message)).toBe(
-      "Rich editing command has a stale base revision",
-    );
+    expect(await stale.catch(errorMessage)).toBe("Rich editing command has a stale base revision");
   } finally {
     await client.dispose();
   }
@@ -38,7 +90,7 @@ test("real rich worker owns edits, provisional composition and history", async (
 
 test("real worker delegates custom URL decisions in order and preserves local error identity", async () => {
   const seen: string[] = [];
-  const failure = { code: "LINK_POLICY_FAILED" };
+  const failure = new Error("link policy failed");
   const client = new RichEditingWorker((href) => {
     seen.push(href);
     if (href === "fail:item") throw failure;
@@ -59,7 +111,7 @@ test("real worker delegates custom URL decisions in order and preserves local er
           content: { type: "html", html: '<a href="fail:item">x</a>' },
         },
       })
-      .catch((error) => error);
+      .catch((error: unknown) => error);
     expect(result).toBe(failure);
     const after = await client.apply({
       session: client.session,
@@ -78,21 +130,12 @@ test("dispose awaits the exact termination promise, rejects pending work and is 
   const terminated = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const worker = {
-    onmessage: null,
-    onerror: null,
-    onmessageerror: null,
-    postMessage() {},
-    terminate: () => terminated,
-  };
-  const client = new RichEditingWorker(
-    () => false,
-    () => worker as unknown as Worker,
-  );
-  const opened = client.open("pending").catch((error) => error);
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(() => terminated);
+  const client = new RichEditingWorker(() => false, host.spawn);
+  const opened = client.open("pending").catch((error: unknown) => error);
   const disposal = client.dispose();
   expect(client.dispose()).toBe(disposal);
-  expect((await opened).name).toBe("AbortError");
+  expect(await opened).toMatchObject({ name: "AbortError" });
   let done = false;
   void disposal.then(() => {
     done = true;
@@ -105,55 +148,80 @@ test("dispose awaits the exact termination promise, rejects pending work and is 
 });
 
 test("termination failure retains identity and a crashed owner never silently respawns", async () => {
-  const failure = { cause: "worker crashed" },
-    retirement = { cause: "termination failed" };
+  const failure = new Error("worker crashed");
+  const retirement = new Error("termination failed");
   let spawned = 0;
-  const worker = {
-    onmessage: null,
-    onerror: null as ((event: ErrorEvent) => void) | null,
-    onmessageerror: null,
-    postMessage() {},
-    terminate: () => Promise.reject(retirement),
-  };
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(() =>
+    Promise.reject(retirement),
+  );
   const client = new RichEditingWorker(
     () => false,
     () => {
       spawned++;
-      return worker as unknown as Worker;
+      return host.spawn();
     },
   );
-  const opened = client.open("pending").catch((error) => error);
-  worker.onerror!({ error: failure } as ErrorEvent);
+  const opened = client.open("pending").catch((error: unknown) => error);
+  host.fail(failure);
   expect(await opened).toBe(failure);
   expect(
     await client
       .apply({ session: client.session, baseRevision: 0, command: { type: "read" } })
-      .catch((error) => error),
+      .catch((error: unknown) => error),
   ).toBe(failure);
   expect(spawned).toBe(1);
-  expect(await client.dispose().catch((error) => error)).toBe(retirement);
+  expect(await client.dispose().catch((error: unknown) => error)).toBe(retirement);
 });
 
 test("a malformed success reply rejects and retires the worker instead of publishing success", async () => {
-  let stopped = false;
-  const worker = {
-    onmessage: null as ((event: MessageEvent) => void) | null,
-    onerror: null,
-    onmessageerror: null,
-    postMessage() {},
-    terminate() {
-      stopped = true;
-    },
-  };
+  const service = workerService<RichWorkerRequest, RichWorkerReply>("malformed rich fixture");
+  const release = service.bind(() =>
+    webWorker(
+      new Worker(new URL("./malformed-worker.fixture.ts", import.meta.url), { type: "module" }),
+    ),
+  );
+  const owned = service.create();
   const client = new RichEditingWorker(
     () => false,
-    () => worker as unknown as Worker,
+    () => owned,
   );
-  const opened = client.open("x").catch((error) => error);
-  worker.onmessage!({ data: { type: "result", id: 1, ok: true, snapshot: {} } } as MessageEvent);
-  expect(await opened).toBeInstanceOf(Error);
-  expect(stopped).toBe(true);
-  await client.dispose();
+  try {
+    const openError = await client.open("x").then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(openError).toBeInstanceOf(Error);
+    await client.dispose();
+    expect(owned.signal.aborted).toBe(true);
+  } finally {
+    await release();
+  }
+});
+
+test("a sparse undo history is rejected at the worker boundary", async () => {
+  const snapshot = await seededSnapshotWithFragment();
+  const undo: string[] = [];
+  undo.length = 1;
+  await expectMalformedSuccess({ ...snapshot, undo }, "Invalid rich worker history");
+});
+
+test("a missing font mark is rejected at the worker boundary", async () => {
+  const snapshot = await seededSnapshotWithFragment();
+  const fontFormat = structuredClone(snapshot.fontFormat);
+  Reflect.deleteProperty(fontFormat, "bold");
+  await expectMalformedSuccess({ ...snapshot, fontFormat }, "Invalid rich worker font state");
+});
+
+test("an invalid selection fragment root is rejected at the worker boundary", async () => {
+  const snapshot = await seededSnapshotWithFragment();
+  const selectionFragment = snapshot.selectionFragment;
+  if (!selectionFragment) throw new Error("Expected a seeded selection fragment");
+  const fragment = structuredClone(selectionFragment);
+  Reflect.deleteProperty(fragment.root, "childNodes");
+  await expectMalformedSuccess(
+    { ...snapshot, selectionFragment: fragment },
+    "Invalid rich worker selection fragment",
+  );
 });
 
 test("queued typing uses the preceding caret while delayed replacement retains its revision", async () => {
@@ -178,7 +246,7 @@ test("queued typing uses the preceding caret while delayed replacement retains i
           content: { type: "text", text: "late" },
         },
       })
-      .catch((error: Error) => error.message);
+      .catch(errorMessage);
     await selection;
     const results = await Promise.all(typed);
     expect(results.map((result) => result.current.html)).toEqual([
@@ -202,9 +270,7 @@ test("queued composition commits before following typing, and rejected input can
     const opened = client.open("<p>x</p>");
     const first = client.input({ type: "preedit", text: "に", start: 1, length: 0 });
     const second = client.input({ type: "preedit", text: "日本", start: 2, length: 0 });
-    const rejected = client
-      .input({ type: "insert-text", text: "wrong" })
-      .catch((error: Error) => error.message);
+    const rejected = client.input({ type: "insert-text", text: "wrong" }).catch(errorMessage);
     const commit = client.input({ type: "commit-composition" });
     const typed = client.input({ type: "insert-text", text: "語" });
     await opened;
@@ -216,9 +282,7 @@ test("queued composition commits before following typing, and rejected input can
     expect(result.current.html).toBe("<p>日本語x</p>");
     expect(result.undo).toEqual(["Composition", "Typing"]);
     expect(
-      await client
-        .input({ type: "insert-text", text: "blocked" }, true)
-        .catch((error: Error) => error.message),
+      await client.input({ type: "insert-text", text: "blocked" }, true).catch(errorMessage),
     ).toBe("Rich editing document is read only");
     expect((await client.input({ type: "undo" })).current.html).toBe("<p>日本x</p>");
   } finally {
@@ -313,9 +377,9 @@ test("selection fragment reads are version-bound, read-only and stable across la
         baseRevision: revision,
         command: { type: "read-selection-fragment" },
       })
-      .catch((error: Error) => error);
+      .catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toContain("stale base revision");
+    expect(errorMessage(failure)).toContain("stale base revision");
     trace("asserted");
   } finally {
     trace("disposing");
@@ -389,4 +453,25 @@ test("worker confirms shared link edits and exact-caret link lookup", async () =
   } finally {
     await client.dispose();
   }
+});
+
+test("realm shutdown wakes every shared policy waiter before the thread is retired", async () => {
+  let wokeBeforeTermination = false;
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(() => {
+    wokeBeforeTermination = host.sent.every(
+      (request) => Atomics.load(new Int32Array(request.policyReply), 0) === 3,
+    );
+  });
+  const client = new RichEditingWorker(() => true, host.spawn);
+  const first = client.open("pending").catch((error: unknown) => error);
+  const second = client
+    .input({ type: "insert-text", text: "queued" })
+    .catch((error: unknown) => error);
+  expect(host.sent.length).toBe(2);
+  await host.release();
+  expect(await first).toMatchObject({ message: "editor fixture worker disposed" });
+  expect(await second).toBe(await first);
+  expect(wokeBeforeTermination).toBe(true);
+  expect(host.listeners()).toBe(0);
+  await client.dispose();
 });

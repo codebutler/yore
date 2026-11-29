@@ -4,6 +4,8 @@
 // (page-model.test.ts) and by the no-DOM gate. The contenteditable editor +
 // rich-text surface + its wiring live in driver.ts; chrome in view.ts.
 
+import { itemAt } from "../../sdk/std/array.ts";
+
 export const SAVE_DEBOUNCE_MS = 400;
 
 export function pathLabel(path: string | null | undefined): string {
@@ -49,8 +51,8 @@ export function pageCountInserted(
 ): PageCountSnapshot | null {
   if (!data || data.length > 64 || /\s/u.test(data) || caret === null) return null;
   const at = caret - data.length;
-  const left = previous.offsetText[at - 1];
-  const right = previous.offsetText[at];
+  const left = itemAt(previous.offsetText, at - 1);
+  const right = itemAt(previous.offsetText, at);
   const terminalBreak =
     at === previous.offsetText.length - 1 && right === "\n" && at === previous.last;
   if (
@@ -86,9 +88,9 @@ export function pageCountDeleted(
   )
     return null;
   const at = caret;
-  const removed = previous.offsetText[at];
-  const left = previous.offsetText[at - 1];
-  const right = previous.offsetText[at + 1];
+  const removed = itemAt(previous.offsetText, at);
+  const left = itemAt(previous.offsetText, at - 1);
+  const right = itemAt(previous.offsetText, at + 1);
   if (
     at <= previous.first ||
     at >= previous.last ||
@@ -107,17 +109,17 @@ export function pageCountDeleted(
 }
 
 export function wordsLabel(words: number): string {
-  return words + (words === 1 ? " word" : " words");
+  return String(words) + (words === 1 ? " word" : " words");
 }
 export function charsLabel(chars: number): string {
-  return chars + (chars === 1 ? " char" : " chars");
+  return String(chars) + (chars === 1 ? " char" : " chars");
 }
 
 // Reading time at ~225 wpm. Sub-minute reads as "<1 min" so a short doc
 // doesn't collapse to "0 min".
 export function readTimeLabel(words: number): string {
   const mins = words / 225;
-  return mins < 1 ? "<1 min" : Math.round(mins) + " min";
+  return mins < 1 ? "<1 min" : String(Math.round(mins)) + " min";
 }
 
 // Allowlist of safe link protocols. Relative / fragment links and registered

@@ -116,7 +116,7 @@ const LIST_AND_ICONS: readonly SegmentedOption<string>[] = [
  * @wren-category Bars
  */
 export class Segmented<T extends string = string> extends Widget {
-  readonly #current: Signal<T>;
+  readonly #current: Signal<T | "">;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
   #variant: SegmentedVariant;
   /** The layout and paint an "icons" row replaced (to restore). */
@@ -143,7 +143,7 @@ export class Segmented<T extends string = string> extends Widget {
     const given =
       options ?? (variant === "icons" ? (LIST_AND_ICONS as readonly SegmentedOption<T>[]) : []);
     structuralLimit("Segmented", given.length, 128);
-    this.#current = signal<T>((given[0]?.value ?? "") as T);
+    this.#current = signal<T | "">(given[0]?.value ?? "");
     this.#look(given);
   }
 
@@ -197,9 +197,12 @@ export class Segmented<T extends string = string> extends Widget {
         options,
         this.#current,
         variant,
-        (value) => this.#report(value),
+        (value) => {
+          this.#report(value);
+        },
         this.#compact,
       );
+      if (!this.isEnabled()) this.#strip.enabled(false);
       this.#options = options;
       this.#none.set(options.length === 0);
       return;
@@ -274,7 +277,12 @@ export class Segmented<T extends string = string> extends Widget {
           ).text(option.label);
       if (this.#variant === "pill-xs") button.size(11).lineHeight(1);
       if (icons && index > 0) button.borderLeft(accentColor(0.35));
-      return button.bindPressed(selected).onClick(() => this.#pick(option.value));
+      // A disabled control's segments are disabled too: each dims and takes
+      // no press (its recipe's disabled look).
+      if (!this.isEnabled()) button.enabled(false);
+      return button.bindPressed(selected).onClick(() => {
+        this.#pick(option.value);
+      });
     });
     this.#buttons.forEach((button, index) => this.insert(button, index));
     this.#none.set(options.length === 0);
@@ -290,7 +298,7 @@ export class Segmented<T extends string = string> extends Widget {
   segmentLabels(labels: readonly string[]): this {
     this.#build(labels.map((label) => ({ value: label as T, label })));
     if (!this.#options.some((option) => option.value === this.#current.get()))
-      this.#current.set((this.#options[0]?.value ?? "") as T);
+      this.#current.set(this.#options[0]?.value ?? "");
     return this;
   }
 
@@ -326,8 +334,18 @@ export class Segmented<T extends string = string> extends Widget {
     return this;
   }
 
-  /** The selected segment's value. */
-  getValue(): T {
+  /** Enables or disables the control and every segment (a disabled one
+   *  dims). */
+  override enabled(value = true): this {
+    super.enabled(value);
+    for (const button of this.#buttons) button.enabled(value);
+    this.#strip?.enabled(value);
+    return this;
+  }
+
+  /** The selected segment's value.
+   *  @wren-type String */
+  getValue(): T | "" {
     return this.#current.get();
   }
 

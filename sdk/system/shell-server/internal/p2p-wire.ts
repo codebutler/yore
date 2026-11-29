@@ -41,6 +41,32 @@ export const clientLive = new Map<
 
 let wired = false;
 
+function isResizePayload(value: unknown): value is ResizePayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    typeof value.v === "number" &&
+    "sid" in value &&
+    typeof value.sid === "string" &&
+    "cols" in value &&
+    typeof value.cols === "number" &&
+    "rows" in value &&
+    typeof value.rows === "number"
+  );
+}
+
+function isHangupPayload(value: unknown): value is HangupPayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    typeof value.v === "number" &&
+    "sid" in value &&
+    typeof value.sid === "string"
+  );
+}
+
 function fromBoundPeer(expected: string, sender: string | typeof SELF, kind: string): boolean {
   const actual = sender === SELF ? getTrystero().selfId : sender;
   if (actual === expected) return true;
@@ -99,8 +125,8 @@ export function wireP2pRecv(actions: ShellActions) {
     if (client && fromBoundPeer(client.peerId, peerId, "data")) client.push(bytes);
   });
 
-  actions.recvResize((payload: ResizePayload, peerId) => {
-    if (!payload || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
+  actions.recvResize((payload: unknown, peerId) => {
+    if (!isResizePayload(payload) || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
     if (payload.cols > 0 && payload.rows > 0) {
       const host = hostLive.get(payload.sid);
       if (host && fromBoundPeer(host.peerId, peerId, "resize"))
@@ -108,8 +134,8 @@ export function wireP2pRecv(actions: ShellActions) {
     }
   });
 
-  actions.recvHangup((payload: HangupPayload, peerId) => {
-    if (!payload || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
+  actions.recvHangup((payload: unknown, peerId) => {
+    if (!isHangupPayload(payload) || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
     const host = hostLive.get(payload.sid);
     if (host && fromBoundPeer(host.peerId, peerId, "hangup")) host.hangup();
     const client = clientLive.get(payload.sid);

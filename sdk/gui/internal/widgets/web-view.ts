@@ -184,7 +184,9 @@ export class WebView extends Widget {
         canvas,
         page,
         {
-          overlay: (message) => this.#showOverlay(message),
+          overlay: (message) => {
+            this.#showOverlay(message);
+          },
           loaded: () => {
             for (const handler of this.#loads) handler();
           },
@@ -268,7 +270,9 @@ export class WebView extends Widget {
 
   #onNavigation(handler: (navigation: WebViewNavigation) => void): this {
     this.#navigation.add(handler);
-    return this.onWebViewNavigationEvent((event) => handler(event.navigation));
+    return this.onWebViewNavigationEvent((event) => {
+      handler(event.navigation);
+    });
   }
 
   override onLink(handler: (href: string) => void): this {
@@ -302,7 +306,9 @@ export class WebView extends Widget {
    */
   onLoad(handler: () => void): this {
     this.#loads.add(handler);
-    return this.onWebViewLoadEvent(() => handler());
+    return this.onWebViewLoadEvent(() => {
+      handler();
+    });
   }
 
   /**
@@ -316,7 +322,9 @@ export class WebView extends Widget {
       if (message !== undefined) handler(message);
     };
     this.#messages.add(deliver);
-    return this.onWebViewMessageEvent((event) => deliver(event.message));
+    return this.onWebViewMessageEvent((event) => {
+      deliver(event.message);
+    });
   }
 
   /** Posts a value (a String, Num, Bool, null, List or Map) to the page's own document. */
@@ -327,6 +335,9 @@ export class WebView extends Widget {
   /**
    * Posts a message that may carry binary data, handing the `transfer`
    * buffers over to the page instead of copying them (a ROM's bytes).
+   *
+   * @wren-ts-only It hands binary buffers to the page without copying them; a script's values
+   * cross as JSON, so Wren uses postMessage.
    */
   postMessageWithTransfer(message: WebViewMessage, transfer: readonly ArrayBuffer[]): this {
     if (this.#engineMode) {

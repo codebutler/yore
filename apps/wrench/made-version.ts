@@ -18,5 +18,5 @@ export function madeVersionLabel(appName: string, labels: readonly (string | nul
     const m = l ? re.exec(l) : null;
     if (m) last = Math.max(last, Number(m[1]));
   }
-  return `Made ${name} v${last + 1}`;
+  return `Made ${name} v${String(last + 1)}`;
 }

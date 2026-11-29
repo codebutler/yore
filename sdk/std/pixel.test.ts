@@ -37,7 +37,7 @@ test("line, rectangle and ellipse stamps are hard-edged size×size squares", () 
     { x: 2, y: 0, width: 1, height: 1 },
   ]);
   expect(lineStamps(5, 5, 5, 5, 3)).toEqual([{ x: 4, y: 4, width: 3, height: 3 }]);
-  const outline = rectStamps(0, 0, 2, 2, 1).map(({ x, y }) => `${x},${y}`);
+  const outline = rectStamps(0, 0, 2, 2, 1).map(({ x, y }) => `${String(x)},${String(y)}`);
   expect(new Set(outline)).toEqual(
     new Set(["0,0", "1,0", "2,0", "2,1", "2,2", "1,2", "0,2", "0,1"]),
   );

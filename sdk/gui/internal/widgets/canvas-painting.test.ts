@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
 import type {
@@ -18,17 +20,20 @@ function fakeThread() {
     attach(_transfer, size: DrawingSurfaceSize, appearance: DrawingAppearance, e) {
       events = e;
       currentAppearance = appearance;
-      log.push(`attach ${size.width}x${size.height}@${size.density} ${appearance.colorScheme}`);
+      log.push(
+        `attach ${String(size.width)}x${String(size.height)}@${String(size.density)} ${appearance.colorScheme}`,
+      );
       return 7;
     },
-    resize: (surface, size) => log.push(`resize ${surface} ${size.width}x${size.height}`),
+    resize: (surface, size) =>
+      log.push(`resize ${String(surface)} ${String(size.width)}x${String(size.height)}`),
     picture: (surface, frame, picture) =>
-      log.push(`picture ${surface} frame=${frame} steps=${picture.length}`),
+      log.push(`picture ${String(surface)} frame=${String(frame)} steps=${String(picture.length)}`),
     appearance: (surface, a) => {
       currentAppearance = a;
-      log.push(`appearance ${surface} ${a.colorScheme}`);
+      log.push(`appearance ${String(surface)} ${a.colorScheme}`);
     },
-    detach: (surface) => log.push(`detach ${surface}`),
+    detach: (surface) => log.push(`detach ${String(surface)}`),
   };
   return {
     thread,
@@ -37,8 +42,18 @@ function fakeThread() {
       return currentAppearance;
     },
     /** The thread finished a piece of work (an event handler ran). */
-    idle: () => events!.idle(),
-    committed: () => events!.committed(),
+    idle: () => {
+      requiredFixtureValue(
+        events,
+        "sdk/gui/internal/widgets/canvas-painting.test.ts requires events",
+      ).idle();
+    },
+    committed: () => {
+      requiredFixtureValue(
+        events,
+        "sdk/gui/internal/widgets/canvas-painting.test.ts requires events",
+      ).committed();
+    },
   };
 }
 
@@ -49,7 +64,7 @@ function hiDpi(host: ReturnType<typeof recordingEnvironment>) {
   return host;
 }
 
-function setup(displayPaced: boolean) {
+function setup(displayPaced: boolean, subtreeScheme?: "light" | "dark") {
   const host = hiDpi(recordingEnvironment());
   const listeners = new Set<() => void>();
   let scheme: "light" | "dark" = "light";
@@ -65,7 +80,8 @@ function setup(displayPaced: boolean) {
   const updates: CanvasUpdateEvent[] = [];
   canvas.onUpdate((e) => updates.push(e));
   canvas.onPaint((e) => paints.push(e), t.thread);
-  canvas.mount(host.renderer, "painting", host.environment);
+  if (subtreeScheme) canvas.colorScheme(subtreeScheme);
+  widgetKernel(canvas).mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
     type: "canvas-drawing",
     target: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced },
@@ -88,9 +104,9 @@ test("a painting Canvas hands its surface over once sized, then asks for a Paint
   const s = setup(false);
   expect(s.t.log).toEqual(["attach 200x100@2 light"]);
   expect(s.paints).toHaveLength(1);
-  expect(s.paints[0]!.painter.width).toBe(200);
-  expect(s.paints[0]!.painter.height).toBe(100);
-  expect(s.paints[0]!.painter.density).toBe(2);
+  expect(s.paints[0].painter.width).toBe(200);
+  expect(s.paints[0].painter.height).toBe(100);
+  expect(s.paints[0].painter.density).toBe(2);
   expect(s.updates).toHaveLength(0);
   s.canvas.dispose();
   expect(s.t.log.at(-1)).toBe("detach 7");
@@ -109,19 +125,40 @@ test("a frame asked for while one runs is remembered once, not queued", () => {
   s.canvas.dispose();
 });
 
+test("with frame stats off, asking for and painting frames reads no clock", () => {
+  const s = setup(false);
+  const real = performance.now.bind(performance);
+  let reads = 0;
+  performance.now = () => {
+    reads++;
+    return real();
+  };
+  try {
+    s.canvas.refresh();
+    s.canvas.refresh();
+    s.t.idle();
+    s.t.idle();
+  } finally {
+    performance.now = real;
+  }
+  expect(s.paints).toHaveLength(2);
+  expect(reads).toBe(0);
+  s.canvas.dispose();
+});
+
 test("animating: Update runs first, Paint once the thread is done with it", () => {
   const s = setup(false);
   s.t.idle(); // the first Paint
   s.canvas.animate(true);
   expect(s.updates).toHaveLength(1);
-  expect(s.updates[0]!.elapsed).toBe(0);
+  expect(s.updates[0].elapsed).toBe(0);
   expect(s.paints).toHaveLength(1);
   s.t.idle(); // Update done → Paint
   expect(s.paints).toHaveLength(2);
   s.t.idle(); // Paint done → the page's clock schedules the next frame
   s.scheduler.advance(16);
   expect(s.updates).toHaveLength(2);
-  expect(s.updates[1]!.elapsed).toBeGreaterThan(0);
+  expect(s.updates[1].elapsed).toBeGreaterThan(0);
   s.canvas.dispose();
 });
 
@@ -199,13 +236,13 @@ test("a painter worker runs Update and Paint itself: the canvas asks it for each
     frame: (surface, f) =>
       frames.push(
         f.kind === "update"
-          ? `update ${surface} elapsed=${f.elapsed}`
-          : `paint ${surface} frame=${f.frame} ${f.size.width}x${f.size.height}@${f.size.density}`,
+          ? `update ${String(surface)} elapsed=${String(f.elapsed)}`
+          : `paint ${String(surface)} frame=${String(f.frame)} ${String(f.size.width)}x${String(f.size.height)}@${String(f.size.density)}`,
       ),
   };
   let released = 0;
   canvasPainting(canvas).remote(thread, () => released++);
-  canvas.mount(host.renderer, "painting", host.environment);
+  widgetKernel(canvas).mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
     type: "canvas-drawing",
     target: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced: false },
@@ -229,14 +266,14 @@ test("a fixed backing keeps its pixels: the painter draws in them at density 1",
   const t = fakeThread();
   const paints: CanvasPaintEvent[] = [];
   canvas.onPaint((e) => paints.push(e), t.thread);
-  canvas.mount(host.renderer, "painting", host.environment);
+  widgetKernel(canvas).mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
     type: "canvas-drawing",
     target: { type: "canvas-worker-transfer", width: 140, height: 140, displayPaced: false },
   });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 180, height: 180 });
   expect(t.log).toEqual(["attach 140x140@1 light"]);
-  expect(paints[0]!.painter.width).toBe(140);
+  expect(paints[0].painter.width).toBe(140);
   host.renderer.emit({ type: "resize", id: canvas.id, width: 240, height: 240 });
   expect(t.log).toEqual(["attach 140x140@1 light"]);
   canvas.dispose();
@@ -267,7 +304,7 @@ test("a picture with no program thread goes to the desktop's one picture worker,
   const canvases = [new Canvas(), new Canvas()];
   for (const canvas of canvases) {
     canvasPicture(canvas, [{ op: "circle", x: 5, y: 5, radius: 3, paint: {} as never }]);
-    canvas.mount(host.renderer, "painting", host.environment);
+    widgetKernel(canvas).mount(host.renderer, "painting", host.environment);
     host.renderer.commandResults.push({
       type: "canvas-drawing",
       target: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
@@ -298,7 +335,7 @@ for (const target of ["canvas-worker-transfer", "drawing-command-stream"] as con
     const picture: readonly PictureCommand[] = [{ op: "clear", args: ["#123456"] }];
     canvasPicture(canvas, picture);
     expect(pictures).toHaveLength(0);
-    canvas.mount(host.renderer, "retained-picture", host.environment);
+    widgetKernel(canvas).mount(host.renderer, "retained-picture", host.environment);
     host.renderer.commandResults.push({
       type: "canvas-drawing",
       target:
@@ -321,3 +358,94 @@ for (const target of ["canvas-worker-transfer", "drawing-command-stream"] as con
     expect(t.log.at(-1)).toBe("detach 7");
   });
 }
+
+test("whenPainted waits for every ask to be painted, then for the frame to be shown", async () => {
+  const s = setup(false);
+  let done = false;
+  void s.canvas.whenPainted().then(() => (done = true));
+  // The first Paint is running; a refresh while it runs is asked for too.
+  s.canvas.refresh();
+  s.t.idle();
+  await Promise.resolve();
+  expect(done).toBe(false);
+  s.t.idle();
+  await Promise.resolve();
+  // Painted, but not yet on screen: two display frames later.
+  expect(done).toBe(false);
+  s.scheduler.advance(16);
+  s.scheduler.advance(16);
+  await Promise.resolve();
+  expect(done).toBe(true);
+  // Caught up and idle: at once.
+  let again = false;
+  await s.canvas.whenPainted().then(() => (again = true));
+  expect(again).toBe(true);
+  s.canvas.dispose();
+});
+
+test("whenPainted resolves for a canvas that never paints, and on dispose", async () => {
+  await new Canvas().whenPainted();
+  const s = setup(false);
+  s.canvas.refresh();
+  const pending = s.canvas.whenPainted();
+  s.canvas.dispose();
+  await pending;
+});
+
+test("a canvas in a subtree painted in a fixed scheme draws in that scheme", () => {
+  const s = setup(false, "dark");
+  expect(s.t.log[0]).toBe("attach 200x100@2 dark");
+  s.canvas.dispose();
+});
+
+test("whenPainted after a Paint finished still waits for it to be on screen", async () => {
+  const s = setup(false);
+  s.t.idle();
+  let done = false;
+  void s.canvas.whenPainted().then(() => (done = true));
+  await Promise.resolve();
+  expect(done).toBe(false);
+  s.scheduler.advance(16);
+  s.scheduler.advance(16);
+  await Promise.resolve();
+  expect(done).toBe(true);
+  s.canvas.dispose();
+});
+
+test("a canvas printed as paper draws in software; one on screen keeps WebGL", async () => {
+  const { PrintHost } = await import("./print-host.ts");
+  const { Box } = await import("./box.ts");
+  const host = recordingEnvironment();
+  const options: unknown[] = [];
+  const recorded = (): DrawingThread => {
+    const t = fakeThread();
+    return {
+      ...t.thread,
+      attach(transfer, size, appearance, events, opts) {
+        options.push(opts);
+        return t.thread.attach(transfer, size, appearance, events, opts);
+      },
+    };
+  };
+  const attach = (canvas: Canvas) => {
+    host.renderer.commandResults.push({
+      type: "canvas-drawing",
+      target: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
+    });
+    host.renderer.emit({ type: "resize", id: canvas.id, width: 20, height: 20 });
+  };
+  const screen = new Canvas();
+  screen.onPaint(() => {}, recorded());
+  screen.mount(host.renderer, "painting", host.environment);
+  attach(screen);
+
+  const printHost = new PrintHost();
+  host.environment.mount(printHost);
+  const paper = new Canvas();
+  paper.onPaint(() => {}, recorded());
+  printHost.printContent(new Box().child(paper));
+  attach(paper);
+  expect(options).toEqual([{ software: false }, { software: true }]);
+  printHost.dispose();
+  screen.dispose();
+});

@@ -1238,7 +1238,7 @@ becomes a pseudo-app the registry can launch. Manifest is generated;
 Builds on Layer 1+2; nothing in this plan blocks it.
 
 *Update (issue #60):* shipped. `restoreDroplets()` (the droplet app provider, started at boot) scans
-`/Home/Library/Scripts/Droplets/*.wren` and registers each as a
+`/Home/Library/scripts/Droplets/*.wren` and registers each as a
 synthetic registry app (id `droplet:<stem>`, category `droplet` →
 `/Apps/Droplets`, live folder watch). Handler detection is a static
 source scan (`sdk/system/scripting/internal/droplet-manifest.ts`, bun-tested); the runner

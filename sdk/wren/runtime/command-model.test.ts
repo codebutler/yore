@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   addControl,
@@ -8,6 +9,7 @@ import {
 } from "./form-model.ts";
 import {
   addCommand,
+  setCommandBind,
   addPopup,
   commandById,
   commandChildren,
@@ -33,13 +35,12 @@ import {
   replaceForm,
   serializeProject,
 } from "./project-model.ts";
-import { readYaml, writeYaml } from "./project-yaml.ts";
-/** A file's YAML as plain values, loosely typed like JSON.parse's. */
-const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
+import { writeYaml } from "./project-yaml.ts";
+import { readFixtureYaml as readFile, yamlRecord, yamlRecords } from "./testing/yaml-values.ts";
 
 /** One form record's text back into a form (a project's `forms` entry). */
 function parseForm(text: string): FormDoc {
-  return parseFormRecord(readFile(text) as Record<string, unknown>);
+  return parseFormRecord(readFile(text));
 }
 
 /** File (New, Open, Save As), View (Status Bar). */
@@ -134,7 +135,7 @@ describe("naming", () => {
     ]);
     const space = addCommand(blankForm(), { parent: null, index: 0, text: "Space" }).doc;
     expect(names(space)).toEqual(["space2"]);
-    expect(() => setCommandProp(space, space.commands[0]!.id, "name", "separator")).toThrow(
+    expect(() => setCommandProp(space, space.commands[0].id, "name", "separator")).toThrow(
       /rules and gaps/,
     );
   });
@@ -157,7 +158,7 @@ describe("naming", () => {
     expect(() => setCommandProp(doc, "m_new", "name", "button1")).toThrow(/control named/);
     // …and a new command skips the control's name.
     doc = addCommand(doc, { parent: null, index: 0, text: "button1" }).doc;
-    expect(doc.commands[0]!.name).toBe("button12");
+    expect(doc.commands[0].name).toBe("button12");
     // A popup counts too.
     doc = addPopup(doc, { name: "context" }).doc;
     expect(() => setCommandProp(doc, "m_new", "name", "context")).toThrow(/popup named/);
@@ -280,14 +281,14 @@ describe("toolbar, title list and popups follow the commands", () => {
       labels: "icons-and-text",
     });
     expect(doc.titleCommands).toEqual(["fileSaveAs", "separator"]);
-    expect(doc.popups[0]!.items).toEqual(["fileNew", "separator"]);
+    expect(doc.popups[0].items).toEqual(["fileNew", "separator"]);
   });
 
   test("deleting a submenu removes every name under it", () => {
     const doc = deleteCommands(withReferences(), ["m_file"]);
     expect(doc.toolbar.entries).toEqual(["separator", "flexible-space", "viewStatusBar"]);
     expect(doc.titleCommands).toEqual(["separator"]);
-    expect(doc.popups[0]!.items).toEqual(["separator"]);
+    expect(doc.popups[0].items).toEqual(["separator"]);
   });
 
   test("a delete that touches no reference keeps the toolbar and popups as they were", () => {
@@ -308,7 +309,7 @@ describe("toolbar, title list and popups follow the commands", () => {
       "viewStatusBar",
     ]);
     expect(doc.titleCommands).toEqual(["fileSaveAs", "separator", "openIt"]);
-    expect(doc.popups[0]!.items).toEqual(["fileNew", "separator", "openIt"]);
+    expect(doc.popups[0].items).toEqual(["fileNew", "separator", "openIt"]);
     // A rename through the text also carries the references along.
     const viaText = setCommandProp(withReferences(), "m_open", "text", "Open Recent");
     expect(commandById(viaText, "m_open")?.name).toBe("fileOpenRecent");
@@ -332,10 +333,10 @@ describe("toolbar, title list and popups follow the commands", () => {
     expect(added.popup.name).toBe("popup");
     expect(addPopup(doc).popup.name).toBe("popup2");
     doc = setPopupItems(doc, added.popup.id, ["fileNew", "separator"]);
-    expect(doc.popups[0]!.items).toEqual(["fileNew", "separator"]);
+    expect(doc.popups[0].items).toEqual(["fileNew", "separator"]);
     expect(setPopupItems(doc, added.popup.id, ["fileNew", "separator"])).toBe(doc);
     doc = renamePopup(doc, added.popup.id, "contextMenu");
-    expect(doc.popups[0]!.name).toBe("contextMenu");
+    expect(doc.popups[0].name).toBe("contextMenu");
     expect(() => renamePopup(doc, added.popup.id, "fileNew")).toThrow(/command named/);
     expect(deletePopup(doc, added.popup.id).popups).toEqual([]);
     expect(deletePopup(doc, "p_gone")).toBe(doc);
@@ -355,7 +356,7 @@ describe("file format", () => {
     expect(parseProject(text)).toEqual(p);
     expect(serializeForm(parseForm(serializeForm(doc)))).toBe(serializeForm(doc));
     const json = readFile(text);
-    expect(Object.keys(json.forms[0])).toEqual([
+    expect(Object.keys(yamlRecords(json.forms)[0])).toEqual([
       "id",
       "form",
       "controls",
@@ -365,23 +366,25 @@ describe("file format", () => {
       "code",
     ]);
     // Flat, like the controls: a command names its submenu's owner.
-    const commands = json.forms[0].commands as Record<string, unknown>[];
+    const commands = yamlRecords(yamlRecords(json.forms)[0].commands);
     // The fields only when they differ from a new command's.
-    expect(Object.keys(commands[0]!)).toEqual(["id", "name", "text"]);
+    expect(Object.keys(commands[0])).toEqual(["id", "name", "text"]);
     const byId = new Map(commands.map((c) => [c.id, c]));
     expect(byId.get("m_new")?.parent).toBe("m_file");
-    expect(Object.keys(byId.get("m_save")!)).toEqual([
-      "id",
-      "parent",
-      "name",
-      "text",
-      "icon",
-      "shortcut",
-    ]);
+    expect(
+      Object.keys(
+        requireFixture(
+          byId.get("m_save"),
+          'command-model.test.ts:373: expected byId.get("m_save")',
+        ),
+      ),
+    ).toEqual(["id", "parent", "name", "text", "icon", "shortcut"]);
     expect(byId.get("m_status")).toMatchObject({ toggle: true, checked: true });
     // `labels` is left out while it is the default.
-    expect(json.forms[0].toolbar).toEqual({ entries: ["fileSaveAs", "separator", "fileOpen"] });
-    expect(json.forms[0].popups).toEqual([
+    expect(yamlRecords(json.forms)[0].toolbar).toEqual({
+      entries: ["fileSaveAs", "separator", "fileOpen"],
+    });
+    expect(yamlRecords(json.forms)[0].popups).toEqual([
       { id: "p_1", name: "fileMenu", items: ["fileNew", "separator"] },
     ]);
   });
@@ -389,9 +392,12 @@ describe("file format", () => {
   test("a shortcut is stored as its chord; any other spelling is refused", () => {
     const doc = setCommandProp(fileCommands(), "m_save", "shortcut", "Ctrl+S");
     const text = serializeForm(doc);
-    expect(readFile(text).commands.find((c: { id: string }) => c.id === "m_save").shortcut).toBe(
-      "mod+s",
-    );
+    expect(
+      requireFixture(
+        yamlRecords(readFile(text).commands).find((c) => c.id === "m_save"),
+        "Expected saved command",
+      ).shortcut,
+    ).toBe("mod+s");
     expect(() => parseForm(text.replace("shortcut: mod+s", "shortcut: Ctrl+S"))).toThrow(
       /shortcut: "Ctrl\+S" is not a chord: write mod\+s\./,
     );
@@ -406,7 +412,7 @@ describe("file format", () => {
   test("toolbar labels and the title list are written when set", () => {
     const doc = withReferences();
     const form = readFile(serializeForm(doc));
-    expect(form.toolbar.labels).toBe("icons-and-text");
+    expect(yamlRecord(form.toolbar).labels).toBe("icons-and-text");
     expect(form.titleCommands).toEqual(["fileSaveAs", "separator", "fileOpen"]);
     expect(parseForm(serializeForm(doc))).toEqual(doc);
   });
@@ -422,7 +428,7 @@ describe("file format", () => {
 
   test("menus: is rejected, naming commands:", () => {
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", fileCommands())));
-    json.forms[0].menus = [];
+    yamlRecords(json.forms)[0].menus = [];
     expect(() => parseProject(writeYaml(json))).toThrow(/commands:/);
     expect(() => parseForm(`form: { name: Form1 }\nmenus: []\n`)).toThrow(/commands:/);
   });
@@ -430,19 +436,19 @@ describe("file format", () => {
   test("a command name used twice on a form is refused", () => {
     const doc = addControl(fileCommands(), "Button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", doc)));
-    json.forms[0].commands[1].name = "button1";
+    yamlRecords(yamlRecords(json.forms)[0].commands)[1].name = "button1";
     expect(() => parseProject(writeYaml(json))).toThrow(/named "button1"/);
-    json.forms[0].commands[1].name = "bad name";
+    yamlRecords(yamlRecords(json.forms)[0].commands)[1].name = "bad name";
     expect(() => parseProject(writeYaml(json))).toThrow(/start with a lowercase letter/);
-    json.forms[0].commands[1].name = "separator";
+    yamlRecords(yamlRecords(json.forms)[0].commands)[1].name = "separator";
     expect(() => parseProject(writeYaml(json))).toThrow(/reserve/);
   });
 
   test("a bad toolbar is refused", () => {
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", withReferences())));
-    json.forms[0].toolbar.labels = "text";
+    yamlRecord(yamlRecords(json.forms)[0].toolbar).labels = "text";
     expect(() => parseProject(writeYaml(json))).toThrow(/labels/);
-    json.forms[0].toolbar = { entries: "fileNew" };
+    yamlRecords(json.forms)[0].toolbar = { entries: "fileNew" };
     expect(() => parseProject(writeYaml(json))).toThrow(/entries/);
   });
 });
@@ -450,14 +456,37 @@ describe("file format", () => {
 describe("a flat list", () => {
   test("a parent that is gone or a cycle puts the command at the top", () => {
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", fileCommands())));
-    const commands = json.forms[0].commands as Record<string, unknown>[];
-    const item = (id: string) => commands.find((c) => c.id === id)!;
+    const commands = yamlRecords(yamlRecords(json.forms)[0].commands);
+    const item = (id: string) =>
+      requireFixture(
+        commands.find((c) => c.id === id),
+        "command-model.test.ts:454: expected commands.find((c) => c.id === id)",
+      );
     item("m_new").parent = "m_gone";
     item("m_file").parent = "m_save";
-    const doc = parseProject(writeYaml(json)).forms[0]!.doc;
+    const doc = parseProject(writeYaml(json)).forms[0].doc;
     const top = commandTree(doc.commands).map((n) => n.item.id);
     expect(top).toContain("m_new");
     // A cycle (File in Save, Save in File) is broken at its first member.
     expect(commandById(doc, "m_file")?.parent).toBeUndefined();
+  });
+});
+
+describe("a command's bound rows", () => {
+  test("bind, rebind and unbind one row; refuse a row a command cannot bind", () => {
+    let doc = addCommand(blankForm(), { parent: null, index: 0, text: "Send", id: "m_send" }).doc;
+    doc = setCommandBind(doc, "m_send", "enabled", " ready.value ");
+    expect(requireFixture(doc.commands[0], "expected doc.commands[0]").binds).toEqual({
+      enabled: { formula: "ready.value" },
+    });
+    expect(setCommandBind(doc, "m_send", "enabled", "ready.value")).toBe(doc);
+    doc = setCommandBind(doc, "m_send", "text", '"Send"');
+    doc = setCommandBind(doc, "m_send", "enabled", null);
+    expect(requireFixture(doc.commands[0], "expected doc.commands[0]").binds).toEqual({
+      text: { formula: '"Send"' },
+    });
+    doc = setCommandBind(doc, "m_send", "text", "");
+    expect(requireFixture(doc.commands[0], "expected doc.commands[0]").binds).toBeUndefined();
+    expect(() => setCommandBind(doc, "m_send", "shortcut", "x")).toThrow("binds only");
   });
 });

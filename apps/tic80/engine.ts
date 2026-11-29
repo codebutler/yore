@@ -20,9 +20,8 @@
 //   - OWNS THE VFS SERVICER. TIC-80's filesystem is a live VFSFS mount in the
 //     worker (#660): its SyncVfsClient blocks the worker on Atomics.wait while
 //     THIS thread services the async desktop VFS over the shared SAB — no
-//     snapshot, no mirror, no diff. Guest FS ops route through
-//     `routeByTopSegment`: carts → /Home/TIC-80, engine config
-//     (.local/.tic80config) → a hidden /Home/Library/TIC-80.
+//     snapshot, no mirror, no diff. The guest's filesystem — carts and engine
+//     config (.local/.tic80config) alike — is TIC-80's data folder.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Canvas creation/attrs, the OffscreenCanvas handoff, the
@@ -41,7 +40,7 @@ import {
   type BootAttempt,
 } from "../../sdk/lib/emscripten.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking, routeByTopSegment } from "../../sdk/lib/wasm-fs.ts";
+import { vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createPcmStream } from "../../sdk/lib/engine-worker.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
@@ -54,11 +53,8 @@ import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/c
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../", import.meta.url).href;
 
-// The VFS folder the guest's carts live in, and the hidden folder its engine
-// config is diverted to (kept out of the user-facing carts folder).
-const TIC_DIR = "/Home/TIC-80";
-const LIBRARY_DIR = "/Home/Library/TIC-80";
-const LOCAL_NAMES = new Set([".local", ".tic80config"]);
+// The VFS folder that IS the guest's filesystem: TIC-80's data folder.
+const ticDir = () => vfs.appDataFolder("tic80");
 
 export interface EngineInstance {
   /** The retained canvas owning this launch's transferred drawing surface. */
@@ -98,16 +94,10 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
 
     // ── VFS servicer: the worker's VFSFS client blocks on Atomics.wait over
     //    this SAB; we service each request against the async desktop VFS and
-    //    Atomics.notify the worker. Config names divert to the hidden Library
-    //    folder so they never appear in the user's carts folder. ───────────────
+    //    Atomics.notify the worker. ─────────────────────────────────────────────
     const sab = createSab();
-    const mainBacking = vfsSyncBacking(vfs, TIC_DIR);
-    const localBacking = vfsSyncBacking(vfs, LIBRARY_DIR);
-    const backing = routeByTopSegment({
-      main: mainBacking,
-      local: localBacking,
-      localNames: LOCAL_NAMES,
-    });
+    const root = ticDir();
+    const backing = vfsSyncBacking(vfs, root);
     const servicer = createServicer(sab, backing);
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────
@@ -126,7 +116,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     const ready = new Promise<void>((res, rej) => {
       readyResolve = res;
       readyReject = rej;
-      setTimeout(() => rej(new Error("tic80: worker never became ready")), 60_000);
+      setTimeout(() => {
+        rej(new Error("tic80: worker never became ready"));
+      }, 60_000);
     });
     token.abort = () => {
       readyReject(new BootCancelledError("tic80"));
@@ -153,19 +145,15 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       consoleReadyResolve = r;
     });
 
-    // Evict each servicer read-cache when its VFS subtree changes under us (a
+    // Evict the servicer read-cache when its VFS subtree changes under us (a
     // cart added/removed in Filer while playing) so the guest never sees stale
     // bytes; the guest's own writes stay self-consistent through the cache.
-    const ticWatch = vfs.watch(TIC_DIR, (e) => {
-      if (e.path) mainBacking.invalidatePath(e.path);
+    const ticWatch = vfs.watch(root, (e) => {
+      if (e.path) backing.invalidatePath(e.path);
     });
-    const libraryWatch = vfs.watch(LIBRARY_DIR, (e) => {
-      if (e.path) localBacking.invalidatePath(e.path);
+    cleanups.push(() => {
+      ticWatch.cancel();
     });
-    cleanups.push(
-      () => ticWatch.cancel(),
-      () => libraryWatch.cancel(),
-    );
 
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as {
@@ -205,7 +193,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
           break;
       }
     };
-    worker.onerror = (e: ErrorEvent) => console.warn("[tic80 worker]", e.message);
+    worker.onerror = (e: ErrorEvent) => {
+      console.warn("[tic80 worker]", e.message);
+    };
 
     // The SAB is SHARED (not transferred); the OffscreenCanvas is transferred.
     postCanvasToWorker(worker, transfer, {
@@ -220,7 +210,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     cleanups.push(
       bindLegacyWorkerInput(host, worker, {
         release: "desktop",
-        onDesktopPointer: (handler, signal) => onPointer(handler, { signal }),
+        onDesktopPointer: (handler, signal) => {
+          onPointer(handler, { signal });
+        },
       }),
     );
 
@@ -264,7 +256,7 @@ export function shutdownEngine(): void {
   instance = null;
   bootPromise = null;
   if (!inst) return;
-  for (const fn of inst._cleanups || []) {
+  for (const fn of inst._cleanups) {
     try {
       fn();
     } catch {

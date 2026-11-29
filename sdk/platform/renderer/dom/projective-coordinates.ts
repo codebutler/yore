@@ -8,22 +8,23 @@ export interface PlanePoint {
 type EquationRow = [number, number, number, number, number, number, number, number, number];
 function equationAt(rows: readonly EquationRow[], index: number): EquationRow {
   const row = rows[index];
-  if (!row) throw new RangeError(`Projective equation ${index} is missing`);
+  if (!row) throw new RangeError(`Projective equation ${String(index)} is missing`);
   return row;
 }
 function equationValue(row: EquationRow, index: number): number {
   const value = row[index];
-  if (value === undefined) throw new RangeError(`Projective equation column ${index} is missing`);
+  if (value === undefined)
+    throw new RangeError(`Projective equation column ${String(index)} is missing`);
   return value;
 }
 function setEquationValue(row: EquationRow, index: number, value: number): void {
   if (index < 0 || index >= row.length)
-    throw new RangeError(`Projective equation column ${index} is out of bounds`);
+    throw new RangeError(`Projective equation column ${String(index)} is out of bounds`);
   row[index] = value;
 }
 function pointAt(points: readonly PlanePoint[], index: number): PlanePoint {
   const point = points[index];
-  if (!point) throw new RangeError(`Projective point ${index} is missing`);
+  if (!point) throw new RangeError(`Projective point ${String(index)} is missing`);
   return point;
 }
 

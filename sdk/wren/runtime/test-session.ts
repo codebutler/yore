@@ -19,6 +19,7 @@ import {
   type SessionLink,
 } from "../../net/yorelink/internal/session-link.ts";
 import { createDelivery } from "./test-delivery.ts";
+import { promiseFrom } from "../../std/promise.ts";
 
 /** Who a test user is. */
 export interface TestSessionUser {
@@ -86,7 +87,10 @@ export function createTestSessionHub(): TestSessionHub {
   function announce(room: Room) {
     for (const m of room.members) {
       const status = statusFor(room, m);
-      for (const fn of m.fns) later(() => fn(status));
+      for (const fn of m.fns)
+        later(() => {
+          fn(status);
+        });
     }
   }
 
@@ -97,7 +101,10 @@ export function createTestSessionHub(): TestSessionHub {
     member.doc.on("update", (update: Uint8Array, origin: unknown) => {
       if (origin === "remote") return;
       for (const other of room.members)
-        if (other !== member) later(() => Y.applyUpdate(other.doc, update, "remote"));
+        if (other !== member)
+          later(() => {
+            Y.applyUpdate(other.doc, update, "remote");
+          });
     });
     if (member.role === "peer")
       later(() => {
@@ -112,20 +119,22 @@ export function createTestSessionHub(): TestSessionHub {
       invite: `${scheme}:join?s=${secret}&k=${room.host.pubkey}`,
       status: () => statusFor(room, member),
       onStatus: (fn) => void member.fns.push(fn),
-      leave: async () => {
-        if (left) return;
-        left = true;
-        room.members.splice(room.members.indexOf(member), 1);
-        if (member.role === "host")
-          for (const m of room.members) if (m.state === "connected") m.state = "disconnected";
-        announce(room);
+      leave: () => {
+        return promiseFrom(() => {
+          if (left) return;
+          left = true;
+          room.members.splice(room.members.indexOf(member), 1);
+          if (member.role === "host")
+            for (const m of room.members) if (m.state === "connected") m.state = "disconnected";
+          announce(room);
+        });
       },
     };
   }
 
   function host(me: TestSessionUser, name: string, scheme: string, signal?: AbortSignal): Session {
     seq += 1;
-    const secret = `secret${seq}`;
+    const secret = `secret${String(seq)}`;
     const room: Room = {
       name,
       host: me,
@@ -141,7 +150,8 @@ export function createTestSessionHub(): TestSessionHub {
       fns: [],
     };
     const link = enter(room, secret, member, scheme);
-    return sessionMaker.make!(member.doc, link, room.name, signal);
+    if (!sessionMaker.make) throw new Error("The test session maker has no make capability");
+    return sessionMaker.make(member.doc, link, room.name, signal);
   }
 
   function join(me: TestSessionUser, invite: string, signal?: AbortSignal): Session {
@@ -164,7 +174,8 @@ export function createTestSessionHub(): TestSessionHub {
       fns: [],
     };
     const link = enter(room, params.secret, member, scheme);
-    return sessionMaker.make!(member.doc, link, "", signal);
+    if (!sessionMaker.make) throw new Error("The test session maker has no make capability");
+    return sessionMaker.make(member.doc, link, "", signal);
   }
 
   return {

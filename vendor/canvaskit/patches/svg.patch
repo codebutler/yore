@@ -1,0 +1,249 @@
+diff --git a/modules/canvaskit/BUILD.gn b/modules/canvaskit/BUILD.gn
+index 2cb42f9..c9e043d 100644
+--- a/modules/canvaskit/BUILD.gn
++++ b/modules/canvaskit/BUILD.gn
+@@ -120,6 +120,14 @@ skia_wasm_lib("canvaskit") {
+   if (skia_canvaskit_enable_pathops) {
+     deps += [ "../..:pathops" ]
+   }
++  if (skia_canvaskit_enable_svg) {
++    assert(skia_canvaskit_enable_paragraph,
++           "The SVG bindings set text in a paragraph font provider")
++    deps += [
++      "../../modules/skshaper:skshaper",
++      "../../modules/svg:svg",
++    ]
++  }
+   sources = [
+     "WasmCommon.h",
+     "canvaskit_bindings.cpp",
+@@ -130,6 +138,9 @@ skia_wasm_lib("canvaskit") {
+       "paragraph_bindings_gen.cpp",
+     ]
+   }
++  if (skia_canvaskit_enable_svg) {
++    sources += [ "svg_bindings.cpp" ]
++  }
+   if (skia_canvaskit_enable_bidi) {
+     sources += [
+       "bidi_bindings.cpp",
+diff --git a/modules/canvaskit/canvaskit.gni b/modules/canvaskit/canvaskit.gni
+index 9b095e5..f09e5b0 100644
+--- a/modules/canvaskit/canvaskit.gni
++++ b/modules/canvaskit/canvaskit.gni
+@@ -16,6 +16,7 @@ declare_args() {
+   skia_canvaskit_enable_sksl_trace = true
+   skia_canvaskit_enable_paragraph = true
+   skia_canvaskit_enable_bidi = false
++  skia_canvaskit_enable_svg = false
+   skia_canvaskit_include_viewer = false
+   skia_canvaskit_force_tracing = false
+   skia_canvaskit_profile_build = false
+diff --git a/modules/canvaskit/compile.sh b/modules/canvaskit/compile.sh
+index c56d1d0..45e93b5 100755
+--- a/modules/canvaskit/compile.sh
++++ b/modules/canvaskit/compile.sh
+@@ -76,6 +76,13 @@ fi
+ 
+ INCLUDE_VIEWER="false"
+ USE_EXPAT="false"
++# Skia's SVG module (MakeSVG), its text set in a paragraph font provider.
++ENABLE_SVG="false"
++if [[ $@ == *svg* ]]; then
++  echo "Including the SVG module"
++  ENABLE_SVG="true"
++  USE_EXPAT="true"
++fi
+ if [[ $@ == *viewer* ]]; then
+   echo "Including viewer"
+   INCLUDE_VIEWER="true"
+@@ -219,6 +226,8 @@ echo "Compiling"
+   skia_use_webgl=${ENABLE_WEBGL} \
+   skia_use_webgpu=${ENABLE_WEBGPU} \
+   skia_use_expat=${USE_EXPAT} \
++  skia_use_system_expat=false \
++  skia_enable_fontmgr_android=false \
+   skia_use_fontconfig=false \
+   skia_use_freetype=true \
+   skia_use_libjpeg_turbo_decode=${DO_DECODE} \
+@@ -268,6 +277,7 @@ echo "Compiling"
+   skia_canvaskit_enable_debugger=${DEBUGGER_ENABLED} \
+   skia_canvaskit_enable_paragraph=${ENABLE_PARAGRAPH} \
+   skia_canvaskit_enable_bidi=${ENABLE_BIDI} \
++  skia_canvaskit_enable_svg=${ENABLE_SVG} \
+   skia_canvaskit_enable_webgl=${ENABLE_WEBGL} \
+   skia_canvaskit_enable_webgpu=${ENABLE_WEBGPU}"
+ 
+diff --git a/modules/canvaskit/npm_build/types/index.d.ts b/modules/canvaskit/npm_build/types/index.d.ts
+index ce06ed2..50dc289 100644
+--- a/modules/canvaskit/npm_build/types/index.d.ts
++++ b/modules/canvaskit/npm_build/types/index.d.ts
+@@ -407,6 +407,22 @@ export interface CanvasKit {
+      * invalid (or an unrecognized codec), null will be returned. See Image.h for more details.
+      * @param bytes
+      */
++    /**
++     * Parses an SVG document with Skia's SVG module (built with `svg`), its
++     * text set in a paragraph font provider. Returns null if it is invalid.
++     * @param fonts - the provider the document's text is set in.
++     * @param bytes - the document.
++     */
++    MakeSVG?(fonts: TypefaceFontProvider, bytes: Uint8Array): SvgDocument | null;
++
++    /**
++     * A family's primary face's ascent, descent and x-height (positive, in
++     * pixels) at a size, weight and slant; null for an unknown family. Built
++     * with `svg`.
++     */
++    fontMetrics?(fonts: TypefaceFontProvider, family: string, size: number, weight: number,
++                 slant: FontSlant): { ascent: number; descent: number; xHeight: number } | null;
++
+     MakeImageFromEncoded(bytes: Uint8Array | ArrayBuffer): Image | null;
+ 
+     /**
+@@ -3042,6 +3058,18 @@ export interface RuntimeEffect extends EmbindObject<"RuntimeEffect"> {
+  */
+ export type Shader = EmbindObject<"Shader">;
+ 
++/**
++ * An SVG document parsed by `MakeSVG`.
++ */
++export interface SvgDocument extends EmbindObject<"SvgDocument"> {
++    /** The root's authored width in pixels, or null when absent or relative. */
++    readonly width: number | null;
++    /** The root's authored height in pixels, or null when absent or relative. */
++    readonly height: number | null;
++    /** Draws the document scaled into a box. */
++    render(canvas: Canvas, x: number, y: number, width: number, height: number): void;
++}
++
+ export interface Surface extends EmbindObject<"Surface"> {
+     /**
+      * A convenient way to draw exactly once on the canvas associated with this surface.
+diff --git a/modules/canvaskit/svg_bindings.cpp b/modules/canvaskit/svg_bindings.cpp
+new file mode 100644
+index 0000000..1097d47
+--- /dev/null
++++ b/modules/canvaskit/svg_bindings.cpp
+@@ -0,0 +1,121 @@
++/*
++ * SVG documents through Skia's SVG module, their text set in a paragraph
++ * TypefaceFontProvider and shaped with HarfBuzz, plus a typeface's metrics
++ * from the same provider. The same surface as a native embedder that links
++ * the module directly.
++ */
++
++#include <emscripten.h>
++#include <emscripten/bind.h>
++
++#include "include/core/SkCanvas.h"
++#include "include/core/SkFont.h"
++#include "include/core/SkFontMetrics.h"
++#include "include/core/SkFontStyle.h"
++#include "include/core/SkStream.h"
++#include "modules/skparagraph/include/TypefaceFontProvider.h"
++#include "modules/skshaper/utils/FactoryHelpers.h"
++#include "modules/svg/include/SkSVGDOM.h"
++#include "modules/svg/include/SkSVGRenderContext.h"
++#include "modules/svg/include/SkSVGSVG.h"
++
++#include <cmath>
++#include <string>
++
++using namespace emscripten;
++namespace para = skia::textlayout;
++
++namespace {
++
++// A parsed SVG document, drawn into a box its caller lays out.
++class SvgDocument {
++public:
++    explicit SvgDocument(sk_sp<SkSVGDOM> dom) : fDom(std::move(dom)) {}
++
++    // The root's authored width or height in pixels, or null when absent or
++    // relative.
++    val width() const { return absolute(fDom->getRoot()->getWidth()); }
++    val height() const { return absolute(fDom->getRoot()->getHeight()); }
++
++    void render(SkCanvas& canvas, float x, float y, float w, float h) {
++        if (!std::isfinite(x) || !std::isfinite(y) || !(w >= 0) || !(h >= 0)) {
++            return;
++        }
++        fDom->setContainerSize(SkSize::Make(w, h));
++        // The root's own width and height would override the box: the caller
++        // has already resolved the size the document is drawn at.
++        auto* root = fDom->getRoot();
++        root->setWidth(SkSVGLength(w));
++        root->setHeight(SkSVGLength(h));
++        SkAutoCanvasRestore restore(&canvas, true);
++        canvas.translate(x, y);
++        canvas.clipRect(SkRect::MakeWH(w, h));
++        fDom->render(&canvas);
++    }
++
++private:
++    static val absolute(const SkSVGLength& length) {
++        return length.unit() == SkSVGLength::Unit::kNumber ||
++                               length.unit() == SkSVGLength::Unit::kPX
++                       ? val(length.value())
++                       : val::null();
++    }
++
++    sk_sp<SkSVGDOM> fDom;
++};
++
++}  // namespace
++
++EMSCRIPTEN_BINDINGS(SVG) {
++    class_<SvgDocument>("SvgDocument")
++        .property("width", &SvgDocument::width)
++        .property("height", &SvgDocument::height)
++        .function("render", &SvgDocument::render);
++
++    // bytes: the document as a Uint8Array (embind copies it into a string).
++    function("MakeSVG",
++             optional_override([](sk_sp<para::TypefaceFontProvider> fonts,
++                                  std::string bytes) -> SvgDocument* {
++                 if (!fonts || bytes.empty()) {
++                     return nullptr;
++                 }
++                 SkMemoryStream stream(bytes.data(), bytes.size(), false);
++                 auto dom = SkSVGDOM::Builder()
++                                    .setFontManager(fonts)
++                                    .setTextShapingFactory(
++                                            sk_make_sp<SkShapers::HarfbuzzFactory>())
++                                    .make(stream);
++                 if (!dom || !dom->getRoot()) {
++                     return nullptr;
++                 }
++                 return new SvgDocument(std::move(dom));
++             }),
++             allow_raw_pointers());
++
++    // A family's primary face's ascent, descent and x-height (positive, in
++    // pixels) at a size, weight and slant; null for an unknown family.
++    function("fontMetrics",
++             optional_override([](sk_sp<para::TypefaceFontProvider> fonts,
++                                  std::string family,
++                                  float size,
++                                  int weight,
++                                  SkFontStyle::Slant slant) -> val {
++                 if (!fonts) {
++                     return val::null();
++                 }
++                 auto typeface = fonts->matchFamilyStyle(
++                         family.c_str(),
++                         SkFontStyle(weight, SkFontStyle::kNormal_Width, slant));
++                 if (!typeface) {
++                     return val::null();
++                 }
++                 SkFont font(typeface, size);
++                 SkFontMetrics metrics;
++                 font.getMetrics(&metrics);
++                 val out = val::object();
++                 out.set("ascent", -metrics.fAscent);
++                 out.set("descent", metrics.fDescent);
++                 out.set("xHeight", metrics.fXHeight);
++                 return out;
++             }));
++}

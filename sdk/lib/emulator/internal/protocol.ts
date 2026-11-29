@@ -33,25 +33,28 @@ export function framebufferByteLength(maxW: number, maxH: number) {
 }
 
 export function acquireLock(
-  i32:
-    | Int8Array<ArrayBufferLike>
-    | Uint8Array<ArrayBufferLike>
-    | Int16Array<ArrayBufferLike>
-    | Uint16Array<ArrayBufferLike>
-    | Int32Array<ArrayBufferLike>
-    | Uint32Array<ArrayBufferLike>,
+  i32: Int8Array | Uint8Array | Int16Array | Uint16Array | Int32Array | Uint32Array,
 ) {
   return Atomics.compareExchange(i32, INPUT.lock, LOCK_FREE, LOCK_HELD) === LOCK_FREE ? 1 : 0;
 }
 
 export function releaseLock(
-  i32:
-    | Int8Array<ArrayBufferLike>
-    | Uint8Array<ArrayBufferLike>
-    | Int16Array<ArrayBufferLike>
-    | Uint16Array<ArrayBufferLike>
-    | Int32Array<ArrayBufferLike>
-    | Uint32Array<ArrayBufferLike>,
+  i32: Int8Array | Uint8Array | Int16Array | Uint16Array | Int32Array | Uint32Array,
 ) {
   Atomics.store(i32, INPUT.lock, LOCK_FREE);
 }
+
+/** Owned module-worker messages, shared by the harness and worker producer. */
+export interface EmulatorInit {
+  readonly type: "init";
+  readonly engineUrl: string;
+  readonly romBytes: Uint8Array;
+  readonly diskSAB: SharedArrayBuffer;
+  readonly framebufferSAB: SharedArrayBuffer;
+  readonly controlSAB: SharedArrayBuffer;
+  readonly audioPort?: MessagePort;
+}
+export type EmulatorReply =
+  | { readonly type: "video"; readonly w: number; readonly h: number }
+  | { readonly type: "exit" }
+  | { readonly type: "disk-activity"; readonly kind: "hdd"; readonly id: "root" };

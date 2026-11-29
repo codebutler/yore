@@ -1,3 +1,4 @@
+/** @import * as PlaywrightTypes from "playwright" */
 // Driving a console guest (v86's Buildroot) by keyboard, with real readiness.
 //
 // A screen that has stopped changing is not a shell that is reading: keys
@@ -18,6 +19,7 @@
 // US-layout chords for characters the guest must receive shifted: Playwright's
 // press(">") sends the character without Shift, which the guest's scancode
 // path types as "." — so shifted characters go as explicit chords.
+/** @type {Partial<Record<string,string>>} */
 const SHIFTED = {
   "|": "Backslash",
   "!": "Digit1",
@@ -41,6 +43,7 @@ const SHIFTED = {
   "?": "Slash",
   "~": "Backquote",
 };
+/** @type {Partial<Record<string,string>>} */
 const PLAIN = {
   " ": "Space",
   "/": "Slash",
@@ -56,6 +59,7 @@ const PLAIN = {
   "`": "Backquote",
 };
 
+/** @param {PlaywrightTypes.Page} page */
 export function guestConsole(page) {
   async function focus() {
     await page.evaluate(() => {
@@ -63,6 +67,7 @@ export function guestConsole(page) {
       window.__vmCanvas.focus();
     });
   }
+  /** @param {string} text */
   async function type(text) {
     for (const ch of text) {
       if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
@@ -72,12 +77,14 @@ export function guestConsole(page) {
     }
   }
   /** Focus the guest, type one line and press Enter. No waiting. */
+  /** @param {string} text */
   async function line(text) {
     await focus();
     await type(text);
     await page.keyboard.press("Enter");
   }
   /** The trimmed text of a pc VFS file, or null while it does not exist. */
+  /** @param {string} path */
   function hostFile(path) {
     return page.evaluate(async (p) => {
       const vfs = await import("/sdk/system/files.ts");
@@ -85,6 +92,8 @@ export function guestConsole(page) {
       return (await (await vfs.readBlob(p)).text()).trim();
     }, path);
   }
+  /** @param {string} path
+   * @param {number} ms */
   async function waitForHostFile(path, ms) {
     for (const end = Date.now() + ms; Date.now() < end; ) {
       const text = await hostFile(path);
@@ -98,6 +107,7 @@ export function guestConsole(page) {
    * the host: `echo ready > /mnt/Home/<name>` retried until /Home/<name>
    * exists. Returns false when it never does.
    */
+  /** @param {string} name */
   async function waitForShell(name, { attempts = 12, eachMs = 10_000 } = {}) {
     for (let i = 0; i < attempts; i++) {
       await line(`echo ready > /mnt/Home/${name}`);

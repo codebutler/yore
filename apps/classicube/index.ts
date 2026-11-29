@@ -2,7 +2,7 @@
 // compiled to WebAssembly and vendored under vendor/classicube/. Single
 // yore-window that boots into ClassiCube's launcher; Singleplayer generates a
 // voxel world you can build in. Worlds and settings are ordinary files in
-// /Home/Library/ClassiCube (the engine session seeds them into the client and
+// /Home/Library/classicube (the engine session seeds them into the client and
 // writes its saves back).
 //
 // This is a fully retained sdk/gui app. engine.ts composes EngineSurface into
@@ -47,8 +47,12 @@ export function create(context: AppFactoryContext) {
       return view;
     },
     {
-      onShow: () => boot(),
-      onQuit: () => teardown(),
+      onShow: () => {
+        boot();
+      },
+      onQuit: () => {
+        teardown();
+      },
     },
   );
 
@@ -78,9 +82,9 @@ export function create(context: AppFactoryContext) {
     // engine (and the emulator slot) would leak, blocking the next launch.
     // ClassiCube is a singleton with one engine, so an unconditional teardown
     // is correct.
-    onQuit(): void {
+    onQuit() {
       teardown();
-      app.onQuit();
+      return app.onQuit();
     },
   };
 }

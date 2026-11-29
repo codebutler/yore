@@ -14,17 +14,22 @@ const STORAGE_KEY = "yore.window-geoms";
 
 type GeomRecord = { left: number; top: number; width: number; height: number };
 
-function readAll(): Record<string, GeomRecord | undefined> {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readAll(): Record<string, unknown> {
   try {
     // JSON.parse("null") → null → {}: same result the untyped
     // JSON.parse(null) coercion produced for a missing key.
-    return JSON.parse(readLocalStorage(STORAGE_KEY) ?? "null") || {};
+    const parsed: unknown = JSON.parse(readLocalStorage(STORAGE_KEY) ?? "null");
+    return isRecord(parsed) ? parsed : {};
   } catch {
     return {};
   }
 }
 
-function writeAll(all: Record<string, GeomRecord | undefined>) {
+function writeAll(all: Record<string, unknown>) {
   try {
     writeLocalStorage(STORAGE_KEY, JSON.stringify(all));
   } catch {
@@ -36,8 +41,15 @@ export function loadGeom(key: string | number) {
   if (!key) return null;
   const all = readAll();
   const g = all[key];
-  if (!g || typeof g !== "object") return null;
-  return g;
+  if (
+    !isRecord(g) ||
+    typeof g.left !== "number" ||
+    typeof g.top !== "number" ||
+    typeof g.width !== "number" ||
+    typeof g.height !== "number"
+  )
+    return null;
+  return { left: g.left, top: g.top, width: g.width, height: g.height };
 }
 
 export function saveGeom(key: string | number, geom: GeomRecord) {
@@ -51,6 +63,6 @@ export function forgetGeom(key: string) {
   if (!key) return;
   const all = readAll();
   if (!(key in all)) return;
-  delete all[key];
+  Reflect.deleteProperty(all, key);
   writeAll(all);
 }

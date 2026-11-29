@@ -110,7 +110,7 @@ test("JSON round-trip preserves numeric ts and verifies", async () => {
   const { priv, pubHex } = makeKeypair();
   const ev = await makeEvent(postFields(pubHex, { ts: Date.now() }), priv);
   expect(typeof ev.ts).toBe("number");
-  const parsed = JSON.parse(JSON.stringify(ev));
-  expect(typeof parsed.ts).toBe("number");
+  const parsed: unknown = JSON.parse(JSON.stringify(ev));
+  expect(parsed).toHaveProperty("ts", ev.ts);
   expect(await verifyEvent(parsed)).toBe(true);
 });

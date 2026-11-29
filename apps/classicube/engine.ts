@@ -29,7 +29,9 @@ export function createClassicubeDriver(
       else if (message.startsWith("Error:")) callbacks.onError(message);
       else if (message !== "Idle") callbacks.onStatus(message);
     })
-    .onBusy(() => callbacks.onBusy());
+    .onBusy(() => {
+      callbacks.onBusy();
+    });
   host.child(surface);
   let disposed = false;
 

@@ -56,16 +56,8 @@ export function lightInkForPicture(
       const green = image.data[index + 1];
       const blue = image.data[index + 2];
       const [backgroundRed, backgroundGreen, backgroundBlue] = background;
-      if (
-        alphaByte === undefined ||
-        red === undefined ||
-        green === undefined ||
-        blue === undefined ||
-        backgroundRed === undefined ||
-        backgroundGreen === undefined ||
-        backgroundBlue === undefined
-      )
-        throw new RangeError(`Desktop wallpaper pixel ${index} is incomplete`);
+      if (alphaByte === undefined || red === undefined || green === undefined || blue === undefined)
+        throw new RangeError(`Desktop wallpaper pixel ${String(index)} is incomplete`);
       const alpha = alphaByte / 255;
       brightness += luminance([
         red * alpha + backgroundRed * (1 - alpha),

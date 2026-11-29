@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Dynamic-form, persistence, lifecycle, and visual proof for Machines' retained Settings sheet.
 
 import assert from "node:assert/strict";
@@ -6,12 +7,16 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1050, height: 740 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
+/** @import {Locator} from "playwright" */
+/** @param {Locator} button */
 const activate = async (button) => {
   await button.focus();
   await page.keyboard.press("Enter");
@@ -69,15 +74,12 @@ try {
     assert.equal(await selects.count(), 3);
     assert.equal(await acpi.isChecked(), false);
     await sheet.evaluate((windowElement) => {
-      window.__retainedMachinesSettingsRoot = windowElement.$root.querySelector(
-        '[data-yore-recipe="window"]',
-      );
+      window.__retainedMachinesSettingsRoot = window.__pcE2E?.root(windowElement);
     });
     assert.equal(
       await sheet.evaluate(
         (windowElement) =>
-          windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-          window.__retainedMachinesSettingsRoot,
+          window.__pcE2E?.root(windowElement) === window.__retainedMachinesSettingsRoot,
       ),
       true,
     );
@@ -119,9 +121,7 @@ try {
     await sheet.getByRole("textbox").waitFor();
 
     await sheet.evaluate((windowElement) => {
-      window.__retainedMachinesSettingsReopenRoot = windowElement.$root.querySelector(
-        '[data-yore-recipe="window"]',
-      );
+      window.__retainedMachinesSettingsReopenRoot = window.__pcE2E?.root(windowElement);
     });
     await sheet.getByRole("textbox").focus();
     await page.keyboard.press("Escape");
@@ -137,8 +137,7 @@ try {
     assert.equal(
       await sheet.evaluate(
         (windowElement) =>
-          windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-          window.__retainedMachinesSettingsReopenRoot,
+          window.__pcE2E?.root(windowElement) === window.__retainedMachinesSettingsReopenRoot,
       ),
       false,
     );

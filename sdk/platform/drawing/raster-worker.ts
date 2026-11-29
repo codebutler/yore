@@ -75,7 +75,10 @@ async function answer(request: Exclude<RasterRequest, { op: "init" }>): Promise<
       const found = comparePixels(request.a, request.b);
       const rgba = found && own(found.diff.rgba);
       scope.postMessage(
-        { id: request.id, result: found && { ...found, diff: { ...found.diff, rgba: rgba! } } },
+        {
+          id: request.id,
+          result: found && rgba ? { ...found, diff: { ...found.diff, rgba } } : null,
+        },
         rgba ? [rgba.buffer] : [],
       );
       return;

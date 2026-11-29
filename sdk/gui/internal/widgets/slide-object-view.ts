@@ -89,6 +89,9 @@ function copyObject(object: SlideObject): SlideObject {
  * by its parent. A text object edits in place while `editing` is on (the
  * container routes input to it: DesignSurface's `interact`); leaving it
  * reports the edit through `onTextEdit`.
+ *
+ * @wren-after-release Slide's authoring surface (an object on a card in the designer) comes to
+ * Wren after the release.
  */
 export class SlideObjectView extends Widget {
   readonly #object: SlideObject;

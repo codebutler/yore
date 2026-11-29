@@ -23,7 +23,7 @@ describe("filtered compiler gate execution", () => {
   test("rejects configuration errors regardless of source filtering", () => {
     for (const code of [6053, 5083, 18003]) {
       expect(
-        compilerFailure({ status: 1, stdout: `error TS${code}: Invalid configuration` }),
+        compilerFailure({ status: 1, stdout: `error TS${String(code)}: Invalid configuration` }),
       ).not.toBeNull();
     }
   });

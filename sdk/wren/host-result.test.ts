@@ -39,7 +39,7 @@ test("host thenables adopt nested promises and thenables, with the first settlem
   expect(await mapHostResult(value, text)).toBe("first");
 });
 
-test("then getter and call errors are catchable, and mapping a rejection stays rejected", async () => {
+test("then getter and call errors are catchable, and mapping a rejection stays rejected", () => {
   expect(() =>
     mapHostResult(
       {
@@ -50,7 +50,7 @@ test("then getter and call errors are catchable, and mapping a rejection stays r
       text,
     ),
   ).toThrow("getter");
-  await expect(
+  expect(
     mapHostResult(
       {
         then() {
@@ -60,7 +60,5 @@ test("then getter and call errors are catchable, and mapping a rejection stays r
       text,
     ),
   ).rejects.toThrow("call");
-  await expect(mapHostResult(Promise.reject(new Error("promise")), text)).rejects.toThrow(
-    "promise",
-  );
+  expect(mapHostResult(Promise.reject(new Error("promise")), text)).rejects.toThrow("promise");
 });

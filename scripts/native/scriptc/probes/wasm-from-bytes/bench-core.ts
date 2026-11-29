@@ -17,7 +17,7 @@ function callLoop(calls: number, name: string): string {
     `class ${name} {`,
     "  foreign static call(name, arg)",
     "}",
-    `for (i in 0...${calls}) ${name}.call("echo", "x")`,
+    `for (i in 0...${String(calls)}) ${name}.call("echo", "x")`,
   ].join("\n");
 }
 
@@ -39,7 +39,11 @@ export async function bench(host: WasmHost, only?: "calls", count = 20000) {
     call(_id: number, _name: string, arg: string) {
       if (mode === "resolved") return Promise.resolve(arg);
       if (mode === "pending")
-        return new Promise<string>((resolve) => queueMicrotask(() => resolve(arg)));
+        return new Promise<string>((resolve) => {
+          queueMicrotask(() => {
+            resolve(arg);
+          });
+        });
       return arg;
     },
     callBin(_id: number, _name: string, bytes: Uint8Array) {
@@ -65,7 +69,7 @@ export async function bench(host: WasmHost, only?: "calls", count = 20000) {
     wren.writeUtf8(text, ptr, size);
     try {
       const code = await wren.interpret(id, ptr);
-      if (code !== 0) throw new Error(`interpret returned ${code}`);
+      if (code !== 0) throw new Error(`interpret returned ${String(code)}`);
     } finally {
       wren.free(ptr);
     }

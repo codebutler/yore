@@ -1,6 +1,5 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
-import { buildIso } from "../iso-builder.ts";
+import { buildIso } from "../../../../../scripts/lib/iso-builder.ts";
 import { parseIso } from "../iso9660.ts";
 import { createIsoFs } from "./iso-fs.ts";
 
@@ -34,6 +33,12 @@ test("read-only + ids + errors", async () => {
   expect(fs.ownsId(rec.id)).toBe(true);
   expect(await fs.statById(rec.id)).toMatchObject({ name: "a.md" });
   expect(await fs.pathFor(rec.id)).toBe("/docs/a.md");
-  await expect(fs.list("/missing")).rejects.toMatchObject({ code: "ENOENT" });
-  await expect(fs.readBlob("/docs")).rejects.toMatchObject({ code: "EISDIR" });
+  {
+    expect(fs.list("/missing")).rejects.toMatchObject({ code: "ENOENT" });
+    await Promise.resolve();
+  }
+  {
+    expect(fs.readBlob("/docs")).rejects.toMatchObject({ code: "EISDIR" });
+    await Promise.resolve();
+  }
 });

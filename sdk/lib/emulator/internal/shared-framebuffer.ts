@@ -24,8 +24,12 @@ export function copyPublishedFrame(
 export function scheduleFramePoll(callback: () => void): () => void {
   if (typeof requestAnimationFrame === "function") {
     const id = requestAnimationFrame(callback);
-    return () => cancelAnimationFrame(id);
+    return () => {
+      cancelAnimationFrame(id);
+    };
   }
   const timer = setTimeout(callback, 16);
-  return () => clearTimeout(timer);
+  return () => {
+    clearTimeout(timer);
+  };
 }

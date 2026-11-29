@@ -1,3 +1,4 @@
+import { jsonRecord } from "../../json-values.mjs";
 // A bounded static SQLite proof, with no dependency download or build.
 // SCRIPTC=/cached/scriptc-cli SQLITE_ARCHIVE=/path/libsqlite3.a bun .../build.mjs <scratch> [--run]
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,11 +17,15 @@ if (!compiler || !archive)
   throw new Error("Set SCRIPTC and SQLITE_ARCHIVE to existing verified artifacts");
 if (!archive.endsWith(".a")) throw new Error("SQLITE_ARCHIVE must name a static archive");
 mkdirSync(scratch, { recursive: true });
+/** @param {string} command @param {string[]} args
+ * @param {{cwd?:string}} [options] */
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 16 << 20, ...options });
   if (result.error) throw result.error;
   if (result.status !== 0)
-    throw new Error(`${command} failed (${result.status}):\n${result.stdout}${result.stderr}`);
+    throw new Error(
+      `${command} failed (${String(result.status)}):\n${result.stdout}${result.stderr}`,
+    );
   return result.stdout;
 }
 run("cc", [
@@ -35,7 +40,10 @@ run("cc", [
   join(scratch, "preferences.o"),
 ]);
 run("ar", ["rcs", join(scratch, "libpreferences.a"), join(scratch, "preferences.o")]);
-const manifest = JSON.parse(readFileSync(join(sqlite, "ffi.json"), "utf8"));
+const manifest = jsonRecord(
+  JSON.parse(readFileSync(join(sqlite, "ffi.json"), "utf8")),
+  "Preferences FFI manifest",
+);
 manifest.libraries = [join(scratch, "libpreferences.a"), resolve(archive)];
 writeFileSync(join(scratch, "ffi.json"), JSON.stringify(manifest, null, 2) + "\n");
 const executable = join(scratch, "preferences");
@@ -57,7 +65,7 @@ for (const line of dependencies
   .filter((line) => line.trim())) {
   const library = line.trim().split(" ")[0];
   if (!library.startsWith("/usr/lib/") && !library.startsWith("/System/Library/"))
-    throw new Error(`Non-system dynamic dependency: ${library}`);
+    throw new Error(`Non-system dynamic dependency: ${String(library)}`);
 }
 const symbols = run("nm", ["-gU", executable]);
 if (!/\b_sqlite3_open_v2$/m.test(symbols))

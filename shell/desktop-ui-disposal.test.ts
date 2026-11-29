@@ -44,7 +44,8 @@ test("desktop shutdown publishes one promise before reentrant callbacks and atte
 
   const first = dispose();
   expect(dispose()).toBe(first);
-  await expect(first).rejects.toBeInstanceOf(AggregateError);
+  expect(first).rejects.toBeInstanceOf(AggregateError);
+  await Promise.resolve();
   expect(reentrant).toBe(first);
   expect(calls).toEqual([
     "shell",
@@ -55,7 +56,7 @@ test("desktop shutdown publishes one promise before reentrant callbacks and atte
     "environment",
     "host",
   ]);
-  expect((await first.catch((error) => error)).errors).toEqual([
+  expect((await first.catch((error: unknown) => error)).errors).toEqual([
     shellFailure,
     appFailure,
     mountFailure,

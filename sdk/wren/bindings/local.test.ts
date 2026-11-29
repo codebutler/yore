@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
 import { createMainVM } from "../main.ts";
@@ -19,11 +20,14 @@ async function loaderVM(
     {
       write: (t) => out.push(t),
       onError: (...e) => out.push(`ERR ${e.join(" ")}`),
-      call: async () => "",
-      callBin: async () => new Uint8Array(0),
+      call: () => fixturePromise(() => ""),
+      callBin: () => fixturePromise(() => new Uint8Array(0)),
       local: (args) => local.call(args),
       localBinary: (wire) => local.binary(wire),
-      releaseLocal: (id) => (opts.releaseLocal ? opts.releaseLocal(local, id) : local.release(id)),
+      releaseLocal: (id) => {
+        if (opts.releaseLocal) opts.releaseLocal(local, id);
+        else local.release(id);
+      },
       loadLocal: (module) => local.load(module),
     },
     await loadStdlibSource(),
@@ -40,12 +44,12 @@ async function run(source: string) {
   const vm = await createVM({
     stdlib: true,
     write: (t) => out.push(t),
-    onError: (_k, _m, line, message) => errors.push(`${line}: ${message}`),
+    onError: (_k, _m, line, message) => errors.push(`${String(line)}: ${message}`),
   });
   try {
     await vm.interpret(source);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
   return { out: out.join(""), errors };
 }
@@ -155,7 +159,7 @@ System.gc()
       expect(out.filter((l) => l.startsWith("ERR"))).toEqual([]);
       expect(released).toBeGreaterThan(150);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });
@@ -197,11 +201,11 @@ import "gui/drawing" for Paint
 import "std/color" for Color
 System.print(Paint.new().color(Color.danger).getColor())
 `);
-      expect(local.loaded().sort()).toEqual(["gui/drawing", "std/color"]);
+      expect([...local.loaded()].sort()).toEqual(["gui/drawing", "std/color"]);
       expect(out.filter((l) => l.startsWith("ERR"))).toEqual([]);
       expect(out.join("")).toBe("no calls yet\naccent\ndanger\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -220,9 +224,9 @@ System.print(Bounds.new(0, 0, 10, 10).inset(2).width)
 `);
       expect(out.filter((l) => l.startsWith("ERR"))).toEqual([]);
       expect(out.join("")).toBe("2\n6\n");
-      expect(local.loaded().sort()).toEqual(["gui/drawing", "std/color"]);
+      expect([...local.loaded()].sort()).toEqual(["gui/drawing", "std/color"]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -244,7 +248,7 @@ System.print("still running")
       expect(out.join("")).toContain("std/color could not be loaded: no network");
       expect(out.join("")).toContain("still running");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -259,7 +263,7 @@ System.print(Paint.new().stroke(2).color(Color.accent).getStrokeWidth())
 `);
       expect(out.join("")).toBe("2\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

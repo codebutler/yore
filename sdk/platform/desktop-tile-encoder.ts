@@ -44,7 +44,7 @@ export class DesktopTileEncoder {
           return;
         }
         if (pending.kind === "png") {
-          pending.resolve(data.png!);
+          pending.resolve(data.png ?? null);
           return;
         }
         this.#compressed =
@@ -55,8 +55,12 @@ export class DesktopTileEncoder {
             : null;
         pending.resolve(data.patch ?? null);
       };
-      worker.onerror = (event) => this.#fail(event.message || "worker failed");
-      worker.onmessageerror = () => this.#fail("worker reply could not be read");
+      worker.onerror = (event) => {
+        this.#fail(event.message || "worker failed");
+      };
+      worker.onmessageerror = () => {
+        this.#fail("worker reply could not be read");
+      };
       this.#worker = worker;
     } catch (error) {
       console.warn("[remote-desktop] tile worker unavailable", error);
@@ -111,7 +115,9 @@ export class DesktopTileEncoder {
     if (this.#pending) throw new Error("Remote tile encoder already has a frame");
     const id = ++this.#serial;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => this.#fail("tile worker timed out"), 5000);
+      const timer = setTimeout(() => {
+        this.#fail("tile worker timed out");
+      }, 5000);
       this.#pending = { id, kind, resolve, timer };
       try {
         worker.postMessage(message(id), transfer);

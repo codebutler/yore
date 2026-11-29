@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { AssistantCharacter } from "./assistant-character.ts";
@@ -11,15 +12,15 @@ for (const gesture of Object.keys(CHARACTER_GESTURES) as AssistantGesture[]) {
     const face = character.childNodes[0];
     environment.mount(character);
     scheduler.flush();
-    const initial = structuredClone(face.state.paint);
+    const initial = structuredClone(widgetKernel(face).state.paint);
     scheduler.advance(CHARACTER_GESTURES[gesture].durationMs * 0.3);
-    expect(face.state.paint).not.toEqual(initial);
+    expect(widgetKernel(face).state.paint).not.toEqual(initial);
     character.gesture(gesture);
     scheduler.flush();
-    expect(face.state.paint).toEqual(initial);
+    expect(widgetKernel(face).state.paint).toEqual(initial);
     scheduler.advance(CHARACTER_GESTURES[gesture].durationMs);
-    expect(face.state.paint.transform).toEqual({ originX: 0.5, originY: 0.9 });
-    expect(face.state.paint.opacity).toBeUndefined();
+    expect(widgetKernel(face).state.paint.transform).toEqual({ originX: 0.5, originY: 0.9 });
+    expect(widgetKernel(face).state.paint.opacity).toBeUndefined();
     environment.dispose();
     expect(scheduler.pending).toBe(0);
   });
@@ -30,16 +31,16 @@ test("character composes a robot, mouth, and sleep label, and updates the speech
   const face = character.childNodes[0];
   const [icon, mouth, zzz] = face.childNodes;
   expect(character.kind).toBe("box");
-  expect(icon.state.content.icon).toBe("robot");
-  expect(zzz.state.content.text).toBe("zZz");
-  expect(icon.state.paint.opacity).toBe(0.55);
-  expect(mouth.state.paint.opacity).toBe(0.55);
-  const silent = mouth.snapshot().state.content.vectorCanvas;
+  expect(widgetKernel(icon).state.content.icon).toBe("robot");
+  expect(widgetKernel(zzz).state.content.text).toBe("zZz");
+  expect(widgetKernel(icon).state.paint.opacity).toBe(0.55);
+  expect(widgetKernel(mouth).state.paint.opacity).toBe(0.55);
+  const silent = widgetKernel(mouth).snapshot().state.content.vectorCanvas;
   character.waveform([0, 128, 255]);
-  expect(mouth.state.content.vectorCanvas).not.toEqual(silent);
+  expect(widgetKernel(mouth).state.content.vectorCanvas).not.toEqual(silent);
   character.waveform(null).asleep(false);
-  expect(mouth.state.content.vectorCanvas).toEqual(silent);
-  expect(icon.state.paint.opacity).toBe(1);
+  expect(widgetKernel(mouth).state.content.vectorCanvas).toEqual(silent);
+  expect(widgetKernel(icon).state.paint.opacity).toBe(1);
   character.dispose();
 });
 
@@ -63,7 +64,10 @@ test("reduced motion keeps the character still while speech and sleep still upda
   environment.mount(character);
   character.gesture("wave").asleep().waveform([255]);
   scheduler.advance(400);
-  expect(character.childNodes[0].state.paint.transform).toEqual({ originX: 0.5, originY: 0.9 });
+  expect(widgetKernel(character.childNodes[0]).state.paint.transform).toEqual({
+    originX: 0.5,
+    originY: 0.9,
+  });
   expect(scheduler.pending).toBe(0);
   environment.dispose();
 });

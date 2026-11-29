@@ -1,8 +1,9 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { SelectionMarquee } from "./selection-marquee.ts";
 
 test("selection marquee retains its frame and semantic selection face", () => {
-  expect(new SelectionMarquee().frame(10, 20, 80, 40).snapshot()).toMatchObject({
+  expect(widgetKernel(new SelectionMarquee().frame(10, 20, 80, 40)).snapshot()).toMatchObject({
     kind: "box",
     state: {
       layout: {

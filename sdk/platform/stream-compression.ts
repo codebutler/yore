@@ -18,7 +18,7 @@ export const streamCompressionHost: CompressionHost = {
     const chunks: Uint8Array[] = [];
     let total = 0;
     try {
-      while (true) {
+      for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         if (value.length > maxBytes - total) {

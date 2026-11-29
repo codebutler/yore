@@ -132,7 +132,7 @@ export function createUplink(opts: {
   let nextId = 1;
 
   const key = (ip: number, port: number, rip: number, rport: number): string =>
-    `${ip >>> 0}:${port}>${rip >>> 0}:${rport}`;
+    `${String(ip >>> 0)}:${String(port)}>${String(rip >>> 0)}:${String(rport)}`;
 
   function queue(s: Stream, type: number, payload = new Uint8Array(0)): void {
     inbound.push(

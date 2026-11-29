@@ -1,6 +1,7 @@
 // WebGL 1 over a fake GLES table: marshalling and WebGL semantics, no GPU.
 import { describe, expect, test } from "bun:test";
 import { ptr, toArrayBuffer } from "bun:ffi";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import type { DrawingBufferAttributes, NativeDrawingBuffer } from "./drawing-buffer.ts";
 import {
   createNativeWebGL,
@@ -12,7 +13,7 @@ import {
   type GlesSymbols,
 } from "./webgl1.ts";
 
-type Handler = (...args: GlPointer[]) => number | void;
+type Handler = (...args: GlPointer[]) => number | undefined;
 interface Call {
   readonly name: string;
   readonly args: readonly GlPointer[];
@@ -126,7 +127,11 @@ describe("WebGL 1 context shape", () => {
     expect(gl.CONTEXT_LOST_WEBGL).toBe(0x9242);
     expect(gl.UNPACK_FLIP_Y_WEBGL).toBe(0x9240);
     expect(gl.COLOR_BUFFER_BIT).toBe(0x4000);
-    const names = Object.keys(Object.getPrototypeOf(gl));
+    const prototype: unknown = Object.getPrototypeOf(gl);
+    if (prototype === null || typeof prototype !== "object") {
+      throw new Error("WebGL context has no object prototype");
+    }
+    const names = Object.keys(prototype);
     expect(names.filter((name) => /^[A-Z][A-Z0-9_]*$/.test(name)).length).toBe(297);
     expect(gl.canvas).toBeNull();
     expect(gl.drawingBufferWidth).toBe(64);
@@ -225,9 +230,9 @@ describe("default framebuffer", () => {
       throw new Error("boom");
     });
     h.clear();
-    expect(() =>
-      h.gl.readPixels(0, 0, 1, 1, h.gl.RGBA, h.gl.UNSIGNED_BYTE, new Uint8Array(4)),
-    ).toThrow("boom");
+    expect(() => {
+      h.gl.readPixels(0, 0, 1, 1, h.gl.RGBA, h.gl.UNSIGNED_BYTE, new Uint8Array(4));
+    }).toThrow("boom");
     expect(h.calls.map((call) => call.name)).toEqual(["readBegin", "glReadPixels", "readEnd"]);
   });
 
@@ -331,8 +336,12 @@ describe("object ownership", () => {
   test("wrong wrapper types are a TypeError", () => {
     const { gl } = harness();
     const texture = gl.createTexture();
-    expect(() => gl.bindBuffer(gl.ARRAY_BUFFER, texture)).toThrow(TypeError);
-    expect(() => gl.useProgram({})).toThrow(TypeError);
+    expect(() => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, texture);
+    }).toThrow(TypeError);
+    expect(() => {
+      gl.useProgram({});
+    }).toThrow(TypeError);
   });
 
   test("shaders and programs live on while attached or current", () => {
@@ -370,7 +379,8 @@ describe("object ownership", () => {
     const h = harness();
     const program = h.gl.createProgram();
     const shader = h.gl.createShader(h.gl.VERTEX_SHADER);
-    if (!program || !shader) throw new Error("WebGL objects unavailable");
+    expect(program).toBeTruthy();
+    expect(shader).toBeTruthy();
     const programHandle = (program as { glName: number }).glName;
     const shaderHandle = (shader as { glName: number }).glName;
     Object.assign(program, { name: 77 });
@@ -507,8 +517,13 @@ describe("getError", () => {
     const { gl } = h;
     h.glErrors.push(gl.OUT_OF_MEMORY);
     gl.enable(0x8d69 /* not a WebGL 1 capability */);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.getParameter(gl.ARRAY_BUFFER_BINDING));
+    const arrayBuffer = gl.createBuffer();
+    expect(arrayBuffer).not.toBeNull();
+    gl.bindBuffer(gl.ARRAY_BUFFER, arrayBuffer);
+    const arrayBinding: unknown = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    expect(arrayBinding).toBe(arrayBuffer);
+    if (arrayBinding !== arrayBuffer) throw new Error("WebGL array buffer binding changed");
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, arrayBinding);
     gl.enable(0x8d69);
     gl.bufferData(gl.ARRAY_BUFFER, -1, gl.STATIC_DRAW);
     expect(gl.getError()).toBe(gl.INVALID_ENUM);
@@ -557,9 +572,10 @@ describe("getParameter", () => {
         [gl.BLEND, [0]],
       ]),
     );
-    const viewport = gl.getParameter(gl.VIEWPORT);
+    const viewport: unknown = gl.getParameter(gl.VIEWPORT);
     expect(viewport).toBeInstanceOf(Int32Array);
-    expect([...viewport]).toEqual([0, 0, 64, 32]);
+    if (!(viewport instanceof Int32Array)) throw new Error("Expected an integer viewport");
+    expect(Array.from(viewport)).toEqual([0, 0, 64, 32]);
     expect(gl.getParameter(gl.SCISSOR_BOX)).toEqual(new Int32Array([1, 2, 3, 4]));
     expect(gl.getParameter(gl.MAX_VIEWPORT_DIMS)).toEqual(new Int32Array([8192, 8192]));
     expect(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)).toEqual(new Float32Array([1, 1024]));
@@ -625,7 +641,7 @@ describe("programs and uniforms", () => {
       ["u_on[0]", gl.BOOL],
     ] as const;
     h.handlers.set("glGetActiveUniform", (_p, index, _size, length, size, type, name) => {
-      const [text, kind] = uniforms[index as number];
+      const [text, kind] = requireFixture(uniforms[index as number], "Missing active uniform");
       const bytes = new TextEncoder().encode(text);
       (name as Uint8Array).set(bytes);
       (length as Int32Array)[0] = bytes.length;
@@ -694,8 +710,12 @@ describe("programs and uniforms", () => {
   test("getUniform decodes by the uniform's type", () => {
     const h = linked();
     const { gl, program } = h;
-    h.handlers.set("glGetUniformfv", (_p, _l, out) => void (out as Float32Array).set([1, 2, 3]));
-    h.handlers.set("glGetUniformiv", (_p, _l, out) => void (out as Int32Array).set([1]));
+    h.handlers.set("glGetUniformfv", (_p, _l, out) => {
+      (out as Float32Array).set([1, 2, 3]);
+    });
+    h.handlers.set("glGetUniformiv", (_p, _l, out) => {
+      (out as Int32Array).set([1]);
+    });
     const color = gl.getUniformLocation(program, "u_color");
     const on = gl.getUniformLocation(program, "u_on[0]");
     if (!color || !on) throw new Error("no locations");
@@ -828,9 +848,9 @@ describe("texture uploads", () => {
     expect([...(h.named("glTexImage2D")[1].args[8] as Uint16Array)]).toEqual([
       0xf800, 0x07e0, 0x001f, 0x632c,
     ]);
-    expect(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, {})).toThrow(
-      "TexImageSource is not available in a native worker",
-    );
+    expect(() => {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, {});
+    }).toThrow("TexImageSource is not available in a native worker");
   });
 });
 
@@ -874,17 +894,20 @@ describe("extensions", () => {
   test("the supported list, identity, case-insensitivity and one GL request", () => {
     const h = harness();
     const { gl } = h;
-    expect(gl.getSupportedExtensions()).toEqual(
-      expect.arrayContaining([
-        "ANGLE_instanced_arrays",
-        "OES_element_index_uint",
-        "OES_standard_derivatives",
-        "OES_texture_float",
-        "OES_vertex_array_object",
-        "WEBGL_lose_context",
-        "EXT_blend_minmax",
-      ]),
-    );
+    const supportedExtensions = gl.getSupportedExtensions();
+    expect(supportedExtensions).not.toBeNull();
+    if (supportedExtensions === null) throw new Error("WebGL extensions unavailable");
+    for (const extension of [
+      "ANGLE_instanced_arrays",
+      "OES_element_index_uint",
+      "OES_standard_derivatives",
+      "OES_texture_float",
+      "OES_vertex_array_object",
+      "WEBGL_lose_context",
+      "EXT_blend_minmax",
+    ]) {
+      expect(supportedExtensions).toContain(extension);
+    }
     h.clear();
     const minmax = gl.getExtension("EXT_blend_minmax");
     expect(minmax?.MAX_EXT).toBe(0x8008);
@@ -1233,7 +1256,7 @@ describe("WebGL2 entry points projectM needs", () => {
       (type as Uint32Array)[0] = gl.FLOAT_MAT4;
     });
     h.handlers.set("glGetUniformLocation", () => 3);
-    const program = gl.createProgram() as WebGLProgram;
+    const program = gl.createProgram();
     gl.linkProgram(program);
     gl.useProgram(program);
     const location = gl.getUniformLocation(program, "u_m");
@@ -1249,7 +1272,7 @@ describe("WebGL2 entry points projectM needs", () => {
     expect(gl.isSampler(sampler)).toBe(true);
     gl.bindSampler(2, sampler);
     expect(h.named("glBindSampler")[0].args).toEqual([2, 100]);
-    gl.samplerParameteri(sampler as WebGLSampler, TEXTURE_MIN_FILTER, LINEAR);
+    gl.samplerParameteri(sampler, TEXTURE_MIN_FILTER, LINEAR);
     expect(h.named("glSamplerParameteri")[0].args).toEqual([100, TEXTURE_MIN_FILTER, LINEAR]);
     gl.bindSampler(2, null);
     expect(h.named("glBindSampler")[1].args).toEqual([2, 0]);
@@ -1265,8 +1288,12 @@ describe("WebGL2 entry points projectM needs", () => {
     gl.deleteSampler(sampler);
     expect(h.named("glDeleteSamplers")).toHaveLength(1);
     expect(h.named("glBindSampler")).toHaveLength(2);
-    expect(() => gl.samplerParameteri(null as unknown as WebGLSampler, 0, 0)).toThrow(TypeError);
-    expect(() => gl.bindSampler(0, {} as WebGLSampler)).toThrow(TypeError);
+    expect(() => {
+      gl.samplerParameteri(null as unknown as WebGLSampler, 0, 0);
+    }).toThrow(TypeError);
+    expect(() => {
+      gl.bindSampler(0, {} as WebGLSampler);
+    }).toThrow(TypeError);
   });
 
   test("a sampler from before a restore is foreign; a lost context makes none", () => {
@@ -1369,7 +1396,7 @@ describe("WebGL2 entry points projectM needs", () => {
       "getActiveUniformBlockName",
     ])
       expect(one[name]).toBeUndefined();
-    gl.getProgramParameter(gl.createProgram() as WebGLProgram, ACTIVE_UNIFORM_BLOCKS);
+    gl.getProgramParameter(gl.createProgram(), ACTIVE_UNIFORM_BLOCKS);
     expect(gl.getError()).toBe(gl.INVALID_ENUM);
   });
 

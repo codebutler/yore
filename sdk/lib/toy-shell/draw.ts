@@ -12,6 +12,8 @@ import { Font } from "../../std/font.ts";
 
 /** Draws each frame the page posts (`host.paint`), on a cleared canvas;
  *  nothing until the first one arrives. `F` is the game's own frame shape. */
+// The type parameter ties the caller's frame protocol to the worker message callback.
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 export function drawToyFrames<F>(draw: (painter: Painter, frame: F) => void): void {
   let frame: F | null = null;
   workerCanvas()

@@ -20,6 +20,7 @@ const dec = new TextDecoder();
 const enc = new TextEncoder();
 
 let failures = 0;
+/** @param {string} name @param {boolean} ok @param {string} [detail] */
 const check = (name, ok, detail) => {
   console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures++;
@@ -27,12 +28,13 @@ const check = (name, ok, detail) => {
 
 const BODY = "hello from the mock relay\n";
 const RESPONSE = enc.encode(
-  `HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${BODY.length}\r\n` +
+  `HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${String(BODY.length)}\r\n` +
     `Connection: close\r\n\r\n${BODY}`,
 );
 
 /** Run curl.wasm with the given args against the mock network; returns
  *  { code, stdout, log } where log records the bridge calls made. */
+/** @param {string[]} args */
 function runCurl(args) {
   const wasi = new WASI({
     version: "preview1",
@@ -40,12 +42,19 @@ function runCurl(args) {
     env: {},
     returnOnExit: true,
   });
+  /** @type {Map<number,{rx:Uint8Array|null,pos:number,sentReq:boolean}>} */
   const conns = new Map(); // fd -> { rx, pos, sentReq }
   const log = { resolve: 0, connect: 0, send: 0, recv: 0, close: 0 };
+  /** @type {WebAssembly.Memory|undefined} */
   let memory;
-  const mem = () => new Uint8Array(memory.buffer);
+  const mem = () => {
+    if (!memory) throw new Error("WASI mock memory was not initialized");
+    return new Uint8Array(memory.buffer);
+  };
+  /** @param {number} ptr @param {number} len */
   const readStr = (ptr, len) => dec.decode(mem().slice(ptr, ptr + len));
 
+  /** @type {Record<string,(...args:number[])=>number>} */
   const cb = {
     sock_connect(fd, hostPtr, hostLen, port) {
       log.connect++;
@@ -92,14 +101,19 @@ function runCurl(args) {
     },
   };
 
+  /** @type {Uint8Array[]} */
   const chunks = [];
   // Capture stdout by wrapping fd_write on the WASI import object is fiddly;
   // instead we let WASI write to the inherited stdout. For assertions we rely on
   // the exit code + bridge-call log; the body correctness is checked by a
   // separate curl exit (curl fails non-zero on a short/garbled response).
   const m = new WebAssembly.Module(readFileSync(CURL));
-  const inst = new WebAssembly.Instance(m, { ...wasi.getImportObject(), cb });
-  memory = inst.exports.memory;
+  // The committed module imports these six socket functions from `yore`.
+  const inst = new WebAssembly.Instance(m, { ...wasi.getImportObject(), yore: cb });
+  const exportedMemory = inst.exports.memory;
+  if (!(exportedMemory instanceof WebAssembly.Memory))
+    throw new Error("WASI mock module has no memory export");
+  memory = exportedMemory;
   const code = wasi.start(inst);
   return { code, log, chunks };
 }
@@ -108,7 +122,7 @@ console.log("Running committed curl.wasm against a mock yore.sock_* network…")
 
 // A plain HTTP GET must complete cleanly through the whole bridge path.
 const http = runCurl(["-s", "http://example.test/"]);
-check("HTTP GET exits 0", http.code === 0, `exit ${http.code}`);
+check("HTTP GET exits 0", http.code === 0, `exit ${String(http.code)}`);
 check("resolved the host via yore.sock_resolve", http.log.resolve >= 1);
 check("opened a stream via yore.sock_connect", http.log.connect >= 1);
 check("sent the request via yore.sock_send", http.log.send >= 1);
@@ -117,8 +131,8 @@ check("closed the socket via yore.sock_close", http.log.close >= 1);
 
 // A literal dotted-quad host skips DNS (getaddrinfo short-circuits in yore_net.c).
 const ip = runCurl(["-s", "http://192.0.2.1/"]);
-check("IP-literal GET exits 0", ip.code === 0, `exit ${ip.code}`);
+check("IP-literal GET exits 0", ip.code === 0, `exit ${String(ip.code)}`);
 check("IP literal skips yore.sock_resolve", ip.log.resolve === 0);
 
-console.log(failures ? `\n${failures} check(s) failed.` : "\nAll checks passed.");
+console.log(failures ? `\n${String(failures)} check(s) failed.` : "\nAll checks passed.");
 process.exit(failures ? 1 : 0);

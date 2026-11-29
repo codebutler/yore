@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -63,7 +65,10 @@ function fixture(limits?: { entries: number; units: number }) {
 }
 function direct(request: RasterParagraphInput, top: number, height: number) {
   const text = new SkiaText(kit, fonts),
-    surface = kit.MakeSurface(180, height)!;
+    surface = requireFixture(
+      kit.MakeSurface(180, height),
+      "skia-text-raster.test.ts:66: expected kit.MakeSurface(180, height)",
+    );
   const canvas = surface.getCanvas(),
     paint = new kit.Paint();
   paint.setColor(kit.BLACK);
@@ -207,12 +212,15 @@ test.each([
   "worker geometry matches native selection and caret offsets: %s",
   async (_name, input) => {
     const f = fixture();
-    const surface = kit.MakeSurface(180, 128)!;
+    const surface = requireFixture(
+      kit.MakeSurface(180, 128),
+      "skia-text-raster.test.ts:210: expected kit.MakeSurface(180, 128)",
+    );
     const canvas = surface.getCanvas();
     const native = new SkiaText(kit, fonts);
     const tiles = new SkiaTextTiles(
       kit,
-      async (request, rect) => f.raster.raster(request, rect),
+      (request, rect) => fixturePromise(() => f.raster.raster(request, rect)),
       () => {},
     );
     const metrics = f.raster.raster(input, tile).metrics;
@@ -268,14 +276,19 @@ test("link color hover paints immediately from cached geometry and matches nativ
     colors: { '"accent"': [0, 0, 1, 1] },
   };
   const f = fixture(),
-    surface = kit.MakeSurface(180, 128)!,
+    surface = requireFixture(
+      kit.MakeSurface(180, 128),
+      "skia-text-raster.test.ts:271: expected kit.MakeSurface(180, 128)",
+    ),
     canvas = surface.getCanvas();
   let calls = 0;
   const tiles = new SkiaTextTiles(
     kit,
-    async (value, rect) => {
-      calls++;
-      return f.raster.raster(value, rect);
+    (value, rect) => {
+      return fixturePromise(() => {
+        calls++;
+        return f.raster.raster(value, rect);
+      });
     },
     () => {},
   );
@@ -285,7 +298,13 @@ test("link color hover paints immediately from cached geometry and matches nativ
     tiles.beginFrame();
     tiles.draw(canvas, request, 0, 0, metrics, null, paint);
     await Bun.sleep(0);
-    const hovered = { ...request, styled: { ...request.styled!, hoverLink: 0 } };
+    const hovered = {
+      ...request,
+      styled: {
+        ...requireFixture(request.styled, "skia-text-raster.test.ts:288: expected request.styled"),
+        hoverLink: 0,
+      },
+    };
     canvas.clear(kit.TRANSPARENT);
     tiles.beginFrame();
     tiles.draw(canvas, hovered, 0, 0, metrics, null, paint);
@@ -350,7 +369,10 @@ test("worker editing paragraphs preserve full-line geometry and clipped pixels w
     const layouts = f.layouts();
     for (const left of [0, 50000, direct.width - 180]) {
       const result = f.raster.raster(request, { ...tile, left }, null);
-      const surface = kit.MakeSurface(tile.width, tile.height)!;
+      const surface = requireFixture(
+        kit.MakeSurface(tile.width, tile.height),
+        "skia-text-raster.test.ts:353: expected kit.MakeSurface(tile.width, tile.height)",
+      );
       try {
         const canvas = surface.getCanvas();
         canvas.clear(kit.TRANSPARENT);

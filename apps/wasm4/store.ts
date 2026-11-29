@@ -31,7 +31,7 @@ export function createWasm4Store(fetcher: typeof fetch = fetch) {
     async start(): Promise<void> {
       try {
         const response = await fetcher("vendor/wasm4/catalog.json", { signal: lifetime.signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
         const data = (await response.json()) as CatalogGame[];
         if (lifetime.signal.aborted) return;
         games.set(data);
@@ -51,7 +51,7 @@ export function createWasm4Store(fetcher: typeof fetch = fetch) {
           `https://wasm4.org/carts/${encodeURIComponent(game.slug)}.wasm`,
           { signal: request.signal },
         );
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
         const bytes = new Uint8Array(await response.arrayBuffer());
         return request.signal.aborted || lifetime.signal.aborted
           ? null
@@ -90,16 +90,19 @@ export function createWasm4Store(fetcher: typeof fetch = fetch) {
       }
       return pending;
     },
-    playerState(state: {
-      phase: "idle" | "loading" | "playing" | "error";
-      message?: string;
-    }): void {
+    playerState(
+      this: void,
+      state: {
+        phase: "idle" | "loading" | "playing" | "error";
+        message?: string;
+      },
+    ): void {
       if (state.phase === "idle") return;
       cancel();
       mode.set(state.phase);
       message.set(state.message ?? (state.phase === "loading" ? "Loading…" : ""));
     },
-    showError(text: string): void {
+    showError(this: void, text: string): void {
       cancel();
       mode.set("error");
       message.set(text);

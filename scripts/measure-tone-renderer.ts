@@ -1,7 +1,7 @@
 // Reproducible measurements of the shipped system/card effect definitions.
 // Timing is evidence, not a test gate on a shared development host.
 import { renderTone, type ToneRenderOptions } from "../sdk/platform/tone-renderer.ts";
-import { CUES } from "../shell/cyber-fx/cues.ts";
+import { CUES } from "../shell/ui-sounds/cues.ts";
 
 const tone = (
   frequency: number,

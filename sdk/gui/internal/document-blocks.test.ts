@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { icon, run } from "../styled-text.ts";
@@ -20,7 +21,10 @@ test("raising the closed state gives runs that lower to the same state", () => {
     run("2").baseline("super").size(0.75),
     run("d").underline("dotted").background(Color.adaptive("#000000", "#ffffff")),
   );
-  const lowered = lowerStyledText(original).styled!;
+  const lowered = requiredFixtureValue(
+    lowerStyledText(original).styled,
+    "raising the closed state gives runs that lower to the same state requires lowerStyledText(original).styled",
+  );
   expect(lowerStyledText(raiseStyledText(lowered)).styled).toEqual(lowered);
 });
 

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // Edit and continue on the real VM: WrenVM.hotSwap over the fork's
 // wrenReplaceMethods, plus the pure rename/result helpers.
 
@@ -91,7 +92,8 @@ async function boot(thread: "main" | "worker") {
   const vm = await createVM({
     thread,
     write: (text) => out.push(text),
-    onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+    onError: (type, module, line, message) =>
+      errors.push(`${String(type)} ${module}:${String(line)} ${message}`),
   });
   expect(await vm.interpret(PROGRAM)).toBe(0);
   const glue = [
@@ -119,7 +121,7 @@ async function withVM(
   try {
     await run(t);
   } finally {
-    t.vm.dispose();
+    await t.vm.dispose();
   }
 }
 
@@ -127,7 +129,8 @@ describe("library interprets", () => {
   test("glue leaves the program the source that user lines belong to", async () => {
     const errors: string[] = [];
     const vm = await createVM({
-      onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+      onError: (type, module, line, message) =>
+        errors.push(`${String(type)} ${module}:${String(line)} ${message}`),
     });
     try {
       expect(await vm.interpret('class K {\n  static f() {\n    Fiber.abort("x")\n  }\n}')).toBe(0);
@@ -137,9 +140,12 @@ describe("library interprets", () => {
         "2 main:3 f()",
         "2 main:3 f()",
       ]);
-      await expect(vm.interpret("K.f()", { library: true, debug: true })).rejects.toThrow();
+      {
+        expect(vm.interpret("K.f()", { library: true, debug: true })).rejects.toThrow();
+        await Promise.resolve();
+      }
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });
@@ -264,13 +270,16 @@ describe("hotSwap on the real VM", () => {
   test("ten swaps then dispose", async () => {
     const t = await boot("worker");
     for (let i = 0; i < 10; i++) {
-      const swapped = counter([...KEEP, "  bump() { _n = _n + 1 }", `  label { "v${i}" }`]);
+      const swapped = counter([...KEEP, "  bump() { _n = _n + 1 }", `  label { "v${String(i)}" }`]);
       expect(await t.vm.hotSwap(swapped, "Counter")).toEqual({ status: "ok" });
     }
     expect(await t.print("C.label")).toBe("v9");
-    t.vm.dispose();
+    await t.vm.dispose();
     expect(t.vm.alive()).toBe(false);
-    await expect(t.vm.hotSwap(PROGRAM, "Counter")).rejects.toThrow("disposed");
+    {
+      expect(t.vm.hotSwap(PROGRAM, "Counter")).rejects.toThrow("disposed");
+      await Promise.resolve();
+    }
   });
 });
 
@@ -289,6 +298,7 @@ describe("hotSwap with the watchdog", () => {
     const clock = heldClock();
     const { events } = clock;
     let control: { end(): void } | null = null;
+    const currentControl = (): { end(): void } | null => control;
     const errors: string[] = [];
     const out: string[] = [];
     const vm = await createVM({
@@ -326,7 +336,7 @@ describe("hotSwap with the watchdog", () => {
       clock.expire();
       expect(events).toEqual(["clock armed", "not responding"]);
       wdbg("test: End");
-      control!.end();
+      requireFixture(currentControl(), "hot-swap.test.ts:329: expected control").end();
       expect(await spinning).toBe(2);
       wdbg("test: spinning handler settled");
       // End ended the spell before the swap ran anything.
@@ -343,7 +353,7 @@ describe("hotSwap with the watchdog", () => {
       expect(out.join("")).toBe("after\n");
       expect(errors.some((m) => m.startsWith("Ended"))).toBe(true);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

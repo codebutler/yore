@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+/** @import * as YogaTypes from "../../vendor/yoga/yoga.mjs" */
 // Run against a candidate source build before vendoring its generated binary.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -6,6 +7,38 @@ import { pathToFileURL } from "node:url";
 
 if (!process.argv[2])
   throw new Error("Usage: bun scripts/renderer/check-yoga-grid.mjs <Yoga entry>");
+/** @param {unknown} value
+ * @returns {value is Record<string, unknown>} */
+function isRecord(value) {
+  return typeof value === "object" && value !== null;
+}
+
+/** @type {unknown} */
+const candidate = await import(pathToFileURL(resolve(process.argv[2])).href);
+if (
+  !isRecord(candidate) ||
+  !isRecord(candidate.default) ||
+  !isRecord(candidate.default.Node) ||
+  typeof candidate.default.Node.create !== "function"
+)
+  throw new Error("Yoga candidate must export the maintained Node factory ABI");
+const enumMembers = {
+  Display: ["Grid"],
+  GridTrackType: ["Calculated", "Fr", "MaxContent", "MinContent", "Minmax", "Points"],
+  Gutter: ["All"],
+  Direction: ["LTR"],
+  FlexDirection: ["Column"],
+  Align: ["End", "FlexEnd", "Start"],
+  Justify: ["End", "FlexEnd", "Start"],
+};
+for (const [name, members] of Object.entries(enumMembers)) {
+  const enumeration = candidate[name];
+  if (!isRecord(enumeration) || members.some((member) => typeof enumeration[member] !== "number"))
+    throw new Error(`Yoga candidate has incompatible ${name} enum exports`);
+}
+// This trusted executable candidate must implement the maintained Yoga ABI.
+// Export checks do not prove method behavior: the layout assertions below do.
+const loaded = /** @type {typeof YogaTypes} */ (candidate);
 const {
   default: Yoga,
   Display,
@@ -15,7 +48,7 @@ const {
   FlexDirection,
   Align,
   Justify,
-} = await import(pathToFileURL(resolve(process.argv[2])).href);
+} = loaded;
 assert.equal(typeof document, "undefined");
 assert.equal(typeof window, "undefined");
 const root = Yoga.Node.create();
@@ -35,7 +68,9 @@ const nodes = Array.from({ length: 7 }, (_, i) => {
   grid.insertChild(node, i);
   return node;
 });
-const layout = () => root.calculateLayout(undefined, undefined, Direction.LTR);
+const layout = () => {
+  root.calculateLayout(undefined, undefined, Direction.LTR);
+};
 try {
   layout();
   assert.equal(nodes[0].getComputedWidth(), 47);
@@ -229,10 +264,9 @@ for (const span of [1, 2]) {
     owner.calculateLayout(undefined, undefined, Direction.LTR);
     assert.equal(child.getComputedHeight(), 20);
     assert.equal(below.getComputedTop(), 24);
-    assert.throws(
-      () => owner.setGridTemplateColumns([{ type: GridTrackType.MinContent }]),
-      /minimum-inline/,
-    );
+    assert.throws(() => {
+      owner.setGridTemplateColumns([{ type: GridTrackType.MinContent }]);
+    }, /minimum-inline/);
   } finally {
     owner.dispose();
   }
@@ -355,26 +389,22 @@ console.log(JSON.stringify({ emptyGridTracksAndRemoval: true }));
     owner.calculateLayout(undefined, undefined, Direction.LTR);
     assert.equal(second.getComputedLeft(), 0);
 
-    assert.throws(
-      () =>
-        owner.setGridTemplateColumns([
-          { type: GridTrackType.Calculated, value: Number.MAX_VALUE, pointOffset: 0 },
-        ]),
-      /finite percentage and point offset/,
-    );
+    assert.throws(() => {
+      owner.setGridTemplateColumns([
+        { type: GridTrackType.Calculated, value: Number.MAX_VALUE, pointOffset: 0 },
+      ]);
+    }, /finite percentage and point offset/);
     owner.calculateLayout(undefined, undefined, Direction.LTR);
     assert.equal(second.getComputedLeft(), 0); // Rejection happened before list mutation.
-    assert.throws(
-      () =>
-        owner.setGridTemplateColumns([
-          {
-            type: GridTrackType.Minmax,
-            min: { type: GridTrackType.Calculated, value: 50, pointOffset: 10 },
-            max: { type: GridTrackType.Fr, value: 1 },
-          },
-        ]),
-      /Calculated minmax bounds are not supported/,
-    );
+    assert.throws(() => {
+      owner.setGridTemplateColumns([
+        {
+          type: GridTrackType.Minmax,
+          min: { type: GridTrackType.Calculated, value: 50, pointOffset: 10 },
+          max: { type: GridTrackType.Fr, value: 1 },
+        },
+      ]);
+    }, /Calculated minmax bounds are not supported/);
   } finally {
     owner.dispose();
   }

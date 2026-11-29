@@ -53,7 +53,10 @@ export const CURSOR_SET = Object.freeze({
  * @param {string} name
  * @param {string} scheme */
 export function cursorSvgFile(name, scheme) {
-  const entry = CURSOR_SET[name];
+  /** @type {Readonly<Record<string,CursorEntry|undefined>>} */
+  const cursors = CURSOR_SET;
+  const entry = cursors[name];
+  if (!entry) throw new Error(`Unknown cursor: ${name}`);
   const file = scheme === "dark" && entry.dark ? `${entry.file}-dark` : entry.file;
   return `${file}.svg`;
 }

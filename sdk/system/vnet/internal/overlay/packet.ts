@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // Strict raw-IPv6 framing at the YoreNet TUN boundary. Protocol parsing and
 // state belong to lwIP; this leaf only validates the outer packet envelope.
 
@@ -15,13 +16,15 @@ export interface Ipv6Packet {
 
 export function parseIpv6Packet(packet: Uint8Array): Ipv6Packet | null {
   if (packet.length < IPV6_HEADER_BYTES || packet.length > OVERLAY_MTU) return null;
-  if (packet[0]! >> 4 !== 6) return null;
-  const payloadLength = (packet[4]! << 8) | packet[5]!;
+  if (checkedInvariant(packet[0], "required packet[0]") >> 4 !== 6) return null;
+  const payloadLength =
+    (checkedInvariant(packet[4], "required packet[4]") << 8) |
+    checkedInvariant(packet[5], "required packet[5]");
   if (payloadLength + IPV6_HEADER_BYTES !== packet.length) return null;
   return {
     bytes: packet,
-    nextHeader: packet[6]!,
-    hopLimit: packet[7]!,
+    nextHeader: checkedInvariant(packet[6], "required packet[6]"),
+    hopLimit: checkedInvariant(packet[7], "required packet[7]"),
     src: packet.slice(8, 24),
     dest: packet.slice(24, 40),
     payload: packet.slice(IPV6_HEADER_BYTES),

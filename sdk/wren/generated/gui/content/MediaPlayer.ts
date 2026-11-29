@@ -22,12 +22,15 @@ export const MediaPlayer = defineClass("MediaPlayer", {
     }),
     volume: prop(t.num, "Playback volume, from silent (0) to full (1).", {
       wren: { get: "return this.getVolume()", set: "this.volume(value)" },
+      reads: t.num,
     }),
     playbackRate: prop(t.num, "Playback speed, from one quarter to four times normal.", {
       wren: { get: "return this.getPlaybackRate()", set: "this.playbackRate(value)" },
+      reads: t.num,
     }),
     muted: prop(t.bool, "Silence playback without changing its volume.", {
       wren: { get: "return this.isMuted()", set: "this.muted(value)" },
+      reads: t.bool,
     }),
   },
   methods: {

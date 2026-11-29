@@ -1,0 +1,541 @@
+{
+  "schema": 1,
+  "entity": "x-GIB",
+  "status": "complete",
+  "researchedBy": ["w-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "es"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "groads"],
+      "searches": ["dcw-original", "natural-earth", "s001", "s002", "s006"]
+    },
+    "nma": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s009", "s016", "s017"]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s010", "s015"]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s007", "s008", "s013", "s014"]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": ["autoroute-express-eur-2000"],
+      "searches": ["s005", "s021"]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s004", "s012"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s003", "s011"]
+    }
+  },
+  "sources": [
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "none",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/GIB_rds.zip",
+          "note": "DIVA-GIS roads for GIB: 0 features, 707 B"
+        }
+      ],
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS GIB_rds.zip (VMap0 roads cut), read in full 2026-11-24: 707 B, 0 road features. The shapefile is empty: VMap0 has no road for this entity.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      },
+      "extentNote": "Very small territory: the VMap0 cut for it is a handful of 1:1M road segments (or none)."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Gibraltar: gROADS v1 carries 28.4 km in 91 features (source id s021_0006, ROADID prefix OSM, bounding box -5.36, 36.11, -5.34, 36.16), all OpenStreetMap-derived as the gROADS documentation says for this entity; the archive was compiled Oct-Nov 2012, so the vintage is 2012 (release), after the census window. Measured 2026-11-25 on the local gROADS v1 shapefiles; found by source id and extent, not by country polygon (CShapes 2.0 has none).",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/GIB_rds.zip (geodata.ucdavis.edu)",
+      "query": "GIB_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": ["vmap0"],
+      "note": "707 B, 0 road features (empty shapefile)",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmgi10 / gmgi20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Gibraltar\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\" OR CD-ROM OR DVD-ROM OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR shapefile OR \"road network data\") AND (Gibraltar)",
+      "language": "en",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "2 records; top by relevance: CIA Reading Room cia-rdp79-01055a000200030001-5: NATIONAL IN [1951] | CIA Reading Room cia-rdp08-00534r000100070001-5: THE WORLDFA [1986]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(AutoRoute OR MapPoint OR \"Tele Atlas\" OR Falk OR Michelin OR Navteq OR \"ROUTE 66\" OR \"Street Atlas\" OR Stadtplan OR callejero) AND (Gibraltar)",
+      "language": "en",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "4 records; top by relevance: CIA Reading Room cia-rdp08-00534r000100180001-3: FACTBOOK 19 [1982] | 2012 3.12.2012 Stephen Gray And AARON GERSHFIELD, A HISTORY  [2012] | Symmetra demon (Dragon) skin cuted and fixed for print (3792 [2019]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"VMap0\" OR \"Vector Map Level 0\" OR \"Digital Chart of the World\" OR \"EuroGlobalMap\" OR \"EuroRegionalMap\" OR \"Global Map\" ISCGM OR \"Digital Chart of the World\" OR DCW) AND (Gibraltar)",
+      "language": "en",
+      "category": "global",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s007",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Gibraltar\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s008",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Gibraltar\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Gibraltar Ordnance Survey map digital\")",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s010",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Gibraltar\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "4 records; top by relevance: Code and data for: Reassessment of post-breeding migratory p [2026] | Code and data for: Reassessment of post-breeding migratory p [2026] | Cetacean monitoring data collected along fixed transect usin [2021]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s011",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Gibraltar\" AND (\"datos SIG\" OR \"mapa digital\")",
+      "language": "es",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s012",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(callejero OR \"plano de calles\" OR \"plano de la ciudad\" OR \"plano urbano\" OR \"atlas de carreteras\" OR \"mapa de carreteras\" OR \"planificador de rutas\" OR \"calculador de rutas\" OR CD-ROM OR \"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"cartografía vectorial\" OR \"red vial SIG\") AND (Gibraltar)",
+      "language": "es",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: CIA Reading Room cia-rdp08-00534r000100070001-5: THE WORLDFA [1986]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s013",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Gibraltar\" AND \"SIG histórico\"",
+      "language": "es",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s014",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Gibraltar\" +\"SIG histórico\"",
+      "language": "es",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s015",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Gibraltar\" AND \"censo\"",
+      "language": "es",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.gibraltar.gov.gi, captures 2002-2004 (HTTP 200)",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020123142607): https://web.archive.org/web/20020123142607/http://www.gibraltar.gov.gi:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s016"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org/wiki/Gibraltar",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (115,856 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s017"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Gibraltar\" AND \"CD-ROM\" AND (map OR route OR atlas)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s021"
+    }
+  ],
+  "manual": [],
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 2 searches now stand with a real answer from that pass; 4 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, discover.libraryhub.jisc.ac.uk, explore.bl.uk, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "explore.bl.uk",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://explore.bl.uk/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 10) disallows /primaws, /discovery/search and /nde/search; not queried",
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "discover.libraryhub.jisc.ac.uk",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://discover.libraryhub.jisc.ac.uk/search",
+      "error": "HTTP 403 (Jisc 'Error 403', web page blocked) on robots.txt and search for a generic User-Agent; not worked around",
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
+    }
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Gibraltar\") OR subject:(\"Gibraltar\") OR description:(\"Gibraltar\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0. Run by this agent (the per-entity sweep had not reached it); the lead's query builder (perentity.py) reproduced."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gi-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(gibraltar) AND title:(directory OR telephone OR \"yellow pages\" OR \"guía\" OR phonebook OR \"phone book\")",
+        "result": "none",
+        "note": "numFound 0."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No Gibraltar directory product found in archive.org (English and Spanish terms)."
+  }
+}

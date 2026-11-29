@@ -1,16 +1,46 @@
 #!/usr/bin/env bun
+/** @import * as ZodTypes from "zod" */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { z } from "zod";
 
+const boxSchema = z.looseObject({
+  left: z.number(),
+  top: z.number(),
+  width: z.number(),
+  height: z.number(),
+});
+export const domGeometrySchema = z.looseObject({
+  frame: z.looseObject({ width: z.number(), height: z.number() }),
+  buttons: z.array(z.looseObject({ text: z.string(), rect: boxSchema })),
+  display: z.looseObject({ rect: boxSchema }),
+});
+const layoutRectSchema = boxSchema.extend({ right: z.number(), bottom: z.number() });
+const skiaGeometrySchema = z.looseObject({
+  nodes: z.array(
+    z.looseObject({
+      kind: z.string(),
+      text: z.string().nullable().optional(),
+      rect: layoutRectSchema,
+    }),
+  ),
+});
+
+/** @param {ZodTypes.infer<typeof domGeometrySchema>} dom
+ * @param {ZodTypes.infer<typeof skiaGeometrySchema>} skia */
 export function compareCalculatorGeometry(dom, skia) {
+  /** @type {{name:string,dimension:string,delta:number}[]} */
   const comparisons = [];
+  /** @param {string} name
+   * @param {ZodTypes.infer<typeof boxSchema> | undefined} actual
+   * @param {ZodTypes.infer<typeof boxSchema> | undefined} expected */
   const compare = (name, actual, expected) => {
     assert.ok(actual && expected, `Missing ${name}`);
-    for (const dimension of ["left", "top", "width", "height"]) {
+    for (const dimension of /** @type {const} */ (["left", "top", "width", "height"])) {
       const delta = Math.abs(actual[dimension] - expected[dimension]);
       assert.ok(
         Number.isFinite(delta) && delta <= 1,
-        `${name}.${dimension}: ${actual[dimension]} vs ${expected[dimension]}`,
+        `${name}.${dimension}: ${String(actual[dimension])} vs ${String(expected[dimension])}`,
       );
       comparisons.push({ name, dimension, delta });
     }
@@ -25,7 +55,7 @@ export function compareCalculatorGeometry(dom, skia) {
   assert.equal(dom.buttons.length, 19);
   for (const button of buttons)
     compare(
-      `button ${button.text}`,
+      `button ${String(button.text)}`,
       button.rect,
       dom.buttons.find((item) => item.text === button.text)?.rect,
     );
@@ -39,7 +69,7 @@ export function compareCalculatorGeometry(dom, skia) {
         rect.top >= body.top &&
         rect.right <= body.right &&
         rect.bottom <= body.bottom,
-      `${button.text} escapes body`,
+      `${String(button.text)} escapes body`,
     );
   }
   for (let i = 0; i < buttons.length; i++)
@@ -64,8 +94,8 @@ if (import.meta.main) {
   console.log(
     JSON.stringify(
       compareCalculatorGeometry(
-        JSON.parse(await readFile(domPath, "utf8")),
-        JSON.parse(await readFile(skiaPath, "utf8")),
+        domGeometrySchema.parse(JSON.parse(await readFile(domPath, "utf8"))),
+        skiaGeometrySchema.parse(JSON.parse(await readFile(skiaPath, "utf8"))),
       ),
       null,
       2,

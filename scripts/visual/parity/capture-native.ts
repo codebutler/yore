@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { z } from "zod";
+import { required as requirePresent } from "../../../sdk/std/testing/required.ts";
 
 // Capture every parity scene on the native Skia/Metal desktop. There is no
 // outside control channel, so this script IS the desktop's process (like the
@@ -38,8 +40,9 @@ function parseArgs(argv: string[]) {
   const args: Record<string, string> = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i]?.replace(/^--/, "");
-    if (!key || argv[i + 1] === undefined) throw new Error(`bad argument near ${argv[i]}`);
-    args[key] = argv[i + 1]!;
+    if (!key || argv.at(i + 1) === undefined)
+      throw new Error(`bad argument near ${String(argv[i])}`);
+    args[key] = requirePresent(argv[i + 1], "argv[i + 1]");
   }
   if (!args.out)
     throw new Error(
@@ -88,8 +91,8 @@ function pinDeterminism() {
     value() {
       const b = new Uint8Array(16);
       globalThis.crypto.getRandomValues(b);
-      b[6] = (b[6]! & 0x0f) | 0x40;
-      b[8] = (b[8]! & 0x3f) | 0x80;
+      b[6] = (b[6] & 0x0f) | 0x40;
+      b[8] = (b[8] & 0x3f) | 0x80;
       const h = [...b].map((x) => x.toString(16).padStart(2, "0"));
       return [h.slice(0, 4), h.slice(4, 6), h.slice(6, 8), h.slice(8, 10), h.slice(10)]
         .map((part) => part.join(""))
@@ -117,17 +120,20 @@ const currentPath = join(out, ".current-scene");
 const lastDonePath = join(out, ".last-scene");
 /** A child's exit code for "scene done, more to go". */
 const NEXT_SCENE = 4;
-type Manifest = {
-  schemaVersion: number;
-  renderer: string;
-  backend: string;
-  viewport: { width: number; height: number };
-  scale: number | null;
-  scenes: Record<string, Record<string, unknown>>;
-};
+const recordSchema = z.looseObject({ status: z.string().optional(), error: z.string().optional() });
+type SceneRecord = z.infer<typeof recordSchema>;
+const manifestSchema = z.looseObject({
+  schemaVersion: z.number(),
+  renderer: z.string(),
+  backend: z.string(),
+  viewport: z.looseObject({ width: z.number(), height: z.number() }),
+  scale: z.number().nullable(),
+  scenes: z.record(z.string(), recordSchema.optional()),
+});
+type Manifest = z.infer<typeof manifestSchema>;
 const readManifest = (): Manifest =>
   existsSync(manifestPath)
-    ? JSON.parse(readFileSync(manifestPath, "utf8"))
+    ? manifestSchema.parse(JSON.parse(readFileSync(manifestPath, "utf8")))
     : {
         schemaVersion: 1,
         renderer: "native-skia",
@@ -136,8 +142,9 @@ const readManifest = (): Manifest =>
         scale: null,
         scenes: {},
       };
-const writeManifest = (manifest: Manifest) =>
+const writeManifest = (manifest: Manifest) => {
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+};
 
 if (args.child) await child();
 else await supervise();
@@ -147,18 +154,19 @@ async function supervise() {
     throw new Error("The native capture needs macOS arm64 (Metal)");
   // The launcher's own build step: a library compiled from another checkout
   // fails to bind (missing symbols) or, worse, draws an older renderer.
-  const library =
-    args.library ||
-    (
-      await (
-        await import("../../native/prepare-native-desktop-library.mjs")
-      ).prepareNativeDesktopLibrary(
-        (
-          await import("../../native/native-desktop-manual-launch.mjs")
-        ).parseNativeDesktopManualArguments([], homedir()),
-        resolve(import.meta.dir, "../../.."),
-      )
-    ).library.path;
+  let library = args.library;
+  if (!library) {
+    const prepared: unknown = await (
+      await import("../../native/prepare-native-desktop-library.mjs")
+    ).prepareNativeDesktopLibrary(
+      (
+        await import("../../native/native-desktop-manual-launch.mjs")
+      ).parseNativeDesktopManualArguments([], homedir()),
+      resolve(import.meta.dir, "../../.."),
+    );
+    library = z.looseObject({ library: z.looseObject({ path: z.string() }) }).parse(prepared)
+      .library.path;
+  }
   // A run of chosen scenes updates an earlier capture in place.
   if (!args.scenes || args.scenes === "all") rmSync(manifestPath, { force: true });
   rmSync(currentPath, { force: true });
@@ -183,7 +191,7 @@ async function supervise() {
       // A scene that spins the desktop's thread never lets the child's own
       // timeout fire: watch for progress from outside and kill a stalled child.
       const started = Date.now();
-      let hung = false;
+      const childState = { hung: false };
       const watchdog = setInterval(() => {
         const touched = Math.max(
           started,
@@ -191,12 +199,12 @@ async function supervise() {
         );
         if (Date.now() > deadline + STALL_MS) {
           // Past the run's deadline and still in a scene: stop the run.
-          hung = true;
+          childState.hung = true;
           proc.kill("SIGKILL");
           return;
         }
         if (Date.now() - touched < STALL_MS) return;
-        hung = true;
+        childState.hung = true;
         proc.kill("SIGKILL");
       }, 5_000);
       const exit = await proc.exited;
@@ -211,7 +219,7 @@ async function supervise() {
       }
       if (++crashes > 40) throw new Error("the native desktop died too many times; giving up");
       if (!existsSync(currentPath))
-        throw new Error(`the native desktop failed before its first scene (exit ${exit})`);
+        throw new Error(`the native desktop failed before its first scene (exit ${String(exit)})`);
       const crashed = readFileSync(currentPath, "utf8").trim();
       rmSync(currentPath, { force: true });
       const manifest = readManifest();
@@ -221,13 +229,13 @@ async function supervise() {
           ...(record ?? { name: crashed, windows: [], volatile: false }),
           status: "error",
           windows: [],
-          error: hung
-            ? `the native desktop stopped responding during this scene (no progress for ${STALL_MS / 1000}s)`
-            : `the native desktop crashed during this scene (exit ${exit}); see the capture log`,
+          error: childState.hung
+            ? `the native desktop stopped responding during this scene (no progress for ${String(STALL_MS / 1000)}s)`
+            : `the native desktop crashed during this scene (exit ${String(exit)}); see the capture log`,
         };
       writeManifest(manifest);
       console.log(
-        `[native-skia] desktop ${hung ? "hung" : "died"} in ${crashed}; restarting after it`,
+        `[native-skia] desktop ${childState.hung ? "hung" : "died"} in ${crashed}; restarting after it`,
       );
       after = crashed;
     }
@@ -242,7 +250,7 @@ async function child() {
   const { createNativeStorage, startNativeDesktop } = await import("../../native/desktop.ts");
   const { cropPng, deviceRect, dominantShare, readPng, writePng } = await import("./images.mjs");
 
-  const profile = args.profile!;
+  const profile = args.profile;
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
@@ -250,17 +258,17 @@ async function child() {
   storage.dispose();
 
   const desktop = await startNativeDesktop({
-    library: args.library!,
+    library: args.library,
     profile,
     bootUser: args.user || "Eric",
     width: WIDTH,
     height: HEIGHT,
     osPreferences: { dark: false, reducedMotion: true },
   });
-  let alive = true;
+  const lifecycle = { alive: true };
   void desktop.closed.then(
-    () => (alive = false),
-    () => (alive = false),
+    () => (lifecycle.alive = false),
+    () => (lifecycle.alive = false),
   );
   const manifest = readManifest();
   const errors: string[] = [];
@@ -297,16 +305,18 @@ async function child() {
         };
         continue;
       }
-      process.stdout.write(`[native-skia] ${offset + index + 1}/${all.length} ${scene.name} … `);
+      process.stdout.write(
+        `[native-skia] ${String(offset + index + 1)}/${String(all.length)} ${scene.name} … `,
+      );
       writeFileSync(currentPath, scene.name);
       errors.length = 0;
       reseed(probe.sceneSeed(scene.name));
-      let record: Record<string, unknown>;
+      let record: SceneRecord;
       try {
         const result = await Promise.race([
           probe.runScene(scene.name),
           Bun.sleep(sceneMs).then(() => {
-            throw new Error(`scene timed out after ${sceneMs / 1000}s`);
+            throw new Error(`scene timed out after ${String(sceneMs / 1000)}s`);
           }),
         ]);
         const desktopFile = `${scene.name}__desktop.png`;
@@ -315,7 +325,7 @@ async function child() {
         const image = readPng(Buffer.from(bytes));
         const scale = image.width / WIDTH;
         manifest.scale ??= scale;
-        if (scale !== manifest.scale) throw new Error(`capture scale changed: ${scale}`);
+        if (scale !== manifest.scale) throw new Error(`capture scale changed: ${String(scale)}`);
         const windows = result.windows.map((win) => {
           const rect = deviceRect(win.frame, scale, image);
           const crop = cropPng(image, rect);
@@ -335,7 +345,7 @@ async function child() {
           pageErrors: [...errors],
         };
       }
-      if (alive) {
+      if (lifecycle.alive) {
         try {
           const { stragglers } = await probe.cleanupScene(scene.name);
           if (stragglers.length) record.stragglers = stragglers;
@@ -349,7 +359,9 @@ async function child() {
       let registryUp = false;
       try {
         registryUp =
-          alive && (await probe.sceneCatalog()).length > 0 && !(await probe.crashScreen());
+          lifecycle.alive &&
+          (await probe.sceneCatalog()).length > 0 &&
+          !(await probe.crashScreen());
       } catch {}
       if (!registryUp) {
         died = true;
@@ -360,17 +372,17 @@ async function child() {
           status: "error",
           windows: [],
           error:
-            record.error && String(record.error).startsWith("crash screen")
+            record.error && record.error.startsWith("crash screen")
               ? record.error
-              : `the native desktop died during this scene${errors.length ? `: ${errors[0]!.split("\n")[0]}` : ""}`,
+              : `the native desktop died during this scene${errors.length ? `: ${String(errors[0].split("\n")[0])}` : ""}`,
         };
       }
       manifest.scenes[scene.name] = record;
       writeManifest(manifest);
       console.log(
         record.status === "ok"
-          ? `${(record.windows as unknown[]).length} window(s)`
-          : `${record.status}${record.error ? `: ${String(record.error).split("\n")[0]}` : ""}`,
+          ? `${String((record.windows as unknown[]).length)} window(s)`
+          : `${String(record.status)}${record.error ? `: ${String(record.error.split("\n")[0])}` : ""}`,
       );
       if (died) break;
       rmSync(currentPath, { force: true });

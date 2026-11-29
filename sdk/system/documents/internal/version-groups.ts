@@ -133,7 +133,7 @@ export function sessionRange(
 
 /** "14 saves", "1 save", "opened"; with others: "· with Ada, Bo". */
 export function sessionSummary(s: SessionInput, self?: string | null): string {
-  const base = s.writes === 0 ? "opened" : `${s.writes} save${s.writes === 1 ? "" : "s"}`;
+  const base = s.writes === 0 ? "opened" : `${String(s.writes)} save${s.writes === 1 ? "" : "s"}`;
   const others = s.participants
     .filter((p) => !(self && p.pubkey === self))
     .map((p) => p.name)
@@ -213,9 +213,10 @@ export function groupHistory(
     });
   }
   groups.sort((a, b) => {
-    const sa = sessions.find((s) => s.sid === a.sid)!.startedAt;
-    const sb = sessions.find((s) => s.sid === b.sid)!.startedAt;
-    return sb - sa;
+    const sa = sessions.find((s) => s.sid === a.sid);
+    const sb = sessions.find((s) => s.sid === b.sid);
+    if (!sa || !sb) throw new Error("Version group has no source session");
+    return sb.startedAt - sa.startedAt;
   });
   const named = versions
     .filter((v) => v.label)

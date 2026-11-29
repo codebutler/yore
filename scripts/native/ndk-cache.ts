@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { Database } from "bun:sqlite";
 import { chmodSync, lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -77,9 +78,11 @@ function matches(filter: Filter, event: RawEvent): boolean {
   if (filter.until !== undefined && event.created_at > filter.until) return false;
   for (const [name, expected] of Object.entries(filter)) {
     if (!name.startsWith("#") || !expected) continue;
-    if (!Array.isArray(expected)) return false;
+    if (!Array.isArray(expected) || !expected.every((part: unknown) => typeof part === "string"))
+      return false;
+    const strings: readonly string[] = expected;
     const tag = name.slice(1);
-    const values = tag === "t" ? expected.map((part) => part.toLowerCase()) : expected;
+    const values = tag === "t" ? strings.map((part) => part.toLowerCase()) : strings;
     if (
       !event.tags.some(
         (parts) =>
@@ -111,12 +114,12 @@ export class NativeNdkCache {
     }
     this.#db = new Database(path, { create: true });
     chmodSync(path, 0o600);
-    this.#db.exec(`CREATE TABLE IF NOT EXISTS cache_record (
+    this.#db.run(`CREATE TABLE IF NOT EXISTS cache_record (
       store TEXT NOT NULL,
       key TEXT NOT NULL,
       value TEXT NOT NULL,
       PRIMARY KEY(store, key))`);
-    this.#db.exec(`CREATE INDEX IF NOT EXISTS cache_event_created
+    this.#db.run(`CREATE INDEX IF NOT EXISTS cache_event_created
       ON cache_record(json_extract(value, '$.createdAt') DESC)
       WHERE store='events'`);
   }
@@ -164,74 +167,74 @@ export class NativeNdkCache {
       yield JSON.parse(row.value) as Record<string, unknown>;
   }
 
-  async query(subscription: Subscription): Promise<[]> {
-    const sent = new Set<string>();
-    for (const filter of subscription.filters) {
-      const found: { raw: RawEvent; relay?: string }[] = [];
-      const limit = Math.min(
-        Math.max(0, Math.floor(filter.limit ?? MAX_QUERY_EVENTS)),
-        MAX_QUERY_EVENTS,
-      );
-      if (limit === 0) continue;
-      for (const row of this.#rows("events", true)) {
-        if (typeof row.event !== "string") continue;
-        const raw = fromSerialized(row.event);
-        if (!matches(filter, raw)) continue;
-        found.push({ raw, ...(typeof row.relay === "string" ? { relay: row.relay } : {}) });
-        if (found.length >= limit) break;
+  query(subscription: Subscription): Promise<[]> {
+    return promiseFrom(() => {
+      const sent = new Set<string>();
+      for (const filter of subscription.filters) {
+        const found: { raw: RawEvent; relay?: string }[] = [];
+        const limit = Math.min(
+          Math.max(0, Math.floor(filter.limit ?? MAX_QUERY_EVENTS)),
+          MAX_QUERY_EVENTS,
+        );
+        if (limit === 0) continue;
+        for (const row of this.#rows("events", true)) {
+          if (typeof row.event !== "string") continue;
+          const raw = fromSerialized(row.event);
+          if (!matches(filter, raw)) continue;
+          found.push({ raw, ...(typeof row.relay === "string" ? { relay: row.relay } : {}) });
+          if (found.length >= limit) break;
+        }
+        for (const item of found) {
+          const event = new NDKEvent(undefined, item.raw);
+          const key = event.id;
+          if (sent.has(key)) continue;
+          sent.add(key);
+          const relay = item.relay ? subscription.pool?.getRelay(item.relay, false) : undefined;
+          subscription.eventReceived(event, relay, true);
+        }
       }
-      for (const item of found) {
-        const event = new NDKEvent(undefined, item.raw);
-        const key = event.id as string;
-        if (sent.has(key)) continue;
-        sent.add(key);
-        const relay = item.relay ? subscription.pool?.getRelay(item.relay, false) : undefined;
-        subscription.eventReceived(event, relay, true);
-      }
-    }
-    return [];
+      return [];
+    });
   }
 
-  async setEvent(
-    event: EventLike,
-    _filters: readonly Filter[],
-    relay?: { url: string },
-  ): Promise<void> {
-    if (event.kind === 0) {
-      try {
-        const value: unknown = JSON.parse(event.content);
-        if (value && typeof value === "object" && !Array.isArray(value)) {
-          const profile = value as Record<string, unknown>;
-          this.saveProfile(event.pubkey, {
-            ...profile,
-            ...(typeof profile.display_name === "string"
-              ? { displayName: profile.display_name }
-              : {}),
-            ...(typeof profile.picture === "string" || typeof profile.image === "string"
-              ? {
-                  picture: profile.picture ?? profile.image,
-                  image: profile.picture ?? profile.image,
-                }
-              : {}),
-            profileEvent: JSON.stringify(event.rawEvent()),
-            created_at: event.created_at,
-          });
+  setEvent(event: EventLike, _filters: readonly Filter[], relay?: { url: string }): Promise<void> {
+    return promiseFrom(() => {
+      if (event.kind === 0) {
+        try {
+          const value: unknown = JSON.parse(event.content);
+          if (value && typeof value === "object" && !Array.isArray(value)) {
+            const profile = value as Record<string, unknown>;
+            this.saveProfile(event.pubkey, {
+              ...profile,
+              ...(typeof profile.display_name === "string"
+                ? { displayName: profile.display_name }
+                : {}),
+              ...(typeof profile.picture === "string" || typeof profile.image === "string"
+                ? {
+                    picture: profile.picture ?? profile.image,
+                    image: profile.picture ?? profile.image,
+                  }
+                : {}),
+              profileEvent: JSON.stringify(event.rawEvent()),
+              created_at: event.created_at,
+            });
+          }
+        } catch {
+          // An invalid metadata event remains an event; it is not a profile.
         }
-      } catch {
-        // An invalid metadata event remains an event; it is not a profile.
       }
-    }
-    const previous = this.#get("events", event.tagId());
-    if (typeof previous?.createdAt === "number" && previous.createdAt > event.created_at) return;
-    this.#put("events", event.tagId(), {
-      id: event.tagId(),
-      pubkey: event.pubkey,
-      kind: event.kind,
-      createdAt: event.created_at,
-      ...(relay ? { relay: relay.url } : {}),
-      event: event.serialize(false, true),
+      const previous = this.#get("events", event.tagId());
+      if (typeof previous?.createdAt === "number" && previous.createdAt > event.created_at) return;
+      this.#put("events", event.tagId(), {
+        id: event.tagId(),
+        pubkey: event.pubkey,
+        kind: event.kind,
+        createdAt: event.created_at,
+        ...(relay ? { relay: relay.url } : {}),
+        event: event.serialize(false, true),
+      });
+      if (relay) this.setEventDup(event, relay);
     });
-    if (relay) this.setEventDup(event, relay);
   }
 
   setEventDup(event: EventLike, relay: { url: string }): void {
@@ -242,26 +245,28 @@ export class NativeNdkCache {
     });
   }
 
-  async deleteEventIds(ids: readonly string[]): Promise<void> {
-    for (const id of ids) this.#delete("events", id);
+  deleteEventIds(ids: readonly string[]): Promise<void> {
+    return promiseFrom(() => {
+      for (const id of ids) this.#delete("events", id);
+    });
   }
 
-  async getUnpublishedEvents(): Promise<
-    { event: unknown; relays: string[]; lastTryAt?: number }[]
-  > {
-    const result: { event: unknown; relays: string[]; lastTryAt?: number }[] = [];
-    for (const row of this.#rows("unpublishedEvents")) {
-      if (!row.event || typeof row.event !== "object" || Array.isArray(row.event)) continue;
-      result.push({
-        event: new NDKEvent(undefined, row.event),
-        relays:
-          row.relays && typeof row.relays === "object" && !Array.isArray(row.relays)
-            ? Object.keys(row.relays)
-            : [],
-        ...(typeof row.lastTryAt === "number" ? { lastTryAt: row.lastTryAt } : {}),
-      });
-    }
-    return result;
+  getUnpublishedEvents(): Promise<{ event: unknown; relays: string[]; lastTryAt?: number }[]> {
+    return promiseFrom(() => {
+      const result: { event: unknown; relays: string[]; lastTryAt?: number }[] = [];
+      for (const row of this.#rows("unpublishedEvents")) {
+        if (!row.event || typeof row.event !== "object" || Array.isArray(row.event)) continue;
+        result.push({
+          event: new NDKEvent(undefined, row.event),
+          relays:
+            row.relays && typeof row.relays === "object" && !Array.isArray(row.relays)
+              ? Object.keys(row.relays)
+              : [],
+          ...(typeof row.lastTryAt === "number" ? { lastTryAt: row.lastTryAt } : {}),
+        });
+      }
+      return result;
+    });
   }
 
   addUnpublishedEvent(event: EventLike, relayUrls: readonly string[]): void {
@@ -289,27 +294,35 @@ export class NativeNdkCache {
     this.#pendingListeners.set(event.id, () => event.off?.("published", published));
   }
 
-  async discardUnpublishedEvent(id: string): Promise<void> {
-    this.#pendingListeners.get(id)?.();
-    this.#pendingListeners.delete(id);
-    this.#delete("unpublishedEvents", id);
-  }
-
-  async getDecryptedEvent(wrapperId: string): Promise<unknown | null> {
-    const row = this.#get("decryptedEvents", wrapperId);
-    if (!row || typeof row.event !== "string") return null;
-    return new NDKEvent(undefined, JSON.parse(row.event));
-  }
-
-  async addDecryptedEvent(wrapperId: string, event: EventLike): Promise<void> {
-    this.#put("decryptedEvents", wrapperId, {
-      id: wrapperId,
-      event: JSON.stringify(event.rawEvent()),
+  discardUnpublishedEvent(id: string): Promise<void> {
+    return promiseFrom(() => {
+      this.#pendingListeners.get(id)?.();
+      this.#pendingListeners.delete(id);
+      this.#delete("unpublishedEvents", id);
     });
   }
 
-  async fetchProfile(pubkey: string): Promise<Record<string, unknown> | null> {
-    return this.#get("profiles", pubkey);
+  getDecryptedEvent(wrapperId: string): Promise<unknown> {
+    return promiseFrom(() => {
+      const row = this.#get("decryptedEvents", wrapperId);
+      if (!row || typeof row.event !== "string") return null;
+      return new NDKEvent(undefined, JSON.parse(row.event));
+    });
+  }
+
+  addDecryptedEvent(wrapperId: string, event: EventLike): Promise<void> {
+    return promiseFrom(() => {
+      this.#put("decryptedEvents", wrapperId, {
+        id: wrapperId,
+        event: JSON.stringify(event.rawEvent()),
+      });
+    });
+  }
+
+  fetchProfile(pubkey: string): Promise<Record<string, unknown> | null> {
+    return promiseFrom(() => {
+      return this.#get("profiles", pubkey);
+    });
   }
 
   fetchProfileSync(pubkey: string): Record<string, unknown> | null {
@@ -327,27 +340,29 @@ export class NativeNdkCache {
     );
   }
 
-  async getProfiles(
+  getProfiles(
     filter:
       | ((pubkey: string, profile: Record<string, unknown>) => boolean)
       | { field?: string; fields?: string[]; contains: string },
   ): Promise<Map<string, Record<string, unknown>>> {
-    const found = new Map<string, Record<string, unknown>>();
-    for (const row of this.#rows("profiles")) {
-      if (typeof row.pubkey !== "string") continue;
-      const matches =
-        typeof filter === "function"
-          ? filter(row.pubkey, row)
-          : (
-              filter.fields ?? (filter.field ? [filter.field] : ["name", "displayName", "nip05"])
-            ).some(
-              (field) =>
-                typeof row[field] === "string" &&
-                (row[field] as string).toLowerCase().includes(filter.contains.toLowerCase()),
-            );
-      if (matches) found.set(row.pubkey, row);
-    }
-    return found;
+    return promiseFrom(() => {
+      const found = new Map<string, Record<string, unknown>>();
+      for (const row of this.#rows("profiles")) {
+        if (typeof row.pubkey !== "string") continue;
+        const matches =
+          typeof filter === "function"
+            ? filter(row.pubkey, row)
+            : (
+                filter.fields ?? (filter.field ? [filter.field] : ["name", "displayName", "nip05"])
+              ).some(
+                (field) =>
+                  typeof row[field] === "string" &&
+                  row[field].toLowerCase().includes(filter.contains.toLowerCase()),
+              );
+        if (matches) found.set(row.pubkey, row);
+      }
+      return found;
+    });
   }
 
   saveProfile(pubkey: string, profile: Record<string, unknown>): void {
@@ -361,15 +376,19 @@ export class NativeNdkCache {
     this.#put("profiles", pubkey, { pubkey, ...profile, cachedAt: Math.floor(Date.now() / 1000) });
   }
 
-  async loadNip05(nip05: string, maxAgeForMissing = 3600): Promise<unknown | null | "missing"> {
-    const row = this.#get("nip05", nip05);
-    if (!row) return "missing";
-    if (row.profile === null)
-      return typeof row.fetchedAt === "number" &&
-        row.fetchedAt + maxAgeForMissing * 1000 >= Date.now()
-        ? null
-        : "missing";
-    return typeof row.profile === "string" ? JSON.parse(row.profile) : "missing";
+  loadNip05(nip05: string, maxAgeForMissing = 3600): Promise<unknown> {
+    return promiseFrom(() => {
+      const row = this.#get("nip05", nip05);
+      if (!row) return "missing";
+      if (row.profile === null)
+        return typeof row.fetchedAt === "number" &&
+          row.fetchedAt + maxAgeForMissing * 1000 >= Date.now()
+          ? null
+          : "missing";
+      if (typeof row.profile !== "string") return "missing";
+      const profile: unknown = JSON.parse(row.profile);
+      return profile;
+    });
   }
 
   saveNip05(nip05: string, profile: unknown): void {
@@ -380,17 +399,21 @@ export class NativeNdkCache {
     });
   }
 
-  async loadUsersLNURLDoc(
+  loadUsersLNURLDoc(
     pubkey: string,
     maxAgeInSecs = 86400,
     maxAgeForMissing = 3600,
-  ): Promise<unknown | null | "missing"> {
-    const row = this.#get("lnurl", pubkey);
-    if (!row || typeof row.fetchedAt !== "number") return "missing";
-    if (row.document === null)
-      return row.fetchedAt + maxAgeForMissing * 1000 >= Date.now() ? null : "missing";
-    if (row.fetchedAt + maxAgeInSecs * 1000 < Date.now()) return "missing";
-    return typeof row.document === "string" ? JSON.parse(row.document) : "missing";
+  ): Promise<unknown> {
+    return promiseFrom(() => {
+      const row = this.#get("lnurl", pubkey);
+      if (!row || typeof row.fetchedAt !== "number") return "missing";
+      if (row.document === null)
+        return row.fetchedAt + maxAgeForMissing * 1000 >= Date.now() ? null : "missing";
+      if (row.fetchedAt + maxAgeInSecs * 1000 < Date.now()) return "missing";
+      if (typeof row.document !== "string") return "missing";
+      const document: unknown = JSON.parse(row.document);
+      return document;
+    });
   }
 
   saveUsersLNURLDoc(pubkey: string, document: unknown): void {

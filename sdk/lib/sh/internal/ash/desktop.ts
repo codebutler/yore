@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../../std/promise.ts";
 // sdk/lib/sh/internal/ash/desktop.js — the terminal's desktop handoff: the `desktop`
 // dependency injected into the shared host-command registry
 // (sdk/system/commands.js). `open` / `quit` go through the app registry (never a
@@ -22,6 +23,7 @@ import {
   mountByType,
   mountEntry,
   ejectVolume,
+  listMounterVolumes,
   type VfsFileLike,
 } from "../../../../system/files/internal/mounters.ts";
 
@@ -33,16 +35,18 @@ export const desktop = {
       };
       if (context && module.runInTerminal) {
         const code = await module.runInTerminal(context, args);
-        if (code !== 0) throw new Error(`${target} exited with status ${code}`);
+        if (code !== 0) throw new Error(`${String(target)} exited with status ${String(code)}`);
         return;
       }
       return openApp(target as string);
     }
-    throw new Error(`${target}: not an app`);
+    throw new Error(`${String(target)}: not an app`);
   },
-  async quit(target: string | number) {
-    if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target as string);
-    throw new Error(`${target}: not running`);
+  quit(target: string | number) {
+    return promiseFrom(() => {
+      if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target as string);
+      throw new Error(`${String(target)}: not running`);
+    });
   },
 
   // ── `mount` / `umount` handoffs ────────────────────────────────────
@@ -50,18 +54,26 @@ export const desktop = {
   // services still load lazily (the catalog holds import thunks).
 
   async listMounts() {
-    return listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) }));
+    return [
+      ...listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) })),
+      // Volumes a mounter holds outside the mount table (a neighbor's).
+      ...(await listMounterVolumes()),
+    ];
   },
 
   // Available volume types (usage metadata for the mount command).
-  async listMounters() {
-    return listMounters();
+  listMounters() {
+    return promiseFrom(() => {
+      return listMounters();
+    });
   },
 
   // Picker-style mount by type name (`mount host`). Volume path, null
   // on cancel, undefined when `type` isn't a device-style mounter.
-  async mountType(type: string) {
-    return mountByType(type);
+  mountType(type: string) {
+    return promiseFrom(() => {
+      return mountByType(type);
+    });
   },
 
   // Mount a file entry by absolute VFS path with whichever mounter
@@ -69,14 +81,18 @@ export const desktop = {
   async mountPath(absPath: string) {
     const entry = await stat(absPath);
     if (!entry) throw new Error(`${absPath}: no such file`);
-    if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
+    // A folder mounts only when it is a volume (a neighbor's).
+    if (entry.type === "folder" && entry.volume !== true)
+      throw new Error(`${absPath}: is a folder`);
     // stat(absPath) resolved a concrete file, so `path` is present — the loose
     // FileEntry types it optional; narrow to the mounter's VfsFileLike.
     return mountEntry(entry as VfsFileLike);
   },
 
   // Eject a removable volume by mount path, whatever its type.
-  async unmount(path: string) {
-    return ejectVolume(path);
+  unmount(path: string) {
+    return promiseFrom(() => {
+      return ejectVolume(path);
+    });
   },
 };

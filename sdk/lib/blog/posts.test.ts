@@ -201,3 +201,12 @@ describe("comparePostsNewestFirst", () => {
     expect(sorted.map((p) => p.slug)).toEqual(["2026-07-31-same-day", "2026-07-28-older-label"]);
   });
 });
+
+test("frontmatter retains native coercion for null and scalar input", () => {
+  expect(parseFrontmatter(null)).toEqual({ meta: {}, body: "" });
+  expect(parseFrontmatter(12)).toEqual({ meta: {}, body: "12" });
+  expect(parseFrontmatter(Symbol("frontmatter"))).toEqual({
+    meta: {},
+    body: "Symbol(frontmatter)",
+  });
+});

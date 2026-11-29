@@ -15,7 +15,7 @@ test("engine death rejects every outstanding command before its timeout", async 
         reject(new Error("timed out"));
       }, 20);
       commands.set(id, { reject, timer });
-    }).catch((reason: Error) => reason),
+    }).catch((reason: unknown) => reason),
   );
 
   rejectPendingCommands(commands, error);

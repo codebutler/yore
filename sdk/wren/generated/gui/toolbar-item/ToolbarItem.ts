@@ -22,6 +22,7 @@ export const ToolbarItem = defineClass("ToolbarItem", {
     id: prop(t.string, "The id the toolbar's arrangement names it by.", { readOnly: true }),
     label: prop(t.string, "Sets the label that says what the item is.", {
       wren: { get: "return this.getLabel()", set: "this.label(value)" },
+      reads: t.string,
     }),
     icon: prop(
       t.optional(t.string),

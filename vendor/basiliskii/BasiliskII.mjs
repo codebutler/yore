@@ -4708,53 +4708,57 @@ var ASM_CONSTS = {
   454199: ($0, $1) => {
     workerApi.blit($0, $1);
   },
-  454227: () => workerApi.etherSeed(),
-  454261: $0 => {
+  454227: $0 => {
+    if (typeof workerApi.etherAddress !== "function") return 0;
+    return workerApi.etherAddress($0) ? 1 : 0;
+  },
+  454334: () => workerApi.etherSeed(),
+  454368: $0 => {
     workerApi.etherInit(UTF8ToString($0));
   },
-  454304: ($0, $1, $2) => {
+  454411: ($0, $1, $2) => {
     workerApi.etherWrite(UTF8ToString($0), $1, $2);
   },
-  454356: $0 => workerApi.etherRead($0, 1514),
-  454398: ($0, $1) => {
+  454463: $0 => workerApi.etherRead($0, 1514),
+  454505: ($0, $1) => {
     workerApi.enqueueAudio($0, $1);
   },
-  454434: () => workerApi.audioBufferSize(),
-  454474: ($0, $1, $2) => {
+  454541: () => workerApi.audioBufferSize(),
+  454581: ($0, $1, $2) => {
     workerApi.didOpenAudio($0, $1, $2);
   },
-  454514: $0 => workerApi.acquireInputLock($0),
-  454557: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mouseButtonStateAddr),
-  454646: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mousePositionFlagAddr),
-  454736: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mousePositionXAddr),
-  454823: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mouseDeltaXAddr),
-  454907: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mousePositionYAddr),
-  454994: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mouseDeltaYAddr),
-  455078: () => workerApi.getInputValue(workerApi.InputBufferAddresses.useMouseDeltasFlagAddr),
-  455169: () => workerApi.getInputValue(workerApi.InputBufferAddresses.useMouseDeltasAddr),
-  455256: () => workerApi.getInputValue(workerApi.InputBufferAddresses.keyEventFlagAddr),
-  455341: () => workerApi.getInputValue(workerApi.InputBufferAddresses.keyCodeAddr),
-  455421: () => workerApi.getInputValue(workerApi.InputBufferAddresses.keyStateAddr),
-  455502: () => workerApi.getInputValue(workerApi.InputBufferAddresses.ethernetInterruptFlagAddr),
-  455596: () => {
+  454621: $0 => workerApi.acquireInputLock($0),
+  454664: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mouseButtonStateAddr),
+  454753: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mousePositionFlagAddr),
+  454843: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mousePositionXAddr),
+  454930: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mouseDeltaXAddr),
+  455014: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mousePositionYAddr),
+  455101: () => workerApi.getInputValue(workerApi.InputBufferAddresses.mouseDeltaYAddr),
+  455185: () => workerApi.getInputValue(workerApi.InputBufferAddresses.useMouseDeltasFlagAddr),
+  455276: () => workerApi.getInputValue(workerApi.InputBufferAddresses.useMouseDeltasAddr),
+  455363: () => workerApi.getInputValue(workerApi.InputBufferAddresses.keyEventFlagAddr),
+  455448: () => workerApi.getInputValue(workerApi.InputBufferAddresses.keyCodeAddr),
+  455528: () => workerApi.getInputValue(workerApi.InputBufferAddresses.keyStateAddr),
+  455609: () => workerApi.getInputValue(workerApi.InputBufferAddresses.ethernetInterruptFlagAddr),
+  455703: () => {
     workerApi.releaseInputLock();
   },
-  455630: () => {
+  455737: () => {
     workerApi.sleep(.001);
   },
-  455658: $0 => {
+  455765: $0 => {
     workerApi.setClipboardText(UTF8ToString($0));
   },
-  455708: $0 => workerApi.disks.open(UTF8ToString($0)),
-  455759: $0 => {
+  455815: $0 => workerApi.disks.open(UTF8ToString($0)),
+  455866: $0 => {
     workerApi.disks.close($0);
   },
-  455790: ($0, $1, $2, $3) => workerApi.disks.read($0, $1, $2, $3),
-  455839: ($0, $1, $2, $3) => workerApi.disks.write($0, $1, $2, $3),
-  455889: $0 => workerApi.disks.size($0),
-  455926: $0 => workerApi.disks.isMediaPresent($0),
-  455973: $0 => workerApi.disks.isFixedDisk($0),
-  456017: $0 => {
+  455897: ($0, $1, $2, $3) => workerApi.disks.read($0, $1, $2, $3),
+  455946: ($0, $1, $2, $3) => workerApi.disks.write($0, $1, $2, $3),
+  455996: $0 => workerApi.disks.size($0),
+  456033: $0 => workerApi.disks.isMediaPresent($0),
+  456080: $0 => workerApi.disks.isFixedDisk($0),
+  456124: $0 => {
     workerApi.disks.eject($0);
   }
 };

@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { streamCompressionHost as host } from "./stream-compression.ts";
 import type { CompressionFormat } from "./compression.ts";
@@ -12,22 +13,21 @@ for (const format of ["deflate", "deflate-raw"] satisfies CompressionFormat[]) {
     const compressed = await host.compress(input, format);
     expect(compressed.length).toBeLessThan(input.length);
     expect(await host.decompress(compressed, format, input.length)).toEqual(input);
-    await expect(host.decompress(compressed, format, input.length - 1)).rejects.toThrow(
-      "exceeds limit",
-    );
+    await rejects(host.decompress(compressed, format, input.length - 1), /exceeds limit/);
   });
 
   test(`${format} supports empty output and rejects malformed streams`, async () => {
     const empty = await host.compress(new Uint8Array(), format);
     expect(await host.decompress(empty, format, 0)).toEqual(new Uint8Array());
-    await expect(host.decompress(Uint8Array.of(255, 255, 255), format)).rejects.toThrow();
+    await rejects(host.decompress(Uint8Array.of(255, 255, 255), format));
   });
 }
 
 test("bounded inflate rejects invalid limits before decoding", async () => {
   for (const limit of [-1, 0.5, NaN, Infinity]) {
-    await expect(host.decompress(new Uint8Array(), "deflate", limit)).rejects.toThrow(
-      "Invalid decompression output limit",
+    await rejects(
+      host.decompress(new Uint8Array(), "deflate", limit),
+      /Invalid decompression output limit/,
     );
   }
 });

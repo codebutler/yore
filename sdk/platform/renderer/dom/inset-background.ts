@@ -33,7 +33,7 @@ export class InsetBackground {
       return;
     }
     Object.assign(this.#peer.style, {
-      inset: `${inset.top}px ${inset.right}px ${inset.bottom}px ${inset.left}px`,
+      inset: `${String(inset.top)}px ${String(inset.right)}px ${String(inset.bottom)}px ${String(inset.left)}px`,
       backgroundColor: paint.background ? cssColor(paint.background) : "transparent",
       backgroundImage:
         [wash && `linear-gradient(${wash}, ${wash})`, image].filter(Boolean).join(", ") || "none",

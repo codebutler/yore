@@ -1,5 +1,9 @@
+import { wasmYogaEngine } from "./yoga-wasm-engine.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -9,8 +13,16 @@ import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaTree, SkiaWidgetRenderer } from "./skia-renderer.ts";
-import type { WidgetHostInputSink } from "./types.ts";
-import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
+import type { Rect, WidgetHostInputSink } from "./types.ts";
+import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
+import {
+  sliderLabelRowHeight,
+  sliderMarkBox,
+  sliderMarkGeometry,
+  sliderTrackBand,
+} from "./slider-scale.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Color } from "../../std/color.ts";
 import { themePalette } from "../theme-palette.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
 
@@ -23,7 +35,9 @@ test("slider keyboard changes are stepped, bounded and ordered after widget key 
   const host = fixture();
   const slider = host.sliders[1];
   const events: string[] = [];
-  slider.onInput((value) => events.push(`input:${value}:${slider.state.semantics.valueNow}`));
+  slider.onInput((value) =>
+    events.push(`input:${String(value)}:${String(slider.state.semantics.valueNow)}`),
+  );
   slider.onChangeEvent((event) => {
     events.push(`change:${event.value}`);
   });
@@ -66,10 +80,49 @@ test("slider keyboard changes are stepped, bounded and ordered after widget key 
   }
 });
 
+test("a held slider key moves live and settles once: on release, or when the focus leaves", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  const changes: string[] = [];
+  slider.onChangeEvent((event) => {
+    changes.push(event.value);
+  });
+  const press = (kind: "down" | "up", repeat: boolean) =>
+    host.renderer.keySample(host.tree, {
+      kind,
+      key: "ArrowRight",
+      code: "ArrowRight",
+      repeat,
+      composing: false,
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+    });
+  try {
+    slider.focus();
+    press("down", false);
+    for (let i = 0; i < 4; i++) press("down", true);
+    expect(changes).toEqual(["1"]);
+    expect(slider.state.control.value).toBe("5");
+    press("up", false);
+    expect(changes).toEqual(["1", "5"]);
+    // A second hold cut off by the focus moving away settles at once.
+    press("down", false);
+    press("down", true);
+    press("down", true);
+    host.sliders[2].focus();
+    expect(changes).toEqual(["1", "5", "6", "8"]);
+    press("up", false);
+    expect(changes).toEqual(["1", "5", "6", "8"]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("slider disposal from input prevents a trailing change callback", () => {
   const host = fixture();
   let changes = 0;
-  host.sliders[0].onInput(() => host.root.dispose());
+  host.sliders[0].onInput(() => {
+    host.root.dispose();
+  });
   host.sliders[0].onChangeEvent(() => {
     changes++;
   });
@@ -146,7 +199,9 @@ test("shared key callbacks preserve reentrant authored range through change and 
     slider.control({ min: 10, max: 20, step: 2, value: "12" }).flush();
   });
   slider.onChangeEvent(() => {
-    observations.push(`change:${slider.state.control.value}:${slider.state.semantics.valueNow}`);
+    observations.push(
+      `change:${String(slider.state.control.value)}:${String(slider.state.semantics.valueNow)}`,
+    );
   });
   try {
     slider.focus();
@@ -162,7 +217,10 @@ test("shared key callbacks preserve reentrant authored range through change and 
 });
 
 test("focused Slider keeps plain keys from the selected window shortcut binding", () => {
-  const surface = kit.MakeSurface(160, 104)!;
+  const surface = requireFixture(
+    kit.MakeSurface(160, 104),
+    "skia-slider.test.ts:165: expected kit.MakeSurface(160, 104)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
@@ -212,7 +270,10 @@ test("focused Slider keeps plain keys from the selected window shortcut binding"
 });
 
 test("focused Slider keeps plain keys local while modified window accelerators still run", () => {
-  const surface = kit.MakeSurface(160, 104)!;
+  const surface = requireFixture(
+    kit.MakeSurface(160, 104),
+    "skia-slider.test.ts:215: expected kit.MakeSurface(160, 104)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
@@ -271,10 +332,18 @@ test("focused Slider keeps plain keys local while modified window accelerators s
   }
 });
 
-function fixture(build = sliderFixture, width = 160, height = 104) {
+function fixture(
+  build: () => { root: Box; sliders: Slider[] } = sliderFixture,
+  width = 160,
+  height = 104,
+  fonts: ConstructorParameters<typeof SkiaText>[1] = {},
+) {
   const { root, sliders } = build();
-  const surface = kit.MakeSurface(width, height)!;
-  const text = new SkiaText(kit, {});
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-slider.test.ts:276: expected kit.MakeSurface(width, height)",
+  );
+  const text = new SkiaText(kit, fonts);
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
   const mounted = root.mount(renderer, {
@@ -316,7 +385,10 @@ function fixture(build = sliderFixture, width = 160, height = 104) {
 
 function mechanicalFixture() {
   const { root, sliders } = sliderFixture();
-  const surface = kit.MakeSurface(160, 104)!;
+  const surface = requireFixture(
+    kit.MakeSurface(160, 104),
+    "skia-slider.test.ts:319: expected kit.MakeSurface(160, 104)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
@@ -361,15 +433,21 @@ function mechanicalFixture() {
       },
     },
   };
-  const tree = new SkiaTree(root.snapshot(), target, () => ({ type: "ignored" }), inputs);
+  const tree = new SkiaTree(
+    { engine: wasmYogaEngine, threaded: true },
+    root.snapshot(),
+    target,
+    () => ({ type: "ignored" }),
+    inputs,
+  );
   for (const slider of sliders) {
     const state = slider.state.control;
     const initial = renderer.prepareSliderProjection(tree, 1, {
       id: slider.id,
-      value: state.value!,
-      min: state.min!,
-      max: state.max!,
-      step: state.step!,
+      value: requireFixture(state.value, "skia-slider.test.ts:369: expected state.value"),
+      min: requireFixture(state.min, "skia-slider.test.ts:370: expected state.min"),
+      max: requireFixture(state.max, "skia-slider.test.ts:371: expected state.max"),
+      step: requireFixture(state.step, "skia-slider.test.ts:372: expected state.step"),
     });
     initial.commit();
     initial.publish();
@@ -425,7 +503,9 @@ test("prepared Slider projection commits, rolls back, and publishes mechanically
     accepted.commit();
     accepted.publish();
     expect(host.invalidations()).toBe(1);
-    expect(() => accepted.rollback()).toThrow("cannot roll back");
+    expect(() => {
+      accepted.rollback();
+    }).toThrow("cannot roll back");
   } finally {
     host.dispose();
   }
@@ -456,12 +536,16 @@ test("Slider projection revisions are independent per control and reject superse
       max: 100,
       step: 1,
     });
-    expect(() => older.commit()).toThrow("superseded");
+    expect(() => {
+      older.commit();
+    }).toThrow("superseded");
     independent.commit();
     newer.commit();
     newer.rollback();
     independent.rollback();
-    expect(() => older.rollback()).toThrow("superseded");
+    expect(() => {
+      older.rollback();
+    }).toThrow("superseded");
     expect(host.tree.scene.get(first.id).state.control.value).toBe("0");
     expect(host.tree.scene.get(second.id).state.control.value).toBe("50");
   } finally {
@@ -485,7 +569,9 @@ test("Slider projection restores partial scene writes and retires its per-id led
       apply(patches.slice(0, 1));
       throw new Error("scripted Slider projection failure");
     };
-    expect(() => prepared.commit()).toThrow("scripted Slider projection failure");
+    expect(() => {
+      prepared.commit();
+    }).toThrow("scripted Slider projection failure");
     host.tree.scene.apply = apply;
     prepared.rollback();
     expect(host.tree.scene.get(slider.id).state).toMatchObject({
@@ -510,7 +596,9 @@ test("Slider projection restores partial scene writes and retires its per-id led
     host.tree.scene.apply(retirement.patches);
     retirement.complete();
     expect(host.tree.sliderProjections.has(slider.id)).toBe(false);
-    expect(() => detached.commit()).toThrow("superseded");
+    expect(() => {
+      detached.commit();
+    }).toThrow("superseded");
   } finally {
     host.dispose();
   }
@@ -640,7 +728,7 @@ test("slider track click and captured drag emit input then one committed change"
   const host = fixture();
   const slider = host.sliders[0];
   const events: string[] = [];
-  slider.onInput((value) => events.push(`input:${value}`));
+  slider.onInput((value) => events.push(`input:${String(value)}`));
   slider.onChangeEvent((event) => {
     events.push(`change:${event.value}`);
   });
@@ -759,14 +847,14 @@ test("failed initial Slider projection rolls back and retries the same attachmen
         failCommit = false;
         throw new Error("scripted initial Slider projection failure");
       },
-      rollback: prepared.rollback,
-      publish: prepared.publish,
+      rollback: prepared.rollback.bind(prepared),
+      publish: prepared.publish.bind(prepared),
     };
   };
   try {
-    expect(() => host.root.insert(fresh, 0).flush()).toThrow(
-      "scripted initial Slider projection failure",
-    );
+    expect(() => {
+      host.root.insert(fresh, 0).flush();
+    }).toThrow("scripted initial Slider projection failure");
     expect(host.tree.pendingSliderProjections.has(fresh.id)).toBe(true);
     expect(host.renderer.readInputAvailability(host.tree, fresh.id)).toEqual({
       attached: true,
@@ -804,14 +892,14 @@ test("persistent Slider admission failure stays isolated and retries once per ex
         prepared.commit();
         throw new Error("persistent initial Slider projection failure");
       },
-      rollback: prepared.rollback,
-      publish: prepared.publish,
+      rollback: prepared.rollback.bind(prepared),
+      publish: prepared.publish.bind(prepared),
     };
   };
   try {
-    expect(() => host.root.insert(fresh, 0).flush()).toThrow(
-      "persistent initial Slider projection failure",
-    );
+    expect(() => {
+      host.root.insert(fresh, 0).flush();
+    }).toThrow("persistent initial Slider projection failure");
     expect(attempts).toBe(1);
     await Promise.resolve();
     expect(attempts).toBe(1);
@@ -826,17 +914,20 @@ test("persistent Slider admission failure stays isolated and retries once per ex
     try {
       expect(
         Array.from(
-          image.readPixels(
-            Math.floor(rect.left + rect.width / 2),
-            Math.floor(rect.top + rect.height / 2),
-            {
-              width: 1,
-              height: 1,
-              colorType: kit.ColorType.RGBA_8888,
-              alphaType: kit.AlphaType.Unpremul,
-              colorSpace: kit.ColorSpace.SRGB,
-            },
-          )!,
+          requireFixture(
+            image.readPixels(
+              Math.floor(rect.left + rect.width / 2),
+              Math.floor(rect.top + rect.height / 2),
+              {
+                width: 1,
+                height: 1,
+                colorType: kit.ColorType.RGBA_8888,
+                alphaType: kit.AlphaType.Unpremul,
+                colorSpace: kit.ColorSpace.SRGB,
+              },
+            ),
+            "skia-slider.test.ts:829: expected image.readPixels( Math.floor(rect.left + rect.width / 2), Math.floor(rect.top + rect.height / 2), { width: 1, height: 1, colorType: kit.ColorType.RGBA",
+          ),
         ),
       ).toEqual([255, 255, 255, 255]);
     } finally {
@@ -856,9 +947,13 @@ test("persistent Slider admission failure stays isolated and retries once per ex
     });
     expect(inputs).toBe(0);
     expect(host.tree.sliderPointerOperations.size).toBe(0);
-    expect(() => host.mounted.flush()).toThrow("persistent initial Slider projection failure");
+    expect(() => {
+      host.mounted.flush();
+    }).toThrow("persistent initial Slider projection failure");
     expect(attempts).toBe(2);
-    expect(() => host.mounted.flush()).toThrow("persistent initial Slider projection failure");
+    expect(() => {
+      host.mounted.flush();
+    }).toThrow("persistent initial Slider projection failure");
     expect(attempts).toBe(3);
     host.renderer.prepareSliderProjection = prepare;
     host.mounted.flush();
@@ -876,7 +971,7 @@ test("a no-op key at the bound does not steal a dirty pointer commit", () => {
   const host = fixture();
   const slider = host.sliders[0];
   const events: string[] = [];
-  slider.onInput((value) => events.push(`input:${value}`));
+  slider.onInput((value) => events.push(`input:${String(value)}`));
   slider.onChangeEvent((event) => events.push(`change:${event.value}`));
   try {
     host.renderer.pointer(host.tree, { type: "down", x: 67.5, y: 9, pointerId: 21 });
@@ -933,7 +1028,9 @@ test("slider drag cancels when disabled or disposed from input", () => {
     host.renderer.pointer(host.tree, { type: "up", x: 130, y: 9 });
     expect(slider.state.control.value).toBe("50");
     expect(changes).toBe(0);
-    host.sliders[1].onInput(() => host.mounted.dispose());
+    host.sliders[1].onInput(() => {
+      host.mounted.dispose();
+    });
     expect(() => host.renderer.pointer(host.tree, { type: "down", x: 120, y: 35 })).not.toThrow();
     expect(host.tree.sliderPointerOperations.size).toBe(0);
     expect(host.tree.captures.size).toBe(0);
@@ -1071,13 +1168,16 @@ test("disabled Slider hover paints without entering semantic input", () => {
     host.renderer.draw(host.tree);
     const image = host.surface.makeImageSnapshot();
     try {
-      return image.readPixels(0, 0, {
-        width: 160,
-        height: 104,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return requireFixture(
+        image.readPixels(0, 0, {
+          width: 160,
+          height: 104,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-slider.test.ts:1074: expected image.readPixels(0, 0, { width: 160, height: 104, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+      );
     } finally {
       image.delete();
     }
@@ -1224,16 +1324,25 @@ test("slider intrinsic geometry and value-dependent thumb paint", async () => {
     ).toEqual([0, 26, 52, 78].map((top) => ({ left: 4, top, width: 129, height: 18 })));
     const snapshot = surface.makeImageSnapshot();
     try {
-      await Bun.write(join(tmpdir(), "yore-slider-skia.png"), snapshot.encodeToBytes()!);
+      await Bun.write(
+        join(tmpdir(), "yore-slider-skia.png"),
+        requireFixture(
+          snapshot.encodeToBytes(),
+          "skia-slider.test.ts:1227: expected snapshot.encodeToBytes()",
+        ),
+      );
       const pixel = (x: number, y: number) =>
         Array.from(
-          snapshot.readPixels(x, y, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            snapshot.readPixels(x, y, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-slider.test.ts:1230: expected snapshot.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+          ),
         );
       expect(pixel(8, 4)).not.toEqual([255, 255, 255, 255]);
       expect(pixel(4, 4)).toEqual([255, 255, 255, 255]);
@@ -1249,13 +1358,16 @@ test("slider intrinsic geometry and value-dependent thumb paint", async () => {
     renderer.draw(tree);
     const updated = surface.makeImageSnapshot();
     try {
-      const bytes = updated.readPixels(0, 4, {
-        width: 160,
-        height: 1,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const bytes = requireFixture(
+        updated.readPixels(0, 4, {
+          width: 160,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-slider.test.ts:1252: expected updated.readPixels(0, 4, { width: 160, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+      );
       expect(Array.from(bytes.slice(8 * 4, 9 * 4))).toEqual([255, 255, 255, 255]);
       expect(Array.from(bytes.slice(128 * 4, 129 * 4))).not.toEqual([255, 255, 255, 255]);
     } finally {
@@ -1282,16 +1394,25 @@ test("vertical slider intrinsic geometry is the horizontal box transposed, min a
     ).toEqual([0, 26, 52, 78].map((left) => ({ left, top: 4, width: 18, height: 129 })));
     const snapshot = surface.makeImageSnapshot();
     try {
-      await Bun.write(join(tmpdir(), "yore-vertical-slider-skia.png"), snapshot.encodeToBytes()!);
+      await Bun.write(
+        join(tmpdir(), "yore-vertical-slider-skia.png"),
+        requireFixture(
+          snapshot.encodeToBytes(),
+          "skia-slider.test.ts:1285: expected snapshot.encodeToBytes()",
+        ),
+      );
       const pixel = (x: number, y: number) =>
         Array.from(
-          snapshot.readPixels(x, y, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            snapshot.readPixels(x, y, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-slider.test.ts:1288: expected snapshot.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+          ),
         );
       const white = [255, 255, 255, 255];
       // Value 0: the 14 × 10 thumb sits on the bottom edge (y 122..132).
@@ -1324,7 +1445,7 @@ test("vertical slider track press, drag and cancel map bottom to min and top to 
   const host = verticalFixture();
   const slider = host.sliders[0];
   const events: string[] = [];
-  slider.onInput((value) => events.push(`input:${value}`));
+  slider.onInput((value) => events.push(`input:${String(value)}`));
   slider.onChangeEvent((event) => {
     events.push(`change:${event.value}`);
   });
@@ -1416,6 +1537,274 @@ test("toggling orientation after mount re-lays out and re-maps the pointer", () 
     host.renderer.pointer(host.tree, { type: "down", x: 9, y: 69.5 });
     host.renderer.pointer(host.tree, { type: "up", x: 9, y: 69.5 });
     expect(slider.state.control.value).toBe("50");
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a scaled slider's thumb sits at the scaled fraction and each mark paints at its geometry", async () => {
+  const scale = [
+    { from: 1790, to: 1980, share: 0.2 },
+    { from: 1980, to: 1992, share: 0.4 },
+    { from: 1992, to: 2025, share: 0.4 },
+  ];
+  const marks = [
+    { value: 1900, tone: "none" as const, label: "1900", pageStop: false },
+    { value: 1980, label: "1980" },
+    { value: 1984, tone: "hollow" as const, label: "1984" },
+    { value: 2000, tone: "hollow" as const },
+    { value: 2010, tone: "hatched" as const, pageStop: false },
+  ];
+  const build = () => {
+    const root = new Box()
+      .flow("column")
+      .w(240)
+      .h(60)
+      .items("start")
+      .background(Color.rgb(255, 255, 255));
+    const slider = new Slider(1850, 1790, 2025, 1).w(232).valueScale(scale).marks(marks);
+    root.children([slider]);
+    return { root, sliders: [slider] };
+  };
+  const ui = new Uint8Array(
+    readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+  );
+  const { sliders, surface, renderer, mounted, text, tree } = fixture(build, 240, 60, { ui });
+  try {
+    renderer.draw(tree);
+    const slider = requireFixture(sliders[0], "scaled slider fixture");
+    const rect = slider.rect();
+    expect(rect.height).toBe(SLIDER_DEFAULTS.height + sliderLabelRowHeight());
+    const content: Rect = {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      right: rect.left + rect.width,
+      bottom: rect.top + rect.height,
+    };
+    const snapshot = surface.makeImageSnapshot();
+    try {
+      await Bun.write(
+        join(tmpdir(), "yore-slider-skia-marks.png"),
+        requireFixture(snapshot.encodeToBytes(), "marks snapshot bytes"),
+      );
+      const pixel = (x: number, y: number) =>
+        Array.from(
+          requireFixture(
+            snapshot.readPixels(Math.floor(x), Math.floor(y), {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "marks snapshot pixel",
+          ),
+        );
+      const white = [255, 255, 255, 255];
+      const range = { min: 1790, max: 2025 };
+      // The thumb is at 1850's scaled fraction, not its linear one.
+      const { thumb } = sliderGeometry(
+        content,
+        { ...range, value: 1850 },
+        "horizontal",
+        scale,
+        marks,
+      );
+      const linear = sliderGeometry(content, { ...range, value: 1850 }, "horizontal");
+      expect(Math.abs(thumb.left - linear.thumb.left)).toBeGreaterThan(20);
+      expect(pixel(thumb.left + thumb.width / 2, thumb.top + 1)).not.toEqual(white);
+      expect(pixel(linear.thumb.left + linear.thumb.width / 2, thumb.top + 1)).toEqual(white);
+      const band = sliderTrackBand(content, true);
+      const placed = sliderMarkGeometry(content, range, scale, marks, "horizontal");
+      expect(placed.map((mark) => mark.tone)).toEqual([
+        "none",
+        "solid",
+        "hollow",
+        "hollow",
+        "hatched",
+      ]);
+      for (const mark of placed) {
+        const box = sliderMarkBox(band, mark, "horizontal");
+        if (!box) {
+          // A label-only mark paints nothing on the track.
+          expect(pixel(mark.at, band.top + (band.height - SLIDER_DEFAULTS.markHeight) / 2)).toEqual(
+            white,
+          );
+          continue;
+        }
+        // The box's top row lies above the 4px track: only the mark paints it.
+        if (mark.tone === "solid") {
+          expect(pixel(box.left + 1, box.top)).not.toEqual(white);
+        } else if (mark.tone === "hollow") {
+          expect(pixel(box.left, box.top)).not.toEqual(white);
+          expect(pixel(box.right - 1, box.bottom - 1)).not.toEqual(white);
+          expect(pixel(box.left + 1, box.top + 1)).toEqual(white);
+        } else {
+          let inked = 0;
+          for (let x = box.left; x < box.right; x++)
+            for (const y of [box.top, box.top + 1, box.bottom - 2, box.bottom - 1])
+              if (pixel(x, y).join() !== white.join()) inked++;
+          expect(inked).toBeGreaterThan(0);
+          // A hatch is open: not every pixel of its top row is inked.
+          expect(pixel(box.left, box.top)).toEqual(white);
+        }
+      }
+      // Labels sit in the row under the track.
+      let labelInk = 0;
+      for (let y = band.bottom; y < content.bottom; y++)
+        for (let x = content.left; x < content.right; x++)
+          if (pixel(x, y).join() !== white.join()) labelInk++;
+      expect(labelInk).toBeGreaterThan(0);
+    } finally {
+      snapshot.delete();
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a track press at a mark lands on the mark's value through the scale", () => {
+  const scale = [
+    { from: 0, to: 80, share: 1 },
+    { from: 80, to: 100, share: 3 },
+  ];
+  const build = () => {
+    const root = new Box()
+      .flow("column")
+      .w(240)
+      .h(40)
+      .items("start")
+      .background(Color.rgb(255, 255, 255));
+    const slider = new Slider(0, 0, 100, 1)
+      .w(232)
+      .valueScale(scale)
+      .marks([{ value: 90 }]);
+    root.children([slider]);
+    return { root, sliders: [slider] };
+  };
+  const host = fixture(build, 240, 40);
+  try {
+    host.renderer.draw(host.tree);
+    const slider = requireFixture(host.sliders[0], "scaled slider");
+    const rect = slider.rect();
+    const content: Rect = {
+      ...rect,
+      right: rect.left + rect.width,
+      bottom: rect.top + rect.height,
+    };
+    const [mark] = sliderMarkGeometry(
+      content,
+      { min: 0, max: 100 },
+      scale,
+      [{ value: 90 }],
+      "horizontal",
+    );
+    const at = requireFixture(mark, "mark geometry").at;
+    const values: number[] = [];
+    slider.onChangeEvent((event) => {
+      values.push(Number(event.value));
+    });
+    const y = rect.top + rect.height / 2;
+    host.renderer.pointer(host.tree, { type: "down", x: at, y });
+    host.renderer.pointer(host.tree, { type: "up", x: at, y });
+    expect(slider.getValue()).toBe(90);
+    expect(values).toEqual([90]);
+    // Real keys: an arrow moves one value unit, PageUp the next page-stop mark.
+    slider.marks([{ value: 90 }, { value: 95, pageStop: false }, { value: 97 }]).flush();
+    slider.focus();
+    expect(host.renderer.key(host.tree, "ArrowRight")).toBe(true);
+    expect(slider.getValue()).toBe(91);
+    expect(host.renderer.key(host.tree, "PageUp")).toBe(true);
+    expect(slider.getValue()).toBe(97);
+    expect(host.renderer.key(host.tree, "PageDown")).toBe(true);
+    expect(host.renderer.key(host.tree, "PageDown")).toBe(true);
+    expect(slider.getValue()).toBe(90);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("marks changed after mount re-lay out the label row and repaint", () => {
+  const ui = new Uint8Array(
+    readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+  );
+  const build = () => {
+    const root = new Box()
+      .flow("column")
+      .w(160)
+      .h(60)
+      .items("start")
+      .background(Color.rgb(255, 255, 255));
+    const slider = new Slider(0, 0, 100, 1);
+    root.children([slider]);
+    return { root, sliders: [slider] };
+  };
+  const host = fixture(build, 160, 60, { ui });
+  try {
+    const slider = requireFixture(host.sliders[0], "slider");
+    host.renderer.draw(host.tree);
+    expect(slider.rect().height).toBe(SLIDER_DEFAULTS.height);
+    const inkAt = (x: number, y: number) => {
+      const snapshot = host.surface.makeImageSnapshot();
+      try {
+        return Array.from(
+          requireFixture(
+            snapshot.readPixels(Math.floor(x), Math.floor(y), {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "pixel",
+          ),
+        ).join();
+      } finally {
+        snapshot.delete();
+      }
+    };
+    const white = "255,255,255,255";
+    const markTop = () => {
+      const rect = slider.rect();
+      const content: Rect = {
+        ...rect,
+        right: rect.left + rect.width,
+        bottom: rect.top + rect.height,
+      };
+      const [mark] = sliderMarkGeometry(
+        content,
+        { min: 0, max: 100 },
+        [],
+        slider.getMarks(),
+        "horizontal",
+      );
+      const box = sliderMarkBox(
+        sliderTrackBand(
+          content,
+          slider.getMarks().some((m) => m.label),
+        ),
+        requireFixture(mark, "mark"),
+        "horizontal",
+      );
+      return requireFixture(box, "mark box");
+    };
+    slider.marks([{ value: 60, label: "60" }]).flush();
+    host.renderer.draw(host.tree);
+    expect(slider.rect().height).toBe(SLIDER_DEFAULTS.height + sliderLabelRowHeight());
+    const labelled = markTop();
+    expect(inkAt(labelled.left + 1, labelled.top)).not.toBe(white);
+    slider.marks([{ value: 60 }]).flush();
+    host.renderer.draw(host.tree);
+    expect(slider.rect().height).toBe(SLIDER_DEFAULTS.height);
+    const plain = markTop();
+    expect(inkAt(plain.left + 1, plain.top)).not.toBe(white);
+    slider.marks([]).flush();
+    host.renderer.draw(host.tree);
+    expect(inkAt(plain.left + 1, plain.top)).toBe(white);
   } finally {
     host.dispose();
   }

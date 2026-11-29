@@ -124,7 +124,7 @@ export function buildCallStackPanel(opts: DebugPanelOpts): Box {
     const pause = opts.pause.get();
     return pause ? stackRows(pause, opts.unitName) : [];
   });
-  const current = computed(() => `f${opts.frame.get()}`);
+  const current = computed(() => `f${String(opts.frame.get())}`);
   const list = new ListView<string>()
     .noBorder()
     .bindRows(computed(() => rows.get().map((row) => ({ id: row.id, label: row.label }))))
@@ -212,7 +212,7 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: CodeEditor } 
     (loaded) => {
       const r = result.get();
       if (!r?.ok || !r.ref) return null;
-      return (loaded.get("r") ?? []).map((child, i) => valueNode(`r/${i}`, child, loaded));
+      return (loaded.get("r") ?? []).map((child, i) => valueNode(`r/${String(i)}`, child, loaded));
     },
     (key) => {
       const r = untrack(() => result.get());

@@ -69,3 +69,39 @@ test("welcomeMarkdown embeds the app count and nav links", () => {
   expect(md).toContain("help://app-index");
   expect(md).toContain("help://scripting-ref");
 });
+
+test("legacy registry labels retain native string hints and opaque metadata", () => {
+  const hints: string[] = [];
+  const label = {
+    [Symbol.toPrimitive](hint: string) {
+      expect(this).toBe(label);
+      hints.push(hint);
+      return "Zebra";
+    },
+  };
+  const rows: unknown = Reflect.apply(listedApps, undefined, [
+    { z: { kind: "app", label }, a: { kind: "app", label: "Alpha" } },
+  ]);
+  expect(rows).toEqual([
+    { id: "a", kind: "app", label: "Alpha" },
+    { id: "z", kind: "app", label },
+  ]);
+  expect(hints.length).toBeGreaterThan(0);
+  expect(hints.every((hint) => hint === "string")).toBe(true);
+});
+
+test("nullable legacy verb and argument entries retain their placeholder rows", () => {
+  const text = scriptingRefMarkdown({
+    app: {
+      kind: "app",
+      verbs: {
+        missing: null,
+        partial: { args: { absent: null, empty: undefined } },
+      },
+    },
+  });
+  expect(text).toContain("### `missing()`");
+  expect(text).toContain("### `partial(absent, empty)`");
+  expect(text).toContain("| `absent` | any |");
+  expect(text).toContain("| `empty` | any |");
+});

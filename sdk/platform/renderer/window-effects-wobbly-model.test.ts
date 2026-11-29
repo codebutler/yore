@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import { describe, expect, test } from "bun:test";
 import {
   anchorIndexFor,
@@ -23,8 +24,8 @@ describe("rest lattice", () => {
     const m = createModel(RECT);
     expect(m.points).toHaveLength(GRID * GRID);
     expect(isSettled(m)).toBe(true);
-    const tl = m.points[0];
-    const br = m.points[GRID * GRID - 1];
+    const tl = itemAt(m.points, 0);
+    const br = itemAt(m.points, GRID * GRID - 1);
     expect(tl?.x).toBeCloseTo(RECT.left, 6);
     expect(tl?.y).toBeCloseTo(RECT.top, 6);
     expect(br?.x).toBeCloseTo(RECT.left + RECT.width, 6);
@@ -101,7 +102,7 @@ describe("integration", () => {
 
     for (let r = 0; r < GRID; r++) {
       for (let c = 0; c < GRID; c++) {
-        const p = m.points[r * GRID + c];
+        const p = itemAt(m.points, r * GRID + c);
         const rest = restPoint(m.rect, r, c);
         expect(p?.x).toBeCloseTo(rest.x, 0);
         expect(p?.y).toBeCloseTo(rest.y, 0);
@@ -169,8 +170,8 @@ describe("docked clusters share one lattice", () => {
     const below = evaluateSubMesh(m, rangeWithin(UNION, BELOW), 4, 4, new Float32Array(50));
     // Lead's bottom row is Below's top row: same patch, same parameters.
     for (let c = 0; c <= 4; c++) {
-      expect(below[c * 2]).toBeCloseTo(lead[(20 + c) * 2] as number, 6);
-      expect(below[c * 2 + 1]).toBeCloseTo(lead[(20 + c) * 2 + 1] as number, 6);
+      expect(below[c * 2]).toBeCloseTo(lead[(20 + c) * 2], 6);
+      expect(below[c * 2 + 1]).toBeCloseTo(lead[(20 + c) * 2 + 1], 6);
     }
   });
 });

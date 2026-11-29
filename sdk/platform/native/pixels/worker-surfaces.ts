@@ -60,8 +60,8 @@ export function createNativePixelWorkerSurfaces(kit: SkiaApi): NativePixelWorker
       );
       let open = true;
       let pending: { width: number; height: number; pixels: Uint8ClampedArray } | null = null;
-      channel.port1.onmessage = (event) => {
-        const message: unknown = event.data;
+      channel.port1.onmessage = (event: MessageEvent<unknown>) => {
+        const message = event.data;
         if (!isPixelFrame(message)) return;
         const { width: frameWidth, height: frameHeight, pixels } = message;
         if (
@@ -69,6 +69,7 @@ export function createNativePixelWorkerSurfaces(kit: SkiaApi): NativePixelWorker
           typeof frameWidth === "number" &&
           typeof frameHeight === "number" &&
           Number.isSafeInteger(frameWidth) &&
+          typeof frameHeight === "number" &&
           Number.isSafeInteger(frameHeight) &&
           frameWidth > 0 &&
           frameHeight > 0 &&

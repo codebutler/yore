@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { parseRichStyle } from "./rich-text-style.ts";
 export type RichScriptState = "baseline" | "subscript" | "superscript" | null;
 
@@ -13,9 +14,10 @@ export function resolveRichScript(
   },
 ): RichScriptState {
   if (node.nodeType === 11 || node.nodeType === 3) return parent;
-  if (node.namespace !== "http://www.w3.org/1999/xhtml" || node.attributes.class) return null;
+  if (node.namespace !== "http://www.w3.org/1999/xhtml" || propertyAt(node.attributes, "class"))
+    return null;
   if (
-    parseRichStyle(node.attributes.style ?? "").some(
+    parseRichStyle(propertyAt(node.attributes, "style") ?? "").some(
       (value) =>
         value.validity !== "invalid" &&
         ["vertical-align", "font-variant-position", "all", "display"].includes(value.property),

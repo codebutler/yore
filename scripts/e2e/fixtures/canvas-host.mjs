@@ -1,35 +1,61 @@
-import { radioFixture } from "/sdk/gui/internal/fixtures/radio.ts";
-import { checkboxFixture } from "/sdk/gui/internal/fixtures/checkbox.ts";
-import { sliderFixture, verticalSliderFixture } from "/sdk/gui/internal/fixtures/slider.ts";
-import { progressFixture } from "/sdk/gui/internal/fixtures/progress.ts";
-import { styledTextFixture } from "/sdk/gui/internal/fixtures/styled-text.ts";
-import { floatFlowFixture } from "/sdk/gui/internal/fixtures/float-flow.ts";
-import { createCanvasUiEnvironment } from "/sdk/platform/renderer/dom/canvas-ui-environment.ts";
-import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
-import { Icon } from "/sdk/gui/internal/widgets/icon.ts";
-import { Window } from "/sdk/gui/internal/widgets/window.ts";
-import { Box } from "/sdk/gui/internal/widgets/box.ts";
-import { makeWindowFramePreview } from "/sdk/gui/internal/widgets/window-frame-preview.ts";
-import { windowFrameNode } from "/sdk/gui/internal/window-frame/frame-node.ts";
-import { signal } from "/sdk/std/signal.ts";
-import { Engine } from "/apps/calc/engine.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "/apps/calc/view.ts";
+/** @import {KeyStrokeSample} from "../../../sdk/gui/internal/widgets/widget.ts" */
+/** @import {UiEnvironment} from "../../../sdk/platform/ui-environment.ts" */
+import { required } from "../../../sdk/std/testing/required.ts";
+/** @import * as BrowserGlobalsTypes from "./browser-globals.d.ts" */
+/** @import * as CanvaskitTypes from "../../../vendor/canvaskit/canvaskit.cjs" */
+/** @import * as WidgetKernelTypes from "../../../sdk/gui/widget-kernel.ts" */
+import { radioFixture } from "../../../sdk/gui/internal/fixtures/radio.ts";
+import { checkboxFixture } from "../../../sdk/gui/internal/fixtures/checkbox.ts";
+import { sliderFixture, verticalSliderFixture } from "../../../sdk/gui/internal/fixtures/slider.ts";
+import { progressFixture } from "../../../sdk/gui/internal/fixtures/progress.ts";
+import { styledTextFixture } from "../../../sdk/gui/internal/fixtures/styled-text.ts";
+import { floatFlowFixture } from "../../../sdk/gui/internal/fixtures/float-flow.ts";
+import { createCanvasUiEnvironment } from "../../../sdk/platform/renderer/dom/canvas-ui-environment.ts";
+import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "../../../sdk/platform/font-assets.ts";
+import { Button } from "../../../sdk/gui/internal/widgets/button.ts";
+import { Icon } from "../../../sdk/gui/internal/widgets/icon.ts";
+import { Window } from "../../../sdk/gui/internal/widgets/window.ts";
+import { Box } from "../../../sdk/gui/internal/widgets/box.ts";
+import { makeWindowFramePreview } from "../../../sdk/gui/internal/widgets/window-frame-preview.ts";
+import { windowFrameNode } from "../../../sdk/gui/internal/window-frame/frame-node.ts";
+import { signal } from "../../../sdk/std/signal.ts";
+import { Engine } from "../../../apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "../../../apps/calc/view.ts";
 import { SingleWindowPolicy } from "/scripts/renderer/single-window-policy.ts";
 
+/** @typedef {BrowserGlobalsTypes.CanvasKeyboardOwner} CanvasOwner */
+/** @type {WeakMap<globalThis.Window, ReturnType<typeof initializeCanvasAssets>>} */
 const canvasAssets = new WeakMap();
 
+/** CanvasKit is a public object API; an empty clone inherits its exact surface.
+ * @param {unknown} value
+ * @param {CanvaskitTypes.CanvasKit} prototype
+ * @returns {value is CanvaskitTypes.CanvasKit} */
+function isCanvasKitPrototypeClone(value, prototype) {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.getPrototypeOf(value) === prototype &&
+    Reflect.ownKeys(value).length === 0
+  );
+}
+
+/** @param {CanvasOwner} owner
+ * @param {HTMLCanvasElement} canvas
+ * @param {Omit<NonNullable<Parameters<typeof createCanvasUiEnvironment>[1]>, "keyboard">} options */
 function createFixtureCanvasEnvironment(owner, canvas, options) {
-  if (!owner?.current() || owner.document !== canvas.ownerDocument)
+  if (!owner.current() || owner.document !== canvas.ownerDocument)
     throw new Error("Canvas fixture requires its exact live keyboard owner");
   if (owner.source !== canvas.ownerDocument.defaultView)
     throw new Error("Canvas fixture keyboard owner does not own the canvas Window");
   return createCanvasUiEnvironment(canvas, { ...options, keyboard: owner.keyboard });
 }
 
+/** @param {CanvasOwner} owner */
 function loadCanvasAssets(owner) {
   const existing = canvasAssets.get(owner.source);
   if (existing) return existing;
-  const pending = initializeCanvasAssets(owner).catch((error) => {
+  const pending = initializeCanvasAssets(owner).catch((/** @type {unknown} */ error) => {
     canvasAssets.delete(owner.source);
     throw error;
   });
@@ -37,6 +63,7 @@ function loadCanvasAssets(owner) {
   return pending;
 }
 
+/** @param {CanvasOwner} owner */
 async function initializeCanvasAssets(owner) {
   const { document, source } = owner;
   if (!source.CanvasKitInit) {
@@ -44,43 +71,60 @@ async function initializeCanvasAssets(owner) {
       const script = document.createElement("script");
       script.src = new URL("../../../vendor/canvaskit/canvaskit.cjs", import.meta.url).href;
       script.onload = resolve;
-      script.onerror = () => reject(new Error("CanvasKit script failed"));
+      script.onerror = () => {
+        reject(new Error("CanvasKit script failed"));
+      };
       document.head.append(script);
     });
   }
-  const kit = await source.CanvasKitInit({
+  const initialize = source.CanvasKitInit;
+  if (!initialize) throw new Error("CanvasKit script did not publish its initializer");
+  const kit = await initialize({
     locateFile: (name) => new URL(`../../../vendor/canvaskit/${name}`, import.meta.url).href,
   });
   const faces = Object.fromEntries(
     await Promise.all(
       Object.values(CORE_FONT_FACES).map(async (asset) => {
         const response = await source.fetch(new URL(`../../../${asset.path}`, import.meta.url));
-        if (!response.ok) throw new Error(`Font ${asset.id}: ${response.status}`);
-        return [asset.id, await response.arrayBuffer()];
+        if (!response.ok) throw new Error(`Font ${asset.id}: ${String(response.status)}`);
+        /** @type {[string, ArrayBuffer]} */
+        const entry = [asset.id, await response.arrayBuffer()];
+        return entry;
       }),
     ),
   );
   const fonts = {
     faces,
     stacks: Object.fromEntries(
-      Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map(({ id }) => id)]),
+      Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => {
+        /** @type {[string, string[]]} */
+        const entry = [role, stack.map(({ id }) => id)];
+        return entry;
+      }),
     ),
   };
   return { kit, fonts };
 }
 
+/** @param {CanvasOwner} owner */
 export async function mountCanvasCalculator(owner, presentation = "software", left = 30) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document, source } = owner;
   const canvas = document.createElement("canvas");
-  canvas.style.cssText = `position:fixed;left:${left}px;top:30px;width:320px;height:480px;z-index:2147483647`;
+  canvas.style.cssText = `position:fixed;left:${String(left)}px;top:30px;width:320px;height:480px;z-index:2147483647`;
   document.body.append(canvas);
+  /** @type {HTMLCanvasElement|OffscreenCanvas|undefined} */
   let gpuCanvas;
+  /** @type {HTMLCanvasElement|OffscreenCanvas|string|undefined} */
   let softwareCanvas;
   let attempts = 0,
     releasedContexts = 0;
   // Inherit native getters too (e.g. WHITE is non-enumerable).
-  const hostKit = Object.create(kit);
+  /** @type {unknown} */
+  const inheritedKit = Object.create(kit);
+  if (!isCanvasKitPrototypeClone(inheritedKit, kit))
+    throw new Error("CanvasKit prototype clone failed");
+  const hostKit = inheritedKit;
   hostKit.GetWebGLContext = (backing, options) => {
     gpuCanvas = backing;
     attempts++;
@@ -120,11 +164,16 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
       nativeCanvasFocus(options);
     }
   };
+  /** @type {string | null|undefined} */
   let focusedButton = null;
+  /** @type {Map<string, string>} */
   const pointerResponses = new Map();
+  /** @param {string} label */
   const findButton = (label) => {
+    /** @param {WidgetKernelTypes.WidgetNode} node
+     * @returns {Button | undefined} */
     const find = (node) => {
-      if (node.kind === "button" && node.state.content.text === label) return node;
+      if (node instanceof Button && node.state.content.text === label) return node;
       for (const child of node.childNodes) {
         const found = find(child);
         if (found) return found;
@@ -132,15 +181,16 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
     };
     return find(root);
   };
+  /** @param {WidgetKernelTypes.WidgetNode} node */
   const observeButtons = (node) => {
-    if (node.kind === "button") {
+    if (node instanceof Button) {
       const label = node.state.content.text;
-      node.onFocusEvent((event) => {
-        if (event.focused) focusedButton = label;
+      node.onFocusChange((focused) => {
+        if (focused) focusedButton = label;
         else if (focusedButton === label) focusedButton = null;
       });
       node.onPointer((event) => {
-        const response = pointerResponses.get(label);
+        const response = label === undefined ? undefined : pointerResponses.get(label);
         if (response === event.phase) return { type: "prevent-default" };
         if (response === `stop-${event.phase}`) return { type: "stop-propagation" };
         if (response === `consume-${event.phase}`) return { type: "consume" };
@@ -149,8 +199,9 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
     for (const child of node.childNodes) observeButtons(child);
   };
   observeButtons(root);
+  /** @type {KeyStrokeSample[]} */
   const keyEvents = [];
-  root.onKeyEvent((event) => {
+  root.onKeyStroke((event) => {
     keyEvents.push(event);
   });
   root.flush();
@@ -158,8 +209,8 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
   return {
     display: () => engine.display.get(),
     titlebarStripes() {
-      const rect = root.childNodes[0].rect();
-      const context = canvas.getContext("2d");
+      const rect = required(root.childNodes.at(0), "Calculator frame child").measure();
+      const context = context2D(canvas);
       const x = Math.round((rect.left + 50) * source.devicePixelRatio);
       return [2, 3].map((offset) =>
         Array.from(
@@ -171,33 +222,45 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
     presentationState: () => ({ attempts, releasedContexts, connected: canvas.isConnected }),
     copyDifferences() {
       if (!softwareCanvas) return null;
-      const before = softwareCanvas
-        .getContext("2d")
-        .getImageData(0, 0, canvas.width, canvas.height).data;
-      const after = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      if (typeof softwareCanvas === "string")
+        throw new Error("Software fixture backing canvas must be an object");
+      const before = context2D(softwareCanvas).getImageData(0, 0, canvas.width, canvas.height).data;
+      const after = context2D(canvas).getImageData(0, 0, canvas.width, canvas.height).data;
       let differences = 0;
       for (let index = 0; index < before.length; index++)
         if (before[index] !== after[index]) differences++;
       return differences;
     },
-    focus: () => canvas.focus(),
-    focusOutside: () => outside.focus(),
+    focus: () => {
+      canvas.focus();
+    },
+    focusOutside: () => {
+      outside.focus();
+    },
+    /** @param {boolean} value */
     blockNativeFocus: (value) => {
       blockCanvasFocus = value;
     },
+    /** @param {string} label */
     focusButton(label) {
       const button = findButton(label);
       if (!button) throw new Error(`Unknown calculator button ${label}`);
       button.focus();
     },
+    /** @param {string} label */
     activateButton(label) {
       const button = findButton(label);
       if (!button) throw new Error(`Unknown calculator button ${label}`);
       button.activate();
       root.flush();
     },
-    detachCanvas: () => canvas.remove(),
-    attachCanvas: () => document.body.append(canvas),
+    detachCanvas: () => {
+      canvas.remove();
+    },
+    attachCanvas: () => {
+      document.body.append(canvas);
+    },
+    /** @param {string} value */
     setCanvasDisplay: (value) => {
       canvas.style.display = value;
     },
@@ -205,13 +268,15 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
     canvasFocused: () => document.activeElement === canvas,
     frameActive: () => root.frameState().active,
     frameState: () => root.frameState(),
+    /** @param {string} label @param {string|null} response */
     setButtonPointerResponse(label, response) {
       if (response === null) pointerResponses.delete(label);
       else pointerResponses.set(label, response);
     },
     async recoverContext() {
       const backing = gpuCanvas;
-      const gl = backing?.getContext("webgl2") || backing?.getContext("webgl");
+      if (!backing) throw new Error("Canvas fixture has no GPU backing canvas");
+      const gl = backing.getContext("webgl2") || backing.getContext("webgl");
       const extension = gl?.getExtension("WEBGL_lose_context");
       if (!extension) throw new Error("Canvas did not obtain a testable WebGL context");
       await new Promise((resolve, reject) => {
@@ -219,7 +284,11 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
           cleanup();
           reject(new Error("WebGL restoration timed out"));
         }, 5000);
-        const lost = () => setTimeout(() => extension.restoreContext(), 100);
+        const lost = () => {
+          setTimeout(() => {
+            extension.restoreContext();
+          }, 100);
+        };
         const restored = () => {
           cleanup();
           resolve();
@@ -243,23 +312,28 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
         repeat,
         composing,
       })),
+    /** @param {string} label */
     button(label) {
-      const rect = findButton(label).rect();
+      const rect = required(findButton(label), `Calculator button ${label}`).rect();
       const host = canvas.getBoundingClientRect();
       return {
         x: host.left + (rect.left + rect.right) / 2,
         y: host.top + (rect.top + rect.bottom) / 2,
       };
     },
+    /** @param {string} label */
     buttonPixels(label) {
-      const rect = findButton(label).rect();
+      const rect = required(findButton(label), `Calculator button ${label}`).rect();
       const left = Math.round(rect.left + 1);
       const top = Math.round(rect.top + 1);
       const width = Math.max(1, Math.round(rect.width - 2));
       const height = Math.max(1, Math.round(rect.height - 2));
-      return Array.from(canvas.getContext("2d").getImageData(left, top, width, height).data);
+      return Array.from(context2D(canvas).getImageData(left, top, width, height).data);
     },
-    canvasRect: () => canvas.getBoundingClientRect().toJSON(),
+    canvasRect: () => {
+      const { x, y, left, top, right, bottom, width, height } = canvas.getBoundingClientRect();
+      return { x, y, left, top, right, bottom, width, height };
+    },
     hasPointerCapture: (pointerId = 1) => canvas.hasPointerCapture(pointerId),
     geometry: () => ({
       width: canvas.width,
@@ -284,6 +358,7 @@ export async function mountCanvasCalculator(owner, presentation = "software", le
   };
 }
 
+/** @param {CanvasOwner} owner */
 export async function mountCanvasSyncingGlyph(owner) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document } = owner;
@@ -291,13 +366,16 @@ export async function mountCanvasSyncingGlyph(owner) {
   canvas.style.cssText =
     "position:fixed;left:16px;top:16px;width:48px;height:48px;z-index:2147483647";
   document.body.append(canvas);
-  const context = canvas.getContext("2d");
+  const context = context2D(canvas);
   const draw = context.drawImage.bind(context);
   let frames = 0;
-  context.drawImage = (...args) => {
+  /** @param {...unknown} args */
+  const countDraw = (...args) => {
     frames++;
-    draw(...args);
+    Reflect.apply(draw, undefined, args);
   };
+  if (!Reflect.set(context, "drawImage", countDraw))
+    throw new TypeError("Cannot instrument canvas drawImage");
   const environment = createFixtureCanvasEnvironment(owner, canvas, {
     kit,
     fonts,
@@ -308,6 +386,7 @@ export async function mountCanvasSyncingGlyph(owner) {
   return {
     frames: () => frames,
     pixels: () => Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data),
+    /** @param {boolean} value */
     syncing(value) {
       glyph.syncing(value);
       glyph.flush();
@@ -319,12 +398,13 @@ export async function mountCanvasSyncingGlyph(owner) {
   };
 }
 
+/** @param {CanvasOwner} owner */
 export async function mountCanvasSliderFixture(owner, vertical = false) {
-  const { kit, fonts } = await loadCanvasAssets(owner, (vertical = false));
+  const { kit, fonts } = await loadCanvasAssets(owner);
   const { document, source } = owner;
   const canvas = document.createElement("canvas");
   const [width, height] = vertical ? [104, 140] : [160, 104];
-  canvas.style.cssText = `position:fixed;left:20px;top:20px;width:${width}px;height:${height}px;z-index:2147483647`;
+  canvas.style.cssText = `position:fixed;left:20px;top:20px;width:${String(width)}px;height:${String(height)}px;z-index:2147483647`;
   canvas.style.setProperty("cursor", "crosshair", "important");
   document.body.append(canvas);
   const environment = createFixtureCanvasEnvironment(owner, canvas, {
@@ -333,7 +413,9 @@ export async function mountCanvasSliderFixture(owner, vertical = false) {
     presentation: "software",
   });
   const fixture = vertical ? verticalSliderFixture() : sliderFixture();
+  /** @type {string[]} */
   const pointerEvents = [];
+  /** @type {string[]} */
   const sliderEvents = [];
   let throwOnUp = false;
   fixture.sliders[0].onPointerEvent((event) => {
@@ -343,7 +425,7 @@ export async function mountCanvasSliderFixture(owner, vertical = false) {
       throw new Error("injected canvas terminal pointer failure");
     }
   });
-  fixture.sliders[0].onInput((value) => sliderEvents.push(`input:${value}`));
+  fixture.sliders[0].onInput((value) => sliderEvents.push(`input:${String(value)}`));
   fixture.sliders[0].onChangeEvent((event) => sliderEvents.push(`change:${event.value}`));
   environment.mount(fixture.root);
   return {
@@ -385,12 +467,14 @@ export async function mountCanvasSliderFixture(owner, vertical = false) {
  *  and a `WindowFramePreview`, a designer's picture of a sizable window
  *  (right canvas). The frame node is mounted directly: a canvas host takes
  *  one root. */
+/** @param {CanvasOwner} owner */
 export async function mountCanvasWindowFrameFixture(owner) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document } = owner;
+  /** @param {number} left @param {number} width @param {number} height */
   const host = (left, width, height) => {
     const canvas = document.createElement("canvas");
-    canvas.style.cssText = `position:fixed;left:${left}px;top:20px;width:${width}px;height:${height}px;z-index:2147483647;background:#fff`;
+    canvas.style.cssText = `position:fixed;left:${String(left)}px;top:20px;width:${String(width)}px;height:${String(height)}px;z-index:2147483647;background:#fff`;
     document.body.append(canvas);
     return {
       canvas,
@@ -424,6 +508,7 @@ export async function mountCanvasWindowFrameFixture(owner) {
   };
 }
 
+/** @param {CanvasOwner} owner */
 export async function mountCanvasProgressFixture(owner) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document } = owner;
@@ -449,11 +534,12 @@ export async function mountCanvasProgressFixture(owner) {
 
 /** Styled text (runs, icons, links, mixed sizes) on the canvas renderer, at
  *  (left, top). `styled-text.html` mounts the same fixture on the DOM beside it. */
+/** @param {CanvasOwner} owner */
 export async function mountCanvasStyledTextFixture(owner, left = 340, top = 20) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document } = owner;
   const canvas = document.createElement("canvas");
-  canvas.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:300px;height:420px;z-index:2147483647`;
+  canvas.style.cssText = `position:fixed;left:${String(left)}px;top:${String(top)}px;width:300px;height:420px;z-index:2147483647`;
   document.body.append(canvas);
   const environment = createFixtureCanvasEnvironment(owner, canvas, {
     kit,
@@ -472,11 +558,12 @@ export async function mountCanvasStyledTextFixture(owner, left = 340, top = 20) 
 
 /** The float-flow fixture (sdk/gui/internal/fixtures/float-flow.ts) on a
  *  canvas host at (left, top). `float-flow.html` mounts it on the DOM too. */
+/** @param {CanvasOwner} owner */
 export async function mountCanvasFloatFlowFixture(owner, left = 340, top = 20) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document } = owner;
   const canvas = document.createElement("canvas");
-  canvas.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:300px;height:640px;z-index:2147483647`;
+  canvas.style.cssText = `position:fixed;left:${String(left)}px;top:${String(top)}px;width:300px;height:640px;z-index:2147483647`;
   document.body.append(canvas);
   const environment = createFixtureCanvasEnvironment(owner, canvas, {
     kit,
@@ -493,6 +580,7 @@ export async function mountCanvasFloatFlowFixture(owner, left = 340, top = 20) {
   };
 }
 
+/** @param {CanvasOwner} owner */
 export async function runCanvasFocusContract(owner) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document, source } = owner;
@@ -509,10 +597,12 @@ export async function runCanvasFocusContract(owner) {
   });
   const { root, sliders } = sliderFixture();
   environment.mount(root);
+  /** @type {boolean[]} */
   const changes = [];
-  sliders[0].onFocusEvent((event) => {
-    changes.push(event.focused);
+  sliders[0].onFocusChange((focused) => {
+    changes.push(focused);
   });
+  /** @param {unknown} condition @param {string} message */
   const check = (condition, message) => {
     if (!condition) throw new Error(`Canvas focus: ${message}`);
   };
@@ -560,6 +650,7 @@ export async function runCanvasFocusContract(owner) {
   }
 }
 
+/** @param {CanvasOwner} owner */
 export async function mountCanvasCheckboxFixture(owner) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document } = owner;
@@ -583,6 +674,7 @@ export async function mountCanvasCheckboxFixture(owner) {
         checked: widget.isChecked(),
         semantic: widget.state.semantics.checked,
       })),
+    /** @param {boolean} value */
     cancel(value) {
       cancel = value;
     },
@@ -604,6 +696,7 @@ export async function mountCanvasCheckboxFixture(owner) {
   };
 }
 
+/** @param {CanvasOwner} owner */
 export async function mountCanvasRadioFixture(owner, multipleChecked = false) {
   const { kit, fonts } = await loadCanvasAssets(owner);
   const { document, source } = owner;
@@ -617,13 +710,16 @@ export async function mountCanvasRadioFixture(owner, multipleChecked = false) {
     presentation: "software",
   });
   const fixture = radioFixture(multipleChecked);
+  /** @type {boolean[]} */
   const changes = [];
   let focused = -1;
+  /** @type {{key:string,target:string|null,prevented:boolean}[]} */
   const keyTrace = [];
+  /** @param {KeyboardEvent} event */
   const traceKey = (event) =>
     keyTrace.push({
       key: event.key,
-      target: event.target.tagName,
+      target: event.target instanceof Element ? event.target.tagName : null,
       prevented: event.defaultPrevented,
     });
   source.addEventListener("keydown", traceKey, true);
@@ -651,4 +747,16 @@ export async function mountCanvasRadioFixture(owner, multipleChecked = false) {
       canvas.remove();
     },
   };
+}
+
+/** @param {HTMLCanvasElement|OffscreenCanvas} canvas */
+function context2D(canvas) {
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas fixture has no 2D context");
+  return context;
+}
+/** @param {CanvasOwner} _owner @param {UiEnvironment} environment @param {HTMLCanvasElement} canvas */
+function disposeFixtureHost(_owner, environment, canvas) {
+  environment.dispose();
+  canvas.remove();
 }

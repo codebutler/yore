@@ -14,7 +14,7 @@ import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts"
 
 function requiredAt<T>(items: readonly T[], index: number, label: string): T {
   const item = items[index];
-  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
   return item;
 }
 
@@ -25,7 +25,9 @@ export function createRichList(
   kind: "UL" | "OL",
   options: RichDocumentOptions,
 ): RichDocumentState {
-  if (kind !== "UL" && kind !== "OL") throw new Error("Unsupported rich list kind");
+  const requestedKind: string = kind;
+  if (requestedKind !== "UL" && requestedKind !== "OL")
+    throw new Error("Unsupported rich list kind");
   return changeRichList(state, kind, options);
 }
 
@@ -43,7 +45,9 @@ export function toggleRichList(
   kind: "UL" | "OL",
   options: RichDocumentOptions,
 ): RichDocumentState {
-  if (kind !== "UL" && kind !== "OL") throw new Error("Unsupported rich list kind");
+  const requestedKind: string = kind;
+  if (requestedKind !== "UL" && requestedKind !== "OL")
+    throw new Error("Unsupported rich list kind");
   return changeRichList(state, kind, options, true);
 }
 
@@ -111,7 +115,7 @@ function changeRichList(
       const selectedItems = new Set<RichHtmlNode>();
       for (const paragraph of selected) {
         let item = paragraph;
-        while (true) {
+        for (;;) {
           const parent = parents.get(item);
           if (!parent || parent === list) break;
           item = parent;

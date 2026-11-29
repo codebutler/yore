@@ -1,3 +1,6 @@
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import type { WidgetNode, WidgetId } from "../../sdk/gui/widget-kernel.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { Rect } from "../../sdk/platform/renderer/types.ts";
@@ -47,8 +50,10 @@ function contains(rect: Rect, x: number, y: number): boolean {
 function requiredNode(window: Window, predicate: (node: WidgetNode) => boolean, detail: string) {
   const matches = descendants(window).filter(predicate);
   if (matches.length !== 1)
-    throw new Error(`Native desktop acceptance expected one ${detail}, received ${matches.length}`);
-  return matches[0]!;
+    throw new Error(
+      `Native desktop acceptance expected one ${detail}, received ${String(matches.length)}`,
+    );
+  return requiredFixtureValue(matches[0], "Expected fixture value: matches[0]");
 }
 
 export interface NativeDesktopCalcAcceptanceState {
@@ -71,15 +76,19 @@ export function inspectNativeDesktopCalcDisplays(
   windows: readonly Window[],
 ): readonly [string, string] {
   if (windows.length !== 2)
-    throw new Error(`Native desktop acceptance expected two windows, received ${windows.length}`);
+    throw new Error(
+      `Native desktop acceptance expected two windows, received ${String(windows.length)}`,
+    );
   const ordered = [...windows].sort((left, right) => left.measure().left - right.measure().left);
   return Object.freeze(
     ordered.map((window) =>
       String(
-        requiredNode(
-          window,
-          (node) => node.state.semantics.label === "Calculator display",
-          "Calculator display",
+        widgetKernel(
+          requiredNode(
+            window,
+            (node) => widgetKernel(node).state.semantics.label === "Calculator display",
+            "Calculator display",
+          ),
         ).state.content.text,
       ),
     ) as [string, string],
@@ -110,10 +119,13 @@ export function inspectNativeDesktopCalcAcceptance(
     (point): point is NativeDesktopAcceptancePoint & { label: "7" | "8" | "9" } =>
       point.label !== undefined,
   ).map((point) => {
-    const window = ordered[point.window]!;
+    const window = requiredFixtureValue(
+      ordered[point.window],
+      "Expected fixture value: ordered[point.window]",
+    );
     const control = requiredNode(
       window,
-      (node) => node.kind === "button" && node.state.semantics.label === point.label,
+      (node) => node.kind === "button" && widgetKernel(node).state.semantics.label === point.label,
       `Calculator ${point.label} button`,
     );
     const rect = control.measure();
@@ -124,9 +136,15 @@ export function inspectNativeDesktopCalcAcceptance(
   if (routes.length !== NATIVE_DESKTOP_ACCEPTANCE_POINTS.length)
     throw new Error("Native desktop acceptance route receipt inventory is incomplete");
   for (const [index, route] of routes.entries()) {
-    const point = NATIVE_DESKTOP_ACCEPTANCE_POINTS[index]!;
-    const window = ordered[point.window]!;
-    const expectedRootId = window.frameId();
+    const point = requiredFixtureValue(
+      NATIVE_DESKTOP_ACCEPTANCE_POINTS[index],
+      "Expected fixture value: NATIVE_DESKTOP_ACCEPTANCE_POINTS[index]",
+    );
+    const window = requiredFixtureValue(
+      ordered[point.window],
+      "Expected fixture value: ordered[point.window]",
+    );
+    const expectedRootId = windowSystem(window).frameId();
     if (
       route.point !== point.name ||
       route.rootId !== expectedRootId ||
@@ -154,7 +172,7 @@ export function appendNativeDesktopDisplayState(
 ): void {
   const previous = history.at(-1);
   if (!previous || previous[0] !== displays[0] || previous[1] !== displays[1])
-    history.push(Object.freeze([...displays]) as readonly [string, string]);
+    history.push(Object.freeze([...displays]));
 }
 
 export function verifyNativeDesktopInputAcceptance(

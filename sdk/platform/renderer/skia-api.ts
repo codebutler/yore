@@ -220,9 +220,10 @@ export interface SkiaApi {
     bytesPerRow: number,
   ): SkiaImage | null;
   MakeImageFromEncoded(bytes: Uint8Array | ArrayBuffer): SkiaImage | null;
-  /** An SVG document through Skia's SVG module, its text set in `fonts`.
-   *  The native binding has it; CanvasKit is built without the module. */
-  MakeSVG?(fonts: SkiaTypefaceFontProvider, bytes: Uint8Array): SkiaSvgDocument;
+  /** An SVG document through Skia's SVG module, its text set in `fonts`
+   *  (null: not a valid document). The native binding and CanvasKit built
+   *  with `svg.patch` have it. */
+  MakeSVG?(fonts: SkiaTypefaceFontProvider, bytes: Uint8Array): SkiaSvgDocument | null;
   /** A family's primary face's ascent, descent and x-height at a size. */
   fontMetrics?(
     fonts: SkiaTypefaceFontProvider,
@@ -230,7 +231,7 @@ export interface SkiaApi {
     size: number,
     weight: number,
     slant: SkiaEnum,
-  ): { readonly ascent: number; readonly descent: number; readonly xHeight: number };
+  ): { readonly ascent: number; readonly descent: number; readonly xHeight: number } | null;
 }
 
 export interface SkiaCanvas {
@@ -401,6 +402,12 @@ export interface SkiaPathBuilder {
 
 export interface SkiaImage {
   encodeToBytes(fmt?: EncodedImageFormat, quality?: number): Uint8Array | null;
+  /** CanvasKit image readback; native hosts currently expose canvas readback. */
+  readPixels?(
+    srcX: number,
+    srcY: number,
+    imageInfo: SkiaImageInfo,
+  ): Float32Array | Uint8Array | null;
   height(): number;
   width(): number;
   makeShaderOptions(

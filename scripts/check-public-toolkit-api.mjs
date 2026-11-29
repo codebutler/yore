@@ -91,10 +91,10 @@ const forbiddenWindowCompatibilityMembers = new Set([
   "setTitle",
 ]);
 
-const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
+const config = ts.readConfigFile("tsconfig.json", (path) => ts.sys.readFile(path));
 if (config.error) {
   console.error(
-    `✗ public toolkit API gate: could not read tsconfig.json (${config.error.messageText})`,
+    `✗ public toolkit API gate: could not read tsconfig.json (${ts.flattenDiagnosticMessageText(config.error.messageText, "\n")})`,
   );
   process.exit(1);
 }
@@ -131,11 +131,14 @@ for (const statement of toolkit.statements) {
   }
 }
 
+/** @param {ts.Symbol | undefined} symbol */
 function resolvedDeclarations(symbol) {
+  if (!symbol) return [];
   const resolved = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-  return resolved.getDeclarations?.() ?? [];
+  return resolved.getDeclarations() ?? [];
 }
 
+/** @param {ts.Node & {readonly name?:ts.DeclarationName}} node */
 function declarationName(node) {
   const name = node.name;
   if (!name) return null;
@@ -143,18 +146,26 @@ function declarationName(node) {
   return null;
 }
 
+/** @param {ts.ClassElement} node */
 function isPrivateMember(node) {
   return (
     node.name?.kind === ts.SyntaxKind.PrivateIdentifier ||
-    node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.PrivateKeyword) === true
+    (ts.canHaveModifiers(node) &&
+      ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.PrivateKeyword)) ===
+      true
   );
 }
 
 // Return only nodes which can participate in an exported declaration's
 // public type. Method/property bodies are intentionally omitted.
+/** @param {ts.Node} declaration @returns {[string,ts.Node][]} */
 function publicSignatureRoots(declaration) {
+  /** @type {[string,ts.Node][]} */
   const roots = [];
-  const add = (location, node) => roots.push([location, node]);
+  /** @param {string} location @param {ts.Node} node */
+  const add = (location, node) => {
+    roots.push([location, node]);
+  };
 
   if (ts.isClassDeclaration(declaration)) {
     for (const node of declaration.typeParameters ?? []) add("type-parameter", node);
@@ -167,7 +178,7 @@ function publicSignatureRoots(declaration) {
       if (ts.isMethodDeclaration(member) || ts.isMethodSignature(member)) {
         for (const node of member.typeParameters ?? []) add(`${label}/type-parameter`, node);
         for (const [index, node] of member.parameters.entries())
-          add(`${label}/parameter${index}`, node);
+          add(`${label}/parameter${String(index)}`, node);
         if (member.type) add(`${label}/return`, member.type);
       } else if (
         ts.isPropertyDeclaration(member) ||
@@ -178,11 +189,11 @@ function publicSignatureRoots(declaration) {
         if (member.type) add(`${label}/type`, member.type);
         if (ts.isSetAccessorDeclaration(member)) {
           for (const [index, node] of member.parameters.entries())
-            add(`${label}/parameter${index}`, node);
+            add(`${label}/parameter${String(index)}`, node);
         }
       } else if (ts.isConstructorDeclaration(member)) {
         for (const [index, node] of member.parameters.entries())
-          add(`${label}/parameter${index}`, node);
+          add(`${label}/parameter${String(index)}`, node);
       } else if (
         ts.isIndexSignatureDeclaration(member) ||
         ts.isCallSignatureDeclaration(member) ||
@@ -196,7 +207,8 @@ function publicSignatureRoots(declaration) {
 
   if (ts.isFunctionDeclaration(declaration)) {
     for (const node of declaration.typeParameters ?? []) add("type-parameter", node);
-    for (const [index, node] of declaration.parameters.entries()) add(`parameter${index}`, node);
+    for (const [index, node] of declaration.parameters.entries())
+      add(`parameter${String(index)}`, node);
     if (declaration.type) add("return", declaration.type);
     return roots;
   }
@@ -213,9 +225,12 @@ function publicSignatureRoots(declaration) {
   return [["declaration", declaration]];
 }
 
+/** @param {string} exportName @param {ts.Declaration} declaration */
 function signatureFindings(exportName, declaration) {
+  /** @type {Set<string>} */
   const findings = new Set();
   for (const [location, rootNode] of publicSignatureRoots(declaration)) {
+    /** @param {ts.Node} node */
     const visit = (node) => {
       if (ts.isIdentifier(node)) {
         if (/retained/i.test(node.text)) {
@@ -228,7 +243,7 @@ function signatureFindings(exportName, declaration) {
         const semanticWindow =
           node.text === "Window" &&
           target
-            ?.getDeclarations?.()
+            ?.getDeclarations()
             ?.some((candidate) =>
               candidate
                 .getSourceFile()
@@ -304,6 +319,7 @@ function sourceFiles() {
     : [];
 }
 
+/** @param {string} path */
 function parseSource(path) {
   const text = readFileSync(path, "utf8");
   return ts.createSourceFile(
@@ -382,5 +398,5 @@ const legacyToolkitClasses = toolkit.statements.filter(
     statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword),
 ).length;
 console.log(
-  `✓ public toolkit API gate: ${rExports} R exports, ${rHelpers} r helpers, ${retainedExports} retained exports, ${legacyToolkitClasses} toolkit class implementations, ${legacyToolkitImports} legacy class imports, and transitional direct-import paths remain explicitly inventoried.`,
+  `✓ public toolkit API gate: ${String(rExports)} R exports, ${String(rHelpers)} r helpers, ${String(retainedExports)} retained exports, ${String(legacyToolkitClasses)} toolkit class implementations, ${String(legacyToolkitImports)} legacy class imports, and transitional direct-import paths remain explicitly inventoried.`,
 );

@@ -1,3 +1,4 @@
+import { itemAt } from "../../sdk/std/array.ts";
 // Wrench's side of the Wren language service (sdk/wren/language/) — pure,
 // bun-tested. What a Wrench project adds to the language: its forms' and
 // modules' code, the run-time object model (every control type, the Event
@@ -8,6 +9,7 @@
 // written, and the projects it imports (F12: each library module a unit of
 // another module, and a problem with an import marked on its line).
 
+import { parseSpecFormulaKey, specFormulaText } from "../../sdk/wren/runtime/spec-model.ts";
 import {
   type Definition,
   type LangClass,
@@ -62,6 +64,12 @@ import {
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import { parseTypeText, recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
+import { trayItemType } from "./tray-type.ts";
+import { heldType, isCell } from "./cell-type.ts";
+import { TRAY_ITEM_SOURCES, trayRowText } from "../../sdk/wren/runtime/tray-model.ts";
+
+/** The classes whose rows are a member (`#items`): a Store, a Query. */
+const ITEM_CLASSES: ReadonlySet<string> = new Set(TRAY_ITEM_SOURCES.map((s) => s.className));
 import {
   exportNeedsMethod,
   projectNames,
@@ -143,7 +151,9 @@ export function controlRef(formId: string, controlId: string): string {
 /** The form and control a `controlRef` names, or null. */
 export function parseControlRef(ref: string): { formId: string; controlId: string } | null {
   const m = /^control:([^:]+):(.+)$/.exec(ref);
-  return m ? { formId: m[1]!, controlId: m[2]! } : null;
+  const formId = m?.[1];
+  const controlId = m?.[2];
+  return formId === undefined || controlId === undefined ? null : { formId, controlId };
 }
 
 /** M2's naming rules for a rename the language service plans: a control,
@@ -536,11 +546,12 @@ export function wrenchLanguageProvider(
     const ref = parseFormulaUnit(unit);
     const form = formulaForm(project(), unit);
     if (!ref || !form) return [];
-    const columnFormula = ref.key.startsWith("column:");
-    const table = columnFormula
-      ? form.doc.controls.find((c) => c.id === ref.objectId && c.type === "DataTable")
+    // A formula a structured design property holds is evaluated per item
+    // of its own control's rows (`@wren-formula` on a `@wren-rows` control).
+    const rows = parseSpecFormulaKey(ref.key)
+      ? form.doc.controls.find((c) => c.id === ref.objectId)
       : undefined;
-    const repeater = table?.id ?? templateMap(form.doc.controls).get(ref.objectId);
+    const repeater = rows?.id ?? templateMap(form.doc.controls).get(ref.objectId);
     if (repeater === undefined) return [];
     const text = repeaterItemType(form.doc, repeater);
     let item: Type = (text && parseTypeText(text)) || { kind: "any" };
@@ -550,17 +561,11 @@ export function wrenchLanguageProvider(
         ?.expressionType(
           formulaUnitId({ formId: form.id, objectId: repeater, key: REPEATER_ITEMS_KEY }),
         );
-      const held =
-        items?.kind === "class" && (items.name === "Signal" || items.name === "Computed")
-          ? items.args?.[0]
-          : items;
+      const held = heldType(items ?? null) ?? items;
       if (held?.kind === "class" && held.name === "List" && held.args?.[0]) item = held.args[0];
-      // A Store or a Query over one holds its record class.
-      if (
-        held?.kind === "class" &&
-        (held.name === "Store" || held.name === "Query") &&
-        held.args?.[0]
-      )
+      // A class whose rows are a member (#items: a Store, a Query over one)
+      // holds its type argument.
+      if (held?.kind === "class" && ITEM_CLASSES.has(held.name) && held.args?.[0])
         item = held.args[0];
     }
     const name = form.doc.controls.find((c) => c.id === repeater)?.name ?? repeater;
@@ -651,19 +656,7 @@ export function wrenchLanguageProvider(
         ...(form.doc.form.userControl ? [] : formRunMembers()),
         // The component tray (F16 § 4): each item a getter typed by its kind.
         ...(form.doc.tray ?? []).map((t): LangMember => {
-          const of: Type = (t.type && parseTypeText(t.type)) || { kind: "any" };
-          const type: Type =
-            t.kind === "Signal"
-              ? { kind: "class", name: "Signal", args: [of] }
-              : t.kind === "Computed"
-                ? { kind: "class", name: "Computed", args: [of] }
-                : t.kind === "Store"
-                  ? {
-                      kind: "class",
-                      name: "Store",
-                      args: [(t.of && parseTypeText(t.of)) || { kind: "any" }],
-                    }
-                  : { kind: "class", name: t.kind };
+          const type = trayItemType(t);
           return {
             name: t.name,
             kind: "getter",
@@ -845,8 +838,8 @@ export function rowType(types: ControlRegistry, control: ControlSpec, key: strin
  *  class, a cell or computed by what it holds; a union by any member. */
 export function fitsRow(type: Type, row: Type): boolean {
   if (type.kind === "any" || row.kind === "any") return true;
-  if (type.kind === "class" && (type.name === "Signal" || type.name === "Computed"))
-    return type.args?.[0] ? fitsRow(type.args[0], row) : true;
+  const held = heldType(type);
+  if (held) return fitsRow(held, row);
   if (type.kind === "union") return type.of.every((t) => fitsRow(t, row));
   if (row.kind === "union") return row.of.some((r) => fitsRow(type, r));
   if (row.kind === "literal")
@@ -877,15 +870,14 @@ export function formulaProblems(
   const ref = parseFormulaUnit(unit);
   const form = formulaForm(project, unit);
   if (!ref || !form) return [];
-  const table = form.doc.controls.find((c) => c.id === ref.objectId)?.table;
-  const [, columnId, columnField] = /^column:([^:]+):(cell|sort)$/.exec(ref.key) ?? [];
-  const column = columnId ? table?.columns.find((c) => c.id === columnId) : undefined;
+  const control = form.doc.controls.find((c) => c.id === ref.objectId);
   const source =
-    (columnField === "cell" ? column?.cell : columnField === "sort" ? column?.sort : undefined) ??
-    form.doc.controls.find((c) => c.id === ref.objectId)?.binds?.[ref.key]?.formula ??
-    form.doc.tray?.find((t) => t.id === ref.objectId)?.[
-      ref.key === "value" ? "value" : "formula"
-    ] ??
+    (control ? specFormulaText(control.type, control.specs, ref.key) : null) ??
+    control?.binds?.[ref.key]?.formula ??
+    trayRowText(
+      form.doc.tray?.find((t) => t.id === ref.objectId),
+      ref.key,
+    ) ??
     "";
   const whole = (
     code: LangDiagnostic["code"],
@@ -912,10 +904,9 @@ export function formulaProblems(
           `A cycle: ${cycle.path}. One of these must not read the others.`,
         ),
       );
-  const control = form.doc.controls.find((c) => c.id === ref.objectId);
   const bind = control?.binds?.[ref.key];
   const type = service?.expressionType(unit) ?? null;
-  if (bind?.twoWay && type && !(type.kind === "class" && type.name === "Signal"))
+  if (bind?.twoWay && type && !isCell(type))
     out.push(
       whole(
         "not-linkable",
@@ -996,7 +987,7 @@ function unansweredStatics(
   const home =
     units.find((u) => findClass(outline(u.code), className)) ??
     units.find((u) => u.id === project.project.startup) ??
-    units[0];
+    itemAt(units, 0);
   if (!home || home.id !== unit) return [];
   const cls = findClass(outline(home.code), className) ?? findClass(outline(home.code), home.name);
   const at = cls ? home.code.indexOf(cls.name, cls.start) : 0;

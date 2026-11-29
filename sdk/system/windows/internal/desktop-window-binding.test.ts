@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Button, Input, Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -42,7 +44,7 @@ test("a held Enter replays its parent's Default while a sheet covers that form",
   try {
     windowSystem(parent).reveal(false);
     parentMount.selectInputLead(true);
-    const inputs = host.renderer.mounts[0]!.inputs;
+    const inputs = host.renderer.mounts[0].inputs;
     inputs.observeFocus({ id: field.id, focused: true });
     const result = inputs.key({
       kind: "down",
@@ -64,9 +66,13 @@ test("a held Enter replays its parent's Default while a sheet covers that form",
     releaseSheet = system.presentTransient(sheet, parent);
     expect(system.inputWindow(parent)).toBe(sheet);
     const answeredAt = performance.now();
-    answer!.answer("default");
+    const deferral = requireFixture<KeyDeferral>(
+      answer,
+      "desktop-window-binding.test.ts:67: expected answer",
+    );
+    deferral.answer("default");
     expect(pressed).toHaveLength(1);
-    expect(pressed[0]! - answeredAt).toBeLessThan(20);
+    expect(pressed[0] - answeredAt).toBeLessThan(20);
   } finally {
     releaseSheet();
     sheetRegistration.unregister();
@@ -90,11 +96,11 @@ test("transient presence follows semantic sheets and modals without a renderer",
   let releaseModal = () => {};
   try {
     expect(hasOpenTransientWindow()).toBe(false);
-    releaseSheet = system.presentTransient(windows[1]!, windows[0]!);
+    releaseSheet = system.presentTransient(windows[1], windows[0]);
     expect(hasOpenTransientWindow()).toBe(true);
     releaseSheet();
     expect(hasOpenTransientWindow()).toBe(false);
-    releaseModal = system.presentTransient(windows[2]!, null);
+    releaseModal = system.presentTransient(windows[2], null);
     expect(hasOpenTransientWindow()).toBe(true);
     releaseModal();
     expect(hasOpenTransientWindow()).toBe(false);
@@ -225,6 +231,33 @@ test("a semantic close action handles a retained window without a browser frame"
   }
 });
 
+test("a close whose action already retired the window reports it closed", async () => {
+  // A document's close removes its draft file, and the file's watcher
+  // retires the window before the action answers "continue-default". The
+  // close happened: it must not read as refused (an app quit then aborts
+  // and leaves the app running with no window — Atlas's stale relaunch).
+  const host = recordingEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const release = bindDesktopWindowSystem(system);
+  const appWindow = new Window();
+  const mount = host.environment.mount(appWindow);
+  appWindow.own(system.register(appWindow).unregister);
+  setWindowCloseAction(appWindow, () => {
+    appWindow.dispose();
+    return Promise.resolve("continue-default" as const);
+  });
+  try {
+    expect(await system.close(appWindow)).toBe(true);
+    expect(appWindow.lifecycle).toBe("disposed");
+    expect(system.windows()).toEqual([]);
+  } finally {
+    mount.dispose();
+    system.dispose();
+    release();
+    host.environment.dispose();
+  }
+});
+
 test("close effects capture live content before the app's close action", async () => {
   const { closeWindow } = await import("../../windows.ts");
   const host = recordingEnvironment();
@@ -237,9 +270,11 @@ test("close effects capture live content before the app's close action", async (
   const releaseEffects = registerWindowEffects({
     ...windowEffects(),
     hostsEnabled: () => true,
-    prepareCloseCapture: async () => {
-      events.push("capture");
-      return () => events.push("release");
+    prepareCloseCapture: () => {
+      return fixturePromise(() => {
+        events.push("capture");
+        return () => events.push("release");
+      });
     },
     dissolve: () => events.push("dissolve"),
   });

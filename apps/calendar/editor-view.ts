@@ -13,7 +13,7 @@ import {
   type Window,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 
 export interface CalendarEditorViewOpts {
   form: Widget;
@@ -21,23 +21,24 @@ export interface CalendarEditorViewOpts {
   attendeeCopy?: boolean;
   readOnly?: { name: string; host: string; fetchedAt: number };
   conflict?: boolean;
-  onChoose?: () => void;
-  onRsvp?: (status: "accepted" | "declined") => void;
-  onSave: () => void;
-  onCancel: () => void;
-  onDelete: () => void;
+  onChoose?: () => unknown;
+  onRsvp?: (status: "accepted" | "declined") => unknown;
+  onSave: () => unknown;
+  onCancel: () => unknown;
+  onDelete: () => unknown;
 }
 
-export interface CalendarEditorViewHandle {
+export type CalendarEditorViewHandle = MountedView<CalendarEditorViewControls>;
+
+interface CalendarEditorViewControls {
   root: Window;
-  dispose(): void;
   setDeleteEnabled: (on: boolean) => void;
 }
 
 function calendarEditorView(
   window: Window,
   opts: CalendarEditorViewOpts,
-): Omit<CalendarEditorViewHandle, "dispose"> {
+): CalendarEditorViewControls {
   const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll();
   if (opts.readOnly)
     formHost.child(

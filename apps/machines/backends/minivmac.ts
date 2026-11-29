@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 // minivmac.ts — Mini vMac (68k Mac) backend. The engine runs off the main
 // thread via sdk/lib/emulator/internal/; this adapter creates the canvas, fetches the
 // vendored ROM + disk (or a restored persistent disk), and maps the harness
@@ -52,7 +53,8 @@ export const minivmacBackend: Backend = {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
-      const cv = new Canvas().backing(512, 342);
+      // A Tab stop, so the focus a press asks for lands and keys reach the guest.
+      const cv = new Canvas().backing(512, 342).tabIndex(0);
       const screen = mountGuestScreen(container, cv, { width: 512, height: 342 });
 
       const config = profile.config as unknown as MinivmacConfig;
@@ -74,14 +76,18 @@ export const minivmacBackend: Backend = {
         canvas: cv,
         romBytes, // Uint8Array — the harness copies into MEMFS / a disk SAB
         diskBytes,
-        onDiskActivity: () => activity.pulse("hdd", "root"),
+        onDiskActivity: () => {
+          activity.pulse("hdd", "root");
+        },
       });
 
       return {
         display: screen,
         // Classic Macs have a single hard disk; no optical drive or NIC here.
         devices: [{ kind: "hdd", id: "root" }],
-        onActivity: (cb) => activity.onActivity(cb),
+        onActivity: (cb) => {
+          activity.onActivity(cb);
+        },
         pause() {
           engine.pause();
         },
@@ -92,8 +98,10 @@ export const minivmacBackend: Backend = {
           engine.reset();
         },
         // No RAM snapshot — only the disk persists (via saveDisk).
-        async saveState() {
-          return new Blob([]);
+        saveState() {
+          return promiseFrom(() => {
+            return new Blob([]);
+          });
         },
         async saveDisk() {
           const bytes = await engine.readDisk(0);

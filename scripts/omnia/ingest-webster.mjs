@@ -7,23 +7,27 @@
 //
 //   bun scripts/omnia/ingest-webster.mjs
 
+import { z } from "zod";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const SRC = "data/omnia/_sources/webster-1913-adambom.json";
 const OUT = "data/omnia/dictionary";
 mkdirSync(OUT, { recursive: true });
 
-const raw = JSON.parse(readFileSync(SRC, "utf8"));
+const raw = z.record(z.string(), z.unknown()).parse(JSON.parse(readFileSync(SRC, "utf8")));
+/** @type {Map<string,{word:string,def:string}[]>} */
 const buckets = new Map();
 const index = [];
 
 for (const [word, def] of Object.entries(raw)) {
   if (typeof def !== "string" || !def.trim()) continue;
   // Display headword: keep all-caps acronyms, else Capitalize.
-  const display = word.length <= 3 ? word : word[0] + word.slice(1).toLowerCase();
-  const letter = /[A-Z]/.test(word[0]) ? word[0].toLowerCase() : "_";
-  if (!buckets.has(letter)) buckets.set(letter, []);
-  buckets.get(letter).push({ word: display, def: def.trim() });
+  const first = word.at(0) ?? "";
+  const display = word.length <= 3 ? word : first + word.slice(1).toLowerCase();
+  const letter = /[A-Z]/.test(first) ? first.toLowerCase() : "_";
+  const words = buckets.get(letter) ?? [];
+  words.push({ word: display, def: def.trim() });
+  buckets.set(letter, words);
   index.push({ word: display, letter });
 }
 
@@ -33,4 +37,6 @@ for (const [letter, arr] of buckets) {
 }
 index.sort((a, b) => a.word.localeCompare(b.word));
 writeFileSync(`${OUT}/index.json`, JSON.stringify(index));
-console.log(`Webster: ${index.length} entries across ${buckets.size} buckets → ${OUT}`);
+console.log(
+  `Webster: ${String(index.length)} entries across ${String(buckets.size)} buckets → ${OUT}`,
+);

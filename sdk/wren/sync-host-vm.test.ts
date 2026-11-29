@@ -36,7 +36,7 @@ test("a synchronous generated service reply reaches Wren before microtasks", asy
     expect(order).toEqual(["after", "microtask"]);
     expect(vm.errors()).toEqual([]);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -50,7 +50,9 @@ for (const binary of [false, true]) {
     const text = (arg: string) =>
       arg === "wait"
         ? new Promise<string>((resolve) => {
-            release = () => resolve("resumed");
+            release = () => {
+              resolve("resumed");
+            };
             started();
           })
         : arg;
@@ -79,12 +81,12 @@ for (const binary of [false, true]) {
       expect(vm.output()).toBe("before\nresumed\nafter\nqueued\n");
       expect(vm.errors()).toEqual([]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
   for (const asynchronous of [false, true])
-    test(`host errors abort the fiber and leave the next interpret usable (${binary}, ${asynchronous})`, async () => {
+    test(`host errors abort the fiber and leave the next interpret usable (${String(binary)}, ${String(asynchronous)})`, async () => {
       const fail = () => {
         if (asynchronous) return Promise.reject(new Error("host failed"));
         throw new Error("host failed");
@@ -98,7 +100,7 @@ for (const binary of [false, true]) {
         expect(await vm.interpret('System.print("next")')).toBe(0);
         expect(vm.output()).toBe("next\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 }
@@ -134,7 +136,7 @@ test("synchronous generated binary replies reach Wren before microtasks", async 
     expect(order).toEqual(["after", "microtask"]);
     expect(vm.errors()).toEqual([]);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -150,7 +152,9 @@ test("thenables keep asynchronous semantics through a generated binding", async 
   // adapters and promises from other realms must retain await's adoption.
   const bindings = bindHost([stub(Clipboard, { read: () => value as unknown as Promise<string> })]);
   try {
-    const result = bindings.methods["system/clipboard.Clipboard.read"]!("");
+    const read = bindings.methods["system/clipboard.Clipboard.read"];
+    if (!read) throw new Error("Clipboard.read is not bound");
+    const result = read("");
     expect(result).toBeInstanceOf(Promise);
     expect(await result).toBe('"answer"');
   } finally {
@@ -161,6 +165,6 @@ test("thenables keep asynchronous semantics through a generated binding", async 
     expect(await vm.interpret('System.print(Host.call("thenable", ""))')).toBe(0);
     expect(vm.output()).toBe("answer\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });

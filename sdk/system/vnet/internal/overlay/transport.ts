@@ -16,7 +16,7 @@ export interface OverlayTransportDeps {
   ownPubkey(): string | null;
   peers(): OverlayPeer[];
   send(packet: Uint8Array, peerId: string): void | Promise<void>;
-  inject(packet: Uint8Array): unknown | Promise<unknown>;
+  inject(packet: Uint8Array): unknown;
   findGuest(address: Uint8Array): { mac: string } | null;
   policy(mac: string): ReachPolicy | null;
   debug?(message: string, ...details: unknown[]): void;
@@ -104,7 +104,9 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
         }
       }
       dbg("rx", packet.length, sender.slice(0, 8));
-      void deps.inject(packet);
+      void Promise.resolve(deps.inject(packet)).catch((error: unknown) => {
+        console.error("[vnet-overlay] guest injection failed", error);
+      });
     },
 
     clear(): void {

@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { EditorFolds } from "./editor-folds.ts";
 import { TextEditingSession } from "./text-editing.ts";
@@ -26,7 +28,10 @@ test("fold-all collapses innermost ranges and preserves their closing brackets",
 });
 
 test("folds follow typing and undo without changing document bytes and reveal selected text", () => {
-  const codeState = new CodeEditor().foldRanges(ranges).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().foldRanges(ranges)).state.content.codeEditor,
+    "folds follow typing and undo without changing document bytes and reveal selected text requires widgetKernel(new CodeEditor().foldRanges(ranges)).state.content.codeEditor",
+  );
   const session = new TextEditingSession(source);
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   const collapsed = apply({ type: "command", action: { type: "fold-all" } });
@@ -43,7 +48,10 @@ test("folds follow typing and undo without changing document bytes and reveal se
 });
 
 test("composition reveals its folded selection without committing bytes and disables fold toggles", () => {
-  const codeState = new CodeEditor().foldRanges(ranges).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().foldRanges(ranges)).state.content.codeEditor,
+    "composition reveals its folded selection without committing bytes and disables fold toggles requires widgetKernel(new CodeEditor().foldRanges(ranges)).state.content.codeEditor",
+  );
   const session = new TextEditingSession(source);
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "select", anchor: 25, focus: 25 });
@@ -69,10 +77,10 @@ test("a fold runs from the end of its first line to its last line", () => {
     return folds.ranges[0] ?? null;
   };
   // Member ending in a lone `}`: the bracket stays visible (`foo() {…}`).
-  const foo = foldRangeAt(doc, [{ from: 2, to: 4 }], 2)!;
+  const foo = foldRangeAt(doc, [{ from: 2, to: 4 }], 2);
   expect(doc.slice(foo.from, foo.to)).toBe("\n    x\n  ");
   // A last line with code before its bracket folds whole.
-  const baz = foldRangeAt(doc, [{ from: 6, to: 8 }], 6)!;
+  const baz = foldRangeAt(doc, [{ from: 6, to: 8 }], 6);
   expect(doc.slice(baz.from, baz.to)).toBe("\n    y\n    z }");
   // One-line regions fold nothing; lines that start no region fold nothing.
   expect(foldRangeAt(doc, [{ from: 5, to: 5 }], 5)).toBeNull();
@@ -85,7 +93,7 @@ test("a fold runs from the end of its first line to its last line", () => {
       { from: 1, to: 99 },
     ],
     1,
-  )!;
+  );
   expect(doc.slice(all.to, all.to + 1)).toBe("}");
   expect(all.to).toBe(doc.length - 1);
 });

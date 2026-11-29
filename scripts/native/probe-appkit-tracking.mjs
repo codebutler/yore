@@ -1,5 +1,9 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { z } from "zod";
+import { admitNativeHostAddon } from "./native-host-addon.mjs";
+/** @import {NativeHostViewport} from "./native-host-addon.mjs" */
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,14 +18,22 @@ for (let index = 0; index < args.length; index++) {
   else if (args[index] === "--out" && args[index + 1]) output = resolve(args[++index]);
   else if (args[index] === "--hold-ms" && args[index + 1]) holdMilliseconds = Number(args[++index]);
   else if (args[index] === "--child") childMode = true;
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(Number.isFinite(holdMilliseconds) && holdMilliseconds >= 50 && holdMilliseconds <= 2000);
 
 if (!childMode) {
-  await unlink(output).catch((error) => {
-    if (error.code !== "ENOENT") throw error;
-  });
+  await unlink(output).catch(
+    /** @param {unknown} error */ (error) => {
+      if (
+        typeof error !== "object" ||
+        error === null ||
+        !("code" in error) ||
+        error.code !== "ENOENT"
+      )
+        throw error;
+    },
+  );
   const script = fileURLToPath(import.meta.url);
   const watchdogMilliseconds = holdMilliseconds + 5_000;
   const child = Bun.spawn(
@@ -44,14 +56,15 @@ if (!childMode) {
     child.exited.then((exitCode) => ({ kind: "exit", exitCode })),
     Bun.sleep(watchdogMilliseconds).then(() => ({ kind: "timeout" })),
   ]);
-  if (outcome.kind === "timeout") {
+  if (!("exitCode" in outcome)) {
     child.kill("SIGKILL");
     await child.exited;
   }
   const stdout = await stdoutPromise;
   const stderr = await stderrPromise;
+  /** @type {Record<string,unknown>} */
   let evidence;
-  if (outcome.kind === "timeout") {
+  if (!("exitCode" in outcome)) {
     evidence = {
       schema: 2,
       classification: "native-synthetic",
@@ -71,7 +84,7 @@ if (!childMode) {
     await writeFile(output, `${JSON.stringify(evidence, null, 2)}\n`);
   } else {
     assert.equal(outcome.exitCode, 0, `Tracking child failed:\n${stderr}${stdout}`);
-    evidence = JSON.parse(await readFile(output, "utf8"));
+    evidence = z.record(z.string(), z.unknown()).parse(JSON.parse(await readFile(output, "utf8")));
     evidence.childCompleted = true;
     evidence.externalWatchdog = { timeoutMilliseconds: watchdogMilliseconds, fired: false };
     await writeFile(output, `${JSON.stringify(evidence, null, 2)}\n`);
@@ -80,19 +93,25 @@ if (!childMode) {
   process.exit(0);
 }
 
-const addon = require(addonPath);
+const addon = admitNativeHostAddon(createRequire(import.meta.url)(addonPath));
 const host = addon.createWindow({
   title: "Yore AppKit tracking-loop probe",
   width: 480,
   height: 320,
 });
+/** @type {number[]} */
 const startupPollDurations = [];
+/** @type {number[]} */
 const armedPollDurations = [];
+/** @type {NativeHostViewport[]} */
 const armedViewportValues = [];
+/** @type {number[]} */
 const heartbeatTimes = [];
+/** @type {ReturnType<typeof setInterval>|undefined} */
 let heartbeat;
 try {
   const readyDeadline = performance.now() + 2_000;
+  /** @type {NativeHostViewport|undefined} */
   let initialViewport;
   while (performance.now() < readyDeadline && !initialViewport) {
     const before = performance.now();
@@ -118,6 +137,7 @@ try {
   }
   const statusAfter = host.status();
   const gaps = heartbeatTimes.slice(1).map((time, index) => time - heartbeatTimes[index]);
+  /** @param {readonly number[]} values */
   const max = (values) => (values.length === 0 ? 0 : Math.max(...values));
   const windowMoved =
     statusAfter.windowX !== statusBefore.windowX || statusAfter.windowY !== statusBefore.windowY;

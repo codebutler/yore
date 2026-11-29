@@ -9,9 +9,12 @@ export const Lists = defineService("Lists", {
   wire: "gui/lists.Lists",
   description:
     "Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.",
-  docs: 'They are widgets like any other (`gui/toolkit`\'s `Widget` is their base);\nthis module only groups them.\n\n```wren\nimport "gui/lists" for ListView\nvar names = ListView.new().options(["Ada", "Grace"])\n```',
+  docs: 'They are widgets like any other (`gui/toolkit`\'s `Widget` is their base);\nthis module only groups them.\n\n```wren\nimport "gui/lists" for ListView\nvar names = ListView.new().items(["Ada", "Grace"])\n```',
   constants: {
-    AUTO_VIRTUAL_ROWS: constant(400, "Above this many rows a list of default rows windows itself."),
+    AUTO_VIRTUAL_ROWS: constant(
+      400,
+      "Above this many rows a list windows itself: only the rows near the view are built (below it every row is, laid out in flow).",
+    ),
   },
   methods: {
     treeBranchIds: method(
@@ -50,6 +53,10 @@ export const Lists = defineService("Lists", {
                   ),
                 ),
               ),
+              check: t.optional(t.enum(["on", "off", "mixed"])),
+              checkDisabled: t.optional(t.bool),
+              detail: t.optional(t.string),
+              tooltip: t.optional(t.string),
               renamable: t.optional(t.bool),
               fixed: t.optional(t.bool),
               holds: t.optional(t.bool),
@@ -60,6 +67,109 @@ export const Lists = defineService("Lists", {
       },
       t.list(t.string),
       "The ids of every node with children, at any depth (for a tree opened all the way).",
+    ),
+    treeCheckState: method(
+      {
+        children: t.list(
+          t.record(
+            {
+              id: t.string,
+              label: t.string,
+              icon: t.optional(t.string),
+              glyph: t.optional(
+                t.record(
+                  {
+                    base: t.optional(t.string),
+                    inside: t.optional(t.string),
+                    overlay: t.optional(t.string),
+                    img: t.optional(t.string),
+                  },
+                  "TreeNodeGlyph",
+                ),
+              ),
+              count: t.optional(t.num),
+              children: t.optional(t.list(t.record())),
+              muted: t.optional(t.bool),
+              toggles: t.optional(
+                t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      icon: t.string,
+                      offIcon: t.optional(t.string),
+                      label: t.string,
+                      on: t.bool,
+                    },
+                    "TreeNodeToggle",
+                  ),
+                ),
+              ),
+              check: t.optional(t.enum(["on", "off", "mixed"])),
+              checkDisabled: t.optional(t.bool),
+              detail: t.optional(t.string),
+              tooltip: t.optional(t.string),
+              renamable: t.optional(t.bool),
+              fixed: t.optional(t.bool),
+              holds: t.optional(t.bool),
+            },
+            "TreeNode",
+          ),
+        ),
+      },
+      t.enum(["on", "off", "mixed"]),
+      'The state a branch shows over `children`: "on" when every row with a checkbox that can be changed (at any depth, leaves only) is on, "off" when none is, else "mixed". A branch with no such rows is "off".',
+    ),
+    treeCheckTargets: method(
+      {
+        nodes: t.list(
+          t.record(
+            {
+              id: t.string,
+              label: t.string,
+              icon: t.optional(t.string),
+              glyph: t.optional(
+                t.record(
+                  {
+                    base: t.optional(t.string),
+                    inside: t.optional(t.string),
+                    overlay: t.optional(t.string),
+                    img: t.optional(t.string),
+                  },
+                  "TreeNodeGlyph",
+                ),
+              ),
+              count: t.optional(t.num),
+              children: t.optional(t.list(t.record())),
+              muted: t.optional(t.bool),
+              toggles: t.optional(
+                t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      icon: t.string,
+                      offIcon: t.optional(t.string),
+                      label: t.string,
+                      on: t.bool,
+                    },
+                    "TreeNodeToggle",
+                  ),
+                ),
+              ),
+              check: t.optional(t.enum(["on", "off", "mixed"])),
+              checkDisabled: t.optional(t.bool),
+              detail: t.optional(t.string),
+              tooltip: t.optional(t.string),
+              renamable: t.optional(t.bool),
+              fixed: t.optional(t.bool),
+              holds: t.optional(t.bool),
+            },
+            "TreeNode",
+          ),
+        ),
+        id: t.string,
+      },
+      t.list(t.string),
+      "What checking the row `id` (at any depth in `nodes`) sets: the row itself when it is a leaf, else the rows under it with a checkbox that can be changed (leaves only); none when there is no such row. A program whose branches stand for their rows applies `onCheck` to these.",
     ),
   },
 });

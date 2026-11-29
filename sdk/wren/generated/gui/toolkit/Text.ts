@@ -37,13 +37,17 @@ export const Text = defineClass("Text", {
       'Sets how a string text is read: "plain" shows it as written, "markdown" formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no access key. Text given as runs shows as it is either way, and the text reads back as it was set.',
       {
         wren: { get: "return this.getFormat()", set: "this.format(value)" },
+        reads: t.enum(["plain", "markdown"]),
         docs: '```wren\nimport "gui/toolkit" for Text\nvar saved = Text.new("Saved **report.txt**").format("markdown")\nSystem.print(saved.text) //> Saved **report.txt**\n```',
       },
     ),
     useMnemonic: prop(
       t.bool,
       "Whether an `&` in the text marks its access key when the text labels a control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the focus to the control. Off shows every `&` as written.",
-      { wren: { get: "return this.isUseMnemonic()", set: "this.useMnemonic(value)" } },
+      {
+        wren: { get: "return this.isUseMnemonic()", set: "this.useMnemonic(value)" },
+        reads: t.bool,
+      },
     ),
     style: prop(
       t.enum([
@@ -62,7 +66,24 @@ export const Text = defineClass("Text", {
         "heading6",
       ]),
       'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
-      { wren: { get: "return this.getStyle()", set: "this.style(value)" } },
+      {
+        wren: { get: "return this.getStyle()", set: "this.style(value)" },
+        reads: t.enum([
+          "body",
+          "inline",
+          "bold",
+          "code",
+          "codeBlock",
+          "caption",
+          "section",
+          "heading1",
+          "heading2",
+          "heading3",
+          "heading4",
+          "heading5",
+          "heading6",
+        ]),
+      },
     ),
   },
   methods: {

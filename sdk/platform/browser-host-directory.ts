@@ -44,7 +44,7 @@ const metaByGrant = new WeakMap<object, GrantMeta>();
 
 function grantFor(
   native: NativeDirectory,
-  key = String(globalThis.crypto.randomUUID()),
+  key: string = globalThis.crypto.randomUUID(),
 ): HostDirectoryGrant {
   const grant = Object.create(null) as HostDirectoryGrant;
   nativeByGrant.set(grant, native);
@@ -238,7 +238,9 @@ const browserOperations: HostDirectoryOperations = {
     if (path === "/") throw new HostDirectoryError("Cannot remove the volume root", "EBUSY");
     const found = await resolve(nativeFor(grant), path);
     if (!found) throw new HostDirectoryError(`No such path: ${path}`, "ENOENT");
-    await found.parent!.removeEntry(found.name, { recursive: true });
+    const parent = found.parent;
+    if (!parent) throw new HostDirectoryError("Cannot remove the volume root", "EBUSY");
+    await parent.removeEntry(found.name, { recursive: true });
   },
 
   async move(grant, source, destination) {
@@ -268,7 +270,9 @@ export async function pickHostDirectory(): Promise<HostDirectoryGrant | null> {
     throw new Error("This browser can't mount host folders (File System Access API missing)");
   }
   try {
-    const native = await (globalThis as PickerGlobal).showDirectoryPicker!({ mode: "readwrite" });
+    const picker = (globalThis as PickerGlobal).showDirectoryPicker;
+    if (!picker) throw new Error("Host folder picker became unavailable");
+    const native = await picker.call(globalThis, { mode: "readwrite" });
     return grantFor(native);
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") return null;
@@ -299,28 +303,60 @@ export async function sameHostDirectory(
 const DB_NAME = "yore-host-mounts";
 const STORE = "handles";
 
-type RememberedRow = { key: string; name?: string; handle?: NativeDirectory };
+/** IDB restores special native FSA handles in the reading realm. Accept their
+ * actual capabilities instead of instanceof: grants may also cross realms,
+ * and availability of a global constructor is not the picker feature gate. */
+function restoredDirectory(value: unknown): NativeDirectory {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("kind" in value) ||
+    value.kind !== "directory" ||
+    !("name" in value) ||
+    typeof value.name !== "string"
+  )
+    throw new TypeError("Saved host directory is not a directory handle");
+  for (const name of ["getDirectoryHandle", "getFileHandle", "removeEntry", "values"]) {
+    if (typeof Reflect.get(value, name) !== "function")
+      throw new TypeError(`Saved host directory has no ${name} capability`);
+  }
+  // These are the same native FSA handles written by rememberHostDirectory.
+  // Preserve their identity and native ABI; this does not type arbitrary JSON.
+  return value as NativeDirectory;
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "key" });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reject(request.error);
+    };
   });
 }
 
 async function idbOp<T>(
   mode: IDBTransactionMode,
-  run: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
+  run: (store: IDBObjectStore) => Pick<IDBRequest<T>, "result">,
+): Promise<T | Pick<IDBRequest<T>, "result">> {
   const db = await openDb();
   try {
-    return await new Promise<T>((resolve, reject) => {
+    return await new Promise<T | Pick<IDBRequest<T>, "result">>((resolve, reject) => {
       const tx = db.transaction(STORE, mode);
       const result = run(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve((result.result ?? result) as T);
-      tx.onerror = () => reject(tx.error);
+      tx.oncomplete = () => {
+        resolve(result.result ?? result);
+      };
+      tx.onerror = () => {
+        // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(tx.error);
+      };
     });
   } finally {
     db.close();
@@ -339,8 +375,15 @@ export function rememberHostDirectory(grant: HostDirectoryGrant): Promise<void> 
 /** Restore every previously persisted grant. Failed/unavailable stores yield an empty list. */
 export async function rememberedHostDirectories(): Promise<HostDirectoryGrant[]> {
   try {
-    const rows = await idbOp<RememberedRow[]>("readonly", (store) => store.getAll());
-    return rows.flatMap((row) => (row?.handle ? [grantFor(row.handle, row.key)] : []));
+    const raw = await idbOp<unknown>("readonly", (store) => store.getAll());
+    if (!Array.isArray(raw)) throw new TypeError("Saved host directory list is not an array");
+    const rows: readonly unknown[] = raw;
+    return rows.flatMap((row) => {
+      if (!row || typeof row !== "object" || !("handle" in row) || !row.handle) return [];
+      if (!("key" in row) || typeof row.key !== "string")
+        throw new TypeError("Saved host directory has no string key");
+      return [grantFor(restoredDirectory(row.handle), row.key)];
+    });
   } catch {
     return [];
   }

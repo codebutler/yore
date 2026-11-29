@@ -44,9 +44,11 @@ function run(): void {
   const encoder = new TextEncoder();
   const hostA = s.ys_host_create(160, 100, 0, 0);
   check(hostA !== 0, "native window");
-  const infoA = new Float64Array(3);
-  status(s.ys_host_window_info(hostA, infoA, infoA));
-  const idA = infoA[0]!;
+  const infoA = new Float64Array(4);
+  const titleA = new Uint8Array(64);
+  status(s.ys_host_window_info(hostA, infoA, infoA, titleA, titleA));
+  const idA = infoA[0];
+  if (idA === undefined) throw new Error("Native window info has no id");
   const out = new Float64Array(4),
     outBytes = new Uint8Array(out.buffer);
   const tree = encoder.encode(

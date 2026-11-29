@@ -48,9 +48,9 @@ export function createPermissionGate({
   ask,
   denied = (appId, verb) => `scripts are not allowed to control ${appId} ("${verb}" denied)`,
 }: {
-  load(): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
-  save(map: PermissionsMap): unknown;
-  ask(appId: string, label: unknown): unknown;
+  load(this: void): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
+  save(this: void, map: PermissionsMap): unknown;
+  ask(this: void, appId: string, label: unknown): unknown;
   /** The refusal's message (default: the app-control wording). */
   denied?: (key: string, verb: string) => string;
 }) {
@@ -88,7 +88,17 @@ export function createPermissionGate({
     throw new PermissionError(denied(appId, verb));
   }
 
-  return { check };
+  /** Whether `appId` is allowed now, without asking: a saved Always, or a
+   *  Once this gate gave. (A subscription granted earlier stops delivering
+   *  once this turns false: the user chose Never since.) */
+  async function allowed(appId: string): Promise<boolean> {
+    const saved = ((await load()) || {})[appId];
+    if (saved === "always") return true;
+    if (saved === "never") return false;
+    return onceGrants.has(appId);
+  }
+
+  return { check, allowed };
 }
 
 /** The saved decisions, from identity prefs (one map for every kind). */
@@ -243,7 +253,8 @@ const actionGates = new Map<string, WeakMap<Program, ReturnType<typeof createPro
 
 /**
  * Asks once per program (and run, for "Once") whether it may do `action` as
- * the user; the desktop's own code passes no program and is not asked. A
+ * the user; the desktop's own code passes no program (or a `trusted` one: an
+ * app's factory Program) and is not asked. A
  * refusal, or a program with no name at all, is a PermissionError. A program
  * with a name but no file (an unsaved project) is asked every run: two
  * unsaved "Form1"s must not share a grant.
@@ -254,6 +265,7 @@ export async function checkProgramMay(
 ): Promise<void> {
   if (!program) return;
   const spec = programSpec(program);
+  if (spec.trusted) return;
   if (!spec.title && !spec.path)
     throw new PermissionError(
       `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,
@@ -315,7 +327,7 @@ export async function setPermission(appId: string, value: SavedPermission | "ask
       | Record<string, SavedPermission>
       | undefined),
   };
-  if (value === "ask") delete cur[appId];
+  if (value === "ask") Reflect.deleteProperty(cur, appId);
   else cur[appId] = value;
   await setPref(PERMISSIONS_PREF_KEY, cur);
 }

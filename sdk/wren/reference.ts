@@ -1,3 +1,5 @@
+import { defined } from "./invariants.ts";
+import { propertyAt } from "../std/record.ts";
 // The Wren reference, parsed from source: Help renders its class pages from
 // it, and the Wren language service (sdk/wren/language/) its hover docs and
 // declaration tabs. String in, string out, no DOM/fetch, so it imports
@@ -151,7 +153,7 @@ export function stripWrenLiterals(source: string): string {
       i = end;
       continue;
     }
-    out += ch;
+    out += source.charAt(i);
     i++;
   }
   return out;
@@ -184,7 +186,7 @@ function paramNames(list: string): string {
   let from = 0;
   const take = (to: number) => {
     const name = /^\s*([A-Za-z_]\w*)/.exec(list.slice(from, to));
-    if (name) names.push(name[1]!);
+    if (name) names.push(defined(name[1], "required name[1]"));
   };
   for (let k = 0; k < list.length; k++) {
     const ch = list[k];
@@ -253,7 +255,7 @@ function parseMember(line: string): WrenMember | null {
   }
   const named = /^([A-Za-z_]\w*)/.exec(s);
   if (named && !(named[1] === "is" && !isConstruct)) {
-    const name = named[1]!;
+    const name = defined(named[1], "required named[1]");
     if (/^(if|else|for|while|return|break|continue|import|var|class|in|super|this)$/.test(name))
       return null;
     let rest = s.slice(name.length);
@@ -302,7 +304,8 @@ function parseMember(line: string): WrenMember | null {
       rest = rest.slice(end);
     }
     if (args !== undefined || /^\s*(\{|$)/.test(afterReturn(rest))) {
-      const display = args !== undefined ? `${op[1]}(${args})` : op[1]!;
+      const operator = defined(op[1], "operator name");
+      const display = args !== undefined ? `${operator}(${args})` : operator;
       return { display, signature: canonicalSignature(display), kind: "operator", isStatic: false };
     }
   }
@@ -335,7 +338,7 @@ export function parseWrenClasses(
           skipTypeParams(line.slice(cls[0].length)),
         );
         current = {
-          name: cls[2]!,
+          name: defined(cls[2], "required cls[2]"),
           superclass: superclass?.[1] ?? null,
           isForeign: Boolean(cls[1]),
           members: [],
@@ -372,14 +375,19 @@ export function parseCorePrimitives(cSource: string): { cls: string; member: Wre
   const out: { cls: string; member: WrenMember }[] = [];
   const re = /\b(?:PRIMITIVE|FUNCTION_CALL)\(\s*([\w>.-]+)\s*,\s*"([^"]+)"/g;
   for (const m of cSource.matchAll(re)) {
-    const receiver = m[1]!;
-    let target = RECEIVERS[receiver];
+    const receiver = defined(m[1], "required m[1]");
+    let target = propertyAt(RECEIVERS, receiver);
     if (!target) {
       const vm = /^vm->(\w+)Class(->obj\.classObj)?$/.exec(receiver);
       if (!vm) continue;
-      target = { cls: vm[1]![0]!.toUpperCase() + vm[1]!.slice(1), isStatic: Boolean(vm[2]) };
+      target = {
+        cls:
+          defined(defined(vm[1], "required vm[1]")[0], "required vm[1][0]").toUpperCase() +
+          defined(vm[1], "required vm[1]").slice(1),
+        isStatic: Boolean(vm[2]),
+      };
     }
-    const raw = m[2]!;
+    const raw = defined(m[2], "required m[2]");
     const isOperator = !/^[A-Za-z_[]/.test(raw);
     const kind: WrenMemberKind = isOperator
       ? "operator"
@@ -467,10 +475,11 @@ function collapseArities(members: WrenMember[]): WrenMember[] {
     if (m.kind !== "method" && m.kind !== "constructor") continue;
     const key = (m.isStatic ? "static " : "") + memberName(m.signature);
     if (!byName.has(key)) byName.set(key, []);
-    byName.get(key)!.push(m);
+    defined(byName.get(key), "byName.get(key) must exist").push(m);
   }
   const collapsed = new Set<string>();
-  for (const [, group] of byName) if (group.length >= 4) collapsed.add(group[0]!.signature);
+  for (const [, group] of byName)
+    if (group.length >= 4) collapsed.add(defined(group[0], "required group[0]").signature);
   const out: WrenMember[] = [];
   const done = new Set<string>();
   for (const m of members) {
@@ -580,7 +589,9 @@ export function parseClassDoc(markdown: string): ClassDoc {
     const h = fence ? null : /^### (.+)$/.exec(line);
     if (h) {
       flush();
-      const heading = h[1]!.replace(/\*\*|`/g, "").trim();
+      const heading = defined(h[1], "required h[1]")
+        .replace(/\*\*|`/g, "")
+        .trim();
       current = { key: canonicalSignature(heading), heading, body: [] };
       continue;
     }
@@ -636,12 +647,11 @@ function escapeCell(s: string): string {
 
 /** First sentence of a description, for the summary table. */
 function summary(body: string): string {
-  const para = body
-    .split(/\n\s*\n/)[0]!
+  const para = defined(body.split(/\n\s*\n/)[0], "required body\n    .split(/\\n\\s*\\n/)[0]")
     .replace(/\s+/g, " ")
     .trim();
   const m = /^(.+?[.!?])(\s|$)/.exec(para);
-  return (m ? m[1]! : para).replace(/```[\s\S]*$/, "").trim();
+  return (m ? defined(m[1], "required m[1]") : para).replace(/```[\s\S]*$/, "").trim();
 }
 
 /** A reference page for one class: heading, lineage, the authored intro, a
@@ -771,8 +781,15 @@ export function generatedDocs(): { readonly name: string; readonly markdown: str
         members(prefix, d.methods);
         members(prefix, d.props);
         for (const [name, entry] of Object.entries(d.constructors))
-          for (const c of Array.isArray(entry) ? entry : [entry])
-            if (c.docs) out.push({ name: `${prefix}.${name}`, markdown: c.docs });
+          for (const c of Array.isArray(entry) ? Array.from<unknown>(entry) : [entry])
+            if (
+              typeof c === "object" &&
+              c !== null &&
+              "docs" in c &&
+              typeof c.docs === "string" &&
+              c.docs
+            )
+              out.push({ name: `${prefix}.${name}`, markdown: c.docs });
         if (d.kind === "value") {
           members(prefix, d.statics);
           members(prefix, d.staticProps);

@@ -7,7 +7,7 @@ const ASSET_NAME = /^[a-z0-9][a-z0-9_-]*\.svg$/;
 
 // Every url() but the @namespace declarations'.
 const urls = (css: string) =>
-  [...css.replace(/@namespace[^;]*;/g, "").matchAll(/url\("([^"]+)"\)/g)].map((match) => match[1]!);
+  [...css.replace(/@namespace[^;]*;/g, "").matchAll(/url\("([^"]+)"\)/g)].map((match) => match[1]);
 
 describe("geckoTheme images", () => {
   test("with an asset base, every image is an asset the page's CSP cannot block", () => {

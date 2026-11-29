@@ -8,7 +8,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   createCodeEditorCollaboration,
   type CodeEditorCollaboration,
-} from "../../sdk/platform/code-editor-collaboration.ts";
+} from "../../sdk/gui/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
 import { joinSession } from "../../sdk/net/yorelink/doc.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
@@ -100,7 +100,7 @@ export function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
       hooks,
       signal,
     );
-    const link = buildJoinUrl({ scheme: "text", secret, hostPubkey: id?.pubkey });
+    const link = buildJoinUrl({ scheme: "text", secret, hostPubkey: id.pubkey });
     if (typeof hooks.onStart === "function") {
       try {
         hooks.onStart(link);
@@ -204,10 +204,18 @@ async function beginSession(
     entry.editor.collaboration(collaboration.id);
   } catch (error) {
     const retire = shareRetirement([
-      () => collaboration?.dispose(),
-      () => undoManager.destroy(),
-      () => awareness.destroy(),
-      () => ydoc.destroy(),
+      () => {
+        collaboration?.dispose();
+      },
+      () => {
+        undoManager.destroy();
+      },
+      () => {
+        awareness.destroy();
+      },
+      () => {
+        ydoc.destroy();
+      },
     ]);
     try {
       await retire();
@@ -290,14 +298,22 @@ function leaveSession(owned = session, entry = sharedEntry): Promise<void> {
     () => {
       entry?.editor.collaboration(null);
     },
-    () => owned.collaboration.dispose(),
+    () => {
+      owned.collaboration.dispose();
+    },
     async () => {
       const transport = await owned.joining;
       await transport?.leave();
     },
-    () => owned.undoManager.destroy(),
-    () => owned.awareness.destroy(),
-    () => owned.ydoc.destroy(),
+    () => {
+      owned.undoManager.destroy();
+    },
+    () => {
+      owned.awareness.destroy();
+    },
+    () => {
+      owned.ydoc.destroy();
+    },
     () => {
       if (session === owned) {
         session = null;
@@ -315,7 +331,7 @@ function leaveSession(owned = session, entry = sharedEntry): Promise<void> {
 // at leaveSession() via beginSession's hook — so this listener mostly handles
 // the symmetric case (network was already offline and just came back; the
 // user has to re-share). No auto-rejoin in v1.
-networkState.on((next: string, prev: string) => {
+networkState.on((next: string, prev: string | undefined) => {
   if (prev === undefined) return;
   if (prev === "online" && next !== "online" && sharedEntry) {
     void leaveSession().catch(reportRetirementFailure);

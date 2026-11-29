@@ -4,8 +4,8 @@ export interface DevHooks {
   __buzzDiag: () => unknown;
   cbBus: unknown;
   vfs: unknown;
-  doomHost: (matchId?: string) => void;
-  doomJoin: (matchId: string, routerPubkey?: string) => void;
+  doomHost: (matchId?: string) => Promise<unknown>;
+  doomJoin: (matchId: string, routerPubkey?: string) => Promise<unknown>;
   __linuxWlDebug: boolean;
   yoreSnap: {
     get(): boolean;

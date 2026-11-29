@@ -28,7 +28,9 @@ function startFromTable(id: "child" | "alternate"): Worker {
 
 // A switch keyed by worker id.
 function startById(id: "child"): Worker {
+  // Keep the id-keyed dispatch shape exercised by this capability probe.
   switch (id) {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Preserve the single-id switch shape exercised by this compiler capability probe.
     case "child":
       return new Worker(new URL("./child.ts", import.meta.url));
   }
@@ -38,7 +40,9 @@ function ask(label: string, worker: Worker): Promise<void> {
   return new Promise((resolve) => {
     worker.on("message", (message: string) => {
       console.log(`${label}: ${message}`);
-      void worker.terminate().then(() => resolve());
+      void worker.terminate().then(() => {
+        resolve();
+      });
     });
     worker.postMessage(label);
   });

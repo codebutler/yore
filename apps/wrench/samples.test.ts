@@ -1,11 +1,15 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Every sample under samples/ is a committed project AND an acceptance
 // fixture: it must parse, its generated prelude and form text must compile on
 // the real Wren VM, and its handlers must do what the sample promises. The
 // host here is an in-memory stand-in for runtime.ts's bridge (same prelude,
 // same coercion), so what is asserted is the Wren the user would run.
 
-import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { RichTextEditor } from "../../sdk/gui/content.ts";
+import type { DataTable } from "../../sdk/gui/lists.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
@@ -37,8 +41,27 @@ import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { manifest as wrenchManifest } from "./manifest.ts";
 import type { AppWindow } from "../../sdk/system/scripting/apps.ts";
 
-import { Button, Checkbox, Input, Text, type WidgetNode } from "../../sdk/gui/toolkit.ts";
+import { Button, Checkbox, Input, Text, type ListView } from "../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { PainterCommand } from "../../sdk/platform/drawing/recording-surface.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+import { isUnknownArray } from "../../sdk/std/array.ts";
 import { dragging } from "../../sdk/gui/internal/drag-drop.ts";
+
+function isFixtureObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function fixtureObject(source: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(source);
+  if (!isFixtureObject(value)) throw new Error("Expected a serialized fixture object");
+  return value;
+}
+function fixtureRows(source: string): Record<string, unknown>[] {
+  const value: unknown = JSON.parse(source);
+  if (!isUnknownArray(value) || !value.every(isFixtureObject))
+    throw new Error("Expected serialized fixture rows");
+  return value;
+}
 
 const DIR = new URL("./samples/", import.meta.url);
 const LEGACY_DIR = new URL("../../test-fixtures/wrench/legacy-samples/", import.meta.url);
@@ -50,7 +73,7 @@ const sampleURL = (file: string) => {
 
 // Signature tells Wrench what to do (`import "apps" for Wrench`): the
 // program's "apps" module is made from the roster, which boot fills.
-const releaseApps = !APPS.wrench
+const releaseApps = !propertyAt(APPS, "wrench")
   ? bindAppRuntime(
       createAppRuntime({
         catalog: { wrench: wrenchManifest as AppManifest },
@@ -62,17 +85,29 @@ const releaseApps = !APPS.wrench
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => fixturePromise(() => true) },
         createFactoryContext: () => {
           throw new Error("The samples test does not launch apps");
         },
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return fixturePromise(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     )
   : null;
 afterAll(() => releaseApps?.());
+
+// The card games import their library as `@libraries/Card Table.wrench`,
+// the user's library folder, which the bound filesystem says where it is.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 function loadProject(file: string): ProjectDoc {
   const url =
@@ -84,7 +119,7 @@ function loadProject(file: string): ProjectDoc {
 
 /** A one-form sample's form. */
 function load(file: string): FormDoc {
-  return loadProject(file).forms[0]!.doc;
+  return loadProject(file).forms[0].doc;
 }
 
 /** Boot a sample the way runtime.ts does, over an in-memory host. */
@@ -102,12 +137,12 @@ function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
 
 // Where Address Book imports the Contacts library from (sample-catalog.ts
 // installs it there when Address Book is opened).
-const CONTACTS_LIBRARY = "/Home/Library/Wrench/Libraries/Contacts.wrench";
+const CONTACTS_LIBRARY = "/Home/Library/wrench/Libraries/Contacts.wrench";
 
 // Where Dinner Review imports the Review Controls pack from (opening it
 // installs the pack there, in the Controls folder).
-const REVIEW_CONTROLS = "/Home/Library/Wrench/Controls/Review Controls.wrench";
-const CARD_TABLE_LIBRARY = "/Home/Library/Wrench/Libraries/Card Table.wrench";
+const REVIEW_CONTROLS = "/Home/Library/wrench/Controls/Review Controls.wrench";
+const CARD_TABLE_LIBRARY = "/Home/Library/wrench/Libraries/Card Table.wrench";
 
 /** What a sample needs to run: Address Book, its library; Dinner Review, its
  *  pack. */
@@ -159,7 +194,7 @@ test("every sample parses, and its prelude and code compile", async () => {
   for (const file of files) {
     const sample = await run(loadProject(file), sampleOptions(file));
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 }, 30_000);
 
@@ -216,7 +251,7 @@ test("converted games start in their window target by default", () => {
 test("Hello's form keeps its three designed controls and Markdown greeting", () => {
   const doc = load("hello.wrench");
   expect(doc.controls.map((c) => c.type)).toEqual(["Text", "Input", "Button"]);
-  expect(doc.controls[0]!.props.format).toBe("markdown");
+  expect(doc.controls[0].props.format).toBe("markdown");
 });
 
 describe("Desk Setup", () => {
@@ -249,7 +284,7 @@ describe("Desk Setup", () => {
     await sample.fire("speakAlerts", "Click");
     expect(speech.alertPrefs().textOn).toBe(true);
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
     appearance.setAccent("blue");
     releaseStorage();
   });
@@ -296,7 +331,9 @@ describe("Address Book: Store", () => {
         sample.type("emailText", "value", "invalid");
       });
       sample.modal("okButton", "Click", {}, "Card");
-      sample.modalDo(() => sample.type("emailText", "value", ""));
+      sample.modalDo(() => {
+        sample.type("emailText", "value", "");
+      });
       sample.modal("okButton", "Click", {}, "Card");
       await sample.fire("addButton", "Click");
       expect(await addressBookLabels(sample)).toEqual(["Ada"]);
@@ -305,9 +342,30 @@ describe("Address Book: Store", () => {
       expect(sample.get("status", "text")).toBe("1 contacts · 0 note words");
       await sample.input("search", "missing");
       expect(await addressBookLabels(sample)).toEqual([]);
+      // The picked contact filtered out of the table's Items: the table's
+      // linked Selected lets go of it, as every list's does when its item
+      // leaves (the Store's selection is what Selected links), so Delete
+      // is off until a row is picked again.
+      await sample.vm.interpret("System.print(Forms.Book.rolodex.selection.value)", {
+        library: true,
+      });
+      expect(sample.vm.output().trim().split("\n").at(-1)).toBe("null");
+      expect(sample.get("deleteButton", "enabled")).toBe(false);
       await sample.input("search", "");
       expect(await addressBookLabels(sample)).toEqual(["Ada"]);
-      sample.modalDo(() => sample.type("emailText", "value", "ada@lovelace.net"));
+      // The user picks Ada's row: the click reaches the Store's selection.
+      const table = (sample as TestRun & { widget(name: string): DataTable }).widget("contacts");
+      await sample.click(
+        requiredFixtureValue(
+          table.rowWidget(table.visibleRowIds()[0]),
+          "samples.test.ts:350: expected table.rowWidget(table.visibleRowIds()[0]!)",
+        ),
+        true,
+      );
+      expect(sample.get("deleteButton", "enabled")).toBe(true);
+      sample.modalDo(() => {
+        sample.type("emailText", "value", "ada@lovelace.net");
+      });
       sample.modal("okButton", "Click", {}, "Card");
       await sample.fire("editButton", "Click");
       const timeline = () =>
@@ -324,9 +382,21 @@ describe("Address Book: Store", () => {
       // persist: the save lands 400 ms after the last change.
       const save = sample.timers().find((t) => t.kind === "after");
       expect(save).toBeDefined();
-      await sample.tick(save!.id);
+      await sample.tick(
+        requiredFixtureValue(
+          save,
+          "the Store-bound table follows accepted drafts, selection, undo, persistence and reload requires save",
+        ).id,
+      );
       // Each record is saved with the stable id it carries on the wire.
-      expect(JSON.parse(files.get("/Home/Documents/Contacts.json")!)).toEqual([
+      expect(
+        fixtureRows(
+          requiredFixtureValue(
+            files.get("/Home/Documents/Contacts.json"),
+            'the Store-bound table follows accepted drafts, selection, undo, persistence and reload requires files.get("/Home/Documents/Contacts.json")',
+          ),
+        ),
+      ).toEqual([
         {
           name: "Ada",
           phone: "",
@@ -336,7 +406,9 @@ describe("Address Book: Store", () => {
         },
       ]);
       // A second contact, then Delete removes the selected one.
-      sample.modalDo(() => sample.type("nameText", "value", "Grace"));
+      sample.modalDo(() => {
+        sample.type("nameText", "value", "Grace");
+      });
       sample.modal("okButton", "Click", {}, "Card");
       await sample.fire("addButton", "Click");
       expect(await addressBookLabels(sample)).toEqual(["Ada", "Grace"]);
@@ -358,7 +430,7 @@ describe("Address Book: Store", () => {
       expect(timeline().reset?.label).toBe("Reloaded from Contacts.json");
       expect(sample.get("status", "text")).toBe("2 contacts · 0 note words");
     } finally {
-      sample.vm.dispose();
+      await sample.vm.dispose();
     }
     // A fresh run reads the file back.
     const again = await run(loadProject("address-book.wrench"), { files });
@@ -366,7 +438,7 @@ describe("Address Book: Store", () => {
       expect(again.vm.errors()).toEqual([]);
       expect(await addressBookLabels(again)).toEqual(["Grace", "Ada"]);
     } finally {
-      again.vm.dispose();
+      await again.vm.dispose();
     }
   });
 });
@@ -374,17 +446,32 @@ describe("Address Book: Store", () => {
 describe("20Q", () => {
   test("embeds the complete source catalogue without showing supported words", () => {
     const project = loadProject("20q.wrench");
-    const dataNote = new TextDecoder().decode(projectResource(project, "20q-DATA.md")!);
-    const license = new TextDecoder().decode(projectResource(project, "20q-LICENSE.txt")!);
+    const dataNote = new TextDecoder().decode(
+      requiredFixtureValue(
+        projectResource(project, "20q-DATA.md"),
+        'embeds the complete source catalogue without showing supported words requires projectResource(project, "20q-DATA.md")',
+      ),
+    );
+    const license = new TextDecoder().decode(
+      requiredFixtureValue(
+        projectResource(project, "20q-LICENSE.txt"),
+        'embeds the complete source catalogue without showing supported words requires projectResource(project, "20q-LICENSE.txt")',
+      ),
+    );
     expect(dataNote).toContain("AllenAI's Twenty Questions v1.0 data");
     expect(license).toContain("Apache License");
-    const catalogue = JSON.parse(
-      new TextDecoder().decode(projectResource(project, "20q-catalog.json")!),
+    const catalogue = fixtureObject(
+      new TextDecoder().decode(
+        requiredFixtureValue(
+          projectResource(project, "20q-catalog.json"),
+          'embeds the complete source catalogue without showing supported words requires projectResource(project, "20q-catalog.json")',
+        ),
+      ),
     );
     expect(catalogue.subjects).toHaveLength(8806);
     expect(catalogue.questions).toHaveLength(24924);
     expect(catalogue.evidence).toHaveLength(78890);
-    expect(project.forms[0]!.doc.controls.map((control) => control.name)).toEqual([
+    expect(project.forms[0].doc.controls.map((control) => control.name)).toEqual([
       "heading",
       "intro",
       "progress",
@@ -409,7 +496,7 @@ describe("Serpent (desktop wallpaper and windowed app)", () => {
       const sample = await run(loadProject("serpent.wrench"));
       await sample.paint("desktopBoard", { width: 640, height: 480 });
       expect(sample.vm.errors()).toEqual([]);
-      sample.vm.dispose();
+      await sample.vm.dispose();
     } finally {
       obstacles.mockRestore();
     }
@@ -435,8 +522,22 @@ describe("Serpent (desktop wallpaper and windowed app)", () => {
     await sample.paint("windowBoard", { width: 100, height: 100 });
     const timer = sample.timers().find((entry) => entry.kind === "every");
     expect(timer?.ms).toBe(110);
-    expect(await sample.tick(timer!.id)).toBe(0);
-    expect(await sample.tick(timer!.id)).toBe(0);
+    expect(
+      await sample.tick(
+        requiredFixtureValue(
+          timer,
+          "the windowed form uses a toolbar and status bar requires timer",
+        ).id,
+      ),
+    ).toBe(0);
+    expect(
+      await sample.tick(
+        requiredFixtureValue(
+          timer,
+          "the windowed form uses a toolbar and status bar requires timer",
+        ).id,
+      ),
+    ).toBe(0);
     expect(sample.get("pauseButton", "tooltip")).toBe("New Game");
     expect(
       (await sample.paint("windowBoard", { width: 100, height: 100 })).some(
@@ -446,7 +547,7 @@ describe("Serpent (desktop wallpaper and windowed app)", () => {
     expect(await sample.fire("pauseButton", "Click")).toBe(0);
     expect(sample.get("pauseButton", "tooltip")).toBe("Pause");
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });
 
@@ -460,7 +561,7 @@ test("Tetris embeds its MIDI theme as a windowed app", () => {
 
 test("Tetris can pause while its synthesizer is still opening", async () => {
   const project = loadProject("tetris.wrench");
-  const form = project.forms[0]!;
+  const form = project.forms[0];
   const code = `${form.doc.code.replace("Audio.synth()", "MusicTest.synth()")}
 class MusicTest {
   static synth() {
@@ -485,13 +586,13 @@ class FakeSynth {
     expect(sample.get("pauseButton", "tooltip")).toBe("Resume (P)");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
 test("Tetris can retry music after its synthesizer fails to open", async () => {
   const project = loadProject("tetris.wrench");
-  const form = project.forms[0]!;
+  const form = project.forms[0];
   const code = `${form.doc.code.replace("Audio.synth()", "MusicTest.synth()")}
 class MusicTest {
   static synth() {
@@ -518,7 +619,7 @@ class FakeSynth {
     await sample.fire("musicButton", "Click");
     expect(sample.vm.output()).toContain("synth retry");
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
@@ -556,7 +657,7 @@ test("Tic-Tac-Toe disables Host and Join while a session starts", async () => {
     expect(sample.vm.errors()).toEqual([]);
   } finally {
     releaseHost?.();
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
@@ -594,7 +695,7 @@ describe("Dinner Review (a Controls pack, F15.5)", () => {
     const sample = await run(project, sampleOptions("dinner-review.wrench"));
     expect(sample.vm.errors()).toEqual([]);
     // A UserControl on the form, by the control that places it.
-    const part = (_unit: string, control: string) => `${project.forms[0]!.id}/${control}`;
+    const part = (_unit: string, control: string) => `${project.forms[0].id}/${control}`;
     expect(sample.controlOf(part("u_card", "c_ratings"), "box", "title")).toBe("Food and service");
     expect(sample.controlOf(part("u_card", "c_room"), "box", "title")).toBe("Atmosphere");
     // Stored values reached each one before Load: service's value, noise's
@@ -604,7 +705,7 @@ describe("Dinner Review (a Controls pack, F15.5)", () => {
     expect(sample.controlOf(part("u_scale", "c_noise"), "captionLabel")).toBe("Noise");
     expect(sample.controlOf(part("u_scale", "c_noise"), "amount")).toBe("4");
     expect(sample.get("summary", "text")).toBe("Rate the food and the service.");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });
 
@@ -612,12 +713,12 @@ describe("Star Rating", () => {
   test("the project designs one Rating control and places it twice", () => {
     const project = loadProject("star-rating.wrench");
     expect(project.userControls.map((u) => u.doc.form.name)).toEqual(["Rating"]);
-    expect(project.forms[0]!.doc.controls.filter((c) => c.type === "Rating").length).toBe(2);
+    expect(project.forms[0].doc.controls.filter((c) => c.type === "Rating").length).toBe(2);
   });
 
   test("a form's code reaches a placed one's visible, enabled, size, tag, value and color", async () => {
     const project = loadProject("star-rating.wrench");
-    const form = project.forms[0]!;
+    const form = project.forms[0];
     const code = form.doc.code.replace(
       "class Form1 is Form {",
       `class Form1 is Form {
@@ -657,12 +758,12 @@ describe("Star Rating", () => {
     // Set from code (not a stored value), its Changed is raised: queued, it
     // is heard once Load has run.
     expect(sample.get("heard", "text")).toBe("Service: 4 of 5");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 
   test("a UserControl inside another: the inner one loads first, the form last", async () => {
     const project = loadProject("star-rating.wrench");
-    const rating = project.userControls[0]!;
+    const rating = project.userControls[0];
     const loads = (name: string) => `import "system/dialog" for Dialog
 import "gui/form" for FormLoadEvent
 
@@ -675,7 +776,7 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
       doc: {
         form: { name: "Pair", text: "", width: 200, height: 40, handlers: { Load: "onLoad" } },
         controls: [
-          { ...project.forms[0]!.doc.controls[1]!, id: "c_inner", name: "inner", x: 0, y: 0 },
+          { ...project.forms[0].doc.controls[1], id: "c_inner", name: "inner", x: 0, y: 0 },
         ],
         commands: [],
         titleCommands: [],
@@ -684,7 +785,7 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
         code: loads("Pair"),
       },
     };
-    const form = project.forms[0]!;
+    const form = project.forms[0];
     const nested: ProjectDoc = {
       ...project,
       forms: [
@@ -695,7 +796,7 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
             form: { ...form.doc.form, handlers: { Load: "onLoad" } },
             controls: [
               ...form.doc.controls,
-              { ...form.doc.controls[1]!, id: "c_pair", type: "Pair", name: "pair", y: 120 },
+              { ...form.doc.controls[1], id: "c_pair", type: "Pair", name: "pair", y: 120 },
             ],
             code: `import "gui/form" for Form\n${loads("Form1")}`,
           },
@@ -725,7 +826,7 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
     expect(await sample.fire("c_pair/c_inner/c_star2", "Click")).toBe(0);
     expect(sample.controlOf("f_1/c_pair/c_inner", "score")).toBe("2 / 5");
     expect(sample.controlOf("f_1/c_rating1", "score")).toBe("0 / 5");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });
 
@@ -738,11 +839,15 @@ describe("Arkanoid", () => {
       get bounds() {
         return bounds;
       },
-      async collapse() {
-        collapsed++;
+      collapse() {
+        return fixturePromise(() => {
+          collapsed++;
+        });
       },
-      async setBounds(next: [number, number, number, number]) {
-        bounds = next;
+      setBounds(next: [number, number, number, number]) {
+        return fixturePromise(() => {
+          bounds = next;
+        });
       },
     } as AppWindow;
     const obstacles = spyOn(screen, "obstacles").mockResolvedValue([
@@ -766,7 +871,7 @@ describe("Arkanoid", () => {
         ).toBe(true);
         expect(desktop.vm.errors()).toEqual([]);
       } finally {
-        desktop.vm.dispose();
+        await desktop.vm.dispose();
       }
     } finally {
       obstacles.mockRestore();
@@ -778,7 +883,11 @@ describe("Drag and Drop", () => {
   test("fruit moves between the lists by its dragData; Drop decides; the note moves; files list", async () => {
     const doc = load("drag-and-drop.wrench");
     expect(doc.form.allowDrop).toBe(true);
-    const byName = (name: string) => doc.controls.find((c) => c.name === name)!;
+    const byName = (name: string) =>
+      requiredFixtureValue(
+        doc.controls.find((c) => c.name === name),
+        "fruit moves between the lists by its dragData; Drop decides; the note moves; files list requires doc.controls.find((c) => c.name === name)",
+      );
     for (const name of ["fruit", "basket", "sticker"])
       expect(byName(name).props.draggable).toBe(true);
     for (const name of ["fruit", "basket", "files"])
@@ -792,6 +901,12 @@ describe("Drag and Drop", () => {
       const data = sample.get(source, "dragData");
       return { x: 300, y: 250, dragSource: ref(source), data, paths: [] };
     };
+    // The text each row of a list shows.
+    const listed = (name: string) =>
+      (sample.widget(name) as ListView)
+        .getRowWidgets()
+        .map((row) => row.childNodes[0]?.state.content.text)
+        .join("\n");
     // Banana, pressed and dragged into the Basket.
     sample.type("fruit", "selectedIndex", 1);
     await sample.fire("fruit", "DragStart", { x: 5, y: 5, serial: 1 });
@@ -804,8 +919,8 @@ describe("Drag and Drop", () => {
     await sample.fire("basket", "Drop", from("fruit"));
     await sample.fire("fruit", "DragEnd", { dropped: true, target: ref("basket") });
     expect(sample.get("basket", "background")).toBe(null);
-    expect(sample.get("basket", "options")).toBe("Banana");
-    expect(sample.get("fruit", "options")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    expect(listed("basket")).toBe("Banana");
+    expect(listed("fruit")).toBe("Apple\nCherry\nGrape\nMango\nPear");
     expect(sample.get("status", "text")).toBe("Moved Banana to basket");
     // Apple back over its own list (no highlight), then dropped on it: the
     // Drop handler declines, so it stays put.
@@ -817,7 +932,7 @@ describe("Drag and Drop", () => {
     expect(sample.get("fruit", "background")).toBe(null);
     await sample.fire("fruit", "Drop", from("fruit"));
     await sample.fire("fruit", "DragEnd", { dropped: true, target: ref("fruit") });
-    expect(sample.get("fruit", "options")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    expect(listed("fruit")).toBe("Apple\nCherry\nGrape\nMango\nPear");
     // Nothing picked: DragStart stops the drag.
     sample.type("basket", "selectedIndex", null);
     await sample.fire("basket", "DragStart", { x: 5, y: 5, serial: 3 });
@@ -828,27 +943,28 @@ describe("Drag and Drop", () => {
     expect([sample.get("sticker", "left"), sample.get("sticker", "top")]).toEqual([245, 235]);
     await sample.fire("basket", "Drop", { ...from("sticker"), x: 10, y: 10 });
     expect([sample.get("sticker", "left"), sample.get("sticker", "top")]).toEqual([145, 33]);
-    expect(sample.get("basket", "options")).toBe("Banana");
+    expect(listed("basket")).toBe("Banana");
     // Files from Filer: on the form and on the Files list.
     const files = (paths: string[]) => ({ x: 1, y: 1, dragSource: null, data: null, paths });
     await sample.fire("Form", "Drop", files(["/Home/Documents/a.txt", "/Home/b.png"]));
-    expect(sample.get("files", "options")).toBe("/Home/Documents/a.txt\n/Home/b.png");
+    expect(listed("files")).toBe("/Home/Documents/a.txt\n/Home/b.png");
     expect(sample.get("status", "text")).toBe("2 files dropped");
     await sample.fire("files", "Drop", files(["/Home/c.txt"]));
     expect(sample.get("status", "text")).toBe("1 file dropped");
-    expect(sample.get("files", "options")).toBe("/Home/Documents/a.txt\n/Home/b.png\n/Home/c.txt");
+    expect(listed("files")).toBe("/Home/Documents/a.txt\n/Home/b.png\n/Home/c.txt");
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });
 
 describe("Contacts library and Address Book", () => {
   test("a missing library stops the run at its import", async () => {
-    await expect(
+    expect(
       startTestRun(loadProject("address-book.wrench"), {
         file: "/Home/Documents/Address Book.wrench",
       }),
-    ).rejects.toThrow("There is no project at /Home/Library/Wrench/Libraries/Contacts.wrench");
+    ).rejects.toThrow("There is no project at /Home/Library/wrench/Libraries/Contacts.wrench");
+    await Promise.resolve();
   });
 });
 
@@ -865,7 +981,10 @@ describe("Signature (an add-in, F12.3)", () => {
         if (app !== "wrench") throw new Error(`UNKNOWN_APP: ${app}`);
         if (verb === "open") return a.path;
         if (verb === "addControl") return verbs.addControl(target, a);
-        if (verb === "setProperty") return verbs.setProperty(target, a);
+        if (verb === "setProperty") {
+          verbs.setProperty(target, a);
+          return;
+        }
         if (verb === "insertCode") return verbs.insertCode(target, a);
         if (verb === "run") return null;
         throw new Error(`UNKNOWN_VERB: ${verb}`);
@@ -888,15 +1007,18 @@ describe("Signature (an add-in, F12.3)", () => {
       "wrench.insertCode",
     ]);
     expect(sample.get("status", "text")).toBe("Signed.");
-    const form = target.storeOf(target.forms.get()[0]!.id)!;
-    const label = form.doc.get().controls[0]!;
+    const form = requiredFixtureValue(
+      target.storeOf(target.forms.get()[0].id),
+      "signs another project through Wrench's verbs: open, add, set, insert, run requires target.storeOf(target.forms.get()[0].id)",
+    );
+    const label = form.doc.get().controls[0];
     expect(label.name).toBe("text1");
     expect(label.props.text).toBe("Made by Ada on 2003-09-23");
     expect(label.width).toBe(300);
     expect(form.code.get().split("\n")[0]).toBe("// Made by Ada on 2003-09-23.");
     // Each is a step of that project's own history.
     expect(form.history.timeline().steps.map((s) => s.label)).toContain("Add text1");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 
   test("a refusal from Wrench is shown, not thrown", async () => {
@@ -908,7 +1030,7 @@ describe("Signature (an add-in, F12.3)", () => {
     sample.type("pathText", "value", "/nope.wrench");
     expect(await sample.fire("signButton", "Click")).toBe(0);
     expect(String(sample.get("status", "text"))).toContain("There is no project at /nope.wrench.");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });
 
@@ -919,7 +1041,7 @@ test("a named, empty Ledger file stays empty", async () => {
   try {
     expect(sample.document()?.value).toEqual({});
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
@@ -928,18 +1050,19 @@ describe("Consolidated Tasks", () => {
     const all = <T extends WidgetNode>(of: abstract new (...a: never[]) => T): T[] => {
       const out: T[] = [];
       const walk = (node: WidgetNode) => {
-        if (node instanceof of) out.push(node as T);
+        if (node instanceof of) out.push(node);
         node.childNodes.forEach(walk);
       };
-      walk(sample.windows[0]!.window);
+      walk(sample.windows[0].window);
       return out;
     };
     return {
       all,
       status: () =>
-        all(Text)
-          .find((t) => t.getText().includes("done today"))!
-          .getText(),
+        requiredFixtureValue(
+          all(Text).find((t) => t.getText().includes("done today")),
+          'apps/wrench/samples.test.ts requires all(Text) .find((t) => t.getText().includes("done today"))',
+        ).getText(),
     };
   }
   for (const code of [false, true]) {
@@ -953,8 +1076,8 @@ describe("Consolidated Tasks", () => {
         const status = () => (ui ? ui.status() : sample.get("status", "text"));
         const add = async (text: string, recurring = false) => {
           if (ui) {
-            const entry = ui.all(Input)[0]!;
-            const habit = ui.all(Checkbox)[0]!;
+            const entry = ui.all(Input)[0];
+            const habit = ui.all(Checkbox)[0];
             if (habit.isChecked() !== recurring) await sample.click(habit);
             await sample.emit({ type: "input", id: entry.id, value: text });
             await sample.emit({
@@ -974,8 +1097,8 @@ describe("Consolidated Tasks", () => {
           }
         };
         const check = async (index: number) => {
-          if (ui) await sample.click(ui.all(Checkbox)[index + 1]!);
-          else await sample.click(sample.rows("list")[index]!.doneBox!);
+          if (ui) await sample.click(ui.all(Checkbox)[index + 1]);
+          else await sample.click(sample.rows("list")[index].doneBox);
         };
         const names: Record<string, [string, string]> = {
           Undo: ["undoEdit", "tasks.undo"],
@@ -983,19 +1106,29 @@ describe("Consolidated Tasks", () => {
         };
         const command = async (label: string) => {
           if (ui) {
-            sample.windows[0]!.window.command(names[label]![1])!.run();
+            requiredFixtureValue(
+              sample.windows[0].window.command(names[label][1]),
+              "apps/wrench/samples.test.ts requires sample.windows[0].window.command(names[label][1])",
+            ).run();
             await tick();
             await tick();
           } else {
-            await sample.command(names[label]![0]);
+            await sample.command(names[label][0]);
           }
         };
         expect(status()).toBe("0 of 0 done today · Local");
-        const win = ui ? sample.windows[0]!.window : sample.formWindow();
+        const win = ui ? sample.windows[0].window : sample.formWindow();
         const titled = win.getTitleCommands();
-        expect(titled.map((id) => (id === "separator" ? id : win.command(id)!.getLabel()))).toEqual(
-          ["Undo", "Redo", "separator", "Share Tasks…", "Leave Sharing", "Join Tasks…"],
-        );
+        expect(
+          titled.map((id) =>
+            id === "separator"
+              ? id
+              : requiredFixtureValue(
+                  win.command(id),
+                  "apps/wrench/samples.test.ts requires win.command(id)",
+                ).getLabel(),
+          ),
+        ).toEqual(["Undo", "Redo", "separator", "Share Tasks…", "Leave Sharing", "Join Tasks…"]);
         await add("  Buy milk  ");
         await add("Stretch", true);
         await add("   ");
@@ -1003,7 +1136,13 @@ describe("Consolidated Tasks", () => {
         await check(0);
         await check(1);
         expect(status()).toBe("2 of 2 done today · Local");
-        if (ui) await sample.click(ui.all(Button).find((b) => b.getText() === "Clear Done")!);
+        if (ui)
+          await sample.click(
+            requiredFixtureValue(
+              ui.all(Button).find((b) => b.getText() === "Clear Done"),
+              'apps/wrench/samples.test.ts requires ui.all(Button).find((b) => b.getText() === "Clear Done")',
+            ),
+          );
         else await sample.click("clearButton");
         expect(status()).toBe("1 of 1 done today · Local");
         await command("Undo");
@@ -1011,10 +1150,15 @@ describe("Consolidated Tasks", () => {
         await command("Redo");
         expect(status()).toBe("1 of 1 done today · Local");
         if (ui) expect(ui.all(Text).some((t) => t.getText() === "1 day streak")).toBe(true);
-        else expect(sample.get(sample.rows("list")[0]!.detail!, "text")).toBe("1 day streak");
+        else expect(sample.get(sample.rows("list")[0].detail, "text")).toBe("1 day streak");
         for (const timer of sample.timers().filter((t) => t.kind === "after"))
           await sample.tick(timer.id);
-        const saved = JSON.parse(files.get("/Home/Documents/Tasks.json")!);
+        const saved = fixtureRows(
+          requiredFixtureValue(
+            files.get("/Home/Documents/Tasks.json"),
+            'apps/wrench/samples.test.ts requires files.get("/Home/Documents/Tasks.json")',
+          ),
+        );
         expect(saved).toHaveLength(1);
         expect(saved[0]).toMatchObject({ text: "Stretch", recurring: true, days: ["2003-09-23"] });
         expect(sample.vm.errors()).toEqual([]);
@@ -1024,9 +1168,9 @@ describe("Consolidated Tasks", () => {
         expect(code ? reopened.get("status", "text") : controls(reopened).status()).toBe(
           "1 of 1 done today · Local",
         );
-        reopened.vm.dispose();
+        await reopened.vm.dispose();
       } finally {
-        sample.vm.dispose();
+        await sample.vm.dispose();
       }
     });
   }
@@ -1034,7 +1178,7 @@ describe("Consolidated Tasks", () => {
 
 test("Address Book: search notes, cancel/edit dialog, import/export and multipage printing", async () => {
   const contacts = Array.from({ length: 12 }, (_, i) => ({
-    name: `Person ${i}`,
+    name: `Person ${String(i)}`,
     phone: "555-0100",
     email: "p@example.com",
     notes: i === 0 ? "Dinner friend" : "",
@@ -1055,19 +1199,35 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
       "edit.history",
     ]);
     expect(
-      win
-        .command("file")!
+      requiredFixtureValue(
+        win.command("file"),
+        'Address Book: search notes, cancel/edit dialog, import/export and multipage printing requires win .command("file")',
+      )
         .getChildren()
         .map((c) => c.getLabel()),
-    ).toEqual(expect.arrayContaining(["Print Contact", "Print Directory"]));
-    expect(win.command("fileRecent")!.isEnabled()).toBe(false);
+    ).toEqual<unknown>(expect.arrayContaining(["Print Contact", "Print Directory"]));
+    expect(
+      requiredFixtureValue(
+        win.command("fileRecent"),
+        'Address Book: search notes, cancel/edit dialog, import/export and multipage printing requires win.command("fileRecent")',
+      ).isEnabled(),
+    ).toBe(false);
     await sample.command("fileOpen");
     // The Recent submenu is code-made rows in a Menu the command holds.
-    expect(win.command("fileRecent")!.isEnabled()).toBe(true);
     expect(
-      win
-        .command("fileRecent")!
-        .getSubmenu()!
+      requiredFixtureValue(
+        win.command("fileRecent"),
+        'Address Book: search notes, cancel/edit dialog, import/export and multipage printing requires win.command("fileRecent")',
+      ).isEnabled(),
+    ).toBe(true);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          win.command("fileRecent"),
+          'Address Book: search notes, cancel/edit dialog, import/export and multipage printing requires win .command("fileRecent")',
+        ).getSubmenu(),
+        'Address Book: search notes, cancel/edit dialog, import/export and multipage printing requires win .command("fileRecent")! .getSubmenu()',
+      )
         .items()
         .map((m) => m.getText()),
     ).toEqual(["/Home/Documents/import.json"]);
@@ -1078,12 +1238,16 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     expect(await addressBookLabels(sample)).toEqual(["Person 11"]);
     await sample.fire("contacts", "KeyDown", { key: "Home" });
     expect(sample.get("editButton", "enabled")).toBe(true);
-    sample.modalDo(() => expect(sample.get("nameText", "value")).toBe("Person 11"));
+    sample.modalDo(() => {
+      expect(sample.get("nameText", "value")).toBe("Person 11");
+    });
     sample.modal("cancelButton", "Click", {}, "Card");
     await sample.fire("editButton", "Click");
     await sample.input("search", "");
     await sample.fire("contacts", "KeyDown", { key: "Home" });
-    sample.modalDo(() => sample.type("nameText", "value", "Discard me"));
+    sample.modalDo(() => {
+      sample.type("nameText", "value", "Discard me");
+    });
     sample.modal("cancelButton", "Click", {}, "Card");
     await sample.fire("editButton", "Click");
     expect((await addressBookLabels(sample))[0]).toBe("Person 0");
@@ -1098,7 +1262,10 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     // The Edit popup (a right-click) holds editUpper/editLower; each runs the
     // shared `convert` handler, which tells them apart by `e.command.tag`.
     await sample.fire("Form", "MouseUp", { button: "right", x: 20, y: 20 });
-    const [, popup] = sample.popups.at(-1)!;
+    const [, popup] = requiredFixtureValue(
+      sample.popups.at(-1),
+      "Address Book: search notes, cancel/edit dialog, import/export and multipage printing requires sample.popups.at(-1)",
+    );
     expect(popup.items().map((m) => m.getText())).toEqual(["UPPERCASE", "lowercase"]);
     const notes = async () => {
       sample.vm.reset();
@@ -1114,16 +1281,23 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     await sample.menu("lowercase");
     expect(await notes()).toBe("dinner friend and programmer");
     await sample.command("fileSave");
-    expect(JSON.parse(files.get("/Home/Documents/export.json")!)[0].name).toBe("Ada");
+    expect(
+      fixtureRows(
+        requiredFixtureValue(
+          files.get("/Home/Documents/export.json"),
+          'Address Book: search notes, cancel/edit dialog, import/export and multipage printing requires files.get("/Home/Documents/export.json")',
+        ),
+      )[0].name,
+    ).toBe("Ada");
     await sample.command("printDirectory");
     expect(sample.printed).toHaveLength(1);
-    expect(sample.printed[0]!.pages).toHaveLength(2);
+    expect(sample.printed[0].pages).toHaveLength(2);
     await sample.command("printContact");
     expect(sample.printed).toHaveLength(2);
-    expect(sample.printed[1]!.pages).toHaveLength(1);
+    expect(sample.printed[1].pages).toHaveLength(1);
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
@@ -1136,7 +1310,10 @@ test("Notes: plain/rich document, exports, URL and new-note verb", async () => {
   try {
     expect(sample.get("plain", "visible")).toBe(true);
     await sample.input("plain", "Tea <at> 4 & cake");
-    const doc = sample.document()!;
+    const doc = requiredFixtureValue(
+      sample.document(),
+      "Notes: plain/rich document, exports, URL and new-note verb requires sample.document()",
+    );
     expect(doc.value).toMatchObject({ text: "Tea <at> 4 & cake", rich: false });
     expect(await sample.exportAs("txt", doc.value)).toBe("Tea <at> 4 & cake");
     expect(await sample.exportAs("html", doc.value)).toContain("Tea &lt;at&gt; 4 &amp; cake");
@@ -1150,16 +1327,24 @@ test("Notes: plain/rich document, exports, URL and new-note verb", async () => {
     await sample.deliver({ kind: "url", url: "notes:new", scheme: "notes", rest: "new" });
     const path = await sample.tell("newNote", { text: "Call Ada" });
     expect(path).toBe("/Home/Documents/Notes/Note 2.wrennote");
-    expect(JSON.parse(files.get(path as string)!)).toMatchObject({ text: "Call Ada", rich: false });
+    if (typeof path !== "string") throw new Error("Notes new-note verb did not return a path");
+    expect(
+      fixtureObject(
+        requiredFixtureValue(
+          files.get(path),
+          "Notes: plain/rich document, exports, URL and new-note verb requires files.get(path)",
+        ),
+      ),
+    ).toMatchObject({ text: "Call Ada", rich: false });
     const opened = sample.copies().filter((form) => form.shown);
     expect(opened).toHaveLength(3);
     expect(opened.map((form) => sample.formWindow(form.id).document?.path)).toContain(path);
     // Reopening the same file consumes the intent without making another copy.
-    await sample.deliver({ kind: "open", paths: [path as string] });
+    await sample.deliver({ kind: "open", paths: [path] });
     expect(sample.copies().filter((form) => form.shown)).toHaveLength(3);
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
     receive.mockRestore();
   }
 });
@@ -1173,7 +1358,7 @@ test("Document App template edits a text document", async () => {
     expect(sample.document()?.value).toBe("Hello from a document");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
@@ -1205,7 +1390,14 @@ test("Tasks sharing crosses form/code and leaving restores the guest's local lis
       screenName: "Grace",
       answers: [invite],
     });
-    const command = (id: string) => peer!.windows[0]!.window.command(id)!;
+    const command = (id: string) =>
+      requiredFixtureValue(
+        requiredFixtureValue(
+          peer,
+          "Tasks sharing crosses form/code and leaving restores the guest's local list requires peer",
+        ).windows[0].window.command(id),
+        "Tasks sharing crosses form/code and leaving restores the guest's local list requires peer!.windows[0].window.command(id)",
+      );
     command("tasks.join").run();
     await new Promise((r) => setTimeout(r, 50));
     const boxes = () => {
@@ -1214,23 +1406,36 @@ test("Tasks sharing crosses form/code and leaving restores the guest's local lis
         if (w instanceof Checkbox) out.push(w);
         w.childNodes.forEach(walk);
       };
-      walk(peer!.windows[0]!.window);
+      walk(
+        requiredFixtureValue(
+          peer,
+          "Tasks sharing crosses form/code and leaving restores the guest's local list requires peer",
+        ).windows[0].window,
+      );
       return out;
     };
     expect(boxes().map((b) => b.getText())).toEqual(["Daily habit", "Milk"]);
-    await peer.click(boxes()[1]!);
+    await peer.click(boxes()[1]);
     await new Promise((r) => setTimeout(r, 50));
-    expect(host.get(host.rows("list")[0]!.doneBox!, "checked")).toBe(true);
+    expect(host.get(host.rows("list")[0].doneBox, "checked")).toBe(true);
     expect(host.get("status", "text")).toBe("1 of 1 done today · connected · 2 here");
     command("tasks.leave").run();
     await new Promise((r) => setTimeout(r, 50));
     expect(boxes().map((b) => b.getText())).toEqual(["Daily habit", "Private task"]);
-    expect(JSON.parse(files.get("/Home/Documents/Tasks.json")!)[0].text).toBe("Private task");
+    expect(
+      fixtureRows(
+        requiredFixtureValue(
+          files.get("/Home/Documents/Tasks.json"),
+          'Tasks sharing crosses form/code and leaving restores the guest\'s local list requires files.get("/Home/Documents/Tasks.json")',
+        ),
+      )[0].text,
+    ).toBe("Private task");
     expect(host.vm.errors()).toEqual([]);
     expect(peer.vm.errors()).toEqual([]);
   } finally {
-    peer?.vm.dispose();
-    host.vm.dispose();
+    const peerRetirement = peer?.vm.dispose();
+    const hostRetirement = host.vm.dispose();
+    await Promise.all([peerRetirement, hostRetirement]);
   }
 });
 
@@ -1248,10 +1453,13 @@ test("Sketchbook: freehand and shapes stay in one document and export together",
       expect(
         await sample.fire("canvas", "VectorPointer", { phase, x, y, button: 0, buttons: 1 }),
       ).toBe(0);
-    const doc = sample.document()!;
+    const doc = requiredFixtureValue(
+      sample.document(),
+      "Sketchbook: freehand and shapes stay in one document and export together requires sample.document()",
+    );
     const value = () => doc.value as Record<string, Record<string, unknown>>;
     expect(value().s1).toMatchObject({ kind: "rect", x: 30, y: 40, w: 70, h: 50 });
-    expect(value().k1!.points).toEqual([10, 10]);
+    expect(value().k1.points).toEqual([10, 10]);
     const svg = String(await sample.exportAs("svg", value()));
     expect(svg).toContain('<circle cx="10"');
     expect(svg).toContain('<rect x="30" y="40" width="70" height="50"');
@@ -1260,13 +1468,16 @@ test("Sketchbook: freehand and shapes stay in one document and export together",
     expect(picture.some((c) => c.op === "drawRoundRect")).toBe(true);
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
 test("Teapot loads its embedded OBJ through the TypeScript MeshView", async () => {
   const project = loadProject("teapot.wrench");
-  const bytes = projectResource(project, "teapot.obj")!;
+  const bytes = requiredFixtureValue(
+    projectResource(project, "teapot.obj"),
+    'Teapot loads its embedded OBJ through the TypeScript MeshView requires projectResource(project, "teapot.obj")',
+  );
   const { parseObj } = await import("../../sdk/platform/renderer/obj-model.ts");
   const mesh = parseObj(new TextDecoder().decode(bytes));
   expect(mesh.positions.length / 3).toBe(5408);
@@ -1276,13 +1487,13 @@ test("Teapot loads its embedded OBJ through the TypeScript MeshView", async () =
   try {
     expect(vm.vm.errors()).toEqual([]);
   } finally {
-    vm.vm.dispose();
+    await vm.vm.dispose();
   }
 }, 30000);
 
 test("Klondike draw option changes stock draws and keeps the deal intact", async () => {
   const source = loadProject("solitaire.wrench");
-  const form = source.forms[0]!;
+  const form = source.forms[0];
   const project: ProjectDoc = {
     ...source,
     forms: [
@@ -1329,13 +1540,13 @@ test("Klondike draw option changes stock draws and keeps the deal intact", async
     expect(sample.get("drawButton", "text")).toBe("Draw 1");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
 test("Solitaire hints do not cycle cards between equivalent piles", async () => {
   const source = loadProject("solitaire.wrench");
-  const form = source.forms[0]!;
+  const form = source.forms[0];
   const project: ProjectDoc = {
     ...source,
     forms: [
@@ -1381,13 +1592,13 @@ test("Solitaire hints do not cycle cards between equivalent piles", async () => 
     expect(sample.vm.output().slice(before).trim()).toBe("true");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
 test("a delayed first canvas frame still starts the Solitaire deal animation", async () => {
   const source = loadProject("solitaire.wrench");
-  const form = source.forms[0]!;
+  const form = source.forms[0];
   const project: ProjectDoc = {
     ...source,
     forms: [
@@ -1431,13 +1642,13 @@ test("a delayed first canvas frame still starts the Solitaire deal animation", a
     expect(await motion()).toBe("running");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
 test("generated Klondike deals can win with draw one and draw three", async () => {
   const source = loadProject("solitaire.wrench");
-  const form = source.forms[0]!;
+  const form = source.forms[0];
   const project: ProjectDoc = {
     ...source,
     forms: [
@@ -1492,14 +1703,14 @@ test("generated Klondike deals can win with draw one and draw three", async () =
     expect(sample.vm.output().slice(before).trim()).toBe("true");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
   // Sixteen generated deals take 24–26 seconds on the shared CI runner.
 }, 60_000);
 
 test("Solitaire reports proven dead ends without hiding possible moves", async () => {
   const source = loadProject("solitaire.wrench");
-  const form = source.forms[0]!;
+  const form = source.forms[0];
   const project: ProjectDoc = {
     ...source,
     forms: [
@@ -1553,13 +1764,13 @@ test("Solitaire reports proven dead ends without hiding possible moves", async (
     expect(sample.vm.output().slice(before).trim()).toBe("true");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
 test("Card Table paints dragged cards last and releases from the pointer position", async () => {
   const source = loadProject("solitaire.wrench");
-  const form = source.forms[0]!;
+  const form = source.forms[0];
   const project: ProjectDoc = {
     ...source,
     forms: [
@@ -1571,7 +1782,7 @@ test("Card Table paints dragged cards last and releases from the pointer positio
           controls: form.doc.controls.filter((c) => c.name === "board"),
           code: `import "gui/form" for Form
 import "gui/pictures" for CanvasPaintEvent
-import "/Home/Library/Wrench/Libraries/Card Table.wrench" for CardTable
+import "@libraries/Card Table.wrench" for CardTable
 class Solitaire is Form {
   _table as Any
   formLoad(e as Any) {
@@ -1605,13 +1816,14 @@ class Solitaire is Form {
     const faces = async () =>
       (await sample.paint("board"))
         .filter(
-          (c) => c.op === "drawRoundRect" && c.paint.color === Color.hex("#fdfdfb").toString(),
+          (c): c is Extract<PainterCommand, { op: "drawRoundRect" }> =>
+            c.op === "drawRoundRect" && c.paint.color === Color.hex("#fdfdfb").toString(),
         )
         .filter((c) => c.y === 20)
         .map((c) => c.x);
     const wasteFaces = (await sample.paint("board"))
       .filter(
-        (c) =>
+        (c): c is Extract<PainterCommand, { op: "drawRoundRect" }> =>
           c.op === "drawRoundRect" &&
           c.paint.color === Color.hex("#fdfdfb").toString() &&
           c.y === 120,
@@ -1635,7 +1847,7 @@ class Solitaire is Form {
     expect(snapback[1]).toBeLessThanOrEqual(300);
     expect(sample.vm.errors()).toEqual([]);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 });
 
@@ -1664,9 +1876,11 @@ describe("project tests", () => {
           ]),
           onResult: (r) => results.push(r),
           snapshots: {
-            read: async (name) => projectResource(p, snapshotResourceName(name)),
-            write: async (name) => {
-              throw new Error(`${file} is missing the snapshot "${name}"`);
+            read: (name) => fixturePromise(() => projectResource(p, snapshotResourceName(name))),
+            write: (name) => {
+              return fixturePromise(() => {
+                throw new Error(`${file} is missing the snapshot "${name}"`);
+              });
             },
           },
         }).done;

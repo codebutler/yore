@@ -6,9 +6,9 @@
 
 using namespace yore::skia;
 namespace {
-// Registry and count are main-thread owned. Workers touch only their job's
+// Registry and count belong to the initiating thread. Jobs touch only their
 // isolated builder/result, publishing readiness with release/acquire ordering.
-size_t jobCount = 0;
+thread_local size_t jobCount = 0;
 struct TextJob : Object {
   std::thread worker;
   std::atomic<bool> ready{false};

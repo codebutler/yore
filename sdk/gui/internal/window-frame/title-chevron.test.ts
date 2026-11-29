@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 import { Box } from "../widgets/box.ts";
@@ -5,7 +6,7 @@ import { buildApplicationWindow } from "./application-window.ts";
 import { titleChevronShown, WindowTitleChevron } from "./title-chevron.ts";
 
 test("the title chevron is the chevron-down icon, not a text character", () => {
-  expect(new WindowTitleChevron().snapshot()).toMatchObject({
+  expect(widgetKernel(new WindowTitleChevron()).snapshot()).toMatchObject({
     kind: "icon",
     state: { content: { icon: "chevron-down" } },
   });
@@ -20,8 +21,8 @@ test("the chevron shows on hover, while the palette is open, and always on touch
   ] as const;
   for (const [state, shown] of cases) expect(titleChevronShown(state)).toBe(shown);
   const plain = new WindowTitleChevron();
-  expect(plain.snapshot().state.layout.hidden).toBe(true);
-  expect(plain.shown(true).snapshot().state.layout.hidden).toBe(false);
+  expect(widgetKernel(plain).snapshot().state.layout.hidden).toBe(true);
+  expect(widgetKernel(plain.shown(true)).snapshot().state.layout.hidden).toBe(false);
 });
 
 function texts(snapshot: RenderSnapshot): string[] {
@@ -56,11 +57,11 @@ const hooks = { publishState() {} };
 test("every app window's title is pressable with a chevron; a dialog's is plain", () => {
   const plain = buildApplicationWindow(new Box(), { name: "plain" }, hooks);
   const dialog = buildApplicationWindow(new Box(), { name: "Alert", dialog: "alert" }, hooks);
-  expect(icons(plain.snapshot())).toContain("chevron-down");
-  expect(texts(plain.snapshot())).not.toContain("▾");
-  expect(titleIsClickable(plain.snapshot())).toEqual([true]);
-  expect(icons(dialog.snapshot())).not.toContain("chevron-down");
-  expect(titleIsClickable(dialog.snapshot())).toEqual([false]);
+  expect(icons(widgetKernel(plain).snapshot())).toContain("chevron-down");
+  expect(texts(widgetKernel(plain).snapshot())).not.toContain("▾");
+  expect(titleIsClickable(widgetKernel(plain).snapshot())).toEqual([true]);
+  expect(icons(widgetKernel(dialog).snapshot())).not.toContain("chevron-down");
+  expect(titleIsClickable(widgetKernel(dialog).snapshot())).toEqual([false]);
 });
 
 test("a document window shows its icon; a plain window does not", () => {
@@ -74,7 +75,7 @@ test("a document window shows its icon; a plain window does not", () => {
   const titleIcons = (snapshot: RenderSnapshot): number =>
     (snapshot.state.content.windowTitleIcon === true ? 1 : 0) +
     snapshot.children.reduce((sum, child) => sum + titleIcons(child), 0);
-  expect(kinds(document.snapshot())).toContain("icon");
-  expect(titleIcons(document.snapshot())).toBe(1);
-  expect(titleIcons(plain.snapshot())).toBe(0);
+  expect(kinds(widgetKernel(document).snapshot())).toContain("icon");
+  expect(titleIcons(widgetKernel(document).snapshot())).toBe(1);
+  expect(titleIcons(widgetKernel(plain).snapshot())).toBe(0);
 });

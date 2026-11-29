@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import { tokenize, boundOf, splitTopLevel } from "./wikitext-tokenizer.js";
 
+/** @param {string} src */
 const types = (src) => tokenize(src).map((n) => n.type);
 
 test("boundOf finds the matching close honoring nesting", () => {

@@ -1,5 +1,5 @@
-import { checkboxFixture } from "/sdk/gui/internal/fixtures/checkbox.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
+import { checkboxFixture } from "../../../sdk/gui/internal/fixtures/checkbox.ts";
+import { createFixtureDomEnvironment as createDomUiEnvironment } from "./dom-owner.ts";
 
 export async function mountCheckboxFixture() {
   const host = document.createElement("div");
@@ -19,6 +19,7 @@ export async function mountCheckboxFixture() {
         checked: widget.isChecked(),
         semantic: widget.state.semantics.checked,
       })),
+    /** @param {boolean} value */
     cancel(value) {
       cancel = value;
     },

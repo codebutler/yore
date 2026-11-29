@@ -12,7 +12,7 @@ export const SelectChangeEvent = defineValue("SelectChangeEvent", {
   typeParams: [{ name: "T", bound: "Select" }],
   fields: { value: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Select")))) },
   fieldDocs: {
-    value: "The user picked an option: its value.",
+    value: "The user picked an item: an entry's value, or (rows by key) the picked key's text.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

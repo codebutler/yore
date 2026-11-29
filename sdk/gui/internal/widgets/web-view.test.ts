@@ -1,3 +1,6 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment, testSessionHost } from "../../test-environment.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -42,9 +45,9 @@ test("WebView retains sandboxed document state and typed in-document navigation"
     .onLink((href) => calls.push(["link", href]))
     .onForm((method, fields, action) => calls.push([method, fields, action]))
     .onLoad(() => loads++);
-  view.mount(renderer, "preview");
+  widgetKernel(view).mount(renderer, "preview");
 
-  expect(view.snapshot()).toMatchObject({
+  expect(widgetKernel(view).snapshot()).toMatchObject({
     kind: "web-view",
     state: {
       content: {
@@ -80,24 +83,24 @@ test("WebView retains sandboxed document state and typed in-document navigation"
 
 test("desktop chrome is a WebView request, not HTML authored by the caller", () => {
   const view = new WebView().document("<h1>Preview</h1>", { desktopChrome: true });
-  expect(view.snapshot().state.content).toMatchObject({
+  expect(widgetKernel(view).snapshot().state.content).toMatchObject({
     webDocument: "<h1>Preview</h1>",
     webDesktopChrome: true,
   });
   view.document("<h1>Plain</h1>");
-  expect(view.snapshot().state.content).toMatchObject({
+  expect(widgetKernel(view).snapshot().state.content).toMatchObject({
     webDocument: "<h1>Plain</h1>",
   });
-  expect(view.snapshot().state.content.webDesktopChrome).toBeUndefined();
+  expect(widgetKernel(view).snapshot().state.content.webDesktopChrome).toBeUndefined();
   view.document("<h1>Preview again</h1>", { desktopChrome: true }).source("/plain.html");
-  expect(view.snapshot().state.content.webDesktopChrome).toBeUndefined();
+  expect(widgetKernel(view).snapshot().state.content.webDesktopChrome).toBeUndefined();
 });
 
 test("WebView routes same-origin frame messages through closed renderer commands and events", () => {
   const renderer = new NativeWebRenderer();
   const calls: unknown[] = [];
   const view = new WebView().source("/player.html").onMessage((message) => calls.push(message));
-  view.mount(renderer, "player");
+  widgetKernel(view).mount(renderer, "player");
 
   view.postMessage({ cmd: "load" });
   expect(renderer.commands).toEqual([
@@ -108,7 +111,7 @@ test("WebView routes same-origin frame messages through closed renderer commands
       transfer: [],
     },
   ]);
-  expect(view.snapshot().state.interactions).toMatchObject({ webViewMessage: true });
+  expect(widgetKernel(view).snapshot().state.interactions).toMatchObject({ webViewMessage: true });
 
   renderer.emit({ type: "web-view-message", id: view.id, message: { type: "ready" } });
   expect(calls).toEqual([{ type: "ready" }]);
@@ -128,17 +131,23 @@ test("without web content of its own, a WebView shows its page with the register
   const starts: { canvas: Canvas; page: WebContentPage }[] = [];
   const calls: unknown[] = [];
   let events: WebContentEvents | null = null;
+  const readEvents = (): WebContentEvents | null => events;
   const webContent: WebContentSessionFactory = {
     label: "Test",
-    async start(canvas, page, reported) {
-      starts.push({ canvas, page });
-      events = reported;
-      return {
-        show: (next) => void calls.push(["show", next]),
-        postMessage: (message) => void calls.push(["post", message]),
-        park: (parked) => void calls.push(["park", parked]),
-        dispose: async () => void calls.push(["dispose"]),
-      };
+    start(canvas, page, reported) {
+      return fixturePromise(() => {
+        starts.push({ canvas, page });
+        events = reported;
+        return {
+          show: (next) => void calls.push(["show", next]),
+          postMessage: (message) => void calls.push(["post", message]),
+          park: (parked) => void calls.push(["park", parked]),
+          dispose: () => {
+            calls.push(["dispose"]);
+            return Promise.resolve();
+          },
+        };
+      });
     },
   };
   {
@@ -153,10 +162,10 @@ test("without web content of its own, a WebView shows its page with the register
     const host = recordingEnvironment(320, true, {
       host: { sessions: testSessionHost({ webContent }) },
     });
-    view.mount(renderer, "preview", host.environment);
+    widgetKernel(view).mount(renderer, "preview", host.environment);
     host.scheduler.flush();
     // Skia admits it: the page is drawn on a Canvas inside the view.
-    expect(admitSkiaSnapshots([view.snapshot()], "initial-snapshot").type).toBe(
+    expect(admitSkiaSnapshots([widgetKernel(view).snapshot()], "initial-snapshot").type).toBe(
       "admitted-for-current-checks",
     );
     await settle();
@@ -164,11 +173,11 @@ test("without web content of its own, a WebView shows its page with the register
 
     view.document("<p>One</p>");
     expect(starts).toHaveLength(1);
-    expect(starts[0]!.page).toEqual({
+    expect(starts[0].page).toEqual({
       document: "<p>One</p>",
       sandbox: { sameOrigin: true, forms: true },
     });
-    expect(starts[0]!.canvas).toBeInstanceOf(Canvas);
+    expect(starts[0].canvas).toBeInstanceOf(Canvas);
     await settle();
 
     view.document("<p>Two</p>");
@@ -195,11 +204,26 @@ test("without web content of its own, a WebView shows its page with the register
       false,
     );
 
-    events!.loaded();
-    events!.link("/about.md");
-    events!.form("POST", { a: "1" }, "/send");
-    events!.message({ ok: true });
-    events!.message(new ArrayBuffer(2)); // binary is not reported to onMessage
+    requiredFixtureValue(
+      readEvents(),
+      "without web content of its own, a WebView shows its page with the registered engine requires events",
+    ).loaded();
+    requiredFixtureValue(
+      readEvents(),
+      "without web content of its own, a WebView shows its page with the registered engine requires events",
+    ).link("/about.md");
+    requiredFixtureValue(
+      readEvents(),
+      "without web content of its own, a WebView shows its page with the registered engine requires events",
+    ).form("POST", { a: "1" }, "/send");
+    requiredFixtureValue(
+      readEvents(),
+      "without web content of its own, a WebView shows its page with the registered engine requires events",
+    ).message({ ok: true });
+    requiredFixtureValue(
+      readEvents(),
+      "without web content of its own, a WebView shows its page with the registered engine requires events",
+    ).message(new ArrayBuffer(2)); // binary is not reported to onMessage
     expect(seen).toEqual([
       ["load"],
       ["link", "/about.md"],
@@ -217,16 +241,18 @@ test("a renderer with web content of its own never starts the engine", async () 
   let started = 0;
   const webContent: WebContentSessionFactory = {
     label: "Test",
-    async start() {
-      started++;
-      throw new Error("unexpected");
+    start() {
+      return fixturePromise(() => {
+        started++;
+        throw new Error("unexpected");
+      });
     },
   };
   const host = recordingEnvironment(320, true, {
     host: { sessions: testSessionHost({ webContent }) },
   });
   const view = new WebView().document("<p>Native</p>");
-  view.mount(new NativeWebRenderer(), "native", host.environment);
+  widgetKernel(view).mount(new NativeWebRenderer(), "native", host.environment);
   await settle();
   expect(started).toBe(0);
 });
@@ -234,7 +260,7 @@ test("a renderer with web content of its own never starts the engine", async () 
 test("where its host offers no web engine, the view says so instead of drawing nothing", async () => {
   const view = new WebView().document("<p>Nowhere</p>");
   const host = recordingEnvironment(320, true, { host: { sessions: testSessionHost() } });
-  view.mount(new EngineWebRenderer(), "none", host.environment);
+  widgetKernel(view).mount(new EngineWebRenderer(), "none", host.environment);
   host.scheduler.flush();
   const error = console.error;
   console.error = () => {};
@@ -243,20 +269,24 @@ test("where its host offers no web engine, the view says so instead of drawing n
   } finally {
     console.error = error;
   }
-  expect(JSON.stringify(view.snapshot())).toContain("This desktop has no web engine.");
+  expect(JSON.stringify(widgetKernel(view).snapshot())).toContain(
+    "This desktop has no web engine.",
+  );
 });
 
 test("a view mounted with no UI environment never starts the engine, and says so", async () => {
   const view = new WebView().document("<p>Headless</p>");
-  view.mount(new EngineWebRenderer(), "recording");
+  widgetKernel(view).mount(new EngineWebRenderer(), "recording");
   await settle();
-  expect(JSON.stringify(view.snapshot())).toContain("This view needs a desktop to show a page.");
+  expect(JSON.stringify(widgetKernel(view).snapshot())).toContain(
+    "This view needs a desktop to show a page.",
+  );
 });
 
 test("a view with no session host says so too", async () => {
   const view = new WebView().document("<p>Sandboxed</p>");
   const host = recordingEnvironment();
-  view.mount(new EngineWebRenderer(), "sandbox", host.environment);
+  widgetKernel(view).mount(new EngineWebRenderer(), "sandbox", host.environment);
   host.scheduler.flush();
   const error = console.error;
   console.error = () => {};
@@ -265,5 +295,7 @@ test("a view with no session host says so too", async () => {
   } finally {
     console.error = error;
   }
-  expect(JSON.stringify(view.snapshot())).toContain("This desktop has no web engine.");
+  expect(JSON.stringify(widgetKernel(view).snapshot())).toContain(
+    "This desktop has no web engine.",
+  );
 });

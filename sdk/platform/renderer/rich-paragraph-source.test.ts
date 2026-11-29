@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { RichParagraphSource } from "./rich-paragraph-source.ts";
@@ -47,7 +48,11 @@ test("forced breaks differ from authored whitespace and terminal paragraph place
     ["a<br><br>", "a\n"],
     ["a<br> ", "a"],
   ]) {
-    const source = new RichParagraphSource(parse(`<p>${html}</p>`), [0], () => false);
+    const source = new RichParagraphSource(
+      parse(`<p>${required(html, "expected HTML case")}</p>`),
+      [0],
+      () => false,
+    );
     const projection = new RichTextWhitespace(source.text, "normal", source.hardBreaks);
     expect(projection.text).toBe(expected);
     for (let at = 0; at <= projection.text.length; at++)

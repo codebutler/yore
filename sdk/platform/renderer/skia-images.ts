@@ -76,7 +76,7 @@ export class SkiaImages<TKey = WidgetId> {
       const height = Math.max(1, Math.round(document.height ?? width / ratio));
       // An image's own size is untrusted: refuse one too large to draw.
       if (width > 4096 || height > 4096)
-        throw new Error(`SVG image is too large to draw: ${width}x${height}`);
+        throw new Error(`SVG image is too large to draw: ${String(width)}x${String(height)}`);
       const surface = this.kit.MakeSurface(width, height);
       if (!surface) return null;
       try {
@@ -168,7 +168,10 @@ export class SkiaImages<TKey = WidgetId> {
           source.data,
           source.width * 4,
         );
-        if (!image) throw new Error(`Could not make a ${source.width}x${source.height} image`);
+        if (!image)
+          throw new Error(
+            `Could not make a ${String(source.width)}x${String(source.height)} image`,
+          );
       }
       entry.image = image;
       entry.pending = false;

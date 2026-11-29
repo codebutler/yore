@@ -1,6 +1,7 @@
 // Retained source-code editor capability. A shared editing session owns behavior;
 // DOM and native projections consume its document-shaped state.
 
+import { flagLog } from "../../../platform/perf-debug.ts";
 import { EditorChromeWidgets } from "./editor-chrome-widgets.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 
@@ -130,9 +131,22 @@ export class CodeEditor extends Widget {
       () => this.#state.readOnly,
       () => this._root?.editing(this.id, { input: { type: "read" } }).session ?? null,
     ));
-    this.onCodeEditorHoverPositionEvent((event) => chrome.hover(event.offset));
-    this.onCodeEditorChromeEvent((event) => chrome.observe(event.chrome));
+    this.onCodeEditorHoverPositionEvent((event) => {
+      chrome.hover(event.offset);
+    });
+    this.onCodeEditorChromeEvent((event) => {
+      chrome.observe(event.chrome);
+    });
     this.onCodeEditorChangeEvent((event) => {
+      flagLog(
+        "yore.codeEditor.inputDebug",
+        "code-editor-input",
+        "change",
+        this.id,
+        event.userEdit ? "user" : "code",
+        "length",
+        event.document.length,
+      );
       this.#observeState({ document: event.document });
       if (this.#commandLine) this.#commandHeight();
     });
@@ -172,6 +186,19 @@ export class CodeEditor extends Widget {
   }
 
   #setState(changes: Partial<CodeEditorState>): this {
+    // localStorage["yore.codeEditor.inputDebug"]="1" traces what reaches an
+    // editor (with the Skia renderer's text input, `[code-editor-input]`): a
+    // document a program loads replaces whatever was typed before it.
+    if (changes.document !== undefined && changes.document !== this.#state.document)
+      flagLog(
+        "yore.codeEditor.inputDebug",
+        "code-editor-input",
+        "doc",
+        this.id,
+        this.lifecycle,
+        "length",
+        changes.document.length,
+      );
     this.#state = { ...this.#state, ...changes };
     if (this.#fit && changes.document !== undefined) this.#fitHeight();
     if (
@@ -441,7 +468,13 @@ export class CodeEditor extends Widget {
     return result.value;
   }
 
-  /** Binds the text to a shared editing session (null: its own text again). */
+  /**
+   * Binds the text to a shared editing session (null: its own text again).
+   *
+   * @wren-ts-only It binds the editor to a live shared-editing document (a Yjs text). A Wren
+   * program shares a document through YoreLink's Session instead; sharing a CodeEditor that way
+   * comes with G7.3's document sharing.
+   */
   collaboration(collaboration: CodeEditorCollaborationId | null): this {
     return this.#setState({ collaboration });
   }
@@ -624,7 +657,9 @@ export class CodeEditor extends Widget {
    * @wren-design
    */
   onChange(handler: (document: string) => void): this {
-    return this.onCodeEditorChangeEvent((event) => handler(event.document));
+    return this.onCodeEditorChangeEvent((event) => {
+      handler(event.document);
+    });
   }
 
   /**
@@ -644,50 +679,68 @@ export class CodeEditor extends Widget {
    * @wren-design
    */
   onSelectionChange(handler: (selection: CodeEditorSelection) => void): this {
-    return this.onCodeEditorSelectionEvent((event) => handler(event.selection));
+    return this.onCodeEditorSelectionEvent((event) => {
+      handler(event.selection);
+    });
   }
 
   /** The editor took the focus. */
   override onFocus(handler: () => void): this {
-    return this.onCodeEditorFocusEvent(() => handler());
+    return this.onCodeEditorFocusEvent(() => {
+      handler();
+    });
   }
 
   /** A click in the breakpoint gutter, with the 1-based line clicked. */
   onToggleBreakpoint(handler: (line: number) => void): this {
-    return this.onCodeEditorBreakpointEvent((event) => handler(event.line));
+    return this.onCodeEditorBreakpointEvent((event) => {
+      handler(event.line);
+    });
   }
 
   /** An edit moved breakpoint marks; `lines` is the whole new set. */
   onBreakpointsMoved(handler: (lines: readonly number[]) => void): this {
-    return this.onCodeEditorBreakpointsMovedEvent((event) => handler(event.lines));
+    return this.onCodeEditorBreakpointsMovedEvent((event) => {
+      handler(event.lines);
+    });
   }
 
   /** With `dataTips(true)`: the pointer rests on an expression, or left it
    *  (null). Answer with `dataTip`. */
   onHoverExpression(handler: (hover: CodeEditorHover | null) => void): this {
-    return this.onCodeEditorHoverEvent((event) => handler(event.hover));
+    return this.onCodeEditorHoverEvent((event) => {
+      handler(event.hover);
+    });
   }
 
   /** With `commandLine()`: Enter submitted this document. */
   onSubmit(handler: (document: string) => void): this {
-    return this.onCodeEditorSubmitEvent((event) => handler(event.document));
+    return this.onCodeEditorSubmitEvent((event) => {
+      handler(event.document);
+    });
   }
 
   /** With `commandLine()`: Up on the first line (previous) or Down on the
    *  last (next) asked for a history step. */
   onHistoryStep(handler: (direction: "previous" | "next") => void): this {
-    return this.onCodeEditorHistoryEvent((event) => handler(event.direction));
+    return this.onCodeEditorHistoryEvent((event) => {
+      handler(event.direction);
+    });
   }
 
   /** The completion list opened (true) or closed (false). */
   onCompletionChange(handler: (open: boolean) => void): this {
-    return this.onCodeEditorCompletionEvent((event) => handler(event.open));
+    return this.onCodeEditorCompletionEvent((event) => {
+      handler(event.open);
+    });
   }
 
   /** A lightbulb was clicked: its 1-based line and where it is drawn (a
    *  menu of the line's code actions opens under it). */
   onCodeActionClick(handler: (line: number, bounds: CodeEditorBounds) => void): this {
-    return this.onCodeEditorCodeActionEvent((event) => handler(event.line, event.bounds));
+    return this.onCodeEditorCodeActionEvent((event) => {
+      handler(event.line, event.bounds);
+    });
   }
 
   /** A test's ▶ was clicked: its 1-based line and where it is drawn.
@@ -700,13 +753,15 @@ export class CodeEditor extends Widget {
    * ```
    */
   onTestMarkClick(handler: (line: number, bounds: CodeEditorBounds) => void): this {
-    return this.onCodeEditorTestMarkEvent((event) => handler(event.line, event.bounds));
+    return this.onCodeEditorTestMarkEvent((event) => {
+      handler(event.line, event.bounds);
+    });
   }
 
   /** The link of the data tip shown for this place was clicked. */
   onDataTipLink(handler: (at: CodeEditorSelection) => void): this {
-    return this.onCodeEditorDataTipLinkEvent((event) =>
-      handler({ line: event.line, col: event.col }),
-    );
+    return this.onCodeEditorDataTipLinkEvent((event) => {
+      handler({ line: event.line, col: event.col });
+    });
   }
 }

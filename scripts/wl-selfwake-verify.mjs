@@ -24,6 +24,7 @@ const URL = `http://localhost:${PORT}/index.html?user=eyes&mocknet=1`;
 
 const browser = await chromium.launch({ args: ["--no-sandbox"], headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+/** @type {string[]} */
 const keep = [];
 page.on("console", (m) => {
   const t = m.text();
@@ -34,7 +35,9 @@ page.on("console", (m) => {
   )
     keep.push(t);
 });
-page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERR>", e.message);
+});
 
 await page.addInitScript(() => {
   window.__linuxWlDebug = true;
@@ -44,11 +47,18 @@ await page.waitForTimeout(2000);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
-  const sess = await linux.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!linux.openConsole) throw new Error("Linux app has no openConsole intent");
+  const sess = admitLinuxProbeConsole(await linux.openConsole());
   window.__wlSess = sess;
 });
+/** @param {string} line @param {number} [waitMs] */
 async function sh(line, waitMs = 1500) {
-  await page.evaluate((l) => window.__wlSess.write(l + "\n"), line);
+  await page.evaluate((l) => {
+    const sess = window.__wlSess;
+    if (!sess) throw new Error("Linux console session is absent");
+    sess.write(l + "\n");
+  }, line);
   await page.waitForTimeout(waitMs);
 }
 
@@ -67,7 +77,15 @@ for (let i = 0; i < 8; i++) {
 for (let i = 0; i < 12; i++) {
   const ok = await page.evaluate(() => {
     const w = document.querySelector('.yore-window[app="linux"]');
-    const c = w && (w.$root || w.shadowRoot).querySelector("canvas");
+    const c =
+      w &&
+      (() => {
+        /** @type {unknown} */ const legacyRoot = Reflect.get(w, "$root");
+        const root = legacyRoot || w.shadowRoot;
+        if (!(root instanceof Element) && !(root instanceof DocumentFragment))
+          throw new TypeError("Diagnostic requires a DOM window root");
+        return root;
+      })().querySelector("canvas");
     return c && c.width > 1;
   });
   if (ok) break;
@@ -75,11 +93,20 @@ for (let i = 0; i < 12; i++) {
 }
 
 // Dispatch a real pointer event on the surface canvas. NO sh() afterward.
+/** @param {number} fracX @param {number} fracY */
 async function pointAt(fracX, fracY) {
   await page.evaluate(
     ({ fracX, fracY }) => {
       const w = document.querySelector('.yore-window[app="linux"]');
-      const c = (w.$root || w.shadowRoot).querySelector("canvas");
+      const c = (() => {
+        if (!w) throw new Error("Diagnostic Linux DOM window is absent");
+        /** @type {unknown} */ const legacyRoot = Reflect.get(w, "$root");
+        const root = legacyRoot || w.shadowRoot;
+        if (!(root instanceof Element) && !(root instanceof DocumentFragment))
+          throw new TypeError("Diagnostic requires a DOM window root");
+        return root;
+      })().querySelector("canvas");
+      if (!c) throw new Error("Diagnostic Linux canvas is absent");
       const r = c.getBoundingClientRect();
       const cx = r.left + r.width * fracX;
       const cy = r.top + r.height * fracY;
@@ -99,6 +126,7 @@ async function pointAt(fracX, fracY) {
   );
 }
 
+/** @param {string} p */
 const winShot = (p) => page.locator('.yore-window[app="linux"]').first().screenshot({ path: p });
 
 // Let the guest go FULLY IDLE (no sh, no input) before the test.
@@ -119,7 +147,9 @@ const a = readFileSync(`${PREFIX}-pos1.png`);
 const b = readFileSync(`${PREFIX}-pos2.png`);
 const tracked = !(a.length === b.length && a.equals(b));
 console.log("===== CURSOR SELF-WAKE =====");
-console.log(`pos1 ${a.length}B  pos2 ${b.length}B  =>  pupils tracked WITHOUT pumping: ${tracked}`);
+console.log(
+  `pos1 ${String(a.length)}B  pos2 ${String(b.length)}B  =>  pupils tracked WITHOUT pumping: ${String(tracked)}`,
+);
 
 // ---- weston-flowers self-animation (frame-callback delivery, no input) ----
 await sh("weston-flowers & echo FLOWERS", 2500);
@@ -131,6 +161,7 @@ for (let i = 0; i < 6; i++) {
 const flowersIdx = await page.evaluate(
   () => document.querySelectorAll('.yore-window[app="linux"]').length - 1,
 );
+/** @param {string} p */
 const flowerShot = (p) =>
   page.locator('.yore-window[app="linux"]').nth(flowersIdx).screenshot({ path: p });
 // NO input, NO sh: if the flower animates, frame-callback events are being
@@ -145,10 +176,10 @@ try {
   const f2 = readFileSync(`${PREFIX}-flower2.png`);
   animated = !(f1.length === f2.length && f1.equals(f2));
 } catch (e) {
-  console.log("flower compare skipped:", e.message);
+  console.log("flower compare skipped:", String(e instanceof Error ? e.message : e));
 }
 console.log("===== WESTON-FLOWERS SELF-ANIMATION =====");
-console.log(`flower self-animated WITHOUT input: ${animated}`);
+console.log(`flower self-animated WITHOUT input: ${String(animated)}`);
 
 console.log("===== KEY LOGS =====");
 for (const l of keep.slice(0, 40)) console.log("LOG>", l);

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 // Every Wren text pc ships, for the tests that must hold over all of them:
 // the diagnostics' false-positive gate (language/diagnostics.test.ts), the
 // formatter's idempotence and semantic checks (format.test.ts) and the code
@@ -12,6 +14,7 @@ import { SLIDE_PRELUDE } from "../../apps/slide/script-prelude.ts";
 import { starterIndex } from "../../apps/spin/store.ts";
 import { parseProject, type ProjectDoc } from "./runtime/project-model.ts";
 import { resolveLibraries, type ResolvedLibraries } from "./runtime/libraries.ts";
+import { resolveLibraryPath } from "./module-names.ts";
 import { SAMPLES } from "../../apps/wrench/sample-catalog.ts";
 import { generatedDocs } from "./reference.ts";
 
@@ -50,16 +53,16 @@ function wrenFences(
   for (const { name: file, markdown } of texts) {
     const lines = markdown.split("\n");
     for (let i = 0; i < lines.length; i++) {
-      const open = /^\s*```(\S*)\s*(.*)$/.exec(lines[i]!);
+      const open = /^\s*```(\S*)\s*(.*)$/.exec(lines[i]);
       if (!open) continue;
       const body: string[] = [];
       let j = i + 1;
-      while (j < lines.length && !/^\s*```\s*$/.test(lines[j]!)) body.push(lines[j++]!);
+      while (j < lines.length && !/^\s*```\s*$/.test(lines[j])) body.push(lines[j++]);
       if (open[1] === "wren")
         out.push({
-          name: `${file}:${i + 1}`,
+          name: `${file}:${String(i + 1)}`,
           source: body.join("\n"),
-          error: /\berror\b/.test(open[2]!),
+          error: /\berror\b/.test(open[2]),
         });
       i = j;
     }
@@ -85,10 +88,17 @@ export async function wrenchSampleLibraries(
   const entry = SAMPLES.find((s) => s.file === file);
   if (!entry?.libraries) return null;
   const dir = join(ROOT, "apps", "wrench", "samples");
-  const at = (path: string) => entry.libraries?.[path];
-  return resolveLibraries(project, `/Home/Documents/${file}`, async (path) => {
-    const sample = at(path);
-    return sample ? readFileSync(join(dir, sample), "utf8") : null;
+  // The catalog names each library as the sample's import does; the reader
+  // is asked for the path that import resolves to.
+  const at = (path: string) =>
+    Object.entries(entry.libraries ?? {}).find(
+      ([name]) => resolveLibraryPath(`/Home/Documents/${file}`, name) === path,
+    )?.[1];
+  return resolveLibraries(project, `/Home/Documents/${file}`, (path) => {
+    return fixturePromise(() => {
+      const sample = at(path);
+      return sample ? readFileSync(join(dir, sample), "utf8") : null;
+    });
   });
 }
 
@@ -159,9 +169,10 @@ export function seededWebPages(): CorpusText[] {
     // The seeded site's page is a template literal in system-defaults.ts.
     {
       name: "shell/system-defaults.ts site index",
-      body: /const body = `(# Welcome to [\s\S]*?)(?<!\\)`;/
-        .exec(defaults)![1]!
-        .replace(/\\(.)/g, "$1"),
+      body: requireFixture(
+        /const body = `(# Welcome to [\s\S]*?)(?<!\\)`;/.exec(defaults),
+        "corpus.test.ts:162: expected /const body = `(# Welcome to [\\s\\S]*?)(?<!\\\\)`;/ .exec(defaults)",
+      )[1].replace(/\\(.)/g, "$1"),
     },
   ];
   return pages.map(({ name, body }) => ({
@@ -174,5 +185,8 @@ export function seededWebPages(): CorpusText[] {
  *  sdk/system/web/render.ts. */
 export function webPageRuntime(): string {
   const render = readFileSync(join(ROOT, "sdk", "system", "web", "render.ts"), "utf8");
-  return /const RUNTIME = `([\s\S]*?)`;/.exec(render)![1]!.replace(/\$\{\w+\}/g, "");
+  return requireFixture(
+    /const RUNTIME = `([\s\S]*?)`;/.exec(render),
+    "corpus.test.ts:177: expected /const RUNTIME = `([\\s\\S]*?)`;/.exec(render)",
+  )[1].replace(/\$\{\w+\}/g, "");
 }

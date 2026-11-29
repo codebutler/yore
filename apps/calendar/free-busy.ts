@@ -1,5 +1,5 @@
 // One Calendar room per running app. Requests and answers are signed and targeted.
-import { join, type Room } from "../../sdk/net/rooms.ts";
+import { join, type Room, type RoomMessage } from "../../sdk/net/rooms.ts";
 import { publicIdentity, sign, verify } from "../../sdk/system/identity.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
@@ -65,6 +65,19 @@ export function cachedAnswer(pubkey: string, start: number, end: number): Answer
   return answer;
 }
 
+/** Rooms currently ignore listener results. Protocol work starts immediately;
+ * report its original failure and contain failures from diagnostics themselves. */
+function observeProtocolFailure(completion: Promise<void>, phase: string): void {
+  void completion.catch(async (error: unknown) => {
+    try {
+      const logger: { error(...args: unknown[]): unknown } = console;
+      await Promise.resolve(logger.error(`[calendar-fb] ${phase} failed:`, error));
+    } catch {
+      // A diagnostic failure must not become another unhandled rejection.
+    }
+  });
+}
+
 export function createFreeBusy(opts: {
   getEvents: () => CalendarEventRecord[];
   audience?: () => Audience;
@@ -124,7 +137,7 @@ export function createFreeBusy(opts: {
       const identity = await publicIdentity();
       const hello = joined.channel("hello");
       const fb = joined.channel("fb");
-      hello.onMessage(async (message) => {
+      const receiveHello = async (message: RoomMessage): Promise<void> => {
         const parsed = parseHello(message.data);
         if (!parsed) {
           debug("hello rejected", message.from, "malformed");
@@ -141,11 +154,14 @@ export function createFreeBusy(opts: {
         peerByKey.set(parsed.pubkey, parsed.peerId);
         for (const wake of helloWaiters.get(parsed.pubkey) ?? []) wake();
         debug("hello accepted", parsed.pubkey, parsed.peerId);
+      };
+      hello.onMessage((message) => {
+        observeProtocolFailure(receiveHello(message), "hello");
       });
       joined.onLeave((peer) => {
         for (const [key, id] of peerByKey) if (id === peer) peerByKey.delete(key);
       });
-      fb.onMessage(async (message) => {
+      const receiveFreeBusy = async (message: RoomMessage): Promise<void> => {
         const request = parseRequest(message.data);
         if (request) {
           debug("request received", request.id, message.from);
@@ -219,6 +235,9 @@ export function createFreeBusy(opts: {
           busy: reply.busy,
           fetchedAt: Date.now(),
         });
+      };
+      fb.onMessage((message) => {
+        observeProtocolFailure(receiveFreeBusy(message), "message");
       });
       hello.announce(
         asWire({
@@ -230,7 +249,7 @@ export function createFreeBusy(opts: {
       );
       return joined;
     })()
-      .catch((error) => {
+      .catch((error: unknown) => {
         debug("room join failed", error);
         return null;
       })

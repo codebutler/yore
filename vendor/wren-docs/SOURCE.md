@@ -4,7 +4,7 @@ Pristine copies from the codebutler/wren fork (MIT, see `LICENSE`). Fetched
 by `vendor/wren-docs/fetch.sh`; **do not hand-edit** — re-run it.
 
 - Fork:   https://github.com/codebutler/wren.git
-- Commit: c9c0560f5fb7538b2939a53525deb7a2c88f2f2c (the commit `vendor/wren/build.sh` builds)
+- Commit: 637666c2dc1e41a345dcbf750141311502d8f002 (the commit `vendor/wren/build.sh` builds)
 
 What uses it:
 - `doc/*.markdown`, `doc/modules/**` — the originals of Help's adapted

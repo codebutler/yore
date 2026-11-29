@@ -1,0 +1,13 @@
+{
+  "files": [
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/counts09.txt" },
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/tgr09001.zip" },
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/tgr09003.zip" },
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/tgr09005.zip" },
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/tgr09007.zip" },
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/tgr09009.zip" },
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/tgr09011.zip" },
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/tgr09013.zip" },
+    { "type": "file", "path": "tiger/TIGER2002/09_ct/tgr09015.zip" }
+  ]
+}

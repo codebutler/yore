@@ -78,7 +78,12 @@ export function watchLibraries(deps: LibraryWatchDeps): LibraryWatch {
     for (const line of untrack(() => key.get()).split("\n"))
       if (line) files.add(line.slice(0, line.indexOf(" ")));
     unwatch();
-    for (const file of files) stops.push(deps.watch(file, () => changed.set(changed.get() + 1)));
+    for (const file of files)
+      stops.push(
+        deps.watch(file, () => {
+          changed.set(changed.get() + 1);
+        }),
+      );
     resolved.set(result);
   }
 
@@ -114,7 +119,7 @@ export function watchLibraries(deps: LibraryWatchDeps): LibraryWatch {
 // anything in it changes.
 
 /** Where the Controls packs are. */
-export { SAMPLE_CONTROLS as CONTROLS_FOLDER } from "./sample-catalog.ts";
+export { controlsFolder } from "./sample-catalog.ts";
 
 export interface ControlPacksDeps {
   /** The `.wrench` files in the folder, as paths ([] when there is none). */

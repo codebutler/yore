@@ -14,6 +14,10 @@ export function projectBrowserPreferences(preferences: AppearancePreferences): (
     document.documentElement.setAttribute("data-accent", current.accent);
     document.documentElement.setAttribute("data-color-scheme", current.colorScheme);
     document.documentElement.style.colorScheme = current.colorScheme;
+    document.documentElement.style.setProperty(
+      "--text-caret-shape",
+      current.textCaretStyle ?? "block",
+    );
   };
   // `--font-mono` (theme-colors.css) follows this attribute, so every DOM
   // text styled with it changes face in place.

@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { beginSpeechSession, ownVoice } from "./lifetime.ts";
 test("session awaits already-started disposal and stale owners cannot retire replacements", async () => {
@@ -24,8 +25,10 @@ test("session awaits already-started disposal and stale owners cannot retire rep
   await end();
   await close();
   let cleaned = false;
-  ownVoice(async () => {
-    cleaned = true;
+  ownVoice(() => {
+    return fixturePromise(() => {
+      cleaned = true;
+    });
   });
   await next();
   expect(cleaned).toBe(true);
@@ -33,14 +36,18 @@ test("session awaits already-started disposal and stale owners cannot retire rep
 test("session attempts all owners and retains teardown failure identity", async () => {
   const end = beginSpeechSession(),
     error = new Error("cleanup failed");
-  ownVoice(async () => {
-    throw error;
+  ownVoice(() => {
+    return fixturePromise(() => {
+      throw error;
+    });
   });
   let cleaned = false;
-  ownVoice(async () => {
-    cleaned = true;
+  ownVoice(() => {
+    return fixturePromise(() => {
+      cleaned = true;
+    });
   });
-  const failure = await end().catch((error) => error);
+  const failure = await end().catch((error: unknown) => error);
   expect(failure.errors).toEqual([error]);
   expect(cleaned).toBe(true);
 });

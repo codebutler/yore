@@ -1,0 +1,62 @@
+/**
+ * The host's file panels: where the Open, Save and Choose Folder dialogs come
+ * from, and how an item is moved to the Trash.
+ *
+ * Every platform root binds one. YoreOS binds the Yore picker
+ * (`sdk/system/dialog/internal/file-picker.ts`); a host with its own panels
+ * binds those. A dialog asked for with nothing bound throws "File panels are
+ * not bound": there is no silent fallback to another picker.
+ */
+
+import type { Window } from "../gui/toolkit.ts";
+
+/** What a dialog asks the panel for. */
+export interface FilePanelRequest {
+  /** A file, a folder, either one, or a place to save. */
+  readonly mode: "file" | "directory" | "any" | "save";
+  /** Several items can be picked (never for "save"). */
+  readonly multiple?: boolean;
+  readonly title?: string;
+  /** Guidance shown inside the panel. */
+  readonly message?: string;
+  /** The OK button's label; none: the host's own. */
+  readonly okLabel?: string;
+  /** The folder the panel starts in. */
+  readonly startPath?: string;
+  /** The name a Save panel suggests. */
+  readonly defaultName?: string;
+  /** The kinds of file that can be picked: extensions (".png"), MIME types
+   *  ("image/png", "image/*") or Yore file kinds ("note", "image", "music",
+   *  "movie", "file"). */
+  readonly types?: readonly string[];
+  /** The window the panel belongs to, as a sheet; none: a free-standing
+   *  panel. A host that cannot hang a panel from this window opens it
+   *  free-standing. */
+  readonly parent?: Window | null;
+}
+
+/** A host's file panels. */
+export interface FilePanelHost {
+  /** The paths picked, or null when the user cancelled. */
+  pick(request: FilePanelRequest, signal?: AbortSignal): Promise<string[] | null>;
+  /** Moves an item to the Trash; resolves with where it went. */
+  trash(path: string): Promise<string>;
+}
+
+let current: FilePanelHost | null = null;
+
+export function bindFilePanelHost(host: FilePanelHost): () => void {
+  if (current) throw new Error("File panels are already bound");
+  current = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (current === host) current = null;
+  };
+}
+
+/** The bound file panels, or null when the host has bound none. */
+export function filePanelHost(): FilePanelHost | null {
+  return current;
+}

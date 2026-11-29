@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // Shared "Export" for document-window apps (Text/Page/Slide/Sheet/Paint).
 // The document commands offer it as Export (`doc.export`, after Save);
 // this module owns the format catalogue, the menu shape (single
@@ -23,7 +24,8 @@
 
 import { pickPath } from "../../dialog/internal/file-picker.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
-import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "../../files.ts";
+import { folder, write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "../../files.ts";
+import { isDraftPath } from "../model.ts";
 import type { DocWin, DocumentCfg } from "../../documents.ts";
 import { Menu } from "../../../gui/toolkit.ts";
 import { recordFor, type ExportFormatMeta } from "./doc-export-record.ts";
@@ -70,10 +72,10 @@ async function currentPath(win: DocWin): Promise<string | null> {
 }
 
 function formatIds(documentCfg: DocumentCfg, win: DocWin): string[] {
-  const ex = documentCfg?.exporter;
+  const ex = documentCfg.exporter;
   if (!ex) return [];
   const ids = typeof ex.formats === "function" ? ex.formats(win) : ex.formats;
-  return (ids || []).filter((id) => Object.hasOwn(FORMAT_META, id));
+  return ids.filter((id) => Object.hasOwn(FORMAT_META, id));
 }
 
 // Build the title-menu entry for this window: a single "Export to X…"
@@ -101,17 +103,17 @@ export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): Menu
 export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId: string) {
   // Exporting is an operation on THIS document window — overwrite confirm and
   // failure notices sheet onto it.
-  const meta = FORMAT_META[formatId];
-  const ex = documentCfg?.exporter;
+  const meta = propertyAt(FORMAT_META, formatId);
+  const ex = documentCfg.exporter;
   if (!meta || !ex || typeof ex.build !== "function") return;
 
   const srcPath = await currentPath(win);
   const stem = stripExt(basename(srcPath || "")) || documentCfg.appLabel || "Document";
   const defaultName = `${stem}.${meta.ext}`;
   // Start the picker in the document's own folder, except for drafts —
-  // those live in the hidden Library tree, so steer to Documents instead.
-  let startPath = srcPath ? dirname(srcPath) : "/Home/Documents";
-  if (!startPath || startPath.startsWith("/Home/Library")) startPath = "/Home/Documents";
+  // those live in the app's data folder, so steer to Documents instead.
+  const inPlace = srcPath && !isDraftPath(documentCfg, srcPath) ? dirname(srcPath) : "";
+  const startPath = inPlace || folder("documents");
 
   // Ask for the destination first so the dialog opens instantly; the
   // (possibly slow) rasterization happens only after the user commits.

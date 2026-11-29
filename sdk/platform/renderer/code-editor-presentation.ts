@@ -13,6 +13,7 @@ export const CODE_EDITOR_PRESENTATION = {
   markerGutterWidth: 16,
   lineNumberDigitWidth: 8,
   lineNumberPadding: 18,
+  lineNumberInsetRight: 8,
   lineNumberOpacity: 0.5,
   gutterAccentMix: 0.06,
   gutterBorderOpacity: 0.16,

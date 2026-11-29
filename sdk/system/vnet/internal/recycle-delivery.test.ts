@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type * as Vnet from "../../vnet.ts";
+import { required } from "../../../std/testing/required.ts";
 // recycle-delivery.test.ts — does the consent-driven stack RE-CYCLE
 // (disable()+enable(), how maybeOfferUplinkOnEgress brings wan0 up) break
 // server→guest UDP delivery for a port that stays attached across it?
@@ -13,14 +14,14 @@
 import { test, expect, beforeAll, afterEach } from "bun:test";
 import { encodeQuery, parseFirstA } from "./wan/dns.ts";
 
-let vnet;
+let loadedVnet: typeof Vnet | undefined;
 beforeAll(async () => {
-  vnet = await import("../../vnet.ts");
+  loadedVnet = await import("../../vnet.ts");
 });
 
 afterEach(async () => {
   try {
-    await vnet?.disable?.({ persist: false });
+    await loadedVnet?.disable({ persist: false });
   } catch {
     /* ignore */
   }
@@ -32,8 +33,12 @@ afterEach(async () => {
   }
 });
 
-const hex = (s) => Uint8Array.from(s.match(/../g).map((b) => parseInt(b, 16)));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hex = (s: string) => {
+  const bytes = s.match(/../g);
+  if (!bytes) throw new Error("Expected hexadecimal fixture bytes");
+  return Uint8Array.from(bytes.map((b) => parseInt(b, 16)));
+};
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const GUEST_MAC = hex("00221538b03d");
 const GW_MAC = hex("525400cb0001");
 const GUEST_IP = [10, 0, 2, 100];
@@ -46,13 +51,13 @@ const ARP_REQ = hex(
     "0a000201",
 );
 
-function checksum16(bytes) {
+function checksum16(bytes: Uint8Array) {
   let sum = 0;
   for (let i = 0; i < bytes.length; i += 2) sum += (bytes[i] << 8) | (bytes[i + 1] || 0);
   while (sum >> 16) sum = (sum & 0xffff) + (sum >> 16);
   return ~sum & 0xffff;
 }
-function udpFrame(srcPort, dstPort, payload) {
+function udpFrame(srcPort: number, dstPort: number, payload: Uint8Array) {
   const udp = new Uint8Array(8 + payload.length);
   const uv = new DataView(udp.buffer);
   uv.setUint16(0, srcPort);
@@ -79,7 +84,7 @@ function udpFrame(srcPort, dstPort, payload) {
   eth.set(ip, 14);
   return eth;
 }
-function udpPayloadToGuest(frame) {
+function udpPayloadToGuest(frame: Uint8Array) {
   if (frame.length < 42) return null;
   for (let i = 0; i < 6; i++) if (frame[i] !== GUEST_MAC[i]) return null;
   if (frame[12] !== 0x08 || frame[13] !== 0x00) return null;
@@ -95,23 +100,34 @@ function udpPayloadToGuest(frame) {
 
 /** A persistent guest port: a controllable readable (inject) + a collecting writable. */
 function makePersistentGuest() {
-  let push;
-  const readable = new ReadableStream({
+  let push: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const readable = new ReadableStream<Uint8Array>({
     start(c) {
       push = c;
     },
   });
-  const got = [];
-  const writable = new WritableStream({
+  const got: Uint8Array[] = [];
+  const writable = new WritableStream<Uint8Array>({
     write(f) {
       got.push(f);
     },
   });
-  return { stream: { readable, writable }, inject: (f) => push.enqueue(f), got };
+  return {
+    stream: { readable, writable },
+    inject: (f: Uint8Array) => {
+      required(push, "Guest stream starts synchronously").enqueue(f);
+    },
+    got,
+  };
 }
 
 /** Fire an A query for `name` and wait for the answered IP through `got`, or null. */
-async function askGuest(guest, name, srcPort, ms = 3000) {
+async function askGuest(
+  guest: ReturnType<typeof makePersistentGuest>,
+  name: string,
+  srcPort: number,
+  ms = 3000,
+) {
   const before = guest.got.length;
   guest.inject(ARP_REQ);
   await sleep(80);
@@ -131,6 +147,7 @@ async function askGuest(guest, name, srcPort, ms = 3000) {
 }
 
 test("a local .internal lookup still reaches the guest after a stack re-cycle", async () => {
+  const vnet = required(loadedVnet, "beforeAll loads virtual networking");
   await vnet.enable({ persist: false });
   const guest = makePersistentGuest();
   const port = vnet.addPort(guest.stream, { mac: "00:22:15:38:b0:3d" });

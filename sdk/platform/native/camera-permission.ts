@@ -43,7 +43,7 @@ export async function waitForCameraPermission(
         "NotAllowedError: macOS will not ask for the camera on behalf of the app that started this desktop",
       );
     if (state === -2) throw named(nativeFailure());
-    if (state !== 0) throw new Error(`Unexpected camera permission state: ${state}`);
+    if (state !== 0) throw new Error(`Unexpected camera permission state: ${String(state)}`);
     if (clock.now() - started >= timeoutMs)
       throw named(
         "NotAllowedError: macOS did not deliver a camera permission answer; check the responsible app's camera entitlement",

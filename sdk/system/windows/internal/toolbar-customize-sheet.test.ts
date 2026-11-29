@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // The Customize Toolbar sheet through the real dialog and the desktop's key
 // stack: Enter in the well appends instead of pressing Done, and the sheet's
 // window model is released when it closes.
@@ -18,7 +19,7 @@ import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
 import { customizeToolbar } from "../toolbar.ts";
-import { createDesktopWindowMounts, type DesktopWindowMounts } from "./browser-window-mounts.ts";
+import { createDesktopWindowMounts, type BrowserWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { environmentRootHost } from "./semantic-window-mounts.ts";
@@ -32,7 +33,9 @@ let releaseStorage: () => void;
 beforeEach(() => {
   releaseStorage = bindTestStorage(new Map());
 });
-afterEach(() => releaseStorage());
+afterEach(() => {
+  releaseStorage();
+});
 
 function enter(): KeyInput {
   return {
@@ -81,7 +84,7 @@ async function desktop() {
     APPS: {},
     captureProcessScope: () => null,
   } as unknown as AppRuntime);
-  const mounts: DesktopWindowMounts = createDesktopWindowMounts({
+  const mounts: BrowserWindowMounts = createDesktopWindowMounts({
     environment: host.environment,
     windowSystem: system,
     geometry: { load: () => null, save() {} },
@@ -114,7 +117,10 @@ test("Enter in the well appends the item instead of pressing Done", async () => 
     d.parent.addCommand(new Command("bold", "Bold").icon("format-bold"));
     d.parent.addCommand(new Command("copy", "Copy").icon("copy"));
     d.parent.toolbar(["bold"], { id: "main" });
-    const sheet = (await openToolbarCustomizeSheet(d.parent))!;
+    const sheet = requireFixture(
+      await openToolbarCustomizeSheet(d.parent),
+      "toolbar-customize-sheet.test.ts:117: expected (await openToolbarCustomizeSheet(d.parent))",
+    );
     const { customizer } = sheet;
     let closed = false;
     void sheet.closed.then(() => (closed = true));
@@ -152,7 +158,10 @@ test("closing the sheet releases the window model it was reading", async () => {
     }
     d.parent.addCommand(new Counted("bold", "Bold"));
     d.parent.toolbar(["bold"], { id: "main" });
-    const sheet = (await openToolbarCustomizeSheet(d.parent))!;
+    const sheet = requireFixture(
+      await openToolbarCustomizeSheet(d.parent),
+      "toolbar-customize-sheet.test.ts:155: expected (await openToolbarCustomizeSheet(d.parent))",
+    );
     const before = reads;
     expect(before).toBeGreaterThan(0);
     d.parent.addCommand(new Command("copy", "Copy"));
@@ -186,10 +195,16 @@ test("a sheet over a model arranges the model, not the window's own toolbar", as
         if (change.entries) entries.set(change.entries);
       },
     };
-    const sheet = (await openToolbarCustomizeSheet(d.parent, model))!;
+    const sheet = requireFixture(
+      await openToolbarCustomizeSheet(d.parent, model),
+      "toolbar-customize-sheet.test.ts:189: expected (await openToolbarCustomizeSheet(d.parent, model))",
+    );
     // The same sheet for the same model object, a different one for the window's own.
     expect(await openToolbarCustomizeSheet(d.parent, model)).toBe(sheet);
-    const own = (await openToolbarCustomizeSheet(d.parent))!;
+    const own = requireFixture(
+      await openToolbarCustomizeSheet(d.parent),
+      "toolbar-customize-sheet.test.ts:192: expected (await openToolbarCustomizeSheet(d.parent))",
+    );
     expect(own).not.toBe(sheet);
     sheet.customizer.selectWell("save");
     sheet.customizer.addSelectedWell();
@@ -236,7 +251,10 @@ test("the sheet narrows to its window, down to a minimum", async () => {
     d.parent.addCommand(new Command("bold", "Bold"));
     d.parent.toolbar(["bold"], { id: "main" });
     d.parent.setGeometry({ width: 480 });
-    const sheet = (await openToolbarCustomizeSheet(d.parent))!;
+    const sheet = requireFixture(
+      await openToolbarCustomizeSheet(d.parent),
+      "toolbar-customize-sheet.test.ts:239: expected (await openToolbarCustomizeSheet(d.parent))",
+    );
     const { customizer } = sheet;
     await settle(d.host.scheduler);
     // The sheet's frame is the customizer and 34px of chrome around it.
@@ -262,7 +280,10 @@ test("a resize before the frame has followed its body leaves the width alone", a
     d.parent.addCommand(new Command("bold", "Bold"));
     d.parent.toolbar(["bold"], { id: "main" });
     d.parent.setGeometry({ width: 480 });
-    const { customizer } = (await openToolbarCustomizeSheet(d.parent))!;
+    const { customizer } = requireFixture(
+      await openToolbarCustomizeSheet(d.parent),
+      "toolbar-customize-sheet.test.ts:265: expected (await openToolbarCustomizeSheet(d.parent))",
+    );
     await settle(d.host.scheduler);
     let dialog = customizer.parent;
     while (dialog && !(dialog instanceof Window)) dialog = dialog.parent;

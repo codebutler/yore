@@ -36,7 +36,9 @@ async function bootstrapBrowserUi() {
     });
     cleanups.push(owner.dispose);
     const router = new DesktopInputRouter(host.input.source, owner.windows, host.keyboard.ingress);
-    cleanups.push(() => router.dispose());
+    cleanups.push(() => {
+      router.dispose();
+    });
     let active = true;
     cleanups.push(() => {
       active = false;
@@ -106,7 +108,9 @@ async function bootstrapBrowserUi() {
         revokeRemoteDesktopControl();
         return router.wheel(sample, admission);
       },
-      blur: () => router.blur(),
+      blur: () => {
+        router.blur();
+      },
     });
     cleanups.push(stopPointer);
     const ownedHost = host;

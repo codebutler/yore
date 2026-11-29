@@ -1,7 +1,18 @@
-import { expect, test } from "bun:test";
-import { pkgStatus } from "./status.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { beforeAll, afterAll, expect, test } from "bun:test";
+import { pkgStatus, publishedOf } from "./status.ts";
 import { NO_FILE_STORE, bindPackageFileStore, requirePackageFileStore } from "./file-store.ts";
 import type { Pkg } from "./status.ts";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 // A "files" package on a host with no package file store (the native desktop)
 // is unavailable, with the reason, instead of reaching for a missing global.
@@ -11,8 +22,10 @@ test("a files package is unavailable where the host binds no file store", async 
     title: "Model",
     kind: "files",
     version: 1,
-    manifest: async () => {
-      throw new Error("the manifest is not read when there is nowhere to keep the files");
+    manifest: () => {
+      return fixturePromise(() => {
+        throw new Error("the manifest is not read when there is nowhere to keep the files");
+      });
     },
   } as unknown as Pkg;
   expect(await pkgStatus(pkg)).toEqual({ state: "unavailable", rec: null, reason: NO_FILE_STORE });
@@ -21,13 +34,24 @@ test("a files package is unavailable where the host binds no file store", async 
 
 test("a bound store is the one status and install use, until it is unbound", () => {
   const store = {
-    has: async () => false,
+    has: () => fixturePromise(() => false),
     put: async () => {},
-    read: async () => null,
-    delete: async () => false,
+    read: () => fixturePromise(() => null),
+    delete: () => fixturePromise(() => false),
   };
   const unbind = bindPackageFileStore(store);
   expect(requirePackageFileStore()).toBe(store);
   unbind();
   expect(() => requirePackageFileStore()).toThrow(NO_FILE_STORE);
+});
+
+test("published: known true or false only from the host; unknown is null", () => {
+  expect(publishedOf("missing", {})).toBe(true);
+  expect(publishedOf("missing", { unpublished: true })).toBe(false);
+  expect(publishedOf("missing", { unreachable: true })).toBe(null);
+  // Installed: published as far as this desktop is concerned.
+  for (const state of ["current", "stale"] as const) {
+    expect(publishedOf(state, { unpublished: true })).toBe(true);
+    expect(publishedOf(state, { unreachable: true })).toBe(true);
+  }
 });

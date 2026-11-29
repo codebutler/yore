@@ -25,6 +25,7 @@ export const ColorPicker = defineClass("ColorPicker", {
     value: prop(t.value(Color), "Set the colour the swatch shows. Reports nothing.", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
       bind: "bindValue",
+      reads: t.value(Color),
     }),
   },
   methods: {

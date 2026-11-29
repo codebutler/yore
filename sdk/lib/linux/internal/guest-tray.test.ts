@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { serveGuestTray, GUEST_TRAY_PORT } from "./guest-tray.ts";
 import * as tray from "../../../system/tray.ts";
@@ -39,10 +40,14 @@ test("an X11 guest icon survives split vsock frames, accepts clicks, and leaves 
       icons.set(spec.id, { label: spec.label });
     },
     update(id: string, patch: Parameters<typeof tray.update>[1]) {
-      Object.assign(icons.get(id)!, patch);
+      Object.assign(
+        requireFixture(icons.get(id), "guest-tray.test.ts:42: expected icons.get(id)"),
+        patch,
+      );
     },
     setPixels(id: string, _width: number, _height: number, pixels: Uint8Array) {
-      icons.get(id)!.pixels = new Uint8Array(pixels);
+      requireFixture(icons.get(id), "guest-tray.test.ts:45: expected icons.get(id)").pixels =
+        new Uint8Array(pixels);
     },
     remove(id: string) {
       icons.delete(id);
@@ -53,9 +58,9 @@ test("an X11 guest icon survives split vsock frames, accepts clicks, and leaves 
     onContextMenu(_id: string, _handler: Parameters<typeof tray.onContextMenu>[1]) {},
   };
   const stop = serveGuestTray(device, sink);
-  accept!(connection);
+  requireFixture(accept, "guest-tray.test.ts:57: expected accept")(connection);
   const xid = 0x12345678;
-  const id = `linux:x11:${xid}`;
+  const id = `linux:x11:${String(xid)}`;
   const label = new TextEncoder().encode("Chat");
   const pixels = Uint8Array.of(255, 0, 0, 255, 0, 0, 255, 255);
   const body = new Uint8Array(9 + label.length + pixels.length);
@@ -69,24 +74,27 @@ test("an X11 guest icon survives split vsock frames, accepts clicks, and leaves 
   const packet = new Uint8Array(4 + body.length);
   new DataView(packet.buffer).setUint32(0, body.length, true);
   packet.set(body, 4);
-  onData!(packet.subarray(0, 3));
+  requireFixture(onData, "guest-tray.test.ts:73: expected onData")(packet.subarray(0, 3));
   expect(icons.has(id)).toBe(false);
-  onData!(packet.subarray(3, 11));
+  requireFixture(onData, "guest-tray.test.ts:75: expected onData")(packet.subarray(3, 11));
   expect(icons.has(id)).toBe(false);
-  onData!(packet.subarray(11));
+  requireFixture(onData, "guest-tray.test.ts:77: expected onData")(packet.subarray(11));
   expect(icons.get(id)?.label).toBe("Chat");
   expect(Array.from(icons.get(id)?.pixels ?? [])).toEqual(Array.from(pixels));
 
   const click = clicks.get(id);
   expect(click).toBeFunction();
-  click!({ x: 900, y: 550 } as Parameters<NonNullable<typeof click>>[0]);
+  requireFixture(
+    click,
+    "guest-tray.test.ts:83: expected click",
+  )({ x: 900, y: 550 } as Parameters<NonNullable<typeof click>>[0]);
   expect(replies).toHaveLength(1);
   expect(replies[0]?.[4]).toBe(66);
-  expect(new DataView(replies[0]!.buffer).getUint32(5, true)).toBe(xid);
+  expect(new DataView(replies[0].buffer).getUint32(5, true)).toBe(xid);
   expect(replies[0]?.[9]).toBe(1);
-  expect(new DataView(replies[0]!.buffer).getUint16(10, true)).toBe(900);
+  expect(new DataView(replies[0].buffer).getUint16(10, true)).toBe(900);
 
-  onClose!();
+  requireFixture(onClose, "guest-tray.test.ts:90: expected onClose")();
   expect(icons.has(id)).toBe(false);
   stop();
 });
@@ -122,10 +130,14 @@ test("a versioned Wayland item updates attention, hides when passive, and routes
       icons.set(spec.id, { label: spec.label, attention: spec.attention });
     },
     update(id: string, patch: Parameters<typeof tray.update>[1]) {
-      Object.assign(icons.get(id)!, patch);
+      Object.assign(
+        requireFixture(icons.get(id), "guest-tray.test.ts:125: expected icons.get(id)"),
+        patch,
+      );
     },
     setPixels(id: string, _width: number, _height: number, pixels: Uint8Array) {
-      icons.get(id)!.pixels = pixels.slice();
+      requireFixture(icons.get(id), "guest-tray.test.ts:128: expected icons.get(id)").pixels =
+        pixels.slice();
     },
     remove(id: string) {
       icons.delete(id);
@@ -136,7 +148,7 @@ test("a versioned Wayland item updates attention, hides when passive, and routes
     onContextMenu(_id: string, _handler: Parameters<typeof tray.onContextMenu>[1]) {},
   };
   const stop = serveGuestTray(device, sink);
-  accept!(connection);
+  requireFixture(accept, "guest-tray.test.ts:140: expected accept")(connection);
 
   const opaqueId = new TextEncoder().encode(":1.7:/StatusNotifierItem");
   const id = "linux:sni::1.7:/StatusNotifierItem";
@@ -159,27 +171,30 @@ test("a versioned Wayland item updates attention, hides when passive, and routes
   }
 
   const active = upsert(1);
-  onData!(active.subarray(0, 7));
+  requireFixture(onData, "guest-tray.test.ts:163: expected onData")(active.subarray(0, 7));
   expect(icons.size).toBe(0);
-  onData!(active.subarray(7));
+  requireFixture(onData, "guest-tray.test.ts:165: expected onData")(active.subarray(7));
   expect(icons.get(id)).toMatchObject({ label: "IRC", attention: false });
   expect(icons.get(id)?.pixels).toEqual(pixels);
-  const oldClick = clicks.get(id)!;
+  const oldClick = requireFixture(
+    clicks.get(id),
+    "guest-tray.test.ts:167: expected clicks.get(id)",
+  );
   oldClick({ x: 42, y: 80 } as Parameters<typeof oldClick>[0]);
   expect(replies).toHaveLength(1);
-  const reply = replies[0]!;
+  const reply = replies[0];
   expect(reply.subarray(4, 7)).toEqual(Uint8Array.of(71, 1, 3));
   expect(reply[9]).toBe(1);
   expect(new DataView(reply.buffer).getUint16(10, true)).toBe(42);
   expect(new TextDecoder().decode(reply.subarray(14))).toBe(":1.7:/StatusNotifierItem");
 
-  onData!(upsert(2));
+  requireFixture(onData, "guest-tray.test.ts:177: expected onData")(upsert(2));
   expect(icons.get(id)?.attention).toBe(true);
-  onData!(upsert(0));
+  requireFixture(onData, "guest-tray.test.ts:179: expected onData")(upsert(0));
   expect(icons.has(id)).toBe(false);
   oldClick({ x: 10, y: 10 } as Parameters<typeof oldClick>[0]);
   expect(replies).toHaveLength(1);
-  onClose!();
+  requireFixture(onClose, "guest-tray.test.ts:183: expected onClose")();
   stop();
 });
 
@@ -227,15 +242,15 @@ test("XEmbed and SNI connections coexist and close independently", () => {
         closed?.();
       },
     };
-    accept!(conn);
+    requireFixture(accept, "guest-tray.test.ts:231: expected accept")(conn);
     return {
       send(body: Uint8Array) {
         const packet = new Uint8Array(body.length + 4);
         new DataView(packet.buffer).setUint32(0, body.length, true);
         packet.set(body, 4);
-        data!(packet);
+        requireFixture(data, "guest-tray.test.ts:237: expected data")(packet);
       },
-      close: conn.close,
+      close: conn.close.bind(conn),
     };
   }
   const x11 = connection();
@@ -301,14 +316,14 @@ test("guest notification preserves action keys and reports closure", () => {
     sink,
     showNotice,
   );
-  accept!(connection);
+  requireFixture(accept, "guest-tray.test.ts:305: expected accept")(connection);
   const title = new TextEncoder().encode("IRC");
   const body = new TextEncoder().encode("A message");
   const keys = ["default", "reply"];
   const labels = ["Open", "Reply to sender"];
   const encoded = keys.map((key, index) => [
     new TextEncoder().encode(key),
-    new TextEncoder().encode(labels[index]!),
+    new TextEncoder().encode(labels[index]),
   ]);
   const size =
     16 +
@@ -337,20 +352,20 @@ test("guest notification preserves action keys and reports closure", () => {
     frame.set(label, offset);
     offset += label.length;
   }
-  onData!(frame);
+  requireFixture(onData, "guest-tray.test.ts:341: expected onData")(frame);
   expect(urgency).toBe(1);
   expect(action).toBeFunction();
   expect(defaultAction).toBeFunction();
-  action!(0);
-  defaultAction!();
+  requireFixture(action, "guest-tray.test.ts:345: expected action")(0);
+  requireFixture(defaultAction, "guest-tray.test.ts:346: expected defaultAction")();
   expect(replies.map((reply) => new TextDecoder().decode(reply.subarray(14)))).toEqual([
     "reply",
     "default",
   ]);
-  close!(2);
+  requireFixture(close, "guest-tray.test.ts:351: expected close")(2);
   expect(replies[2]?.[11]).toBe(2);
   const remove = Uint8Array.of(7, 0, 0, 0, 71, 1, 5, 23, 0, 0, 0);
-  onData!(remove);
+  requireFixture(onData, "guest-tray.test.ts:354: expected onData")(remove);
   expect(dismissed).toBe(false);
   const critical = new Uint8Array(frame.length + 1);
   critical.set(frame.subarray(0, 20));
@@ -359,7 +374,7 @@ test("guest notification preserves action keys and reports closure", () => {
   new DataView(critical.buffer).setUint32(7, 24, true);
   critical[20] = 2;
   critical.set(frame.subarray(20), 21);
-  onData!(critical);
+  requireFixture(onData, "guest-tray.test.ts:363: expected onData")(critical);
   expect(urgency).toBe(2);
   stop();
 });
@@ -378,12 +393,12 @@ test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
   };
   const clicks = new Map<string, Parameters<typeof tray.onClick>[1]>();
   const contexts = new Map<string, Parameters<typeof tray.onContextMenu>[1]>();
-  let projected: Menu | null = null;
+  const projection: { menu: Menu | null } = { menu: null };
   let opened: Menu | null = null;
   const sink = {
     add() {},
     update(_id: string, patch: Parameters<typeof tray.update>[1]) {
-      projected = patch.menu ?? null;
+      projection.menu = patch.menu ?? null;
     },
     setPixels() {},
     remove() {},
@@ -406,12 +421,12 @@ test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
       opened = menu;
     },
   );
-  accept!(connection);
+  requireFixture(accept, "guest-tray.test.ts:410: expected accept")(connection);
   function send(body: Uint8Array) {
     const packet = new Uint8Array(body.length + 4);
     new DataView(packet.buffer).setUint32(0, body.length, true);
     packet.set(body, 4);
-    onData!(packet);
+    requireFixture(onData, "guest-tray.test.ts:415: expected onData")(packet);
   }
   const opaque = new TextEncoder().encode("fixture");
   const icon = new Uint8Array(10 + opaque.length + 4);
@@ -446,34 +461,36 @@ test("SNI D-Bus menu projects bounded rows and sends selected item IDs", () => {
     offset += 10 + row.label.length;
   }
   send(body);
-  expect(projected).not.toBeNull();
-  const menu = projected!;
+  expect(projection.menu).not.toBeNull();
+  const menu = requireFixture(projection.menu, "guest-tray.test.ts:450: expected projected");
   expect(menu.items().map((row) => row.getText())).toEqual(["Open", "Alerts", "Exit"]);
   expect(menu.items()[1]?.isChecked()).toBe(true);
   expect(menu.items()[2]?.isEnabled()).toBe(false);
-  clicks.get("linux:sni:fixture")!({ x: 10, y: 20 } as Parameters<
-    Parameters<typeof tray.onClick>[1]
-  >[0]);
+  requireFixture(
+    clicks.get("linux:sni:fixture"),
+    'guest-tray.test.ts:455: expected clicks.get("linux:sni:fixture")',
+  )({ x: 10, y: 20 } as Parameters<Parameters<typeof tray.onClick>[1]>[0]);
   expect(opened).toBe(menu);
-  contexts.get("linux:sni:fixture")!({ x: 10, y: 20 } as Parameters<
-    Parameters<typeof tray.onContextMenu>[1]
-  >[0]);
+  requireFixture(
+    contexts.get("linux:sni:fixture"),
+    'guest-tray.test.ts:459: expected contexts.get("linux:sni:fixture")',
+  )({ x: 10, y: 20 } as Parameters<Parameters<typeof tray.onContextMenu>[1]>[0]);
   expect(opened).toBe(menu);
-  menu.items()[0]!.click();
+  menu.items()[0].click();
   expect(replies).toHaveLength(1);
   expect(replies[0]?.subarray(4, 7)).toEqual(Uint8Array.of(71, 1, 8));
-  expect(new DataView(replies[0]!.buffer).getUint32(9, true)).toBe(1);
-  expect(new DataView(replies[0]!.buffer).getUint32(13, true)).toBe(42);
+  expect(new DataView(replies[0].buffer).getUint32(9, true)).toBe(1);
+  expect(new DataView(replies[0].buffer).getUint32(13, true)).toBe(42);
   new DataView(body.buffer).setUint32(7, 43, true);
   send(body);
-  menu.items()[0]!.click();
+  menu.items()[0].click();
   expect(replies).toHaveLength(1);
   const remove = new Uint8Array(5 + opaque.length);
   remove.set([71, 1, 2], 0);
   new DataView(remove.buffer).setUint16(3, opaque.length, true);
   remove.set(opaque, 5);
   send(remove);
-  menu.items()[0]!.click();
+  menu.items()[0].click();
   expect(replies).toHaveLength(1);
   stop();
 });

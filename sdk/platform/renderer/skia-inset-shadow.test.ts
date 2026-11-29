@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -13,7 +14,10 @@ const kit = await init({
 test("inset shadows paint inside borders with spread and first-shadow priority", () => {
   for (const entry of insetShadowCases) {
     const root = insetShadowFixture(entry);
-    const surface = kit.MakeSurface(80, 40)!;
+    const surface = requireFixture(
+      kit.MakeSurface(80, 40),
+      "skia-inset-shadow.test.ts:16: expected kit.MakeSurface(80, 40)",
+    );
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
     const mounted = root.mount(renderer, {
@@ -40,16 +44,19 @@ test("inset shadows paint inside borders with spread and first-shadow priority",
       const image = surface.makeImageSnapshot();
       try {
         for (const sample of entry.samples) {
-          const actual = image.readPixels(sample.x, sample.y, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!;
-          sample.color.forEach((value, i) =>
-            expect(Math.abs(actual[i] - value)).toBeLessThanOrEqual(entry.tolerance),
+          const actual = requireFixture(
+            image.readPixels(sample.x, sample.y, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-inset-shadow.test.ts:43: expected image.readPixels(sample.x, sample.y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.Col",
           );
+          sample.color.forEach((value, i) => {
+            expect(Math.abs(actual[i] - value)).toBeLessThanOrEqual(entry.tolerance);
+          });
           expect(actual[3]).toBe(255);
         }
       } finally {

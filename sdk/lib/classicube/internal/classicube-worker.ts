@@ -1,26 +1,14 @@
 // Classic worker entrypoint for ClassiCube: the vendored factory is a classic
 // script (importScripts in a browser worker). Its browser surface is the
 // platform host's; this file only wires the session protocol to it.
-import type {
-  ClassicubeCanvasTransfer,
-  ClassicubeWorkerHost,
-} from "../../../platform/vendors/classicube-worker-host.ts";
+import type { ClassicubeWorkerHost } from "../../../platform/vendors/classicube-worker-host.ts";
+import type { Boot, ClassicubeCommand, ClassicubeEvent } from "./protocol.ts";
 
 import type * as HostModule from "../../../platform/vendors/classicube-worker-host.ts";
 import type * as PublisherModule from "../../worker-frame-publisher.ts";
 
-interface StoredRecord {
-  readonly timestamp: number;
-  readonly mode: number;
-  readonly contents: Uint8Array | null;
-}
-
-interface Boot {
-  readonly type: "boot";
-  readonly base: string;
-  readonly canvas: ClassicubeCanvasTransfer;
-  readonly displayPaced?: boolean;
-  readonly records: readonly [string, StoredRecord][];
+function post(message: ClassicubeEvent): void {
+  self.postMessage(message);
 }
 
 let host: ClassicubeWorkerHost | undefined;
@@ -46,8 +34,8 @@ async function boot(message: Boot): Promise<void> {
   host = await installClassicubeWorkerHost({
     root: message.base,
     records,
-    onStore: (key, record) =>
-      self.postMessage({
+    onStore: (key, record) => {
+      post({
         type: "store",
         key,
         record: record && {
@@ -55,45 +43,65 @@ async function boot(message: Boot): Promise<void> {
           mode: record.mode,
           contents: record.contents ?? null,
         },
-      }),
-    onRequest: (request) => self.postMessage({ type: "request", request }),
+      });
+    },
+    onRequest: (request) => {
+      post({ type: "request", request });
+    },
   });
   let publish: (() => void) | null = null;
   let painted = false;
   const canvas = await host.canvas(message.canvas, () => {
     if (stopped) return;
     publish?.();
-    if (message.displayPaced) self.postMessage({ type: "frame" });
+    if (message.displayPaced) post({ type: "frame" });
     if (!painted) {
       painted = true;
-      self.postMessage({ type: "painted" });
+      post({ type: "painted" });
     }
   });
   publish = workerFramePublisher(message, "canvas", canvas);
   await host.loadModule({
     canvas,
-    print: (text) => self.postMessage({ type: "log", text: String(text) }),
-    printErr: (text) => self.postMessage({ type: "err", text: String(text) }),
+    print: (text: unknown) => {
+      post({ type: "log", text: String(text) });
+    },
+    printErr: (text: unknown) => {
+      post({ type: "err", text: String(text) });
+    },
     // "" means the client finished loading; anything else is progress.
-    setStatus: (text) => self.postMessage({ type: "status", text: String(text) }),
-    onAbort: (what) => self.postMessage({ type: "fatal", text: String(what) }),
+    setStatus: (text: unknown) => {
+      post({ type: "status", text: String(text) });
+    },
+    onAbort: (what) => {
+      post({ type: "fatal", text: String(what) });
+    },
   });
 }
 
-self.onmessage = ({ data }) => {
-  if (data.type === "boot")
-    void boot(data).catch((error: unknown) =>
-      self.postMessage({
-        type: "fatal",
-        text: error instanceof Error ? error.message : String(error),
-      }),
-    );
-  else if (data.type === "input") host?.dispatchInput(data);
-  else if (data.type === "resize") host?.resize(data.width, data.height);
-  else if (data.type === "pointer-lock") host?.pointerLock(data.locked);
-  else if (data.type === "quit") {
-    stopped = true;
-    host?.stop();
-    self.postMessage({ type: "quit-done" });
+self.onmessage = ({ data }: MessageEvent<ClassicubeCommand>) => {
+  switch (data.type) {
+    case "boot":
+      void boot(data).catch((error: unknown) => {
+        post({
+          type: "fatal",
+          text: error instanceof Error ? error.message : String(error),
+        });
+      });
+      break;
+    case "input":
+      host?.dispatchInput(data);
+      break;
+    case "resize":
+      host?.resize(data.width, data.height);
+      break;
+    case "pointer-lock":
+      host?.pointerLock(data.locked);
+      break;
+    case "quit":
+      stopped = true;
+      host?.stop();
+      post({ type: "quit-done" });
+      break;
   }
 };

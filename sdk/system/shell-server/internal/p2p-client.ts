@@ -35,28 +35,46 @@ let decideWired = false;
 function ensureDecideWire() {
   if (decideWired) return;
   onDecide((payload, transportPeerId) => {
-    if (!payload || typeof payload.reqId !== "string") {
+    const message: unknown = payload;
+    if (!isDecidePayload(message)) {
       dbg("decide reject", "malformed");
       return;
     }
-    const wait = pending.get(payload.reqId);
+    const wait = pending.get(message.reqId);
     if (!wait) {
       dbg("decide reject", "no pending request");
       return;
     }
     const self = getTrystero().selfId;
-    const from = transportPeerId === SELF ? self : String(transportPeerId);
-    void verifyDecision(payload, from, self, wait.pubkey, wait.reqId).then((valid) => {
-      if (!valid || from !== wait.peerId || pending.get(payload.reqId) !== wait) {
+    const from = transportPeerId === SELF ? self : transportPeerId;
+    void verifyDecision(message, from, self, wait.pubkey, wait.reqId).then((valid) => {
+      if (!valid || from !== wait.peerId || pending.get(message.reqId) !== wait) {
         if (valid && from !== wait.peerId) dbg("decide reject", from, "unexpected transport peer");
         return;
       }
       clearTimeout(wait.timer);
-      pending.delete(payload.reqId);
-      wait.resolve(payload);
+      pending.delete(message.reqId);
+      wait.resolve(message);
     });
   });
   decideWired = true;
+}
+
+function isDecidePayload(value: unknown): value is DecidePayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    typeof value.v === "number" &&
+    "reqId" in value &&
+    typeof value.reqId === "string" &&
+    "ok" in value &&
+    typeof value.ok === "boolean" &&
+    (!("sid" in value) || value.sid === undefined || typeof value.sid === "string") &&
+    (!("error" in value) || value.error === undefined || typeof value.error === "string") &&
+    "sig" in value &&
+    typeof value.sig === "string"
+  );
 }
 
 function reqId() {
@@ -144,7 +162,8 @@ export async function openRemoteSession(opts: {
 }
 
 function attachClientSession(sid: string, peerId: string): ShellSession {
-  const actions = getActions()!;
+  const actions = getActions();
+  if (!actions) throw new Error("remote: lobby stopped before session opened");
   let onDataCb: ((b: Uint8Array) => void) | null = null;
   let closed = false;
 

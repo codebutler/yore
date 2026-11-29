@@ -21,10 +21,10 @@ export function shortPubkey(pk: string | null | undefined): string {
  *  timestamp, measured against `nowMs`. Never negative. */
 export function relTime(tsMs: number, nowMs: number): string {
   const secs = Math.max(0, Math.round((nowMs - tsMs) / 1000));
-  if (secs < 60) return `${secs}s`;
-  if (secs < 3600) return `${Math.floor(secs / 60)}m`;
-  if (secs < 86400) return `${Math.floor(secs / 3600)}h`;
-  return `${Math.floor(secs / 86400)}d`;
+  if (secs < 60) return `${String(secs)}s`;
+  if (secs < 3600) return `${String(Math.floor(secs / 60))}m`;
+  if (secs < 86400) return `${String(Math.floor(secs / 3600))}h`;
+  return `${String(Math.floor(secs / 86400))}d`;
 }
 
 /** The px- glyph class for each notification kind. */

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { bindLegacyWorkerInput, type LegacyWorkerInputCanvas } from "./legacy-worker-input.ts";
 
 function harness() {
-  const events: Record<string, (value?: unknown) => unknown> = {};
+  const events: Partial<Record<string, (value?: unknown) => unknown>> = {};
   const sent: unknown[] = [];
   let captures = 0;
   let focus = 0;

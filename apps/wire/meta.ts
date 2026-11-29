@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Metadata extractors for Wire's library indexer. Hand-rolled binary
 // parsers for the common container formats. Each parser is bounded —
 // it never reads past the input array and tolerates corrupt headers
@@ -14,22 +15,24 @@
 
 import type { Row } from "./library.ts";
 
-export async function extractMeta(row: Row, bytes: Uint8Array) {
-  try {
-    switch (row.kind) {
-      case "audio":
-        return extractAudio(row, bytes);
-      case "image":
-        return extractImage(row, bytes);
-      case "doc":
-        return extractDoc(bytes);
-      default:
-        return null;
+export function extractMeta(row: Row, bytes: Uint8Array) {
+  return promiseFrom(() => {
+    try {
+      switch (row.kind) {
+        case "audio":
+          return extractAudio(row, bytes);
+        case "image":
+          return extractImage(row, bytes);
+        case "doc":
+          return extractDoc(bytes);
+        default:
+          return null;
+      }
+    } catch (e) {
+      console.warn("[wire/meta] extract failed for", row.path, e);
+      return null;
     }
-  } catch (e) {
-    console.warn("[wire/meta] extract failed for", row.path, e);
-    return null;
-  }
+  });
 }
 
 // ── Audio dispatcher ───────────────────────────────────────────────
@@ -449,7 +452,8 @@ function extractDoc(bytes: Uint8Array) {
 
 function byteAt(bytes: Uint8Array, offset: number): number {
   const value = bytes[offset];
-  if (value === undefined) throw new RangeError(`Metadata byte offset ${offset} is out of range`);
+  if (value === undefined)
+    throw new RangeError(`Metadata byte offset ${String(offset)} is out of range`);
   return value;
 }
 

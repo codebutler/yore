@@ -37,7 +37,7 @@ export function errorLen(): number {
   return ywErrorLen();
 }
 export function errorCopy(out: Uint8Array): void {
-  return ywErrorCopy(out);
+  ywErrorCopy(out);
 }
 export function scratch(): bigint {
   return ywScratch();

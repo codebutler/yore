@@ -17,7 +17,7 @@ export function formatBootProgress(p: BootProgress): string {
   const name = p.fileName || "OS image";
   if (p.total && p.total > 0) {
     const pct = Math.min(100, Math.max(0, Math.floor((p.loaded / p.total) * 100)));
-    return `downloading ${name} — ${pct}%`;
+    return `downloading ${name} — ${String(pct)}%`;
   }
   return `downloading ${name} — ${(p.loaded / 1048576).toFixed(1)} MB`;
 }

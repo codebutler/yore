@@ -1,9 +1,12 @@
+import { propertyAt } from "../../../std/record.ts";
 // FileList and FolderList over a fake file host (plan
 // 2026-09-25-wrench-g1.md § G1.3b): what they list, what a selection asked
 // for before the folder is read does, and what opening a folder reports. The
 // folders come from the host services of the environment a list is mounted
 // in, never from a page-global.
 
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { recordingEnvironment, testFileHost } from "../../test-environment.ts";
@@ -30,7 +33,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 function mountIn<W extends Widget>(widget: W, files: FileHost | null = testFileHost(tree)): W {
   const host = recordingEnvironment(320, true, { host: files ? { files } : {} });
   hosts.push(host);
-  widget.mount(host.renderer, "root", host.environment);
+  widgetKernel(widget).mount(host.renderer, "root", host.environment);
   return widget;
 }
 
@@ -69,11 +72,14 @@ test("a FolderList lists the path down from the root, then the open folder's fol
 test("a list reads nothing until it is mounted, then reads its host's folder", async () => {
   const asked: string[] = [];
   const files: FileHost = {
-    listFolder: async (path) => {
-      asked.push(path);
-      return tree[path as keyof typeof tree] ?? [];
+    listFolder: (path) => {
+      return fixturePromise(() => {
+        asked.push(path);
+        return propertyAt(tree, path) ?? [];
+      });
     },
-    fileUrl: async () => null,
+    fileUrl: () => fixturePromise(() => null),
+    folder: namedFolder,
   };
   const list = new FileList("/Home/Documents").folder("/Home");
   const folders = new FolderList("/Home/Documents");
@@ -98,7 +104,7 @@ test("with no file host a folder lists nothing", async () => {
   expect(list.getFiles()).toEqual([]);
   // A list mounted with no environment at all never reads.
   const bare = new FileList("/Home");
-  bare.mount(new RecordingRenderer(), "bare");
+  widgetKernel(bare).mount(new RecordingRenderer(), "bare");
   bare.reload();
   await settle();
   expect(bare.getFiles()).toEqual([]);
@@ -107,8 +113,42 @@ test("with no file host a folder lists nothing", async () => {
 test("a folder the host fails to read lists nothing", async () => {
   const list = mountIn(new FileList("/Home/Documents"), {
     listFolder: () => Promise.reject(new Error("gone")),
-    fileUrl: async () => null,
+    fileUrl: () => fixturePromise(() => null),
+    folder: namedFolder,
   });
   await settle();
   expect(list.getFiles()).toEqual([]);
+});
+
+// The host's named folders, as the Yore VFS answers them (files.folder).
+const named: Readonly<Record<string, string>> = { home: "/Home", documents: "/Home/Documents" };
+const namedFolder = (name: string): string => {
+  const path = named[name];
+  if (path === undefined) throw new Error(`ENOTSUP: no folder named ${name}`);
+  return path;
+};
+
+test("a FileList with no folder set lists the host's documents folder", async () => {
+  const list = new FileList();
+  // Before it is on a host it holds the folder's name, not a path.
+  expect(list.getFolder()).toBe("documents");
+  mountIn(list, { ...testFileHost(tree), folder: namedFolder });
+  await settle();
+  expect(list.getFolder()).toBe("/Home/Documents");
+  expect(list.getFiles()).toEqual(["a.txt", "b.md"]);
+});
+
+test("a FolderList with no folder set opens the host's home folder", async () => {
+  const folders = new FolderList();
+  expect(folders.getFolder()).toBe("home");
+  mountIn(folders, { ...testFileHost(tree), folder: namedFolder });
+  await settle();
+  expect(folders.getFolder()).toBe("/Home");
+});
+
+test("a named folder the host does not have lists nothing", async () => {
+  const list = mountIn(new FileList("sync"), { ...testFileHost(tree), folder: namedFolder });
+  await settle();
+  expect(list.getFiles()).toEqual([]);
+  expect(list.getFolder()).toBe("sync");
 });

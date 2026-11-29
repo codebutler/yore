@@ -1,17 +1,19 @@
 // System-level "Document window" helper. Owns:
-//   - draft path/name allocation under /Home/Library/<AppLabel>/Drafts/
+//   - draft path/name allocation under <appDataFolder(app)>/Drafts/
 //   - the document menu (New / Open / Move / Duplicate …), shown in the
 //     title's Command Palette, and double-click-the-title rename
 //
 // Wired in by app-mount.js when a mountWindow manifest carries a
-// `document: { type, appLabel, fileIcon, folderIcon, draftBody, open }`
+// `document: { type, app, appLabel, fileIcon, folderIcon, draftBody, open }`
 // field:
 //   - type       file-record type code (e.g. 'page', 'sheet', 'txt', 'image')
+//   - app        the app's id ('page', 'text'): its drafts folder is
+//                <appDataFolder(app)>/Drafts
 //   - appLabel   human-cased dir segment ('Page', 'Sheet', 'Text', 'Paint')
 //   - fileIcon   px-icon class for the title-bar file glyph
 //   - folderIcon px-icon class used as the "inside" glyph in the
-//                composited folder icon for /Home/Library/<AppLabel>
-//                and /Home/Documents/<AppLabel>. Usually the app's
+//                composited folder icon for the app's data folder
+//                and Documents/<AppLabel>. Usually the app's
 //                manifest icon (e.g. 'px-pen-square' for Page) — distinct
 //                from fileIcon, which is for the file itself.
 //   - draftBody  record body to write for a freshly-created draft
@@ -26,6 +28,7 @@
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
+import { environmentOf } from "../gui/environment.ts";
 import { appFolderIcon } from "./files.ts";
 import { boundFileSystem } from "./files/internal/files-binding.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
@@ -66,6 +69,7 @@ import {
   setWindowCloseAction,
 } from "./windows/internal/window-policy-state.ts";
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
+import { documentVersions } from "./documents/internal/version-availability.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
@@ -123,8 +127,8 @@ function dirname(p: string) {
 // Walks the directory listing once; picks the smallest N ≥ 1 such that
 // "Draft" (N=1) or "Draft N" (N≥2) is unused. Skipped names (user
 // deleted Draft 3 while Draft 2 and 4 remain) get reclaimed.
-export async function nextDraftName(appLabel: string, vfs: AppVfs = boundFileSystem()) {
-  return nextPolicyDraftName(appLabel, vfs);
+export async function nextDraftName(app: string, vfs: AppVfs = boundFileSystem()) {
+  return nextPolicyDraftName({ app }, vfs);
 }
 
 // Allocate a draft path + write the initial record. Returns the
@@ -165,6 +169,8 @@ interface DocumentFacts {
   writable: boolean;
   recents: string[];
   versions: VersionRow[];
+  /** False when the file's filesystem keeps no versions (ENOTSUP). */
+  versionsAvailable: boolean;
   /** The Export command as it was read: its label, and either the formats
    *  to choose from or (with one format) what runs it; null when there is no export. */
   exporting: { label: string; formats: Menu | null; run: (() => void) | null } | null;
@@ -185,7 +191,7 @@ interface DocumentCommandSet {
  *  Text turns it off while a share is active). */
 function revertAllowed(win: DocWin): boolean {
   const policy = getWindowRevert(win);
-  return !!policy && (policy.enabled ? !!policy.enabled() : true);
+  return !!policy && (policy.enabled ? policy.enabled() : true);
 }
 
 function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): DocumentCommandSet {
@@ -195,6 +201,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     writable: false,
     recents: [],
     versions: [],
+    versionsAvailable: true,
     exporting: null,
   };
   const row = (id: string, label: string) =>
@@ -224,7 +231,9 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
   const exporter = documentCfg.exporter
     ? row("export", "Export").onRun(() => found.exporting?.run?.())
     : null;
-  const history = row("history", "History").onRun(() => showDocumentHistory(win));
+  const history = row("history", "History").onRun(() => {
+    showDocumentHistory(win);
+  });
   const revert = row("revert", "Revert to").submenu(
     liveMenu("Revert to", () => {
       const inode = windowSystem(win).instanceKey();
@@ -250,7 +259,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
   );
 
   const apply = () => {
-    const { path, writable, recents: recent, versions, exporting } = found;
+    const { path, writable, recents: recent, versions, versionsAvailable, exporting } = found;
     const draft = isDraftPath(documentCfg, path);
     recents.enabled(recent.length > 0);
     save.enabled(draft && !!path);
@@ -264,7 +273,8 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     // Revert: a live predicate (off during a collab session, where a whole-doc
     // restore would clobber peers), and nothing to go back to is nothing.
     revert.enabled(revertAllowed(win) && versions.length > 0);
-    nameVersion.enabled(!!path && writable);
+    // A file that keeps no versions (a real Mac file) cannot keep a named one.
+    nameVersion.enabled(!!path && writable && versionsAvailable);
   };
 
   const members = (): Command[] => {
@@ -301,10 +311,12 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
       const recent = (await presentRecents(documentCfg)).filter((p) => p !== path);
       const inode = windowSystem(win).instanceKey();
       let versions: VersionRow[] = [];
-      if (inode && getWindowRevert(win)) {
-        try {
-          versions = await vfs.listVersionsById(String(inode));
-        } catch {}
+      let versionsAvailable = true;
+      // Revert and Name This Version both need the file's versions.
+      if (inode && (getWindowRevert(win) || getWindowHistory(win))) {
+        const listed = await documentVersions(() => vfs.listVersionsById(String(inode)));
+        versionsAvailable = listed !== null;
+        versions = listed ?? [];
       }
       if (request !== revision) return;
       // One format is the row itself ("Export to PDF…"); several are its submenu.
@@ -315,6 +327,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
         writable,
         recents: recent,
         versions,
+        versionsAvailable,
         exporting: exportRow
           ? {
               label: exportRow.getText(),
@@ -336,6 +349,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
  * a content rebuild keeps them, those added as the document settles included.
  */
 export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): () => void {
+  const retirement = environmentOf(win).retirement;
   const set = createDocumentCommands(win, documentCfg);
   let active = true;
   const registered: Command[] = [];
@@ -366,7 +380,9 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
       () => {
         if (active) reconcile();
       },
-      (error) => console.warn("[document] commands failed:", error),
+      (error: unknown) => {
+        console.warn("[document] commands failed:", error);
+      },
     );
   };
 
@@ -394,8 +410,9 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
   const watchHistory = () => {
     unsubscribe();
     unsubscribe =
-      getWindowHistory(win)?.subscribe?.(() => changes.set(untrack(() => changes.get()) + 1)) ??
-      (() => {});
+      getWindowHistory(win)?.subscribe?.(() => {
+        changes.set(untrack(() => changes.get()) + 1);
+      }) ?? (() => {});
     changes.set(untrack(() => changes.get()) + 1);
     void refresh();
   };
@@ -409,7 +426,9 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
       return refresh();
     }),
     onWindowHistoryChange(win, watchHistory),
-    onWindowRevertChange(win, refresh),
+    onWindowRevertChange(win, () => {
+      retirement.own(refresh());
+    }),
     id
       ? followById(documentVfs(documentCfg), String(id), {
           onPath: refresh,
@@ -476,6 +495,9 @@ export function installDocumentWindow(
     },
     get vfs() {
       return documentVfs(current());
+    },
+    get app() {
+      return current().app;
     },
     get appLabel() {
       return current().appLabel;
@@ -577,7 +599,8 @@ export function installDocumentProxy(
         notify(`Couldn’t export “${basename(path ?? "")}”: ${errorText(error)}`),
     },
     menu: ({ x, y }) => {
-      if (path) openMenu({ menu: documentPathMenu(path), x, y }, desktopEnvironment());
+      if (path)
+        openMenu({ menu: documentPathMenu(path, vfs.folder("home")), x, y }, desktopEnvironment());
     },
   });
   void currentPath(win, vfs).then((resolved) => {
@@ -622,28 +645,32 @@ function errorText(error: unknown): string {
 
 /**
  * The path menu of a document window's title icon: the file's folders from
- * the nearest out to `/Home` (to the root for a file outside it). Choosing
+ * the nearest out to `home`, the home folder (to the root for a file outside it). Choosing
  * one opens it through its `file:` URL (`dispatchUrl`, which Filer claims):
  * the nearest shows the file selected in it, the others open as folders.
  */
-export function documentPathMenu(path: string, open: (url: string) => void = openFileUrl): Menu {
+export function documentPathMenu(
+  path: string,
+  home: string,
+  open: (url: string) => unknown = openFileUrl,
+): Menu {
   const rows: Menu[] = [];
   let item = path;
-  while (item !== "/" && item !== "/Home") {
-    const folder = dirname(item);
+  while (item !== "/" && item !== home) {
+    const parent = dirname(item);
     // A file's URL shows it selected in its folder; a folder's opens it.
-    const url = fileUrlOf(item === path ? path : folder);
+    const url = fileUrlOf(item === path ? path : parent);
     rows.push(
-      new Menu(folder === "/" ? "Yore Computer" : basename(folder))
-        .icon(folder === "/" ? "computer" : folder === "/Home" ? "home" : "folder")
+      new Menu(parent === "/" ? "Yore Computer" : basename(parent))
+        .icon(parent === "/" ? "computer" : parent === home ? "home" : "folder")
         .onClick(() => open(url)),
     );
-    item = folder;
+    item = parent;
   }
   return new Menu().replaceItems(rows);
 }
 
-/** The `file:` URL of a VFS path (`/Home/a b.txt` → `file:///Home/a%20b.txt`). */
+/** The `file:` URL of a VFS path (`/a b.txt` → `file:///a%20b.txt`). */
 function fileUrlOf(path: string): string {
   return "file://" + path.split("/").map(encodeURIComponent).join("/");
 }
@@ -652,7 +679,9 @@ function openFileUrl(url: string): void {
   void (async () => {
     const { dispatchUrl } = await import("./urls.ts");
     if (!(await dispatchUrl(url))) console.warn("[document] nothing opens", url);
-  })().catch((error) => console.warn("[document] opening the path menu's folder failed:", error));
+  })().catch((error: unknown) => {
+    console.warn("[document] opening the path menu's folder failed:", error);
+  });
 }
 
 // Every document window is a session on its file (sdk/system/files.ts
@@ -672,7 +701,10 @@ function installDocumentSession(win: DocWin) {
       return gone ? null : session;
     },
     (e: unknown) => {
-      console.warn("[document] session did not open:", e);
+      // A filesystem that keeps no sessions (real Mac files) says ENOTSUP;
+      // the document opens all the same.
+      if (!(e instanceof Error && "code" in e && e.code === "ENOTSUP"))
+        console.warn("[document] session did not open:", e);
       return null;
     },
   );
@@ -871,7 +903,9 @@ export function launchDocumentDialog(
       // open ends — whatever was chosen: an open can still end with no
       // window (Wrench's Save a Copy, cancelled). maybeQuit keeps an app
       // that still has a window.
-      setTimeout(() => maybeQuit(app), 0);
+      setTimeout(() => {
+        maybeQuit(app);
+      }, 0);
     }
     return opened;
   })();
@@ -972,8 +1006,8 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   if (!path) return;
   // Duplicate always lands in the drafts folder with a Draft-N name.
   await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
-  const dir = draftsDir(documentCfg.appLabel);
-  const name = await nextDraftName(documentCfg.appLabel, vfs);
+  const dir = draftsDir(documentCfg, vfs);
+  const name = await nextPolicyDraftName(documentCfg, vfs);
   const target = `${dir}/${name}`;
   await vfs.copy(path, target);
   await documentCfg.open(target);
@@ -986,19 +1020,18 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   try {
     const s = await vfs.stat(target);
     const appId = win.app() ?? "";
-    // s is never null here (the duplicate was just written); the assertion
-    // keeps the pre-conversion throw-into-catch behavior for the impossible case.
-    const newWin = getInstanceWindow(appId, s!.id);
+    if (!s) throw new Error("Duplicated document is missing");
+    const newWin = getInstanceWindow(appId, s.id);
     if (newWin) markDocumentEdited(newWin);
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
   }
 }
 
-// True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
-// A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
+// True when `path` lives inside the drafts dir for `documentCfg.app`.
+// A file Moved out of the drafts folder (e.g. into Documents) is no
 // longer a draft — close goes through the default hide flow.
-export function isDraftPath(documentCfg: DocumentCfg, path: string | null): path is string {
+export function isDraftPath(documentCfg: DocumentCfg, path: string | null): boolean {
   return policyIsDraftPath(documentCfg, path);
 }
 
@@ -1039,12 +1072,12 @@ export function installDocumentClose(
       draft: isDraftPath(documentCfg, path),
       edited: isWindowDocumentEdited(win),
       confirmDelete: async () =>
-        !!(await confirmDialog("Delete this draft?", {
+        await confirmDialog("Delete this draft?", {
           parent: win,
           title: "Close Draft",
           okLabel: "Delete",
           cancelLabel: "Cancel",
-        })),
+        }),
       beforeClose: () => documentCfg.beforeClose?.(win),
     });
   });
@@ -1115,8 +1148,11 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
   if (consumeRestoredDocumentEdited({ ...documentCfg, vfs }, String(id))) {
     setWindowDocumentEdited(win, true);
   }
-  const observe = () =>
-    void apply().catch((error) => console.warn("[document] dirty state failed:", error));
+  const observe = () => {
+    apply().catch((error: unknown) => {
+      console.warn("[document] dirty state failed:", error);
+    });
+  };
   observe();
   const unfollow = followById(vfs, String(id), {
     onPath: observe,
@@ -1187,18 +1223,18 @@ export function isDocumentEdited(win: DocWin): boolean {
   return isWindowDocumentEdited(win);
 }
 
-const DOCUMENTS_ROOT = "/Home/Documents";
-
 async function ensureDocumentsDir(documentCfg: DocumentCfg) {
   const vfs = documentVfs(documentCfg);
   const { appLabel, folderIcon } = documentCfg;
-  const segments = ["Home", "Documents", appLabel];
-  const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
+  const home = vfs.folder("home");
+  const target = `${vfs.folder("documents")}/${appLabel}`;
+  // Every folder below home down to Documents/<appLabel>, which wears the
+  // app's icon.
   let cur = "";
-  for (let i = 0; i < segments.length; i++) {
-    cur += "/" + segments[i];
-    if (cur === "/Home") continue;
-    const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
+  for (const segment of target.split("/").filter(Boolean)) {
+    cur += "/" + segment;
+    if (!cur.startsWith(`${home}/`)) continue;
+    const opts = folderIcon && cur === target ? { icon: appFolderIcon(folderIcon) } : undefined;
     try {
       await vfs.mkdir(cur, opts);
     } catch (err) {
@@ -1206,14 +1242,14 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
       if (code !== "EEXIST" && code !== "EISDIR") throw err;
     }
   }
-  return `${DOCUMENTS_ROOT}/${appLabel}`;
+  return target;
 }
 
 // Double-clicking the title flips its label to an editable field (the
 // first press of the double-click opened the Command Palette; `onStart`
 // closes it).
 // Enter / blur commits; Escape cancels. On commit, a draft is promoted
-// out of /Home/Library/<App>/Drafts/ into /Home/Documents/<App>/<new> —
+// out of the app's Drafts folder into Documents/<App>/<new> —
 // the file stops being a draft and the close-prompt no longer fires.
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
@@ -1238,6 +1274,7 @@ export function installDocumentRename(
 
 function beginRename(win: DocWin, documentCfg: DocumentCfg) {
   const vfs = documentVfs(documentCfg);
+  const retirement = environmentOf(win).retirement;
   const originalText = win.getTitle();
   // Strip the leading dirty marker ("• ") so the user edits the bare
   // filename. The app's own updateTitle re-adds the marker if needed
@@ -1246,29 +1283,32 @@ function beginRename(win: DocWin, documentCfg: DocumentCfg) {
   windowSystem(win).beginTitleEdit({
     initial: editingFrom,
     onCancel: () => {},
-    onCommit: async (next) => {
-      if (!next || next === editingFrom || next.includes("/")) {
-        win.title(originalText);
-        return;
-      }
-      const path = await currentPath(win, vfs);
-      if (!path) {
-        win.title(originalText);
-        return;
-      }
-      try {
-        if (isDraftPath(documentCfg, path)) {
-          await promoteDraftToDocuments(documentCfg, path, next);
-        } else {
-          const parent = dirname(path);
-          await vfs.move(path, `${parent === "/" ? "" : parent}/${next}`);
+    onCommit: (next) => {
+      const completion = (async () => {
+        if (!next || next === editingFrom || next.includes("/")) {
+          win.title(originalText);
+          return;
         }
-        // followById in the app fires updateTitle, which rewrites the
-        // label. No manual textContent set needed here.
-      } catch (e) {
-        console.warn("[document] rename failed:", e);
-        win.title(originalText);
-      }
+        const path = await currentPath(win, vfs);
+        if (!path) {
+          win.title(originalText);
+          return;
+        }
+        try {
+          if (isDraftPath(documentCfg, path)) {
+            await promoteDraftToDocuments(documentCfg, path, next);
+          } else {
+            const parent = dirname(path);
+            await vfs.move(path, `${parent === "/" ? "" : parent}/${next}`);
+          }
+          // followById in the app fires updateTitle, which rewrites the
+          // label. No manual textContent set needed here.
+        } catch (e) {
+          console.warn("[document] rename failed:", e);
+          win.title(originalText);
+        }
+      })();
+      retirement.own(completion);
     },
   });
 }

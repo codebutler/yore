@@ -23,7 +23,13 @@
  * @wren-service
  */
 export { Progress } from "./internal/widgets/progress.ts";
-export { Slider } from "./internal/widgets/slider.ts";
+export {
+  Slider,
+  type SliderCause,
+  type SliderMark,
+  type SliderMarkTone,
+  type SliderSegment,
+} from "./internal/widgets/slider.ts";
 export { ColorPicker } from "./internal/widgets/color-picker.ts";
 export {
   ColorPickerPanel,

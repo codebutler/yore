@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // An in-memory YoreNet for tests: Rooms.join, channels and peers with no
 // network. Every Rooms stub made from one hub is a peer on the same fake
 // network, so two test runs (two programs) sharing a hub talk to each other
@@ -5,6 +6,7 @@
 // a real message's arrival. Not imported by app code.
 
 import type { JsonValue } from "../../std/json-value.ts";
+import { promiseFrom } from "../../std/promise.ts";
 import { implement, stub } from "../bindings/define.ts";
 import { Rooms } from "../generated/net/rooms/Rooms.ts";
 import { Room } from "../generated/net/rooms/Room.ts";
@@ -69,7 +71,9 @@ export function createTestRoomHub(): TestRoomHub {
 
   /** `peer` comes into the room: the members already there hear it. */
   function enter(peer: string, key: string): { me: Member; members: Member[] } {
-    const members = rooms.get(key) ?? rooms.set(key, []).get(key)!;
+    const members =
+      rooms.get(key) ??
+      defined(rooms.set(key, []).get(key), "rooms.set(key, []).get(key) must exist");
     const me: Member = {
       peer,
       channels: new Map(),
@@ -80,7 +84,10 @@ export function createTestRoomHub(): TestRoomHub {
     };
     for (const other of members) {
       if (!other.joined) continue;
-      for (const fire of other.joins) later(() => fire({ e: { peer } }));
+      for (const fire of other.joins)
+        later(() => {
+          fire({ e: { peer } });
+        });
     }
     members.push(me);
     return { me, members };
@@ -99,7 +106,9 @@ export function createTestRoomHub(): TestRoomHub {
     for (const m of targets) {
       if (!m.joined || (to && to !== me.peer && m.peer !== to)) continue;
       for (const fire of m.channels.get(channelName) ?? [])
-        later(() => fire({ e: { from: me.peer, data } }));
+        later(() => {
+          fire({ e: { from: me.peer, data } });
+        });
     }
   }
   function leaveAs(me: Member, members: Member[]) {
@@ -107,7 +116,10 @@ export function createTestRoomHub(): TestRoomHub {
     me.joined = false;
     for (const other of members)
       if (other.joined)
-        for (const fire of other.leaves) later(() => fire({ e: { peer: me.peer } }));
+        for (const fire of other.leaves)
+          later(() => {
+            fire({ e: { peer: me.peer } });
+          });
   }
   const peersOf = (me: Member, members: Member[]) =>
     me.joined ? members.filter((m) => m !== me && m.joined).map((m) => m.peer) : [];
@@ -120,8 +132,9 @@ export function createTestRoomHub(): TestRoomHub {
       if (known) return known;
       const handlers: MessageFire[] = me.channels.get(channelName) ?? [];
       me.channels.set(channelName, handlers);
-      const send = (data: JsonValue, to: string | null) =>
+      const send = (data: JsonValue, to: string | null) => {
         sendAs(me, members, name, channelName, data, to);
+      };
       // An announcement sends now and to each peer that comes in (no
       // heartbeat: the fake network drops nothing).
       const announcement = (first: JsonValue | null) => {
@@ -130,7 +143,9 @@ export function createTestRoomHub(): TestRoomHub {
         const say = (to: string | null) => {
           if (!stopped && value !== null) send(value, to);
         };
-        me.joins.push(({ e }) => say(e.peer));
+        me.joins.push(({ e }) => {
+          say(e.peer);
+        });
         say(null);
         return implement(Announcement, {
           props: { value: { get: () => value } },
@@ -139,7 +154,9 @@ export function createTestRoomHub(): TestRoomHub {
               value = (next ?? null) as JsonValue | null;
               say(null);
             },
-            announce: ({ to }) => say(to ?? null),
+            announce: ({ to }) => {
+              say(to ?? null);
+            },
             stop: () => {
               stopped = true;
             },
@@ -150,7 +167,9 @@ export function createTestRoomHub(): TestRoomHub {
         props: { name: { get: () => channelName } },
         methods: {
           announce: ({ value }) => announcement((value ?? null) as JsonValue | null),
-          send: ({ data, to }) => send(data as JsonValue, to ?? null),
+          send: ({ data, to }) => {
+            send(data as JsonValue, to ?? null);
+          },
         },
         events: { Message: (fire) => void handlers.push(fire) },
       });
@@ -173,27 +192,28 @@ export function createTestRoomHub(): TestRoomHub {
             for (const m of targets) {
               if (!m.joined || (to && to !== peer && m.peer !== to)) continue;
               for (const fire of m.byteChannels.get(channelName) ?? [])
-                later(() =>
+                later(() => {
                   fire({
                     e: { from: peer, bytes: bytes.slice(), meta: (meta ?? null) as JsonValue },
-                  }),
-                );
+                  });
+                });
             }
           },
-          sendAwait: async ({ bytes, to, meta }) => {
-            if (!me.joined) return;
-            sent.push([name, channelName, peer, to ?? null, bytes.length]);
-            const targets = to === peer ? [me] : members.filter((m) => m !== me);
-            for (const m of targets) {
-              if (!m.joined || (to && to !== peer && m.peer !== to)) continue;
-              for (const fire of m.byteChannels.get(channelName) ?? [])
-                later(() =>
-                  fire({
-                    e: { from: peer, bytes: bytes.slice(), meta: (meta ?? null) as JsonValue },
-                  }),
-                );
-            }
-          },
+          sendAwait: ({ bytes, to, meta }) =>
+            promiseFrom(() => {
+              if (!me.joined) return;
+              sent.push([name, channelName, peer, to ?? null, bytes.length]);
+              const targets = to === peer ? [me] : members.filter((m) => m !== me);
+              for (const m of targets) {
+                if (!m.joined || (to && to !== peer && m.peer !== to)) continue;
+                for (const fire of m.byteChannels.get(channelName) ?? [])
+                  later(() => {
+                    fire({
+                      e: { from: peer, bytes: bytes.slice(), meta: (meta ?? null) as JsonValue },
+                    });
+                  });
+              }
+            }),
         },
         events: { Message: (fire) => void handlers.push(fire) },
       });
@@ -210,13 +230,18 @@ export function createTestRoomHub(): TestRoomHub {
         peers: () => peersOf(me, members),
         channel: ({ name: channelName }) => channel(channelName),
         byteChannel: ({ name: channelName }) => byteChannel(channelName),
-        leave: () => leaveAs(me, members),
+        leave: () => {
+          leaveAs(me, members);
+        },
       },
       events: {
         Join: (fire) => {
           me.joins.push(fire);
           for (const other of members)
-            if (other !== me && other.joined) later(() => fire({ e: { peer: other.peer } }));
+            if (other !== me && other.joined)
+              later(() => {
+                fire({ e: { peer: other.peer } });
+              });
         },
         Leave: (fire) => void me.leaves.push(fire),
       },
@@ -238,8 +263,12 @@ export function createTestRoomHub(): TestRoomHub {
           return me.joined;
         },
         peers: () => peersOf(me, members),
-        send: (channel, data, to) => sendAs(me, members, name, channel, data, to),
-        leave: () => leaveAs(me, members),
+        send: (channel, data, to) => {
+          sendAs(me, members, name, channel, data, to);
+        },
+        leave: () => {
+          leaveAs(me, members);
+        },
       };
       visitors.set(`${key}\n${peer}`, visitor);
       return visitor;

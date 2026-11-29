@@ -13,22 +13,31 @@ const REQUIRED_FONT_NAMES = coreFontFilePaths().map((path) => {
   return path.slice("fonts/".length);
 });
 
+/** @param {unknown} value
+ * @returns {value is Record<string, unknown>} */
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** @param {unknown} value
+ * @param {string} name */
 function record(value, name) {
-  assert.ok(
-    value && typeof value === "object" && !Array.isArray(value),
-    `${name} must be a record`,
-  );
+  assert.ok(isRecord(value), `${name} must be a record`);
   return value;
 }
 
+/** @param {unknown} value
+ * @param {string} name */
 function sha256(value, name) {
-  assert.equal(typeof value, "string", `${name} must be a string`);
+  assert.ok(typeof value === "string", `${name} must be a string`);
   assert.match(value, SHA256, `${name} must be a lowercase SHA-256`);
   return value;
 }
 
+/** @param {unknown} value
+ * @param {Set<string>} seen */
 function safeOutputPath(value, seen) {
-  assert.equal(typeof value, "string", "Catalog output path must be a string");
+  assert.ok(typeof value === "string", "Catalog output path must be a string");
   assert.ok(value.length > 0 && !isAbsolute(value), "Catalog output path must be relative");
   const normalized = resolve("/runtime", value);
   const fromRoot = relative("/runtime", normalized);
@@ -42,12 +51,14 @@ function safeOutputPath(value, seen) {
   return value;
 }
 
+/** @param {unknown} value
+ * @param {string} [bundleOverride] */
 export function validateNativeDesktopPackageRecord(value, bundleOverride) {
   const packaged = record(value, "Native desktop package record");
   assert.equal(packaged.schema, 1, "Unsupported native desktop package schema");
   assert.equal(packaged.classification, PACKAGE_CLASSIFICATION);
   assert.equal(packaged.launchMode, LAUNCH_MODE);
-  assert.equal(typeof packaged.bundle, "string", "Package bundle must be a string");
+  assert.ok(typeof packaged.bundle === "string", "Package bundle must be a string");
   assert.ok(isAbsolute(packaged.bundle), "Package bundle must be absolute");
   assert.ok(basename(packaged.bundle).endsWith(".app"), "Package bundle must have an .app leaf");
   if (bundleOverride !== undefined)
@@ -85,9 +96,10 @@ export function validateNativeDesktopPackageRecord(value, bundleOverride) {
   );
   assert.ok(Array.isArray(catalogBuild.outputs), "Catalog outputs must be an array");
   assert.ok(catalogBuild.outputs.length > 0, "Catalog outputs must not be empty");
+  /** @type {Set<string>} */
   const seen = new Set();
   const outputs = catalogBuild.outputs.map((entry, index) => {
-    const output = record(entry, `Catalog output ${index}`);
+    const output = record(entry, `Catalog output ${String(index)}`);
     const path = safeOutputPath(output.path, seen);
     return Object.freeze({ path, sha256: sha256(output.sha256, `Catalog output ${path} hash`) });
   });
@@ -102,12 +114,16 @@ export function validateNativeDesktopPackageRecord(value, bundleOverride) {
   return Object.freeze({ packaged, bundle: packaged.bundle, outputs: Object.freeze(outputs) });
 }
 
+/** @import {Stats} from "node:fs" */
+/** @param {string} path
+ * @param {(path: string) => Promise<Pick<Stats,"isFile"|"isSymbolicLink">>} fileLstat */
 async function assertRegularFile(path, fileLstat) {
   const facts = await fileLstat(path);
   assert.equal(facts.isFile(), true, `Packaged artifact is not a regular file: ${path}`);
   assert.equal(facts.isSymbolicLink(), false, `Packaged artifact must not be a symlink: ${path}`);
 }
 
+/** @param {{packageEvidencePath: string, bundleOverride?: string, fileRead?: (path: string) => Promise<Buffer>, fileLstat?: (path: string) => Promise<Pick<Stats,"isFile"|"isSymbolicLink">>, fileReaddir?: (path: string) => Promise<string[]>}} options */
 export async function selectVerifiedNativeDesktopPackage({
   packageEvidencePath,
   bundleOverride,
@@ -132,13 +148,16 @@ export async function selectVerifiedNativeDesktopPackage({
     desktopChild: resolve(runtime, DESKTOP_ENTRY),
     canvasKitWasm: resolve(validated.bundle, "Contents/Resources/canvaskit/canvaskit.wasm"),
   });
+  const packageHashes = record(validated.packaged.hashes, "Package hashes");
+  const fontHashes = record(packageHashes.fonts, "Package font hashes");
+  /** @type {Record<string, string>} */
   const actual = {};
   for (const [name, path] of Object.entries(paths)) {
     await assertRegularFile(path, fileLstat);
     actual[name] = createHash("sha256")
       .update(await fileRead(path))
       .digest("hex");
-    assert.equal(actual[name], validated.packaged.hashes[name], `Packaged ${name} hash mismatch`);
+    assert.equal(actual[name], packageHashes[name], `Packaged ${name} hash mismatch`);
   }
   for (const name of REQUIRED_FONT_NAMES) {
     const path = resolve(validated.bundle, "Contents/Resources/assets/fonts", name);
@@ -147,7 +166,7 @@ export async function selectVerifiedNativeDesktopPackage({
       createHash("sha256")
         .update(await fileRead(path))
         .digest("hex"),
-      validated.packaged.hashes.fonts[name],
+      fontHashes[name],
       `Packaged font hash mismatch: ${name}`,
     );
   }

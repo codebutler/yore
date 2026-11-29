@@ -1,8 +1,50 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { z } from "zod";
+const recordSchema = z.record(z.string(), z.unknown());
+/** @param {unknown} error */
+function errorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+}
+
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+
+const childSchema = z.looseObject({
+  classification: z.string(),
+  cleanupComplete: z.boolean(),
+  calculator: z.looseObject({ buttonCount: z.number(), fontRoles: z.array(z.string()) }),
+  canvasKit: z.looseObject({ version: z.string() }),
+  session: z.looseObject({
+    acceptedFrames: z.number(),
+    renderAttempts: z.number(),
+    resizeActivations: z.number(),
+    surfaceRejections: z.number(),
+    retirements: z.number(),
+    surfaceOffers: z.number(),
+    heartbeat: z.number(),
+    schedulerAdvanceCalls: z.number(),
+    schedulerAdvancedMilliseconds: z.number(),
+    dirtyInvalidations: z.number(),
+    startupHeartbeatGapMilliseconds: z.number(),
+    maximumSteadyHeartbeatGapMilliseconds: z.number(),
+    idleWindowMilliseconds: z.number(),
+    idleWindowCpuRatio: z.number(),
+    idleWindowRenderGrowth: z.number(),
+    idleWindowSubmitGrowth: z.number(),
+    fixtureInvalidationsReceived: z.number(),
+    allocationFailureInjected: z.boolean(),
+    idleWindowComplete: z.boolean(),
+    idleWindowSurfaceLiveThroughout: z.boolean(),
+  }),
+  memory: z.looseObject({
+    currentCanvasKitBytes: z.number(),
+    currentPendingSnapshotBytes: z.number(),
+    peakCanvasKitBytes: z.number(),
+    maximumCanvasKitBytes: z.number(),
+  }),
+});
 
 const outputDirectory =
   process.env.YORE_NATIVE_CALC_OUTPUT ?? "/private/tmp/yore-native-helper-phase2-sdl";
@@ -19,29 +61,33 @@ const lifetimeMilliseconds = 20_000;
 const startedAt = performance.now();
 await mkdir(outputDirectory, { recursive: true });
 
+/** @param {number} pid */
 function processAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (error.code === "ESRCH") return false;
+    if (errorCode(error) === "ESRCH") return false;
     throw error;
   }
 }
 
+/** @param {ReadableStream<Uint8Array>} stream */
 function collect(stream) {
+  /** @type {string[]} */
   const lines = [];
+  /** @type {ReadableStreamDefaultReader<Uint8Array> | undefined} */
   let reader;
   const completed = (async () => {
     reader = stream.getReader();
     const decoder = new TextDecoder();
     let remainder = "";
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       remainder += decoder.decode(value, { stream: true });
       const parts = remainder.split("\n");
-      remainder = parts.pop();
+      remainder = parts.pop() ?? "";
       lines.push(...parts);
     }
     remainder += decoder.decode();
@@ -50,11 +96,16 @@ function collect(stream) {
   return { lines, completed, cancel: () => reader?.cancel() };
 }
 
+/** @param {readonly string[]} lines
+ * @param {string} tag */
 function tagged(lines, tag) {
-  const line = lines.find((value) => value.startsWith(`${tag} `));
-  return line ? JSON.parse(line.slice(tag.length + 1)) : null;
+  const line = lines.find(/** @param {string} value */ (value) => value.startsWith(`${tag} `));
+  return line ? recordSchema.parse(JSON.parse(line.slice(tag.length + 1))) : null;
 }
 
+/** @template T
+ * @param {T | PromiseLike<T>} promise
+ * @param {string} stage */
 async function bounded(promise, stage) {
   const remaining = Math.max(0, startedAt + lifetimeMilliseconds - performance.now());
   if (remaining === 0) throw new Error(`Calculator probe deadline at ${stage}`);
@@ -62,10 +113,13 @@ async function bounded(promise, stage) {
     Promise.resolve(promise).then((value) => ({ value })),
     Bun.sleep(remaining).then(() => ({ timeout: true })),
   ]);
-  if (result.timeout) throw new Error(`Calculator probe deadline at ${stage}`);
+  if ("timeout" in result) throw new Error(`Calculator probe deadline at ${stage}`);
   return result.value;
 }
 
+/** @template T
+ * @param {()=>T | PromiseLike<T>} operation
+ * @param {string} stage */
 async function waitFor(operation, stage) {
   while (performance.now() < startedAt + lifetimeMilliseconds) {
     const value = await bounded(Promise.resolve().then(operation), stage);
@@ -75,6 +129,7 @@ async function waitFor(operation, stage) {
   throw new Error(`Calculator probe deadline at ${stage}`);
 }
 
+/** @param {number} pid */
 async function directChildren(pid) {
   const query = Bun.spawn(["/usr/bin/pgrep", "-P", String(pid)], {
     stdout: "pipe",
@@ -95,7 +150,7 @@ async function directChildren(pid) {
 
 async function slotFiles() {
   return (await readdir("/private/tmp"))
-    .filter((name) => name.startsWith("yore-native-pixel-"))
+    .filter(/** @param {string} name */ (name) => name.startsWith("yore-native-pixel-"))
     .sort();
 }
 
@@ -124,6 +179,7 @@ const processHandle = Bun.spawn(
 const helperPid = processHandle.pid;
 const stdout = collect(processHandle.stdout);
 const stderr = collect(processHandle.stderr);
+/** @type {number | null} */
 let childPid = null;
 let cleaned = false;
 
@@ -132,12 +188,12 @@ async function cleanup() {
   try {
     if (childPid && processAlive(childPid)) process.kill(childPid, 9);
   } catch (error) {
-    if (error.code !== "ESRCH") throw error;
+    if (errorCode(error) !== "ESRCH") throw error;
   }
   try {
     if (processAlive(helperPid)) processHandle.kill(9);
   } catch (error) {
-    if (error.code !== "ESRCH") throw error;
+    if (errorCode(error) !== "ESRCH") throw error;
   }
   await bounded(processHandle.exited, "cleanup helper exit").catch(() => {});
   await waitFor(
@@ -152,23 +208,29 @@ async function cleanup() {
   cleaned = true;
 }
 
+/** @type {unknown} */
 let evidence;
 try {
   const ready = await waitFor(() => tagged(stdout.lines, "PHASE2_READY"), "READY");
   assert.equal(ready.helperPid, helperPid);
+  const reportedChildPid = z.number().int().min(2).parse(ready.childPid);
   const children = await waitFor(async () => {
     const values = await directChildren(helperPid);
-    return values.includes(ready.childPid) ? values : null;
+    return values.includes(reportedChildPid) ? values : null;
   }, "validated direct child");
   assert.equal(children.length, 1);
-  childPid = ready.childPid;
+  childPid = reportedChildPid;
 
   const exitCode = await bounded(processHandle.exited, "helper exit");
   await bounded(Promise.all([stdout.completed, stderr.completed]), "pipe EOF");
-  await waitFor(() => !processAlive(helperPid) && !processAlive(childPid), "natural process death");
+  await waitFor(
+    () => !processAlive(helperPid) && !processAlive(reportedChildPid),
+    "natural process death",
+  );
   const result = tagged(stdout.lines, "PHASE2_RESULT");
   assert.ok(result, `Missing PHASE2_RESULT; stderr: ${stderr.lines.join("\n")}`);
-  const child = JSON.parse(await bounded(readFile(childEvidence, "utf8"), "child evidence"));
+  /** @type {unknown} */
+  const rawChild = JSON.parse(await bounded(readFile(childEvidence, "utf8"), "child evidence"));
   const capture = await bounded(readFile(capturePath), "native surface capture");
   const slotsAfter = await slotFiles();
   await bounded(
@@ -179,7 +241,7 @@ try {
           schema: 1,
           exitCode,
           result,
-          child,
+          child: rawChild,
           stdout: stdout.lines,
           stderr: stderr.lines,
           slotsBefore,
@@ -193,33 +255,40 @@ try {
   );
 
   assert.equal(exitCode, 0);
+  const child = childSchema.parse(rawChild);
   assert.equal(
     result.classification,
     injectAllocationFailure
       ? "graceful-bgra-resize-rejected-shutdown"
       : "graceful-bgra-session-shutdown",
   );
-  assert.ok(result.verifiedFrames >= (injectAllocationFailure ? 1 : 3));
+  assert.ok(z.number().parse(result.verifiedFrames) >= (injectAllocationFailure ? 1 : 3));
   assert.equal(result.checksumMismatches, 0);
   assert.equal(result.frameReleases, result.verifiedFrames);
-  assert.ok(result.surfaceOffers >= 2);
+  assert.ok(z.number().parse(result.surfaceOffers) >= 2);
   assert.equal(result.surfaceRejections, injectAllocationFailure ? 1 : 0);
-  assert.equal(result.surfaceRetirements + result.surfaceRejections, result.surfaceOffers);
+  assert.equal(
+    z.number().parse(result.surfaceRetirements) + z.number().parse(result.surfaceRejections),
+    result.surfaceOffers,
+  );
   assert.equal(
     result.verifiedFrames,
-    result.framesPresented +
-      result.preparationFailures +
-      result.supersededFrames +
-      result.staleFrameDiscards,
+    z.number().parse(result.framesPresented) +
+      z.number().parse(result.preparationFailures) +
+      z.number().parse(result.supersededFrames) +
+      z.number().parse(result.staleFrameDiscards),
   );
   assert.equal(
     result.sharedReadCompletions,
-    result.framesPresented +
-      result.staleAfterCopyDiscards +
-      result.stalePreparedDiscards +
-      result.staleBeforeInstallDiscards,
+    z.number().parse(result.framesPresented) +
+      z.number().parse(result.staleAfterCopyDiscards) +
+      z.number().parse(result.stalePreparedDiscards) +
+      z.number().parse(result.staleBeforeInstallDiscards),
   );
-  assert.equal(result.liveIdleWindowMilliseconds >= 250, !injectAllocationFailure);
+  assert.equal(
+    z.number().parse(result.liveIdleWindowMilliseconds) >= 250,
+    !injectAllocationFailure,
+  );
   assert.equal(result.liveIdleCommitGrowth, 0);
   assert.equal(result.liveIdlePresentationGrowth, 0);
   assert.equal(result.fixtureInvalidationsSent, injectAllocationFailure ? 0 : 1);
@@ -229,11 +298,11 @@ try {
   assert.equal(result.oldImageRetainedAfterOfferRejection, injectAllocationFailure);
   assert.equal(result.resizeCoordinationClearedAfterOfferRejection, injectAllocationFailure);
   if (injectAllocationFailure) {
-    assert.equal(result.topLeftRgba[3], 255);
-    assert.equal(result.bottomLeftRgba[3], 255);
+    assert.equal(z.array(z.number()).parse(result.topLeftRgba).at(3), 255);
+    assert.equal(z.array(z.number()).parse(result.bottomLeftRgba).at(3), 255);
   }
   assert.equal(result.imagesCleared, true);
-  assert.ok(result.bitmapWidth > 0 && result.bitmapHeight > 0);
+  assert.ok(z.number().parse(result.bitmapWidth) > 0 && z.number().parse(result.bitmapHeight) > 0);
   assert.equal(result.lockRequiredCopyExercised, true);
   assert.equal(result.shutdownAck, true);
   assert.equal(result.cleanEof, true);

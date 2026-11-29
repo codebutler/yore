@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import {
@@ -48,28 +49,37 @@ import {
   setMobileOverride,
 } from "./form-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
-import { readYaml, writeYaml } from "./project-yaml.ts";
-/** A file's YAML as plain values, loosely typed like JSON.parse's. */
-const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
+import { writeYaml, type YamlRecord } from "./project-yaml.ts";
+import { readFixtureYaml as readFile, yamlRecord, yamlRecords } from "./testing/yaml-values.ts";
 
 /** One form record's text back into a form (a project's `forms` entry). */
 function parseForm(text: string): FormDoc {
-  return parseFormRecord(readFile(text) as Record<string, unknown>);
+  return parseFormRecord(readFile(text));
 }
 
 test("new buttons hug height while saved fixed buttons keep their geometry across saves", () => {
   const doc = addControl(blankForm(), "Button", { rect: { x: 10, y: 10 } }).doc;
-  expect(doc.controls[0]!.props.heightSizing).toBe("hug");
+  expect(requireFixture(doc.controls[0], "expected doc.controls[0]").props.heightSizing).toBe(
+    "hug",
+  );
   const saved = serializeForm(doc);
-  expect(parseForm(saved).controls[0]!.props.heightSizing).toBe("hug");
+  expect(
+    requireFixture(parseForm(saved).controls[0], "expected parseForm(saved).controls[0]").props
+      .heightSizing,
+  ).toBe("hug");
   const oldFile = readFile(saved);
-  delete oldFile.controls[0].props.heightSizing;
-  oldFile.controls[0].height = 52;
+  const oldControl = requireFixture(yamlRecords(oldFile.controls)[0], "expected saved control");
+  delete yamlRecord(oldControl.props).heightSizing;
+  oldControl.height = 52;
   const old = parseFormRecord(oldFile);
-  expect(old.controls[0]!.props.heightSizing).toBe("fixed");
+  expect(requireFixture(old.controls[0], "expected old.controls[0]").props.heightSizing).toBe(
+    "fixed",
+  );
   const again = parseForm(serializeForm(old));
-  expect(again.controls[0]!.props.heightSizing).toBe("fixed");
-  expect(again.controls[0]!.height).toBe(52);
+  expect(requireFixture(again.controls[0], "expected again.controls[0]").props.heightSizing).toBe(
+    "fixed",
+  );
+  expect(requireFixture(again.controls[0], "expected again.controls[0]").height).toBe(52);
 });
 
 function twoControls(): FormDoc {
@@ -116,7 +126,7 @@ describe("blankForm / parse / serialize", () => {
     expect(text.endsWith("}\n")).toBe(true);
     const keys = Object.keys(readFile(text));
     expect(keys).toEqual(["form", "controls", "commands", "code"]);
-    const control = readFile(text).controls[0];
+    const control = yamlRecords(readFile(text).controls)[0];
     expect(Object.keys(control)).toEqual([
       "id",
       "type",
@@ -136,13 +146,9 @@ describe("blankForm / parse / serialize", () => {
     const doc = twoControls();
     let reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "text", "Go");
     reordered = setProp(setProp(reordered, "c_a", "draggable", true), "c_a", "enabled", false);
-    expect(Object.keys(readFile(serializeForm(reordered)).controls[0].props)).toEqual([
-      "text",
-      "enabled",
-      "visible",
-      "draggable",
-      "heightSizing",
-    ]);
+    expect(
+      Object.keys(yamlRecord(yamlRecords(readFile(serializeForm(reordered)).controls)[0].props)),
+    ).toEqual(["text", "enabled", "visible", "draggable", "heightSizing"]);
   });
 
   test("every control type: a default is omitted and parses back equal", () => {
@@ -151,18 +157,27 @@ describe("blankForm / parse / serialize", () => {
     let doc = renameForm(blankForm(), "Main");
     doc = { ...doc, form: { ...doc.form, text: "Main" } };
     for (const [i, kind] of CONTROL_TYPES.entries())
-      doc = addControl(doc, kind.type, { rect: { x: 10, y: 10 + i * 20 }, id: `c_${i}` }).doc;
+      doc = addControl(doc, kind.type, {
+        rect: { x: 10, y: 10 + i * 20 },
+        id: `c_${String(i)}`,
+      }).doc;
     // One renamed control still titled by its old name: that Text is no
     // longer the default, so it is written.
     doc = renameControl(doc, "c_0", "renamed");
     const record = readFile(serializeForm(doc));
     expect(record.form).toEqual({ name: "Main", width: 480, height: 320 });
-    for (const [i, c] of (record.controls as Record<string, unknown>[]).entries()) {
+    for (const [i, c] of yamlRecords(record.controls).entries()) {
       const wanted: Record<string, unknown> =
-        i === 0 && "text" in doc.controls[0]!.props ? { text: doc.controls[0]!.props.text } : {};
+        i === 0 && "text" in requireFixture(doc.controls[0], "first control").props
+          ? { text: requireFixture(doc.controls[0], "first control").props.text }
+          : {};
       for (const key of ["widthSizing", "heightSizing"])
-        if (doc.controls[i]!.props[key] !== "fixed") wanted[key] = doc.controls[i]!.props[key];
-      expect([c.type, c.props]).toEqual([CONTROL_TYPES[i]!.type, wanted]);
+        if (requireFixture(doc.controls[i], "control").props[key] !== "fixed")
+          wanted[key] = requireFixture(doc.controls[i], "control").props[key];
+      expect([c.type, c.props]).toEqual([
+        requireFixture(CONTROL_TYPES[i], "control type").type,
+        wanted,
+      ]);
     }
     expect(parseForm(serializeForm(doc))).toEqual(doc);
   });
@@ -175,11 +190,11 @@ describe("blankForm / parse / serialize", () => {
       "#336699",
     );
     const record = readFile(serializeForm(changed));
-    expect(record.controls[1].props).toEqual({ font: "default 20px" });
-    expect(record.form.backColor).toBe("#336699");
+    expect(yamlRecords(record.controls)[1].props).toEqual({ font: "default 20px" });
+    expect(yamlRecord(record.form).backColor).toBe("#336699");
     const reset = setFormProp(setProp(changed, "c_b", "font", "default 14px"), "backColor", null);
     expect(serializeForm(reset)).toBe(serializeForm(doc));
-    expect(readFile(serializeForm(reset)).controls[1].props).toEqual({});
+    expect(yamlRecords(readFile(serializeForm(reset)).controls)[1].props).toEqual({});
   });
 
   test("a control's colour pair is a { light, dark } mapping in the file", () => {
@@ -190,7 +205,7 @@ describe("blankForm / parse / serialize", () => {
       "accent",
     );
     const record = readFile(serializeForm(doc));
-    expect(record.controls[1].props).toEqual({
+    expect(yamlRecords(record.controls)[1].props).toEqual({
       background: { light: "#336699", dark: "#88aadd" },
       foreground: "accent",
     });
@@ -204,12 +219,16 @@ describe("blankForm / parse / serialize", () => {
       "#336699/#88aadd@0.25",
     );
     const record = readFile(serializeForm(doc));
-    expect(record.controls[1].props.background).toEqual({
+    expect(yamlRecord(yamlRecords(record.controls)[1].props).background).toEqual({
       light: "#336699",
       dark: "#88aadd",
       opacity: 0.5,
     });
-    expect(record.form.backColor).toEqual({ light: "#336699", dark: "#88aadd", opacity: 0.25 });
+    expect(yamlRecord(record.form).backColor).toEqual({
+      light: "#336699",
+      dark: "#88aadd",
+      opacity: 0.25,
+    });
     expect(parseForm(serializeForm(doc))).toEqual(doc);
     // A bad opacity is a bad colour: the default.
     const bad = parseForm(
@@ -221,10 +240,10 @@ describe("blankForm / parse / serialize", () => {
   test("a form's Text left out is its name; a Text that differs is written", () => {
     const doc = renameForm(blankForm(), "Main");
     // blankForm's Text is "Form1": after the rename it differs from the name.
-    expect(readFile(serializeForm(doc)).form.text).toBe("Form1");
+    expect(yamlRecord(readFile(serializeForm(doc)).form).text).toBe("Form1");
     expect(parseForm(serializeForm(doc)).form.text).toBe("Form1");
     const titled = setFormProp(doc, "text", "Main");
-    expect(readFile(serializeForm(titled)).form.text).toBeUndefined();
+    expect(yamlRecord(readFile(serializeForm(titled)).form).text).toBeUndefined();
     expect(parseForm(serializeForm(titled)).form.text).toBe("Main");
   });
 
@@ -240,7 +259,10 @@ describe("blankForm / parse / serialize", () => {
       ),
     });
     const doc = parseForm(text);
-    const gizmo = doc.controls.find((c) => c.type === "Gizmo")!;
+    const gizmo = requireFixture(
+      doc.controls.find((c) => c.type === "Gizmo"),
+      'form-model.test.ts:225: expected doc.controls.find((c) => c.type === "Gizmo")',
+    );
     expect(gizmo.props).toEqual({ stars: 4 });
     expect(serializeForm(doc)).toBe(text);
     // A shape that is not a class name is still refused.
@@ -322,7 +344,7 @@ describe("blankForm / parse / serialize", () => {
   });
 
   test("the window switches default on; a bad start position is Center", () => {
-    const load = (form: object) => parseForm(writeYaml({ form })).form;
+    const load = (form: YamlRecord) => parseForm(writeYaml({ form })).form;
     expect(load({ resizable: false, maximizable: false })).toMatchObject({
       resizable: false,
       titlebar: true,
@@ -403,7 +425,7 @@ describe("edit operations", () => {
     const doc = twoControls();
     const moved = moveControls(doc, ["c_a"], 10, -100);
     expect(controlById(moved, "c_a")).toMatchObject({ x: 50, y: 0 });
-    expect(controlById(moved, "c_b")).toBe(controlById(doc, "c_b")!);
+    expect(controlById(moved, "c_b")).toBe(controlById(doc, "c_b"));
     expect(moveControls(doc, ["c_a"], 0, 0)).toBe(doc);
     expect(moveControls(doc, ["nope"], 5, 5)).toBe(doc);
   });
@@ -449,7 +471,7 @@ describe("edit operations", () => {
     expect(controlById(small, "c_b")).toMatchObject({ x: 70, y: 20, width: 80, height: 40 });
     // Growing never touches a control.
     const big = setFormProp(doc, "width", 800);
-    expect(controlById(big, "c_a")).toBe(controlById(doc, "c_a")!);
+    expect(controlById(big, "c_a")).toBe(controlById(doc, "c_a"));
   });
 });
 
@@ -460,7 +482,7 @@ describe("z-order, rects, lock", () => {
     const front = bringToFront(doc, ["c_a", "c_b"]);
     expect(front.controls.map((c) => c.id)).toEqual(["c_c", "c_a", "c_b"]);
     expect(front.controls.map((c) => c.tabIndex)).toEqual([2, 0, 1]);
-    expect(front.controls[1]).toBe(doc.controls[0]!);
+    expect(front.controls[1]).toBe(doc.controls[0]);
     expect(sendToBack(front, ["c_b"]).controls.map((c) => c.id)).toEqual(["c_b", "c_c", "c_a"]);
     expect(bringToFront(doc, ["c_c"])).toBe(doc); // already on top
     expect(sendToBack(doc, ["nope"])).toBe(doc);
@@ -470,8 +492,8 @@ describe("z-order, rects, lock", () => {
     const doc = twoControls();
     const next = applyRects(doc, [{ id: "c_a", x: 12.4, y: -5, width: 900, height: 29.6 }]);
     expect(next.controls[0]).toMatchObject({ x: 0, y: 0, width: 480, height: 30 });
-    expect(next.controls[1]).toBe(doc.controls[1]!);
-    expect(applyRects(doc, [{ ...doc.controls[0]! }])).toBe(doc);
+    expect(next.controls[1]).toBe(doc.controls[1]);
+    expect(applyRects(doc, [{ ...doc.controls[0] }])).toBe(doc);
   });
 
   test("locked round-trips; a record without it is unlocked", () => {
@@ -511,6 +533,7 @@ describe("F3 controls", () => {
       "toolbar1",
       "toolbarSeparator1",
       "toolPalette1",
+      "addressField1",
       "searchField1",
       "audioPlayer1",
       "codeEditor1",
@@ -625,6 +648,7 @@ describe("presentation", () => {
       "Toolbar",
       "ToolbarSeparator",
       "ToolPalette",
+      "AddressField",
       "SearchField",
       "AudioPlayer",
       "CodeEditor",
@@ -705,6 +729,7 @@ describe("presentation", () => {
       DockLayout: "LayoutChange",
       DocumentLayout: "Activate",
       DocumentTabs: "Activate",
+      AddressField: "Submit",
       SearchField: "Input",
       MeshView: "DragStart",
       VectorCanvas: "VectorPointer",
@@ -718,7 +743,7 @@ describe("presentation", () => {
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";
-      expect(kind.events[0]?.name).toBe(expected);
+      expect<string | undefined>(kind.events[0]?.name).toBe(expected);
       expect(kind.minSize.width).toBeLessThanOrEqual(kind.defaultSize.width);
       expect(kind.minSize.height).toBeLessThanOrEqual(kind.defaultSize.height);
     }
@@ -746,18 +771,23 @@ describe("F5 names and tab order", () => {
     expect(renameForm(doc, "Mailer", new Set(["Mail"])).form.name).toBe("Mailer");
     // A control's lowercase name can never be a class: `mail` is fine.
     const one = addControl(doc, "Button", { rect: { x: 0, y: 0 } }).doc;
-    expect(renameControl(one, one.controls[0]!.id, "mail").controls[0]!.name).toBe("mail");
+    expect(renameControl(one, one.controls[0].id, "mail").controls[0].name).toBe("mail");
   });
 
   test("setTabIndex renumbers every control around the new place (VB6)", () => {
     let doc = blankForm();
     for (let i = 0; i < 3; i++) doc = addControl(doc, "Button", { rect: { x: i * 10, y: 0 } }).doc;
     const [a, b, c] = doc.controls.map((ctl) => ctl.id);
-    doc = setTabIndex(doc, c!, 0);
+    doc = setTabIndex(doc, c, 0);
     expect(tabOrder(doc).map((ctl) => ctl.id)).toEqual([c, a, b]);
     expect(doc.controls.map((ctl) => ctl.tabIndex)).toEqual([1, 2, 0]);
-    expect(setTabIndex(doc, c!, 0)).toBe(doc);
-    expect(tabOrder(setTabIndex(doc, c!, 99)).at(-1)!.id).toBe(c);
+    expect(setTabIndex(doc, c, 0)).toBe(doc);
+    expect(
+      requireFixture(
+        tabOrder(setTabIndex(doc, c, 99)).at(-1),
+        "form-model.test.ts:742: expected tabOrder(setTabIndex(doc, c, 99)).at(-1)",
+      ).id,
+    ).toBe(c);
   });
 });
 
@@ -771,7 +801,7 @@ describe("outline, stack placement, design-time flags", () => {
     const mid = placeInStack(doc, ["c_c"], 1);
     expect(mid.controls.map((c) => c.id)).toEqual(["c_a", "c_c", "c_b"]);
     expect(mid.controls.map((c) => c.tabIndex)).toEqual([0, 2, 1]);
-    expect(mid.controls[0]).toBe(doc.controls[0]!);
+    expect(mid.controls[0]).toBe(doc.controls[0]);
     expect(placeInStack(doc, ["c_a"], 99).controls.map((c) => c.id)).toEqual(["c_b", "c_c", "c_a"]);
     expect(placeInStack(doc, ["c_c"], -4).controls.map((c) => c.id)).toEqual(["c_c", "c_a", "c_b"]);
     expect(placeInStack(doc, ["c_b"], 1)).toBe(doc); // already there
@@ -783,11 +813,11 @@ describe("outline, stack placement, design-time flags", () => {
     const flat = outlineTree(doc.controls);
     expect(flat.map((e) => e.control.id)).toEqual(["c_a", "c_b", "c_c"]);
     expect(flat.every((e) => e.children.length === 0)).toBe(true);
-    expect(flat[0]!.control).toBe(doc.controls[0]!);
+    expect(flat[0].control).toBe(doc.controls[0]);
     // F8 containers: c_a holds c_c; the child keeps its own stack order.
     const nested = outlineTree(doc.controls, (c) => (c.id === "c_c" ? "c_a" : null));
     expect(nested.map((e) => e.control.id)).toEqual(["c_a", "c_b"]);
-    expect(nested[0]!.children.map((e) => e.control.id)).toEqual(["c_c"]);
+    expect(nested[0].children.map((e) => e.control.id)).toEqual(["c_c"]);
   });
 
   test("outlineTree lifts unknown parents, self-parents and cycles to the top", () => {
@@ -808,12 +838,12 @@ describe("outline, stack placement, design-time flags", () => {
   test("lock and hide are per control, round-trip, and are omitted when off", () => {
     const doc = twoControls();
     const locked = setDesignFlag(doc, "c_a", "locked", true);
-    expect(locked.controls[0]!.locked).toBe(true);
-    expect(locked.controls[1]).toBe(doc.controls[1]!);
+    expect(locked.controls[0].locked).toBe(true);
+    expect(locked.controls[1]).toBe(doc.controls[1]);
     expect(setDesignFlag(locked, "c_a", "locked", true)).toBe(locked);
-    expect(isLocked(locked, locked.controls[0]!)).toBe(true);
-    expect(isLocked(locked, locked.controls[1]!)).toBe(false);
-    expect(isLocked(setFormProp(doc, "locked", true), doc.controls[1]!)).toBe(true);
+    expect(isLocked(locked, locked.controls[0])).toBe(true);
+    expect(isLocked(locked, locked.controls[1])).toBe(false);
+    expect(isLocked(setFormProp(doc, "locked", true), doc.controls[1])).toBe(true);
     const hidden = setDesignFlag(locked, "c_b", "hidden", true);
     const text = serializeForm(hidden);
     expect(parseForm(text).controls.map((c) => [c.locked, c.hidden])).toEqual([
@@ -826,7 +856,7 @@ describe("outline, stack placement, design-time flags", () => {
       "hidden",
       false,
     );
-    expect("locked" in cleared.controls[0]!).toBe(false);
+    expect("locked" in cleared.controls[0]).toBe(false);
     expect(serializeForm(cleared)).toBe(serializeForm(doc));
     expect(serializeForm(doc)).not.toMatch(/"(locked|hidden)": (true|false),\n\s+"props"/);
   });
@@ -859,13 +889,33 @@ describe("containers (F8)", () => {
 
   test("moves and resizes clamp to the container; a shrinking container pulls children in", () => {
     let doc = moveControls(framed(), ["c_r"], 500, 0);
-    expect(controlById(doc, "c_r")!.x).toBe(100);
+    expect(
+      requireFixture(
+        controlById(doc, "c_r"),
+        'form-model.test.ts:844: expected controlById(doc, "c_r")',
+      ).x,
+    ).toBe(100);
     doc = resizeControl(doc, "c_f", { x: 100, y: 50, width: 120, height: 150 });
-    expect(controlById(doc, "c_r")!.x).toBe(20);
+    expect(
+      requireFixture(
+        controlById(doc, "c_r"),
+        'form-model.test.ts:846: expected controlById(doc, "c_r")',
+      ).x,
+    ).toBe(20);
     // A form resize leaves children in their frame alone.
     doc = setFormProp(doc, "width", 200);
-    expect(controlById(doc, "c_f")!.x).toBe(80);
-    expect(controlById(doc, "c_r")!.x).toBe(20);
+    expect(
+      requireFixture(
+        controlById(doc, "c_f"),
+        'form-model.test.ts:849: expected controlById(doc, "c_f")',
+      ).x,
+    ).toBe(80);
+    expect(
+      requireFixture(
+        controlById(doc, "c_r"),
+        'form-model.test.ts:850: expected controlById(doc, "c_r")',
+      ).x,
+    ).toBe(20);
   });
 
   test("reparent moves into and out of containers, refusing cycles", () => {
@@ -874,7 +924,12 @@ describe("containers (F8)", () => {
     // It lands on top of the container's other children.
     expect(doc.controls.map((c) => c.id)).toEqual(["c_f", "c_r", "c_b"]);
     doc = reparentControls(doc, ["c_r"], null, 110, 50);
-    expect(controlById(doc, "c_r")!.parent).toBeUndefined();
+    expect(
+      requireFixture(
+        controlById(doc, "c_r"),
+        'form-model.test.ts:859: expected controlById(doc, "c_r")',
+      ).parent,
+    ).toBeUndefined();
     expect(controlById(doc, "c_r")).toMatchObject({ x: 120, y: 70 });
     // A container cannot go inside itself or its child.
     expect(reparentControls(doc, ["c_f"], "c_f")).toBe(doc);
@@ -910,7 +965,7 @@ describe("containers (F8)", () => {
     const doc = framed();
     const tree = outlineTree(doc.controls, (c) => parentOf(doc, c.id));
     expect(tree.map((e) => e.control.id)).toEqual(["c_f", "c_b"]);
-    expect(tree[0]!.children.map((e) => e.control.id)).toEqual(["c_r"]);
+    expect(tree[0].children.map((e) => e.control.id)).toEqual(["c_r"]);
     expect(withDescendants(doc.controls, ["c_f"])).toEqual(["c_f", "c_r"]);
   });
 
@@ -918,10 +973,10 @@ describe("containers (F8)", () => {
     const doc = framed();
     const text = serializeForm(doc);
     expect(text).toContain("parent: c_f\n");
-    expect(parseForm(text).controls[1]!.parent).toBe("c_f");
+    expect(parseForm(text).controls[1].parent).toBe("c_f");
     const bad = readFile(text);
-    bad.controls[1].parent = "c_b"; // a Button is not a container
-    expect(parseForm(writeYaml(bad)).controls[1]!.parent).toBeUndefined();
+    yamlRecords(bad.controls)[1].parent = "c_b"; // a Button is not a container
+    expect(parseForm(writeYaml(bad)).controls[1].parent).toBeUndefined();
   });
 });
 
@@ -934,11 +989,26 @@ test("a RadioButton dropped into a set that has a choice lets go of its own", ()
   doc = addControl(doc, "Radio", { rect: { x: 300, y: 20 }, id: "out" }).doc;
   doc = setProp(setProp(doc, "in", "checked", true), "out", "checked", true);
   const moved = reparentControls(doc, ["out"], "g", -290, 40);
-  expect(controlById(moved, "out")!.props.checked).toBe(false);
-  expect(controlById(moved, "in")!.props.checked).toBe(true);
+  expect(
+    requireFixture(
+      controlById(moved, "out"),
+      'form-model.test.ts:919: expected controlById(moved, "out")',
+    ).props.checked,
+  ).toBe(false);
+  expect(
+    requireFixture(
+      controlById(moved, "in"),
+      'form-model.test.ts:920: expected controlById(moved, "in")',
+    ).props.checked,
+  ).toBe(true);
   // Into a container with no choice yet, it keeps it.
   const alone = reparentControls(setProp(doc, "in", "checked", false), ["out"], "g", -290, 40);
-  expect(controlById(alone, "out")!.props.checked).toBe(true);
+  expect(
+    requireFixture(
+      controlById(alone, "out"),
+      'form-model.test.ts:923: expected controlById(alone, "out")',
+    ).props.checked,
+  ).toBe(true);
 });
 
 describe("layout containers and anchors (F8)", () => {
@@ -966,7 +1036,12 @@ describe("layout containers and anchors (F8)", () => {
     expect(controlById(wider, "l")).toMatchObject({ x: 250, y: 20 });
     // Resizing the Frame itself carries its anchored label too.
     const narrower = resizeControl(wider, "g", { x: 10, y: 10, width: 250, height: 100 });
-    expect(controlById(narrower, "l")!.x).toBe(200);
+    expect(
+      requireFixture(
+        controlById(narrower, "l"),
+        'form-model.test.ts:951: expected controlById(narrower, "l")',
+      ).x,
+    ).toBe(200);
   });
 
   test("a control in a Row is flowed; the Row's children do not anchor", () => {
@@ -994,15 +1069,49 @@ describe("shared handlers", () => {
 
   test("controls of different types share one handler; an unwired event has none", () => {
     const doc = setHandler(BUILTIN_CONTROLS, three(), ["b1", "l1", "t1"], "Click", "digitClick");
-    expect(handlerOf(controlById(doc, "b1")!, "Click")).toBe("digitClick");
-    expect(handlerOf(controlById(doc, "l1")!, "Click")).toBe("digitClick");
+    expect(
+      handlerOf(
+        requireFixture(
+          controlById(doc, "b1"),
+          'form-model.test.ts:979: expected controlById(doc, "b1")',
+        ),
+        "Click",
+      ),
+    ).toBe("digitClick");
+    expect(
+      handlerOf(
+        requireFixture(
+          controlById(doc, "l1"),
+          'form-model.test.ts:980: expected controlById(doc, "l1")',
+        ),
+        "Click",
+      ),
+    ).toBe("digitClick");
     // A Line has no Click: left alone.
-    expect(controlById(doc, "t1")!.handlers).toBeUndefined();
+    expect(
+      requireFixture(
+        controlById(doc, "t1"),
+        'form-model.test.ts:982: expected controlById(doc, "t1")',
+      ).handlers,
+    ).toBeUndefined();
     // Nothing is wired by a method's name.
-    expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toBeNull();
+    expect(
+      handlerOf(
+        requireFixture(
+          controlById(doc, "b1"),
+          'form-model.test.ts:984: expected controlById(doc, "b1")',
+        ),
+        "GotFocus",
+      ),
+    ).toBeNull();
     // Unwired: the field goes away entirely.
     const back = setHandler(BUILTIN_CONTROLS, doc, ["b1"], "Click", null);
-    expect(controlById(back, "b1")!.handlers).toBeUndefined();
+    expect(
+      requireFixture(
+        controlById(back, "b1"),
+        'form-model.test.ts:987: expected controlById(back, "b1")',
+      ).handlers,
+    ).toBeUndefined();
     expect(setHandler(BUILTIN_CONTROLS, back, ["b1"], "Click", null)).toBe(back);
     expect(() => setHandler(BUILTIN_CONTROLS, doc, ["b1"], "Click", "no good")).toThrow(
       "method name",
@@ -1023,7 +1132,7 @@ describe("shared handlers", () => {
     const doc = setHandler(BUILTIN_CONTROLS, three(), ["b1"], "Click", "digitClick");
     expect(parseForm(serializeForm(doc))).toEqual(doc);
     const bad = readFile(serializeForm(doc));
-    bad.controls[0].handlers.Click = "1x";
+    yamlRecord(yamlRecords(bad.controls)[0].handlers).Click = "1x";
     expect(() => parseForm(writeYaml(bad))).toThrow("method name");
   });
 });
@@ -1042,8 +1151,18 @@ describe("slots (@wren-slot)", () => {
 
   test("a control drawn into a container with slots sits in one: the first by default", () => {
     const doc = split();
-    expect(controlById(doc, "a")!.slot).toBe("a");
-    expect(controlById(doc, "b")!.slot).toBe("b");
+    expect(
+      requireFixture(
+        controlById(doc, "a"),
+        'form-model.test.ts:1027: expected controlById(doc, "a")',
+      ).slot,
+    ).toBe("a");
+    expect(
+      requireFixture(
+        controlById(doc, "b"),
+        'form-model.test.ts:1028: expected controlById(doc, "b")',
+      ).slot,
+    ).toBe("b");
   });
 
   test("the slot is saved and read back; one the container lacks is its first", () => {
@@ -1054,15 +1173,35 @@ describe("slots (@wren-slot)", () => {
       "b",
     ]);
     const bad = serializeForm(doc).replace("slot: b", "slot: nowhere");
-    expect(controlById(parseForm(bad), "b")!.slot).toBe("a");
+    expect(
+      requireFixture(
+        controlById(parseForm(bad), "b"),
+        'form-model.test.ts:1039: expected controlById(parseForm(bad), "b")',
+      ).slot,
+    ).toBe("a");
   });
 
   test("moving to the other slot, or out of the container, rewrites the slot", () => {
     const doc = reparentControls(split(), ["a"], "s", 0, 0, "b");
-    expect(controlById(doc, "a")!.slot).toBe("b");
+    expect(
+      requireFixture(
+        controlById(doc, "a"),
+        'form-model.test.ts:1044: expected controlById(doc, "a")',
+      ).slot,
+    ).toBe("b");
     const out = reparentControls(doc, ["a"], null);
-    expect(controlById(out, "a")!.slot).toBeUndefined();
-    expect(controlById(out, "a")!.parent).toBeUndefined();
+    expect(
+      requireFixture(
+        controlById(out, "a"),
+        'form-model.test.ts:1046: expected controlById(out, "a")',
+      ).slot,
+    ).toBeUndefined();
+    expect(
+      requireFixture(
+        controlById(out, "a"),
+        'form-model.test.ts:1047: expected controlById(out, "a")',
+      ).parent,
+    ).toBeUndefined();
   });
 });
 
@@ -1078,8 +1217,14 @@ describe("controls a container lays out (Row, Column, Toolbar)", () => {
     const record = text.slice(text.indexOf("id: b1"));
     expect(record.slice(0, record.indexOf("props"))).not.toMatch(/\n\s+[xy]: /);
     expect(controlById(parseForm(text), "b1")).toMatchObject({ x: 0, y: 0 });
-    const indent = /id: b1\n(\s+)type/.exec(text)![1];
-    const stale = text.replace("id: b1\n", `id: b1\n${indent}x: 88\n${indent}y: 7\n`);
+    const indent = requireFixture(
+      /id: b1\n(\s+)type/.exec(text),
+      "form-model.test.ts:1063: expected /id: b1\\n(\\s+)type/.exec(text)",
+    )[1];
+    const stale = text.replace(
+      "id: b1\n",
+      `id: b1\n${String(indent)}x: 88\n${String(indent)}y: 7\n`,
+    );
     expect(controlById(parseForm(stale), "b1")).toMatchObject({ x: 0, y: 0 });
   });
 });
@@ -1090,9 +1235,19 @@ describe("derived rows are saved against their own default (Button padding)", ()
     for (const [key, value] of Object.entries(props)) doc = setProp(doc, "b1", key, value);
     return doc;
   };
-  const reloaded = (doc: FormDoc) => controlById(parseForm(serializeForm(doc)), "b1")!;
+  const reloaded = (doc: FormDoc) =>
+    requireFixture(
+      controlById(parseForm(serializeForm(doc)), "b1"),
+      'form-model.test.ts:1075: expected controlById(parseForm(serializeForm(doc)), "b1")',
+    );
   const padX = (doc: FormDoc) => {
-    const instance = BUILTIN_CONTROLS.type("Button").build("run", controlById(doc, "b1")!.props);
+    const instance = BUILTIN_CONTROLS.type("Button").build(
+      "run",
+      requireFixture(
+        controlById(doc, "b1"),
+        'form-model.test.ts:1077: expected controlById(doc, "b1")',
+      ).props,
+    );
     const value = instance.get("padX");
     instance.dispose();
     return value;
@@ -1114,13 +1269,32 @@ describe("derived rows are saved against their own default (Button padding)", ()
 
   test("a new Button stores no padding, and writes none", () => {
     const doc = button({});
-    expect(controlById(doc, "b1")!.props.padX).toBeUndefined();
-    expect(changedProps(controlById(doc, "b1")!)).not.toHaveProperty("padX");
+    expect(
+      requireFixture(
+        controlById(doc, "b1"),
+        'form-model.test.ts:1085: expected controlById(doc, "b1")',
+      ).props.padX,
+    ).toBeUndefined();
+    expect(
+      changedProps(
+        requireFixture(
+          controlById(doc, "b1"),
+          'form-model.test.ts:1086: expected controlById(doc, "b1")',
+        ),
+      ),
+    ).not.toHaveProperty("padX");
   });
 
   test("12 is an explicit value on a tool Button with a glyph (it reads 0): it survives a save", () => {
     const doc = button({ look: "tool", iconName: "play", padX: 12 });
-    expect(changedProps(controlById(doc, "b1")!)).toMatchObject({ padX: 12 });
+    expect(
+      changedProps(
+        requireFixture(
+          controlById(doc, "b1"),
+          'form-model.test.ts:1091: expected controlById(doc, "b1")',
+        ),
+      ),
+    ).toMatchObject({ padX: 12 });
     expect(padX(doc)).toBe(12);
     expect(reloaded(doc).props.padX).toBe(12);
     expect(padX(parseForm(serializeForm(doc)))).toBe(12);
@@ -1130,10 +1304,24 @@ describe("derived rows are saved against their own default (Button padding)", ()
     const zero = button({ padX: 0 });
     expect(reloaded(zero).props.padX).toBe(0);
     expect(padX(parseForm(serializeForm(zero)))).toBe(0);
-    expect(changedProps(controlById(button({ padX: 16 }), "b1")!)).not.toHaveProperty("padX");
+    expect(
+      changedProps(
+        requireFixture(
+          controlById(button({ padX: 16 }), "b1"),
+          'form-model.test.ts:1101: expected controlById(button({ padX: 16 }), "b1")',
+        ),
+      ),
+    ).not.toHaveProperty("padX");
     // 0 on a tool Button with a glyph IS its default: not written.
     const tool = button({ look: "tool", iconName: "play", padX: 0 });
-    expect(changedProps(controlById(tool, "b1")!)).not.toHaveProperty("padX");
+    expect(
+      changedProps(
+        requireFixture(
+          controlById(tool, "b1"),
+          'form-model.test.ts:1104: expected controlById(tool, "b1")',
+        ),
+      ),
+    ).not.toHaveProperty("padX");
     expect(padX(parseForm(serializeForm(tool)))).toBe(0);
   });
 });
@@ -1141,10 +1329,8 @@ describe("derived rows are saved against their own default (Button padding)", ()
 describe("state looks (the `states` map)", () => {
   /** The two-control form with `states` (YAML text) written on c_a, parsed. */
   const withStates = (states: string): FormDoc => {
-    const record = readFile(serializeForm(twoControls())) as Record<string, unknown> & {
-      controls: Array<Record<string, unknown>>;
-    };
-    record.controls[0]!.states = readFile(states);
+    const record = readFile(serializeForm(twoControls()));
+    yamlRecords(record.controls)[0].states = readFile(states);
     return parseFormRecord(record);
   };
 
@@ -1152,7 +1338,12 @@ describe("state looks (the `states` map)", () => {
     const doc = withStates(
       "selected:\n  background: accent@0.28\nhover:\n  underline: true\n  foreground: accent",
     );
-    expect(controlById(doc, "c_a")!.states).toEqual({
+    expect(
+      requireFixture(
+        controlById(doc, "c_a"),
+        'form-model.test.ts:1123: expected controlById(doc, "c_a")',
+      ).states,
+    ).toEqual({
       hover: { foreground: "accent", underline: true },
       selected: { background: "accent@0.28" },
     });
@@ -1183,8 +1374,9 @@ describe("state looks (the `states` map)", () => {
   });
 
   test("an unknown state or field, or a wrong-typed value, is a parse error naming it", () => {
-    const bad = (states: string, what: string) =>
+    const bad = (states: string, what: string) => {
       expect(() => withStates(states)).toThrow(new RegExp(what.replace(/\./g, "\\.")));
+    };
     bad("disabled:\n  opacity: 0.5", "states.disabled");
     bad("hover:\n  sparkle: true", "states.hover.sparkle");
     bad("hover:\n  opacity: x", "states.hover.opacity");
@@ -1200,7 +1392,12 @@ describe("state looks (the `states` map)", () => {
       "hover:\n  background: not-a-colour\n  foreground: accent\n  border: null\nfocus:\n  shadow: 7\n  cursor: null",
     );
     // Focus lost its only field but is still a look (an empty one).
-    expect(controlById(doc, "c_a")!.states).toEqual({ hover: { foreground: "accent" }, focus: {} });
+    expect(
+      requireFixture(
+        controlById(doc, "c_a"),
+        'form-model.test.ts:1171: expected controlById(doc, "c_a")',
+      ).states,
+    ).toEqual({ hover: { foreground: "accent" }, focus: {} });
   });
 
   test("setStateLook / setStateValue refuse what the file would refuse", () => {
@@ -1215,16 +1412,33 @@ describe("state looks (the `states` map)", () => {
     );
     expect(() => setStateValue(doc, "c_a", "hover", "underline", "yes")).toThrow(/Underline/);
     const ok = setStateValue(doc, "c_a", "hover", "background", "#336699/#88aadd");
-    expect(stateLooksOf(controlById(ok, "c_a")!).hover).toEqual({ background: "#336699/#88aadd" });
+    expect(
+      stateLooksOf(
+        requireFixture(
+          controlById(ok, "c_a"),
+          'form-model.test.ts:1186: expected controlById(ok, "c_a")',
+        ),
+      ).hover,
+    ).toEqual({ background: "#336699/#88aadd" });
     expect(parseForm(serializeForm(ok))).toEqual(ok);
     expect(
-      stateLooksOf(controlById(setStateValue(ok, "c_a", "hover", "background", undefined), "c_a")!),
+      stateLooksOf(
+        requireFixture(
+          controlById(setStateValue(ok, "c_a", "hover", "background", undefined), "c_a"),
+          'form-model.test.ts:1189: expected controlById(setStateValue(ok, "c_a", "hover", "background", undefined), "c_a")',
+        ),
+      ),
     ).toEqual({ hover: {} });
   });
 
   test("a look left empty after parsing is kept: it exists once added", () => {
     const doc = withStates("hover:\n  background: not-a-colour\nfocus:\n  opacity: null");
-    expect(controlById(doc, "c_a")!.states).toEqual({ hover: {}, focus: {} });
+    expect(
+      requireFixture(
+        controlById(doc, "c_a"),
+        'form-model.test.ts:1195: expected controlById(doc, "c_a")',
+      ).states,
+    ).toEqual({ hover: {}, focus: {} });
   });
 
   test("an empty look is written as `{}` and survives save → reopen", () => {
@@ -1233,11 +1447,21 @@ describe("state looks (the `states` map)", () => {
     expect(text).toContain("states:");
     expect(text).toMatch(/hover: \{\}/);
     const reopened = parseForm(text);
-    expect(controlById(reopened, "c_a")!.states).toEqual({ hover: {} });
+    expect(
+      requireFixture(
+        controlById(reopened, "c_a"),
+        'form-model.test.ts:1204: expected controlById(reopened, "c_a")',
+      ).states,
+    ).toEqual({ hover: {} });
     expect(reopened).toEqual(added);
     expect(serializeForm(reopened)).toBe(text);
     expect(serializeForm(twoControls())).not.toContain("states");
-    expect(controlById(withStates("hover: {}"), "c_a")!.states).toEqual({ hover: {} });
+    expect(
+      requireFixture(
+        controlById(withStates("hover: {}"), "c_a"),
+        'form-model.test.ts:1208: expected controlById(withStates("hover: {}"), "c_a")',
+      ).states,
+    ).toEqual({ hover: {} });
   });
 
   test("an adaptive colour keeps its opacity through the file", () => {
@@ -1246,9 +1470,24 @@ describe("state looks (the `states` map)", () => {
     doc = setStateValue(doc, "c_a", "hover", "border", "#336699/#88aadd");
     const text = serializeForm(doc);
     expect(text).toContain("opacity: 0.5");
-    expect(text.match(/opacity:/g)!.length).toBe(1);
+    expect(
+      requireFixture(
+        text.match(/opacity:/g),
+        "form-model.test.ts:1217: expected text.match(/opacity:/g)",
+      ).length,
+    ).toBe(1);
     const back = parseForm(text);
-    expect(controlById(back, "c_a")!.states).toEqual(controlById(doc, "c_a")!.states);
+    expect(
+      requireFixture(
+        controlById(back, "c_a"),
+        'form-model.test.ts:1219: expected controlById(back, "c_a")',
+      ).states,
+    ).toEqual(
+      requireFixture(
+        controlById(doc, "c_a"),
+        'form-model.test.ts:1219: expected controlById(doc, "c_a")',
+      ).states,
+    );
     expect(back).toEqual(doc);
   });
 
@@ -1256,32 +1495,95 @@ describe("state looks (the `states` map)", () => {
     let doc = setStateValue(twoControls(), "c_a", "hover", "foreground", "accent");
     doc = setMobileOverride(doc, "c_a", "width", 99);
     const mobile = withMobileOverrides(doc);
-    expect(controlById(mobile, "c_a")!.width).toBe(99);
-    expect(controlById(mobile, "c_a")!.states).toBe(controlById(doc, "c_a")!.states);
+    expect(
+      requireFixture(
+        controlById(mobile, "c_a"),
+        'form-model.test.ts:1227: expected controlById(mobile, "c_a")',
+      ).width,
+    ).toBe(99);
+    expect(
+      requireFixture(
+        controlById(mobile, "c_a"),
+        'form-model.test.ts:1228: expected controlById(mobile, "c_a")',
+      ).states,
+    ).toBe(
+      requireFixture(
+        controlById(doc, "c_a"),
+        'form-model.test.ts:1228: expected controlById(doc, "c_a")',
+      ).states,
+    );
   });
 
   test("setStateLook adds and removes a look; setStateValue adds, edits and removes a field", () => {
     const base = twoControls();
     const on = setStateLook(base, "c_a", "hover", true);
-    expect(stateLooksOf(controlById(on, "c_a")!)).toEqual({ hover: {} });
+    expect(
+      stateLooksOf(
+        requireFixture(
+          controlById(on, "c_a"),
+          'form-model.test.ts:1234: expected controlById(on, "c_a")',
+        ),
+      ),
+    ).toEqual({ hover: {} });
     expect(setStateLook(on, "c_a", "hover", true)).toBe(on);
     expect(controlById(on, "c_b")).toBe(controlById(base, "c_b"));
     const set = setStateValue(on, "c_a", "hover", "opacity", 0.5);
-    expect(stateLooksOf(controlById(set, "c_a")!)).toEqual({ hover: { opacity: 0.5 } });
+    expect(
+      stateLooksOf(
+        requireFixture(
+          controlById(set, "c_a"),
+          'form-model.test.ts:1238: expected controlById(set, "c_a")',
+        ),
+      ),
+    ).toEqual({ hover: { opacity: 0.5 } });
     expect(setStateValue(set, "c_a", "hover", "opacity", 0.5)).toBe(set);
     const edited = setStateValue(set, "c_a", "hover", "opacity", 0.75);
-    expect(stateLooksOf(controlById(edited, "c_a")!)).toEqual({ hover: { opacity: 0.75 } });
+    expect(
+      stateLooksOf(
+        requireFixture(
+          controlById(edited, "c_a"),
+          'form-model.test.ts:1241: expected controlById(edited, "c_a")',
+        ),
+      ),
+    ).toEqual({ hover: { opacity: 0.75 } });
     const cleared = setStateValue(edited, "c_a", "hover", "opacity", undefined);
-    expect(stateLooksOf(controlById(cleared, "c_a")!)).toEqual({ hover: {} });
+    expect(
+      stateLooksOf(
+        requireFixture(
+          controlById(cleared, "c_a"),
+          'form-model.test.ts:1243: expected controlById(cleared, "c_a")',
+        ),
+      ),
+    ).toEqual({ hover: {} });
     expect(setStateValue(cleared, "c_a", "hover", "opacity", undefined)).toBe(cleared);
     // A field set on a state with no look adds the look.
     const implicit = setStateValue(base, "c_a", "selected", "underline", true);
-    expect(stateLooksOf(controlById(implicit, "c_a")!)).toEqual({ selected: { underline: true } });
+    expect(
+      stateLooksOf(
+        requireFixture(
+          controlById(implicit, "c_a"),
+          'form-model.test.ts:1247: expected controlById(implicit, "c_a")',
+        ),
+      ),
+    ).toEqual({ selected: { underline: true } });
     // Removing the last look leaves the control without a `states` key.
     const off = setStateLook(on, "c_a", "hover", false);
     expect(controlById(off, "c_a")).toEqual(controlById(base, "c_a"));
-    expect("states" in controlById(off, "c_a")!).toBe(false);
+    expect(
+      "states" in
+        requireFixture(
+          controlById(off, "c_a"),
+          'form-model.test.ts:1251: expected controlById(off, "c_a")',
+        ),
+    ).toBe(false);
     expect(setStateLook(off, "c_a", "hover", false)).toBe(off);
-    expect(stateLooksOf(controlById(base, "c_a")!)).toEqual({});
+    expect(
+      stateLooksOf(
+        requireFixture(
+          controlById(base, "c_a"),
+          'form-model.test.ts:1253: expected controlById(base, "c_a")',
+        ),
+      ),
+    ).toEqual({});
   });
 });

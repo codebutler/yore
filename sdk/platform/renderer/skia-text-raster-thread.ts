@@ -1,6 +1,16 @@
-import { EditingCapacity, EditingSelectionOverflow } from "./skia-editing-proxy.ts";
-import type { EditingQuery, EditingQueryCall, EditingQueryResult } from "./skia-editing-proxy.ts";
-import { createModuleWorker } from "../make-worker.ts";
+import {
+  EditingCapacity,
+  EditingSelectionOverflow,
+  EditingProtocolError,
+} from "./skia-editing-proxy.ts";
+import type {
+  EditingQuery,
+  EditingQueryCall,
+  EditingQueryResult,
+  EditingQueryResponse,
+} from "./skia-editing-proxy.ts";
+import { textRasterWorkerService } from "./renderer-workers.ts";
+import type { HostWorker, OwnedHostWorker } from "../host-worker.ts";
 import {
   measureTimeoutMs,
   type MeasureWorkerInit,
@@ -32,9 +42,25 @@ export type TextRasterRequest =
     }
   | { readonly type: "drop"; readonly input: RasterParagraphInput; readonly layoutId?: number };
 
+export type TextRasterResponse = {
+  id: number;
+  result?:
+    | TextRasterResult
+    | ParagraphMetrics
+    | EditingQueryResult
+    | readonly EditingQueryResponse[];
+  error?: string;
+  fatal?: boolean;
+  capacity?: boolean;
+  selection?: boolean;
+};
+
+type RasterWorker = HostWorker<TextRasterRequest | MeasureWorkerInit, TextRasterResponse>;
+
 /** One CanvasKit heap owns measurement, retained layouts, pixels and geometry. */
 export class SkiaTextRasterThread {
-  #worker: Worker | null = null;
+  #worker: RasterWorker | null = null;
+  #owned: OwnedHostWorker<TextRasterRequest | MeasureWorkerInit, TextRasterResponse> | null = null;
   #next = 0;
   #nextLayout = 0;
   readonly #layouts = new Map<RasterParagraphInput, number>();
@@ -48,7 +74,7 @@ export class SkiaTextRasterThread {
           | TextRasterResult
           | ParagraphMetrics
           | EditingQueryResult
-          | readonly EditingQueryResult[],
+          | readonly EditingQueryResponse[],
       ): void;
       reject(error: unknown): void;
       release(): void;
@@ -87,15 +113,18 @@ export class SkiaTextRasterThread {
   ): Promise<EditingQueryResult> {
     return this.queries(input, [{ method, args }], signal).then((results) => {
       const result = results[0];
-      if (result === undefined) throw new Error("Editing query returned no result");
-      return result;
+      if (results.length !== 1 || result === undefined || result.method !== method)
+        throw new EditingProtocolError("Mismatched editor geometry answer");
+      return result.value;
     });
   }
   queries(
     input: RasterParagraphInput,
     calls: readonly EditingQueryCall[],
     signal?: AbortSignal,
-  ): Promise<readonly EditingQueryResult[]> {
+  ): Promise<readonly EditingQueryResponse[]> {
+    // Preserve the original native cancellation or operation failure identity for the owner.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (signal?.aborted) return Promise.reject(signal.reason);
     let layoutId = this.#layouts.get(input);
     const registration = layoutId === undefined ? input : undefined;
@@ -106,7 +135,7 @@ export class SkiaTextRasterThread {
       { type: "editing-query", id: ++this.#next, layoutId, input: registration, calls },
       input.text.length,
       signal,
-    ) as Promise<readonly EditingQueryResult[]>;
+    ) as Promise<readonly EditingQueryResponse[]>;
   }
   drop(input: RasterParagraphInput): void {
     const layoutId = this.#layouts.get(input);
@@ -123,32 +152,31 @@ export class SkiaTextRasterThread {
     length: number,
     signal?: AbortSignal,
   ): Promise<
-    TextRasterResult | ParagraphMetrics | EditingQueryResult | readonly EditingQueryResult[]
+    TextRasterResult | ParagraphMetrics | EditingQueryResult | readonly EditingQueryResponse[]
   > {
+    // Preserve the original native cancellation or operation failure identity for the owner.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.#disposed) return Promise.reject(new Error("Text raster worker is disposed"));
     if (!this.#worker) {
-      let worker: Worker;
+      let worker: RasterWorker;
       try {
-        worker = createModuleWorker(new URL("./skia-text-raster-worker.ts", import.meta.url));
+        this.#owned = textRasterWorkerService.create();
+        worker = this.#owned.worker;
       } catch (error) {
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         return Promise.reject(error);
       }
       this.#worker = worker;
-      worker.onmessage = ({
-        data,
-      }: MessageEvent<{
-        id: number;
-        result?:
-          | TextRasterResult
-          | ParagraphMetrics
-          | EditingQueryResult
-          | readonly EditingQueryResult[];
-        error?: string;
-        fatal?: boolean;
-        capacity?: boolean;
-        selection?: boolean;
-      }>) => {
+      this.#owned.signal.addEventListener(
+        "abort",
+        () => {
+          if (this.#worker === worker) this.#fail(new Error("Text raster worker stopped"));
+        },
+        { once: true },
+      );
+      worker.onMessage((data) => {
         if (this.#worker !== worker) return;
         const pending = this.#pending.get(data.id);
         if (!pending) return;
@@ -176,7 +204,7 @@ export class SkiaTextRasterThread {
           }
           this.#pending.delete(data.id);
           pending.release();
-          pending.resolve(result!);
+          pending.resolve(result);
           return;
         }
         const metrics =
@@ -213,13 +241,13 @@ export class SkiaTextRasterThread {
         this.#pending.delete(data.id);
         pending.release();
         pending.resolve(result);
-      };
-      worker.onerror = (error) => {
-        if (this.#worker === worker) this.#fail(new Error(error.message));
-      };
-      worker.onmessageerror = () => {
-        if (this.#worker === worker) this.#fail(new Error("Invalid text raster message"));
-      };
+      });
+      worker.onError((error) => {
+        if (this.#worker === worker) this.#fail(error);
+      });
+      worker.onExit(() => {
+        if (this.#worker === worker) this.#fail(new Error("Text raster worker exited"));
+      });
       try {
         worker.postMessage({
           type: "init",
@@ -228,15 +256,16 @@ export class SkiaTextRasterThread {
         } satisfies MeasureWorkerInit);
       } catch (error) {
         this.#fail(error);
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         return Promise.reject(error);
       }
     }
     return new Promise((resolve, reject) => {
       const timeout = this.timeout(length);
-      const timer = setTimeout(
-        () => this.#fail(new Error(`Text raster exceeded ${timeout}ms`)),
-        timeout,
-      );
+      const timer = setTimeout(() => {
+        this.#fail(new Error(`Text raster exceeded ${String(timeout)}ms`));
+      }, timeout);
       const release = () => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
@@ -244,12 +273,15 @@ export class SkiaTextRasterThread {
       const abort = () => {
         this.#pending.delete(request.id);
         release();
-        reject(signal!.reason);
+        // The caller observes the original native cancellation reason.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(signal?.reason);
       };
       this.#pending.set(request.id, { kind: request.type, resolve, reject, release });
       signal?.addEventListener("abort", abort, { once: true });
       try {
-        const worker = this.#worker!;
+        const worker = this.#worker;
+        if (!worker) throw new Error("Text raster worker is not initialized");
         worker.postMessage(request);
         // postMessage can throw (or a test transport can synchronously fail).
         // Only this worker's successfully delivered registration is reusable.
@@ -261,8 +293,10 @@ export class SkiaTextRasterThread {
     });
   }
   #fail(error: unknown): void {
-    this.#worker?.terminate();
+    const owned = this.#owned;
+    this.#owned = null;
     this.#worker = null;
+    if (owned) void owned.dispose();
     this.#layouts.clear();
     for (const pending of this.#pending.values()) {
       pending.release();

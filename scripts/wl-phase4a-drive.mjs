@@ -29,7 +29,9 @@ page.on("console", (m) => {
     console.log("PAGE>", t);
   }
 });
-page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERR>", e.message);
+});
 
 await page.addInitScript(() => {
   window.__linuxWlDebug = true;
@@ -42,7 +44,9 @@ await page.waitForTimeout(2000);
 //    click "Wayland Eyes" — the genuine UI path.
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
-  reg.openApp("linux");
+  reg.openApp("linux").catch((/** @type {unknown} */ error) => {
+    console.error("Linux launch failed", error);
+  });
 });
 await page.waitForTimeout(1500);
 
@@ -51,6 +55,7 @@ await page.waitForTimeout(1500);
 let clicked = await page.evaluate(() => {
   const icon = document.querySelector("#yore-tray > #linux, #yore-tray > [id]");
   if (!icon) return "no-tray-icon";
+  if (!(icon instanceof HTMLElement)) throw new TypeError("Linux tray icon is not an HTMLElement");
   icon.click();
   return "clicked-tray";
 });
@@ -63,6 +68,7 @@ const menuClicked = await page.evaluate(() => {
   const items = [...document.querySelectorAll(".yore-context-menu-item, [role='menuitem']")];
   const row = items.find((el) => /wayland eyes/i.test(el.textContent || ""));
   if (row) {
+    if (!(row instanceof HTMLElement)) throw new TypeError("Linux menu row is not an HTMLElement");
     row.click();
     return "clicked-menu-item";
   }
@@ -78,7 +84,9 @@ if (menuClicked !== "clicked-menu-item") {
   await page.evaluate(async () => {
     const reg = await import("/sdk/system/apps.ts");
     const linux = await reg.loadAppModule("linux");
-    await linux.launchGuestApp("wl-eyes");
+    /** @type {unknown} */ const launch = Reflect.get(linux, "launchGuestApp");
+    if (typeof launch !== "function") throw new Error("Linux has no launchGuestApp intent");
+    await Reflect.apply(launch, linux, ["wl-eyes"]);
   });
 }
 
@@ -88,17 +96,31 @@ for (let i = 0; i < 40; i++) {
   info = await page.evaluate(() => {
     const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     return wins.map((w) => {
-      const root = w.$root || w.shadowRoot;
+      /** @type {unknown} */
+      const legacyRoot_root = Reflect.get(w, "$root");
+      if (
+        legacyRoot_root &&
+        !(legacyRoot_root instanceof Element) &&
+        !(legacyRoot_root instanceof DocumentFragment)
+      )
+        throw new TypeError("Diagnostic requires a DOM window root");
+      const root =
+        legacyRoot_root instanceof Element || legacyRoot_root instanceof DocumentFragment
+          ? legacyRoot_root
+          : w instanceof Element
+            ? w.shadowRoot
+            : null;
       const c = root && root.querySelector("canvas");
       if (!c || c.width <= 1) return null;
       const ctx = c.getContext("2d");
+      if (!ctx) throw new Error("Wayland probe has no 2D canvas readback context");
       const d = ctx.getImageData(0, 0, c.width, c.height).data;
       let nz = 0;
       for (let k = 0; k < d.length; k += 4) if (d[k] || d[k + 1] || d[k + 2]) nz++;
       return { w: c.width, h: c.height, nonzero: nz };
     });
   });
-  const ready = (info || []).filter((x) => x && x.w > 1 && x.nonzero > 0);
+  const ready = info.filter((x) => x && x.w > 1 && x.nonzero > 0);
   if (ready.length >= 1) break;
   await page.waitForTimeout(1500);
 }

@@ -3,7 +3,8 @@
 
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { ensureOnline } from "../../yorenet.ts";
-import { DEFAULT_SYNC_ROOT, newShareId } from "./protocol.ts";
+import { newShareId } from "./protocol.ts";
+import { defaultSyncRoot } from "./folders.ts";
 import { mintInvite, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
@@ -35,7 +36,7 @@ export async function createShare(opts: {
 }): Promise<ShareRecord> {
   const id = await loadOrCreate();
   const name = (opts.name || "Sync").trim() || "Sync";
-  const localRoot = opts.localRoot || `${DEFAULT_SYNC_ROOT}/${name}`;
+  const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
   await ensureLocalRoot(localRoot, name);
   const invite = await mintInvite(id.signingPubkey);
   const rec: ShareRecord = {
@@ -54,7 +55,9 @@ export async function createShare(opts: {
   await saveShare(rec);
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
-  syncTray.refresh();
+  syncTray.refresh().catch((error: unknown) => {
+    console.error("[sync] tray refresh failed", error);
+  });
   return rec;
 }
 
@@ -71,7 +74,7 @@ export async function joinShare(opts: {
     if (s.roomId === roomId) return s;
   }
   const name = (opts.name || "Shared Sync").trim() || "Shared Sync";
-  const localRoot = opts.localRoot || `${DEFAULT_SYNC_ROOT}/${name}`;
+  const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
   await ensureLocalRoot(localRoot, name);
   const rec: ShareRecord = {
     id: newShareId(),
@@ -89,14 +92,18 @@ export async function joinShare(opts: {
   await saveShare(rec);
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
-  syncTray.refresh();
+  syncTray.refresh().catch((error: unknown) => {
+    console.error("[sync] tray refresh failed", error);
+  });
   return rec;
 }
 
 export async function leaveShare(shareId: string): Promise<void> {
   await engine.stopSession(shareId);
   await deleteShare(shareId);
-  syncTray.refresh();
+  syncTray.refresh().catch((error: unknown) => {
+    console.error("[sync] tray refresh failed", error);
+  });
   const left = await listShares();
   status.setEnabled(left.length > 0);
   if (!left.length) {
@@ -112,7 +119,9 @@ export async function setSharePaused(shareId: string, paused: boolean): Promise<
   await saveShare(rec);
   if (paused) await engine.stopSession(shareId);
   else await engine.reloadShare(shareId);
-  syncTray.refresh();
+  syncTray.refresh().catch((error: unknown) => {
+    console.error("[sync] tray refresh failed", error);
+  });
 }
 
 export { engine, status };

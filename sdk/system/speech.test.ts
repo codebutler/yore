@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createVoice, DEFAULT_VOICE, voiceGroups, voices } from "./speech.ts";
 import { bindSpeechAudio, type SpeechAudio } from "../platform/speech.ts";
@@ -38,7 +39,7 @@ test("a voice's id and rate are kept to what exists", () => {
   withSpeechHost(() => {
     const voice = createVoice();
     voice.voice = "no-such-voice";
-    expect(voice.voice).toBe(voices()[0]!.id);
+    expect(voice.voice).toBe(voices()[0].id);
     voice.rate = 9;
     expect(voice.rate).toBe(2);
     voice.dispose();
@@ -52,6 +53,9 @@ test("the voice groups hold every voice once, with short names under their headi
       .map((v) => v.id)
       .sort(),
   );
-  const whisper = grouped.find((v) => v.id === "espeak-whisper")!;
+  const whisper = requireFixture(
+    grouped.find((v) => v.id === "espeak-whisper"),
+    'speech.test.ts:55: expected grouped.find((v) => v.id === "espeak-whisper")',
+  );
   expect(whisper).toMatchObject({ group: "eSpeak", short: "whisper" });
 });

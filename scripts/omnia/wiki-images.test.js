@@ -12,6 +12,7 @@ test("safeName collapses unsafe chars but keeps the extension", () => {
 });
 
 test("extractFigures turns a File ref into figure markup + collects the file", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const html = extractFigures(
     "Before [[File:Human heart.jpg|thumb|right|300px|Fig. 1.—The heart.]] after",
@@ -38,6 +39,7 @@ test("a file with no caption yields an alt-less img and no figcaption", () => {
 });
 
 test("Image: alias is handled and accumulates with File:", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   extractFigures("[[File:A.jpg|a]] mid [[Image:B.png|b]]", (r) => refs.push(r));
   expect(refs.map((r) => r.name)).toEqual(["A.jpg", "B.png"]);
@@ -51,6 +53,7 @@ test("non-file wikilinks are left untouched", () => {
 // ── the ~20% the old regex ingest dropped: plates nested in a container ──
 
 test("a plate wrapped in {{center|…}} is lifted out and recorded (real Reaping fixture)", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const src =
     "{{center|[[File:EB1911 - Reaping - Fig 1.png|400px|Fig. 1.—The Hornsby String-binder.]]<br>\n" +
@@ -66,6 +69,7 @@ test("a plate wrapped in {{center|…}} is lifted out and recorded (real Reaping
 });
 
 test("a plate inside a {| table |} is lifted out, not deleted with the table", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const src = "pre\n{|\n|-\n| [[File:Plate.png|A plate]] || some cell text\n|}\npost";
   const html = extractFigures(src, (r) => refs.push(r));
@@ -76,6 +80,7 @@ test("a plate inside a {| table |} is lifted out, not deleted with the table", (
 });
 
 test("gallery entries each become a recorded figure", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const src =
     "<gallery>\n" +
@@ -91,6 +96,7 @@ test("gallery entries each become a recorded figure", () => {
 });
 
 test("a plate-less template is preserved verbatim for the downstream stripper", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const html = extractFigures("text {{clear}} more {{sc|Small caps}}", (r) => refs.push(r));
   expect(refs).toEqual([]);
@@ -98,6 +104,7 @@ test("a plate-less template is preserved verbatim for the downstream stripper", 
 });
 
 test("a param-based image template ({{Img float|file=…}}) is extracted (real Steam Engine fixture)", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const src =
     "{{Img float\n | file     = EB1911 Steam Engine - Fig. 1.jpg\n" +
@@ -111,6 +118,7 @@ test("a param-based image template ({{Img float|file=…}}) is extracted (real S
 });
 
 test("{{multiple image}} with image1/image2 params yields both, with matched captions", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const src =
     "{{multiple image|image1=A.png|caption1=First|image2=B.jpg|caption2=Second|link=ignored.png}}";
@@ -123,6 +131,7 @@ test("{{multiple image}} with image1/image2 params yields both, with matched cap
 });
 
 test("a positional-filename template ({{raw image|X.jpg}}) is extracted (real Weir fixture)", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const html = extractFigures("{{raw image|EB1911 Weir, Fig. 6.jpg}}", (r) => refs.push(r));
   expect(refs).toEqual([{ file: "EB1911_Weir,_Fig._6.jpg", name: "EB1911_Weir_Fig._6.jpg" }]);
@@ -130,12 +139,14 @@ test("a positional-filename template ({{raw image|X.jpg}}) is extracted (real We
 });
 
 test("a non-image positional arg is NOT mistaken for a file", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   extractFigures("{{convert|5|mi|km}} and {{val|3.4}}", (r) => refs.push(r));
   expect(refs).toEqual([]);
 });
 
 test("a djvu per-page pseudo-ref is dropped, not emitted as an unresolvable figure", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   // The exact malformed shape from issue #412 — a per-page pseudo-file derived
   // from the multipage scan source; no such standalone file exists on Commons.
@@ -150,6 +161,7 @@ test("a djvu per-page pseudo-ref is dropped, not emitted as an unresolvable figu
 });
 
 test("a bare djvu scan-source ref is dropped too (link, template param, gallery)", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const src =
     "[[File:EB1911 - Volume 20.djvu|page=694|thumb|Scan]]\n" +
@@ -161,12 +173,14 @@ test("a bare djvu scan-source ref is dropped too (link, template param, gallery)
 });
 
 test("a real plate whose name merely contains 'djvu' is NOT dropped", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   extractFigures("[[File:Djvu history diagram.png|thumb|Fine]]", (r) => refs.push(r));
   expect(refs.map((r) => r.name)).toEqual(["Djvu_history_diagram.png"]);
 });
 
 test("a File ref commented out is NOT extracted", () => {
+  /** @type {{file:string,name:string}[]} */
   const refs = [];
   const html = extractFigures("keep <!-- [[File:Hidden.png|x]] --> me", (r) => refs.push(r));
   expect(refs).toEqual([]);

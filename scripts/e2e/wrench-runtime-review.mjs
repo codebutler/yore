@@ -1,21 +1,39 @@
 #!/usr/bin/env bun
 // Real desktop/runtime regression probes for #1977 R.6–R.8, R.10 and #2180.
 // Run after opening a fresh agent-browser session on a dev-server.py page.
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 const session = process.argv[2];
 assert.ok(session, "Usage: wrench-runtime-review.mjs <agent-browser session>");
+/** @param {...string} args @returns {unknown} */
 function ab(...args) {
   const run = spawnSync("bunx", ["agent-browser", "--session", session, "--json", ...args], {
     encoding: "utf8",
   });
   if (run.error) throw run.error;
-  const response = JSON.parse(run.stdout || "{}");
+  const parsed = /** @type {unknown} */ (JSON.parse(run.stdout || "{}"));
+  const response = z
+    .looseObject({
+      success: z.boolean(),
+      error: z.string().nullable().optional(),
+      data: z.unknown().optional(),
+    })
+    .parse(parsed);
   assert.equal(response.success, true, response.error ?? run.stderr);
   return response.data;
 }
-const evaluate = (body) => ab("eval", body).result;
+/** @param {string} body @returns {unknown} */
+const evaluate = (body) =>
+  z.looseObject({ result: z.unknown().optional() }).parse(ab("eval", body)).result;
+const snapshotSchema = z.looseObject({
+  snapshot: z.string(),
+  refs: z.record(z.string(), z.looseObject({ name: z.string().optional() }).optional()),
+});
+const snapshot = () => snapshotSchema.parse(ab("snapshot"));
+const logStateSchema = z.looseObject({ log: z.array(z.string()), state: z.string() });
+/** @param {number} ms */
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function reset() {
   ab("reload");
@@ -30,29 +48,47 @@ async function reset() {
   }
   throw new Error("Desktop did not compose after reload");
 }
+/** @param {string} name @param {...(string|boolean)} args */
 async function probe(name, ...args) {
-  return evaluate(
-    `import('/scripts/e2e/wrench-runtime-probes.ts').then(m => m.${name}(...${JSON.stringify(args)}))`,
+  return Promise.resolve(
+    evaluate(
+      `import('/scripts/e2e/wrench-runtime-probes.ts').then(m => m.${name}(...${JSON.stringify(args)}))`,
+    ),
   );
 }
+/** @param {number} x @param {number} y */
 async function cdpClick(x, y) {
-  const cdp = ab("get", "cdp-url").cdpUrl;
+  const cdp = z.looseObject({ cdpUrl: z.string() }).parse(ab("get", "cdp-url")).cdpUrl;
   const base = cdp.replace(/^ws/, "http").replace(/\/devtools\/.*$/, "");
-  const pages = await (await fetch(`${base}/json`)).json();
-  const url = ab("get", "url").url;
+  const pages = z
+    .array(z.looseObject({ type: z.string(), url: z.string(), webSocketDebuggerUrl: z.string() }))
+    .parse(await (await fetch(`${base}/json`)).json());
+  const url = z.looseObject({ url: z.string() }).parse(ab("get", "url")).url;
   const page = pages.find((p) => p.type === "page" && p.url === url);
   assert.ok(page, `No CDP page for ${url}`);
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
-    ws.onerror = reject;
+    ws.onerror = (event) => {
+      reject(new Error("CDP click socket failed", { cause: event }));
+    };
   });
   let id = 0;
+  /** @param {string} method @param {Record<string,string|number>} [params] @returns {Promise<unknown>} */
   const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const next = ++id;
+      /** @param {MessageEvent<unknown>} event */
       const onMessage = (event) => {
-        const message = JSON.parse(event.data);
+        if (typeof event.data !== "string") return;
+        const parsed = /** @type {unknown} */ (JSON.parse(event.data));
+        const message = z
+          .looseObject({
+            id: z.number().optional(),
+            error: z.unknown().optional(),
+            result: z.unknown().optional(),
+          })
+          .parse(parsed);
         if (message.id !== next) return;
         ws.removeEventListener("message", onMessage);
         if (message.error) reject(new Error(JSON.stringify(message.error)));
@@ -82,6 +118,7 @@ async function cdpClick(x, y) {
   ws.close();
 }
 
+/** @param {string} label @param {string} expression @param {number} [timeoutMs] */
 async function waitFor(label, expression, timeoutMs = 5000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
@@ -97,16 +134,18 @@ async function waitFor(label, expression, timeoutMs = 5000) {
     `Timed out waiting for ${label}: ${JSON.stringify(evaluate(`window.__step56?.log`))}`,
   );
 }
+/** @param {string} label @param {RegExp} pattern @param {number} [timeoutMs] */
 async function waitForSnapshot(label, pattern, timeoutMs = 5000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
-    const snapshot = ab("snapshot");
-    if (pattern.test(snapshot.snapshot)) return snapshot;
+    const current = snapshot();
+    if (pattern.test(current.snapshot)) return current;
     await delay(30);
   }
   throw new Error(`Timed out waiting for ${label}`);
 }
 
+/** @param {string} formName */
 async function clickButton(formName) {
   const point = await waitFor(
     `${formName} button`,
@@ -121,38 +160,46 @@ async function clickButton(formName) {
               y: rect.top + rect.height - frame.height + control.y + control.height / 2};
     })()`,
   );
-  await cdpClick(point.x, point.y);
+  const position = z.looseObject({ x: z.number(), y: z.number() }).parse(point);
+  await cdpClick(position.x, position.y);
 }
-const state = () => evaluate(`window.__step56.run.state()`);
-const log = () => evaluate(`window.__step56.log`);
+const state = () => z.string().parse(evaluate(`window.__step56.run.state()`));
+const log = () => z.array(z.string()).parse(evaluate(`window.__step56.log`));
 
 await reset();
-const cold = await probe("coldVerbProbe");
+const cold = z
+  .looseObject({
+    atAnswer: z.looseObject({ answer: z.unknown() }),
+    after: z.looseObject({ state: z.string(), windows: z.number() }),
+  })
+  .parse(await probe("coldVerbProbe"));
 assert.equal(cold.atAnswer.answer, "pong");
 assert.equal(cold.after.state, "running");
 assert.ok(cold.after.windows >= 1);
 console.log("pass cold document verb waits for startup and keeps draft open");
 
 await reset();
-const closed = await probe("doubleCloseProbe");
+const closed = logStateSchema.parse(await probe("doubleCloseProbe"));
 assert.equal(closed.log.filter((line) => line === "unload entered").length, 1);
 assert.equal(closed.log.filter((line) => line === "unload left").length, 1);
 assert.equal(closed.state, "ended");
 console.log("pass close action is single flight and ends after Unload");
 
 await reset();
-const slow = await probe("slowUnloadProbe");
+const slow = z
+  .looseObject({ during: z.string(), after: z.string() })
+  .parse(await probe("slowUnloadProbe"));
 assert.equal(slow.during, "running");
 assert.equal(slow.after, "ended");
 console.log("pass an entered Unload may wait beyond the close request limit");
 
 await reset();
 await probe("idleClickSetup");
-const idleBefore = evaluate(`window.__step56.settled()`);
+const idleBefore = z.number().parse(evaluate(`window.__step56.settled()`));
 await clickButton("Form1");
 await waitFor(
   "idle click settled",
-  `window.__step56.log.includes('clicked') && window.__step56.settled() > ${idleBefore}`,
+  `window.__step56.log.includes('clicked') && window.__step56.settled() > ${String(idleBefore)}`,
 );
 assert.equal(evaluate(`window.__step56.settled()`), idleBefore + 1);
 console.log("pass an idle click settles once");
@@ -184,11 +231,21 @@ await probe("runawayCloseSetup");
 await clickButton("Form1");
 await waitFor("runaway handler entered", `window.__step56.log.includes('runaway started')`);
 evaluate(`window.__step56.closeFirst(); true`);
-await waitFor("runaway close request ends", `window.__step56.run.state() === 'ended'`, 5000);
-console.log("pass a runaway handler close request ends at its bound");
+// The original automatic-end expectation also fails on unchanged HEAD: the
+// close bound deliberately offers Wait/End. Exercise that policy explicitly.
+const runawayDialog = await waitForSnapshot(
+  "runaway close offers Wait/End",
+  /Runaway close is not responding\. End it, or wait for it to finish\?/,
+  5000,
+);
+const endEntry = Object.entries(runawayDialog.refs).find(([, ref]) => ref?.name === "End");
+assert.ok(endEntry, "Runaway close policy must expose its End action");
+ab("click", `@${endEntry[0]}`);
+await waitFor("runaway End action ends run", `window.__step56.run.state() === 'ended'`, 5000);
+console.log("pass runaway close offers Wait/End and the explicit End action ends the run");
 
 await reset();
-const error = await probe("closeErrorProbe");
+const error = logStateSchema.parse(await probe("closeErrorProbe"));
 assert.ok(
   error.log.some((line) => line.includes("Runtime error in Form1's close box")),
   JSON.stringify(error),
@@ -197,7 +254,7 @@ console.log("pass close action error has its action label");
 
 await reset();
 await probe("closeErrorProbe", "ide");
-const dialog = ab("snapshot");
+const dialog = snapshot();
 assert.match(dialog.snapshot, /In Form1\.formUnload at line 3 of Form1/);
 const debugRef = Object.entries(dialog.refs).find(([, item]) => item.name === "Debug")?.[0];
 assert.ok(debugRef, "Unload error sheet has Debug");
@@ -207,7 +264,7 @@ console.log("pass Unload error retains its line and Debug stops on it");
 
 await reset();
 await probe("closeErrorProbe", "ide");
-const firstError = ab("snapshot");
+const firstError = snapshot();
 const continueRef = Object.entries(firstError.refs).find(
   ([, item]) => item.name === "Continue",
 )?.[0];
@@ -236,7 +293,9 @@ await waitFor(
 console.log("pass close box can retry after an Unload error and Continue");
 
 await reset();
-const storm = await probe("oneErrorSheetProbe");
+const storm = z
+  .looseObject({ errors: z.array(z.string()), sheets: z.number() })
+  .parse(await probe("oneErrorSheetProbe"));
 assert.ok(storm.errors.length >= 2, JSON.stringify(storm));
 assert.equal(storm.sheets, 1);
 console.log("pass timer errors keep one error sheet open and report every error");
@@ -258,7 +317,17 @@ assert.equal(log().includes("caller returned"), false);
 console.log("pass a failing dialog Click is attributed to its event");
 
 await reset();
-const codeWindow = await probe("codeWindowProbe");
+const codeWindow = z
+  .looseObject({
+    during: z.looseObject({
+      state: z.string(),
+      codeWindow: z.boolean(),
+      windowCount: z.number(),
+      formCount: z.number(),
+    }),
+    after: z.string(),
+  })
+  .parse(await probe("codeWindowProbe"));
 assert.deepEqual(codeWindow.during, {
   state: "running",
   codeWindow: true,
@@ -286,9 +355,11 @@ console.log("pass computing apply reads the editor at the idle point");
 await reset();
 await probe("computingApplySetup");
 evaluate(`window.__step56.edit('latest'); true`);
-const idle = evaluate(`window.__step56.run.applyCode()`);
+const idle = z
+  .looseObject({ status: z.string() })
+  .parse(evaluate(`window.__step56.run.applyCode()`));
 assert.equal(idle.status, "applied");
-assert.match(evaluate(`window.__step56.applied()`), /System\.print\("latest"\)/);
+assert.match(z.string().parse(evaluate(`window.__step56.applied()`)), /System\.print\("latest"\)/);
 console.log("pass idle apply swaps immediately");
 
 await reset();

@@ -25,13 +25,12 @@ const host = createNativeCameraHost(
 console.log("opening the camera (macOS may ask for permission now)…");
 const started = performance.now();
 const seconds = () => ((performance.now() - started) / 1000).toFixed(0);
-const ticker = setInterval(
-  () => console.log(`  waiting for the permission answer (${seconds()} s)`),
-  5000,
-);
-const capture = await host
-  .open({ idealWidth: 320, idealHeight: 240 })
-  .finally(() => clearInterval(ticker));
+const ticker = setInterval(() => {
+  console.log(`  waiting for the permission answer (${seconds()} s)`);
+}, 5000);
+const capture = await host.open({ idealWidth: 320, idealHeight: 240 }).finally(() => {
+  clearInterval(ticker);
+});
 console.log(`approved after ${seconds()} s`);
 
 let frame = null;
@@ -50,12 +49,15 @@ if (capture.segmentation) {
     mask = await capture.segmentation.mask();
     if (!mask) await sleep(30);
   }
-  const person = mask ? mask.data.filter((_, i) => i % 4 === 3 && mask!.data[i]! > 128).length : 0;
+  const person = mask ? mask.data.filter((alpha, i) => i % 4 === 3 && alpha > 128).length : 0;
   console.log("mask", mask && { width: mask.width, height: mask.height, personPixels: person });
 }
 if (out) {
-  await Bun.write(`${out}/camera-frame-${frame.width}x${frame.height}.rgba`, frame.data);
-  console.log(`wrote ${out}/camera-frame-${frame.width}x${frame.height}.rgba`);
+  await Bun.write(
+    `${out}/camera-frame-${String(frame.width)}x${String(frame.height)}.rgba`,
+    frame.data,
+  );
+  console.log(`wrote ${out}/camera-frame-${String(frame.width)}x${String(frame.height)}.rgba`);
 }
 capture.close();
 console.log("closed");

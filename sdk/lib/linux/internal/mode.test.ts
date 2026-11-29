@@ -31,7 +31,9 @@ test("Linux mode persists through the desktop storage host", () => {
     delete: (key) => {
       values.delete(key);
     },
-    clear: () => values.clear(),
+    clear: () => {
+      values.clear();
+    },
     entries: () => [...values],
   };
   const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
@@ -55,5 +57,7 @@ test("Linux mode storage failures fall back safely", () => {
     },
   };
   expect(loadLinuxMode(storage)).toBe("nommu");
-  expect(() => saveLinuxMode("nommu", storage)).not.toThrow();
+  expect(() => {
+    saveLinuxMode("nommu", storage);
+  }).not.toThrow();
 });

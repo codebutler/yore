@@ -19,7 +19,7 @@ let unsub: (() => void) | null = null;
 let bodyEl: Box | null = null;
 
 function fmtBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
+  if (n < 1024) return `${String(n)} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -53,7 +53,7 @@ function renderBody(
       root.child(
         new Text()
           .text(
-            `${arrow} ${t.path} — ${fmtBytes(t.bytesDone)}/${fmtBytes(t.bytesTotal)} (${pct}%) · ${t.peerName}`,
+            `${arrow} ${t.path} — ${fmtBytes(t.bytesDone)}/${fmtBytes(t.bytesTotal)} (${String(pct)}%) · ${t.peerName}`,
           )
           .lineHeight(1.35),
       );
@@ -138,7 +138,10 @@ async function ensureWin(): Promise<Win> {
     });
     w.setIcon("px-sync");
     paint();
-    if (!unsub) unsub = statusProp.on(() => paint());
+    if (!unsub)
+      unsub = statusProp.on(() => {
+        paint();
+      });
     win = w;
     return w;
   })();

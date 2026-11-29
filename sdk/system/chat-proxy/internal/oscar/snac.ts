@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // snac.ts — OSCAR SNAC header helpers. Pure leaf.
 
 export interface Snac {
@@ -33,10 +34,21 @@ export function encodeSnac(
 export function decodeSnac(buf: Uint8Array): Snac | null {
   if (buf.length < 10) return null;
   return {
-    family: (buf[0]! << 8) | buf[1]!,
-    subtype: (buf[2]! << 8) | buf[3]!,
-    flags: (buf[4]! << 8) | buf[5]!,
-    reqId: ((buf[6]! << 24) | (buf[7]! << 16) | (buf[8]! << 8) | buf[9]!) >>> 0,
+    family:
+      (checkedInvariant(buf[0], "required buf[0]") << 8) |
+      checkedInvariant(buf[1], "required buf[1]"),
+    subtype:
+      (checkedInvariant(buf[2], "required buf[2]") << 8) |
+      checkedInvariant(buf[3], "required buf[3]"),
+    flags:
+      (checkedInvariant(buf[4], "required buf[4]") << 8) |
+      checkedInvariant(buf[5], "required buf[5]"),
+    reqId:
+      ((checkedInvariant(buf[6], "required buf[6]") << 24) |
+        (checkedInvariant(buf[7], "required buf[7]") << 16) |
+        (checkedInvariant(buf[8], "required buf[8]") << 8) |
+        checkedInvariant(buf[9], "required buf[9]")) >>>
+      0,
     payload: buf.subarray(10),
   };
 }

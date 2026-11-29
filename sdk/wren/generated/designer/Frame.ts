@@ -234,4 +234,5 @@ export const FrameDesign: DesignerControl = {
       sample: "MouseSample",
     },
   ],
+  order: 50,
 };

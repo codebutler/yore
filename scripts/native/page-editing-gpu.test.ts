@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { decodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { ALT, GUI, SHIFT, TEXT_EDITING, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
@@ -15,7 +16,10 @@ const shots = process.env.YORE_NATIVE_PAGE_SCREENSHOTS;
 gpu(
   "Page edits on the Skia renderer from SDL keyboard, text, IME and mouse input",
   async () => {
-    const j = await startPageJourney(library!, "page-editing-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-editing-gpu.test.ts:18"),
+      "page-editing-gpu",
+    );
     const { mouse, key, text, command, read, settle, capture, pointAt } = j;
     try {
       await j.openPage(

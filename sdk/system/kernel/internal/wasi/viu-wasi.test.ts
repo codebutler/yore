@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadViu } from "./coreutils.ts";
 import { runWasi } from "./host.ts";
@@ -73,7 +74,9 @@ describe("real viu WASI image viewer", () => {
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks[0][1]).toContain("t=d,q=2");
     expect(chunks[0][1]).toContain("c=12");
-    expect(chunks.at(-1)![1]).toContain("m=0");
+    expect(
+      requireFixture(chunks.at(-1), "viu-wasi.test.ts:76: expected chunks.at(-1)")[1],
+    ).toContain("m=0");
     const rgba = Buffer.from(chunks.map((c) => c[2]).join(""), "base64");
     expect(rgba.length).toBe(32 * 32 * 4);
     expect([...rgba.subarray(0, 4)]).toEqual([255, 0, 0, 255]);

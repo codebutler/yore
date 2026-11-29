@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { required } from "../../../std/testing/required.ts";
+import { loadTcpipTestModule, type TcpipTestModule } from "./tcpip-test.ts";
 // Regression tests for the tap-pool design (sdk/system/vnet/internal/tap-pool.js) against the
 // REAL tcpip.js lwIP stack — including the lwIP-corruption regression that
 // motivated it: `stack.interfaces.remove(bridge)` exhausts the MEMP_SYS_TIMEOUT
@@ -9,7 +10,11 @@
 import { test, expect, describe, beforeAll } from "bun:test";
 import { makeSlot } from "./tap-pool.ts";
 
-const hex = (s) => Uint8Array.from(s.match(/../g).map((b) => parseInt(b, 16)));
+const hex = (s: string) => {
+  const bytes = s.match(/../g);
+  if (!bytes) throw new Error("Expected hexadecimal fixture bytes");
+  return Uint8Array.from(bytes.map((b) => parseInt(b, 16)));
+};
 // ARP who-has 10.0.2.1 from the guest (also teaches the bridge the guest MAC).
 const ARP_REQ = hex(
   "ffffffffffff00221538b03d08060001080006040001" +
@@ -24,30 +29,36 @@ const SYN = hex(
     "b3d8040013095ccf00000000a002faf0d6610000020405b40402080a522ee46c0000000001030304",
 );
 
-let createStack;
+let createStack: TcpipTestModule["createStack"];
 beforeAll(async () => {
-  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
+  ({ createStack } = await loadTcpipTestModule());
 });
 
 /** Fake guest side of a slot lease: inject frames, collect replies. */
 function makeGuest() {
-  let push;
-  const readable = new ReadableStream({
+  let push: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const readable = new ReadableStream<Uint8Array>({
     start(c) {
       push = c;
     },
   });
-  const got = [];
-  const writable = new WritableStream({
+  const got: Uint8Array[] = [];
+  const writable = new WritableStream<Uint8Array>({
     write(f) {
       got.push(f);
     },
   });
-  return { stream: { readable, writable }, inject: (f) => push.enqueue(f), got };
+  return {
+    stream: { readable, writable },
+    inject: (f: Uint8Array) => {
+      required(push, "Guest stream starts synchronously").enqueue(f);
+    },
+    got,
+  };
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const isSynAck = (f) =>
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const isSynAck = (f: Uint8Array) =>
   f.length > 47 && f[12] === 0x08 && f[13] === 0x00 && f[23] === 6 && (f[47] & 0x12) === 0x12;
 
 /** Gateway-shaped rig: pool taps bridged once, TCP listener on 1024. */
@@ -66,7 +77,8 @@ async function makeRig(poolSize = 2) {
     ip: "10.0.2.1/24",
   });
   const listener = await stack.tcp.listen({ port: 1024 });
-  (async () => {
+  // The fixture pump runs independently; unhandled failures still fail the test.
+  void (async () => {
     for await (const _conn of listener) {
       // handshake never completes (we don't ACK) — accept loop just drains
     }

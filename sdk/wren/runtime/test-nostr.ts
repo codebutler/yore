@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // An in-memory Nostr for tests: publish / query / subscribe / DMs with no
 // relays, like the desktop's ?mocknostr=1 pool. Events match filters by
 // kinds, authors, ids, since/until, tags and limit. Not imported by app code.
@@ -75,9 +76,10 @@ export function createTestNostrNetwork(pubkey: string): TestNostr {
       const hits = events.filter((n) => matches(n, f));
       return f.limit == null ? hits : hits.slice(-f.limit);
     });
-  const real = nostrBindings.find((b) => b.desc === Nostr)!.impl as ReturnType<
-    typeof stub<typeof Nostr>
-  >["impl"];
+  const real = defined(
+    nostrBindings.find((b) => b.desc === Nostr),
+    "nostrBindings.find((b) => b.desc === Nostr) must exist",
+  ).impl as ReturnType<typeof stub<typeof Nostr>>["impl"];
 
   const binding = stub(Nostr, {
     ...real,
@@ -99,7 +101,12 @@ export function createTestNostrNetwork(pubkey: string): TestNostr {
     },
     query: ({ filters }) => select(filters),
     subscribe: ({ filters, fn }) => {
-      const sub = { filters, fn: (n: NostrNote) => fn({ note: n }) };
+      const sub = {
+        filters,
+        fn: (n: NostrNote) => {
+          fn({ note: n });
+        },
+      };
       for (const n of select(filters)) sub.fn(n);
       subs.add(sub);
       return subscription(() => subs.delete(sub));
@@ -114,7 +121,9 @@ export function createTestNostrNetwork(pubkey: string): TestNostr {
     directMessages: ({ withPubkey }) =>
       dms.filter((m) => !withPubkey || m.from === withPubkey || m.to === withPubkey),
     watchDms: ({ fn }) => {
-      const watch = (m: DirectMessage) => fn({ message: m });
+      const watch = (m: DirectMessage) => {
+        fn({ message: m });
+      };
       dmWatches.add(watch);
       return subscription(() => dmWatches.delete(watch));
     },

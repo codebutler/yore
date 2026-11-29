@@ -1,4 +1,7 @@
+import { promiseFrom } from "../../std/promise.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import { textCaretRect, type TextCaretStyle } from "./text-caret.ts";
+import { drawTextCaret } from "./skia-text-caret.ts";
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
 import type {
@@ -26,6 +29,7 @@ interface NavigationPlacement {
  * supplied by the profile compiler; this surface owns only shapes, scrolling
  * and input geometry. Mount retirement still belongs to the toolkit. */
 export class SkiaRichSurface {
+  caretStyle: TextCaretStyle = "block";
   readonly owner: RichEditingHost;
   readonly #presentation: SkiaRichPresentation;
   readonly #widths = new WeakMap<object, number>();
@@ -117,7 +121,9 @@ export class SkiaRichSurface {
         this.#geometry++;
         this.#revealCaret();
         this.invalidate();
-        this.presented(this.#presentation.view!.layout);
+        const currentView = this.#presentation.view;
+        if (!currentView) throw new Error("Rich surface has no committed presentation");
+        this.presented(currentView.layout);
       };
     });
   }
@@ -244,15 +250,17 @@ export class SkiaRichSurface {
         ),
       this.#lifetime.signal,
     );
-    return this.owner.selectFromHost(async (value) => {
-      this.#check();
-      if (
-        geometry !== this.#geometry ||
-        this.#current() !== captured ||
-        value.state.revision !== captured.revision
-      )
-        throw new Error("Native rich pointer geometry is stale");
-      return { anchor: extend ? value.selection.anchor : point, focus: point };
+    return this.owner.selectFromHost((value) => {
+      return promiseFrom(() => {
+        this.#check();
+        if (
+          geometry !== this.#geometry ||
+          this.#current() !== captured ||
+          value.state.revision !== captured.revision
+        )
+          throw new Error("Native rich pointer geometry is stale");
+        return { anchor: extend ? value.selection.anchor : point, focus: point };
+      });
     });
   }
 
@@ -565,7 +573,9 @@ export class SkiaRichSurface {
         }
       }
       const layout = view.layout;
-      this.paintGeometry(() => layout.drawBackground(this.kit, canvas, x, y, visible), undefined);
+      this.paintGeometry(() => {
+        layout.drawBackground(this.kit, canvas, x, y, visible);
+      }, undefined);
       for (const { rect, color } of highlights) {
         paint.setColor(color);
         canvas.drawRect(
@@ -614,20 +624,43 @@ export class SkiaRichSurface {
         anchor.path.every((part, index) => part === focus.path[index]);
       if (focused && collapsed) {
         const rect = this.paintGeometry(
-          () => layout.treeCaret(selection.focus, this.#affinity, true),
+          () =>
+            this.caretStyle === "bar"
+              ? layout.treeCaret(selection.focus, this.#affinity, true)
+              : (layout.treeCaretCell?.(selection.focus, this.#affinity) ??
+                layout.treeCaret(selection.focus, this.#affinity, true)),
           null,
         );
         if (rect) {
-          paint.setColor(caretColor);
-          canvas.drawRect(
-            this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
+          const shape = textCaretRect(
+            rect,
+            this.caretStyle,
+            rect.width > 1 ? rect.width : rect.height / 2,
+          );
+          drawTextCaret(
+            this.kit,
+            canvas,
             paint,
+            {
+              ...shape,
+              left: x + shape.left,
+              right: x + shape.right,
+              top: y + shape.top,
+              bottom: y + shape.bottom,
+            },
+            this.caretStyle,
+            caretColor,
+            background,
+            () => {
+              layout.draw(canvas, x, y, visible, this.kit);
+            },
           );
         }
       }
-      if (this.#drop && this.#drop.revision === view.revision) {
+      const drop = this.#drop;
+      if (drop && drop.revision === view.revision) {
         const rect = this.paintGeometry(
-          () => layout.treeCaret(this.#drop!.point, this.#affinity, true),
+          () => layout.treeCaret(drop.point, this.#affinity, true),
           null,
         );
         if (rect) {

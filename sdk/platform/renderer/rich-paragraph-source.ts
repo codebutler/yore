@@ -52,9 +52,9 @@ export class RichParagraphSource {
         breaks.push(node);
         return;
       }
-      node.childNodes.forEach((child, index) =>
-        visit(child, [...at, index + (first ? from : 0)], false),
-      );
+      node.childNodes.forEach((child, index) => {
+        visit(child, [...at, index + (first ? from : 0)], false);
+      });
     };
     visit(this.#mappedRoot, path, true);
     this.#map = buildOffsetMap(this.#mappedRoot, {
@@ -62,7 +62,13 @@ export class RichParagraphSource {
       isEmbed: (node) => isEmbed(node as RichTextTreeNode),
     });
     this.text = this.#map.text;
-    this.hardBreaks = Object.freeze(breaks.map((node) => this.#map.spanOf(node)!.start));
+    this.hardBreaks = Object.freeze(
+      breaks.map((node) => {
+        const span = this.#map.spanOf(node);
+        if (!span) throw new Error("Rich paragraph hard break has no source span");
+        return span.start;
+      }),
+    );
   }
 
   offset(point: RichTextTreePoint): number {

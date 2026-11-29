@@ -54,7 +54,9 @@ with `kind(program, spec, signal)` from `sdk/lib/documents.ts` in TypeScript.
 Wren imports `Documents` with `import "lib/documents" for Documents` and calls
 `Documents.kind(spec)`; the binding supplies its program and lifetime signal.
 The spec requires `type` and `label`, with optional `icon`, `content`, `exports`,
-`share` and `scheme`. The kind supplies the shared configuration and keeps each
+`share`, `scheme` and `coalesce` (false: every `set` is its own Undo step,
+never merged with a same-label `set` a moment before — Atlas's trips). The
+kind supplies the shared configuration and keeps each
 file's content in a value document: debounced saves through the window's session,
 Undo/History, Revert to ▸, rename-follow and optional YoreLink (`share` requires
 `scheme`).

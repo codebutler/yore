@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { EditorDragScroll } from "./editor-drag-scroll.ts";
 
@@ -19,23 +20,29 @@ test("stationary outside pointer keeps scrolling, boundaries stop, and stale dra
   scroll.update({ x: 50, y: 50 });
   expect(queue).toHaveLength(0);
   scroll.update({ x: -30, y: 220 });
-  queue.shift()!();
+  requireFixture(queue.shift(), "editor-drag-scroll.test.ts:23: expected queue.shift()")();
   expect(steps).toEqual([[-10, 40]]);
   expect(queue).toHaveLength(1);
-  const stale = queue.shift()!;
+  const stale = requireFixture(
+    queue.shift(),
+    "editor-drag-scroll.test.ts:25: expected queue.shift()",
+  );
   scroll.stop();
   stale();
   expect(steps).toHaveLength(1);
   scroll.update({ x: 50, y: 130 });
   canScroll = false;
-  queue.shift()!();
+  requireFixture(queue.shift(), "editor-drag-scroll.test.ts:32: expected queue.shift()")();
   expect(steps).toEqual([
     [-10, 40],
     [0, 10],
   ]);
   expect(queue).toHaveLength(0);
   scroll.update({ x: 50, y: 130 });
-  const retired = queue.shift()!;
+  const retired = requireFixture(
+    queue.shift(),
+    "editor-drag-scroll.test.ts:38: expected queue.shift()",
+  );
   scroll.dispose();
   retired();
   scroll.update({ x: 50, y: 130 });

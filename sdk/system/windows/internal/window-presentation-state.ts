@@ -51,7 +51,7 @@ export function takePresentationTeardown(
 ): Teardown | undefined {
   const value = states.get(win);
   const teardown = value?.[kind];
-  if (value) delete value[kind];
+  if (value) Reflect.deleteProperty(value, kind);
   return teardown;
 }
 export function closeWindowPresentation(win: Window): Promise<void> {

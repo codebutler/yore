@@ -23,6 +23,7 @@ export const Documents = defineService("Documents", {
             exports: t.optional(t.list(t.string)),
             share: t.optional(t.bool),
             scheme: t.optional(t.string),
+            coalesce: t.optional(t.bool),
           },
           "DocumentKindSpec",
         ),

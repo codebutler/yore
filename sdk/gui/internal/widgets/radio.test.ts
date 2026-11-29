@@ -1,6 +1,8 @@
+import { TestWidgetNode } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Radio } from "./radio.ts";
-import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 
 test("authored radio selection normalizes its group without a change event", () => {
   const renderer = new RecordingRenderer();
@@ -13,13 +15,13 @@ test("authored radio selection normalizes its group without a change event", () 
   second.onChange(() => {
     changes++;
   });
-  const mounted = new WidgetNode("column").append(first).append(second).mount(renderer, null);
+  const mounted = new TestWidgetNode("column").append(first).append(second).mount(renderer, null);
   try {
     second.checked(true);
     expect(first.isChecked()).toBe(false);
-    expect(first.state.semantics.checked).toBe(false);
+    expect(widgetKernel(first).state.semantics.checked).toBe(false);
     expect(second.isChecked()).toBe(true);
-    expect(second.state.semantics.checked).toBe(true);
+    expect(widgetKernel(second).state.semantics.checked).toBe(true);
     expect(changes).toBe(0);
   } finally {
     mounted.dispose();

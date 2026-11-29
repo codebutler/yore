@@ -32,6 +32,7 @@
 
 import { type Dispose } from "./dom.ts";
 import { windowHandle } from "./window.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 
 // The window-manager's `.yore-window` selector (sdk/system/windows/internal/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal rather than imported so
@@ -319,7 +320,12 @@ function adaptShadowCanvasRect(canvas: HTMLCanvasElement): void {
 // posture as `registerSpecialHTMLTargets` — a harmless no-op for a build that
 // never calls `requestPointerLock` at all.
 function installPointerLockGuard(canvas: HTMLCanvasElement): void {
-  const orig = canvas.requestPointerLock?.bind(canvas);
+  const capability: {
+    requestPointerLock?: (
+      ...args: Parameters<HTMLCanvasElement["requestPointerLock"]>
+    ) => Promise<void> | undefined;
+  } = canvas;
+  const orig = capability.requestPointerLock?.bind(canvas);
   if (!orig) return;
   const guarded = (...args: Parameters<typeof orig>): Promise<void> | undefined => {
     let r: ReturnType<typeof orig> | undefined;
@@ -328,10 +334,10 @@ function installPointerLockGuard(canvas: HTMLCanvasElement): void {
     } catch {
       return undefined;
     }
-    if (r && typeof r.then === "function") r.catch(() => {});
+    if (r !== undefined) void r.catch(() => {});
     return r;
   };
-  canvas.requestPointerLock = guarded as typeof orig;
+  capability.requestPointerLock = guarded;
 }
 
 function dispatchWindowResize(): void {
@@ -346,7 +352,7 @@ function dispatchWindowResize(): void {
 function resolveOwningWindow(canvas: HTMLCanvasElement): Element | null {
   const root = canvas.getRootNode() as ShadowRoot | Document;
   const rootHost = "host" in root ? root.host : null;
-  return ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
+  return (rootHost || canvas).closest(TK_WINDOW_SEL);
 }
 
 function wireRefocusGuard(canvas: HTMLCanvasElement): Dispose {
@@ -424,7 +430,12 @@ function installTeardownErrorSuppression(matchStack: string, ms: number): void {
     (typeof stack === "string" && stack.includes(matchStack)) ||
     (typeof filename === "string" && filename.includes(matchStack));
   const onError = (e: ErrorEvent) => {
-    if (fromMatch(e.error?.stack, e.filename)) {
+    const error: unknown = e.error;
+    const stack =
+      error && (typeof error === "object" || typeof error === "function") && "stack" in error
+        ? error.stack
+        : undefined;
+    if (fromMatch(typeof stack === "string" ? stack : undefined, e.filename)) {
       e.stopImmediatePropagation();
       e.preventDefault();
     }
@@ -460,7 +471,9 @@ function loadModularizeFactory(scriptUrl: string, factoryName: string): Promise<
       const s = document.createElement("script");
       s.src = scriptUrl;
       s.async = true;
-      s.onload = () => resolve();
+      s.onload = () => {
+        resolve();
+      };
       s.onerror = () => {
         modularizeFactoryCache.delete(scriptUrl);
         reject(new Error("engine-host: script load failed (" + scriptUrl + ")"));
@@ -486,8 +499,12 @@ export function loadClassicScript(url: string): Promise<HTMLScriptElement> {
     const s = document.createElement("script");
     s.src = url;
     s.async = true;
-    s.onload = () => resolve(s);
-    s.onerror = () => reject(new Error("engine-host: script load failed (" + url + ")"));
+    s.onload = () => {
+      resolve(s);
+    };
+    s.onerror = () => {
+      reject(new Error("engine-host: script load failed (" + url + ")"));
+    };
     document.head.appendChild(s);
   });
 }
@@ -554,10 +571,18 @@ function createEngineHostForCanvas(
   if (opts.contextMenu === "suppress") {
     (() => {
       const controller = new AbortController();
-      canvasElHandle.addEventListener("contextmenu", (e) => e.preventDefault(), {
-        signal: controller.signal,
-      });
-      return () => controller.abort();
+      canvasElHandle.addEventListener(
+        "contextmenu",
+        (e) => {
+          e.preventDefault();
+        },
+        {
+          signal: controller.signal,
+        },
+      );
+      return () => {
+        controller.abort();
+      };
     })();
   }
   const rawEl = canvasElHandle;
@@ -601,15 +626,15 @@ function createEngineHostForCanvas(
         w = winEl.offsetWidth - fit.windowBorder.width;
         h = winEl.offsetHeight - fit.windowBorder.height;
         if (w < fit.minWidth || h < fit.minHeight) return;
-        opts.attach.style.setProperty("width", w + "px");
-        opts.attach.style.setProperty("height", h + "px");
+        opts.attach.style.setProperty("width", String(w) + "px");
+        opts.attach.style.setProperty("height", String(h) + "px");
       } else {
         const box = opts.attach.getBoundingClientRect();
         w = box.width;
         h = box.height;
       }
-      canvasElHandle.style.setProperty("width", w + "px");
-      canvasElHandle.style.setProperty("height", h + "px");
+      canvasElHandle.style.setProperty("width", String(w) + "px");
+      canvasElHandle.style.setProperty("height", String(h) + "px");
       window.dispatchEvent(new UIEvent("resize"));
     };
     const attachRetry = new ResizeObserver(() => {
@@ -628,13 +653,13 @@ function createEngineHostForCanvas(
       opts.onGeom?.(cw, ch);
       const fit = opts.fitToCanvas;
       if (fit && cw >= fit.minWidth && ch >= fit.minHeight) {
-        opts.attach.style.setProperty("width", cw + "px");
-        opts.attach.style.setProperty("height", ch + "px");
+        opts.attach.style.setProperty("width", String(cw) + "px");
+        opts.attach.style.setProperty("height", String(ch) + "px");
         if (fit.resizeWindow) {
           const winEl = ownerWin();
           if (winEl) {
-            winEl.style.width = cw + fit.windowBorder.width + "px";
-            winEl.style.height = ch + fit.windowBorder.height + "px";
+            winEl.style.width = `${String(cw + fit.windowBorder.width)}px`;
+            winEl.style.height = `${String(ch + fit.windowBorder.height)}px`;
           }
         }
       }
@@ -694,7 +719,10 @@ function createEngineHostForCanvas(
       }
 
       if (bootOpts.windowTitle) {
-        applyWindowTitleRouting(canvas, bootOpts.windowTitle.format ?? ((t) => t));
+        applyWindowTitleRouting(
+          canvas,
+          bootOpts.windowTitle.format?.bind(bootOpts.windowTitle) ?? ((t) => t),
+        );
       }
 
       if (opts.sizing === "once-then-css" && !dispatchedOnce) {
@@ -731,7 +759,9 @@ function createEngineHostForCanvas(
       }
       const ctx = ctx2d;
       return {
-        putImageData: (data, x, y) => ctx.putImageData(data, x, y),
+        putImageData: (data, x, y) => {
+          ctx.putImageData(data, x, y);
+        },
         width: () => canvas.width,
         height: () => canvas.height,
       };
@@ -746,8 +776,8 @@ function createEngineHostForCanvas(
     },
 
     setCssSize(w: number, h: number): void {
-      canvasElHandle.style.setProperty("width", w + "px");
-      canvasElHandle.style.setProperty("height", h + "px");
+      canvasElHandle.style.setProperty("width", String(w) + "px");
+      canvasElHandle.style.setProperty("height", String(h) + "px");
     },
 
     notifyResize(): void {
@@ -755,7 +785,8 @@ function createEngineHostForCanvas(
     },
 
     async requestFullscreen(): Promise<void> {
-      await canvas.requestFullscreen?.();
+      const capability: Partial<HTMLCanvasElement> = canvas;
+      await capability.requestFullscreen?.();
     },
 
     setWindowTitle(title: string): void {
@@ -763,65 +794,67 @@ function createEngineHostForCanvas(
       win?.setTitle(title);
     },
 
-    async teardown(teardownOpts: EngineTeardownOpts = {}): Promise<void> {
-      // The refocus guard lives on the WINDOW frame, not the canvas — neither
-      // clone/replace nor retained-host removal can drop it, so dispose it
-      // explicitly first.
-      disposeRefocusGuard?.();
-      disposeRefocusGuard = null;
-      if (teardownOpts.suppressErrorsMatching) {
-        installTeardownErrorSuppression(
-          teardownOpts.suppressErrorsMatching,
-          teardownOpts.suppressErrorsMs ?? 2500,
-        );
-      }
-      try {
-        teardownOpts.beforeTeardown?.();
-      } catch (e) {
-        console.warn("[engine-host] beforeTeardown:", e);
-      }
-      try {
-        (instance as { pauseMainLoop?: () => void } | null)?.pauseMainLoop?.();
-      } catch (e) {
-        console.warn("[engine-host] pauseMainLoop:", e);
-      }
-      const ac = audioContextOf(instance);
-      if (ac) {
+    teardown(teardownOpts: EngineTeardownOpts = {}): Promise<void> {
+      return promiseFrom(() => {
+        // The refocus guard lives on the WINDOW frame, not the canvas — neither
+        // clone/replace nor retained-host removal can drop it, so dispose it
+        // explicitly first.
+        disposeRefocusGuard?.();
+        disposeRefocusGuard = null;
+        if (teardownOpts.suppressErrorsMatching) {
+          installTeardownErrorSuppression(
+            teardownOpts.suppressErrorsMatching,
+            teardownOpts.suppressErrorsMs ?? 2500,
+          );
+        }
         try {
-          ac.close();
-        } catch {
-          /* already closed */
+          teardownOpts.beforeTeardown?.();
+        } catch (e) {
+          console.warn("[engine-host] beforeTeardown:", e);
         }
-      }
-      // SDL2's input listeners are attached to canvas + window. A host-owned
-      // canvas is replaced with a clone to drop canvas-side listeners; a
-      // renderer-owned canvas is removed with its retained capability instead.
-      // Window-side listeners are dropped by dropJSEventListeners below (they
-      // DON'T leak harmlessly — see the rules doc's "classic-script globals"
-      // section).
-      if (replaceCanvasOnTeardown && canvas.parentNode) {
-        const clone = canvas.cloneNode(false) as HTMLCanvasElement;
-        canvas.parentNode.replaceChild(clone, canvas);
-      }
-      dropJSEventListeners();
-      restoreGetElementById?.();
-      restoreGetElementById = null;
+        try {
+          (instance as { pauseMainLoop?: () => void } | null)?.pauseMainLoop?.();
+        } catch (e) {
+          console.warn("[engine-host] pauseMainLoop:", e);
+        }
+        const ac = audioContextOf(instance);
+        if (ac) {
+          try {
+            void ac.close().catch(() => {});
+          } catch {
+            /* already closed */
+          }
+        }
+        // SDL2's input listeners are attached to canvas + window. A host-owned
+        // canvas is replaced with a clone to drop canvas-side listeners; a
+        // renderer-owned canvas is removed with its retained capability instead.
+        // Window-side listeners are dropped by dropJSEventListeners below (they
+        // DON'T leak harmlessly — see the rules doc's "classic-script globals"
+        // section).
+        if (replaceCanvasOnTeardown && canvas.parentNode) {
+          const clone = canvas.cloneNode(false) as HTMLCanvasElement;
+          canvas.parentNode.replaceChild(clone, canvas);
+        }
+        dropJSEventListeners();
+        restoreGetElementById?.();
+        restoreGetElementById = null;
 
-      if (mode === "classic") {
-        const w = window as unknown as { Module?: unknown; ABORT?: boolean; calledRun?: boolean };
-        if (w.Module === instance) {
-          w.ABORT = true;
-          w.calledRun = false;
-          delete w.Module;
+        if (mode === "classic") {
+          const w = window as unknown as { Module?: unknown; ABORT?: boolean; calledRun?: boolean };
+          if (w.Module === instance) {
+            w.ABORT = true;
+            w.calledRun = false;
+            delete w.Module;
+          }
+          scriptEl?.remove();
+          scriptEl = null;
         }
-        scriptEl?.remove();
-        scriptEl = null;
-      }
-      // MODULARIZE builds: each instance is scope-isolated inside its
-      // factory closure, so there's no shared `window.Module`/ABORT/
-      // calledRun to reset — the factory script itself stays loaded and is
-      // reused by the next launch (see `modularizeFactoryCache` above).
-      instance = null;
+        // MODULARIZE builds: each instance is scope-isolated inside its
+        // factory closure, so there's no shared `window.Module`/ABORT/
+        // calledRun to reset — the factory script itself stays loaded and is
+        // reused by the next launch (see `modularizeFactoryCache` above).
+        instance = null;
+      });
     },
   };
 }

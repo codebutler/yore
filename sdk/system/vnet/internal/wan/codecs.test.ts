@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import {
   createEthEncoderBuf,
@@ -92,16 +93,24 @@ test("TCP data segment: parse→write→parse is byte-identical", () => {
 
   // Rebuild an equivalent spec from the parsed frame and confirm the bytes match.
   const spec2: PacketSpec = {
-    eth: { ethertype: ETHERTYPE_IPV4, src: p.eth!.src, dest: p.eth!.dest },
-    ipv4: { proto: p.ipv4!.proto, src: p.ipv4!.src, dest: p.ipv4!.dest },
+    eth: {
+      ethertype: ETHERTYPE_IPV4,
+      src: requireFixture(p.eth, "codecs.test.ts:95: expected p.eth").src,
+      dest: requireFixture(p.eth, "codecs.test.ts:95: expected p.eth").dest,
+    },
+    ipv4: {
+      proto: requireFixture(p.ipv4, "codecs.test.ts:96: expected p.ipv4").proto,
+      src: requireFixture(p.ipv4, "codecs.test.ts:96: expected p.ipv4").src,
+      dest: requireFixture(p.ipv4, "codecs.test.ts:96: expected p.ipv4").dest,
+    },
     tcp: {
-      sport: p.tcp!.sport,
-      dport: p.tcp!.dport,
-      seq: p.tcp!.seq,
-      ackn: p.tcp!.ackn,
-      winsize: p.tcp!.winsize,
-      ack: p.tcp!.ack,
-      psh: p.tcp!.psh,
+      sport: requireFixture(p.tcp, "codecs.test.ts:98: expected p.tcp").sport,
+      dport: requireFixture(p.tcp, "codecs.test.ts:99: expected p.tcp").dport,
+      seq: requireFixture(p.tcp, "codecs.test.ts:100: expected p.tcp").seq,
+      ackn: requireFixture(p.tcp, "codecs.test.ts:101: expected p.tcp").ackn,
+      winsize: requireFixture(p.tcp, "codecs.test.ts:102: expected p.tcp").winsize,
+      ack: requireFixture(p.tcp, "codecs.test.ts:103: expected p.tcp").ack,
+      psh: requireFixture(p.tcp, "codecs.test.ts:104: expected p.tcp").psh,
     },
     tcp_data: p.tcp_data,
   };
@@ -126,9 +135,21 @@ test("UDP datagram round-trips: parse recovers ports + payload", () => {
   expect(p.udp?.len).toBe(8 + payload.length);
 
   const spec2: PacketSpec = {
-    eth: { ethertype: ETHERTYPE_IPV4, src: p.eth!.src, dest: p.eth!.dest },
-    ipv4: { proto: p.ipv4!.proto, src: p.ipv4!.src, dest: p.ipv4!.dest },
-    udp: { sport: p.udp!.sport, dport: p.udp!.dport, data: p.udp!.data },
+    eth: {
+      ethertype: ETHERTYPE_IPV4,
+      src: requireFixture(p.eth, "codecs.test.ts:129: expected p.eth").src,
+      dest: requireFixture(p.eth, "codecs.test.ts:129: expected p.eth").dest,
+    },
+    ipv4: {
+      proto: requireFixture(p.ipv4, "codecs.test.ts:130: expected p.ipv4").proto,
+      src: requireFixture(p.ipv4, "codecs.test.ts:130: expected p.ipv4").src,
+      dest: requireFixture(p.ipv4, "codecs.test.ts:130: expected p.ipv4").dest,
+    },
+    udp: {
+      sport: requireFixture(p.udp, "codecs.test.ts:131: expected p.udp").sport,
+      dport: requireFixture(p.udp, "codecs.test.ts:131: expected p.udp").dport,
+      data: requireFixture(p.udp, "codecs.test.ts:131: expected p.udp").data,
+    },
   };
   const b = frameOf(spec2);
   expect([...b]).toEqual([...a]);
@@ -195,9 +216,21 @@ test("IPv6 UDP parse→write→parse is byte-identical", () => {
   expect(p.udp?.dport).toBe(53);
   expect([...(p.udp?.data ?? [])]).toEqual([...payload]);
   const spec2: PacketSpec = {
-    eth: { ethertype: ETHERTYPE_IPV6, src: p.eth!.src, dest: p.eth!.dest },
-    ipv6: { nextHeader: p.ipv6!.nextHeader, src: p.ipv6!.src, dest: p.ipv6!.dest },
-    udp: { sport: p.udp!.sport, dport: p.udp!.dport, data: p.udp!.data },
+    eth: {
+      ethertype: ETHERTYPE_IPV6,
+      src: requireFixture(p.eth, "codecs.test.ts:198: expected p.eth").src,
+      dest: requireFixture(p.eth, "codecs.test.ts:198: expected p.eth").dest,
+    },
+    ipv6: {
+      nextHeader: requireFixture(p.ipv6, "codecs.test.ts:199: expected p.ipv6").nextHeader,
+      src: requireFixture(p.ipv6, "codecs.test.ts:199: expected p.ipv6").src,
+      dest: requireFixture(p.ipv6, "codecs.test.ts:199: expected p.ipv6").dest,
+    },
+    udp: {
+      sport: requireFixture(p.udp, "codecs.test.ts:200: expected p.udp").sport,
+      dport: requireFixture(p.udp, "codecs.test.ts:200: expected p.udp").dport,
+      data: requireFixture(p.udp, "codecs.test.ts:200: expected p.udp").data,
+    },
   };
   expect([...frameOf(spec2)]).toEqual([...a]);
 });

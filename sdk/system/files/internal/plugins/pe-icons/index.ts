@@ -8,7 +8,7 @@
 import type { Inspection } from "../../plugins.ts";
 import { peIcon, peInfo, decodeIcoFile, type RgbaImage } from "./pe-resources.ts";
 
-const MACHINES: Record<number, string> = {
+const MACHINES: Partial<Record<number, string>> = {
   0x014c: "x86",
   0x8664: "x86-64",
   0x01c0: "ARM",
@@ -16,7 +16,7 @@ const MACHINES: Record<number, string> = {
   0x0200: "Itanium",
 };
 
-const SUBSYSTEMS: Record<number, string> = {
+const SUBSYSTEMS: Partial<Record<number, string>> = {
   1: "Native",
   2: "Windows GUI",
   3: "Windows console",
@@ -36,7 +36,7 @@ interface VfsEntryish {
 }
 
 function entryName(entry: VfsEntryish): string {
-  return String(entry.origName || entry.name || "").toLowerCase();
+  return (entry.origName || entry.name || "").toLowerCase();
 }
 
 async function iconGlyph(
@@ -80,7 +80,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
     const fields: Record<string, string> = {
       Machine: MACHINES[info.machine] || `0x${info.machine.toString(16)}`,
       Subsystem: SUBSYSTEMS[info.subsystem] || String(info.subsystem),
-      Linker: `${info.linkerMajor}.${info.linkerMinor}`,
+      Linker: `${String(info.linkerMajor)}.${String(info.linkerMinor)}`,
     };
     const icon = await iconGlyph(peIcon(bytes)).catch(() => null);
     return {

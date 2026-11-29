@@ -76,10 +76,10 @@ import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/type
 export interface CodeHistory {
   canUndo(): boolean;
   canRedo(): boolean;
-  undo(): void;
-  redo(): void;
+  undo(): unknown;
+  redo(): unknown;
   timeline(): HistoryTimeline;
-  jumpTo(position: number): void;
+  jumpTo(position: number): unknown;
   subscribe(fn: () => void): () => void;
   record(label?: HistoryLabel): void;
 }
@@ -121,7 +121,7 @@ export interface CodeSource {
 /** The debugger's view of one file, in the file's own lines. */
 export interface CodeDebug {
   readonly breakpoints: ReadSignal<readonly number[]>;
-  toggle(line: number): void;
+  toggle(line: number): unknown;
   /** Replace the set (an edit moved the marks). */
   set(lines: readonly number[]): void;
   /** Where the stopped program resumes, when that is in this file. */
@@ -144,8 +144,8 @@ export interface CodeView {
   setDiagnostics(list: readonly CodeEditorDiagnostic[]): void;
   canUndo(): boolean;
   canRedo(): boolean;
-  undo(): void;
-  redo(): void;
+  undo(): unknown;
+  redo(): unknown;
   /** The editor's named undo steps: CodeMirror's own, or — while bound to a
    *  shared text — the session's per-peer undo. Changes when that swaps. */
   readonly history: ReadSignal<CodeHistory>;
@@ -176,9 +176,9 @@ export interface CodeView {
   /** Whether its code takes no edits now (a Run, a peer with no host). */
   readOnly(): boolean;
   /** Add Procedure…: the sheet that writes a new procedure. */
-  addProcedure(): void;
+  addProcedure(): Promise<void>;
   /** Insert File…: a text file's contents at the caret. */
-  insertFile(): void;
+  insertFile(): Promise<void>;
   /** The Bookmarks rows (Toggle, Next, Previous, Clear All), made fresh. */
   bookmarkItems(): Menu[];
   /** Quick fixes and refactorings at the caret (Ctrl+.). */
@@ -210,7 +210,7 @@ export interface CodeViewOpts {
   readonly openHelp: (help: HelpRef) => void;
   /** Run one of the IDE's commands (View Object, the debugger's) — the same
    *  actions its keys and menus run. */
-  readonly command: (name: string) => void;
+  readonly command: (name: string) => unknown;
   /** A command's key, as the toolbar's tooltip shows it ("F9"), or null. */
   readonly shortcut: (name: string) => string | null;
   /** Show Find All References' result (the References panel). */
@@ -218,7 +218,7 @@ export interface CodeViewOpts {
   /** Apply a rename plan through the project's engine (refactor.ts). */
   readonly rename: {
     apply(plan: Extract<RenamePlan, { ok: true }>): string | null;
-    unitLabel(unit: string): string;
+    unitLabel(this: void, unit: string): string;
   };
   /** A code action's app command (Add Control): a refusal, or null. */
   readonly runCommand: (command: CodeActionCommand) => string | null;
@@ -334,7 +334,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .tooltip("Insert File…")
     .ariaLabel("Insert File")
     .bindEnabled(computed(() => !readOnly.get()))
-    .onClick(() => void insertFromFile());
+    .onClick(() => insertFromFile());
   async function insertFromFile(): Promise<void> {
     const text = await opts.pickText();
     if (text === null || readOnly.get()) return;
@@ -347,7 +347,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .icon("plus")
     .tooltip("Add Procedure…")
     .ariaLabel("Add Procedure")
-    .onClick(() => void openAddProcedure());
+    .onClick(() => openAddProcedure());
   // The IDE's commands that act on this file: View Object and the
   // debugger's, run through the IDE's own actions.
   const ideButton = (icon: string, tip: string, command: string) =>
@@ -413,7 +413,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     lastSet = text;
     store.setCode(text);
   });
-  editor.onSelectionChange(({ line }) => caretLine.set(line));
+  editor.onSelectionChange(({ line }) => {
+    caretLine.set(line);
+  });
 
   // An edit from elsewhere (a handler stub, a rename, an undo of one, a
   // revert) reaches the editor. This view's own last edit is not echoed.
@@ -439,9 +441,13 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   if (debug) {
     effect(() => void editor.breakpoints(debug.breakpoints.get()));
     effect(() => void editor.executionLine(debug.executionLine.get()));
-    editor.onToggleBreakpoint((line) => debug.toggle(line));
+    editor.onToggleBreakpoint((line) => {
+      debug.toggle(line);
+    });
     // The editor moved its marks with an edit.
-    editor.onBreakpointsMoved((lines) => debug.set(lines));
+    editor.onBreakpointsMoved((lines) => {
+      debug.set(lines);
+    });
   } else {
     editor.breakpoints(null);
   }
@@ -470,7 +476,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     externalDiagnostics: diagnostics,
     // A fix or a format is one step — in a session, this peer's named step
     // in the shared text's history (applyEdits below).
-    applyEdits: (edits, label) => applyEdits(edits, label),
+    applyEdits: (edits, label) => {
+      applyEdits(edits, label);
+    },
     runCommand: opts.runCommand,
     formatOnSave: opts.formatOnSave,
     unitLabel: opts.rename.unitLabel,
@@ -532,7 +540,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
             { value: "static", label: "Static" },
           ])
             .bindValue(kind)
-            .onChange((value) => kind.set(value)),
+            .onChange((value) => {
+              kind.set(value);
+            }),
           { labelWidth: 60 },
         ),
         new Text("Wren method names start with a lowercase letter.").size(12).foreground(fg(0.6)),
@@ -582,7 +592,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor,
     reveal,
     showHandler,
-    setDiagnostics: (list) => diagnostics.set(list),
+    setDiagnostics: (list) => {
+      diagnostics.set(list);
+    },
     canUndo: () => history.get().canUndo(),
     canRedo: () => history.get().canRedo(),
     undo: () => history.get().undo(),
@@ -605,19 +617,27 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     expression: () => editor.expressionAtCaret(),
     goToDefinition: () => language.goToDefinition(),
     findReferences: () => language.findReferences(),
-    renameSymbol: () => language.renameSymbol(),
+    renameSymbol: () => {
+      language.renameSymbol();
+    },
     problems: language.problems,
     goToProblem: (forward) => language.goToProblem(forward),
-    refreshDiagnostics: () => language.refreshDiagnostics(),
+    refreshDiagnostics: () => {
+      language.refreshDiagnostics();
+    },
     applyEdits,
     readOnly: () => readOnly.get(),
-    addProcedure: () => void openAddProcedure(),
-    insertFile: () => void insertFromFile(),
+    addProcedure: () => openAddProcedure(),
+    insertFile: () => insertFromFile(),
     bookmarkItems: bookmarkRows,
-    showCodeActions: () => language.showCodeActions(),
+    showCodeActions: () => {
+      language.showCodeActions();
+    },
     formatDocument: () => language.formatDocument(),
     formatSelection: () => language.formatSelection(),
-    goToSymbol: (scope) => language.goToSymbol(scope),
+    goToSymbol: (scope) => {
+      language.goToSymbol(scope);
+    },
     formatForSave() {
       if (opts.formatOnSave.get()) language.formatDocument();
     },

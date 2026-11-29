@@ -5,7 +5,7 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 await page.goto("http://localhost:8000/?user=Probe2&mocknet=1", { waitUntil: "domcontentloaded" });
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.evaluate(() => {
@@ -18,11 +18,12 @@ await page.evaluate(() => {
   localStorage.setItem("yore.shellServer.serving", "0");
 });
 await page.reload({ waitUntil: "domcontentloaded" });
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.waitForTimeout(2500);
 
+/** @template T @param {string} label @param {()=>Promise<T>} fn */
 async function probe(label, fn) {
   const r = await page.evaluate(fn);
   console.log(label, JSON.stringify(r));
@@ -45,7 +46,9 @@ await probe("fresh-service-no-wan", async () => {
     label: "probe",
     onConnection(conn) {
       const w = conn.writable.getWriter();
-      w.write(banner).finally(() => w.releaseLock());
+      void w.write(banner).finally(() => {
+        w.releaseLock();
+      });
     },
   });
   await new Promise((r) => setTimeout(r, 100));
@@ -53,10 +56,17 @@ await probe("fresh-service-no-wan", async () => {
   try {
     const sock = await Promise.race([
       sockets.hostConnect("10.0.2.1", port),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
+      new Promise(
+        /** @param {(value:never)=>void} _ */ (_, rej) =>
+          setTimeout(() => {
+            rej(new Error("timeout"));
+          }, 5000),
+      ),
     ]);
     const bytes = await new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error("no data")), 3000);
+      const t = setTimeout(() => {
+        reject(new Error("no data"));
+      }, 3000);
       sock.onData = (b) => {
         clearTimeout(t);
         resolve([...b]);
@@ -71,7 +81,7 @@ await probe("fresh-service-no-wan", async () => {
     return { ok: true, ms: Date.now() - t0, bytes };
   } catch (e) {
     handle.unregister();
-    return { ok: false, ms: Date.now() - t0, err: String(e.message || e) };
+    return { ok: false, ms: Date.now() - t0, err: String(e instanceof Error ? e.message : e) };
   }
 });
 
@@ -85,12 +95,19 @@ await probe("ctl-1024-no-wan", async () => {
   try {
     const sock = await Promise.race([
       sockets.hostConnect("10.0.2.1", 1024),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
+      new Promise(
+        /** @param {(value:never)=>void} _ */ (_, rej) =>
+          setTimeout(() => {
+            rej(new Error("timeout"));
+          }, 5000),
+      ),
     ]);
     // Send CLIPGET
     sock.send(new TextEncoder().encode("CLIPGET 0\n"));
     const bytes = await new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error("no data")), 3000);
+      const t = setTimeout(() => {
+        reject(new Error("no data"));
+      }, 3000);
       sock.onData = (b) => {
         clearTimeout(t);
         resolve(new TextDecoder().decode(b).slice(0, 40));
@@ -103,7 +120,7 @@ await probe("ctl-1024-no-wan", async () => {
     sock.close();
     return { ok: true, ms: Date.now() - t0, bytes };
   } catch (e) {
-    return { ok: false, ms: Date.now() - t0, err: String(e.message || e) };
+    return { ok: false, ms: Date.now() - t0, err: String(e instanceof Error ? e.message : e) };
   }
 });
 
@@ -122,10 +139,17 @@ await probe("telnet-with-serving", async () => {
   try {
     const sock = await Promise.race([
       sockets.hostConnect("10.0.2.1", 23),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
+      new Promise(
+        /** @param {(value:never)=>void} _ */ (_, rej) =>
+          setTimeout(() => {
+            rej(new Error("timeout"));
+          }, 5000),
+      ),
     ]);
     const bytes = await new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error("no data")), 3000);
+      const t = setTimeout(() => {
+        reject(new Error("no data"));
+      }, 3000);
       sock.onData = (b) => {
         clearTimeout(t);
         resolve([...b].slice(0, 12));
@@ -138,7 +162,12 @@ await probe("telnet-with-serving", async () => {
     sock.close();
     return { ok: true, ms: Date.now() - t0, bytes, list };
   } catch (e) {
-    return { ok: false, ms: Date.now() - t0, err: String(e.message || e), list };
+    return {
+      ok: false,
+      ms: Date.now() - t0,
+      err: String(e instanceof Error ? e.message : e),
+      list,
+    };
   }
 });
 

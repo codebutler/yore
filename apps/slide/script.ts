@@ -36,6 +36,16 @@ import { createVM } from "../../sdk/wren/index.ts";
 import { beep } from "../../sdk/system/audio.ts";
 import { SLIDE_PRELUDE } from "./script-prelude.ts";
 
+export type ScriptSessionVm = Pick<
+  Awaited<ReturnType<typeof createVM>>,
+  "id" | "interpret" | "dispose"
+>;
+export type ScriptVmFactory = (options: Parameters<typeof createVM>[0]) => Promise<ScriptSessionVm>;
+export interface ScriptSession {
+  run(src: string): Promise<void>;
+  dispose(): Promise<void> | undefined;
+}
+
 /**
  * A persistent script session for one Play / Present run. The VM is built
  * lazily on the first run() so decks without script buttons pay nothing.
@@ -43,14 +53,17 @@ import { SLIDE_PRELUDE } from "./script-prelude.ts";
  * interleave their interprets, and dispose() chains after the last run so
  * a script suspended in Slide.wait isn't torn down mid-fiber.
  *
- * @param {{ go: (i: number) => void, count: number, current: () => number }} api
- * @returns {{ run: (src: string) => Promise<void>, dispose: () => void }}
+ * @param {{ go: (i: number) => unknown, count: number, current: () => number }} api
+ * @returns The session and its idempotent native disposal receipt.
  */
-export function createScriptSession(api: {
-  go: (i: number) => void;
-  count: number;
-  current: () => number;
-}): { run: (src: string) => Promise<void>; dispose: () => void } {
+export function createScriptSession(
+  api: {
+    go: (i: number) => unknown;
+    count: number;
+    current: () => number;
+  },
+  makeVM: ScriptVmFactory = createVM,
+): ScriptSession {
   const count = Math.max(1, api.count | 0);
   const clamp = (i: number) => Math.max(0, Math.min(i | 0, count - 1));
 
@@ -69,48 +82,59 @@ export function createScriptSession(api: {
     goTo: (i: string) => api.go(clamp(Number(i))),
     count: () => count,
     index: () => api.current(),
-    beep: () => beep(),
+    beep: () => {
+      beep();
+    },
     wait: (seconds: string) => sleep(Number(seconds) * 1000),
     answer: async (message: string) => {
       // Screen modal, deliberately: a script's Slide.answer() usually runs
       // during a presentation, where the deck is a body-mounted full-screen
       // overlay rather than a window a sheet could attach to.
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
-      await alertDialog(String(message));
+      await alertDialog(message);
     },
     openUrl: async (url: string) => {
       const { dispatchUrl } = await import("../../sdk/system/urls.ts");
-      dispatchUrl(String(url).trim());
+      await dispatchUrl(url.trim());
     },
     openFile: async (path: string) => {
       const { stat } = await import("../../sdk/system/files.ts");
       const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
-      const entry = await stat(String(path).trim()).catch(() => null);
-      if (entry) openEntry(entry);
+      const entry = await stat(path.trim()).catch(() => null);
+      if (entry) await openEntry(entry);
     },
   };
 
-  let vmPromise: Promise<{
-    id: number;
-    interpret: (source: string) => Promise<number>;
-    dispose: () => void;
-  }> | null = null;
+  let vmPromise: Promise<ScriptSessionVm> | null = null;
   let pending = Promise.resolve();
   let disposed = false;
+  const isDisposed = () => disposed;
+  let disposal: Promise<void> | undefined;
 
   function boot() {
     return (vmPromise ||= (async () => {
-      const vm = await createVM({
+      const vm = await makeVM({
         write: flush,
         methods,
         onError: (type, module, line, message) => {
           const kind = type === 0 ? "compile" : type === 1 ? "runtime" : "trace";
-          const where = line >= 0 ? `${module || "main"}:${line}` : module || "main";
+          const where = line >= 0 ? `${module || "main"}:${String(line)}` : module || "main";
           console.warn(`[slide:wren] ${kind} error at ${where} — ${message}`);
         },
       });
-      await vm.interpret(SLIDE_PRELUDE);
-      return vm;
+      try {
+        await vm.interpret(SLIDE_PRELUDE);
+        return vm;
+      } catch (primary) {
+        try {
+          await vm.dispose();
+        } catch (cleanup) {
+          if (cleanup !== primary)
+            throw new AggregateError([primary, cleanup], "Slide script boot and disposal failed");
+          throw cleanup;
+        }
+        throw primary;
+      }
     })());
   }
 
@@ -120,6 +144,7 @@ export function createScriptSession(api: {
       if (disposed) return;
       try {
         const vm = await boot();
+        if (isDisposed()) return;
         // Handler-body wrap: per-click vars stay local, G persists.
         await vm.interpret(`Fn.new {\n${src}\n}.call()`);
       } catch (err) {
@@ -130,15 +155,23 @@ export function createScriptSession(api: {
     return job;
   }
 
-  function dispose() {
-    if (disposed) return;
+  function dispose(): Promise<void> | undefined {
+    if (disposed) return disposal;
     disposed = true;
     const vp = vmPromise;
     if (!vp) return;
-    pending
-      .then(() => vp)
-      .then((vm) => vm.dispose())
-      .catch(() => {});
+    const release = () => vp.then((vm) => vm.dispose());
+    disposal = pending.then(release, async (primary: unknown) => {
+      try {
+        await release();
+      } catch (cleanup) {
+        if (cleanup !== primary)
+          throw new AggregateError([primary, cleanup], "Slide script handler and disposal failed");
+        throw cleanup;
+      }
+      throw primary;
+    });
+    return disposal;
   }
 
   return { run, dispose };
@@ -147,13 +180,13 @@ export function createScriptSession(api: {
 // One-shot convenience for author-mode test clicks: single-use session.
 export async function runScript(
   src: string,
-  api: { go: (i: number) => void; count: number; current: () => number },
+  api: { go: (i: number) => unknown; count: number; current: () => number },
 ) {
   const session = createScriptSession(api);
   try {
     await session.run(src);
   } finally {
-    session.dispose();
+    await session.dispose();
   }
 }
 

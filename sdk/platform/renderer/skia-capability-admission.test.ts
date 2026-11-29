@@ -1,6 +1,6 @@
+import { TestWidgetNode } from "../../gui/internal/test-widget-node.ts";
 import { expect, test } from "bun:test";
 import { canvasBlitTarget, claimCanvasDrawing } from "../../gui/canvas-surface.ts";
-import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { EngineSurface } from "../../gui/internal/widgets/engine-surface.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
@@ -21,11 +21,11 @@ const unsupportedKinds = [
 ] as const satisfies readonly SkiaUnsupportedDomainKind[];
 
 test("Skia domain admission is a pure deterministic snapshot check", () => {
-  const first = new WidgetNode("code-editor");
-  const second = new WidgetNode("media-player");
-  const root = new WidgetNode("column")
-    .append(new WidgetNode("button"))
-    .append(new WidgetNode("row").append(first).append(second));
+  const first = new TestWidgetNode("code-editor");
+  const second = new TestWidgetNode("media-player");
+  const root = new TestWidgetNode("column")
+    .append(new TestWidgetNode("button"))
+    .append(new TestWidgetNode("row").append(first).append(second));
   const snapshot = root.snapshot();
   const before = structuredClone(snapshot);
 
@@ -42,14 +42,14 @@ test("Skia domain admission is a pure deterministic snapshot check", () => {
     },
   });
   expect(snapshot).toEqual(before);
-  expect(admitSkiaSnapshots([new WidgetNode("grid").snapshot()], "initial-snapshot")).toEqual({
+  expect(admitSkiaSnapshots([new TestWidgetNode("grid").snapshot()], "initial-snapshot")).toEqual({
     type: "admitted-for-current-checks",
   });
 });
 
 test("every bounded unsupported domain kind has a closed disposition", () => {
   for (const kind of unsupportedKinds) {
-    const node = new WidgetNode(kind);
+    const node = new TestWidgetNode(kind);
     const result = admitSkiaSnapshots([node.snapshot()], "initial-snapshot");
     expect(result.type).toBe("rejected");
     if (result.type === "rejected") expect(result.issue.widget).toEqual({ id: node.id, kind });
@@ -99,7 +99,7 @@ test("Skia admits a word-processor rich-text editor; its layout refuses document
     type: "admitted-for-current-checks",
   });
   // A rich-text editor with no profile has nothing the native layout realizes.
-  const bare = new WidgetNode("rich-text-editor");
+  const bare = new TestWidgetNode("rich-text-editor");
   const result = admitSkiaSnapshots([bare.snapshot()], "inserted-subtree");
   expect(result.type === "rejected" && result.issue.required).toBe("rich-text-surface");
 });
@@ -150,7 +150,7 @@ test("Slide composes admitted widgets: its objects, paint layers and player all 
 // paints them as a picture, which Skia draws like any other.
 test("a media player is refused at admission, named as the media surface it needs", () => {
   const player = admitSkiaSnapshots(
-    [new WidgetNode("media-player").snapshot()],
+    [new TestWidgetNode("media-player").snapshot()],
     "initial-snapshot",
   );
   expect(player.type === "rejected" && player.issue.required).toBe("media-player-surface");

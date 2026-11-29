@@ -77,7 +77,9 @@ test("failed bridge acquisition retires earlier subscriptions and permits one cl
   environment.mount(semanticWindow);
   semanticWindow.configure({ app: "text" });
   try {
-    expect(() => installScriptingBridges()).toThrow("Desktop filesystem is not bound");
+    expect(() => {
+      installScriptingBridges();
+    }).toThrow("Desktop filesystem is not bound");
     emit(TOPIC_WINDOW_CLOSED, { window: semanticWindow, disposition: "detached" });
     expect(received).toEqual([]);
     releaseFiles = bindFileSystem({

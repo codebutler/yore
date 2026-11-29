@@ -24,7 +24,9 @@ const {
 } = await import("./window-effects.ts");
 
 describe("window-effects/prefs", () => {
-  beforeEach(() => memStore.clear());
+  beforeEach(() => {
+    memStore.clear();
+  });
 
   test("genie defaults on, wobbly off", () => {
     const list = fxList();
@@ -56,7 +58,9 @@ describe("window-effects/prefs", () => {
 });
 
 describe("window-effects/prefs close effect", () => {
-  beforeEach(() => memStore.clear());
+  beforeEach(() => {
+    memStore.clear();
+  });
 
   test("defaults to fade", () => {
     expect(closeEffect()).toBe("fade");
@@ -111,7 +115,9 @@ describe("window-effects/prefs close effect", () => {
 });
 
 describe("window-effects/prefs independent effects", () => {
-  beforeEach(() => memStore.clear());
+  beforeEach(() => {
+    memStore.clear();
+  });
 
   test("UI sounds default off and can be set independently", () => {
     expect(fxEnabled("uiSounds")).toBe(false);

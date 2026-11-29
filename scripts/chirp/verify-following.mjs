@@ -6,9 +6,12 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 
+/** @type {Error[]} */
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
-page.on("console", (m) => console.log("[page]", m.text()));
+page.on("console", (m) => {
+  console.log("[page]", m.text());
+});
 
 function checkErrors() {
   if (pageErrors.length) {
@@ -72,7 +75,7 @@ const t = await win
   .first()
   .textContent();
 if (t.trim() !== "from followed") {
-  console.error("FAIL — following filter wrong: " + t);
+  console.error("FAIL — following filter wrong: " + String(t));
   await win.evaluate((w) => {
     w.style.transform = "none";
     w.style.opacity = "1";

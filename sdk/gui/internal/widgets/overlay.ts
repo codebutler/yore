@@ -36,7 +36,9 @@ export class Overlay extends Surface {
     super(options);
     this.#options = options;
     this.fixed().inset(0);
-    this.onClick((event) => this.#backdropPress(event));
+    this.onClick((event) => {
+      this.#backdropPress(event);
+    });
   }
 
   /** Dims the desktop behind it: the backdrop's opacity in light and in dark mode, each 0 to 1. */
@@ -89,8 +91,7 @@ export class Overlay extends Surface {
   }
 
   #wireEscape(): void {
-    let cancelled = false;
-    if (!cancelled && !this.#escapeCancelled && this.lifecycle === "mounted") {
+    if (!this.#escapeCancelled && this.lifecycle === "mounted") {
       this.#unregisterEscape = this.requireEnvironment().services.keyboard.push(
         "overlay",
         (event) => {
@@ -101,7 +102,6 @@ export class Overlay extends Surface {
       );
     }
     this.own(() => {
-      cancelled = true;
       this.#unregisterEscape?.();
       this.#unregisterEscape = null;
     });

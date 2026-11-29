@@ -23,7 +23,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 //   const path = await pickPath({
 //     title: 'Add Shared Folder',
 //     mode: 'directory',     // 'directory' | 'file' | 'any'
-//     startPath: '/Home',    // initial folder, default '/'
+//     startPath: folder('home'), // initial folder, default '/'
 //     okLabel: 'Share',      // default 'Choose'
 //   });
 //
@@ -35,7 +35,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 // toolkit Widget tree, passed to customDialog's `body: Widget` seam; the
 // picker STAYS a `customDialog`, not a full standalone toolkit app — see
 // the PR's plan doc):
-// - The browse view — Locations rail, path bar, view toggle and the shared
+// - The browse view — Locations rail, path field, view toggle and the shared
 //   folder view — is the file manager's, which the shell installs through
 //   sdk/system/dialog/internal/file-picker-browse.ts (the picker never imports the file manager; see
 //   that file and shell/file-manager/file-browse-view.ts). Below it, in `save` mode, sits the
@@ -63,7 +63,13 @@ import type { Window } from "../../../gui/toolkit.ts";
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { acceptsFile } from "./file-accept.ts";
-import { customDialog } from "./open-dialog.ts";
+import { folder, moveToTrash } from "../../files.ts";
+import {
+  filePanelHost,
+  type FilePanelHost,
+  type FilePanelRequest,
+} from "../../../platform/file-panels.ts";
+import { customDialog, customDialogWindow, type CustomDialog } from "./open-dialog.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
 import type { KeySample } from "../../../platform/input.ts";
@@ -101,7 +107,7 @@ export type FileKind = "note" | "image" | "music" | "movie" | "file";
 export interface OpenFileOptions {
   /** The picker's title ("Open" when it has none). */
   title?: string;
-  /** The folder it starts in ("/Home/Documents" when it has none). */
+  /** The folder it starts in (the Documents folder when it has none). */
   folder?: string;
   /** Only these kinds of file can be picked (any when none). */
   kinds?: readonly FileKind[];
@@ -121,7 +127,8 @@ export interface OpenFileOptions {
  * @example
  * ```wren
  * import "system/dialog" for Dialog
- * var path = Dialog.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})
+ * import "system/files" for Files
+ * var path = Dialog.openFile({"title": "Pick a note", "folder": Files.folder("documents"), "kinds": ["note"]})
  * System.print(path == null || path.endsWith(".txt") || true) //> true
  * ```
  *
@@ -135,12 +142,13 @@ export interface OpenFileOptions {
  *
  * @wren-name openFile
  */
-export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | null> {
+export async function openFileDialog(opts: OpenFileOptions = {}): Promise<string | null> {
+  boundFilePanels();
   return pickPath({
     title: opts.title || "Open",
     mode: "file",
     fileAccept: opts.fileAccept,
-    startPath: opts.folder || "/Home/Documents",
+    startPath: opts.folder || folder("documents"),
     okLabel: opts.okLabel || "Open",
     ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
@@ -153,13 +161,14 @@ export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | nul
  *
  * @wren-name openFiles
  */
-export function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | null> {
+export async function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | null> {
+  boundFilePanels();
   return pickPath({
     title: opts.title || "Open Files",
     mode: "file",
     fileAccept: opts.fileAccept,
     multi: true,
-    startPath: opts.folder || "/Home/Documents",
+    startPath: opts.folder || folder("documents"),
     okLabel: opts.okLabel || "Open",
     ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
     parent: opts.parent,
@@ -173,7 +182,7 @@ export interface SaveFileOptions {
   description?: string;
   /** The picker's title ("Save As" when it has none). */
   title?: string;
-  /** The folder it starts in ("/Home/Documents" when it has none). */
+  /** The folder it starts in (the Documents folder when it has none). */
   folder?: string;
   /** The file name it suggests. */
   name?: string;
@@ -207,12 +216,13 @@ export interface SaveFileOptions {
  *
  * @wren-name saveFile
  */
-export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | null> {
+export async function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | null> {
+  boundFilePanels();
   return pickPath({
     description: opts.description,
     title: opts.title || "Save As",
     mode: "save",
-    startPath: opts.folder || "/Home/Documents",
+    startPath: opts.folder || folder("documents"),
     okLabel: opts.okLabel || "Save",
     ...(opts.name ? { defaultName: opts.name } : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
@@ -224,7 +234,7 @@ export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | nul
 export interface OpenFolderOptions {
   /** The picker's title ("Choose Folder" when it has none). */
   title?: string;
-  /** The folder it starts in ("/Home" when it has none). */
+  /** The folder it starts in (the home folder when it has none). */
   folder?: string;
   /** The OK button's label ("Choose" when it has none). */
   okLabel?: string;
@@ -249,11 +259,12 @@ export interface OpenFolderOptions {
  *
  * @wren-name openFolder
  */
-export function openFolderDialog(opts: OpenFolderOptions = {}): Promise<string | null> {
+export async function openFolderDialog(opts: OpenFolderOptions = {}): Promise<string | null> {
+  boundFilePanels();
   return pickPath({
     title: opts.title || "Choose Folder",
     mode: "directory",
-    startPath: opts.folder || "/Home",
+    startPath: opts.folder || folder("home"),
     okLabel: opts.okLabel || "Choose",
     ...(opts.parent ? { parent: opts.parent } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
@@ -281,7 +292,84 @@ export interface PickPathOpts {
  *  programs use openFileDialog / openFolderDialog / saveFileDialog). */
 export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<string[] | null>;
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
-export async function pickPath({
+export async function pickPath(opts: PickPathOpts = {}): Promise<string | string[] | null> {
+  const host = boundFilePanels();
+  const picked = await host.pick(panelRequest(opts), opts.signal);
+  if (!picked?.length) return null;
+  return opts.multi ? picked : (picked[0] ?? null);
+}
+
+/** The bound file panels; throws when the platform bound none. */
+function boundFilePanels(): FilePanelHost {
+  const host = filePanelHost();
+  if (!host) throw new Error("File panels are not bound");
+  return host;
+}
+
+const FILE_KINDS: readonly string[] = ["note", "image", "music", "movie", "file"];
+
+/** A picker's options as the request every host's panels answer. Nothing is
+ *  lost: `yorePickerOptions` turns it back into the same options. */
+export function panelRequest(opts: PickPathOpts): FilePanelRequest {
+  const types = [
+    ...(opts.accept ?? []),
+    ...(opts.fileAccept ?? "")
+      .split(",")
+      .map((type) => type.trim())
+      .filter(Boolean),
+  ];
+  const mode =
+    opts.mode === "file" || opts.mode === "directory" || opts.mode === "save" ? opts.mode : "any";
+  return {
+    mode,
+    ...(opts.multi ? { multiple: true } : {}),
+    ...(opts.title ? { title: opts.title } : {}),
+    ...(opts.description ? { message: opts.description } : {}),
+    ...(opts.okLabel ? { okLabel: opts.okLabel } : {}),
+    ...(opts.startPath ? { startPath: opts.startPath } : {}),
+    ...(opts.defaultName ? { defaultName: opts.defaultName } : {}),
+    ...(types.length ? { types } : {}),
+    ...(opts.parent ? { parent: opts.parent } : {}),
+  };
+}
+
+/** A request as the Yore picker's own options. */
+export function yorePickerOptions(request: FilePanelRequest, signal?: AbortSignal): PickPathOpts {
+  const types = request.types ?? [];
+  const kinds = types.filter((type) => FILE_KINDS.includes(type));
+  const accept = types.filter((type) => !FILE_KINDS.includes(type));
+  return {
+    mode: request.mode,
+    ...(request.multiple ? { multi: true } : {}),
+    ...(request.title ? { title: request.title } : {}),
+    ...(request.message ? { description: request.message } : {}),
+    ...(request.okLabel ? { okLabel: request.okLabel } : {}),
+    ...(request.startPath ? { startPath: request.startPath } : {}),
+    ...(request.defaultName ? { defaultName: request.defaultName } : {}),
+    ...(kinds.length ? { accept: kinds } : {}),
+    ...(accept.length ? { fileAccept: accept.join(",") } : {}),
+    ...(request.parent ? { parent: request.parent } : {}),
+    ...(signal ? { signal } : {}),
+  };
+}
+
+/**
+ * The Yore file picker as a platform's file panels: YoreOS binds it. A
+ * request opens the picker as a sheet on its window, and `trash` is the Files
+ * service's Move to Trash.
+ */
+export const yoreFilePanelHost: FilePanelHost = {
+  async pick(request, signal) {
+    const picked = await yorePickPath(yorePickerOptions(request, signal));
+    if (picked === null) return null;
+    return typeof picked === "string" ? [picked] : picked;
+  },
+  trash(path) {
+    return moveToTrash(path);
+  },
+};
+
+async function yorePickPath({
   description,
   title,
   mode = "any",
@@ -293,7 +381,7 @@ export async function pickPath({
   defaultName = "",
   parent,
   signal,
-}: PickPathOpts = {}) {
+}: PickPathOpts = {}): Promise<string | string[] | null> {
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
   // the page and transpiles `.ts`.
@@ -346,7 +434,9 @@ export async function pickPath({
       .border(accentColor(0.45))
       .focusStyle(new Style().border(accentColor(0.8)).focusRing());
     if (defaultName) nameInput.value(defaultName);
-    nameInput.onInput(() => updatePrimary());
+    nameInput.onInput(() => {
+      updatePrimary();
+    });
     savebar = new Box()
       .flexRow()
       .items("center")
@@ -358,9 +448,14 @@ export async function pickPath({
       .child(nameInput);
   }
 
+  // The picker's own window once it is open: a sheet the view opens (a
+  // neighbor's sign-in) hangs from it, instead of replacing the picker as a
+  // second screen modal.
+  let pickerDialog: CustomDialog | null = null;
   const view = createBrowseView({
+    dialogParent: () => (pickerDialog && customDialogWindow(pickerDialog)) ?? parent ?? null,
     startPath: startPath || "/",
-    multi: !!multi,
+    multi,
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
     fileAccept,
@@ -478,12 +573,17 @@ export async function pickPath({
     // save-mode default name is already present.
     primaryEnabled: mode === "save" ? !!defaultName.trim() : false,
   });
+  pickerDialog = dlg;
   // The dialog is live the instant `customDialog(...)` returns — every
   // closure above that reads `primaryCtl` only runs later, on user
   // interaction, so this assignment always lands first.
   primaryCtl = {
-    setEnabled: (v: boolean) => dlg.setPrimaryEnabled(v),
-    accept: () => dlg.accept(),
+    setEnabled: (v: boolean) => {
+      dlg.setPrimaryEnabled(v);
+    },
+    accept: () => {
+      dlg.accept();
+    },
   };
   // A withdrawn picker never answers, so what follows the await never runs:
   // release the key handler and the view here instead.

@@ -20,9 +20,9 @@ export interface StateStyles {
   /** Show these looks (`{}` shows the widget's own states). Looks equal to
    *  the ones shown paint nothing: the designer pushes every control's on
    *  every document change. */
-  set(looks: StateLooks): void;
+  set(this: void, looks: StateLooks): void;
   /** Paint the widget as if it were in `state` (null: as it really is). */
-  preview(state: StateName | null): void;
+  preview(this: void, state: StateName | null): void;
 }
 
 /** `name` is the control's, for the debug line only. */
@@ -36,6 +36,8 @@ export function stateStyles(widget: Widget, name: string): StateStyles {
       stateDebug(`built ${name}: ${JSON.stringify(states)}`);
       widgetKernel(widget).setStateOverrides(states);
     },
-    preview: (state) => setPreviewState(widget, state),
+    preview: (state) => {
+      setPreviewState(widget, state);
+    },
   };
 }

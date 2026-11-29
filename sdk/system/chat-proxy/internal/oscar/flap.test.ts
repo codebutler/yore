@@ -16,8 +16,8 @@ describe("flap", () => {
     const p = createFlapParser((f) => got.push(f));
     p.push(frame);
     expect(got.length).toBe(1);
-    expect(got[0]!.channel).toBe(FLAP_CH_SNAC);
-    expect(got[0]!.seq).toBe(7);
-    expect([...got[0]!.payload]).toEqual([1, 2, 3, 4]);
+    expect(got[0].channel).toBe(FLAP_CH_SNAC);
+    expect(got[0].seq).toBe(7);
+    expect([...got[0].payload]).toEqual([1, 2, 3, 4]);
   });
 });

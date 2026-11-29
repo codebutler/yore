@@ -34,7 +34,7 @@ export function nextZoom(scale: number, dir: number): number {
 
 // Parse a user-typed page number into a 1-based page in [1, numPages], or
 // null when it isn't a usable number.
-export function parsePageInput(raw: string, numPages: number): number | null {
+export function parsePageInput(raw: unknown, numPages: number): number | null {
   const n = parseInt(String(raw).trim(), 10);
   if (!Number.isFinite(n)) return null;
   return Math.min(numPages, Math.max(1, n));
@@ -42,5 +42,5 @@ export function parsePageInput(raw: string, numPages: number): number | null {
 
 // Format the zoom label shown in the toolbar / status bar.
 export function formatZoom(scale: number): string {
-  return Math.round(scale * 100) + "%";
+  return String(Math.round(scale * 100)) + "%";
 }

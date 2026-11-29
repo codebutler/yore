@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { TEXT_INPUT, TEXT_EDITING, startPageJourney } from "./page-journey.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
@@ -6,11 +7,18 @@ const gpu = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.ski
 gpu(
   "Terminal runs the shell on native Skia with SDL text, keys and IME",
   async () => {
-    const j = await startPageJourney(library!, "terminal-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/terminal-gpu.test.ts:9"),
+      "terminal-gpu",
+    );
     try {
       await j.desktop.ready;
       await (await import("../../sdk/system/apps.ts")).openApp("terminal");
-      const terminal = () => j.trees().flatMap((tree) => [...tree.terminals.values()])[0];
+      const terminal = () =>
+        j
+          .trees()
+          .flatMap((tree) => [...tree.terminals.values()])
+          .at(0);
       const screen = () =>
         terminal()
           ?.session.grid?.lines.map((line) =>
@@ -47,12 +55,19 @@ gpu(
       await until("terminal prompt", () => screen().includes("$"));
       await Bun.sleep(800);
       j.focusWindow();
-      const port = terminal()!;
+      const port = required(terminal(), "scripts/native/terminal-gpu.test.ts:50");
       const onData = port.session.events.onData;
-      port.session.events.onData = (bytes) => {
-        inputTrace.push({ type: "data", bytes: [...bytes], text: new TextDecoder().decode(bytes) });
-        onData(bytes);
-      };
+      if (
+        !Reflect.set(port.session.events, "onData", (bytes: Uint8Array) => {
+          inputTrace.push({
+            type: "data",
+            bytes: [...bytes],
+            text: new TextDecoder().decode(bytes),
+          });
+          onData(bytes);
+        })
+      )
+        throw new TypeError("Terminal data observer is not writable");
       const textInput = port.textInput.bind(port);
       port.textInput = (text, preedit, paste) => {
         inputTrace.push({ type: "text", text, preedit, paste });

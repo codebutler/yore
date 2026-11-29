@@ -1,6 +1,9 @@
 // A Table's sections are made on request (`head()`, `body()`); taking them
 // out with an inherited child operation must not strand later rows.
 
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { optionalTestKernel } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Color } from "../../../std/color.ts";
 import { Table } from "./table.ts";
@@ -30,18 +33,18 @@ test("column counts follow spanning cells, disposal, hidden rows and reparenting
   const row = first.body().row();
   const a = row.cell("a");
   const b = row.cell("b").columnSpan(2);
-  expect(first.state.layout.columnTracks).toHaveLength(3);
+  expect(widgetKernel(first).state.layout.columnTracks).toHaveLength(3);
   b.dispose();
-  expect(first.state.layout.columnTracks).toHaveLength(1);
+  expect(widgetKernel(first).state.layout.columnTracks).toHaveLength(1);
   a.columnSpan(4);
-  expect(first.state.layout.columnTracks).toHaveLength(4);
+  expect(widgetKernel(first).state.layout.columnTracks).toHaveLength(4);
   row.hidden(true);
-  expect(first.state.layout.columnTracks).toHaveLength(1);
+  expect(widgetKernel(first).state.layout.columnTracks).toHaveLength(1);
   row.hidden(false);
   const second = new Table();
   second.body().child(row);
-  expect(first.state.layout.columnTracks).toHaveLength(1);
-  expect(second.state.layout.columnTracks).toHaveLength(4);
+  expect(widgetKernel(first).state.layout.columnTracks).toHaveLength(1);
+  expect(widgetKernel(second).state.layout.columnTracks).toHaveLength(4);
 });
 
 test("fixed columns recompute from first-row widths and preserve an authored minimum", () => {
@@ -49,11 +52,11 @@ test("fixed columns recompute from first-row widths and preserve an authored min
   const row = table.head().row();
   const a = row.headerCell("a").w(100);
   row.headerCell("b").w(100);
-  expect(table.state.layout.minWidth).toEqual({ unit: "px", value: 500 });
+  expect(widgetKernel(table).state.layout.minWidth).toEqual({ unit: "px", value: 500 });
   a.w(600);
-  expect(table.state.layout.minWidth).toEqual({ unit: "px", value: 700 });
+  expect(widgetKernel(table).state.layout.minWidth).toEqual({ unit: "px", value: 700 });
   a.w(50);
-  expect(table.state.layout.minWidth).toEqual({ unit: "px", value: 500 });
+  expect(widgetKernel(table).state.layout.minWidth).toEqual({ unit: "px", value: 500 });
 });
 
 // Borders are shared paint values, but their half-width insets still take
@@ -63,18 +66,33 @@ test("shared seams retain authored padding through mutations", () => {
   const row = table.body().row();
   const a = row.cell("a").padding(3).border(Color.foreground, 2);
   const b = row.cell("b").border(Color.accent, 4);
-  expect(table.state.layout.padding).toEqual({ top: 7, right: 7, bottom: 7, left: 6 });
-  expect(a.state.layout.paddingRight).toBe(5);
-  expect(a.state.paint.backgroundInset).toEqual({ top: 1, right: 0, bottom: 1, left: 0 });
-  expect(row.state.paint.backgroundInset).toEqual({ top: 2, right: 2, bottom: 2, left: 1 });
-  expect(a.state.paint.edgeStrokes?.right).toBeUndefined();
-  expect(b.state.paint.edgeStrokes?.left?.width).toBe(4);
+  expect(widgetKernel(table).state.layout.padding).toEqual({
+    top: 7,
+    right: 7,
+    bottom: 7,
+    left: 6,
+  });
+  expect(widgetKernel(a).state.layout.paddingRight).toBe(5);
+  expect(widgetKernel(a).state.paint.backgroundInset).toEqual({
+    top: 1,
+    right: 0,
+    bottom: 1,
+    left: 0,
+  });
+  expect(widgetKernel(row).state.paint.backgroundInset).toEqual({
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 1,
+  });
+  expect(widgetKernel(a).state.paint.edgeStrokes?.right).toBeUndefined();
+  expect(widgetKernel(b).state.paint.edgeStrokes?.left?.width).toBe(4);
   a.text("longer").padR(9);
-  expect(a.state.layout.paddingRight).toBe(11);
+  expect(widgetKernel(a).state.layout.paddingRight).toBe(11);
   table.padT(8);
-  expect(table.state.layout.padding?.top).toBe(10);
+  expect(widgetKernel(table).state.layout.padding?.top).toBe(10);
   b.noBorder();
-  expect(a.state.layout.paddingRight).toBe(10);
+  expect(widgetKernel(a).state.layout.paddingRight).toBe(10);
 });
 
 // ── Windowing (#1994) ──────────────────────────────────────────────────────
@@ -86,12 +104,16 @@ import { withTableUpdates } from "./table.ts";
 const texts = (table: Table) =>
   table
     .body()
-    .childNodes.map((row) => row.childNodes[0]?.state.content.text)
+    .childNodes.map((row) => optionalTestKernel(row.childNodes[0])?.state.content.text)
     .filter((text): text is string => !!text);
 
 function fill(table: Table, count: number) {
   withTableUpdates(table, () => {
-    for (let i = 0; i < count; i++) table.body().row().cell(`r${i}`);
+    for (let i = 0; i < count; i++)
+      table
+        .body()
+        .row()
+        .cell(`r${String(i)}`);
   });
 }
 
@@ -101,7 +123,7 @@ test("a batch of rows joins the body in order when it ends (no windowing at 400 
   fill(table, 400);
   expect(texts(table)).toHaveLength(400);
   expect(texts(table)[399]).toBe("r399");
-  expect(table.state.layout.columnTracks).toHaveLength(1);
+  expect(widgetKernel(table).state.layout.columnTracks).toHaveLength(1);
 });
 
 test("a table that does not scroll itself keeps every row, however many", () => {
@@ -114,12 +136,19 @@ test("past 400 rows a scrolling table realizes only the rows near its view", () 
   const table = new Table().scrollY();
   fill(table, 5000);
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   renderer.emit({ type: "resize", id: table.id, width: 300, height: 240 });
   const body = table.body();
   expect(texts(table)[0]).toBe("r0");
   expect(body.childNodes.length).toBeLessThan(40);
-  expect(body.childNodes.at(-1)!.state.layout.height).toEqual({
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        body.childNodes.at(-1),
+        "past 400 rows a scrolling table realizes only the rows near its view requires body.childNodes.at(-1)",
+      ),
+    ).state.layout.height,
+  ).toEqual({
     unit: "px",
     value: (5000 - texts(table).length) * 24,
   });
@@ -128,7 +157,7 @@ test("past 400 rows a scrolling table realizes only the rows near its view", () 
   expect(texts(table)).not.toContain("r0");
   expect(body.childNodes.length).toBeLessThan(40);
   // Spacers are not grid rows: the columns still come from the cells.
-  expect(table.state.layout.columnTracks).toHaveLength(1);
+  expect(widgetKernel(table).state.layout.columnTracks).toHaveLength(1);
   mounted.dispose();
 });
 
@@ -139,14 +168,14 @@ test("a held row keeps its cells, and anything else put in it, in order", () => 
     for (let i = 0; i < 1000; i++) {
       const made = table.body().row();
       if (i === 900) row = made;
-      made.cell(`r${i}`);
+      made.cell(`r${String(i)}`);
     }
   });
   expect(row.parent).toBeNull();
   row.cell("second");
   row.child(new Text("third"));
   row.cell("fourth");
-  expect(row.childNodes.map((node) => node.state.content.text)).toEqual([
+  expect(row.childNodes.map((node) => widgetKernel(node).state.content.text)).toEqual([
     "r900",
     "second",
     "third",
@@ -158,10 +187,16 @@ test("rows added one at a time to a windowed body join its model, not its childr
   const table = new Table().scrollY();
   fill(table, 1000);
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   renderer.emit({ type: "resize", id: table.id, width: 300, height: 240 });
   const before = table.body().childNodes.length;
-  const spacer = () => table.body().childNodes.at(-1)!.state.layout.height;
+  const spacer = () =>
+    widgetKernel(
+      requiredFixtureValue(
+        table.body().childNodes.at(-1),
+        "rows added one at a time to a windowed body join its model, not its children requires table.body().childNodes.at(-1)",
+      ),
+    ).state.layout.height;
   const height = spacer();
   const extra = table.body().row();
   extra.cell("late");
@@ -177,10 +212,15 @@ test("a row the caller removes from a windowed body stays removed after scrollin
   const table = new Table().scrollY();
   fill(table, 500);
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   renderer.emit({ type: "resize", id: table.id, width: 300, height: 240 });
   const body = table.body();
-  const row = body.childNodes.find((node) => node.childNodes[0]?.state.content.text === "r5")!;
+  const row = requiredFixtureValue(
+    body.childNodes.find(
+      (node) => optionalTestKernel(node.childNodes[0])?.state.content.text === "r5",
+    ),
+    'a row the caller removes from a windowed body stays removed after scrolling requires body.childNodes.find((node) => optionalTestKernel(node.childNodes[0])?.state.content.text === "r5")',
+  );
   expect(body.remove(row)).toBe(true);
   expect(texts(table)).not.toContain("r5");
   renderer.emit({ type: "scroll", id: table.id, left: 0, top: 1000, width: 300, height: 240 });

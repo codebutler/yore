@@ -1,5 +1,9 @@
-import { expect, test } from "bun:test";
-import { Box, IconGrid } from "../../sdk/gui/toolkit.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import * as files from "../../sdk/system/files.ts";
+import * as apps from "../../sdk/system/apps.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { expect, spyOn, test } from "bun:test";
+import { Box, ColumnBrowser, DataTable, IconGrid, Window } from "../../sdk/gui/toolkit.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import { setTransfers, syncStatusSubscriberCount } from "../../sdk/system/sync/internal/status.ts";
@@ -39,15 +43,21 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
   const mounted = root.mount(renderer, "filer-listeners");
   try {
     await Promise.resolve();
-    const grid = findGrid(root)!;
+    const grid = requiredFixtureValue(
+      findGrid(root),
+      "Filer sync listeners follow the visible icon window and clean up requires findGrid(root)",
+    );
     expect(grid).toBeInstanceOf(IconGrid);
     renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
     const initial = syncStatusSubscriberCount() - baseline;
     expect(initial).toBeGreaterThan(0);
     expect(initial).toBeLessThan(40);
-    expect(initial).toBe(grid.childNodes[0]!.childNodes.length);
-    const firstPath = entries[0]!.path;
-    const firstTile = grid.visibleTileWidget(firstPath)!.childNodes[0]!;
+    expect(initial).toBe(grid.childNodes[0].childNodes.length);
+    const firstPath = entries[0].path;
+    const firstTile = requiredFixtureValue(
+      grid.visibleTileWidget(firstPath),
+      "Filer sync listeners follow the visible icon window and clean up requires grid.visibleTileWidget(firstPath)",
+    ).childNodes[0];
     setTransfers([
       {
         id: "probe",
@@ -62,7 +72,7 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
         status: "running",
       },
     ]);
-    expect(firstTile.childNodes[0]!.state.content.glyph).toMatchObject({ isSyncing: true });
+    expect(firstTile.childNodes[0].state.content.glyph).toMatchObject({ isSyncing: true });
     for (let step = 1; step <= 200; step++) {
       renderer.emit({
         type: "scroll",
@@ -73,15 +83,18 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
         height: 32_000,
       });
       const listeners = syncStatusSubscriberCount() - baseline;
-      expect(listeners).toBe(grid.childNodes[0]!.childNodes.length);
+      expect(listeners).toBe(grid.childNodes[0].childNodes.length);
       expect(listeners).toBeLessThan(45);
     }
     expect(firstTile.lifecycle).toBe("disposed");
     renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 0, width: 320, height: 32_000 });
-    const returned = grid.visibleTileWidget(firstPath)!.childNodes[0]!;
+    const returned = requiredFixtureValue(
+      grid.visibleTileWidget(firstPath),
+      "Filer sync listeners follow the visible icon window and clean up requires grid.visibleTileWidget(firstPath)",
+    ).childNodes[0];
     expect(returned).not.toBe(firstTile);
-    expect(returned.childNodes[0]!.state.content.glyph).toMatchObject({ isSyncing: true });
-    expect(syncStatusSubscriberCount() - baseline).toBe(grid.childNodes[0]!.childNodes.length);
+    expect(returned.childNodes[0].state.content.glyph).toMatchObject({ isSyncing: true });
+    expect(syncStatusSubscriberCount() - baseline).toBe(grid.childNodes[0].childNodes.length);
   } finally {
     setTransfers([]);
     mounted.dispose();
@@ -128,3 +141,107 @@ test("a save uses the focused folder before its column has listed", () => {
   expect(columnSaveFolder("/Home", null, false)).toBe("/Home");
   expect(columnSaveFolder("/Home", "/Other/place", true)).toBe("/Home");
 });
+
+function descendants(node: WidgetNode): WidgetNode[] {
+  return [node, ...node.childNodes.flatMap(descendants)];
+}
+
+for (const mode of ["icons", "list", "columns"] as const) {
+  test(`${mode} open retains the original entry and native completion after reentrant disposal`, async () => {
+    const host = recordingEnvironment();
+    const win = new Window({ frame: { name: `folder-${mode}` } });
+    const entry = {
+      id: "report",
+      path: "/Home/report.txt",
+      name: "report.txt",
+      type: "file",
+      size: 3,
+    };
+    // Host ports supply one actual listing and a generic catalog glyph. The
+    // real folder component, collection and renderer event path still run.
+    const list = spyOn(files, "list").mockResolvedValue([entry]);
+    const writable = spyOn(files, "isWritablePath").mockReturnValue(false);
+    const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
+    const pending = Promise.withResolvers<undefined>();
+    const calls: unknown[] = [];
+    host.environment.mount(win);
+    const view = createFolderView({
+      path: "/Home",
+      viewMode: mode,
+      readOnly: true,
+      onOpen(this: undefined, opened) {
+        expect(this).toBeUndefined();
+        calls.push(opened);
+        win.dispose();
+        return pending.promise;
+      },
+    });
+    view.mountInto(win);
+    win.own(() => {
+      view.destroy();
+    });
+    win.setVisibility(true);
+    const own = spyOn(host.environment.retirement, "own");
+    try {
+      let target: WidgetNode | null | undefined;
+      for (let attempt = 0; attempt < 20 && !target; attempt++) {
+        await Promise.resolve();
+        const collection = descendants(win).find(
+          (node): node is IconGrid | DataTable | ColumnBrowser =>
+            node instanceof IconGrid || node instanceof DataTable || node instanceof ColumnBrowser,
+        );
+        if (!collection) continue;
+        host.renderer.emit({ type: "resize", id: collection.id, width: 320, height: 200 });
+        target =
+          collection instanceof IconGrid
+            ? collection.visibleTileWidget(entry.path)
+            : collection instanceof DataTable
+              ? collection.rowWidget(entry.path)
+              : collection.itemWidget(entry.path);
+      }
+      const row = requiredFixtureValue(target, `${mode} report row`);
+      host.renderer.emit({
+        type: "press",
+        id: row.id,
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 2,
+        bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toBe(entry);
+      expect(own).toHaveBeenCalledWith(pending.promise);
+      let settled = false;
+      const retirement = host.environment.retirement.settled();
+      const observed = retirement.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      const failure = new Error("folder open failed");
+      pending.reject(failure);
+      try {
+        await retirement;
+        throw new Error("open failure must remain owned");
+      } catch (error) {
+        expect(error).toBe(failure);
+      }
+      await observed;
+    } finally {
+      pending.resolve();
+      own.mockRestore();
+      view.destroy();
+      win.dispose();
+      list.mockRestore();
+      writable.mockRestore();
+      glyph.mockRestore();
+    }
+  });
+}

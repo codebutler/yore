@@ -4,12 +4,13 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error)));
 try {
   await page.goto(`${base}/?user=Groove%20MIDI%20Test&saver=0&welcome=0`, {
     waitUntil: "domcontentloaded",
@@ -18,26 +19,32 @@ try {
   await page.evaluate(async () => {
     await (await import("/sdk/system/apps.ts")).openApp("groove");
   });
+  /** @param {string} path */
   const open = (path) =>
     page.evaluate(async (path) => {
-      const app = await (await import("/sdk/system/apps.ts")).loadAppModule("groove");
+      const app = await (await import("/scripts/e2e/lib/groove-app.ts")).loadGrooveApp();
       await app.openFile({ path });
     }, path);
   const closeLast = () =>
     page.evaluate(async () => {
       const apps = await import("/sdk/system/apps.ts");
       const wins = apps.appWindows("groove");
-      await (await import("/sdk/system/windows.ts")).closeWindow(wins[wins.length - 1]);
+      const last = wins.at(-1);
+      if (!last) throw new Error("No Groove window is open");
+      await (await import("/sdk/system/windows.ts")).closeWindow(last);
     });
   const shipped = await page.evaluate(async () => {
-    const manifest = await (await fetch("/music/manifest.json")).json();
+    const manifest = /** @type {unknown} */ (await (await fetch("/music/manifest.json")).json());
+    if (!Array.isArray(manifest)) throw new Error("Music manifest is not an array");
+    const titles = manifest.map((/** @type {unknown} */ row) => {
+      if (!row || typeof row !== "object" || !("title" in row) || typeof row.title !== "string")
+        throw new Error("Music manifest row has no title");
+      return row.title;
+    });
     const files = await import("/sdk/system/files.ts");
     const blob = await (await fetch("/music/tetris-theme-a.mid")).blob();
     await files.write("/Home/Music/Tetris test.mid", { type: "music", blob });
-    return [
-      ...manifest.map((row) => `/Home/Music/${row.title}.mid`),
-      "/Home/Music/Tetris test.mid",
-    ];
+    return [...titles.map((title) => `/Home/Music/${title}.mid`), "/Home/Music/Tetris test.mid"];
   });
   for (const path of shipped) {
     await open(path);
@@ -57,6 +64,7 @@ try {
   const canvas = win.getByLabel("Piano roll", { exact: true });
   const bounds = await canvas.boundingBox();
   assert.ok(bounds);
+  /** @param {number} x @param {number} y */
   const point = (x, y) => ({
     x: bounds.x + (x / 960) * bounds.width,
     y: bounds.y + (y / 456) * bounds.height,

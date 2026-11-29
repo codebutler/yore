@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { richCaretPoint, richTreePoint } from "./selection.ts";
 import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { replaceRichRange } from "./range.ts";
@@ -17,7 +18,7 @@ const joinable = new Set(["P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "LI"])
  * before publishing; no partial edit or formatting loss is admitted. */
 export function deleteRichDocument(
   state: RichDocumentState,
-  direction: -1 | 1,
+  direction: number,
   options: RichDocumentOptions,
   label: "Delete" | "Cut" = "Delete",
 ): RichDocumentState {
@@ -41,11 +42,11 @@ export function deleteRichDocument(
       if (node.tagName === "TD" || node.tagName === "TH") cell = node;
     }
     if (cell) {
-      const span = map.spanOf(cell)!;
+      const span = requiredValue(map.spanOf(cell), "deletion.ts: expected map.spanOf(cell)");
       let end = span.start;
       const leaves = [...cell.childNodes];
       while (leaves.length) {
-        const leaf = leaves.pop()!;
+        const leaf = requiredValue(leaves.pop(), "deletion.ts: expected leaves.pop()");
         if (leaf.nodeType === 3 || leaf.tagName === "BR" || options.offsets?.isEmbed?.(leaf))
           end = Math.max(end, map.spanOf(leaf)?.end ?? end);
         else leaves.push(...leaf.childNodes);
@@ -72,7 +73,12 @@ export function deleteRichDocument(
             segment.segment,
           )
         )
-          from = end - [...segment.segment].at(-1)!.length;
+          from =
+            end -
+            requiredValue(
+              Array.from(segment.segment).at(-1),
+              "deletion.ts: expected Array.from(segment.segment).at(-1)",
+            ).length;
         found = true;
         break;
       }
@@ -85,7 +91,7 @@ export function deleteRichDocument(
   const boundaries: { node: RichHtmlNode; at: number }[] = [];
   const stack = [root];
   while (stack.length) {
-    const node = stack.pop()!;
+    const node = requiredValue(stack.pop(), "deletion.ts: expected stack.pop()");
     if (node.nodeType === 1 && options.offsets?.isEmbed?.(node)) continue;
     const span = map.spanOf(node);
     if (
@@ -111,7 +117,7 @@ export function deleteRichDocument(
   const leafBlock = (node: RichHtmlNode): boolean => {
     const descendants = [...node.childNodes];
     while (descendants.length) {
-      const child = descendants.pop()!;
+      const child = requiredValue(descendants.pop(), "deletion.ts: expected descendants.pop()");
       if (child.nodeType === 1 && isBlock((child.tagName ?? "").toUpperCase())) return false;
       if (!options.offsets?.isEmbed?.(child)) descendants.push(...child.childNodes);
     }
@@ -124,7 +130,7 @@ export function deleteRichDocument(
     );
     const blockAt = (offset: number) =>
       candidates.find((node) => {
-        const span = map.spanOf(node)!;
+        const span = requiredValue(map.spanOf(node), "deletion.ts: expected map.spanOf(node)");
         const contentEnd = node.childNodes.reduce(
           (end, child) => Math.max(end, map.spanOf(child)?.end ?? end),
           span.start,

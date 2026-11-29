@@ -1,3 +1,5 @@
+import { mountedEnvironmentOf, type UiEnvironment } from "../../sdk/gui/environment.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Filer window: folder tabs with independent history inside a docked workspace.
 
 import * as browserVfs from "../../sdk/system/files.ts";
@@ -23,10 +25,15 @@ import {
 } from "../../shell/file-manager/quick-look.ts";
 import { glyphForEntry, glyphForPath } from "../../sdk/system/icons.ts";
 import { createFolderView, type FolderViewHandle } from "../../shell/file-manager/folder-view.ts";
-import { PathBar } from "../../sdk/system/files/path-bar.ts";
+import { PathField } from "../../sdk/system/files/path-field.ts";
 import { Box, Icon, Image, Text, effect, type Window } from "../../sdk/gui/toolkit.ts";
 import { signal, untrack, type Signal } from "../../sdk/std/signal.ts";
-import { buildFilerView, refreshTreeWidget, type FilerDocumentTab } from "./view.ts";
+import {
+  buildFilerView,
+  refreshTreeWidget,
+  type FilerViewHandle,
+  type FilerDocumentTab,
+} from "./view.ts";
 import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
 import { clearFilerWindowState, filerWindowState } from "./window-state.ts";
 import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
@@ -36,10 +43,20 @@ import {
   createTreeStore,
   recoverPath,
   normalizePath,
+  parentOf,
   pathLabel,
   walkFind,
+  findRows,
+  findStatus,
+  type FindEntry,
   type NavController,
 } from "./store.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
 
 const FIND_DEBOUNCE_MS = 180;
 let tabSequence = 0;
@@ -70,7 +87,24 @@ async function openTornOff(request: DocumentTearOffRequest): Promise<void> {
     console.error("[filer] Could not open a window for a detached tab");
   }
 }
-const windowHost = (request: DocumentTearOffRequest): void => void openTornOff(request);
+function ownWindowTask(owner: UiEnvironment | null, completion: Promise<unknown>): void {
+  if (owner) owner.retirement.own(completion);
+  else {
+    // A detached notification has no window lifetime. Report its original
+    // failure without making a failed diagnostic another unhandled rejection.
+    void completion.catch((error: unknown) => {
+      try {
+        console.error("[filer] detached operation failed:", error);
+      } catch {
+        /* diagnostic only */
+      }
+    });
+  }
+}
+const windowHost = (request: DocumentTearOffRequest): void => {
+  const owner = mountedEnvironmentOf(request.owner);
+  ownWindowTask(owner, openTornOff(request));
+};
 
 interface FilerEntry {
   type?: string;
@@ -89,7 +123,18 @@ interface FolderTab extends FilerDocumentTab {
   folderView: FolderViewHandle | null;
   lastEntries: FilerEntry[];
   findQuery: string;
-  findResults: FilerEntry[] | null;
+  /** The folder Find searches under: where the user last took the tab. It
+   *  stays put while the tab shows the folders its matches are in. */
+  findRoot: string;
+  /** The tab's last move was Find showing a match. */
+  revealed: boolean;
+  findResults: FindEntry[] | null;
+  findSearching: boolean;
+  findCapped: boolean;
+  /** The match last picked in the Find panel. */
+  findSelected: string | null;
+  /** A path to select once the tab arrives in its folder. */
+  pendingReveal: string | null;
   findTimer: ReturnType<typeof setTimeout> | null;
   findToken: number;
   refreshToken: number;
@@ -102,13 +147,8 @@ function findFilerForId(id: string): Window | null {
   return null;
 }
 
-function countLabel(n: number, capped: boolean): string {
-  if (n === 0) return "No matches";
-  return String(n) + (capped ? "+" : "") + (n === 1 ? " match" : " matches");
-}
-
 function sizeLabel(bytes: number): string {
-  if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+  if (bytes < 1024) return `${String(bytes)} ${bytes === 1 ? "byte" : "bytes"}`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -145,8 +185,22 @@ export async function openFiler(
   }
 
   let win: Window | null = null;
-  let view: ReturnType<typeof buildFilerView> | null = null;
-  let pathBar: PathBar | null = null;
+  let view: FilerViewHandle | null = null;
+  let lifetime: UiEnvironment | null = null;
+  function launch(operation: () => Promise<unknown> | undefined): void {
+    const owner = lifetime;
+    const completion = operation();
+    if (completion) ownWindowTask(owner, completion);
+  }
+  function currentView(): FilerViewHandle {
+    if (!view) throw new TypeError("Filer window view was not constructed");
+    return view;
+  }
+  function currentWindow(): Window {
+    if (!win) throw new TypeError("Filer window was not constructed");
+    return win;
+  }
+  let pathField: PathField | null = null;
   let presented: FolderTab | null = null;
   let previewToken = 0;
   let switching = false;
@@ -156,7 +210,12 @@ export async function openFiler(
   const navState = signal({ back: false, forward: false, up: false });
   const current = () => tabs.get().find((tab) => tab.id === active.get()) ?? null;
   const live = () => win?.lifecycle === "mounted";
-  const tree = createTreeStore({ onChange: () => refreshTree(), parent: () => win });
+  const tree = createTreeStore({
+    onChange: () => {
+      refreshTree();
+    },
+    parent: () => win,
+  });
   const preview = new Box().flexCol().grow().minH(0).scrollY().padX(12).padY(12).gap(8);
 
   function previewMessage(message: string): void {
@@ -167,16 +226,27 @@ export async function openFiler(
     const token = ++previewToken;
     if (tab !== current()) return;
     const paths = [...tab.selectedPaths];
-    if (!paths.length) return previewMessage("Select an item to preview its details.");
-    if (paths.length > 1) return previewMessage(`${paths.length} items selected`);
-    const entry = await vfsStat(paths[0]!).catch(() => null);
+    if (!paths.length) {
+      previewMessage("Select an item to preview its details.");
+      return;
+    }
+    if (paths.length > 1) {
+      previewMessage(`${String(paths.length)} items selected`);
+      return;
+    }
+    const selectedPath = paths[0];
+    if (selectedPath === undefined) throw new Error("Filer selection has no path");
+    const entry = await vfsStat(selectedPath).catch(() => null);
     if (token !== previewToken || !live() || tab !== current()) return;
-    if (!entry) return previewMessage("This item is no longer available.");
+    if (!entry) {
+      previewMessage("This item is no longer available.");
+      return;
+    }
     const glyph = glyphForEntry(entry) ?? "px-file";
     const picture =
       entry.type === "image" || entry.mime?.startsWith("image/")
         ? new Image()
-            .file(paths[0]!)
+            .file(selectedPath)
             .alt(entry.name ?? "Image preview")
             .fit("contain")
             .wFull()
@@ -191,12 +261,14 @@ export async function openFiler(
               richTextDocumentPolicy(() => false),
             )
           : null;
-    const rows = [
+    const rows: [string, string][] = [
       ["Kind", entry.type ?? "File"],
-      ["Location", entry.path ?? paths[0]!],
-      ...(typeof entry.size === "number" ? [["Size", sizeLabel(entry.size)]] : []),
+      ["Location", entry.path ?? selectedPath],
+      ...(typeof entry.size === "number"
+        ? [["Size", sizeLabel(entry.size)] as [string, string]]
+        : []),
       ...(typeof entry.modifiedAt === "number"
-        ? [["Modified", new Date(entry.modifiedAt).toLocaleString()]]
+        ? [["Modified", new Date(entry.modifiedAt).toLocaleString()] as [string, string]]
         : []),
     ];
     preview.replaceChildren([
@@ -205,14 +277,14 @@ export async function openFiler(
           .flexRow()
           .justify("center")
           .child(new Icon(glyph, { box: 64, icon: 48 }).w(64).h(64)),
-      new Text(entry.name ?? pathLabel(paths[0]!)).weight(600).wordBreak("break-all"),
+      new Text(entry.name ?? pathLabel(selectedPath)).weight(600).wordBreak("break-all"),
       ...(excerpt ? [new Text(excerpt).size(13).wordBreak("break-all")] : []),
       ...rows.map(([label, value]) =>
         new Box()
           .flexCol()
           .gap(2)
-          .child(new Text(label!).size(12).opacity(0.6))
-          .child(new Text(value!).size(13).wordBreak("break-all")),
+          .child(new Text(label).size(12).opacity(0.6))
+          .child(new Text(value).size(13).wordBreak("break-all")),
       ),
     ]);
   }
@@ -229,24 +301,18 @@ export async function openFiler(
     switching = true;
     view.findQuery.set(tab.findQuery);
     switching = false;
-    view.findCountText.set(tab.findResults ? countLabel(tab.findResults.length, false) : "");
-    view.findScopeText.set(`in ${pathLabel(tab.currentPath)}`);
+    presentFind(tab);
     view.statusText.set(
-      `${tab.lastEntries.length} ${tab.lastEntries.length === 1 ? "item" : "items"}`,
+      `${String(tab.lastEntries.length)} ${tab.lastEntries.length === 1 ? "item" : "items"}`,
     );
-    pathBar?.dispose();
-    pathBar = new PathBar({
+    pathField?.dispose();
+    pathField = new PathField({
       path: tab.currentPath,
-      variant: "toolbar",
-      onNavigate: (path) => void tab.nav.navigate(path),
-      goBack: () => void tab.nav.goBack(),
-      goForward: () => void tab.nav.goForward(),
-      goUp: () => void tab.nav.goUp(),
-      canGoBack: tab.nav.canGoBack,
-      canGoForward: tab.nav.canGoForward,
-      canGoUp: tab.nav.canGoUp,
+      onNavigate: (path) => {
+        launch(() => tab.nav.navigate(path));
+      },
     });
-    view.pathBarBox.replaceChildren([pathBar]);
+    view.pathFieldBox.replaceChildren([pathField]);
     navState.set({
       back: tab.nav.canGoBack(),
       forward: tab.nav.canGoForward(),
@@ -258,18 +324,20 @@ export async function openFiler(
     state.currentId = tab.currentId;
     state.currentPath = tab.currentPath;
     state.selectedPaths = tab.selectedPaths;
-    void tree.setCurrentPath(tab.currentPath);
+    launch(() => tree.setCurrentPath(tab.currentPath));
     refreshTree();
-    void refreshPreview(tab);
+    launch(() => refreshPreview(tab));
   }
 
   function bindFollow(tab: FolderTab): void {
     tab.unfollow?.();
     tab.unfollow = followById(browserVfs, tab.currentId, {
       onPath: (next) => {
-        if (next && live()) void tab.nav.navigate(next, { replace: true });
+        if (next && live()) launch(() => tab.nav.navigate(next, { replace: true }));
       },
-      onGone: () => void recoverFromGone(tab),
+      onGone: () => {
+        launch(() => recoverFromGone(tab));
+      },
     });
   }
 
@@ -282,7 +350,7 @@ export async function openFiler(
 
   async function openEntryTile(tab: FolderTab, entry: FilerEntry): Promise<void> {
     if (entry.type === "folder") return tab.nav.navigate(entry.path);
-    openFileEntry(entry, win);
+    await openFileEntry(entry, win);
   }
 
   async function refresh(tab: FolderTab, path: string, id?: string): Promise<void> {
@@ -302,27 +370,25 @@ export async function openFiler(
       tab.folderView = createFolderView({
         path,
         parent: win,
-        viewMode: view!.viewMode.get(),
+        viewMode: currentView().viewMode.get(),
+        iconSize: currentView().iconSize.get(),
         multi: true,
         focusList,
         selection: new Set(tab.selectedPaths),
-        entries: finding(tab) ? (tab.findResults ?? []) : null,
-        onOpen: (entry) => void openEntryTile(tab, entry as FilerEntry),
+        onOpen: (entry) => openEntryTile(tab, entry),
         onSelectionChange: (paths) => {
           tab.selectedPaths = paths;
           if (tab === current()) {
-            filerWindowState(win!).selectedPaths = paths;
-            void refreshPreview(tab);
+            filerWindowState(currentWindow()).selectedPaths = paths;
+            launch(() => refreshPreview(tab));
           }
         },
         onListChange: (entries) => {
-          tab.lastEntries = entries as FilerEntry[];
-          if (tab === current()) {
-            const noun = finding(tab) ? "match" : "item";
-            view!.statusText.set(
-              `${entries.length} ${noun}${entries.length === 1 ? "" : noun === "match" ? "es" : "s"}`,
+          tab.lastEntries = entries;
+          if (tab === current())
+            currentView().statusText.set(
+              `${String(entries.length)} ${entries.length === 1 ? "item" : "items"}`,
             );
-          }
         },
       });
       tab.pane.replaceChildren([]);
@@ -340,80 +406,153 @@ export async function openFiler(
   /** Whether the Find panel is open. Read untracked: callers run inside
    *  effects that must not re-run when the panel opens or closes. */
   function findOpen(): boolean {
-    return !!view && untrack(() => view!.findVisible.get());
+    return !!view && untrack(() => currentView().findVisible.get());
   }
 
-  /** Whether `tab` shows Find's matches instead of its folder. */
-  function finding(tab: FolderTab): boolean {
-    return findOpen() && !!tab.findQuery.trim();
+  /** Shows `tab`'s search in the Find panel, when it is the current tab. */
+  function presentFind(tab: FolderTab): void {
+    if (!view || tab !== current()) return;
+    const searched = tab.findResults !== null || tab.findSearching;
+    const query = tab.findQuery;
+    view.findItems.set(
+      findRows(tab.findResults ?? [], tab.findRoot, query).map((row) => ({
+        id: row.id,
+        name: row.name,
+        match: row.match,
+        location: row.location,
+        glyph: glyphForEntry(row.entry),
+      })),
+    );
+    view.findSelected.set(tab.findSelected);
+    view.findStatusText.set(
+      searched
+        ? findStatus(tab.findRoot, tab.findResults?.length ?? null, {
+            searching: tab.findSearching,
+            capped: tab.findCapped,
+          })
+        : "",
+    );
+    view.findHintText.set(
+      searched ? "" : `Type a name to find it in ${pathLabel(tab.findRoot)} and its folders.`,
+    );
   }
 
+  /** Searches under `tab`'s Find folder, or ends its search when the panel
+   *  is closed or the query empty. */
   function search(tab: FolderTab): void {
     stopFind(tab);
     const query = tab.findQuery.trim().toLowerCase();
-    if (!findOpen() || !query) {
-      tab.findResults = null;
-      tab.folderView?.setEntries(null);
-      if (tab === current()) view?.findCountText.set("");
-      return;
-    }
+    tab.findResults = null;
+    tab.findSelected = null;
+    tab.findCapped = false;
+    tab.findSearching = findOpen() && !!query;
+    presentFind(tab);
+    if (!tab.findSearching) return;
     const token = tab.findToken;
     const activeSearch = () => live() && tabs.get().includes(tab) && token === tab.findToken;
-    void walkFind(
-      tab.currentPath,
-      query,
-      (batch) => {
-        if (!activeSearch()) return;
-        tab.findResults = batch as FilerEntry[];
-        tab.folderView?.setEntries(batch);
-        if (tab === current()) view?.findCountText.set(countLabel(batch.length, false));
-      },
-      activeSearch,
-    )
-      .then((capped) => {
-        if (activeSearch() && tab.findResults && tab === current())
-          view?.findCountText.set(countLabel(tab.findResults.length, capped));
-      })
-      .catch((error: unknown) => console.error("[filer/find] walk failed:", error));
+    launch(() =>
+      walkFind(
+        tab.findRoot,
+        query,
+        (batch) => {
+          if (!activeSearch()) return;
+          tab.findResults = batch;
+          presentFind(tab);
+        },
+        activeSearch,
+      )
+        .then((capped) => {
+          if (!activeSearch()) return;
+          tab.findResults ??= [];
+          tab.findSearching = false;
+          tab.findCapped = capped;
+          presentFind(tab);
+        })
+        .catch((error: unknown) => console.error("[filer/find] walk failed:", error)),
+    );
   }
 
-  function connectTab(tab: FolderTab, restored?: { ids: string[]; index: number }): void {
-    tab.nav = createNav(
-      tab.currentId,
-      tab.currentPath,
+  /** Shows a match in its folder: the tab goes there and selects it. The
+   *  search keeps its folder, so the matches stay listed. Stepping from one
+   *  match to the next replaces the history entry: Back leaves the matches. */
+  function revealMatch(tab: FolderTab, path: string): void {
+    tab.findSelected = path;
+    const folder = parentOf(path);
+    if (tab.currentPath === folder && tab.folderView) {
+      tab.folderView.setSelection([path]);
+      return;
+    }
+    tab.pendingReveal = path;
+    launch(() =>
+      tab.nav.navigate(folder, { replace: tab.revealed }).then(() => {
+        tab.pendingReveal = null;
+      }),
+    );
+  }
+
+  function openMatch(tab: FolderTab, path: string): void {
+    const entry = tab.findResults?.find((item) => item.path === path);
+    if (entry) launch(() => openEntryTile(tab, entry));
+  }
+
+  function navigation(
+    tabFor: () => FolderTab,
+    id: string,
+    path: string,
+    restored?: { ids: string[]; index: number },
+  ): NavController {
+    return createNav(
+      id,
+      path,
       {
         onNavigate: (nextPath, nextId, changed) => {
+          const tab = tabFor();
           if (changed) {
-            tab.selectedPaths = new Set();
-            stopFind(tab);
-            tab.findResults = null;
+            tab.selectedPaths = new Set(tab.pendingReveal ? [tab.pendingReveal] : []);
             tab.currentId = nextId;
             bindFollow(tab);
           }
-          void refresh(tab, nextPath, nextId);
-          if (finding(tab)) search(tab);
+          // Only the user's own moves take Find along; showing a match
+          // leaves it searching where it was.
+          tab.revealed = tab.pendingReveal !== null;
+          tab.pendingReveal = null;
+          launch(() => refresh(tab, nextPath, nextId));
+          if (!tab.revealed) {
+            tab.findRoot = normalizePath(nextPath);
+            if (findOpen() && tab.findQuery.trim()) search(tab);
+            else presentFind(tab);
+          }
         },
       },
       restored,
     );
+  }
+  function connectTab(tab: FolderTab, restored?: { ids: string[]; index: number }): void {
+    if (restored) tab.nav = navigation(() => tab, tab.currentId, tab.currentPath, restored);
     bindFollow(tab);
     tabOwners.set(tab.id, { detach: detachTab });
   }
 
   function addTab(id: string, path: string, selected?: string): FolderTab {
     const tab: FolderTab = {
-      id: `filer-tab-${++tabSequence}`,
+      id: `filer-tab-${String(++tabSequence)}`,
       title: signal(pathLabel(path)),
       icon: signal(path === "/" ? "px-computer" : "px-folder"),
       pane: new Box().flexCol().grow().minW(0).minH(0),
       currentId: id,
       currentPath: path,
-      nav: null!,
+      nav: navigation(() => tab, id, path),
       selectedPaths: new Set(selected ? [selected] : []),
       folderView: null,
       lastEntries: [],
       findQuery: "",
+      findRoot: path,
+      revealed: false,
       findResults: null,
+      findSearching: false,
+      findCapped: false,
+      findSelected: null,
+      pendingReveal: null,
       findTimer: null,
       findToken: 0,
       refreshToken: 0,
@@ -422,7 +561,7 @@ export async function openFiler(
     connectTab(tab);
     tabs.set([...tabs.get(), tab]);
     active.set(tab.id);
-    void refresh(tab, path, id);
+    launch(() => refresh(tab, path, id));
     return tab;
   }
 
@@ -433,15 +572,16 @@ export async function openFiler(
     connectTab(tab, history);
     tabs.set([...tabs.get(), tab]);
     active.set(tab.id);
-    void refresh(tab, tab.currentPath, tab.currentId);
-    if (finding(tab)) search(tab);
+    launch(() => refresh(tab, tab.currentPath, tab.currentId));
+    if (findOpen() && tab.findQuery.trim()) search(tab);
   }
 
   function detachTab(id: string): FolderTab | null {
     const old = tabs.get();
     const index = old.findIndex((item) => item.id === id);
     if (index < 0) return null;
-    const tab = old[index]!;
+    const tab = old[index];
+    if (!tab) throw new Error("Filer tab is missing from its indexed list");
     if (tab === presented && view) tab.findQuery = view.findQuery.get();
     stopFind(tab);
     tab.refreshToken++;
@@ -453,9 +593,11 @@ export async function openFiler(
     const remaining = old.filter((item) => item !== tab);
     tabs.set(remaining);
     if (!remaining.length) {
-      if (win) void closeWindow(win);
+      if (win) launch(() => closeWindow(currentWindow()));
     } else if (active.get() === id) {
-      active.set(remaining[Math.min(index, remaining.length - 1)]!.id);
+      const next = remaining[Math.min(index, remaining.length - 1)];
+      if (!next) throw new Error("Filer remaining tab is missing");
+      active.set(next.id);
     }
     return tab;
   }
@@ -470,7 +612,8 @@ export async function openFiler(
     const old = tabs.get();
     const index = old.findIndex((item) => item.id === id);
     if (index < 0) return;
-    const tab = old[index]!;
+    const tab = old[index];
+    if (!tab) throw new Error("Filer tab is missing from its indexed list");
     stopFind(tab);
     tabOwners.delete(id);
     tab.unfollow?.();
@@ -478,9 +621,11 @@ export async function openFiler(
     const remaining = old.filter((item) => item !== tab);
     tabs.set(remaining);
     if (!remaining.length) {
-      if (win) void closeWindow(win);
+      if (win) launch(() => closeWindow(currentWindow()));
     } else if (active.get() === id) {
-      active.set(remaining[Math.min(index, remaining.length - 1)]!.id);
+      const next = remaining[Math.min(index, remaining.length - 1)];
+      if (!next) throw new Error("Filer remaining tab is missing");
+      active.set(next.id);
     }
   }
 
@@ -497,21 +642,28 @@ export async function openFiler(
       buildFilerView(window, {
         treeRoots: () => tree.roots(),
         treeExpanded: () => tree.expanded(),
-        onTreeSelect: async (id) => {
-          const dest = await tree.activate(id);
-          const tab = current();
-          if (dest && tab && live()) void tab.nav.navigate(dest);
-        },
-        onTreeToggle: (id, expanded) => void tree.toggle(id, expanded),
-        onTreeContext: (id, x, y) =>
-          void tree.openNodeMenu(x, y, id, (path) => {
+        onTreeSelect: (id) => {
+          launch(async () => {
+            const dest = await tree.activate(id);
             const tab = current();
-            if (tab) void tab.nav.navigate(path);
-          }),
+            if (dest && tab && live()) await tab.nav.navigate(dest);
+          });
+        },
+        onTreeToggle: (id, expanded) => {
+          launch(() => tree.toggle(id, expanded));
+        },
+        onTreeContext: (id, x, y) => {
+          launch(() =>
+            tree.openNodeMenu(x, y, id, (path) => {
+              const tab = current();
+              if (tab) launch(() => tab.nav.navigate(path));
+            }),
+          );
+        },
         initialPath: startPath,
         tabs,
         activeTab: active,
-        onNewTab: () => void addCurrentTab(),
+        onNewTab: () => addCurrentTab(),
         onCloseTab: closeTab,
         onAdoptTab: ({ tab }) => {
           const moved = tabOwners.get(tab)?.detach(tab);
@@ -519,44 +671,62 @@ export async function openFiler(
         },
         windowHost,
         preview,
-        onBack: () => void current()?.nav.goBack(),
-        onForward: () => void current()?.nav.goForward(),
-        onUp: () => void current()?.nav.goUp(),
+        onBack: () => current()?.nav.goBack(),
+        onForward: () => current()?.nav.goForward(),
+        onUp: () => current()?.nav.goUp(),
         navState,
+        onFindReveal: (path) => {
+          const tab = current();
+          if (tab) revealMatch(tab, path);
+        },
+        onFindOpen: (path) => {
+          const tab = current();
+          if (tab) openMatch(tab, path);
+        },
       }),
   );
   win = handle.win;
-  view = handle.value;
+  view = handle.value.handle;
+  lifetime = mountedEnvironmentOf(win);
   win.setGeometryPersistenceKey(`filer:${startId}`);
   previewMessage("Select an item to preview its details.");
 
   effect(() => {
     const id = active.get();
     const tab = tabs.get().find((item) => item.id === id);
-    if (tab) untrack(() => showTab(tab));
+    if (tab)
+      untrack(() => {
+        showTab(tab);
+      });
   });
   effect(() => {
-    const mode = view!.viewMode.get();
+    const mode = view.viewMode.get();
     for (const tab of tabs.get()) tab.folderView?.setViewMode(mode);
   });
   effect(() => {
-    const query = view!.findQuery.get();
+    const px = view.iconSize.get();
+    for (const tab of untrack(() => tabs.get())) tab.folderView?.setIconSize(px);
+  });
+  effect(() => {
+    const query = view.findQuery.get();
     const tab = current();
     if (!tab || tab !== presented || switching) return;
     tab.findQuery = query;
     stopFind(tab);
-    tab.findTimer = setTimeout(() => search(tab), FIND_DEBOUNCE_MS);
+    tab.findTimer = setTimeout(() => {
+      search(tab);
+    }, FIND_DEBOUNCE_MS);
   });
   // The Find panel is the window's, the query each tab's own: opening the
-  // panel searches every tab that has a query, closing it puts each back
-  // to its folder. A panel that opens focuses its field; one the window
+  // panel searches every tab that has a query, closing it ends each
+  // search. A panel that opens focuses its field; one the window
   // opens with (a saved layout) leaves the focus where it is.
-  let findWasOpen = untrack(() => view!.findVisible.get());
+  let findWasOpen = untrack(() => view.findVisible.get());
   effect(() => {
-    const open = view!.findVisible.get();
+    const open = view.findVisible.get();
     untrack(() => {
       for (const tab of tabs.get()) if (tab.findQuery.trim() || tab.findResults) search(tab);
-      if (open && !findWasOpen) view!.findField.focus();
+      if (open && !findWasOpen) view.findField.focus();
     });
     findWasOpen = open;
   });
@@ -582,17 +752,19 @@ export async function openFiler(
     const selection = tab.folderView?.getSelection();
     const selectedPath = selection?.size ? [...selection][0] : undefined;
     const selectedEntry = selectedPath
-      ? ((tab.folderView?.getEntry(selectedPath) as FilerEntry | undefined) ??
+      ? (tab.folderView?.getEntry(selectedPath) ??
         tab.lastEntries.find((entry) => entry.path === selectedPath))
       : undefined;
     if (key.key === "Enter" && !key.meta && !key.ctrl && !key.alt && !key.shift && selectedEntry) {
-      void openEntryTile(tab, selectedEntry);
+      if (tab.folderView)
+        tab.folderView.open({ ...selectedEntry, type: selectedEntry.type ?? "file" });
+      else launch(() => openEntryTile(tab, selectedEntry));
       key.consume();
       return;
     }
     if (key.key === " " && !key.meta && !key.ctrl && !key.alt && !key.shift && selectedPath) {
       if (isQuickLookOpen()) closeQuickLook();
-      else void vfsStat(selectedPath).then((entry) => entry && openQuickLook(entry));
+      else launch(() => vfsStat(selectedPath).then((entry) => entry && openQuickLook(entry)));
       key.consume();
       return;
     }
@@ -607,19 +779,21 @@ export async function openFiler(
     if (consumed && isQuickLookOpen()) {
       const next = tab.folderView?.getSelection();
       const path = next?.size ? [...next][0] : undefined;
-      if (path) void vfsStat(path).then((entry) => entry && openQuickLook(entry));
+      if (path) launch(() => vfsStat(path).then((entry) => entry && openQuickLook(entry)));
     }
     if (consumed) key.consume();
   });
 
-  const folderWatch = vfsWatch("/", async (event) => {
-    if (!live() || !event.path) return;
-    for (const tab of tabs.get()) {
-      const path = tab.currentPath;
-      if (!event.path.startsWith(path) && !path.startsWith(event.path)) continue;
-      if (event.kind === "move" && event.id === tab.currentId) continue;
-      await refresh(tab, path, tab.currentId);
-    }
+  const folderWatch = vfsWatch("/", (event) => {
+    launch(async () => {
+      if (!live() || !event.path) return;
+      for (const tab of tabs.get()) {
+        const path = tab.currentPath;
+        if (!event.path.startsWith(path) && !path.startsWith(event.path)) continue;
+        if (event.kind === "move" && event.id === tab.currentId) continue;
+        await refresh(tab, path, tab.currentId);
+      }
+    });
   });
   win.own(() => {
     folderWatch.cancel();
@@ -630,7 +804,7 @@ export async function openFiler(
       tab.folderView?.destroy();
     }
     tree.destroy();
-    clearFilerWindowState(win!);
+    clearFilerWindowState(win);
   });
 
   showWindowGroup(win);
@@ -640,6 +814,8 @@ export async function openFiler(
 
 export const moveToTrash = vfsMoveToTrash;
 
-export async function showDesktop(): Promise<void> {
-  minimizeAllWindows();
+export function showDesktop(): Promise<void> {
+  return promiseFrom(() => {
+    minimizeAllWindows();
+  });
 }

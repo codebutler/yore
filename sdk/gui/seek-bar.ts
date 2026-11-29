@@ -98,7 +98,7 @@ export class SeekBar extends Widget {
 
   private syncValue(): void {
     const pct = this.max > 0 ? (this.value / this.max) * 100 : 0;
-    this.fillElement.w(pct + "%");
+    this.fillElement.w(String(pct) + "%");
     this.semantics({
       valueNow: this.value,
       valueMax: this.max,

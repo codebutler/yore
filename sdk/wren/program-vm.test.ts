@@ -17,7 +17,7 @@ System.print([Program.title(), Program.path()])`;
   title = "Renamed";
   expect(await vm.interpret(read)).toBe(0);
   expect(vm.output()).toBe("[Notes, /Home/Scripts]\n[Renamed, /Home/Scripts]\n");
-  vm.dispose();
+  await vm.dispose();
 });
 
 test("a VM nobody named is a nameless program", async () => {
@@ -27,7 +27,7 @@ test("a VM nobody named is a nameless program", async () => {
 System.print([Program.title(), Program.path()])`),
   ).toBe(0);
   expect(vm.output()).toBe("[, ]\n");
-  vm.dispose();
+  await vm.dispose();
 });
 
 test("Program.end() ends the program: the VM is disposed after the call returns", async () => {
@@ -40,9 +40,10 @@ System.print("still here")`),
   // The line after end() runs: the VM goes once the call has returned.
   expect(vm.output()).toBe("still here\n");
   await tick();
-  await expect(
-    Promise.resolve().then(() => vm.interpret(`System.print("after")`)),
-  ).rejects.toThrow();
+  {
+    expect(Promise.resolve().then(() => vm.interpret(`System.print("after")`))).rejects.toThrow();
+    await Promise.resolve();
+  }
 });
 
 test("Program.onOpen/onUrl hear the desktop's launches, the early ones included", async () => {
@@ -73,5 +74,5 @@ Program.onLaunch { System.print("again") }`),
   deliverIntent(program, { kind: "launch" });
   await tick();
   expect(vm.output()).toBe("open [/Home/a.note]\nurl notes new\nagain\n");
-  vm.dispose();
+  await vm.dispose();
 });

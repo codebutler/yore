@@ -1,6 +1,9 @@
 #!/usr/bin/env bun
 
 import { Database } from "bun:sqlite";
+import { z } from "zod";
+import { configurationSchema } from "./native-sqlite-probe-protocol.mjs";
+/** @import {UserRecord} from "../../sdk/system/files/internal/user-fs-contract.ts" */
 
 import {
   NATIVE_SQLITE_USER_FS_DATABASE_FILE,
@@ -9,40 +12,40 @@ import {
 } from "../../sdk/system/files/internal/backends/native-sqlite-user-fs.ts";
 import { USER_FS_ROOT_ID } from "../../sdk/system/files/internal/user-fs-contract.ts";
 
-const configuration = JSON.parse(process.argv[2] || "null");
-if (!configuration || typeof configuration !== "object") {
-  throw new TypeError("native SQLite child requires one JSON configuration argument");
-}
+const configuration = configurationSchema.parse(JSON.parse(process.argv[2] || "null"));
 const { mode, rootDirectory } = configuration;
-if (
-  typeof mode !== "string" ||
-  typeof rootDirectory !== "string" ||
-  !rootDirectory.startsWith("/")
-) {
-  throw new TypeError("native SQLite child configuration is invalid");
-}
 
+/** @param {string} type
+ * @param {Record<string, unknown>} [details] */
 function send(type, details = {}) {
   process.stdout.write(
     `${JSON.stringify({ type, pid: process.pid, mode, rootDirectory, ...details })}\n`,
   );
 }
 
+/** @param {Blob} blob */
 async function blobBytes(blob) {
   return [...new Uint8Array(await blob.arrayBuffer())];
 }
 
+/** @param {(UserRecord & {path?:string | null}) | null} record */
 async function recordEvidence(record) {
   if (!record) return null;
   const parts = Array.isArray(record.blobs)
     ? await Promise.all(
-        record.blobs.map(async (blob) => ({ type: blob.type, bytes: await blobBytes(blob) })),
+        z
+          .array(z.instanceof(Blob))
+          .parse(record.blobs)
+          .map(async (blob) => ({ type: blob.type, bytes: await blobBytes(blob) })),
       )
     : record.blob instanceof Blob
       ? [{ type: record.blob.type, bytes: await blobBytes(record.blob) }]
       : [];
+  /** @type {Record<string, {type:string,bytes:number[]}>} */
   const forks = {};
-  for (const [name, blob] of Object.entries(record.forks || {})) {
+  for (const [name, blob] of Object.entries(
+    z.record(z.string(), z.instanceof(Blob)).parse(record.forks || {}),
+  )) {
     forks[name] = { type: blob.type, bytes: await blobBytes(blob) };
   }
   return {
@@ -73,7 +76,9 @@ function waitForParentCommand() {
   return new Promise((resolve, reject) => {
     process.stdin.resume();
     process.stdin.once("data", resolve);
-    process.stdin.once("end", () => reject(new Error("parent command pipe closed")));
+    process.stdin.once("end", () => {
+      reject(new Error("parent command pipe closed"));
+    });
     process.stdin.once("error", reject);
   });
 }
@@ -98,6 +103,11 @@ async function writeSeed() {
       mime: "application/octet-stream",
       size: 3,
     });
+    // An immediate patch belongs to the same implicit edit burst. Establish
+    // the historical state explicitly so this durability probe tests reopening
+    // and restoring known content rather than depending on burst timing.
+    const checkpoint = await fs.checkpointById(created.id);
+    if (!checkpoint) throw new Error("Seed history checkpoint was not retained");
     const updated = await fs.patchById(created.id, { body: "after" });
     const versions = await fs.listVersionsById(created.id);
     await fs.dispose();
@@ -117,6 +127,7 @@ async function reopenAndRestore() {
     await fs.init();
     const beforeRestore = await fs.read("/Documents/native.bin");
     const versionsBefore = await fs.listVersionsById(beforeRestore.id);
+    if (configuration.versionId === undefined) throw new Error("Restore version ID is absent");
     const prior = await fs.readVersionById(beforeRestore.id, configuration.versionId);
     const restored = await fs.restoreVersionById(beforeRestore.id, configuration.versionId);
     const versionsAfter = await fs.listVersionsById(beforeRestore.id);
@@ -188,6 +199,7 @@ async function verifyRecord() {
   const fs = createNativeSqliteUserFs({ rootDirectory });
   try {
     await fs.init();
+    if (configuration.path === undefined) throw new Error("Verification path is absent");
     const record = await fs.stat(configuration.path);
     await fs.dispose();
     send("verified", {
@@ -227,6 +239,6 @@ try {
   else if (mode === "write-isolated") await writeIsolated();
   else throw new Error(`Unknown native SQLite child mode: ${mode}`);
 } catch (error) {
-  send("fatal", { error: String(error?.stack || error) });
+  send("fatal", { error: String(error instanceof Error ? error.stack || error : error) });
   process.exitCode = 1;
 }

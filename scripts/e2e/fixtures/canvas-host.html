@@ -19,7 +19,7 @@
     current: owner.current,
     mountCanvasCalculator: (...args) => fixtures.mountCanvasCalculator(owner, ...args),
     mountCanvasSyncingGlyph: () => fixtures.mountCanvasSyncingGlyph(owner),
-    mountCanvasSliderFixture: () => fixtures.mountCanvasSliderFixture(owner),
+    mountCanvasSliderFixture: (...args) => fixtures.mountCanvasSliderFixture(owner, ...args),
     mountCanvasProgressFixture: () => fixtures.mountCanvasProgressFixture(owner),
     runCanvasFocusContract: () => fixtures.runCanvasFocusContract(owner),
     mountCanvasCheckboxFixture: () => fixtures.mountCanvasCheckboxFixture(owner),

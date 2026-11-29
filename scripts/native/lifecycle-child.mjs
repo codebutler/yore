@@ -1,11 +1,22 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { z } from "zod";
+import { admitNativeHostAddon, nativeHostWeakReference } from "./native-host-addon.mjs";
+const workerResultSchema = z.discriminatedUnion("rejected", [
+  z.object({ rejected: z.literal(false) }),
+  z.object({ rejected: z.literal(true), code: z.string(), message: z.string() }),
+]);
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
+/** @type {string|undefined} */
 let addonPath;
+/** @type {string|undefined} */
 let jsOutput;
+/** @type {string|undefined} */
 let nativeOutput;
+/** @type {string|undefined} */
 let mode;
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
 for (let index = 0; index < args.length; index++) {
@@ -13,11 +24,11 @@ for (let index = 0; index < args.length; index++) {
   else if (args[index] === "--js-out" && args[index + 1]) jsOutput = resolve(args[++index]);
   else if (args[index] === "--native-out" && args[index + 1]) nativeOutput = resolve(args[++index]);
   else if (args[index] === "--mode" && args[index + 1]) mode = args[++index];
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(addonPath && jsOutput && nativeOutput && mode);
 await mkdir(dirname(jsOutput), { recursive: true });
-const addon = require(addonPath);
+const addon = admitNativeHostAddon(createRequire(import.meta.url)(addonPath));
 
 if (mode === "gc-before-environment") {
   const createDroppedHost = () => {
@@ -28,10 +39,11 @@ if (mode === "gc-before-environment") {
       shutdownEvidencePath: nativeOutput,
     });
     host.poll();
-    return new WeakRef(host);
+    return nativeHostWeakReference(host);
   };
   const weakHost = createDroppedHost();
   await Bun.sleep(0);
+  /** @type {ReturnType<typeof addon.lifecycleDiagnostics>|undefined} */
   let diagnostics;
   for (let attempt = 0; attempt < 40; attempt++) {
     Bun.gc(true);
@@ -40,6 +52,7 @@ if (mode === "gc-before-environment") {
     diagnostics = addon.lifecycleDiagnostics();
     if (diagnostics.activeHostRecords === 0) break;
   }
+  assert.ok(diagnostics, "GC lifecycle diagnostics are absent");
   const weakReferenceCleared = weakHost.deref() === undefined;
   assert.equal(weakReferenceCleared, true, "Forced GC retained the dropped native host wrapper");
   assert.equal(diagnostics.activeHostRecords, 0, "GC finalizer was not completed and drained");
@@ -52,13 +65,17 @@ if (mode === "gc-before-environment") {
   );
   await writeFile(jsOutput, `${JSON.stringify({ schema: 1, mode, diagnostics }, null, 2)}\n`);
 } else if (mode === "environment-before-finalizer") {
-  globalThis.liveNativeHost = addon.createWindow({
+  const liveHost = addon.createWindow({
     title: "Yore live environment cleanup probe",
     width: 320,
     height: 220,
     shutdownEvidencePath: nativeOutput,
   });
-  globalThis.liveNativeHost.poll();
+  assert.ok(
+    Reflect.set(globalThis, "liveNativeHost", liveHost),
+    "Cannot retain the native environment-cleanup fixture",
+  );
+  liveHost.poll();
   await writeFile(
     jsOutput,
     `${JSON.stringify(
@@ -66,7 +83,7 @@ if (mode === "gc-before-environment") {
         schema: 1,
         mode,
         beforeExit: addon.lifecycleDiagnostics(),
-        host: globalThis.liveNativeHost.status(),
+        host: liveHost.status(),
       },
       null,
       2,
@@ -81,22 +98,31 @@ if (mode === "gc-before-environment") {
   });
   host.poll();
   const worker = new Worker(new URL("./lifecycle-worker.mjs", import.meta.url));
-  const workerResult = await new Promise((resolveResult, reject) => {
-    const timeout = setTimeout(() => reject(new Error("Worker lifecycle probe timed out")), 2_000);
+  /** @type {Promise<z.infer<typeof workerResultSchema>>} */
+  const workerResultPromise = new Promise((resolveResult, reject) => {
+    const timeout = setTimeout(() => {
+      reject(new Error("Worker lifecycle probe timed out"));
+    }, 2_000);
     worker.onmessage = ({ data }) => {
       clearTimeout(timeout);
-      resolveResult(data);
+      const parsed = workerResultSchema.safeParse(data);
+      if (parsed.success) resolveResult(parsed.data);
+      else reject(parsed.error);
     };
     worker.onerror = (event) => {
       clearTimeout(timeout);
-      reject(event.error ?? new Error(event.message));
+      /** @type {unknown} */
+      const failure = event.error;
+      reject(failure instanceof Error ? failure : new Error(event.message, { cause: failure }));
     };
     worker.postMessage({ addonPath });
   });
-  await worker.terminate();
+  const workerResult = await workerResultPromise;
+  worker.terminate();
+  await Promise.resolve();
   const mainHostAfterWorkerExit = host.status();
   const diagnostics = addon.lifecycleDiagnostics();
-  assert.equal(workerResult.rejected, true);
+  assert.ok(workerResult.rejected);
   assert.equal(workerResult.code, "ERR_NATIVE_HOST_THREAD");
   assert.equal(
     mainHostAfterWorkerExit.visible,

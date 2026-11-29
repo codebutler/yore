@@ -37,12 +37,45 @@ const infoCache = new Map<string, { data: WebInfoData; ts: number }>();
 
 let started = false;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isWebRespData(value: unknown): value is WebInfoData | WebPageData {
+  if (!isRecord(value)) return false;
+  if (
+    typeof value.hostname === "string" &&
+    (typeof value.home === "string" || value.home === null) &&
+    Array.isArray(value.pages)
+  ) {
+    return value.pages.every(
+      (page) => isRecord(page) && typeof page.name === "string" && typeof page.path === "string",
+    );
+  }
+  return (
+    value.type === "webpage" &&
+    typeof value.name === "string" &&
+    typeof value.path === "string" &&
+    typeof value.body === "string" &&
+    typeof value.hostname === "string"
+  );
+}
+
+function isWebRespPayload(value: unknown): value is WebRespPayload {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("v" in value) || typeof value.v !== "number") return false;
+  if (!("reqId" in value) || typeof value.reqId !== "string") return false;
+  if (!("ok" in value) || typeof value.ok !== "boolean") return false;
+  if (value.ok) return "data" in value && isWebRespData(value.data);
+  return "error" in value && typeof value.error === "string";
+}
+
 export function start() {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
-  actions.recvResp((payload: WebRespPayload) => {
-    if (!payload || typeof payload !== "object") return;
+  actions.recvResp((payload: unknown) => {
+    if (!isWebRespPayload(payload)) return;
     const entry = pending.get(payload.reqId);
     if (!entry) return;
     clearTimeout(entry.timer);
@@ -123,7 +156,7 @@ export async function info(pubkey: string): Promise<WebInfoData> {
 export async function get(
   pubkey: string,
   path: string,
-  query: Record<string, string>,
+  query: Record<string, string> | null,
 ): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_GET, path, query: query || {} });
   if (!resp.ok) throw new YoreError(`Unable to load ${path}`, resp.error || "EIO");
@@ -133,7 +166,7 @@ export async function get(
 export async function post(
   pubkey: string,
   path: string,
-  body: Record<string, string>,
+  body: Record<string, string> | null,
   query: Record<string, string> = {},
 ): Promise<WebPageData> {
   const fields = body || {};

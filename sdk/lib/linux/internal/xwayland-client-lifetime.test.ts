@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // Xwayland multiplexes every X window onto one Wayland client. Closing one
 // yore-window must not closeClient that connection — that drops DISPLAY=:1
 // for the whole guest. Full rule lives next to the safety net in
@@ -16,7 +17,7 @@ const compositor = readFileSync(
 test("window × safety net must not closeClient (shared Xwayland client)", () => {
   const m = compositor.match(/host\.setCloseAction\(win, \(\) => \{([\s\S]*?)\n    \}\);/);
   expect(m).toBeTruthy();
-  const body = m![1];
+  const body = requireFixture(m, "xwayland-client-lifetime.test.ts:19: expected m")[1];
   expect(body).toMatch(/type: "request-close"/);
   expect(body).toMatch(/setTimeout/);
   expect(body).not.toMatch(/close-client/);

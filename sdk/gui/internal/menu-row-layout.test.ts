@@ -1,5 +1,6 @@
 // A menu is as wide as its longest row, under Yoga (Skia, native) as in the
 // browser: the engine's rows go through the real scene layout here.
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../test-environment.ts";
 import { openMenu } from "../menu.ts";
@@ -58,7 +59,12 @@ test("a menu's long rows stay on one line and the menu hugs them", async () => {
     );
     for (let i = 0; i < 10; i++) await Promise.resolve();
     host.scheduler.flush();
-    const scene = new RetainedScene(host.renderer.mounts.at(-1)!.root);
+    const scene = new RetainedScene(
+      requiredFixtureValue(
+        host.renderer.mounts.at(-1),
+        "a menu's long rows stay on one line and the menu hugs them requires host.renderer.mounts.at(-1)",
+      ).root,
+    );
     for (const batch of host.renderer.batches) scene.apply(batch);
     layout.flush(scene, environment);
     const texts: { text: string; width: number; height: number }[] = [];

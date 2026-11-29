@@ -6,13 +6,19 @@
 // bunx agent-browser --session <name> eval --stdin < scripts/diagnose-app-worker-skia-hop.js
 // Set yore.apps.workerOptIn.glyphs=1 for worker; set yore.apps.workerApps=0
 // and reload for the paired main control. Use ?user=Eric&saver=0&welcome=0&renderer=skia.
+/** @import {WidgetNode} from "/sdk/gui/widget-kernel.ts" */
+// agent-browser eval consumes this returned promise as the probe result.
+// oxlint-disable-next-line typescript/no-floating-promises
 (async () => {
   const apps = await import("/sdk/system/apps.ts");
   const { widgetKernel } = await import("/sdk/gui/internal/widget-kernel-access.ts");
   const { SkiaWidgetRenderer } = await import("/sdk/platform/renderer/skia-renderer.ts");
+  const { NO_DAMAGE } = await import("/sdk/platform/renderer/output-damage.ts");
   const { ShadowTree } = await import("/sdk/gui/internal/shadow-tree.ts");
   if (!apps.appWindows("glyphs").length) await apps.openApp("glyphs");
-  const win = apps.appWindows("glyphs")[0];
+  const win = apps.appWindows("glyphs").at(0);
+  if (!win) throw new Error("Open Glyphs before this probe");
+  /** @param {WidgetNode} node @param {(node:WidgetNode)=>boolean} test @returns {WidgetNode|null} */
   const find = (node, test) => {
     if (test(node)) return node;
     for (const child of node.childNodes) {
@@ -25,11 +31,17 @@
   if (!grid) throw new Error("Open Glyphs before this probe");
   const canvas = document.querySelector("#yore-skia-desktop");
   if (!canvas) throw new Error("The Skia canvas is not present");
+  // Preserve the original method identity for restoration; the wrapper supplies its receiver.
+  // oxlint-disable-next-line typescript/unbound-method
   const draw = SkiaWidgetRenderer.prototype.drawSurface;
+  // The wrapper calls this method with its original ShadowTree receiver.
+  // oxlint-disable-next-line typescript/unbound-method
   const apply = ShadowTree.prototype.apply;
+  /** @type {Array<{kind:"draw"|"draw-skipped"|"apply",start:number,end:number,selected?:boolean,patchTypes?:string[]}>} */
   const timeline = [];
   const holdFirstFrame = localStorage.getItem("yore.apps.debugHoldGlyphsFrame") === "1";
   let waitingForSelection = false;
+  /** @type {Array<{start:number,end:number,duration:number}>} */
   const longTasks = [];
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries())
@@ -42,6 +54,7 @@
   observer.observe({ entryTypes: ["longtask"] });
   let lastBeat = performance.now();
   let worstGap = 0;
+  /** @type {Array<{start:number,end:number,duration:number}>} */
   const heartbeatGaps = [];
   let beating = true;
   const heartbeat = () => {
@@ -53,11 +66,12 @@
     if (beating) setTimeout(heartbeat, 16);
   };
   setTimeout(heartbeat, 16);
-  SkiaWidgetRenderer.prototype.drawSurface = function (...args) {
+  /** @type {typeof draw} @this {SkiaWidgetRenderer} */
+  const measuredDraw = function (...args) {
     const start = performance.now();
     if (holdFirstFrame && waitingForSelection) {
       timeline.push({ kind: "draw-skipped", start, end: performance.now() });
-      return false;
+      return { drawn: false, damage: NO_DAMAGE };
     }
     try {
       return draw.apply(this, args);
@@ -65,10 +79,12 @@
       timeline.push({ kind: "draw", start, end: performance.now() });
     }
   };
-  ShadowTree.prototype.apply = function (batch, ...args) {
+  SkiaWidgetRenderer.prototype.drawSurface = measuredDraw;
+  /** @type {typeof apply} @this {ShadowTree} */
+  const measuredApply = function (batch, ...args) {
     const start = performance.now();
     try {
-      return apply.call(this, batch, ...args);
+      apply.call(this, batch, ...args);
     } finally {
       timeline.push({
         kind: "apply",
@@ -79,6 +95,8 @@
       });
     }
   };
+  ShadowTree.prototype.apply = measuredApply;
+  /** @param {number} x @param {number} y */
   const click = (x, y) => {
     for (const type of ["pointermove", "pointerdown", "pointerup"])
       canvas.dispatchEvent(
@@ -96,23 +114,31 @@
         }),
       );
   };
+  /** @typedef {{inputToRelay:number,relayToPost:number,postToWorker:number,workerToFlush:number,flushToReceive:number,receiveToApply:number,applyToSelected:number,selectedToApplyEnd:number,applyEndToPresent:number,inputToPresent:number}} Phase */
+  /** @type {Array<{index:number,inputAt:number,selectedAt:number|null,clickToUpdate:number|null,dispatchMs:number,dispatchToApplyMs:number|null,firstDraw:number|null,preUpdateDrawMs:number,replyDrawMs:number,replyDrawCount:number,replyAfterLastDrawMs:number|null,updateApplyMs:number|null,updatePatchTypes:string[]|null,order:string[],trace:({round:number}&Partial<Phase>)|null}>} */
   const samples = [];
   const wallStart = performance.now();
   try {
-    const clickCount = globalThis.__glyphsProbeClicks ?? 100;
+    /** @type {unknown} */
+    const countInput = Reflect.get(globalThis, "__glyphsProbeClicks");
+    const clickCount = countInput ?? 100;
+    if (typeof clickCount !== "number" || !Number.isSafeInteger(clickCount) || clickCount < 0)
+      throw new Error("Probe click count must be a nonnegative integer");
     for (let i = 0; i < clickCount; i++) {
-      const tile = grid.childNodes[(i * 7) % 24];
+      const tile = grid.childNodes.at((i * 7) % 24);
+      if (!tile) throw new Error("Glyph grid tile is absent");
       const bounds = tile.measureLayout();
       const semantics = widgetKernel(tile).state.semantics;
       const original = Object.getOwnPropertyDescriptor(semantics, "selected");
       const before = semantics.selected;
       let value = before;
-      let changed;
-      const answer = new Promise((resolve) => (changed = resolve));
+      /** @type {PromiseWithResolvers<number>} */
+      const { promise: answer, resolve: changed } = Promise.withResolvers();
       Object.defineProperty(semantics, "selected", {
         configurable: true,
         enumerable: true,
         get: () => value,
+        /** @param {boolean | undefined} next */
         set(next) {
           value = next;
           if (next !== before) {
@@ -128,10 +154,13 @@
       waitingForSelection = true;
       click((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
       const dispatched = performance.now();
-      const changedAt = await Promise.race([
-        answer,
-        new Promise((resolve) => setTimeout(() => resolve(null), 1000)),
-      ]);
+      /** @type {Promise<null>} */
+      const timeout = new Promise((resolve) => {
+        setTimeout(() => {
+          resolve(null);
+        }, 1000);
+      });
+      const changedAt = await Promise.race([answer, timeout]);
       waitingForSelection = false;
       if (original && "value" in original)
         Object.defineProperty(semantics, "selected", { ...original, value });
@@ -139,7 +168,9 @@
       else Object.defineProperty(semantics, "selected", { value, writable: true });
       // Let the answer paint before reading the timeline. The sample's
       // selected setter ran inside ShadowTree.apply; match that exact batch.
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
       const events = timeline.slice(first);
       const update = events.find((event) => event.kind === "apply" && event.selected);
       const firstDraw = events.find((event) => event.kind === "draw");
@@ -176,8 +207,8 @@
               workerToFlush: trace.flushAt - trace.workerAt,
               flushToReceive: trace.receivedAt - trace.flushAt,
               receiveToApply: trace.applyStart - trace.receivedAt,
-              applyToSelected: selectedWall - trace.applyStart,
-              selectedToApplyEnd: trace.applyEnd - selectedWall,
+              applyToSelected: Number(selectedWall) - trace.applyStart,
+              selectedToApplyEnd: trace.applyEnd - Number(selectedWall),
               applyEndToPresent: performance.timeOrigin + present.end - trace.applyEnd,
               inputToPresent:
                 performance.timeOrigin + present.end - (performance.timeOrigin + start),
@@ -192,12 +223,12 @@
           flush: trace.flushAt,
           receive: trace.receivedAt,
           applyStart: trace.applyStart,
-          selected: selectedWall,
+          selected: Number(selectedWall),
           applyEnd: trace.applyEnd,
           present: performance.timeOrigin + present.end,
         };
         for (const [stage, at] of Object.entries(marks))
-          performance.mark(`yore-app-worker:glyphs:${i}:${stage}`, {
+          performance.mark(`yore-app-worker:glyphs:${String(i)}:${stage}`, {
             startTime: at - performance.timeOrigin,
           });
       }
@@ -219,16 +250,17 @@
             sum +
             Math.max(
               0,
-              Math.min(performance.timeOrigin + event.end, trace.receivedAt) -
-                Math.max(performance.timeOrigin + event.start, trace.flushAt),
+              Math.min(performance.timeOrigin + event.end, trace?.receivedAt ?? 0) -
+                Math.max(performance.timeOrigin + event.start, trace?.flushAt ?? 0),
             ),
           0,
         ),
         replyDrawCount: drawsDuringReply.length,
-        replyAfterLastDrawMs: drawsDuringReply.length
-          ? trace.receivedAt -
-            (performance.timeOrigin + Math.max(...drawsDuringReply.map((event) => event.end)))
-          : null,
+        replyAfterLastDrawMs:
+          trace && drawsDuringReply.length
+            ? trace.receivedAt -
+              (performance.timeOrigin + Math.max(...drawsDuringReply.map((event) => event.end)))
+            : null,
         updateApplyMs: update ? update.end - update.start : null,
         updatePatchTypes: update?.patchTypes ?? null,
         order: events.map((event) => event.kind + (event.selected ? "-selected" : "")),
@@ -248,13 +280,16 @@
     SkiaWidgetRenderer.prototype.drawSurface = draw;
     ShadowTree.prototype.apply = apply;
   }
+  /** @param {"clickToUpdate"|"dispatchMs"|"dispatchToApplyMs"|"preUpdateDrawMs"|"updateApplyMs"|"firstDraw"} key @param {number} p */
   const q = (key, p) => {
     const values = samples.map((sample) => sample[key]).filter((value) => value != null);
     values.sort((a, b) => a - b);
     return values.length ? +values[Math.max(0, Math.ceil(p * values.length) - 1)].toFixed(2) : null;
   };
+  /** @type {Record<string,{p50:number,p95:number}|null>} */
   const phaseSummary = {};
-  for (const key of [
+  /** @type {Array<keyof Phase>} */
+  const phaseKeys = [
     "inputToRelay",
     "relayToPost",
     "postToWorker",
@@ -265,7 +300,8 @@
     "selectedToApplyEnd",
     "applyEndToPresent",
     "inputToPresent",
-  ]) {
+  ];
+  for (const key of phaseKeys) {
     const values = samples
       .map((sample) => sample.trace?.[key])
       .filter((value) => value != null)
@@ -280,18 +316,19 @@
   const slowest = samples
     .slice()
     .filter((sample) => sample.clickToUpdate !== null)
-    .sort((a, b) => b.clickToUpdate - a.clickToUpdate)
+    .sort((a, b) => Number(b.clickToUpdate) - Number(a.clickToUpdate))
     .slice(0, 3)
     .map((sample) => {
       const trace = sample.trace;
       const flushAt = trace
         ? sample.inputAt +
-          trace.inputToRelay +
-          trace.relayToPost +
-          trace.postToWorker +
-          trace.workerToFlush
+          Number(trace.inputToRelay) +
+          Number(trace.relayToPost) +
+          Number(trace.postToWorker) +
+          Number(trace.workerToFlush)
         : null;
-      const receivedAt = flushAt === null ? null : flushAt + trace.flushToReceive;
+      const receivedAt =
+        flushAt === null || trace === null ? null : flushAt + Number(trace.flushToReceive);
       return {
         ...sample,
         // Draw intervals inside the flush-to-receipt wait distinguish frame
@@ -309,10 +346,10 @@
                   duration: event.end - event.start,
                 })),
         overlappingLongTasks: longTasks.filter(
-          (task) => task.start < sample.selectedAt && task.end > sample.inputAt,
+          (task) => task.start < Number(sample.selectedAt) && task.end > sample.inputAt,
         ),
         overlappingHeartbeatGaps: heartbeatGaps.filter(
-          (gap) => gap.start < sample.selectedAt && gap.end > sample.inputAt,
+          (gap) => gap.start < Number(sample.selectedAt) && gap.end > sample.inputAt,
         ),
       };
     });
@@ -320,7 +357,7 @@
     index: sample.index,
     clickToUpdate: sample.clickToUpdate,
     overlaps: longTasks.filter(
-      (task) => task.start < sample.selectedAt && task.end > sample.inputAt,
+      (task) => task.start < Number(sample.selectedAt) && task.end > sample.inputAt,
     ).length,
   }));
   return {

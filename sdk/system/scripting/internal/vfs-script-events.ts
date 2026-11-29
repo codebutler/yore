@@ -34,21 +34,24 @@ export type ScriptVfsEvent = {
   payload: { path: string | undefined; id: string | null };
 };
 
+const scriptString: (value: unknown) => string = String;
+
 function inside(path: string | undefined, folder: string) {
   return !!path && (path === folder || path.startsWith(folder + "/"));
 }
 
 /**
  * @param seenIds ids already reported; updated in place.
- * @param trashPath the Trash folder (`/Home/Trash`).
+ * @param trashPath the Trash folder (`folder("trash")`).
  */
 export function vfsScriptEvents(
   evt: FileChange | null | undefined,
   seenIds: Set<unknown>,
   trashPath: string,
 ): ScriptVfsEvent[] {
-  const { path, id, kind, from, to, bookkeeping } = evt || {};
-  const idStr = id == null ? null : String(id);
+  const { path, kind, from, to, bookkeeping } = evt || {};
+  const id = evt?.id;
+  const idStr = id == null ? null : scriptString(id);
 
   if (bookkeeping) return [];
 

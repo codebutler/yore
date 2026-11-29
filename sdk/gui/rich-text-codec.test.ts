@@ -1,3 +1,4 @@
+import { isUnknownArray } from "../std/array.ts";
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "../platform/renderer/rich-text-html.ts";
 import type {
@@ -6,6 +7,10 @@ import type {
 } from "../platform/renderer/rich-text-contract.ts";
 import { wordProcessorPolicy } from "../platform/renderer/rich-text-policy.ts";
 import { decodeRichTextDocument, encodeRichTextDocument } from "./rich-text-codec.ts";
+
+function objectRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 
 const policy: RichTextHtmlPolicy = {
   dropTags: ["script", "iframe"],
@@ -57,26 +62,35 @@ test("an existing Page body with blocks, links and artwork imports into the vers
 test("tree records reject unknown versions and malformed nodes before admission", () => {
   const stored = encodeRichTextDocument(parseRichHtml("<p>Good</p>", policy).root, policy);
   const header = "YORE-RICH-TEXT\n";
-  const record = JSON.parse(stored.slice(header.length));
+  const record: unknown = JSON.parse(stored.slice(header.length));
+  if (
+    !objectRecord(record) ||
+    !objectRecord(record.root) ||
+    !isUnknownArray(record.root.childNodes)
+  )
+    throw new Error("Encoded rich-text fixture has no document root");
+  const node = record.root.childNodes[0];
+  if (!objectRecord(node) || !objectRecord(node.attributes))
+    throw new Error("Encoded rich-text fixture has no element attributes");
   expect(() =>
     decodeRichTextDocument(header + JSON.stringify({ ...record, version: 2 }), policy),
   ).toThrow("Unsupported rich-text document version: 2");
-  record.root.childNodes[0].attributes.class = 42;
+  node.attributes.class = 42;
   expect(() => decodeRichTextDocument(header + JSON.stringify(record), policy)).toThrow(
     "Invalid rich-text attributes: class",
   );
-  record.root.childNodes[0].attributes.class = "okay";
-  record.root.childNodes[0].rendererNode = "<p>unsafe</p>";
+  node.attributes.class = "okay";
+  node.rendererNode = "<p>unsafe</p>";
   expect(() => decodeRichTextDocument(header + JSON.stringify(record), policy)).toThrow(
     "Unexpected rich-text node field: rendererNode",
   );
-  delete record.root.childNodes[0].rendererNode;
-  record.root.childNodes[0].namespace = null;
+  delete node.rendererNode;
+  node.namespace = null;
   expect(() => decodeRichTextDocument(header + JSON.stringify(record), policy)).toThrow(
     "Invalid rich-text element namespace",
   );
-  record.root.childNodes[0].namespace = "http://www.w3.org/1999/xhtml";
-  record.root.childNodes[0].attributeNamespaces = { class: "" };
+  node.namespace = "http://www.w3.org/1999/xhtml";
+  node.attributeNamespaces = { class: "" };
   expect(() => decodeRichTextDocument(header + JSON.stringify(record), policy)).toThrow(
     "Invalid rich-text attribute namespace: class",
   );

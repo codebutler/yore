@@ -1,0 +1,33 @@
+import type { LayoutYogaEngine } from "../../../../sdk/platform/renderer/yoga-engine.ts";
+export const values: LayoutYogaEngine["values"] = {
+  Align: {
+    FlexStart: 1,
+    Center: 2,
+    FlexEnd: 3,
+    Stretch: 4,
+    Baseline: 5,
+    Auto: 0,
+    SpaceBetween: 6,
+    SpaceAround: 7,
+  },
+  BoxSizing: { ContentBox: 1, BorderBox: 0 },
+  Direction: { LTR: 1 },
+  Display: { None: 1, Grid: 3, Flex: 0 },
+  Edge: { Top: 1, Right: 2, Bottom: 3, Left: 0 },
+  FlexDirection: { Row: 2, Column: 0 },
+  GridTrackType: {
+    Fr: 3,
+    Percent: 2,
+    Auto: 0,
+    MaxContent: 5,
+    Calculated: 7,
+    Points: 1,
+    Minmax: 4,
+    MinContent: 6,
+  },
+  Gutter: { Row: 1, Column: 0 },
+  Justify: { FlexStart: 1, Center: 2, FlexEnd: 3, SpaceBetween: 4, SpaceAround: 5, Stretch: 7 },
+  PositionType: { Absolute: 2, Relative: 1, Static: 0 },
+  Wrap: { Wrap: 1, NoWrap: 0 },
+  MeasureMode: { Undefined: 0, Exactly: 1 },
+};

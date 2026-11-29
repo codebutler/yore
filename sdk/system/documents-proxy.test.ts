@@ -1,3 +1,5 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../gui/commands.ts";
 import { Window } from "../gui/toolkit.ts";
@@ -16,6 +18,7 @@ import {
   type DocumentCfg,
 } from "./documents.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
+import { vfsAppDataFolder, vfsFolder } from "./files/internal/vfs-folders.ts";
 import { getWindowCloseAction, setWindowRevert } from "./windows/internal/window-policy-state.ts";
 
 const titleBox = { left: 100, top: 10, right: 200, bottom: 30, width: 100, height: 20 };
@@ -38,20 +41,24 @@ function fakeVfs(start: string) {
   const watchers = new Set<(event: object) => void>();
   const removed: string[] = [];
   const vfs = {
-    pathFor: async (id: string) => (id === "inode-1" ? path : null),
-    statById: async () => (path ? { id: "inode-1", path, modifiedAt } : null),
+    pathFor: (id: string) => fixturePromise(() => (id === "inode-1" ? path : null)),
+    statById: () => fixturePromise(() => (path ? { id: "inode-1", path, modifiedAt } : null)),
     isWritablePath: () => true,
     watch: (_path: string, handler: (event: object) => void) => {
       watchers.add(handler);
       return { cancel: () => void watchers.delete(handler) };
     },
-    move: async (from: string, to: string) => {
-      if (from !== path) throw new Error(`no file at ${from}`);
-      path = to;
-      for (const watcher of Array.from(watchers)) watcher({ kind: "move", id: "inode-1", to });
+    move: (from: string, to: string) => {
+      return fixturePromise(() => {
+        if (from !== path) throw new Error(`no file at ${from}`);
+        path = to;
+        for (const watcher of Array.from(watchers)) watcher({ kind: "move", id: "inode-1", to });
+      });
     },
-    remove: async (at: string) => void removed.push(at),
-    moveToTrash: async (at: string) => void removed.push(at),
+    remove: (at: string) => fixturePromise(() => void removed.push(at)),
+    moveToTrash: (at: string) => fixturePromise(() => void removed.push(at)),
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
   } as unknown as AppVfs;
   // A save: the watchers hear a write on the inode.
   const save = () => {
@@ -71,12 +78,16 @@ function fixture(start: string) {
     frame: { name: "notes.txt", document: true, documentIcon: "px-file-text" },
   });
   win.addCommand(new Command("window.close", "Close").group("Window"));
-  const icon = find(windowFrameNode(win), (node) => node instanceof WindowTitleIcon)!;
+  const icon = requireFixture(
+    find(windowFrameNode(win), (node) => node instanceof WindowTitleIcon),
+    "documents-proxy.test.ts:74: expected find(windowFrameNode(win), (node) => node instanceof WindowTitleIcon)",
+  );
   host.environment.mount(win);
   win.setVisibility(true).activate();
   windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
-  const tree = host.renderer.mounts[0]!;
+  const tree = host.renderer.mounts[0];
   const cfg: DocumentCfg = {
+    app: "text",
     appLabel: "Text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: () => {},
@@ -153,12 +164,15 @@ test("a moved document window follows its file", async () => {
 });
 
 test("dropping a draft into Documents promotes it", async () => {
-  const draft = "/Home/Library/Text/Drafts/Draft";
+  const draft = "/Home/Library/text/Drafts/Draft";
   const before = fixture(draft);
   try {
     // Still a draft: closing it removes it.
     installDocumentClose(before.win, before.cfg);
-    await getWindowCloseAction(before.win)!();
+    await requireFixture(
+      getWindowCloseAction(before.win),
+      "documents-proxy.test.ts:163: expected getWindowCloseAction(before.win)",
+    )();
     expect(before.files.removed).toEqual([draft]);
   } finally {
     before.host.environment.dispose();
@@ -173,7 +187,10 @@ test("dropping a draft into Documents promotes it", async () => {
     // and it is a document now — closing it keeps it.
     await files.vfs.move(draft, "/Home/Documents/Draft");
     expect(dragPaths()).toEqual(["/Home/Documents/Draft"]);
-    await getWindowCloseAction(win)!();
+    await requireFixture(
+      getWindowCloseAction(win),
+      "documents-proxy.test.ts:178: expected getWindowCloseAction(win)",
+    )();
     expect(files.removed).toEqual([]);
   } finally {
     host.environment.dispose();
@@ -182,7 +199,9 @@ test("dropping a draft into Documents promotes it", async () => {
 
 test("the path menu lists the folders up to /Home", () => {
   const opened: string[] = [];
-  const menu = documentPathMenu("/Home/Documents/My Text/notes.txt", (url) => opened.push(url));
+  const menu = documentPathMenu("/Home/Documents/My Text/notes.txt", "/Home", (url) =>
+    opened.push(url),
+  );
   expect(menu.items().map((item) => item.getText())).toEqual(["My Text", "Documents", "Home"]);
   // Each row opens through its file: URL (Filer's): the nearest shows the
   // file selected in its folder, the others open their folder.
@@ -194,7 +213,7 @@ test("the path menu lists the folders up to /Home", () => {
   ]);
   // A file outside /Home walks to the root.
   expect(
-    documentPathMenu("/Discs/Omnia/a.txt", () => {})
+    documentPathMenu("/Discs/Omnia/a.txt", "/Home", () => {})
       .items()
       .map((item) => item.getText()),
   ).toEqual(["Omnia", "Discs", "Yore Computer"]);
@@ -208,21 +227,25 @@ test("a drag out of the browser exports the document as saved now", async () => 
     const order: string[] = [];
     // The editor's pending save is a real write: the watchers hear it.
     setWindowRevert(win, {
-      flush: async () => {
-        order.push("flush");
-        files.save();
+      flush: () => {
+        return fixturePromise(() => {
+          order.push("flush");
+          files.save();
+        });
       },
       apply: async () => {},
     });
     let snapshots = 0;
-    installDocumentProxy(win, cfg, async (paths) => {
-      order.push(`prepare ${paths.join()}`);
-      const name = `v${++snapshots}`;
-      const bytes = new Uint8Array([snapshots]);
-      return {
-        files: [{ name, mime: "text/plain", bytes }],
-        download: { name, mime: "text/plain", bytes },
-      };
+    installDocumentProxy(win, cfg, (paths) => {
+      return fixturePromise(() => {
+        order.push(`prepare ${paths.join()}`);
+        const name = `v${String(++snapshots)}`;
+        const bytes = new Uint8Array([snapshots]);
+        return {
+          files: [{ name, mime: "text/plain", bytes }],
+          download: { name, mime: "text/plain", bytes },
+        };
+      });
     });
     await tick();
     const dragExport = () => {

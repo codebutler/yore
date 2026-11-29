@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
@@ -15,7 +16,7 @@ test("onKeyStroke and onFocusChange report a descendant's keys and focus as valu
   });
   host.onFocusChange((focused) => focus.push(focused));
   const renderer = new RecordingRenderer();
-  const mounted = host.mount(renderer, "test");
+  const mounted = widgetKernel(host).mount(renderer, "test");
   renderer.emit({
     type: "key",
     id: button.id,
@@ -55,7 +56,7 @@ test("onKeyStroke and onFocusChange report a descendant's keys and focus as valu
     meta: false,
   });
   // No legacy key number from the platform reads as 0.
-  expect(keys[1]!.keyCode).toBe(0);
+  expect(keys[1].keyCode).toBe(0);
   expect(response).toMatchObject({ type: "consume" });
   expect(focus).toEqual([true, false]);
   mounted.dispose();

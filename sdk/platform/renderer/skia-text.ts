@@ -9,7 +9,7 @@ import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
 import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
-import { hasModuleWorkerFactory } from "../make-worker.ts";
+import { textRasterWorkerService } from "./renderer-workers.ts";
 import { wordAround } from "./word-boundary.ts";
 import { SkiaDeferredMeasure, type TextMeasureScope } from "./skia-deferred-measure.ts";
 import type {
@@ -24,6 +24,7 @@ import {
   DRAW_CACHE_CODE_UNITS,
   assertSkiaTextShadow,
   type MissingGlyphSink,
+  type EditingLayoutRequest,
   type ParagraphTypography,
   type ParagraphRangeFormat,
   type ParagraphSelection,
@@ -53,6 +54,9 @@ export class SkiaText {
   #fallbackPainted = false;
   #rasterThread: SkiaTextRasterThread | null = null;
   #tiles: SkiaTextTiles | null = null;
+  #isDisposed(): boolean {
+    return this.#disposed;
+  }
   #deferred: SkiaDeferredMeasure | null = null;
   readonly #measurementListeners = new Set<() => void>();
   #assets: NativeFontAssets<NonNullable<TypographyState["family"]>>;
@@ -80,7 +84,7 @@ export class SkiaText {
     tiles?.dispose();
     // Browser CanvasKit owns its own worker; native's paragraph backend has
     // a separate asynchronous shaping contract and never starts a web worker.
-    if (!hasModuleWorkerFactory()) return;
+    if (!textRasterWorkerService.bound()) return;
     const raster = (this.#rasterThread = new SkiaTextRasterThread(this.#assets));
     this.#tiles = new SkiaTextTiles(
       this.kit,
@@ -88,7 +92,9 @@ export class SkiaText {
       () => {
         for (const listener of this.#measurementListeners) listener();
       },
-      (input) => raster.drop(input),
+      (input) => {
+        raster.drop(input);
+      },
       (input, metrics) => this.#deferred?.complete(input, metrics) ?? false,
     );
     this.#deferred = new SkiaDeferredMeasure(
@@ -103,7 +109,7 @@ export class SkiaText {
   }
   #measure(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width?: number,
     styled: StyledParagraph | null = null,
     wrap: readonly WrapBand[] | null = null,
@@ -163,11 +169,13 @@ export class SkiaText {
 
   /** An SVG document whose text is set in this renderer's fonts (families
    *  named by their resolved aliases). Refused where the host has no SVG
-   *  module (CanvasKit). */
+   *  module. */
   makeSvg(bytes: Uint8Array): SkiaSvgDocument {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     if (!this.kit.MakeSVG) throw new Error("This Skia host does not draw SVG documents");
-    return this.kit.MakeSVG(this.#fonts.provider, bytes);
+    const document = this.kit.MakeSVG(this.#fonts.provider, bytes);
+    if (!document) throw new Error("Invalid SVG document");
+    return document;
   }
 
   /** A resolved family alias's ascent, descent and x-height at a size. */
@@ -179,13 +187,15 @@ export class SkiaText {
   ): { readonly ascent: number; readonly descent: number; readonly xHeight: number } {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     if (!this.kit.fontMetrics) throw new Error("This Skia host does not report font metrics");
-    return this.kit.fontMetrics(
+    const metrics = this.kit.fontMetrics(
       this.#fonts.provider,
       family,
       size,
       weight,
       italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
     );
+    if (!metrics) throw new Error(`Unknown font family: ${family}`);
+    return metrics;
   }
 
   /** Whether this host has a face for a typeface role. */
@@ -205,7 +215,7 @@ export class SkiaText {
   async registerFallbackFont(id: string, bytes: ArrayBuffer): Promise<void> {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     await this.layoutsSettled();
-    if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (this.#isDisposed()) throw new Error("Text renderer is disposed");
     this.#fonts.registerFallbackFont(id, bytes);
     this.#fallbackIds.add(id);
     this.#assets = {
@@ -237,7 +247,7 @@ export class SkiaText {
   ): Promise<void> {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     await this.layoutsSettled();
-    if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (this.#isDisposed()) throw new Error("Text renderer is disposed");
     for (const [role, stack] of Object.entries(stacks) as [
       NonNullable<TypographyState["family"]>,
       readonly string[],
@@ -263,7 +273,7 @@ export class SkiaText {
   /** Intrinsic text contributions for layout engines, measured with native shaping. */
   intrinsic(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     styled: StyledParagraph | null = null,
     scope?: TextMeasureScope,
   ): { minWidth: number; maxWidth: number } {
@@ -274,7 +284,7 @@ export class SkiaText {
 
   measure(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     availableWidth?: number,
     styled: StyledParagraph | null = null,
     wrap: readonly WrapBand[] | null = null,
@@ -326,6 +336,11 @@ export class SkiaText {
             if (value !== undefined)
               colors[JSON.stringify(value)] = Array.from(styledPaint.color(value));
         }
+        for (const range of styled.state.ranges)
+          if (range.badge?.labelColor)
+            colors[JSON.stringify(range.badge.labelColor)] = Array.from(
+              styledPaint.color(range.badge.labelColor),
+            );
       }
       this.#tiles.draw(
         canvas,
@@ -380,7 +395,7 @@ export class SkiaText {
   drawPainted(
     canvas: Canvas,
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     top: number,
     width: number,
@@ -404,14 +419,14 @@ export class SkiaText {
   }
 
   /** Canvas2D replaces ASCII whitespace with spaces without collapsing advances. */
-  measureCanvas(value: string, style: TypographyState): TextMetrics {
+  measureCanvas(value: string, style: ParagraphTypography): TextMetrics {
     return this.#paragraph.measure(value, style, undefined, null, null, true);
   }
 
   drawCanvas(
     canvas: Canvas,
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     top: number,
     width: number,
@@ -433,10 +448,15 @@ export class SkiaText {
   }
 
   editingLayout(
-    ...args: Parameters<SkiaParagraphText["editingLayout"]>
+    value: string,
+    style: ParagraphTypography,
+    width: number,
+    color?: InputColor,
+    styled?: StyledParagraph | null,
+    paint?: StyledParagraphPaint | null,
   ): ReturnType<SkiaParagraphText["editingLayout"]> {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    return this.#paragraph.editingLayout(...args);
+    return this.#paragraph.editingLayout(value, style, width, color, styled, paint);
   }
 
   get asyncEditingLayout(): boolean {
@@ -450,19 +470,35 @@ export class SkiaText {
     );
   }
 
-  editingLayoutAsync(
-    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
-  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+  editingLayoutAsync({
+    value,
+    style,
+    width,
+    color,
+    styled,
+    paint,
+    signal,
+  }: EditingLayoutRequest): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
-    return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
+    return this.#trackEditingLayout(
+      this.#paragraph.editingLayoutAsync({ value, style, width, color, styled, paint, signal }),
+    );
   }
 
   /** Editor surfaces replay pending geometry through their input queue. */
   deferredEditingLayout(
     changed: () => void,
-    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+    { value, style, width, color, styled, paint, signal }: EditingLayoutRequest,
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
-    return this.#deferredEditingLayout(hasLongEditorLine(args[0]), changed, args);
+    return this.#deferredEditingLayout(hasLongEditorLine(value), changed, {
+      value,
+      style,
+      width,
+      color,
+      styled,
+      paint,
+      signal,
+    });
   }
 
   /** Rich paragraphs wrap as one shaping unit, including authored hard breaks. */
@@ -470,9 +506,9 @@ export class SkiaText {
   #richYield: Promise<void> | null = null;
   async richEditingLayout(
     changed: () => void,
-    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+    { value, style, width, color, styled, paint, signal }: EditingLayoutRequest,
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
-    if (!this.kit.ParagraphBuilder.runAsync && args[0].length < EDITOR_LINE_LIMIT) {
+    if (!this.kit.ParagraphBuilder.runAsync && value.length < EDITOR_LINE_LIMIT) {
       if (performance.now() - this.#richStarted >= 8) {
         const elapsed = performance.now() - this.#richStarted;
         this.#richYield ??= new Promise<void>((resolve) =>
@@ -485,30 +521,56 @@ export class SkiaText {
         );
         await this.#richYield;
       }
-      if (args[6]?.aborted) throw args[6].reason;
+      if (signal?.aborted) throw signal.reason;
     }
-    return this.#deferredEditingLayout(args[0].length >= EDITOR_LINE_LIMIT, changed, args, true);
+    return this.#deferredEditingLayout(
+      value.length >= EDITOR_LINE_LIMIT,
+      changed,
+      {
+        value,
+        style,
+        width,
+        color,
+        styled,
+        paint,
+        signal,
+      },
+      true,
+    );
   }
 
   #deferredEditingLayout(
     large: boolean,
     changed: () => void,
-    args: Parameters<SkiaParagraphText["editingLayoutAsync"]>,
+    { value, style, width, color, styled, paint, signal }: EditingLayoutRequest,
     refuseFailure = false,
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
     if (!this.#rasterThread || !large)
-      return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
+      return this.#trackEditingLayout(
+        this.#paragraph.editingLayoutAsync({ value, style, width, color, styled, paint, signal }),
+      );
     // Worker builds own a separate font provider. A failed worker must not
     // hold the main-thread font-change barrier while its editor stays open.
-    const owner = args[6],
+    const owner = signal,
       controller = new AbortController();
-    const abort = () => controller.abort(owner!.reason);
+    const abort = () => {
+      controller.abort(owner?.reason);
+    };
     if (owner?.aborted) abort();
     else owner?.addEventListener("abort", abort, { once: true });
-    args[6] = controller.signal;
     this.#workerBuilds.add(controller);
-    return this.#workerEditingLayout(changed, ...args, refuseFailure).finally(() => {
+    return this.#workerEditingLayout(
+      changed,
+      value,
+      style,
+      width,
+      color,
+      styled,
+      paint,
+      controller.signal,
+      refuseFailure,
+    ).finally(() => {
       owner?.removeEventListener("abort", abort);
       this.#workerBuilds.delete(controller);
     });
@@ -528,7 +590,7 @@ export class SkiaText {
   async #workerEditingLayout(
     changed: () => void,
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor = this.kit.BLACK,
     styled: StyledParagraph | null = null,
@@ -537,11 +599,17 @@ export class SkiaText {
     refuseFailure = false,
   ): Promise<ReturnType<SkiaParagraphText["editingLayout"]>> {
     if (signal?.aborted) throw signal.reason;
-    const raster = this.#rasterThread!,
-      tiles = this.#tiles!;
+    const raster = this.#rasterThread,
+      tiles = this.#tiles;
+    if (!raster || !tiles) throw new Error("Text raster worker is not initialized");
     const colors: Record<string, readonly number[]> = {};
-    for (const { format } of styled?.state.ranges ?? [])
-      for (const value of [format.foreground, format.background, format.decorationColor])
+    for (const { format, badge } of styled?.state.ranges ?? [])
+      for (const value of [
+        format.foreground,
+        format.background,
+        format.decorationColor,
+        badge?.labelColor,
+      ])
         if (value !== undefined && paint)
           colors[JSON.stringify(value)] = Array.from(paint.color(value));
     const input: RasterParagraphInput = {
@@ -590,14 +658,28 @@ export class SkiaText {
           // A new document/font generation retries with a fresh owner; both
           // owner cancellation and renderer disposal release this parked build.
           await new Promise<never>((_resolve, reject) => {
-            if (signal!.aborted) reject(signal!.reason);
-            else signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+            if (!signal) throw new Error("Parked text layout has no cancellation owner");
+            // Preserve the owner's native cancellation reason identity.
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+            if (signal.aborted) reject(signal.reason);
+            else
+              signal.addEventListener(
+                "abort",
+                () => {
+                  // Preserve the owner's native cancellation reason identity.
+                  // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+                  reject(signal.reason);
+                },
+                { once: true },
+              );
           });
         }
         await new Promise<void>((resolve, reject) => {
           const abort = () => {
             clearTimeout(timer);
-            reject(signal!.reason);
+            // Preserve the owner's native cancellation reason identity.
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+            reject(signal?.reason);
           };
           const timer = setTimeout(
             () => {
@@ -679,7 +761,7 @@ export class SkiaText {
    *  box's top-left, or null. */
   linkAt(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph,
     x: number,
@@ -695,7 +777,7 @@ export class SkiaText {
   /** The word under (x, y), relative to the text box's top-left, or "". */
   wordAt(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     x: number,
@@ -716,7 +798,7 @@ export class SkiaText {
    *  `SkiaParagraphText.offsetAt`. */
   offsetAt(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     x: number,

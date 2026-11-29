@@ -67,14 +67,18 @@ export async function bootstrapCanvasUi() {
     });
     cleanups.push(() => owner.dispose());
     const bootPresentation = createRetainedBootPresentation(host.environment);
-    cleanups.push(() => bootPresentation.dispose());
+    cleanups.push(() => {
+      bootPresentation.dispose();
+    });
     cleanups.push(bindBootPresentation(bootPresentation));
     const router = new DesktopInputRouter(
       host.inputRoots,
       owner.windows,
       skiaKeyboardIngress(host, desktop.keyboard, desktop.keyDelivery),
     );
-    cleanups.push(() => router.dispose());
+    cleanups.push(() => {
+      router.dispose();
+    });
     let active = true;
     cleanups.push(() => {
       active = false;
@@ -149,9 +153,15 @@ export async function bootstrapCanvasUi() {
           if (sample.kind === "down") revokeRemoteDesktopControl();
           return router.key(sample, admission);
         },
-        cancelPointer: (id) => router.cancelPointer(id),
-        blur: () => router.blur(),
-        resize: (publish) => router.recoverGeometry(publish),
+        cancelPointer: (id) => {
+          router.cancelPointer(id);
+        },
+        blur: () => {
+          router.blur();
+        },
+        resize: (publish) => {
+          router.recoverGeometry(publish);
+        },
       }),
     );
     let disposal: Promise<void> | null = null;

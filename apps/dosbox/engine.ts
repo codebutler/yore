@@ -6,7 +6,7 @@
 //   - plays the PCM the worker ships out on a real main-thread AudioContext,
 //     connected to the shared master gain so system volume/mute apply,
 //   - for the persistent drive, runs a sync-VFS servicer: the worker's C:\ is a
-//     live VFSFS view of /Home/Library/DOS (no bulk copy, no two-way mirror),
+//     live VFSFS view of /Home/Library/dosbox (no bulk copy, no two-way mirror),
 //   - owns lifecycle: teardown terminates the worker; relaunch spawns a fresh
 //     one (the wasm can't be re-instantiated in place).
 //
@@ -33,8 +33,15 @@ import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 // The VFS folder that backs the persistent C: drive.
-const DOS_DIR = "/Home/Library/DOS";
+/** The persistent C:\\ drive: DOSBox's data folder. */
+const dosDir = () => vfs.appDataFolder("dosbox");
 const WORKER_URL = new URL("./dosbox-worker.ts", import.meta.url);
 // Repo-root base the worker fetches vendored assets against (3 dirs deep).
 const BASE = new URL("../../", import.meta.url).href;
@@ -44,7 +51,7 @@ const BASE = new URL("../../", import.meta.url).href;
  * persistent VFS-backed drive:
  *   { bytes, name, run? } → write bytes to C:\<name>, then run `run`.
  *   { zipBytes }          → extract a zip onto C:, land at C:\>.
- * Omit `program` entirely for the persistent /Home/Library/DOS mount.
+ * Omit `program` entirely for the persistent /Home/Library/dosbox mount.
  */
 export type DosProgram =
   | { bytes: Uint8Array; name: string; run?: string }
@@ -58,6 +65,7 @@ export interface EngineInstance {
 }
 
 let instance: EngineInstance | null = null; // resolved after bootEngine()
+const readInstance = () => instance;
 let bootPromise: Promise<EngineInstance> | null = null; // in-flight boot, dedup'd
 const bootGate = createBootGate("dosbox");
 
@@ -72,7 +80,7 @@ export interface BootEngineOptions {
 }
 
 // Boot DOSBox with the given retained Canvas. With no `program`, C:\ is the live
-// VFS-backed persistent drive (/Home/Library/DOS); with a `program`, a
+// VFS-backed persistent drive (/Home/Library/dosbox); with a `program`, a
 // transient in-memory C: holds just that file/zip. Dedup'd: concurrent
 // callers share one boot.
 export async function bootEngine({
@@ -87,8 +95,8 @@ export async function bootEngine({
   const token: BootAttempt = bootGate.begin();
   bootPromise = (async () => {
     if (persistent) {
-      await ensureVfsDir(DOS_DIR).catch((e: unknown) =>
-        console.warn("[dosbox] /Home/Library/DOS ensure failed:", e),
+      await ensureVfsDir(dosDir()).catch((e: unknown) =>
+        console.warn("[dosbox] data folder ensure failed:", e),
       );
     }
     bootGate.throwIfCancelled(token);
@@ -103,20 +111,23 @@ export async function bootEngine({
 
     // ── sync-VFS servicer for the persistent C: drive ─────────────────────────
     // The worker's VFSFS client blocks on Atomics.wait over this SAB; we service
-    // each request against the async VFS (/Home/Library/DOS) and notify back.
+    // each request against the async VFS (/Home/Library/dosbox) and notify back.
     // Transient boots need no servicer (files live in MEMFS in the worker).
     let sab: SharedArrayBuffer | undefined;
     let servicer: { service: () => Promise<void> } | null = null;
     if (persistent) {
       sab = createSab();
-      const backing = vfsSyncBacking(vfs, DOS_DIR);
+      const root = dosDir();
+      const backing = vfsSyncBacking(vfs, root);
       servicer = createServicer(sab, backing);
-      // Evict the read-cache when /Home/Library/DOS changes under us (a file
+      // Evict the read-cache when the data folder changes under us (a file
       // dropped in Filer); the guest's own writes stay self-consistent.
-      const dosWatch = vfs.watch(DOS_DIR, (e) => {
+      const dosWatch = vfs.watch(root, (e) => {
         if (e.path) backing.invalidatePath(e.path);
       });
-      cleanups.push(() => dosWatch.cancel());
+      cleanups.push(() => {
+        dosWatch.cancel();
+      });
     }
 
     // One shared host-backed PCM scheduler handles browser Web Audio and the
@@ -138,7 +149,9 @@ export async function bootEngine({
     const ready = new Promise<void>((res, rej) => {
       bootResolve = res;
       bootReject = rej;
-      setTimeout(() => rej(new Error("dosbox: worker never became ready")), 60_000);
+      setTimeout(() => {
+        rej(new Error("dosbox: worker never became ready"));
+      }, 60_000);
     });
     token.abort = () => {
       bootReject(new BootCancelledError("dosbox"));
@@ -180,11 +193,15 @@ export async function bootEngine({
           if (m.text && onTitle) onTitle(m.text);
           break;
         case "exit":
-          setTimeout(async () => {
-            if (instance?.worker !== worker) return;
-            const { quitApp } = await import("../../sdk/system/apps.ts");
-            if (instance?.worker !== worker) return;
-            quitApp("dosbox");
+          setTimeout(() => {
+            (async () => {
+              if (readInstance()?.worker !== worker) return;
+              const { quitApp } = await import("../../sdk/system/apps.ts");
+              if (readInstance()?.worker !== worker) return;
+              return quitApp("dosbox");
+            })().catch((error: unknown) => {
+              console.warn("[dosbox] quit failed:", error);
+            });
           }, 0);
           break;
         case "err":
@@ -217,7 +234,9 @@ export async function bootEngine({
         release: "desktop",
         clickDetail: true,
         wheelDeltaMode: true,
-        onDesktopPointer: (handler, signal) => onPointer(handler, { signal }),
+        onDesktopPointer: (handler, signal) => {
+          onPointer(handler, { signal });
+        },
       }),
     );
 

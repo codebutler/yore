@@ -13,6 +13,8 @@ export class NativeWorkerWebGLCanvas extends EventTarget {
       this[name] = value;
     },
     removeProperty(name) {
+      // CSS-style properties are an open object namespace, not indexed collection entries.
+      // oxlint-disable-next-line typescript/no-dynamic-delete
       delete this[name];
     },
   };

@@ -18,6 +18,7 @@ const stop = () => {
   } catch {}
 };
 process.on("exit", stop);
+/** @param {number} ms @returns {Promise<void>} */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await sleep(900);
 const CHROME =
@@ -28,13 +29,15 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--disable-dev-shm-usage"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-page.on("pageerror", (e) => console.log("[pageerror]", e.message.split("\n")[0]));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message.split("\n")[0]);
+});
 await page.addInitScript(() => {
   try {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
-await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${String(port)}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[cbwin] desktop up");
 
@@ -42,6 +45,7 @@ console.log("[cbwin] desktop up");
 // (noTitlebar, canvas WITHOUT data-no-drag).
 const setup = await page.evaluate(async () => {
   const { mountWindow } = await import("/sdk/system/windows/mount.ts");
+  /** @param {string} title @param {number} left @param {number} top @param {boolean} noDrag */
   async function mk(title, left, top, noDrag) {
     const win = await mountWindow({
       app: "linux",
@@ -49,7 +53,12 @@ const setup = await page.evaluate(async () => {
       width: 320,
       height: 220,
       noTitlebar: true,
+      /** @param {unknown} win @param {unknown} [root] */
       setup(win, root) {
+        if (!(root instanceof Element) && !(root instanceof DocumentFragment))
+          throw new Error(
+            "Historical cbwin probe requires a DOM setup root; mountWindow now supplies renderer-backed widgets",
+          );
         const c = document.createElement("canvas");
         c.width = 320;
         c.height = 220;
@@ -60,15 +69,27 @@ const setup = await page.evaluate(async () => {
         root.appendChild(c);
       },
     });
-    win.style.left = left + "px";
-    win.style.top = top + "px";
+    if (!(win instanceof HTMLElement))
+      throw new Error(
+        "Historical cbwin probe requires a DOM window; mountWindow now returns a semantic Window",
+      );
+    win.style.left = String(left) + "px";
+    win.style.top = String(top) + "px";
     win.dataset.probe = title;
     return win;
   }
   const csd = await mk("csd", 120, 120, true);
   const ctrl = await mk("ctrl", 600, 120, false);
   const titleEl = csd.querySelector(".yore-titlebar, .yore-titlebar");
-  const cRect = csd.$root?.querySelector(".probe-canvas")?.getBoundingClientRect();
+  /** @type {unknown} */
+  const legacyRoot = Reflect.get(csd, "$root");
+  if (
+    legacyRoot != null &&
+    !(legacyRoot instanceof Element) &&
+    !(legacyRoot instanceof DocumentFragment)
+  )
+    throw new TypeError("Historical cbwin probe requires a DOM window root");
+  const cRect = legacyRoot?.querySelector(".probe-canvas")?.getBoundingClientRect();
   return {
     noTitlebarAttr: csd.hasAttribute("no-titlebar"),
     hasTitlebarEl: !!titleEl,
@@ -85,9 +106,9 @@ console.log("[cbwin] mounted: " + JSON.stringify(setup));
 // (1) decoration
 console.log(
   "[cbwin] (1) no-titlebar=" +
-    setup.noTitlebarAttr +
+    String(setup.noTitlebarAttr) +
     " titlebarVisible=" +
-    setup.titlebarVisible +
+    String(setup.titlebarVisible) +
     " => " +
     (setup.noTitlebarAttr && !setup.titlebarVisible ? "single decoration ✓" : "✗"),
 );
@@ -95,24 +116,32 @@ console.log(
 // (2) style.left/top reposition (what surfaceMoveRequested does)
 const repositioned = await page.evaluate(() => {
   const w = document.querySelector('.yore-window[data-probe="csd"]');
+  if (!(w instanceof HTMLElement)) throw new Error("Probe DOM window is absent");
   const b = w.offsetLeft;
-  w.style.left = b + 170 + "px";
+  w.style.left = String(b + 170) + "px";
   return { before: b, after: w.offsetLeft };
 });
 console.log(
   "[cbwin] (2) style.left " +
-    repositioned.before +
+    String(repositioned.before) +
     "→" +
-    repositioned.after +
+    String(repositioned.after) +
     " => " +
     (repositioned.after - repositioned.before > 150 ? "repositions ✓" : "✗"),
 );
 
 // (3) drag the CSD canvas (data-no-drag) — window must NOT move (clicks go to guest)
+/** @param {string} probe */
 async function dragCanvas(probe) {
   const r = await page.evaluate((p) => {
     const w = document.querySelector(`.yore-window[data-probe="${p}"]`);
-    const c = w.$root.querySelector(".probe-canvas");
+    if (!(w instanceof HTMLElement)) throw new Error("Probe DOM window is absent");
+    /** @type {unknown} */
+    const root = Reflect.get(w, "$root");
+    if (!(root instanceof Element) && !(root instanceof DocumentFragment))
+      throw new TypeError("Historical cbwin probe requires a DOM window root");
+    const c = root.querySelector(".probe-canvas");
+    if (!c) throw new Error("Probe canvas is absent");
     const b = c.getBoundingClientRect();
     return { left: w.offsetLeft, top: w.offsetTop, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
   }, probe);
@@ -129,6 +158,7 @@ async function dragCanvas(probe) {
   await sleep(200);
   const after = await page.evaluate((p) => {
     const w = document.querySelector(`.yore-window[data-probe="${p}"]`);
+    if (!(w instanceof HTMLElement)) throw new Error("Probe DOM window is absent");
     return { left: w.offsetLeft, top: w.offsetTop };
   }, probe);
   return {

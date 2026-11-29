@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { afterEach, expect, test } from "bun:test";
 import { keyContextFromPath } from "./browser-key-input.ts";
 import {
@@ -24,7 +25,10 @@ test("a control that lists its keys claims only those", () => {
 test("the attribute carries the list: absent, every key, or a JSON list", () => {
   expect(localKeysAttribute({})).toBeNull();
   expect(localKeysAttribute({ keyboard: true })).toBe("");
-  const value = localKeysAttribute({ keyboard: true, localKeys: ["ArrowUp", " "] })!;
+  const value = requireFixture(
+    localKeysAttribute({ keyboard: true, localKeys: ["ArrowUp", " "] }),
+    'local-keys.test.ts:27: expected localKeysAttribute({ keyboard: true, localKeys: ["ArrowUp", " "] })',
+  );
   expect(localKeysAttributeAllows(value, "ArrowUp")).toBe(true);
   expect(localKeysAttributeAllows(value, " ")).toBe(true);
   expect(localKeysAttributeAllows(value, "o")).toBe(false);

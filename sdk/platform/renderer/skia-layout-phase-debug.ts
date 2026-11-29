@@ -18,7 +18,9 @@ export function layoutPhaseDebugEnabled(): boolean {
   }
   if (enabled)
     (globalThis as { yoreSkiaLayoutPhases?: unknown }).yoreSkiaLayoutPhases = {
-      reset: () => records.clear(),
+      reset: () => {
+        records.clear();
+      },
       legacyVisibility: (value: boolean) => {
         legacyVisibility = value;
       },

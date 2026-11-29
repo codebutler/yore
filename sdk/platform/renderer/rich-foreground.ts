@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { RICH_TEXT_PAGE_BLOCKS } from "./rich-text-profiles.ts";
 import {
   parseRichStyle,
@@ -33,19 +34,20 @@ export function resolveRichForeground(
 ): ThemeColor {
   const tag = node.namespace === "http://www.w3.org/1999/xhtml" ? node.tagName : undefined;
   const ua =
-    tag === "A" && node.attributes.href !== undefined
+    tag === "A" && propertyAt(node.attributes, "href") !== undefined
       ? host.link
       : tag === "MARK"
         ? host.mark
         : parent;
   let defaults: ThemeColor = ua;
-  if (tag === "FONT" && node.attributes.color) defaults = host.css(node.attributes.color);
+  const authoredColor = propertyAt(node.attributes, "color");
+  if (tag === "FONT" && authoredColor) defaults = host.css(authoredColor);
   if (tag === "A") defaults = RICH_TEXT_PAGE_BLOCKS.link;
   if (tag === "BLOCKQUOTE") defaults = RICH_TEXT_PAGE_BLOCKS.quote.foreground;
-  let declarations = parseRichStyle(node.attributes.style ?? "");
+  let declarations = parseRichStyle(propertyAt(node.attributes, "style") ?? "");
   if (declarations.some((value) => value.property.startsWith("--")))
     throw new Error("Rich foreground custom-property scope is unresolved");
-  const encoded = node.attributes[richTextColorAttribute];
+  const encoded = propertyAt(node.attributes, richTextColorAttribute);
   const semantic = encoded === undefined ? null : decodeRichTextColor(encoded);
   let replacement: RichStyleDeclaration | undefined;
   if (semantic) {
@@ -70,8 +72,10 @@ export function resolveRichForeground(
   if (winner.kind !== "absent") {
     const declaration = winner.declaration;
     const value = declaration.value.toLowerCase();
-    if (declaration === replacement) color = semantic!;
-    else if (value === "inherit" || value === "unset" || value === "currentcolor") color = parent;
+    if (declaration === replacement) {
+      if (!semantic) throw new Error("Rich foreground replacement has no semantic color");
+      color = semantic;
+    } else if (value === "inherit" || value === "unset" || value === "currentcolor") color = parent;
     else if (value === "initial") color = host.initial;
     else if (value === "revert") color = ua;
     else if (value === "revert-layer") color = defaults;

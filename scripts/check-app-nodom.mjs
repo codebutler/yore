@@ -23,11 +23,14 @@ const forbiddenCanvasCasts = spawnSync(
 );
 // CI images do not always have rg. The AST walk below is the authoritative
 // scan; a missing binary must not fail the gate before that walk runs.
-if (forbiddenCanvasCasts.error && forbiddenCanvasCasts.error.code !== "ENOENT") {
+if (
+  forbiddenCanvasCasts.error &&
+  !("code" in forbiddenCanvasCasts.error && forbiddenCanvasCasts.error.code === "ENOENT")
+) {
   console.error("No-DOM source scan failed:", forbiddenCanvasCasts.error);
   process.exit(1);
 }
-if (!forbiddenCanvasCasts.error && ![0, 1].includes(forbiddenCanvasCasts.status)) {
+if (!forbiddenCanvasCasts.error && ![0, 1].includes(forbiddenCanvasCasts.status ?? -1)) {
   console.error("No-DOM source scan failed:", forbiddenCanvasCasts.stderr);
   process.exit(1);
 }
@@ -50,15 +53,16 @@ const nativeCanvasNames = new Set([
   "OffscreenCanvas",
   "OffscreenCanvasRenderingContext2D",
 ]);
-const implementationPath = (file) =>
+const implementationPath = /** @param {string} file */ (file) =>
   file.includes("/worker/") || file.endsWith("-worker.ts") || file.endsWith("-worker.tsx");
 const listed = spawnSync("git", ["ls-files", ...APP_ROOTS], { encoding: "utf8" });
 if (listed.error || listed.status !== 0) {
   console.error("No-DOM file discovery failed:", listed.error || listed.stderr);
   process.exit(1);
 }
+/** @type {string[]} */
 const nativeFindings = [];
-if (listed.status === 0) {
+{
   for (const file of listed.stdout.split("\n")) {
     if (!/\.tsx?$/.test(file) || file.endsWith(".test.ts") || !existsSync(file)) continue;
     if (implementationPath(file)) continue;
@@ -69,10 +73,13 @@ if (listed.status === 0) {
       true,
       file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
     );
+    /** @param {ts.Node} node */
     const visit = (node) => {
       if (ts.isIdentifier(node) && nativeCanvasNames.has(node.text)) {
         const position = source.getLineAndCharacterOfPosition(node.getStart(source));
-        nativeFindings.push(`${file}:${position.line + 1}:${position.character + 1}: ${node.text}`);
+        nativeFindings.push(
+          `${file}:${String(position.line + 1)}:${String(position.character + 1)}: ${node.text}`,
+        );
       }
       ts.forEachChild(node, visit);
     };

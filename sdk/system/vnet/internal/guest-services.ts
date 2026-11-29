@@ -17,6 +17,7 @@
 // idempotent. The 9P server + VFS load lazily on the first guest connection so
 // bringing the LAN up doesn't pull them in.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { serveCtlTcp } from "../../../lib/emulator/internal/guest-ctl/tcp.ts";
 import { CTL_PORT, type CtlSeams } from "../../../lib/emulator/internal/guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
@@ -29,11 +30,13 @@ let registered = false;
 let registering: Promise<void> | null = null;
 
 /** Test-only: undo ensureGuestServices so later files can re-register. */
-export async function resetGuestServicesForTests(): Promise<void> {
-  registered = false;
-  registering = null;
-  unregisterService(CTL_PORT);
-  unregisterService(NINEP_TCP_PORT);
+export function resetGuestServicesForTests(): Promise<void> {
+  return promiseFrom(() => {
+    registered = false;
+    registering = null;
+    unregisterService(CTL_PORT);
+    unregisterService(NINEP_TCP_PORT);
+  });
 }
 
 // ---- The shared 9P server + cid namespace -------------------------------
@@ -127,14 +130,16 @@ function buildSeams(): CtlSeams {
 export async function ensureGuestServices() {
   if (registered) return;
   if (registering) return registering;
-  registering = (async () => {
-    serveCtlTcp(buildSeams());
+  registering = (() => {
+    return promiseFrom(() => {
+      serveCtlTcp(buildSeams());
 
-    // TCP transport over the shared server; cids come from the shared allocator
-    // so they can never collide with a virtio-9p mount's cid.
-    serveNinePTcp(lazyServer, { allocCid });
+      // TCP transport over the shared server; cids come from the shared allocator
+      // so they can never collide with a virtio-9p mount's cid.
+      serveNinePTcp(lazyServer, { allocCid });
 
-    registered = true;
+      registered = true;
+    });
   })();
   await registering;
 }

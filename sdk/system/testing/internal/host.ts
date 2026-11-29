@@ -11,6 +11,7 @@
 
 import { YoreError } from "../../../std/errors.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
+import type { Command } from "../../../gui/commands.ts";
 import type { DriverModifiers, IncomingLetter } from "../../testing.ts";
 import type { MailFolder, MailItem } from "../../mail.ts";
 import type { PackageInfo } from "../../packages.ts";
@@ -30,12 +31,23 @@ export interface FrameData {
   pixel(x: number, y: number): Promise<[number, number, number, number]>;
 }
 
+/** One thing the user does in a dialog form while its `showDialog()`
+ *  waits (`TestForm.nextDialog`): type into a control, click one, or press
+ *  a key on the dialog. */
+export type DialogStep =
+  | { readonly kind: "type"; readonly name: string; readonly text: string }
+  | { readonly kind: "click"; readonly name: string }
+  | { readonly kind: "press"; readonly key: string };
+
 /** One form of the program under test, as the test drives it. */
 export interface FormDriver {
   /** The form's name (Form1). */
   readonly name: string;
   /** The named control's live widget; throws `Form1 has no control "x"`. */
   lookup(name: string): Widget;
+  /** The window's command `name` (its Enabled, Checked, label and icon as
+   *  the form left them); throws when the window has none. */
+  command(name: string): Command;
   /** Whether the form is on screen. */
   isShown(): boolean;
   click(name: string): Promise<void>;
@@ -71,6 +83,10 @@ export interface FormDriver {
   close(): Promise<void>;
   /** Another form of the same running program. */
   open(form: string): Promise<FormDriver>;
+  /** Queue a step for the dialog form `form` the program shows next: it
+   *  runs, in order with the other queued steps, while that dialog's
+   *  `showDialog()` waits. */
+  dialogStep(form: string, step: DialogStep): void;
 }
 
 /** The fake desktop services a test reads and arranges: the views the
@@ -80,8 +96,11 @@ export interface FakeSet {
   readonly files: {
     read(path: string): string | null;
     write(path: string, text: string): void;
+    remove(path: string): void;
     exists(path: string): boolean;
     list(folder: string): readonly string[];
+    onNext(operation: "read" | "write" | "remove" | "uniqueName" | "list", run: () => void): void;
+    failNext(operation: "read" | "write" | "remove" | "uniqueName" | "list", message: string): void;
   };
   readonly dialogs: {
     answer(match: string, choice: string | boolean | null): void;

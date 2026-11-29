@@ -17,7 +17,10 @@ export class ScreensaverKeyboardShield {
   #operation = 0;
   #record: ShieldRecord | null = null;
 
-  acquire(broker: KeyboardBroker, onInput: () => boolean | void): ScreensaverKeyboardShieldReceipt {
+  acquire(
+    broker: KeyboardBroker,
+    onInput: () => boolean | undefined,
+  ): ScreensaverKeyboardShieldReceipt {
     const operation = ++this.#operation;
     const previous = this.#record;
     this.#record = null;
@@ -32,13 +35,14 @@ export class ScreensaverKeyboardShield {
       return this.#receipt(record);
     }
 
+    const currentRecord = () => this.#record;
     if (previous) previous.dispose();
-    if (this.#operation !== operation || this.#record) return this.#staleReceipt();
+    if (this.#operation !== operation || currentRecord()) return this.#staleReceipt();
 
     const dispose = broker("screensaver", () => {
       return onInput();
     });
-    if (this.#operation !== operation || this.#record) {
+    if (this.#operation !== operation || currentRecord()) {
       dispose();
       return this.#staleReceipt();
     }
@@ -64,7 +68,9 @@ export class ScreensaverKeyboardShield {
   #receipt(record: ShieldRecord): ScreensaverKeyboardShieldReceipt {
     return Object.freeze({
       current: () => this.#record === record,
-      release: () => this.#release(record),
+      release: () => {
+        this.#release(record);
+      },
     });
   }
 

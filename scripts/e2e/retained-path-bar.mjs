@@ -1,5 +1,6 @@
 // Browser proof for the retained PathBar/listbox composition used by Filer.
 
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
@@ -8,12 +9,14 @@ const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 mkdirSync(out, { recursive: true });
 
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1380, height: 920 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Path Bar ${Date.now().toString(36)}`;
@@ -38,15 +41,18 @@ try {
   await filer.screenshot({ path: `${out}/pc-950-retained-filer-path-bar.png` });
 
   const geometry = await filer.evaluate((windowElement) => {
-    const root = windowElement.$root || windowElement.shadowRoot;
+    const inspection = window.__pcE2E;
+    if (!inspection) throw new Error("Browser inspection was not initialized");
+    const root = inspection.root(windowElement);
+    if (!root) throw new Error("Filer root is missing");
     const toolbar = root.querySelector('[data-yore-recipe="toolbar"]:not([hidden])');
     const pathButton = root.querySelector('button[aria-label="Type a path"]');
     const pathBar = pathButton?.parentElement;
     const children = toolbar ? [...toolbar.children] : [];
     return {
-      toolbar: toolbar?.getBoundingClientRect().toJSON() || null,
-      pathBar: pathBar?.getBoundingClientRect().toJSON() || null,
-      children: children.map((child) => child.getBoundingClientRect().toJSON()),
+      toolbar: toolbar ? inspection.box(toolbar.getBoundingClientRect()) : null,
+      pathBar: pathBar ? inspection.box(pathBar.getBoundingClientRect()) : null,
+      children: children.map((child) => inspection.box(child.getBoundingClientRect())),
     };
   });
   assert.ok(geometry.toolbar, "Filer should render a visible retained toolbar");
@@ -70,14 +76,18 @@ try {
   assert.ok(firstLabel.length > 0);
 
   const popupGeometry = await page.evaluate(() => {
-    const field = document
-      .querySelector('.yore-window[app="filer"]')
-      ?.$root?.querySelector('input[aria-label="Path"]');
+    const inspection = window.__pcE2E;
+    if (!inspection) throw new Error("Browser inspection was not initialized");
+    const field = inspection
+      .root(document.querySelector('.yore-window[app="filer"]'))
+      ?.querySelector('input[aria-label="Path"]');
     const popup = document.querySelector('[data-yore-retained-portal] [role="listbox"]');
     return {
-      field: field?.getBoundingClientRect().toJSON() || null,
-      frame: field?.parentElement?.getBoundingClientRect().toJSON() || null,
-      popup: popup?.getBoundingClientRect().toJSON() || null,
+      field: field ? inspection.box(field.getBoundingClientRect()) : null,
+      frame: field?.parentElement
+        ? inspection.box(field.parentElement.getBoundingClientRect())
+        : null,
+      popup: popup ? inspection.box(popup.getBoundingClientRect()) : null,
     };
   });
   assert.ok(popupGeometry.field && popupGeometry.frame && popupGeometry.popup);

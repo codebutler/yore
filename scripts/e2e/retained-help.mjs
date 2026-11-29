@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Trusted document rendering, navigation, tabs, tree, lifecycle, and visual proof for Help.
 
 import assert from "node:assert/strict";
@@ -7,12 +8,14 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1120, height: 800 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Help ${Date.now().toString(36)}`;
@@ -33,10 +36,9 @@ try {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [820, 560]);
   if (process.env.YORE_E2E_MEASURE === "1") {
     const measurements = await win.evaluate((node) => {
-      const root =
-        node.$root ??
-        node.shadowRoot?.querySelector(".yore-window-body")?.shadowRoot ??
-        node.shadowRoot;
+      const root = window.__pcE2E?.root(node);
+      if (!root) throw new Error("Help root is missing");
+      /** @param {Element|null|undefined} element */
       const describe = (element) => {
         if (!(element instanceof HTMLElement)) return null;
         const rect = element.getBoundingClientRect();

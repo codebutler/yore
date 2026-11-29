@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -17,7 +18,10 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
 
 for (const mode of ["row", "column"] as const) {
   test(`collapsed window skips hidden ${mode} text and restores body layout and pixels`, () => {
-    const surface = kit.MakeSurface(400, 240)!;
+    const surface = requireFixture(
+      kit.MakeSurface(400, 240),
+      "skia-window-collapse-text.test.ts:20: expected kit.MakeSurface(400, 240)",
+    );
     const text = new SkiaText(kit, { ui: face, mono: face });
     const renderer = new SkiaWidgetRenderer();
     const root = new Window({
@@ -90,7 +94,10 @@ for (const mode of ["row", "column"] as const) {
       const captionRect = tree.layout.get(caption.id).textRect;
       expect(body.width).toBeGreaterThan(0);
       expect(body.height).toBeGreaterThan(0);
-      expect(captionRect!.width).toBeGreaterThan(0);
+      expect(
+        requireFixture(captionRect, "skia-window-collapse-text.test.ts:93: expected captionRect")
+          .width,
+      ).toBeGreaterThan(0);
       const before = pixels();
       for (let i = 0; i < 2; i++) {
         calls.length = 0;
@@ -128,8 +135,18 @@ for (const mode of ["row", "column"] as const) {
       root.toggleCollapse();
       expect(tree.rect(root.id)).toEqual(body);
       expect(tree.scene.get(caption.id).state.content.text).toBe("Show previous tip");
-      expect(tree.layout.get(caption.id).textRect!.width).toBeGreaterThan(0);
-      expect(tree.layout.get(caption.id).textRect!.height).toBeGreaterThan(0);
+      expect(
+        requireFixture(
+          tree.layout.get(caption.id).textRect,
+          "skia-window-collapse-text.test.ts:131: expected tree.layout.get(caption.id).textRect",
+        ).width,
+      ).toBeGreaterThan(0);
+      expect(
+        requireFixture(
+          tree.layout.get(caption.id).textRect,
+          "skia-window-collapse-text.test.ts:132: expected tree.layout.get(caption.id).textRect",
+        ).height,
+      ).toBeGreaterThan(0);
       expect(pixels()).not.toEqual(before);
     } finally {
       mounted.dispose();

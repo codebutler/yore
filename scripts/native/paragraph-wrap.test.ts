@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
@@ -11,7 +12,7 @@ const nativeTest = library ? test : test.skip;
 nativeTest(
   "native SkParagraph emergency wrapping retains hit-test offsets and releases resources",
   () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(required(library, "scripts/native/paragraph-wrap.test.ts:14"));
     const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
       .buffer;
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
@@ -45,7 +46,7 @@ nativeTest(
 );
 
 nativeTest("native SkParagraph accepts distinct range slants and retires their shapes", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(required(library, "scripts/native/paragraph-wrap.test.ts:48"));
   const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
     .buffer;
   const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));

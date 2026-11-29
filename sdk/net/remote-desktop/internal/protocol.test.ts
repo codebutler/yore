@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { bytesToHex } from "../../../std/hex.ts";
 import { sign } from "../../../system/identity.ts";
 import type { Program } from "../../../system/program/internal/program.ts";
@@ -121,17 +122,20 @@ test("remote input rejects malformed values before renderer admission", () => {
 });
 
 test("input survives an in-flight frame ACK but never crosses a control grant", () => {
-  const sample = parseRemoteInput(
-    {
-      sid: "session-1",
-      frame: 12,
-      seq: 5,
-      lease: 3,
-      type: "text",
-      sample: { text: "hello" },
-    },
-    "session-1",
-  )!;
+  const sample = requireFixture(
+    parseRemoteInput(
+      {
+        sid: "session-1",
+        frame: 12,
+        seq: 5,
+        lease: 3,
+        type: "text",
+        sample: { text: "hello" },
+      },
+      "session-1",
+    ),
+    'protocol.test.ts:124: expected parseRemoteInput( { sid: "session-1", frame: 12, seq: 5, lease: 3, type: "text", sample: { text: "hello" }, }, "session-1", )',
+  );
   // Frame 12 may have reached the client while its ACK is still in flight.
   expect(inputMatchesControlLease(sample, 3, 10, 12)).toBe(true);
   expect(inputMatchesControlLease({ ...sample, frame: 10 }, 3, 10, 12)).toBe(true);
@@ -386,8 +390,11 @@ test("all four remote credentials reject raw signatures and program signing", as
       ),
     );
     expect(await verifySystem(kp.nostrPubkey, tag, fields, raw)).toBe(false);
-    await expect(
-      sign(systemTranscript(tag, fields), { program: {} as Program }),
-    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    {
+      expect(sign(systemTranscript(tag, fields), { program: {} as Program })).rejects.toMatchObject(
+        { code: "PERMISSION_DENIED" },
+      );
+      await Promise.resolve();
+    }
   }
 });

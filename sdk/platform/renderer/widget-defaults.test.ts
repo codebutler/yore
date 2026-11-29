@@ -137,6 +137,12 @@ describe("shared widget defaults", () => {
       accent(0.3),
     );
   });
+  test("a disabled check box or radio button dims, label and all", () => {
+    for (const kind of ["checkbox", "radio"] as const) {
+      expect(resolveWidgetStyle({}, {}, { kind, enabled: false }).paint.opacity).toBe(0.45);
+      expect(resolveWidgetStyle({}, {}, { kind, enabled: true }).paint.opacity).toBeUndefined();
+    }
+  });
   test("visible focus default and authored focus differ as in the DOM", () => {
     // Focus from a click hides the ring, and the browser's own with it.
     expect(resolveWidgetStyle({}, { recipe: "button" }, { focused: true }).paint.outline).toBe(
@@ -299,6 +305,7 @@ describe("shared widget defaults", () => {
     expect(
       resolveWidgetStyle({}, { recipe: "tab" }, { enabled: false, hovered: true }).paint.foreground,
     ).toEqual({ token: "foreground", opacity: 0.9 });
+    expect(resolveWidgetStyle({}, { recipe: "tab" }, { enabled: false }).paint.opacity).toBe(0.45);
     expect(resolveWidgetStyle({}, { recipe: "tabs" }).paint.scrollbar).toBe("thin");
     expect(TABS_DEFAULTS.paint.scrollbar).toBe("thin");
     expect(TAB_DEFAULTS.paint.outline).toBe("none");

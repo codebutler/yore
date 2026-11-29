@@ -160,7 +160,7 @@ export function createLinkedSteps(opts: LinkedStepsOptions = {}): LinkedSteps {
           } else if (side !== (undo ? "undone" : "applied")) {
             // Already moved (the editor's own undo started this) is fine;
             // edited since is not.
-            skipped.push(m.fallback?.label ?? `step ${m.stepId}`);
+            skipped.push(m.fallback?.label ?? `step ${String(m.stepId)}`);
           }
         } else moveValue(m, undo, skipped);
       }
@@ -178,13 +178,19 @@ export function createLinkedSteps(opts: LinkedStepsOptions = {}): LinkedSteps {
     const undo = () => {
       if (moving || !linkedIn(history)) return history.undo();
       const g = groupAt(history, topApplied(history));
-      if (g?.applied) return move(g, true);
+      if (g?.applied) {
+        move(g, true);
+        return;
+      }
       return history.undo();
     };
     const redo = () => {
       if (moving || !linkedIn(history)) return history.redo();
       const g = groupAt(history, nextRedo(history));
-      if (g && !g.applied) return move(g, false);
+      if (g && !g.applied) {
+        move(g, false);
+        return;
+      }
       return history.redo();
     };
     const wrapped = {
@@ -242,9 +248,16 @@ export function createLinkedSteps(opts: LinkedStepsOptions = {}): LinkedSteps {
       const group: Group = { label, members, applied: true, unsubscribe };
       for (const m of members)
         if ("history" in m && m.history.subscribe)
-          unsubscribe.push(m.history.subscribe(() => followed(group)));
+          unsubscribe.push(
+            m.history.subscribe(() => {
+              followed(group);
+            }),
+          );
       groups.push(group);
-      if (groups.length > max) for (const off of groups.shift()!.unsubscribe) off();
+      if (groups.length > max) {
+        const oldest = groups.shift();
+        if (oldest) for (const off of oldest.unsubscribe) off();
+      }
       dbg(
         "link",
         label,

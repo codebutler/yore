@@ -49,4 +49,5 @@ export const TimerDesign: DesignerControl = {
     },
   ],
   tray: true,
+  trayDispose: "cancel",
 };

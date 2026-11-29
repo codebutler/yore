@@ -1,6 +1,7 @@
 // Calendar's signed, short-lived free/busy wire format and pure scheduling logic.
 import { expandEvents } from "./recurrence.ts";
 import type { CalEvent } from "./views/common.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export type Block = [number, number];
 export type Audience = "nobody" | "met" | "anyone";
@@ -201,7 +202,7 @@ export function cachedAnswerFrom(
   start: number,
   end: number,
 ): { status: "cached" | "refused"; busy: Block[]; fetchedAt: number } | null {
-  const e = cache[pubkey];
+  const e = propertyAt(cache, pubkey);
   if (!e || e.start > start || e.end < end) return null;
   return {
     status: e.status === "refused" ? "refused" : "cached",
@@ -273,10 +274,18 @@ export async function checkRequest(
   fromPeer.push(ctx.now);
   ctx.recent.set(ctx.sender, fromPeer);
   ctx.globalRecent.push(ctx.now);
-  while (ctx.recent.size > 500) ctx.recent.delete(ctx.recent.keys().next().value!);
+  while (ctx.recent.size > 500) {
+    const oldest = ctx.recent.keys().next();
+    if (oldest.done) throw new Error("Nonempty free/busy recent map has no keys");
+    ctx.recent.delete(oldest.value);
+  }
   if (!(await ctx.verify(req.from, requestBytes(req), req.sig))) return drop("bad signature");
   ctx.seen.set(req.id, ctx.now);
-  while (ctx.seen.size > 500) ctx.seen.delete(ctx.seen.keys().next().value!);
+  while (ctx.seen.size > 500) {
+    const oldest = ctx.seen.keys().next();
+    if (oldest.done) throw new Error("Nonempty free/busy seen map has no keys");
+    ctx.seen.delete(oldest.value);
+  }
   if (ctx.policy === "nobody") return { action: "refuse", reason: "audience" };
   if (!audienceAllows(ctx.policy, req.from, await ctx.lists()))
     return { action: "refuse", reason: "audience" };

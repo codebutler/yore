@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
@@ -46,6 +47,9 @@ test("a design image carries each control's state looks", () => {
   }).doc;
   doc = setStateValue(doc, "c_btn", "hover", "opacity", 0.5);
   const { box, instances } = surfaceImageParts(BUILTIN_CONTROLS, doc);
-  expect(instances.get("c_btn")!.widget.state.paint.states?.hover?.opacity).toBe(0.5);
+  expect(
+    requireFixture(instances.get("c_btn"), 'print-view.test.ts:49: expected instances.get("c_btn")')
+      .widget.state.paint.states?.hover?.opacity,
+  ).toBe(0.5);
   box.dispose();
 });

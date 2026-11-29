@@ -56,6 +56,8 @@ export {
 } from "./appearance/internal/window-effects.ts";
 export type { CloseEffect, OpenEffect, FxName } from "./appearance/internal/window-effects.ts";
 export { accentId, setAccent } from "./appearance/internal/accent-prefs.ts";
+export { textCaretStyle, setTextCaretStyle } from "./appearance/internal/text-caret-prefs.ts";
+export type { TextCaretStyle } from "./appearance/internal/text-caret-prefs.ts";
 export {
   colorSchemeChoice,
   setColorSchemeChoice,

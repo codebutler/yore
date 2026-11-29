@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -16,7 +17,7 @@ test("onHoverChange projects pointer entry and exit into value-only samples", ()
   const box = new Box().onHoverChange((hovered, sample) => {
     changes.push({ hovered, x: sample.x, y: sample.y });
   });
-  box.mount(renderer, "root");
+  widgetKernel(box).mount(renderer, "root");
 
   const emit = (phase: "enter" | "move" | "leave", clientX: number, clientY: number) =>
     renderer.emit({
@@ -53,9 +54,9 @@ test("background pulse remains typed and reactive", () => {
   const to = accentColor(0.4);
   const box = new Box().pulseColors(from, to, 1400).bindBackgroundPulse(active);
 
-  expect(box.state.paint.animation).toBeUndefined();
+  expect(widgetKernel(box).state.paint.animation).toBeUndefined();
   active.set(true);
-  expect(box.state.paint.animation).toEqual({
+  expect(widgetKernel(box).state.paint.animation).toEqual({
     kind: "background-pulse",
     durationMs: 1400,
     from: colorPaint(from),
@@ -64,22 +65,22 @@ test("background pulse remains typed and reactive", () => {
   // New colours reach a pulse that is already running.
   const warm = accentColor(0.6);
   box.pulseColors(from, warm, 900);
-  expect(box.state.paint.animation).toEqual({
+  expect(widgetKernel(box).state.paint.animation).toEqual({
     kind: "background-pulse",
     durationMs: 900,
     from: colorPaint(from),
     to: colorPaint(warm),
   });
   active.set(false);
-  expect(box.state.paint.animation).toBeUndefined();
+  expect(widgetKernel(box).state.paint.animation).toBeUndefined();
 });
 
 test("motion frames can animate one translation axis without disturbing the other", async () => {
   const box = new Box().translate(3, 4);
   await box.exit({ opacity: 0, translateY: -4 }, 0);
 
-  expect(box.state.paint.opacity).toBe(0);
-  expect(box.state.paint.transform).toMatchObject({ translateX: 3, translateY: -4 });
+  expect(widgetKernel(box).state.paint.opacity).toBe(0);
+  expect(widgetKernel(box).state.paint.transform).toMatchObject({ translateX: 3, translateY: -4 });
 });
 
 test("enter restores the exact resting paint state after its opening frame", () => {
@@ -102,9 +103,9 @@ test("enter restores the exact resting paint state after its opening frame", () 
 
   scheduler.advance(16);
 
-  expect(box.state.paint.opacity).toBeUndefined();
-  expect(box.state.paint.transform).toEqual({ originX: "left", originY: "top" });
-  expect(box.state.paint.motion).toEqual({
+  expect(widgetKernel(box).state.paint.opacity).toBeUndefined();
+  expect(widgetKernel(box).state.paint.transform).toEqual({ originX: "left", originY: "top" });
+  expect(widgetKernel(box).state.paint.motion).toEqual({
     properties: ["opacity", "transform"],
     durationMs: 120,
     easing: "ease-out",
@@ -116,13 +117,13 @@ test("enter restores the exact resting paint state after its opening frame", () 
 test("flex shorthand accepts unitless zero as a typed zero-length basis", () => {
   const box = new Box().flex("1 1 0");
 
-  expect(box.state.layout).toMatchObject({ grow: 1, shrink: 1, basis: px(0) });
+  expect(widgetKernel(box).state.layout).toMatchObject({ grow: 1, shrink: 1, basis: px(0) });
 });
 
 test("normalWhitespace overrides inherited pre-wrap with explicit normal state", () => {
   const box = new Box().preWrap().normalWhitespace();
 
-  expect(box.state.paint.typography).toEqual({
+  expect(widgetKernel(box).state.paint.typography).toEqual({
     nowrap: false,
     pre: false,
     preLine: false,
@@ -134,33 +135,41 @@ test("nowrap keeps a pre-wrap widget's breaks and spaces, and false puts pre-wra
   const box = new Box().preWrap();
   box.nowrap(true);
   expect(box.isNowrap()).toBe(true);
-  expect(box.state.paint.typography).toMatchObject({ nowrap: true, pre: true, preWrap: false });
+  expect(widgetKernel(box).state.paint.typography).toMatchObject({
+    nowrap: true,
+    pre: true,
+    preWrap: false,
+  });
   // A replay of the same value changes nothing.
   box.nowrap(true);
-  expect(box.state.paint.typography).toMatchObject({ nowrap: true, pre: true, preWrap: false });
+  expect(widgetKernel(box).state.paint.typography).toMatchObject({
+    nowrap: true,
+    pre: true,
+    preWrap: false,
+  });
   box.nowrap(false);
   expect(box.isNowrap()).toBe(false);
-  expect(box.state.paint.typography).toMatchObject({ nowrap: false, preWrap: true });
-  expect(box.state.paint.typography?.pre).toBeFalsy();
+  expect(widgetKernel(box).state.paint.typography).toMatchObject({ nowrap: false, preWrap: true });
+  expect(widgetKernel(box).state.paint.typography?.pre).toBeFalsy();
 });
 
 test("nowrap on a widget that does not preserve whitespace adds nothing else, and false does not force pre-wrap", () => {
   const box = new Box().size(13);
   box.nowrap(true);
-  expect(box.state.paint.typography).toEqual({ size: 13, nowrap: true });
+  expect(widgetKernel(box).state.paint.typography).toEqual({ size: 13, nowrap: true });
   box.nowrap(false);
   expect(box.isNowrap()).toBe(false);
-  expect(box.state.paint.typography?.preWrap).toBeFalsy();
-  expect(box.state.paint.typography?.pre).toBeFalsy();
+  expect(widgetKernel(box).state.paint.typography?.preWrap).toBeFalsy();
+  expect(widgetKernel(box).state.paint.typography?.pre).toBeFalsy();
   // Without a prior nowrap(true), false leaves the whitespace mode alone.
   const kept = new Box().preWrap().nowrap(false);
-  expect(kept.state.paint.typography).toMatchObject({ nowrap: false, preWrap: true });
+  expect(widgetKernel(kept).state.paint.typography).toMatchObject({ nowrap: false, preWrap: true });
 });
 
 test("grid tracks preserve intrinsic max-content sizing", () => {
   const box = new Box().gridTracks([maxContentLength(), fr(1)]);
 
-  expect(box.state.layout.columnTracks).toEqual([
+  expect(widgetKernel(box).state.layout.columnTracks).toEqual([
     { unit: "max-content" },
     { unit: "fraction", value: 1 },
   ]);

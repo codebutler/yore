@@ -78,7 +78,7 @@ export async function sendDm(toPubkey: string, text: string): Promise<DmMessage>
   if (typeof messenger.sendMessage === "function") {
     const sent = await messenger.sendMessage(toPubkey, text);
     const msg: DmMessage = {
-      id: sent?.id || bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
+      id: sent.id || bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
       from: me.pubkey,
       to: toPubkey,
       text,

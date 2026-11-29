@@ -16,8 +16,9 @@
 // A feed pubkey/link pasted into "Follow a feed…" or carried by a
 // beacon:follow?k=/beacon:post?k= URL. Returns the lowercased 64-hex pubkey,
 // or null if `raw` doesn't look like one.
-export function parseFollowTarget(raw: string) {
-  const s = String(raw || "").trim();
+export function parseFollowTarget(raw: unknown) {
+  const followTarget: unknown = raw || "";
+  const s = String(followTarget).trim();
   if (!s) return null;
   // Bare 64-hex pubkey.
   if (/^[0-9a-fA-F]{64}$/.test(s)) return s.toLowerCase();
@@ -44,8 +45,9 @@ type RosterEntry = { pubkey: string };
 
 // A P2P feed id is a 64-hex pubkey; anything else (an RSS feed URL) belongs
 // to a different backend and never appears on the roster / in Discover.
-export function isPeerFeedId(id: string) {
-  return /^[0-9a-fA-F]{64}$/.test(String(id || ""));
+export function isPeerFeedId(id: unknown) {
+  const feedId: unknown = id || "";
+  return /^[0-9a-fA-F]{64}$/.test(String(feedId));
 }
 
 // Filter+sort a feed's timeline (newest first). `feed` is one of
@@ -82,7 +84,7 @@ export function discoveredFeeds(
   roster: Iterable<RosterEntry>,
   nameFor: (pubkey: string) => string,
 ) {
-  const seen = new Map();
+  const seen = new Map<string, { pubkey: string; online: boolean }>();
   for (const e of events) {
     if (e.author === myPubkey) continue;
     if (!isPeerFeedId(e.author)) continue; // RSS items aren't discoverable peers
@@ -105,11 +107,9 @@ export function discoveredFeeds(
 // case-insensitive). Empty query passes everything through. All known
 // events already live in memory (SEEN_CAP-bounded), so a per-keystroke
 // linear scan is fine — no inverted index needed.
-export function searchEvents(events: readonly BeaconEvent[], query: string): BeaconEvent[] {
-  const terms = String(query || "")
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
+export function searchEvents(events: readonly BeaconEvent[], query: unknown): BeaconEvent[] {
+  const searchQuery: unknown = query || "";
+  const terms = String(searchQuery).toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return [...events];
   return events.filter((e) => {
     const text = `${e.title || ""} ${stripHtml(e.body || "")}`.toLowerCase();

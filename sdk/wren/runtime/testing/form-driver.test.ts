@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // sdk/wren/runtime/testing/form-driver.test.ts — over two shipped samples:
 // Tic-Tac-Toe (a form of Text cells; with no YoreLink session it plays both
 // sides locally) and Reversi (a Canvas board; the computer answers through
@@ -5,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { addControl, setCode } from "../form-model.ts";
-import { blankProject, parseProject, replaceForm } from "../project-model.ts";
+import { addForm, blankProject, parseProject, replaceForm } from "../project-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
@@ -18,7 +19,7 @@ const raster = createRasterizer();
 // into a Text.
 function pointerLog() {
   const p = blankProject();
-  let doc = addControl(p.forms[0]!.doc, "Canvas", {
+  let doc = addControl(p.forms[0].doc, "Canvas", {
     rect: { x: 10, y: 10, width: 100, height: 80 },
     id: "c_cv",
     name: "pad",
@@ -48,7 +49,61 @@ const sample = (file: string) =>
     readFileSync(new URL(`../../../../apps/wrench/samples/${file}`, import.meta.url), "utf8"),
   );
 
+// Form1's button shows Form2 as a dialog and writes its answer into a Text;
+// Form2 answers its Input's text from its OK button.
+function askProject() {
+  let p = addForm(blankProject(), "f_2").project;
+  let one = addControl(p.forms[0].doc, "Button", {
+    rect: { x: 10, y: 10 },
+    id: "c_ask",
+    name: "ask",
+  }).doc;
+  one = addControl(one, "Text", {
+    rect: { x: 10, y: 50, width: 200, height: 20 },
+    id: "c_answer",
+    name: "answer",
+  }).doc;
+  one = setCode(
+    one,
+    `import "gui/form" for Form
+class Form1 is Form {
+  ask_Click() { answer.text = "%(Forms.Form2.showDialog())" }
+}
+`,
+  );
+  p = replaceForm(p, "f_1", one);
+  let two = addControl(p.forms[1].doc, "Input", {
+    rect: { x: 10, y: 10 },
+    id: "c_name",
+    name: "nameInput",
+  }).doc;
+  two = addControl(two, "Button", { rect: { x: 10, y: 50 }, id: "c_ok", name: "okButton" }).doc;
+  two = setCode(
+    two,
+    `import "gui/form" for Form
+class Form2 is Form {
+  okButton_Click() { close(nameInput.value) }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_2", two));
+}
+
 describe("FormDriver", () => {
+  test("dialog steps run in order while the next dialog waits; then a dialog with none closes", async () => {
+    const host = await startProgramHost(askProject(), { fakes: createFakes() });
+    const form = createFormDriver(host, "Form1", raster);
+    form.dialogStep("Form2", { kind: "type", name: "nameInput", text: "Ada" });
+    form.dialogStep("Form2", { kind: "click", name: "okButton" });
+    await form.click("ask");
+    expect(host.get("answer", "text")).toBe("Ada");
+    // The steps were used up: the next dialog has none, and closes with no answer.
+    await form.click("ask");
+    expect(host.get("answer", "text")).toBe("null");
+    expect(host.vm.errors()).toEqual([]);
+    await host.dispose();
+  });
+
   test("clicks play a game; lookup() is the live widget; missing and hidden controls refuse", async () => {
     const host = await startProgramHost(sample("tic-tac-toe.wrench"), { fakes: createFakes() });
     const form = createFormDriver(host, "Match", raster);
@@ -63,9 +118,15 @@ describe("FormDriver", () => {
     expect(await form.open("Match")).toBe(form);
     expect(form.isShown()).toBe(true);
     expect(() => form.lookup("nope")).toThrow('Match has no control "nope"');
-    await expect(form.click("nope")).rejects.toThrow('Match has no control "nope"');
+    {
+      expect(form.click("nope")).rejects.toThrow('Match has no control "nope"');
+      await Promise.resolve();
+    }
     host.type("cell8", "visible", false);
-    await expect(form.click("cell8")).rejects.toThrow("cell8 is hidden");
+    {
+      expect(form.click("cell8")).rejects.toThrow("cell8 is hidden");
+      await Promise.resolve();
+    }
     await host.dispose();
   });
 
@@ -84,8 +145,13 @@ describe("FormDriver", () => {
     expect(host.get("statusText", "text")).toBe("White thinking...");
     await form.advance(1);
     expect(host.get("statusText", "text")).toBe("Black to move");
-    const [black, white] = String(host.get("scoreText", "text")).match(/\d+/g)!.map(Number);
-    expect(black! + white!).toBe(6);
+    const [black, white] = requireFixture(
+      String(host.get("scoreText", "text")).match(/\d+/g),
+      'form-driver.test.ts:87: expected String(host.get("scoreText", "text")).match(/\\d+/g)',
+    ).map(Number);
+    expect(
+      requireFixture(black, "expected black count") + requireFixture(white, "expected white count"),
+    ).toBe(6);
     await host.dispose();
   });
   test("pointer presses the button it is given; a move reports the buttons held", async () => {
@@ -142,11 +208,20 @@ describe("FormDriver", () => {
     expect(await counted.pixel(0, 0)).toHaveLength(4);
     await counted.pixel(1, 1);
     expect(drawn).toBe(1);
-    await expect(frame.pixel(frame.width, 0)).rejects.toThrow(
-      `pixel(${frame.width}, 0) is outside the ${frame.width}×${frame.height} frame`,
-    );
-    await expect(form.paint("scoreText")).rejects.toThrow("scoreText is not a Canvas");
-    await expect(form.paint("nope")).rejects.toThrow('Reversi has no control "nope"');
+    {
+      expect(frame.pixel(frame.width, 0)).rejects.toThrow(
+        `pixel(${String(frame.width)}, 0) is outside the ${String(frame.width)}×${String(frame.height)} frame`,
+      );
+      await Promise.resolve();
+    }
+    {
+      expect(form.paint("scoreText")).rejects.toThrow("scoreText is not a Canvas");
+      await Promise.resolve();
+    }
+    {
+      expect(form.paint("nope")).rejects.toThrow('Reversi has no control "nope"');
+      await Promise.resolve();
+    }
     await other.dispose();
     await host.dispose();
   }, 20000);
@@ -155,8 +230,17 @@ describe("FormDriver", () => {
     // 10.6 × 4.4 is drawn into 11 × 4 pixels.
     const frame = frameData({ commands: [], width: 10.6, height: 4.4 }, raster);
     expect(await frame.pixel(10, 3)).toHaveLength(4);
-    await expect(frame.pixel(11, 0)).rejects.toThrow("pixel(11, 0) is outside the 11×4 frame");
-    await expect(frame.pixel(0, 4)).rejects.toThrow("pixel(0, 4) is outside the 11×4 frame");
-    await expect(frame.pixel(-1, 0)).rejects.toThrow("is outside the 11×4 frame");
+    {
+      expect(frame.pixel(11, 0)).rejects.toThrow("pixel(11, 0) is outside the 11×4 frame");
+      await Promise.resolve();
+    }
+    {
+      expect(frame.pixel(0, 4)).rejects.toThrow("pixel(0, 4) is outside the 11×4 frame");
+      await Promise.resolve();
+    }
+    {
+      expect(frame.pixel(-1, 0)).rejects.toThrow("is outside the 11×4 frame");
+      await Promise.resolve();
+    }
   });
 });

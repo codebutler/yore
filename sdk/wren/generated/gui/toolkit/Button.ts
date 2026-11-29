@@ -19,31 +19,39 @@ export const Button = defineClass("Button", {
     look: prop(
       t.enum(["standard", "ghost", "tool", "icon", "iconLabel"]),
       'Sets the button\'s look: "standard", "ghost", "tool", "icon" or "iconLabel". A look\'s own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.',
-      { wren: { get: "return this.getLook()", set: "this.look(value)" } },
+      {
+        wren: { get: "return this.getLook()", set: "this.look(value)" },
+        reads: t.enum(["standard", "ghost", "tool", "icon", "iconLabel"]),
+      },
     ),
     iconName: prop(
       t.string,
       'The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph\'s own looks; a `standard` button shows it before its caption.',
-      { wren: { get: "return this.getIconName()", set: "this.iconName(value)" } },
+      { wren: { get: "return this.getIconName()", set: "this.iconName(value)" }, reads: t.string },
     ),
     defaultButton: prop(
       t.bool,
       "Makes the button its window's default button: Enter presses it when nothing else took the key (a button or a multi-line field with the focus keeps its own Enter). One per window; the first one wins.",
       {
         wren: { get: "return this.isDefaultButton()", set: "this.defaultButton(value)" },
+        reads: t.bool,
         docs: '```wren\nimport "gui/toolkit" for Button\nvar ok = Button.new("OK").defaultButton(true)\nSystem.print(ok.defaultButton) //> true\n```',
       },
     ),
     cancelButton: prop(
       t.bool,
       "Makes the button its window's cancel button: Escape presses it when nothing else took the key. One per window; the first one wins.",
-      { wren: { get: "return this.isCancelButton()", set: "this.cancelButton(value)" } },
+      {
+        wren: { get: "return this.isCancelButton()", set: "this.cancelButton(value)" },
+        reads: t.bool,
+      },
     ),
     menu: prop(
       t.handle(Menu),
       "Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.",
       {
         wren: { get: "return this.getMenu()", set: "this.menu(value)" },
+        reads: t.optional(t.handle(Menu)),
         docs: '```wren\nimport "gui/toolkit" for Button, Menu\nvar order = Menu.new()\norder.add(Menu.new("Bring to Front").onClick {|e| System.print("front") })\nvar button = Button.new().look("tool").icon("menu").tooltip("Order").menu(order)\nSystem.print(button.getMenu().items().count) //> 1\n```',
       },
     ),

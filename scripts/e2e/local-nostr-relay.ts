@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import type { ServerWebSocket } from "bun";
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 /** Disposable loopback Nostr relay for real YoreNet peer tests. It implements
  * only EVENT/REQ/CLOSE/EOSE/OK, with bounded in-memory replay. It is not a
  * public relay and deliberately has no persistence or account policy. */
@@ -27,9 +29,12 @@ let paused = false;
 function matches(event: EventValue, filter: Filter): boolean {
   if (filter.kinds && !filter.kinds.includes(event.kind)) return false;
   if (filter.since !== undefined && event.created_at < filter.since) return false;
+  const tags = filter["#x"];
   if (
-    filter["#x"] &&
-    !event.tags.some(([name, value]) => name === "x" && filter["#x"]!.includes(value!))
+    tags &&
+    !event.tags.some(
+      ([name, value]) => name === "x" && typeof value === "string" && tags.includes(value),
+    )
   )
     return false;
   return true;
@@ -42,20 +47,18 @@ function send(socket: ServerWebSocket<Client>, value: unknown[]): void {
 function handle(socket: ServerWebSocket<Client>, raw: string): void {
   let message: unknown;
   try {
-    message = JSON.parse(raw);
+    message = JSON.parse(raw) as unknown;
   } catch {
     return;
   }
-  if (!Array.isArray(message) || typeof message[0] !== "string") return;
+  if (!isUnknownArray(message) || typeof message[0] !== "string") return;
   if (message[0] === "CLOSE" && typeof message[1] === "string") {
     socket.data.subscriptions.delete(message[1]);
     return;
   }
   if (message[0] === "REQ" && typeof message[1] === "string") {
     const id = message[1];
-    const filters = message
-      .slice(2)
-      .filter((item): item is Filter => !!item && typeof item === "object" && !Array.isArray(item));
+    const filters = message.slice(2).filter(isFilter);
     if (!filters.length || filters.length > 8 || socket.data.subscriptions.size > 128) return;
     socket.data.subscriptions.set(id, filters);
     for (const event of events.values())
@@ -65,24 +68,45 @@ function handle(socket: ServerWebSocket<Client>, raw: string): void {
   }
   if (message[0] !== "EVENT") return;
   const event = message[1];
-  if (
-    !event ||
-    typeof event !== "object" ||
-    Array.isArray(event) ||
-    typeof event.id !== "string" ||
-    !Number.isSafeInteger(event.kind) ||
-    !Number.isSafeInteger(event.created_at) ||
-    !Array.isArray(event.tags)
-  )
-    return;
-  const accepted = event as EventValue;
+  if (!isEvent(event)) return;
+  const accepted = event;
   if (!events.has(accepted.id)) events.set(accepted.id, accepted);
-  if (events.size > 2048) events.delete(events.keys().next().value!);
+  if (events.size > 2048)
+    events.delete(requirePresent(events.keys().next().value, "events.keys().next().value"));
   send(socket, ["OK", accepted.id, true, ""]);
   for (const client of clients)
     for (const [id, filters] of client.data.subscriptions)
       if (filters.some((filter) => matches(accepted, filter)))
         send(client, ["EVENT", id, accepted]);
+}
+
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function isFilter(value: unknown): value is Filter {
+  if (!isRecord(value)) return false;
+  return (
+    (value.kinds === undefined ||
+      (isUnknownArray(value.kinds) && value.kinds.every((item) => typeof item === "number"))) &&
+    (value.since === undefined || typeof value.since === "number") &&
+    (value["#x"] === undefined ||
+      (isUnknownArray(value["#x"]) && value["#x"].every((item) => typeof item === "string")))
+  );
+}
+function isEvent(value: unknown): value is EventValue {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.kind === "number" &&
+    Number.isSafeInteger(value.kind) &&
+    typeof value.created_at === "number" &&
+    Number.isSafeInteger(value.created_at) &&
+    isUnknownArray(value.tags) &&
+    value.tags.every((tag) => isUnknownArray(tag) && tag.every((item) => typeof item === "string"))
+  );
 }
 
 const server = Bun.serve<Client>({

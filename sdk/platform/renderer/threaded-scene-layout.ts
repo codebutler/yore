@@ -14,15 +14,17 @@
 //   when the shown layout is not current: today's cost, only then.
 //
 // Design: docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+import { themePalette } from "../theme-palette.ts";
+import type { LayoutYogaEngine } from "./yoga-engine.ts";
 import { plainEqual } from "./plain-equal.ts";
 import { scrollShift, shiftLaidOut, shiftRect } from "./layout-delta.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import {
-  SceneLayout,
+  EngineSceneLayout,
   type LaidOutNode,
   type LaidOutScene,
   type SceneLayoutEnvironment,
-} from "./scene-layout.ts";
+} from "./scene-layout-core.ts";
 import {
   attachLayoutThread,
   layoutThreadsAvailable,
@@ -36,6 +38,13 @@ import type { SkiaText } from "./skia-text.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type { Rect, RenderSnapshot, WidgetId } from "./types.ts";
 import { storageHost } from "../storage-host.ts";
+
+const REDUCED_MOTION: LayoutRequestValues["motion"] = {
+  now: 0,
+  reduced: true,
+  palette: themePalette("light"),
+  mode: "light",
+};
 
 export type LayoutThreadMode = "auto" | "always" | "off";
 
@@ -122,7 +131,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   readonly #scene: RetainedScene;
   readonly #text: SkiaText;
   readonly #host: ThreadedLayoutHost;
-  readonly #fallback = new SceneLayout();
+  readonly #fallback: EngineSceneLayout;
   #thread: LayoutThreadWindow | null;
   readonly #stopObserving: () => void;
   /** The worker's (or the fallback's) scroll-free output. */
@@ -164,22 +173,28 @@ export class ThreadedSceneLayout implements LaidOutScene {
    *   offsets `scrollOffset` gives; or null (nothing shown until then).
    */
   constructor(
+    readonly engine: LayoutYogaEngine,
     scene: RetainedScene,
     text: SkiaText,
     host: ThreadedLayoutHost,
     seed: {
-      readonly layout: SceneLayout;
+      readonly layout: EngineSceneLayout;
       readonly scrollOffset?: SceneLayoutEnvironment["scrollOffset"];
     } | null,
   ) {
+    this.#fallback = new EngineSceneLayout(engine);
     this.#scene = scene;
     this.#text = text;
     this.#host = host;
     if (seed) this.#adopt(seed.layout, seed.scrollOffset);
     const snapshot = sceneSnapshot(scene);
     this.#thread = attachLayoutThread(scene.rootId, snapshot, text.fontAssets, text.fontRevision, {
-      delta: (message) => this.#delta(message),
-      failed: (reason) => this.#failed(reason),
+      delta: (message) => {
+        this.#delta(message);
+      },
+      failed: (reason) => {
+        this.#failed(reason);
+      },
     });
     this.#stopObserving = scene.onApplied((patches) => this.#thread?.patches(patches));
     this.stats = {
@@ -224,7 +239,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   }
   /** Geometry/overflow changes within a subtree that can change its scroll range. */
   scrollRevisionFor(id: WidgetId): string {
-    return `${this.#scrollEpoch}:${this.#subtreeScrollRevisions.get(id) ?? 0}`;
+    return `${String(this.#scrollEpoch)}:${String(this.#subtreeScrollRevisions.get(id) ?? 0)}`;
   }
 
   #markScrollChange(id: WidgetId, revision: number): void {
@@ -281,7 +296,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     if (!node && this.#attached(id)) {
       // A read the caller cannot do without: lay out now rather than fail.
       this.#settle(
-        `read of #${id} (${this.#scene.get(id).kind}) before its first layout`,
+        `read of #${String(id)} (${this.#scene.get(id).kind}) before its first layout`,
         caller(),
       );
       queueMicrotask(() => {
@@ -289,7 +304,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       });
       node = this.#store.get(id);
     }
-    if (!node) throw new Error(`Node ${id} is not laid out`);
+    if (!node) throw new Error(`Node ${String(id)} is not laid out`);
     if (!this.#scroll.size) return node;
     const placed = this.#placed.get(id);
     if (placed) return placed;
@@ -303,10 +318,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#live();
     let rect = this.#viewports.get(id);
     if (!rect && this.#attached(id)) {
-      this.#settle(`viewport of #${id} before its first layout`, caller());
+      this.#settle(`viewport of #${String(id)} before its first layout`, caller());
       rect = this.#viewports.get(id);
     }
-    if (!rect) throw new Error(`Node ${id} has no Window body viewport`);
+    if (!rect) throw new Error(`Node ${String(id)} has no Window body viewport`);
     if (!this.#scroll.size) return rect;
     const { dx, dy } = this.#shift(id);
     return shiftRect(rect, dx, dy);
@@ -321,7 +336,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#environment = environment;
     const values = this.#values(environment);
     if (this.#thread === null) {
-      this.#settle(`worker failed: ${this.stats.failed}`);
+      this.#settle(`worker failed: ${String(this.stats.failed)}`);
       return;
     }
     const fontRevision = this.#text.fontRevision;
@@ -409,7 +424,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     const ask = (id: WidgetId, interacts: boolean, measured: boolean) => {
       if (interacts) {
         const context = environment.interaction?.(id);
-        if (!NO_INTERACTION(context)) interaction.push([id, context!]);
+        if (context && !NO_INTERACTION(context)) interaction.push([id, context]);
       }
       if (!measured) return;
       const extent = environment.scrollExtent?.(id);
@@ -429,7 +444,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
       for (const id of [...changes.unrested].filter(attached).sort(byId)) ask(id, true, false);
       for (const id of [...changes.measuredOutside].filter(attached).sort(byId))
         ask(id, false, true);
-    } else this.#scene.walk((node) => ask(node.id, true, true));
+    } else
+      this.#scene.walk((node) => {
+        ask(node.id, true, true);
+      });
     if (!plainEqual([...scroll], [...this.#scroll])) {
       this.#scroll = scroll;
       this.#placed.clear();
@@ -454,12 +472,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       interaction,
       scrollExtents,
       imageSizes,
-      motion: presentation ?? {
-        now: 0,
-        reduced: true,
-        palette: {} as LayoutRequestValues["motion"]["palette"],
-        mode: "light",
-      },
+      motion: presentation ?? REDUCED_MOTION,
     };
   }
 
@@ -467,7 +480,9 @@ export class ThreadedSceneLayout implements LaidOutScene {
     const seq = this.#nextSeq++;
     this.#inFlight = { seq, posted: performance.now(), request };
     this.stats.requests++;
-    this.#thread!.layout(seq, this.#generation, request.values);
+    const thread = this.#thread;
+    if (!thread) throw new Error("Scene layout worker is not initialized");
+    thread.layout(seq, this.#generation, request.values);
   }
 
   #delta(message: LayoutDeltaMessage): void {
@@ -550,7 +565,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
 
   #failed(reason: string): void {
     if (this.#disposed) return;
-    layoutThreadTrace(`window #${this.#scene.rootId} back on the main thread: ${reason}`);
+    layoutThreadTrace(`window #${String(this.#scene.rootId)} back on the main thread: ${reason}`);
     this.stats.failed = reason;
     this.#thread = null;
     this.#inFlight = null;
@@ -582,13 +597,13 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.stats.settleReasons.set(key, (this.stats.settleReasons.get(key) ?? 0) + 1);
     this.stats.mainMs += performance.now() - started;
     layoutThreadTrace(
-      `window #${this.#scene.rootId} laid out on the main thread (${reason}): ` +
-        `${Math.round(performance.now() - started)} ms${from}`,
+      `window #${String(this.#scene.rootId)} laid out on the main thread (${reason}): ` +
+        `${String(Math.round(performance.now() - started))} ms${from}`,
     );
   }
 
   /** Show `layout`'s output, read with `offset` and stored scroll-free. */
-  #adopt(layout: SceneLayout, offset: SceneLayoutEnvironment["scrollOffset"]): void {
+  #adopt(layout: EngineSceneLayout, offset: SceneLayoutEnvironment["scrollOffset"]): void {
     this.#lastDelta = null;
     this.#fullDamageRevision++;
     const store = new Map<WidgetId, LaidOutNode>();
@@ -619,7 +634,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #verify(): void {
     const environment = this.#environment;
     if (!environment) return;
-    const check = new SceneLayout();
+    const check = new EngineSceneLayout(this.engine);
     try {
       check.flush(this.#scene, { ...environment, scrollOffset: undefined });
       let mismatches = 0;
@@ -629,13 +644,13 @@ export class ThreadedSceneLayout implements LaidOutScene {
         const theirs = check.has(node.id) ? check.get(node.id) : undefined;
         if (ours === theirs || (ours && theirs && plainEqual(ours, theirs))) return;
         mismatches++;
-        first ??= `#${node.id} ${node.kind}`;
+        first ??= `#${String(node.id)} ${node.kind}`;
       });
       this.stats.verified++;
       this.stats.mismatches += mismatches;
       if (mismatches)
         layoutThreadTrace(
-          `verify: window #${this.#scene.rootId} ${mismatches} node(s) differ from a main-thread layout, first ${first}`,
+          `verify: window #${String(this.#scene.rootId)} ${String(mismatches)} node(s) differ from a main-thread layout, first ${String(first)}`,
         );
     } finally {
       check.dispose();

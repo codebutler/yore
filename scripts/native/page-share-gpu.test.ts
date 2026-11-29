@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { required } from "../../sdk/std/testing/required.ts";
 // YoreLink between a native Page and a browser Page, over the real YoreNet:
 // Trystero signalling through public Nostr relays, WebRTC data channels on
 // libdatachannel natively (sdk/platform/native/rtc) and Chromium's own in the
@@ -23,22 +25,27 @@ const gpu =
 const shots = process.env.YORE_NATIVE_PAGE_SCREENSHOTS;
 
 /** Runs an expression in the browser desktop and returns its JSON value. */
-async function inBrowser<T>(expression: string): Promise<T> {
+function inBrowser(expression: string): Promise<unknown>;
+function inBrowser<T>(expression: string, schema: z.ZodType<T>): Promise<T>;
+async function inBrowser(expression: string, schema?: z.ZodType): Promise<unknown> {
   const out =
-    await $`bunx agent-browser --session ${browser!} eval ${`(async () => JSON.stringify(await (async () => { ${expression} })()))()`}`.text();
-  const line = out.trim().split("\n").pop()!;
-  return JSON.parse(JSON.parse(line)) as T;
+    await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:28")} eval ${`(async () => JSON.stringify(await (async () => { ${expression} })()))()`}`.text();
+  const line = required(out.trim().split("\n").pop(), "scripts/native/page-share-gpu.test.ts:29");
+  const serialized = z.string().parse(JSON.parse(line));
+  const value: unknown = JSON.parse(serialized);
+  return schema ? schema.parse(value) : value;
 }
 
 /** Presses the browser desktop's element showing `text`, with real input. */
 async function pressInBrowser(text: string): Promise<void> {
-  const point = await inBrowser<{ x: number; y: number } | null>(
+  const point = await inBrowser(
     `return (await import('/docs/repros/page-editing.mjs')).textPoint(${JSON.stringify(text)});`,
+    z.object({ x: z.number(), y: z.number() }).nullable(),
   );
   if (!point) throw new Error(`Nothing in the browser shows ${text}`);
-  await $`bunx agent-browser --session ${browser!} mouse move ${Math.round(point.x)} ${Math.round(point.y)}`.quiet();
-  await $`bunx agent-browser --session ${browser!} mouse down`.quiet();
-  await $`bunx agent-browser --session ${browser!} mouse up`.quiet();
+  await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:39")} mouse move ${Math.round(point.x)} ${Math.round(point.y)}`.quiet();
+  await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:40")} mouse down`.quiet();
+  await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:41")} mouse up`.quiet();
 }
 
 /** The browser's page window entry, as page-editing.mjs finds it. */
@@ -46,12 +53,15 @@ const BROWSER_ENTRY = (which: "host" | "peer") => `
   const { appWindows } = await import('/sdk/system/apps.ts');
   const { getWindowInstance } = await import('/sdk/system/windows/internal/window-instance.ts');
   const { pageWindowInstanceKey } = await import('/apps/page/driver.ts');
-  const entry = appWindows('page').map((w) => getWindowInstance(w, pageWindowInstanceKey)).find((e) => e && e.isPeer === ${which === "peer"});`;
+  const entry = appWindows('page').map((w) => getWindowInstance(w, pageWindowInstanceKey)).find((e) => e && e.isPeer === ${String(which === "peer")});`;
 
 gpu(
   "a native Page hosts and a browser Page joins over YoreNet; edits go both ways",
   async () => {
-    const j = await startPageJourney(library!, "page-share-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-share-gpu.test.ts:54"),
+      "page-share-gpu",
+    );
     if (process.env.YORE_SHARE_TRACE === "1")
       (await import("../../sdk/platform/storage.ts")).writeLocalStorage("yore.yorelink.debug", "1");
     const { read, settle, capture, mouse, until, find } = j;
@@ -66,7 +76,10 @@ gpu(
       // A point on the line right of where the share dialog will open: a
       // click there puts the caret at the end of the line.
       const line = await j.pointAt(0);
-      const box = j.editor().tree.rect(j.editor().id)!;
+      const box = required(
+        j.editor().tree.rect(j.editor().id),
+        "scripts/native/page-share-gpu.test.ts:69",
+      );
       const at = { x: box.left + 330, y: line.y };
 
       // Host from the title menu, as a user does.
@@ -74,14 +87,30 @@ gpu(
       if (!title?.rect) throw new Error("No document title");
       await click(title.rect);
       await until("the document menu", () => !!find((content) => content.text === "YoreLink…"));
-      await click(find((content) => content.text === "YoreLink…")!.rect!);
+      await click(
+        required(
+          required(
+            find((content) => content.text === "YoreLink…"),
+            "scripts/native/page-share-gpu.test.ts:77",
+          ).rect,
+          "scripts/native/page-share-gpu.test.ts:77",
+        ),
+      );
       await until(
         "the share dialog",
         () => !!find((content) => content.text === "Copy link"),
         60_000,
       );
       await capture(shots, "page-share-host-dialog");
-      await click(find((content) => content.text === "Copy link")!.rect!);
+      await click(
+        required(
+          required(
+            find((content) => content.text === "Copy link"),
+            "scripts/native/page-share-gpu.test.ts:84",
+          ).rect,
+          "scripts/native/page-share-gpu.test.ts:84",
+        ),
+      );
       let link = "";
       await until("the link on the pasteboard", () => {
         link = j.desktop.renderer.window.readClipboardText() ?? "";
@@ -97,13 +126,16 @@ gpu(
         `const { dispatchUrl } = await import('/sdk/system/urls.ts'); await dispatchUrl(${JSON.stringify(inner)}); return true;`,
       );
       const browserHtml = () =>
-        inBrowser<string | null>(`
+        inBrowser(
+          `
           const { getAllInstanceWindows } = await import('/sdk/system/windows/mount.ts');
           const { appWindows } = await import('/sdk/system/apps.ts');
           const { getWindowInstance } = await import('/sdk/system/windows/internal/window-instance.ts');
           const { pageWindowInstanceKey } = await import('/apps/page/driver.ts');
           const entry = appWindows('page').map((w) => getWindowInstance(w, pageWindowInstanceKey)).find((e) => e?.isPeer);
-          return entry?.surface ? await entry.surface.checkpointHtml() : null;`);
+          return entry?.surface ? await entry.surface.checkpointHtml() : null;`,
+          z.string().nullable(),
+        );
       let seen: string | null = null;
       const deadline = performance.now() + 90_000;
       while (performance.now() < deadline) {
@@ -147,7 +179,7 @@ gpu(
         entry.surface.focus();
         entry.surface.select({ from: length, to: length });
         return true;`);
-      await $`bunx agent-browser --session ${browser!} keyboard type ${" Then the browser."}`.quiet();
+      await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:150")} keyboard type ${" Then the browser."}`.quiet();
       // The keys landed in the browser's editor before we look for them here.
       expect(await browserHtml()).toBe("<p>Written natively. And typed. Then the browser.</p>");
       await until(
@@ -158,7 +190,7 @@ gpu(
       expect(read("read-html")).toBe("<p>Written natively. And typed. Then the browser.</p>");
       await capture(shots, "page-share-host-edited");
       if (shots)
-        await $`bunx agent-browser --session ${browser!} screenshot ${shots}/page-share-browser-peer.png`.quiet();
+        await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:161")} screenshot ${shots}/page-share-browser-peer.png`.quiet();
     } finally {
       await inBrowser(
         `const { killApp } = await import('/sdk/system/apps.ts'); killApp('page'); return true;`,
@@ -172,13 +204,16 @@ gpu(
 gpu(
   "a browser Page hosts and a native Page joins over YoreNet; edits go both ways",
   async () => {
-    const j = await startPageJourney(library!, "page-share-peer-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-share-gpu.test.ts:175"),
+      "page-share-peer-gpu",
+    );
     if (process.env.YORE_SHARE_TRACE === "1")
       (await import("../../sdk/platform/storage.ts")).writeLocalStorage("yore.yorelink.debug", "1");
     const { read, settle, capture, mouse, until } = j;
     try {
       // The browser hosts from its title menu and copies the link.
-      await $`bunx agent-browser --session ${browser!} reload`.quiet();
+      await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:181")} reload`.quiet();
       await Bun.sleep(5000);
       await inBrowser(`
         const files = await import('/sdk/system/files.ts');
@@ -198,8 +233,9 @@ gpu(
       )
         await Bun.sleep(300);
       await pressInBrowser("Copy link");
-      const link = await inBrowser<string>(
+      const link = await inBrowser(
         `return (await import('/sdk/system/clipboard.ts')).getClipboardText();`,
+        z.string(),
       );
       const inner = link.startsWith("page:")
         ? link
@@ -234,7 +270,10 @@ gpu(
 
       // The native peer types; the browser host sees it. A click right of
       // the first line puts the caret at its end.
-      const box = j.editor().tree.rect(j.editor().id)!;
+      const box = required(
+        j.editor().tree.rect(j.editor().id),
+        "scripts/native/page-share-gpu.test.ts:237",
+      );
       for (const type of [0x400, 0x401, 0x402] as const)
         mouse(type, box.left + box.width - 40, box.top + 25);
       await settle();
@@ -243,8 +282,9 @@ gpu(
       await settle();
       expect(read("read-html")).toBe("<p>Written in the browser. Joined natively.</p>");
       const hostHtml = () =>
-        inBrowser<string | null>(
+        inBrowser(
           `${BROWSER_ENTRY("host")} return entry?.surface ? await entry.surface.checkpointHtml() : null;`,
+          z.string().nullable(),
         );
       let seen: string | null = null;
       const typed = performance.now() + 30_000;
@@ -259,7 +299,7 @@ gpu(
         entry.surface.focus();
         entry.surface.select({ from: end, to: end });
         return true;`);
-      await $`bunx agent-browser --session ${browser!} keyboard type ${" Hosted reply."}`.quiet();
+      await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:262")} keyboard type ${" Hosted reply."}`.quiet();
       expect(await hostHtml()).toBe(
         "<p>Written in the browser. Joined natively. Hosted reply.</p>",
       );
@@ -269,7 +309,7 @@ gpu(
       );
       await capture(shots, "page-share-peer-edited");
       if (shots)
-        await $`bunx agent-browser --session ${browser!} screenshot ${shots}/page-share-browser-host.png`.quiet();
+        await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:272")} screenshot ${shots}/page-share-browser-host.png`.quiet();
     } finally {
       await inBrowser(
         `const { killApp } = await import('/sdk/system/apps.ts'); killApp('page'); return true;`,

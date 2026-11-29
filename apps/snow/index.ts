@@ -68,7 +68,8 @@ const FLAKE_SIZE = 7; // px — slightly smaller than CELL
 const SPAWN_FALL_VY = 35; // initial downward velocity (px/sec)
 const SPAWN_DRIFT_VX = 10; // initial random horizontal range (px/sec)
 
-const Matter: MatterApi = MatterModule;
+// Structural ABI of the pinned, locally bundled Matter.js module.
+const Matter = MatterModule as MatterApi;
 
 function makeWindowBody(Matter: MatterApi, cx: number, cy: number, w: number, h: number) {
   return Matter.Bodies.rectangle(cx, cy, w, h, {
@@ -160,7 +161,9 @@ function runSnow(
     if (bodies.length >= MAX_BODIES) {
       // FIFO — drop the oldest body to keep the world bounded (length just
       // checked >= MAX_BODIES, so shift() always returns a real body here).
-      const oldest = bodies.shift()!;
+      const oldest = bodies[0];
+      if (oldest === undefined) throw new Error("Snow body list contains an empty slot");
+      bodies.shift();
       Matter.Composite.remove(world, oldest);
     }
     const body = Matter.Bodies.rectangle(x, y, FLAKE_SIZE, FLAKE_SIZE, {
@@ -210,9 +213,11 @@ function runSnow(
 
     // Cull off-screen bodies.
     for (let i = bodies.length - 1; i >= 0; i--) {
-      const pos = bodies[i]!.position;
+      const body = bodies[i];
+      if (body === undefined) continue;
+      const pos = body.position;
       if (pos.y > H + 20 || pos.x < -20 || pos.x > W + 20 || pos.y < -200) {
-        Matter.Composite.remove(world, bodies[i]!);
+        Matter.Composite.remove(world, body);
         bodies.splice(i, 1);
       }
     }

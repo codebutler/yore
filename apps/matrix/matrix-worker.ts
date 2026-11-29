@@ -13,6 +13,7 @@
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Paint, Path, Shadow } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 const CELL = 10; // the desktop's blueprint grid
 const TRAIL_MIN = 8;
@@ -121,8 +122,9 @@ function glyphPath(strokes: string): Path {
   for (const stroke of strokes.split("|")) {
     stroke.split(" ").forEach((point, i) => {
       const [x, y] = point.split(",").map(Number);
-      const px = x! - GLYPH_W / 2;
-      const py = y! - GLYPH_H / 2;
+      if (x === undefined || y === undefined) return;
+      const px = x - GLYPH_W / 2;
+      const py = y - GLYPH_H / 2;
       if (i === 0) path.moveTo(px, py);
       else path.lineTo(px, py);
     });
@@ -143,7 +145,9 @@ const PICK_POOL: readonly number[] = [
 ];
 
 function pick(): number {
-  return PICK_POOL[(Math.random() * PICK_POOL.length) | 0]!;
+  const index = PICK_POOL[(Math.random() * PICK_POOL.length) | 0];
+  if (index === undefined) throw new Error("Matrix glyph pool is empty");
+  return index;
 }
 
 // One paint per alpha step: glyphs fade through ALPHA_STEPS shades of the
@@ -222,7 +226,8 @@ workerCanvas()
       col.strands.sort((a, b) => a.depth - b.depth);
 
       for (let si = col.strands.length - 1; si >= 0; si--) {
-        const s = col.strands[si]!;
+        const s = col.strands[si];
+        if (s === undefined) continue;
         s.pos += s.speed * dt;
         const cellPx = s.scale * CELL;
         const headRow = Math.floor(s.pos);
@@ -238,7 +243,8 @@ workerCanvas()
           if (r < 0) continue;
           const rowYTop = r * cellPx;
           if (rowYTop > height || rowYTop < -cellPx) continue;
-          if (s.chars[r] !== undefined && Math.random() < MUTATE_RATE * dt) s.chars[r] = pick();
+          if (itemAt(s.chars, r) !== undefined && Math.random() < MUTATE_RATE * dt)
+            s.chars[r] = pick();
         }
         if ((s.pos - s.trail) * cellPx > height) col.strands.splice(si, 1);
       }
@@ -250,10 +256,12 @@ workerCanvas()
     p.clear();
     p.saveLayer(GLOW);
     for (let i = 0; i < columns.length; i++) {
-      const col = columns[i]!;
+      const col = columns[i];
+      if (col === undefined) continue;
       const xCenter = i * CELL + CELL / 2;
       for (let si = col.strands.length - 1; si >= 0; si--) {
-        const s = col.strands[si]!;
+        const s = col.strands[si];
+        if (s === undefined) continue;
         const cellPx = s.scale * CELL;
         const headRow = Math.floor(s.pos);
         const unit = (s.scale / SCALE_MAX) * GLYPH_UNIT;
@@ -266,15 +274,17 @@ workerCanvas()
           // glyphs cycling upward instead of the rain falling.
           const rowYTop = r * cellPx;
           if (rowYTop > height || rowYTop < -cellPx) continue;
-          const index = s.chars[r];
+          const index = itemAt(s.chars, r);
           if (index === undefined) continue;
-          const glyph = GLYPHS[index]!;
+          const glyph = GLYPHS[index];
+          if (glyph === undefined) continue;
           const alpha =
             t === 0 ? HEAD_ALPHA * s.alphaMul : TRAIL_MAX_ALPHA * (1 - t / s.trail) * s.alphaMul;
           p.save();
           p.translate(xCenter, rowYTop + cellPx / 2);
           p.scale(glyph.mirrored ? -unit : unit, unit);
-          p.drawPath(glyph.path, GLYPH_PAINTS[Math.round(alpha * ALPHA_STEPS)]!);
+          const paint = GLYPH_PAINTS[Math.round(alpha * ALPHA_STEPS)];
+          if (paint !== undefined) p.drawPath(glyph.path, paint);
           p.restore();
         }
       }

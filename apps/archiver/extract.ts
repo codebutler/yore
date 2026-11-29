@@ -12,13 +12,11 @@
 // helpers / the password prompts from here rather than keeping its own
 // copy — one extraction implementation, two entry points.
 
+import { mkdir, readBlob, stat as vfsStat, uniqueName } from "../../sdk/system/files.ts";
 import {
-  mkdir,
-  write as vfsWrite,
-  readBlob,
-  stat as vfsStat,
-  uniqueName,
-} from "../../sdk/system/files.ts";
+  writeImportedRecord as vfsWrite,
+  type WriteRecord,
+} from "../../sdk/system/files/import.ts";
 import { progressDialog, alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { recordForFile } from "../../shell/file-manager/external-drop.ts";
@@ -68,12 +66,12 @@ export async function buildExtractRecord(
   handle: ArchiveHandle,
   e: ArchiveEntry,
   file: File,
-): Promise<object> {
+): Promise<WriteRecord> {
   const mac = e.mac;
   if (mac?.rsrcLen) {
     const rsrc = await handle.resourceFork(e.path);
     if (rsrc && rsrc.length) {
-      const record: Record<string, unknown> = {
+      const record: WriteRecord = {
         type: "file",
         kind: null,
         mime: "application/octet-stream",
@@ -92,10 +90,9 @@ export async function buildExtractRecord(
   }
   const { record } = await recordForFile(file);
   if (mac) {
-    const r = record as Record<string, unknown>;
-    if (isRealOsType(mac.type)) r.macType = mac.type;
-    if (isRealOsType(mac.creator)) r.macCreator = mac.creator;
-    if (mac.finderFlags) r.finderFlags = mac.finderFlags;
+    if (isRealOsType(mac.type)) record.macType = mac.type;
+    if (isRealOsType(mac.creator)) record.macCreator = mac.creator;
+    if (mac.finderFlags) record.finderFlags = mac.finderFlags;
   }
   return record;
 }
@@ -184,6 +181,11 @@ export interface ExtractResult {
   cancelled: boolean; // true when the user cancelled mid-extraction
 }
 
+function errorMessage(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("message" in error)) return undefined;
+  return typeof error.message === "string" ? error.message : undefined;
+}
+
 // Smart "Extract" for the shell context menu: open the archive at `path`
 // and extract it into the archive's own folder.
 //   • more than one top-level item → create a fresh folder named after the
@@ -208,7 +210,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
   try {
     blob = await readBlob(path);
   } catch (err) {
-    await alertDialog(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
+    await alertDialog(`Can't read "${name}" — ${errorMessage(err) || "read failed"}.`, {
       title: "Extract",
     });
     return null;
@@ -251,7 +253,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
         await mkdir(root);
       } catch (err) {
         await alertDialog(
-          `Can't create "${folderName}" — ${(err as Error)?.message || "write failed"}.`,
+          `Can't create "${folderName}" — ${errorMessage(err) || "write failed"}.`,
           { title: "Extract" },
         );
         return null;
@@ -271,6 +273,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
     // may resolve after close() has already fired — the dialog then never
     // paints (its own settled-teardown), so small extracts don't flash.
     let cancelled = false;
+    const readCancelled = () => cancelled;
     const total = entries.length;
     const prog = progressDialog({ title: "Extract", message: `Extracting “${name}”…` }, () => {
       cancelled = true;
@@ -281,7 +284,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
     let failed = 0;
     try {
       for (const e of entries) {
-        if (cancelled) break;
+        if (readCancelled()) break;
         try {
           const file = await unlockedExtract(handle, e, null);
           const { dirSegs, name: outName } = targetFor(e, topRename);
@@ -293,14 +296,16 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
           console.warn("[archiver] extract failed for", e.path, err);
           failed += 1;
         }
-        prog.setMessage(`Extracting “${name}”…  ${done + failed}/${total}`);
+        prog.setMessage(`Extracting “${name}”…  ${String(done + failed)}/${String(total)}`);
         prog.setProgress((done + failed) / total);
       }
     } finally {
       prog.close();
     }
 
-    if (!cancelled && failed && !done) {
+    const hasNoSuccessfulFiles = () => done === 0;
+    const hasFailures = () => failed > 0;
+    if (!readCancelled() && hasFailures() && hasNoSuccessfulFiles()) {
       await alertDialog(`Couldn't extract "${name}".`, { title: "Extract" });
     }
     return { destPath: root, wrapped, extracted: done, failed, cancelled };

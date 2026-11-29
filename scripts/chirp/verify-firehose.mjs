@@ -6,9 +6,12 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 
+/** @type {Error[]} */
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
-page.on("console", (m) => console.log("[page]", m.text()));
+page.on("console", (m) => {
+  console.log("[page]", m.text());
+});
 
 function checkErrors() {
   if (pageErrors.length) {
@@ -53,7 +56,7 @@ const text = await win
   .first()
   .textContent();
 if (text.trim() !== "first chirp!") {
-  console.error("FAIL — post not rendered: " + text);
+  console.error("FAIL — post not rendered: " + String(text));
   await browser.close();
   process.exit(1);
 }
@@ -62,12 +65,12 @@ if (text.trim() !== "first chirp!") {
 // "????????" empty fallback (Task 4 bug: events posted with author=undefined).
 const handle = await win.locator(".chirp-post-handle").first().textContent();
 if (handle.includes("?")) {
-  console.error("FAIL — author empty (handle has '?'): " + handle);
+  console.error("FAIL — author empty (handle has '?'): " + String(handle));
   await browser.close();
   process.exit(1);
 }
 if (!/^@[0-9a-f]{8}$/.test(handle.trim())) {
-  console.error("FAIL — handle not @<8 hex chars>: " + handle);
+  console.error("FAIL — handle not @<8 hex chars>: " + String(handle));
   await browser.close();
   process.exit(1);
 }

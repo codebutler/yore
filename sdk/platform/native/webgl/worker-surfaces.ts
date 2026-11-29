@@ -38,7 +38,7 @@ export function createNativeWorkerSurfaces(options: {
   const s = handle.symbols;
   const leases = new Set<() => void>();
   let disposed = false;
-  const failure = () => new Error(String(s.yw_error()) || "native WebGL surface failure");
+  const failure = () => new Error(s.yw_error() || "native WebGL surface failure");
   return {
     open(width, height, context) {
       if (disposed) throw new Error("Native worker surfaces are disposed");

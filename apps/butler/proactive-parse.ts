@@ -34,7 +34,7 @@ type RawChoice = {
 function parseChoice(raw: RawChoice, index: number): TipChoice | null {
   const label = typeof raw.label === "string" ? raw.label.trim() : "";
   if (!label) return null;
-  const id = `c${index}`;
+  const id = `c${String(index)}`;
 
   if (raw.dismiss === true || raw.do === "dismiss") {
     return { id, label, action: { kind: "dismiss" } };
@@ -115,7 +115,7 @@ export function parseProactiveReply(raw: string): ProactiveParse {
   // Ensure there's always a way out.
   if (!choices.some((c) => c.action.kind === "dismiss" || c.action.kind === "dismiss_forever")) {
     choices.push({
-      id: `c${choices.length}`,
+      id: `c${String(choices.length)}`,
       label: "Just keep working without help",
       action: { kind: "dismiss" },
     });

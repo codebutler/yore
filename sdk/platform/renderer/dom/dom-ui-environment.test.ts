@@ -8,7 +8,8 @@ test("browser imports leave an explicitly selected recording environment intact"
     [
       "-e",
       `
-    import { WidgetNode, RecordingRenderer } from "./sdk/gui/widget-kernel.ts";
+    import { TestWidgetNode } from "./sdk/gui/internal/test-widget-node.ts";
+    import { RecordingRenderer } from "./sdk/gui/widget-kernel.ts";
     import { UiEnvironment } from "./sdk/platform/ui-environment.ts";
     import { ManualUiScheduler } from "./sdk/platform/ui-scheduler.ts";
     import { UiKeyboard } from "./sdk/platform/ui-keyboard.ts";
@@ -23,7 +24,7 @@ test("browser imports leave an explicitly selected recording environment intact"
       fonts: { ready: async () => {} },
     }, (root, owner) => root.mount(renderer, "recording", owner), () => { scheduler.dispose(); keyboard.dispose(); });
     await import("./sdk/platform/renderer/dom/dom-ui-environment.ts");
-    environment.mount(new WidgetNode("box"));
+    environment.mount(new TestWidgetNode("box"));
     environment.dispose();
     console.log(JSON.stringify({calls: renderer.mounts.length, document: typeof document, window: typeof window}));
     process.exit(0);

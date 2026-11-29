@@ -20,8 +20,12 @@ export function create(context: AppFactoryContext) {
     },
     (window) => buildPackagesView(window),
     {
-      onShow: (view) => view.refresh(),
-      onQuit: (view) => view.dispose(),
+      onShow: (view) => {
+        view.refresh();
+      },
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
 }

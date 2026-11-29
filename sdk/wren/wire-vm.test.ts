@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../std/testing/required.ts";
 // The binding wire without the Wren JSON writer: `RawHost_.json` (C) writes
 // what `JSON_.stringify` writes, or answers null so the binding falls back
 // to it; a positional post carries what its JSON map carried.
@@ -46,7 +47,7 @@ describe("RawHost_.json", () => {
       expect(rc).toBe(0);
       expect(vm.output()).toBe("same\n".repeat(values.length));
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -70,7 +71,7 @@ System.print(Host.stringify(deep) == JSON_.stringify(deep))
       expect(rc).toBe(0);
       expect(vm.output()).toBe("null\nnull\nnull\nnull\ntrue\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });
@@ -111,7 +112,7 @@ describe("RawHost_.parse", () => {
       expect(rc).toBe(0);
       expect(vm.output()).toBe("same\n".repeat(texts.length));
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -131,7 +132,7 @@ describe("RawHost_.parse", () => {
       expect(rc).toBe(0);
       expect(vm.output()).toBe("true\n".repeat(bad.length + 1));
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });
@@ -164,9 +165,11 @@ System.print(b.isEnabled())
         expect(vm.errors()).toEqual([]);
         expect(rc).toBe(0);
         expect(vm.output()).toBe('say "hé" → ✓\nfalse\n');
-        expect(seen).toEqual([{ self: expect.any(String), value: { mode: "fixed", size: 240 } }]);
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toMatchObject({ value: { mode: "fixed", size: 240 } });
+        expect(seen[0]?.self).toEqual(expect.any(String));
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 });
@@ -204,8 +207,12 @@ async function bellVM(thread: "main" | "worker") {
     },
   });
   let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
+  const ring = Promise.withResolvers<undefined>();
   const binding = bindHost([bells], {
-    interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+    onBlockSettled: () => {
+      ring.resolve(undefined);
+    },
+    interpretLibrary: (src) => strictFixture(vm, "expected vm").interpret(src, { library: true }),
   });
   vm = await createTestVM({
     thread,
@@ -214,25 +221,26 @@ async function bellVM(thread: "main" | "worker") {
     methods: binding.methods,
     binMethods: binding.binMethods,
   });
-  return { vm, binding };
+  return { vm, binding, ringDelivered: ring.promise };
 }
 
 describe("an event subscription is a one-way post", () => {
   for (const thread of ["main", "worker"] as const) {
     test(`a fire right after it in the same turn reaches the block (${thread})`, async () => {
-      const { vm, binding } = await bellVM(thread);
+      const { vm, binding, ringDelivered } = await bellVM(thread);
       try {
         const rc = await vm.interpret(`var bell = WireBells.make()
 bell.onRing {|n| System.print("rang %(n)") }
 bell.ring(1)
 System.print("after")
 `);
-        expect(vm.errors()).toEqual([]);
         expect(rc).toBe(0);
+        await ringDelivered;
+        expect(vm.errors()).toEqual([]);
         expect(vm.output()).toContain("rang 1\n");
         expect(vm.output()).toContain("after\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -256,7 +264,7 @@ System.print("after")
           errors.slice(1).some((e) => e.type === 2 && e.module === "main" && e.line === 2),
         ).toBe(true);
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -298,12 +306,18 @@ async function boxVM(thread: "main" | "worker") {
     make: () =>
       implement(WireBox, {
         props: {
-          label: { get: () => "", set: (v) => void seen.label!.push(v) },
-          name: { get: () => "", set: (v) => void seen.name!.push(v) },
-          n: { get: () => 0, set: (v) => void seen.n!.push(v) },
+          label: {
+            get: () => "",
+            set: (v) => void strictFixture(seen.label, "expected seen.label").push(v),
+          },
+          name: {
+            get: () => "",
+            set: (v) => void strictFixture(seen.name, "expected seen.name").push(v),
+          },
+          n: { get: () => 0, set: (v) => void strictFixture(seen.n, "expected seen.n").push(v) },
         },
         methods: {
-          put: ({ v }) => void seen.put!.push(v),
+          put: ({ v }) => void strictFixture(seen.put, "expected seen.put").push(v),
           ring: async () => {
             await new Promise((r) => setTimeout(r, 0));
             void outer?.({});
@@ -317,7 +331,7 @@ async function boxVM(thread: "main" | "worker") {
   let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
   const owners: Array<{ event: string; owned: boolean }> = [];
   const binding = bindHost([boxes], {
-    interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+    interpretLibrary: (src) => strictFixture(vm, "expected vm").interpret(src, { library: true }),
     blockCaller: (_id, subscribed) =>
       subscribed?.event === "Outer" ? { signal: outerOwner.signal } : undefined,
     caller: () => ({}),
@@ -329,7 +343,14 @@ async function boxVM(thread: "main" | "worker") {
     methods: binding.methods,
     binMethods: binding.binMethods,
   });
-  return { vm, binding, seen, outerOwner, owners, ring: (n: number) => rings[0]!({ n }) };
+  return {
+    vm,
+    binding,
+    seen,
+    outerOwner,
+    owners,
+    ring: (n: number) => strictFixture(rings[0], "expected rings[0]")({ n }),
+  };
 }
 
 describe("a positional post's arguments", () => {
@@ -355,7 +376,7 @@ System.print(g.error)
         expect(seen.label).toEqual([]);
         expect(seen.put).toEqual([]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -377,7 +398,7 @@ System.print(box.pending())
         expect(vm.output()).toBe("Right operand must be a string.\n0\n");
         expect(seen.put).toEqual([[null]]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -395,9 +416,9 @@ System.print(box.pending())
         expect(rc).toBe(0);
         expect(seen.name).toEqual(["a\u0000b"]);
         expect(seen.label).toEqual(["c\u0000d"]);
-        expect(Object.is(seen.n![0], -0)).toBe(true);
+        expect(Object.is(strictFixture(seen.n, "expected seen.n")[0], -0)).toBe(true);
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -437,7 +458,7 @@ go.set(true)
         await vm.interpret("System.print(rang)");
         expect(vm.output()).toBe("outer\nrung\n[1]\n[1]\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });

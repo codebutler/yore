@@ -31,6 +31,8 @@ forms:
         width: 360
         height: 220
         tabIndex: 0
+        binds:
+          items: notes
         props:
           font: default 14px
       - id: c_message
@@ -66,6 +68,12 @@ forms:
         tabIndex: 3
         props:
           text: ""
+    tray:
+      - id: t_notes
+        kind: Signal
+        name: notes
+        type: List(of String)
+        value: "[]"
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -77,15 +85,13 @@ forms:
       // anyone — Chirp included. A post is a kind-1 note tagged "t: yore",
       // signed with your key.
       class HashtagWall is Form {
-        _lines as List(of String)
         _posting as Bool
 
         formLoad(e as FormLoadEvent) {
-          _lines = []
           _posting = false
           Nostr.subscribe([{"kinds": [1], "hashtags": ["yore"], "limit": 50}]) {|n as NostrNote|
-            _lines.insert(0, "%(Nostr.encodeNpub(n.pubkey)[0...12])…: %(n.content)")
-            wall.options = _lines
+            // The wall shows the notes cell (its Items), newest first.
+            notes.value = ["%(Nostr.encodeNpub(n.pubkey)[0...12])…: %(n.content)"] + notes.value
           }
           status.text = Nostr.account().mock ? "On the in-memory network." : "On your relays."
         }
@@ -127,8 +133,8 @@ tests:
           Expect.value(form["status"].text).toEqual("On the in-memory network.")
           form.type("message", "hello")
           form.click("postButton")
-          Expect.value(form["wall"].options.count).toEqual(1)
-          Expect.value(form["wall"].options[0].endsWith(": hello #yore")).toEqual(true)
+          Expect.value(form["wall"].rowCount).toEqual(1)
+          Expect.value(form["wall"].getRowWidgets()[0].childNodes[0].text.endsWith(": hello #yore")).toEqual(true)
           Expect.value(form["message"].value).toEqual("")
         }
       }

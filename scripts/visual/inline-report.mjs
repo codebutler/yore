@@ -16,11 +16,11 @@ const MIN = parseFloat(process.argv[3] || "0.2") / 100;
 const OUT = process.argv[4] || `${SHOTS}/report-inline.html`;
 
 const list = async (d) =>
-  (await readdir(`${SHOTS}/${d}`).catch(() => [])).filter((f) => f.endsWith(".png"));
+  (await readdir(`${SHOTS}/${String(d)}`).catch(() => [])).filter((f) => f.endsWith(".png"));
 const before = new Set(await list("before"));
 const after = new Set(await list("after"));
 const b64 = async (d, f) =>
-  `data:image/png;base64,${(await readFile(`${SHOTS}/${d}/${f}`)).toString("base64")}`;
+  `data:image/png;base64,${(await readFile(`${SHOTS}/${String(d)}/${String(f)}`)).toString("base64")}`;
 
 const rows = [];
 for (const f of new Set([...before, ...after])) {
@@ -35,7 +35,7 @@ for (const f of new Set([...before, ...after])) {
       f,
       status: "size",
       score: Infinity,
-      detail: `${a.width}×${a.height} → ${c.width}×${c.height}`,
+      detail: `${String(a.width)}×${String(a.height)} → ${String(c.width)}×${String(c.height)}`,
     });
     continue;
   }
@@ -91,10 +91,10 @@ const html = `<!doctype html><meta charset=utf8><title>visual regression — iso
  figure{margin:0} figcaption{color:#8aa;font-size:11px;margin-bottom:3px}
  img{max-width:380px;background:#fff;border:1px solid #333;image-rendering:pixelated;display:block}
 </style>
-<h1>Visual regression — shadow-DOM isolation (${rows.length} windows shown, ≥${MIN * 100}% or size change)</h1>
+<h1>Visual regression — shadow-DOM isolation (${String(rows.length)} windows shown, ≥${String(MIN * 100)}% or size change)</h1>
 <div class=sub>before = 26e5fc5 (pre-isolation) · after = 31d1282 (isolation tip). Smaller sub-pixel diffs omitted.</div>
 ${imgs.join("\n")}`;
 await writeFile(OUT, html);
 console.log(
-  `wrote ${OUT} (${rows.length} windows, ${(Buffer.byteLength(html) / 1e6).toFixed(2)} MB)`,
+  `wrote ${OUT} (${String(rows.length)} windows, ${(Buffer.byteLength(html) / 1e6).toFixed(2)} MB)`,
 );

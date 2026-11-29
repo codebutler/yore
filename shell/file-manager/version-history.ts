@@ -30,10 +30,8 @@ import {
   listVersionsById,
   listSessionsById,
   labelVersionById,
-  readVersionById,
   restoreVersionById,
   deleteVersionById,
-  readById,
 } from "../../sdk/system/files.ts";
 import { promptDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
@@ -42,12 +40,10 @@ import {
   type SavedVersionView,
 } from "../../sdk/system/documents/internal/version-groups.ts";
 import { appFaceOf } from "../../sdk/system/documents/internal/app-face.ts";
-import { diffLines, collapseContext } from "../../sdk/std/diff.ts";
-import { documentVersionPair } from "./document-preview.ts";
+import { fillVersionPreview } from "../../sdk/system/documents/internal/version-preview.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 
 type Toolkit = typeof ToolkitModule;
-type BoxWidget = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
@@ -56,129 +52,9 @@ function loadToolkit() {
 
 export function formatSize(bytes: number | undefined) {
   if (!bytes) return "0 B";
-  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024) return String(bytes) + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-}
-
-function isImageBody(snapshot: { type?: string; body?: string } | null | undefined) {
-  if (snapshot?.type === "image") return true;
-  return typeof snapshot?.body === "string" && snapshot.body.startsWith("data:image/");
-}
-
-// A dim 13px note line — reproduces `.yore-vh-note` (fg(.6), 2px 0 4px pad).
-function note(tk: Toolkit, text: string) {
-  return new tk.Text().size(13).foreground(tk.foregroundColor(0.6)).padT(2).padB(4).text(text);
-}
-
-// Render a collapsed line diff (version → current) into `panel` (a Box
-// widget, already cleared by the caller). Marker glyphs are plain text on
-// a presentational column, not icons — they're diff notation, same as a
-// terminal diff (kept as literal +/− characters, not glyph sprites).
-function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentBody: string) {
-  const { Box, Text } = tk;
-  const lines = diffLines(versionBody, currentBody);
-  const diff = lines && collapseContext(lines);
-  if (!diff) {
-    panel.child(note(tk, "Too large to diff — showing this version's content."));
-    panel.child(
-      new Text(versionBody).style("codeBlock").maxH(160).scrollY().size(14).lineHeight(1.25).m(0),
-    );
-    return;
-  }
-  if (!diff.some((l) => l && (l.kind === "del" || l.kind === "add"))) {
-    panel.child(note(tk, "Same content as the current file."));
-    return;
-  }
-  panel.child(note(tk, "Changes since this version — − this version, + current"));
-  const box = new Box().maxH(160).scrollY().size(14).lineHeight(1.25);
-  for (const line of diff) {
-    if (!line) continue;
-    if (line.kind === "skip") {
-      box.child(
-        new Box()
-          .foreground(tk.foregroundColor(0.45))
-          .italic()
-          .padY(1)
-          .text(`⋯ ${line.count} unchanged line${line.count === 1 ? "" : "s"}`),
-      );
-      continue;
-    }
-    const row = new Box().flexRow().gap(6).preWrap().wordBreak("break-word");
-    if (line.kind === "del") row.foreground(tk.warningColor(1)).background(tk.warningColor(0.08));
-    else if (line.kind === "add") row.foreground(tk.shareColor(1)).background(tk.shareColor(0.08));
-    const marker = new Text(line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ")
-      .style("inline")
-      .flexNone()
-      .w(tk.ch(1))
-      .noSelect();
-    const text = new Text(line.text || " ").style("inline");
-    row.child(marker).child(text);
-    box.child(row);
-  }
-  panel.child(box);
-}
-
-async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid: number) {
-  const version = await readVersionById(entryId, vid);
-  const snapshot = version?.snapshot;
-  if (!snapshot) {
-    panel.child(new tk.Text().text("This version is gone."));
-    return;
-  }
-  if (isImageBody(snapshot)) {
-    const img = new tk.Image()
-      .lazy()
-      .pixelated()
-      .w(tk.autoLength())
-      .h(tk.autoLength())
-      .maxW(tk.percent(100))
-      .maxH(160)
-      .border(tk.foregroundColor(0.2))
-      .background(tk.inputColor());
-    // `<img>` is inline by default — its containing line box stays at least
-    // font-line-height tall even with vertical-align, so a 1px-tall preview
-    // still reserved ~20px of panel height. The classic `.yore-vh-image` rule
-    // set `display: block` to collapse the panel to the image's own height.
-    img.block();
-    img.alt("Version preview");
-    img.source(snapshot.body as string);
-    panel.child(img);
-    return;
-  }
-  if (typeof snapshot.body === "string") {
-    let currentBody = "";
-    try {
-      const cur = await readById(entryId);
-      currentBody = typeof cur?.body === "string" ? cur.body : "";
-    } catch {}
-    if (snapshot.type === "page") {
-      const pair = documentVersionPair("page", snapshot.body, currentBody);
-      if (!pair) {
-        panel.child(note(tk, "Preview unavailable for this Page version."));
-        return;
-      }
-      renderDiff(tk, panel, pair[0], pair[1]);
-      return;
-    }
-    renderDiff(tk, panel, snapshot.body, currentBody);
-    return;
-  }
-  panel.child(note(tk, "No preview for this file type."));
-}
-
-/** One version's preview — an image, a line diff against the current
- *  content, or a note — for a surface of its own (the History panel). */
-export async function buildVersionPreview(entryId: string, vid: number) {
-  const tk = await loadToolkit();
-  const panel = new tk.Box().flexCol();
-  try {
-    await buildPreview(tk, panel, entryId, vid);
-  } catch (err) {
-    console.error("[version-history] preview failed:", err);
-    panel.child(new tk.Text().text("Preview failed."));
-  }
-  return panel;
 }
 
 // `parent` is the window the history was opened from (a Filer folder window),
@@ -243,7 +119,7 @@ export async function openVersionHistory(
       }
       panel.clearChildren();
       try {
-        await buildPreview(tk, panel, entry.id, v.vid);
+        await fillVersionPreview(panel, entry.id, v.vid);
       } catch (err) {
         console.error("[version-history] preview failed:", err);
         panel.child(new Text().text("Preview failed."));
@@ -366,7 +242,9 @@ export async function openVersionHistory(
         );
       const buttons = new Box().flexRow().gap(4).flexNone();
       if (g.versions.length > g.collapsed.length) {
-        const toggle = new Button(open ? "Show Less" : `Show All (${g.versions.length})`).minW(0);
+        const toggle = new Button(
+          open ? "Show Less" : `Show All (${String(g.versions.length)})`,
+        ).minW(0);
         toggle.onClick(() => {
           if (open) expanded.delete(g.sid);
           else expanded.add(g.sid);
@@ -404,7 +282,7 @@ export async function openVersionHistory(
   await refresh();
   await customDialog({
     parent,
-    title: "Version History — " + (entry.label || entry.name),
+    title: "Version History — " + String(entry.label || entry.name),
     body,
     okLabel: "Close",
     cancel: false,

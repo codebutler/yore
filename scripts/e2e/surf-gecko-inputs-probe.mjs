@@ -1,4 +1,23 @@
 #!/usr/bin/env node
+import { z } from "zod";
+import { unwrapAgentBrowserResponse } from "./lib/agent-browser-response.ts";
+import {
+  geckoPointerSchema,
+  geckoRectSchema,
+  geckoPointSchema,
+} from "./lib/gecko-report-schemas.mjs";
+const eventSchema = z.looseObject({ type: z.string(), trusted: z.boolean() });
+const streamStatsSchema = z.looseObject({
+  calls: z.number(),
+  maxReplyBytes: z.number(),
+  maxActive: z.number(),
+  active: z.number(),
+});
+const fontSampleSchema = z.looseObject({
+  lang: z.string(),
+  text: z.string(),
+  faces: z.array(z.looseObject({ name: z.string(), family: z.string(), fallback: z.boolean() })),
+});
 // Native input picker/font checks, using only the pinned agent-browser driver.
 // Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline|directory|stream]
 import { spawnSync } from "node:child_process";
@@ -10,12 +29,14 @@ if (!base || !pointerPath || !output)
   throw new Error("Expected BASE POINTER OUT [baseline|directory|stream]");
 const out = resolve(output);
 mkdirSync(out, { recursive: true });
-const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
 const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.meta.url), "utf8");
 const cli = resolve("node_modules/.bin/agent-browser");
-const session = `gecko-inputs-eager-${process.pid}`;
+const session = `gecko-inputs-eager-${String(process.pid)}`;
+/** @type {Record<string,unknown>&{session:string,image:z.infer<typeof geckoPointerSchema>["image"],checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],fontSamples?:z.infer<typeof fontSampleSchema>[]}} */
 const report = { session, image: pointer.image, checks: [], errors: [] };
 const uploadPort = 18959;
+/** @param {string[]} args @param {string} [input] */
 function command(args, input) {
   const r = spawnSync(cli, ["--session", session, ...args], {
     input,
@@ -23,22 +44,20 @@ function command(args, input) {
     timeout: 180000,
     maxBuffer: 16 * 1024 * 1024,
   });
-  if (r.status !== 0) throw new Error(`${args[0]}: ${r.stderr || r.stdout || r.error}`);
+  if (r.status !== 0)
+    throw new Error(`${String(args[0])}: ${String(r.stderr || r.stdout || r.error)}`);
   return r.stdout.trim();
 }
+/** @param {string} source @returns {unknown} */
 function evaluate(source) {
-  let value = JSON.parse(command(["--json", "eval", "--stdin"], source));
-  if (value.success === false) throw new Error(JSON.stringify(value));
-  for (let i = 0; i < 4 && value && typeof value === "object"; i++) {
-    if (Object.hasOwn(value, "data")) value = value.data;
-    else if (Object.hasOwn(value, "result")) value = value.result;
-    else break;
-  }
-  return value;
+  return unwrapAgentBrowserResponse(command(["--json", "eval", "--stdin"], source));
 }
+/** @param {string} source */
 const guestSource = (source) =>
   `(async()=>JSON.parse(await geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})))()`;
+/** @param {string} source */
 const guest = (source) => evaluate(guestSource(source));
+/** @param {string} source @param {number} [timeout] */
 async function until(source, timeout = 10000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -48,15 +67,19 @@ async function until(source, timeout = 10000) {
   }
   throw new Error(`Timed out: ${source}`);
 }
+/** @param {string} name @param {unknown} ok @param {unknown} [detail] */
 function check(name, ok, detail) {
   report.checks.push({ name, ok: !!ok, detail });
   if (!ok) report.errors.push(name);
 }
+/** @param {string} selector */
 function clickGuest(selector) {
-  const rect = guest(
-    `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
+  const rect = geckoRectSchema.parse(
+    guest(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`),
   );
-  const host = evaluate("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
+  const host = geckoRectSchema.parse(
+    evaluate("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"),
+  );
   command([
     "mouse",
     "move",
@@ -66,9 +89,11 @@ function clickGuest(selector) {
   command(["mouse", "down"]);
   command(["mouse", "up"]);
 }
+/** @param {string} name */
 function hostClick(name) {
   hostAction(command, ["find", "role", "button", "click", "--name", name, "--exact"], report);
 }
+/** @param {string} text @param {boolean} [present] */
 async function dialog(text, present = true) {
   const end = Date.now() + 10000;
   while (Date.now() < end) {
@@ -78,8 +103,12 @@ async function dialog(text, present = true) {
   }
   throw new Error(`Picker did not ${present ? "open" : "close"}: ${text}`);
 }
+/** @param {string} name */
 const shot = (name) => command(["screenshot", join(out, `${name}.png`)]);
-const events = (id) => guest(`pickerEvents.filter(event=>event.id===${JSON.stringify(id)})`);
+/** @param {string} id */
+const events = (id) =>
+  z.array(eventSchema).parse(guest(`pickerEvents.filter(event=>event.id===${JSON.stringify(id)})`));
+/** @param {string} name @param {string} id */
 function formEvents(name, id) {
   const rows = events(id);
   check(
@@ -105,9 +134,11 @@ try {
     `(async()=>{const e=globalThis.geckoProbeEngine;return e?.canvas.isConnected && !!e.cmd && await e.evalChrome('document.title')==='Gecko picker probe'})()`,
     120000,
   );
-  const fixtureEngineUrl = guest("location.href");
-  const corner = evaluate(
-    `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const r=w.getBoundingClientRect();return {x:r.right-3,y:r.bottom-3}}node=node.getRootNode().host}})()`,
+  const fixtureEngineUrl = z.string().parse(guest("location.href"));
+  const corner = geckoPointSchema.parse(
+    evaluate(
+      `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const r=w.getBoundingClientRect();return {x:r.right-3,y:r.bottom-3}}node=node.getRootNode().host}})()`,
+    ),
   );
   command(["mouse", "move", String(corner.x), String(corner.y)]);
   command(["mouse", "down"]);
@@ -284,6 +315,7 @@ try {
       await until("!!globalThis.streamProbeStats", 60000);
       // Each file repeats the same 64 KiB block; compute the full expected digest
       // without allocating a payload-sized verification buffer.
+      /** @param {number} count */
       const expected = (count) => {
         let value = 2166136261;
         for (let block = 0; block < count; block++) {
@@ -293,12 +325,12 @@ try {
         return value;
       };
       const measurements = [];
-      for (const [name, blocks] of [
+      for (const [name, blocks] of /** @type {[string,number][]} */ ([
         ["short.bin", 128],
         ["large.bin", 512],
-      ]) {
+      ])) {
         evaluate("Object.assign(streamProbeStats,{calls:0,maxReplyBytes:0,maxActive:0});true");
-        const before = evaluate("geckoProbeEngine.mod.HEAPU8?.byteLength || 0");
+        const before = z.number().parse(evaluate("geckoProbeEngine.mod.HEAPU8?.byteLength || 0"));
         clickGuest("#large");
         await browseUploads();
         command(["find", "role", "cell", "click", "--name", name, "--exact"]);
@@ -307,9 +339,11 @@ try {
           guestSource(`selectedFiles.large?.[0]?.name===${JSON.stringify(name)}`),
           120000,
         );
-        const selected = guest("selectedFiles.large[0]");
-        const stats = evaluate("({...streamProbeStats})");
-        const after = evaluate("geckoProbeEngine.mod.HEAPU8?.byteLength || 0");
+        const selected = z
+          .looseObject({ size: z.number(), checksum: z.number() })
+          .parse(guest("selectedFiles.large[0]"));
+        const stats = streamStatsSchema.parse(evaluate("({...streamProbeStats})"));
+        const after = z.number().parse(evaluate("geckoProbeEngine.mod.HEAPU8?.byteLength || 0"));
         measurements.push({
           name,
           bytes: blocks * 65536,
@@ -376,7 +410,7 @@ try {
 
     if (mode === "directory") {
       evaluate(`import('/scripts/e2e/gecko-upload-guest-endpoint.mjs').then(m=>{
-        globalThis.uploadFixture=m.startUploadReceiver(${uploadPort});return true;
+        globalThis.uploadFixture=m.startUploadReceiver(${String(uploadPort)});return true;
       })`);
       await until("!!globalThis.uploadFixture");
       clickGuest("#directory");
@@ -406,10 +440,20 @@ try {
       shot("folder-upload-confirmation");
       hostClick("Upload");
       await until(guestSource("selectedFiles.directory?.length===4"));
-      const uploadedTree =
-        guest(`selectedFiles.directory.map(({name,size,bytes,webkitRelativePath})=>({
+      const uploadedTree = z
+        .array(
+          z.looseObject({
+            name: z.string(),
+            size: z.number(),
+            bytes: z.array(z.number()),
+            webkitRelativePath: z.string(),
+          }),
+        )
+        .parse(
+          guest(`selectedFiles.directory.map(({name,size,bytes,webkitRelativePath})=>({
       name,size,bytes,webkitRelativePath
-    })).sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath))`);
+    })).sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath))`),
+        );
       const expectedTree = [
         { name: "same.txt", size: 1, bytes: [65], webkitRelativePath: "Upload tree/same.txt" },
         {
@@ -444,7 +488,7 @@ try {
       );
       guest(`(()=>{
       window.uploadResult='pending';
-      void fetch('http://127.0.0.1:${uploadPort}/upload',{
+      void fetch('http://127.0.0.1:${String(uploadPort)}/upload',{
         method:'POST',body:new FormData(document.querySelector('form'))
       }).then(response=>response.ok?'ok':('HTTP '+response.status))
         .catch(error=>String(error)).then(result=>window.uploadResult=result);
@@ -456,8 +500,11 @@ try {
         guest("window.uploadResult") === "ok",
         guest("window.uploadResult"),
       );
-      const receivedRequest = await until("globalThis.uploadFixture?.request");
+      const receivedRequest = z
+        .looseObject({ headers: z.string(), body: z.array(z.number().int().min(0).max(255)) })
+        .parse(await until("globalThis.uploadFixture?.request"));
       const receivedType = receivedRequest.headers.match(/\r\ncontent-type:\s*([^\r\n]+)/i)?.[1];
+      if (!receivedType) throw new Error("Multipart upload omitted its Content-Type header");
       const receivedForm = await new Request("http://localhost/upload", {
         method: "POST",
         headers: { "Content-Type": receivedType },
@@ -465,10 +512,11 @@ try {
       }).formData();
       const receivedTree = (
         await Promise.all(
-          receivedForm.getAll("directory").map(async (file) => ({
-            name: file.name,
-            bytes: [...new Uint8Array(await file.arrayBuffer())],
-          })),
+          receivedForm.getAll("directory").map(async (file) => {
+            if (typeof file === "string")
+              throw new Error("Multipart directory entry is not a file");
+            return { name: file.name, bytes: [...new Uint8Array(await file.arrayBuffer())] };
+          }),
         )
       ).sort((a, b) => a.name.localeCompare(b.name));
       const expectedPost = expectedTree
@@ -541,7 +589,8 @@ try {
         fixture.matchAll(/<span(?: lang="([^"]*)")?(?: dir="[^"]*")?>([^<]+)<\/span>/g),
         (m) => ({ lang: m[1] || "", text: m[2] }),
       );
-      report.fontSamples = guest(`(()=>{
+      report.fontSamples = z.array(fontSampleSchema).parse(
+        guest(`(()=>{
       const samples=${JSON.stringify(samples)};
       return samples.map(sample=>{
         const el=document.createElementNS('http://www.w3.org/1999/xhtml','div');
@@ -551,7 +600,8 @@ try {
         const faces=InspectorUtils.getUsedFontFaces(range).map(f=>({name:f.name,family:f.CSSFamilyName,fallback:f.fromSystemFallback}));
         el.remove();return {...sample,faces};
       });
-    })()`);
+    })()`),
+      );
       for (const sample of report.fontSamples) {
         check(
           `offline font fallback: ${sample.lang || sample.text}`,
@@ -587,7 +637,7 @@ try {
     }
   }
 } catch (error) {
-  report.errors.push(String(error.stack || error));
+  report.errors.push(String(error instanceof Error && error.stack ? error.stack : error));
 } finally {
   if (mode === "directory") {
     try {

@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { optionalTestKernel } from "../test-widget-node.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
@@ -41,23 +43,23 @@ function measured(rect: Rect) {
 test("IconGrid exposes stable semantic tile widgets", () => {
   const source = { paths: () => ["/Home/readme.txt"] };
   const grid = new IconGrid().tile(new Box(), { id: "/Home/readme.txt" });
-  const configured: Widget | undefined = grid
-    .tileWidget("/Home/readme.txt")
-    ?.fileDragSource(source);
+  const configured: Widget | undefined = optionalTestKernel(
+    grid.tileWidget("/Home/readme.txt"),
+  )?.fileDragSource(source);
 
   expect(grid.tileWidget("/Home/readme.txt")).toBe(configured);
   expect(grid.tileWidget("/Home/missing.txt")).toBeUndefined();
 
   const renderer = new RecordingRenderer();
-  grid.mount(renderer, "root");
+  widgetKernel(grid).mount(renderer, "root");
   expect(renderer.mounts[0].root.children[0].state.interactions.fileDragSource).toBe(true);
 });
 
 test("large icon grids realize nearby tiles and reveal keyboard selection", () => {
   const grid = new IconGrid().w(320).h(200);
   for (let index = 0; index < 1000; index++) grid.tile(new Box(), { id: String(index) });
-  const mounted = grid.mount(new RecordingRenderer(), "large-grid");
-  const spacer = grid.childNodes[0]!;
+  const mounted = widgetKernel(grid).mount(new RecordingRenderer(), "large-grid");
+  const spacer = grid.childNodes[0];
   expect(spacer.childNodes.length).toBeLessThan(35);
   grid.value(["997"]);
   expect(grid.handleKey({ key: "ArrowRight" })).toBe(true);
@@ -78,7 +80,7 @@ test("virtual icon navigation skips disabled Home, stays in a row, and scrolls m
   for (let index = 0; index < 200; index++)
     grid.tile(new Box(), { id: String(index), selectable: index !== 0 });
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "virtual-navigation");
+  const mounted = widgetKernel(grid).mount(renderer, "virtual-navigation");
   grid.value(["50"]);
   expect(grid.handleKey({ key: "Home" })).toBe(true);
   expect(grid.selectedIds()).toEqual(["1"]);
@@ -101,28 +103,37 @@ test("virtual icon wrappers retire offscreen while tile content survives", () =>
   const needed: string[] = [];
   grid.onTileNeeded((id) => needed.push(id));
   content.forEach((widget, index) => grid.tile(widget, { id: String(index) }));
-  const mounted = grid.mount(new RecordingRenderer(), "virtual-lifecycle");
-  const first = grid.tileWidget("0")!;
+  const mounted = widgetKernel(grid).mount(new RecordingRenderer(), "virtual-lifecycle");
+  const first = requiredFixtureValue(
+    grid.tileWidget("0"),
+    'virtual icon wrappers retire offscreen while tile content survives requires grid.tileWidget("0")',
+  );
   expect(grid.revealTile("500")).toBe(true);
   expect(first.lifecycle).toBe("disposed");
-  expect(content[0]!.lifecycle).not.toBe("disposed");
+  expect(content[0].lifecycle).not.toBe("disposed");
   expect(grid.revealTile("0")).toBe(true);
   expect(grid.tileWidget("0")).not.toBe(first);
   expect(needed.filter((id) => id === "0").length).toBeGreaterThan(1);
-  const pending = grid.tileWidget("700")!;
+  const pending = requiredFixtureValue(
+    grid.tileWidget("700"),
+    'virtual icon wrappers retire offscreen while tile content survives requires grid.tileWidget("700")',
+  );
   for (let index = 701; index < 850; index++) grid.tileWidget(String(index));
   expect(pending.lifecycle).toBe("disposed");
-  expect(content[700]!.lifecycle).not.toBe("disposed");
+  expect(content[700].lifecycle).not.toBe("disposed");
   mounted.dispose();
   grid.dispose();
-  expect(content[700]!.lifecycle).toBe("disposed");
+  expect(content[700].lifecycle).toBe("disposed");
 });
 
 test("data-backed icon grids build only visible content and release it on scroll", () => {
   const made: Box[] = [];
   const grid = new IconGrid().w(320).h(200);
   grid.data(
-    Array.from({ length: 100_000 }, (_, index) => ({ id: String(index), title: `File ${index}` })),
+    Array.from({ length: 100_000 }, (_, index) => ({
+      id: String(index),
+      title: `File ${String(index)}`,
+    })),
     () => {
       const tile = new Box().h(24);
       made.push(tile);
@@ -130,9 +141,9 @@ test("data-backed icon grids build only visible content and release it on scroll
     },
   );
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "on-request-grid");
+  const mounted = widgetKernel(grid).mount(renderer, "on-request-grid");
   expect(made.length).toBeLessThan(40);
-  const first = made[0]!;
+  const first = made[0];
   const release = grid.holdTile("0");
   renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 30_000, width: 320, height: 200 });
   expect(grid.visibleTileWidget("0")).toBeDefined();
@@ -159,10 +170,13 @@ test("data-backed icon grids keep overlapping tiles through 200 one-row scrolls"
     },
   );
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "sustained-grid");
+  const mounted = widgetKernel(grid).mount(renderer, "sustained-grid");
   renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
   const firstWindow = made.length;
-  const retained = grid.visibleTileWidget("15")!;
+  const retained = requiredFixtureValue(
+    grid.visibleTileWidget("15"),
+    'data-backed icon grids keep overlapping tiles through 200 one-row scrolls requires grid.visibleTileWidget("15")',
+  );
   const sameRow = grid.holdTile("0");
   const secondHold = grid.holdTile("0");
   let maxPerStep = 0;
@@ -196,15 +210,18 @@ test("a held offscreen tile follows a column change until its final release", ()
     () => new Box().h(24),
   );
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "held-resize-grid");
+  const mounted = widgetKernel(grid).mount(renderer, "held-resize-grid");
   const first = grid.holdTile("10");
   const second = grid.holdTile("10");
   renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 3000, width: 320, height: 32_000 });
-  const tile = grid.visibleTileWidget("10")!;
+  const tile = requiredFixtureValue(
+    grid.visibleTileWidget("10"),
+    'a held offscreen tile follows a column change until its final release requires grid.visibleTileWidget("10")',
+  );
   expect(tile.lifecycle).toBe("mounted");
   renderer.emit({ type: "resize", id: grid.id, width: 450, height: 200 });
-  expect(tile.parent?.state.layout.left).toEqual({ unit: "px", value: 186 });
-  expect(tile.parent?.state.layout.top).toEqual({ unit: "px", value: 74 });
+  expect(optionalTestKernel(tile.parent)?.state.layout.left).toEqual({ unit: "px", value: 186 });
+  expect(optionalTestKernel(tile.parent)?.state.layout.top).toEqual({ unit: "px", value: 74 });
   first();
   expect(tile.lifecycle).toBe("mounted");
   second();
@@ -234,8 +251,11 @@ test("a file drag source survives autoscroll and receives its end event", () => 
     () => new Box(),
   );
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "dragged-grid");
-  const source = grid.visibleTileWidget("0")!;
+  const mounted = widgetKernel(grid).mount(renderer, "dragged-grid");
+  const source = requiredFixtureValue(
+    grid.visibleTileWidget("0"),
+    'a file drag source survives autoscroll and receives its end event requires grid.visibleTileWidget("0")',
+  );
   expect(renderer.emit({ type: "file-drag-start", id: source.id }).type).toBe("file-drag-start");
   renderer.emit({ type: "scroll", id: grid.id, left: 0, top: 20_000, width: 320, height: 200 });
   expect(source.lifecycle).toBe("mounted");
@@ -251,8 +271,11 @@ test("virtual icon tiles handle press, context press, and marquee", () => {
   const contexts: string[] = [];
   grid.onTileContextMenu(({ id }) => contexts.push(id));
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "virtual-interactions");
-  const tile = grid.tileWidget("0")!;
+  const mounted = widgetKernel(grid).mount(renderer, "virtual-interactions");
+  const tile = requiredFixtureValue(
+    grid.tileWidget("0"),
+    'virtual icon tiles handle press, context press, and marquee requires grid.tileWidget("0")',
+  );
   renderer.emit({
     type: "press",
     id: tile.id,
@@ -268,7 +291,7 @@ test("virtual icon tiles handle press, context press, and marquee", () => {
   expect(contexts).toEqual(["0"]);
   grid.value([]);
   renderer.emit(drag(grid.id, "start", { x: 313, y: 333 }));
-  const visible = grid.childNodes[0]!.childNodes.length;
+  const visible = grid.childNodes[0].childNodes.length;
   renderer.commandResults.push(
     measured({ left: 290, top: 142, right: 759, bottom: 494, width: 469, height: 352 }),
     ...Array.from({ length: visible }, (_, index) =>
@@ -289,7 +312,7 @@ test("IconGrid typeahead selects a matching label", () => {
   const grid = new IconGrid()
     .iconTile({ id: "a", icon: "file", label: "Alpha" })
     .iconTile({ id: "b", icon: "file", label: "Beta" });
-  grid.mount(new RecordingRenderer(), "typeahead-grid");
+  widgetKernel(grid).mount(new RecordingRenderer(), "typeahead-grid");
   expect(grid.handleKey({ key: "B" })).toBe(true);
   expect(grid.selectedIds()).toEqual(["b"]);
 });
@@ -301,19 +324,22 @@ test("IconGrid can keep a navigation-only tile visually enabled", () => {
     dimmed: false,
   });
 
-  expect(grid.tileWidget("/Home/Folder")?.state.paint.opacity).toBeUndefined();
-  expect(grid.tileWidget("/Home/Folder")?.state.semantics.disabled).toBe(false);
+  expect(optionalTestKernel(grid.tileWidget("/Home/Folder"))?.state.paint.opacity).toBeUndefined();
+  expect(optionalTestKernel(grid.tileWidget("/Home/Folder"))?.state.semantics.disabled).toBe(false);
 });
 
 test("IconGrid marquee snaps to its local grid and uses a crosshair only while dragging", () => {
   const grid = new IconGrid().tile(new Box(), { id: "inside" });
   const renderer = new RecordingRenderer();
-  grid.mount(renderer, "root");
+  widgetKernel(grid).mount(renderer, "root");
 
   expect(renderer.emit(drag(grid.id, "start", { x: 313, y: 333 }))).toEqual({
     type: "prevent-default",
   });
-  const marquee = grid.childNodes.at(-1)!;
+  const marquee = requiredFixtureValue(
+    grid.childNodes.at(-1),
+    "IconGrid marquee snaps to its local grid and uses a crosshair only while dragging requires grid.childNodes.at(-1)",
+  );
   renderer.commandResults.push(
     measured({ left: 290, top: 142, right: 759, bottom: 494, width: 469, height: 352 }),
     measured({ left: 500, top: 350, right: 580, bottom: 410, width: 80, height: 60 }),
@@ -322,8 +348,8 @@ test("IconGrid marquee snaps to its local grid and uses a crosshair only while d
     type: "prevent-default",
   });
 
-  expect(grid.state.paint.cursor).toBe("crosshair");
-  expect(marquee.state.layout).toMatchObject({
+  expect(widgetKernel(grid).state.paint.cursor).toBe("crosshair");
+  expect(widgetKernel(marquee).state.layout).toMatchObject({
     left: { unit: "px", value: 20 },
     top: { unit: "px", value: 190 },
     width: { unit: "px", value: 300 },
@@ -332,24 +358,27 @@ test("IconGrid marquee snaps to its local grid and uses a crosshair only while d
   expect(grid.selectedIds()).toEqual(["inside"]);
 
   expect(renderer.emit(drag(grid.id, "end", { x: 607, y: 451 }))).toEqual({ type: "consume" });
-  expect(grid.state.paint.cursor).toBeUndefined();
+  expect(widgetKernel(grid).state.paint.cursor).toBeUndefined();
   expect(marquee.lifecycle).toBe("disposed");
 });
 
 test("IconGrid marquee stays under the pointer when its content is scrolled", () => {
   const grid = new IconGrid().tile(new Box(), { id: "inside" });
   const renderer = new RecordingRenderer();
-  grid.mount(renderer, "root");
+  widgetKernel(grid).mount(renderer, "root");
   renderer.emit({ type: "scroll", id: grid.id, left: 17, top: 53, width: 600, height: 800 });
   renderer.emit(drag(grid.id, "start", { x: 313, y: 333 }));
-  const marquee = grid.childNodes.at(-1)!;
+  const marquee = requiredFixtureValue(
+    grid.childNodes.at(-1),
+    "IconGrid marquee stays under the pointer when its content is scrolled requires grid.childNodes.at(-1)",
+  );
   renderer.commandResults.push(
     measured({ left: 290, top: 142, right: 759, bottom: 494, width: 469, height: 352 }),
     measured({ left: 500, top: 350, right: 580, bottom: 410, width: 80, height: 60 }),
   );
   renderer.emit(drag(grid.id, "move", { x: 607, y: 451 }));
 
-  expect(marquee.state.layout).toMatchObject({
+  expect(widgetKernel(marquee).state.layout).toMatchObject({
     left: { unit: "px", value: 37 },
     top: { unit: "px", value: 243 },
     width: { unit: "px", value: 300 },
@@ -359,12 +388,12 @@ test("IconGrid marquee stays under the pointer when its content is scrolled", ()
 });
 
 test("IconGrid is one Tab stop with one focus ring: its own, or the selected tile's", () => {
-  const ring = (grid: IconGrid) => grid.state.paint.states?.focus?.focusRing;
+  const ring = (grid: IconGrid) => widgetKernel(grid).state.paint.states?.focus?.focusRing;
   const own = "inside";
   const handedOff = "none";
 
   const empty = new IconGrid();
-  expect(empty.state.control.focusStop).toBe(true);
+  expect(widgetKernel(empty).state.control.focusStop).toBe(true);
   // Never the browser's own outline: the grid always declares a focus ring.
   expect(ring(empty)).toEqual(own);
 
@@ -372,7 +401,7 @@ test("IconGrid is one Tab stop with one focus ring: its own, or the selected til
     .tile(new Box(), { id: "a" })
     .tile(new Box(), { id: "b", selected: true });
   expect(ring(grid)).toEqual(handedOff);
-  grid.mount(new RecordingRenderer(), "root");
+  widgetKernel(grid).mount(new RecordingRenderer(), "root");
 
   grid.value([]);
   expect(ring(grid)).toEqual(own);
@@ -391,11 +420,14 @@ test("an icon tile's name follows tileWidth set after it", () => {
       w instanceof IconGridLabel
         ? w
         : ((w.childNodes as Widget[]).map(walk).find((x) => x !== null) ?? null);
-    return walk(grid)!;
+    return requiredFixtureValue(
+      walk(grid),
+      "an icon tile's name follows tileWidth set after it requires walk(grid)",
+    );
   };
-  expect(label().state.layout.maxWidth).toEqual({ unit: "px", value: 72 });
+  expect(widgetKernel(label()).state.layout.maxWidth).toEqual({ unit: "px", value: 72 });
   grid.tileWidth(48);
-  expect(label().state.layout.maxWidth).toEqual({ unit: "px", value: 40 });
+  expect(widgetKernel(label()).state.layout.maxWidth).toEqual({ unit: "px", value: 40 });
 });
 
 test("IconGrid groups share one selection and clear with their headings", () => {
@@ -405,12 +437,21 @@ test("IconGrid groups share one selection and clear with their headings", () => 
     .group("Libraries")
     .iconTile({ id: "b", icon: "file", label: "B" });
   expect(grid.childNodes).toHaveLength(2);
-  expect(grid.childNodes[0]?.state.semantics).toMatchObject({ role: "group", label: "Apps" });
-  expect(grid.childNodes[1]?.state.semantics).toMatchObject({ role: "group", label: "Libraries" });
+  expect(optionalTestKernel(grid.childNodes[0])?.state.semantics).toMatchObject({
+    role: "group",
+    label: "Apps",
+  });
+  expect(optionalTestKernel(grid.childNodes[1])?.state.semantics).toMatchObject({
+    role: "group",
+    label: "Libraries",
+  });
   expect(grid.selectedIds()).toEqual(["a"]);
   grid.tileWidth(96);
-  expect(grid.state.layout.mode).toBe("column");
-  expect(grid.tileWidget("b")?.state.layout.width).toEqual({ unit: "px", value: 96 });
+  expect(widgetKernel(grid).state.layout.mode).toBe("column");
+  expect(optionalTestKernel(grid.tileWidget("b"))?.state.layout.width).toEqual({
+    unit: "px",
+    value: 96,
+  });
   grid.value(["b"]);
   expect(grid.selectedIds()).toEqual(["b"]);
   grid.clear();

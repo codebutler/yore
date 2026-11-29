@@ -78,7 +78,7 @@ export async function verifyEvent(event: unknown): Promise<boolean> {
     if (typeof e.title !== "string" || typeof e.body !== "string") return false;
     if (e.id !== (await eventId(e))) return false;
     const { sig, ...signed } = e;
-    return await verify(e.author, enc.encode(canonicalize(signed)), sig as string);
+    return await verify(e.author, enc.encode(canonicalize(signed)), sig);
   } catch {
     return false;
   }

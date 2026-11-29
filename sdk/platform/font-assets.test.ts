@@ -1,3 +1,5 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -32,7 +34,10 @@ const files = (face: BundledFontFace) => [face.path, ...(face.styles ?? [])];
 
 test("core renderer font roles resolve the same faces as the DOM font stylesheet", () => {
   const css = readFileSync(new URL("./renderer/dom/styles/fonts.css", import.meta.url), "utf8");
-  const faces = css.match(/@font-face\s*\{[^}]+\}/g)!;
+  const faces = requireFixture(
+    css.match(/@font-face\s*\{[^}]+\}/g),
+    "font-assets.test.ts:35: expected css.match(/@font-face\\s*\\{[^}]+\\}/g)",
+  );
   for (const asset of Object.values(CORE_FONT_FACES) as BundledFontFace[]) {
     for (const path of files(asset)) {
       expect(
@@ -59,9 +64,14 @@ test("core and document font bytes match the inspected provenance record", () =>
       expect(record).toBeDefined();
       // A variable font's name 1 can be its default instance; its typographic
       // family (16) is the family proper.
-      expect(record!.names["16"] ?? record!.names["1"]).toStartWith(asset.family);
+      expect(
+        requireFixture(record, "font-assets.test.ts:62: expected record").names["16"] ??
+          requireFixture(record, "font-assets.test.ts:62: expected record").names["1"],
+      ).toStartWith(asset.family);
       const bytes = readFileSync(new URL(`../../${path}`, import.meta.url));
-      expect(createHash("sha256").update(bytes).digest("hex")).toBe(record!.sha256);
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+        requireFixture(record, "font-assets.test.ts:64: expected record").sha256,
+      );
     }
   }
 });
@@ -75,8 +85,10 @@ test("every typography role a widget can name has a bundled stack", () => {
 });
 
 test("document families are loaded only for a host that asks for them", async () => {
-  const read = async (path: string) =>
-    new Uint8Array(readFileSync(new URL(`../../${path}`, import.meta.url))).buffer;
+  const read = (path: string) =>
+    fixturePromise(
+      () => new Uint8Array(readFileSync(new URL(`../../${path}`, import.meta.url))).buffer,
+    );
   const core = await loadCoreFontAssets(read);
   expect(core.documentFamilies).toBeUndefined();
   expect(Object.keys(core.faces).some((id) => id.startsWith("document-"))).toBe(false);
@@ -89,7 +101,12 @@ test("document families are loaded only for a host that asks for them", async ()
       Object.entries(DOCUMENT_FONT_FAMILIES).map(([name, face]) => [name, [face.id]]),
     ),
   );
-  expect(browser.documentFamilies!["Times New Roman"]).toEqual(["document-liberation-serif"]);
+  expect(
+    requireFixture(
+      browser.documentFamilies,
+      "font-assets.test.ts:92: expected browser.documentFamilies",
+    )["Times New Roman"],
+  ).toEqual(["document-liberation-serif"]);
   for (const face of Object.values(DOCUMENT_FONT_FACES))
     expect(browser.faces[face.id]).toHaveLength(4);
 });
@@ -120,10 +137,12 @@ test("native host readiness reads role stacks and rejects an unregistered role",
     },
   };
 
-  expect(() => requireNativeFontRoles(fonts, ["ui", "mono", "display"])).not.toThrow();
-  expect(() => requireNativeFontRoles(fonts, ["technical"])).toThrow(
-    "Font technical is unavailable in this host",
-  );
+  expect(() => {
+    requireNativeFontRoles(fonts, ["ui", "mono", "display"]);
+  }).not.toThrow();
+  expect(() => {
+    requireNativeFontRoles(fonts, ["technical"]);
+  }).toThrow("Font technical is unavailable in this host");
 });
 
 test("the pre-module palette spells the default mono stack", () => {

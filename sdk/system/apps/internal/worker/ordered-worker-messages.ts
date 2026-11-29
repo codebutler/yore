@@ -27,6 +27,8 @@ export class OrderedWorkerMessages<T extends { readonly seq: number }> {
         next = this.#future.get(this.expected);
       }
     } while (next);
+    // Propagate the original acquired failure; wrapping would change error identity.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (error) throw error;
     return true;
   }

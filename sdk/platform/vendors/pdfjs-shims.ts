@@ -14,7 +14,7 @@ declare global {
 export function installPdfjsShims(): void {
   if (typeof Map.prototype.getOrInsertComputed === "function") return;
   Object.defineProperty(Map.prototype, "getOrInsertComputed", {
-    value(key: unknown, callback: (key: unknown) => unknown) {
+    value(this: Map<unknown, unknown>, key: unknown, callback: (key: unknown) => unknown) {
       if (this.has(key)) return this.get(key);
       const value = callback(key);
       this.set(key, value);

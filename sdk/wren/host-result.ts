@@ -12,6 +12,7 @@ export function mapHostResult<T>(value: unknown, fulfilled: (value: unknown) => 
       try {
         then.call(value, resolve, reject);
       } catch (error) {
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A thenable that throws rejects with exactly what it threw, as await does.
         reject(error);
       }
     });

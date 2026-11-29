@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
@@ -66,7 +67,13 @@ describe("InputRoutingScope", () => {
       const values: string[] = [];
       let value = "";
       const shortcut: RootKeyRoute["shortcut"] = (input) => {
-        if (input.key === "Enter") answers.push(deferKeyDefault({ origin: "window" })!);
+        if (input.key === "Enter")
+          answers.push(
+            requiredFixtureValue(
+              deferKeyDefault({ origin: "window" }),
+              'sdk/gui/internal/input-routing-scope.test.ts requires deferKeyDefault({ origin: "window" })',
+            ),
+          );
         return { type: "ignored" };
       };
       const root: RootKeyRoute = {
@@ -74,7 +81,12 @@ describe("InputRoutingScope", () => {
         shortcut,
         keyDefault: (_id, input) => (input.key === "b" ? "replay" : "none"),
         publicKey: () => {
-          answers.push(deferKeyDefault({ origin: "widget" })!);
+          answers.push(
+            requiredFixtureValue(
+              deferKeyDefault({ origin: "widget" }),
+              'sdk/gui/internal/input-routing-scope.test.ts requires deferKeyDefault({ origin: "widget" })',
+            ),
+          );
           return { type: "ignored" };
         },
         replayKeyDefault: (_id, input) => {
@@ -88,10 +100,10 @@ describe("InputRoutingScope", () => {
       scope.selectLead(lead);
       scope.dispatch(key());
       scope.dispatch({ ...key(), key: "b", code: "KeyB", inText: true });
-      answers[0]!.answer("default");
+      answers[0].answer("default");
       expect(answers).toHaveLength(3);
-      answers[1]!.answer("default");
-      answers[2]!.answer("default");
+      answers[1].answer("default");
+      answers[2].answer("default");
       expect(values).toEqual([""]);
       expect(value).toBe("b");
     });
@@ -99,11 +111,15 @@ describe("InputRoutingScope", () => {
   test("a deferred command runs when a TypeScript response prevents the hold", () => {
     let runs = 0;
     let answer: KeyDeferral | null = null;
+    const readAnswer = (): KeyDeferral | null => answer;
     const root: RootKeyRoute = {
       ...route("window", []),
       publicKey: () => {
         answer = deferKeyDefault({ origin: "widget" });
-        currentKeyHold()!.deferCommands();
+        requiredFixtureValue(
+          currentKeyHold(),
+          "a deferred command runs when a TypeScript response prevents the hold requires currentKeyHold()",
+        ).deferCommands();
         return { type: "prevent-default" };
       },
       runDeferredCommands: () => (++runs, true),
@@ -112,17 +128,24 @@ describe("InputRoutingScope", () => {
     scope.focus.observe({ root, id: 7 }, true);
     scope.selectLead(root);
     scope.dispatch({ ...key(), key: "s", code: "KeyS", ctrl: true });
-    answer!.answer("default");
+    requiredFixtureValue(
+      readAnswer(),
+      "a deferred command runs when a TypeScript response prevents the hold requires answer",
+    ).answer("default");
     expect(runs).toBe(1);
   });
   test("TypeScript consume after a deferral stops replay and window commands", () => {
     const calls: string[] = [];
     let answer: KeyDeferral | null = null;
+    const readAnswer = (): KeyDeferral | null => answer;
     const root: RootKeyRoute = {
       ...route("window", calls),
       publicKey: () => {
         answer = deferKeyDefault({ origin: "widget" });
-        currentKeyHold()!.deferCommands();
+        requiredFixtureValue(
+          currentKeyHold(),
+          "TypeScript consume after a deferral stops replay and window commands requires currentKeyHold()",
+        ).deferCommands();
         return { type: "consume" };
       },
       replayKeyDefault: () => void calls.push("replay"),
@@ -135,7 +158,10 @@ describe("InputRoutingScope", () => {
       handled: true,
       nativeDefault: "suppress",
     });
-    answer!.answer("default");
+    requiredFixtureValue(
+      readAnswer(),
+      "TypeScript consume after a deferral stops replay and window commands requires answer",
+    ).answer("default");
     expect(calls).toEqual(["window:default"]);
   });
   test("uses focused sibling, selected cluster lead, then focused renderer default", () => {
@@ -199,8 +225,14 @@ describe("InputRoutingScope", () => {
     try {
       scope.dispatch(key());
       budget.endFrame();
-      const leadKey = budget.read(leadFrame)!.byKind.key;
-      const focusedKey = budget.read(focusedFrame)!.byKind.key;
+      const leadKey = requiredFixtureValue(
+        budget.read(leadFrame),
+        "a group lead's shortcut is charged to the lead, the rest to the focused window requires budget.read(leadFrame)",
+      ).byKind.key;
+      const focusedKey = requiredFixtureValue(
+        budget.read(focusedFrame),
+        "a group lead's shortcut is charged to the lead, the rest to the focused window requires budget.read(focusedFrame)",
+      ).byKind.key;
       expect(leadKey).toBeGreaterThanOrEqual(8);
       expect(focusedKey).toBeLessThan(leadKey);
     } finally {
@@ -293,7 +325,7 @@ describe("InputRoutingScope", () => {
           return { type: "ignored" };
         },
         rendererDefault: (_id, _input, _response, _shortcut, journal) => {
-          const name = `operation-${++operations}`;
+          const name = `operation-${String(++operations)}`;
           let current = true;
           journal.own({
             current: () => current,
@@ -330,6 +362,8 @@ describe("InputRoutingScope", () => {
           current: () => true,
           cancel: () => cancelled++,
         });
+        // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw undefined;
       },
     };

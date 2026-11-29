@@ -83,13 +83,17 @@ export function createHistory(): HistoryStore {
     goBack(): Current | null {
       if (back.length === 0) return null;
       if (current) forward.push(current);
-      current = back.pop()!;
+      const previous = back.pop();
+      if (previous === undefined) throw new Error("Surf back history stack lost its current entry");
+      current = previous;
       return current;
     },
     goForward(): Current | null {
       if (forward.length === 0) return null;
       if (current) back.push(current);
-      current = forward.pop()!;
+      const next = forward.pop();
+      if (next === undefined) throw new Error("Surf forward history stack lost its current entry");
+      current = next;
       return current;
     },
     clear(): void {

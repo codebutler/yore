@@ -31,7 +31,9 @@ export const DESKTOP_ENGINES: ReadonlyMap<string, EngineSessionFactory> = new Ma
             arguments: load.arguments,
             files: load.files,
             signal,
-            onFailure: (message) => events.status(`Error: ${message}`),
+            onFailure: (message) => {
+              events.status(`Error: ${message}`);
+            },
           },
         );
       },
@@ -46,7 +48,9 @@ export const DESKTOP_ENGINES: ReadonlyMap<string, EngineSessionFactory> = new Ma
           signal,
           onStatus: events.status,
           onTitle: events.title,
-          onFailure: (message) => events.status(`Error: ${message}`),
+          onFailure: (message) => {
+            events.status(`Error: ${message}`);
+          },
         }),
     },
   ],
@@ -58,7 +62,9 @@ export const DESKTOP_ENGINES: ReadonlyMap<string, EngineSessionFactory> = new Ma
       start: async (canvas, _load, events, signal, stage) =>
         (await import("../sdk/lib/tuxracer.ts")).startTuxracer(canvas, stage.layer(), {
           signal,
-          onFailure: (message) => events.status(`Error: ${message}`),
+          onFailure: (message) => {
+            events.status(`Error: ${message}`);
+          },
         }),
     },
   ],

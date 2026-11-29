@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -31,7 +32,10 @@ function frames(animate: (box: Box) => Box, times: readonly number[]): number[][
     .h(40)
     .background(rgbColor(255, 255, 255))
     .child(box);
-  const surface = kit.MakeSurface(40, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(40, 40),
+    "skia-loop-animation.test.ts:34: expected kit.MakeSurface(40, 40)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   let now = 0;
   const renderer = new SkiaWidgetRenderer();
@@ -65,13 +69,16 @@ function frames(animate: (box: Box) => Box, times: readonly number[]): number[][
       const image = surface.makeImageSnapshot();
       out.push(
         Array.from(
-          image.readPixels(10, 10, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(10, 10, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-loop-animation.test.ts:68: expected image.readPixels(10, 10, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB",
+          ),
         ).slice(0, 3),
       );
       image.delete();
@@ -108,7 +115,10 @@ function marqueeRows(times: readonly number[]): string[] {
     .background(rgbColor(255, 255, 255))
     .child(span);
   const root = new Box().w(60).h(20).child(host);
-  const surface = kit.MakeSurface(60, 20)!;
+  const surface = requireFixture(
+    kit.MakeSurface(60, 20),
+    "skia-loop-animation.test.ts:111: expected kit.MakeSurface(60, 20)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   let now = 0;
   const renderer = new SkiaWidgetRenderer();
@@ -140,13 +150,16 @@ function marqueeRows(times: readonly number[]): string[] {
       now = time;
       renderer.draw(renderer.tree(root.id));
       const image = surface.makeImageSnapshot();
-      const px = image.readPixels(0, 0, {
-        width: 60,
-        height: 20,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const px = requireFixture(
+        image.readPixels(0, 0, {
+          width: 60,
+          height: 20,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-loop-animation.test.ts:143: expected image.readPixels(0, 0, { width: 60, height: 20, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB",
+      );
       let row = "";
       for (let x = 0; x < 60; x++) {
         let ink = false;

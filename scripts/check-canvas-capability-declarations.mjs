@@ -5,8 +5,10 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = process.cwd();
+/** @type {string[]} */
 const sources = [];
 
+/** @param {string} directory */
 function walk(directory) {
   for (const name of readdirSync(directory)) {
     const path = join(directory, name);
@@ -24,14 +26,16 @@ walk(join(root, "shell"));
 walk(join(root, "sdk"));
 sources.push(join(root, "scripts/e2e/retained-canvas.mjs"));
 
+/** @type {string[]} */
 const failures = [];
 
+/** @param {ts.SourceFile} source @param {ts.Node} node */
 function location(source, node) {
   const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
-  return `${source.fileName}:${line + 1}:${character + 1}`;
+  return `${source.fileName}:${String(line + 1)}:${String(character + 1)}`;
 }
 
-for (const path of sources.sort()) {
+for (const path of sources.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
   const file = relative(root, path);
   const source = ts.createSourceFile(
     file,
@@ -46,6 +50,7 @@ for (const path of sources.sort()) {
   );
   // A Canvas claims its mode lazily (sdk/gui/canvas-surface.ts), so its
   // constructor takes no profile; only the CanvasKit import rule remains.
+  /** @param {ts.Node} node */
   const visit = (node) => {
     const moduleSpecifier =
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier

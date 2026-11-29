@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A note pad's ruled lines and an icon grid's cell grid on real CanvasKit:
 // the same typed values the DOM lowers to background gradients (#1508).
 
@@ -24,7 +25,10 @@ const RED = { rgb: [255, 0, 0] as const, opacity: 1 };
 
 function render(child: Box | TextArea) {
   const root = new Box().w(100).h(100).relative().child(child);
-  const surface = kit.MakeSurface(100, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-note-grid-lines.test.ts:27: expected kit.MakeSurface(100, 100)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, handwriting: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -51,15 +55,18 @@ function render(child: Box | TextArea) {
   const image = surface.makeImageSnapshot();
   const red = (x: number, y: number) => {
     const [r, g, b] = Array.from(
-      image.readPixels(x, y, {
-        width: 1,
-        height: 1,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!,
+      requireFixture(
+        image.readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-note-grid-lines.test.ts:54: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+      ),
     );
-    return r! > 200 && g! < 60 && b! < 60;
+    return r > 200 && g < 60 && b < 60;
   };
   return {
     red,

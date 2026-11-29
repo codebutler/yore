@@ -38,11 +38,12 @@ test("the prelude compiles with the stdlib, with zero errors", async () => {
   const vm = await createVM({
     stdlib: true,
     library: library(),
-    onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+    onError: (type, module, line, message) =>
+      errors.push(`${String(type)} ${module}:${String(line)} ${message}`),
   });
   expect(await vm.interpret("System.print(WrenchHost_)")).toBe(0);
   expect(errors).toEqual([]);
-  vm.dispose();
+  await vm.dispose();
 }, 15_000);
 
 // Twelve boots (a warm-up and five samples per thread, six in workers) went
@@ -52,7 +53,7 @@ test("the prelude compiles with the stdlib, with zero errors", async () => {
 // and logs it. With eight busy loops beside a 2-CPU replica that one boot
 // took 2.9 s.
 const SAMPLES = ASSERT_BOOT_TIME ? 5 : 1;
-test(`stdlib + prelude: worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
+test(`stdlib + prelude: worker boot within ${String(BOOT_BUDGET_MS)} ms`, async () => {
   const source = library();
   // Each sample starts once the last one's worker has exited (bindings.test.ts).
   const boot = async (thread: "main" | "worker") => {
@@ -65,18 +66,18 @@ test(`stdlib + prelude: worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
       times.push(performance.now() - t0);
       await vm.dispose();
     }
-    return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
+    return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)];
   };
   const worker = await boot("worker");
   if (!ASSERT_BOOT_TIME) {
     console.log(
-      `[wrench-prelude] ${lineCount(source)} lines; one cold worker boot ${worker.toFixed(1)} ms`,
+      `[wrench-prelude] ${String(lineCount(source))} lines; one cold worker boot ${worker.toFixed(1)} ms`,
     );
     return;
   }
   const main = await boot("main");
   console.log(
-    `[wrench-prelude] ${lineCount(source)} lines; boot median main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms`,
+    `[wrench-prelude] ${String(lineCount(source))} lines; boot median main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms`,
   );
   expect(worker).toBeLessThan(BOOT_BUDGET_MS);
   expect(main).toBeLessThan(BOOT_BUDGET_MS);

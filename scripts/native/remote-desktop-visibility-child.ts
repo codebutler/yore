@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 /** Real native window minimization during an attended Remote Desktop session. */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -41,13 +42,29 @@ try {
       () => !!journey.find((content) => content.text === "Allow viewing")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Allow viewing")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow viewing"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow viewing")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow viewing")!.rect',
+      ),
+    );
     await journey.until(
       "native control request",
       () => !!journey.find((content) => content.text === "Allow control")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Allow control")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow control"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow control")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow control")!.rect',
+      ),
+    );
     await journey.until("host control grant", () => activeRemoteDesktopSession()?.control === true);
     await Bun.write(`${coordinateFile}.host-control`, "1");
     await journey.until(
@@ -73,7 +90,15 @@ try {
       () => !!journey.find((content) => content.text === "Allow viewing")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Allow viewing")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow viewing"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow viewing")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow viewing")!.rect',
+      ),
+    );
     await journey.until(
       "fresh native frame received",
       async () => (await marker("reconnected")) === "1",
@@ -89,9 +114,13 @@ try {
         () => directory.hosts.some((host) => host.name === "Visibility Host"),
         30_000,
       );
-      const host = directory.hosts.find((entry) => entry.name === "Visibility Host")!;
+      const host = requiredFixtureValue(
+        directory.hosts.find((entry) => entry.name === "Visibility Host"),
+        'Expected fixture value: directory.hosts.find((entry) => entry.name === "Visibility Host")',
+      );
       let frames = 0;
       let closedReason: string | null = null;
+      const readClosedReason = (): string | null => closedReason;
       const connection = await directory.connect(
         host,
         () => frames++,
@@ -113,9 +142,10 @@ try {
         );
         if (
           connection.control ||
-          (closedReason !== "Host ended sharing" && closedReason !== "Host disconnected")
+          (readClosedReason() !== "Host ended sharing" &&
+            readClosedReason() !== "Host disconnected")
         )
-          throw new Error(`Native control survived host minimization: ${closedReason}`);
+          throw new Error(`Native control survived host minimization: ${String(closedReason)}`);
         await Bun.write(`${coordinateFile}.client-closed`, "1");
       } finally {
         connection.close();
@@ -130,7 +160,10 @@ try {
       await Bun.sleep(5_100);
       let newFrames = 0;
       const second = await directory.connect(
-        directory.hosts.find((entry) => entry.pubkey === host.pubkey)!,
+        requiredFixtureValue(
+          directory.hosts.find((entry) => entry.pubkey === host.pubkey),
+          "Expected fixture value: directory.hosts.find((entry) => entry.pubkey === host.pubkey)",
+        ),
         () => newFrames++,
         () => {},
       );

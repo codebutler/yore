@@ -80,8 +80,12 @@ export function buildWineView(
   return {
     root,
     host,
-    setStatus: (t) => status.set(t),
-    clearLoading: () => booting.set(false),
+    setStatus: (t) => {
+      status.set(t);
+    },
+    clearLoading: () => {
+      booting.set(false);
+    },
   };
 }
 

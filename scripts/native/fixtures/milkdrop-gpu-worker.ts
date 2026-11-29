@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 // Test worker for projectM on a native WebGL2 surface: the platform host
 // (sdk/platform/vendors/projectm-worker-host.ts) on the surface the test
 // posts as `{ canvas }`, the vendored engine and preset pack, one preset by
@@ -23,7 +24,9 @@ interface Request {
 }
 
 const trace = process.env.YORE_FIXTURE_TRACE
-  ? (text: string) => console.error(`[milkdrop-gpu] ${text}`)
+  ? (text: string) => {
+      console.error(`[milkdrop-gpu] ${text}`);
+    }
   : () => {};
 
 const SAMPLE_RATE = 44_100;
@@ -47,12 +50,28 @@ function traceGl(gl: WebGLRenderingContext, every: boolean): void {
   const getError = gl.getError.bind(gl);
   const describe = (args: unknown[]) =>
     args
-      .map((a) => (typeof a === "object" && a ? (a.constructor?.name ?? "object") : String(a)))
+      .map((a) => {
+        if (typeof a !== "object" || a === null) return String(a);
+        const constructor: unknown = Reflect.get(a, "constructor");
+        if (
+          constructor === null ||
+          (typeof constructor !== "object" && typeof constructor !== "function")
+        )
+          return "object";
+        const name: unknown = Reflect.get(constructor, "name");
+        const text: unknown = Reflect.apply(Array.prototype.join, [name ?? "object"], [""]);
+        if (typeof text !== "string")
+          throw new TypeError("GL argument name did not format as text");
+        return text;
+      })
       .join(", ");
   const names = new Set<string>();
   for (let proto: object | null = gl; proto && proto !== Object.prototype; ) {
     for (const name of Object.getOwnPropertyNames(proto)) names.add(name);
-    proto = Object.getPrototypeOf(proto);
+    const parent: unknown = Object.getPrototypeOf(proto);
+    if (parent !== null && typeof parent !== "object" && typeof parent !== "function")
+      throw new TypeError("GL prototype is not an object");
+    proto = parent;
   }
   for (const name of names) {
     if (name === "getError" || name === "constructor") continue;
@@ -81,9 +100,11 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
     const matches = pack.presets.flatMap((info, index) =>
       info.folder === data.folder && info.name === data.preset ? [index] : [],
     );
-    if (matches.length !== 1)
-      return postMessage({ error: `${matches.length} presets named ${data.preset}` });
-    const index = matches[0]!;
+    if (matches.length !== 1) {
+      postMessage({ error: `${String(matches.length)} presets named ${data.preset}` });
+      return;
+    }
+    const index = requiredFixtureValue(matches[0], "Expected fixture value: matches[0]");
 
     let view: WorkerWebGL | null = null;
     let frame = 0;
@@ -96,8 +117,8 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       height: data.height,
       log: trace,
       onFrame: () => {},
-      onPresetLoaded: (i) => events.push(`loaded ${i}`),
-      onPresetFailed: (i, reason) => events.push(`failed ${i}: ${reason}`),
+      onPresetLoaded: (i) => events.push(`loaded ${String(i)}`),
+      onPresetFailed: (i, reason) => events.push(`failed ${String(i)}: ${reason}`),
       onFatal: (text) => events.push(`fatal: ${text}`),
       async openWebGL(surface, attributes, options) {
         const opened = await openPlatformWorkerWebGL(surface, attributes, options);
@@ -126,12 +147,17 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       host.addAudio(sine(frame));
       if (host.render()) committed++;
     }
-    const glError = view ? (view as WorkerWebGL).gl.getError() : -1;
+    const readView = (): WorkerWebGL | null => view;
+    const glError = readView()?.gl.getError() ?? -1;
     let lit = 0;
     let max = 0;
     const colors = new Set<number>();
     for (let i = 0; i < pixels.length; i += 4) {
-      const [r, g, b] = [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!];
+      const [r, g, b] = [
+        requiredFixtureValue(pixels[i], "Expected fixture value: pixels[i]"),
+        requiredFixtureValue(pixels[i + 1], "Expected fixture value: pixels[i + 1]"),
+        requiredFixtureValue(pixels[i + 2], "Expected fixture value: pixels[i + 2]"),
+      ];
       const brightest = Math.max(r, g, b);
       if (brightest > 16) lit++;
       max = Math.max(max, brightest);

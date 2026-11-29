@@ -151,3 +151,22 @@ test("entryVisual falls back to the classic-Mac OSType when there is no extensio
     type: "File",
   });
 });
+
+test("foreign archive metadata keeps its established string and number coercion", () => {
+  expect(baseNameNoExt(null)).toBe("archive");
+  expect(baseNameNoExt(42)).toBe("42");
+  expect(baseNameNoExt({ toString: () => "Legacy.sit" })).toBe("Legacy");
+  expect(segs(null)).toEqual([]);
+  expect(segs({ toString: () => "/one/two/" })).toEqual(["one", "two"]);
+  expect(formatSize("1024")).toBe("1.0 KB");
+  let conversions = 0;
+  expect(
+    formatSize({
+      valueOf() {
+        conversions++;
+        return 2048;
+      },
+    }),
+  ).toBe("2.0 KB");
+  expect(conversions).toBe(1);
+});

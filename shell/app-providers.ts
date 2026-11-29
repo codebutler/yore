@@ -19,7 +19,7 @@ export function registerDesktopAppProviders(bundledWaps: readonly BundledWap[]):
     stops.push(
       registerAppProvider({
         id: "droplet",
-        start: () =>
+        start: (): Promise<() => Promise<void>> =>
           import("../sdk/wren/droplets.ts").then(({ restoreDroplets }) => restoreDroplets()),
       }),
     );

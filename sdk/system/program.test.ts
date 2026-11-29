@@ -20,9 +20,13 @@ test("openFile goes to the program's document kind (an open-intent claimer) and 
   });
   openFile(program, "/Home/Documents/A.note");
   expect(opened).toEqual(["/Home/Documents/A.note"]);
-  expect(() => openFile(program, "relative.note")).toThrow("absolute");
+  expect(() => {
+    openFile(program, "relative.note");
+  }).toThrow("absolute");
   const script = makeProgram({ title: "Script", path: "", end() {} });
-  expect(() => openFile(script, "/Home/Documents/A.note")).toThrow("no started document kind");
+  expect(() => {
+    openFile(script, "/Home/Documents/A.note");
+  }).toThrow("no started document kind");
 });
 
 test("a claimer takes the intents it answers before listeners hear them; the rest wait for a listener", () => {
@@ -44,7 +48,9 @@ test("a claimer takes the intents it answers before listeners hear them; the res
   );
   expect(claimed).toEqual(["/a.note", "notes:join?s=1"]);
   const urls: string[] = [];
-  listenForIntents(program, "url", (i) => void (i.kind === "url" && urls.push(i.url)));
+  listenForIntents(program, "url", (i) => {
+    if (i.kind === "url") urls.push(i.url);
+  });
   expect(urls).toEqual(["notes:new"]);
   deliverIntent(program, { kind: "url", url: "notes:join?s=2", scheme: "notes", rest: "join?s=2" });
   expect(claimed).toEqual(["/a.note", "notes:join?s=1", "notes:join?s=2"]);
@@ -65,34 +71,59 @@ test("app identifies an installed app without claiming ownership for an IDE run"
 test("a verb or export is asked of its handler and answered once; unanswered asks are abandoned", async () => {
   const program = makeProgram({ title: "Verbs", path: "", end() {} });
   const life = new AbortController();
-  onVerb(program, "count", (req) => req.answer((req.args as { n: number }).n + 1), {
-    signal: life.signal,
-  });
+  onVerb(
+    program,
+    "count",
+    (req) => {
+      req.answer((req.args as { n: number }).n + 1);
+    },
+    {
+      signal: life.signal,
+    },
+  );
   onExport(program, "txt", (req) => {
-    req.answer(`${String(req.value)}!`);
+    if (typeof req.value !== "string") throw new TypeError("Expected exported text");
+    req.answer(`${req.value}!`);
     req.answer("ignored");
   });
   expect(await ask(program, "verb", "count", { n: 41 }).answer).toBe(42);
   expect(await ask(program, "export", "txt", "doc").answer).toBe("doc!");
-  await expect(ask(program, "verb", "missing", null).answer).rejects.toMatchObject({
-    code: "NOT_ANSWERED",
-  });
+  {
+    expect(ask(program, "verb", "missing", null).answer).rejects.toMatchObject({
+      code: "NOT_ANSWERED",
+    });
+    await Promise.resolve();
+  }
   // A handler that never answers: the embedder gives up on the ask.
   onVerb(program, "silent", () => {});
   const silent = ask(program, "verb", "silent", null).answer;
   abandonAsks(program, () => new Error("did not answer"));
-  await expect(silent).rejects.toThrow("did not answer");
+  {
+    expect(silent).rejects.toThrow("did not answer");
+    await Promise.resolve();
+  }
   // A handler fails the request, or the embedder gives up on one ask.
-  onVerb(program, "refuse", (req) => req.fail("not today"));
-  await expect(ask(program, "verb", "refuse", null).answer).rejects.toThrow("not today");
+  onVerb(program, "refuse", (req) => {
+    req.fail("not today");
+  });
+  {
+    expect(ask(program, "verb", "refuse", null).answer).rejects.toThrow("not today");
+    await Promise.resolve();
+  }
   const one = ask(program, "verb", "silent", null);
   one.abandon(new Error("its block failed"));
-  await expect(one.answer).rejects.toThrow("its block failed");
+  {
+    expect(one.answer).rejects.toThrow("its block failed");
+    await Promise.resolve();
+  }
   // A handler ends with its caller.
   life.abort();
-  await expect(ask(program, "verb", "count", { n: 1 }).answer).rejects.toMatchObject({
-    code: "NOT_ANSWERED",
-  });
+  {
+    expect(ask(program, "verb", "count", { n: 1 }).answer).rejects.toMatchObject({
+      code: "NOT_ANSWERED",
+    });
+    await Promise.resolve();
+  }
 });
 
 test("launchUrl is the URL the program was launched with", () => {

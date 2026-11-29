@@ -1,20 +1,25 @@
-// @ts-nocheck
+import { required } from "../../../std/testing/required.ts";
+import { loadTcpipTestModule, type TcpipTestModule, type NetworkStack } from "./tcpip-test.ts";
 // A default route is an ordinary /0 entry and must not disturb connected or
 // loopback routes.
 import { test, expect, describe, beforeAll } from "bun:test";
 import { registerService, attachAll, detachAll } from "./services.ts";
 import { WAN_ROUTER_IP } from "../wan/config.ts";
 
-let createStack;
+let createStack: TcpipTestModule["createStack"];
 beforeAll(async () => {
-  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
+  ({ createStack } = await loadTcpipTestModule());
 });
 
-async function connectTimed(stack, host, port, ms = 2500) {
+async function connectTimed(stack: NetworkStack, host: string, port: number, ms = 2500) {
   const p = stack.tcp.connect({ host, port });
   const timed = await Promise.race([
-    p.then((d) => ({ ok: true, d })),
-    new Promise((r) => setTimeout(() => r({ ok: false }), ms)),
+    p.then((d) => ({ ok: true as const, d })),
+    new Promise<{ ok: false }>((r) => {
+      setTimeout(() => {
+        r({ ok: false });
+      }, ms);
+    }),
   ]);
   if (!timed.ok) {
     p.then((d) => {
@@ -41,7 +46,7 @@ describe("host loopback and gateway with an ordinary default route", () => {
     for (let i = 0; i < 2; i++) {
       taps.push(
         await stack.interfaces.createTap({
-          mac: `52:54:00:cb:02:0${i + 1}`,
+          mac: `52:54:00:cb:02:0${String(i + 1)}`,
         }),
       );
     }
@@ -61,12 +66,12 @@ describe("host loopback and gateway with an ordinary default route", () => {
       onConnection(conn) {
         hits++;
         try {
-          conn.readable.cancel();
+          void conn.readable.cancel();
         } catch {
           /* */
         }
         try {
-          conn.writable.getWriter().close();
+          void conn.writable.getWriter().close();
         } catch {
           /* */
         }
@@ -79,7 +84,7 @@ describe("host loopback and gateway with an ordinary default route", () => {
     expect(viaGw).not.toBeNull();
     expect(hits).toBe(1);
     try {
-      viaGw.readable.cancel();
+      void required(viaGw, "Gateway connection succeeded").readable.cancel();
     } catch {
       /* */
     }
@@ -110,12 +115,12 @@ describe("host loopback and gateway with an ordinary default route", () => {
       onConnection(conn) {
         hits++;
         try {
-          conn.readable.cancel();
+          void conn.readable.cancel();
         } catch {
           /* */
         }
         try {
-          conn.writable.getWriter().close();
+          void conn.writable.getWriter().close();
         } catch {
           /* */
         }

@@ -80,6 +80,9 @@ function pngDataUrl(bytes: Uint8Array): string {
  * A card's paint layer, sized by its parent: a pixel canvas the pointer
  * paints on while `active`. Each finished stroke reports the whole layer as
  * a PNG data URL (`onPaintChange`).
+ *
+ * @wren-after-release Slide's authoring surface (a card's paint layer in the designer) comes to
+ * Wren after the release.
  */
 export class SlidePaintLayer extends Widget {
   readonly #canvas: Canvas;
@@ -153,12 +156,16 @@ export class SlidePaintLayer extends Widget {
   }
 
   #load(paint: string | undefined): void {
-    this.#drawing.paint((painter) => painter.clear());
+    this.#drawing.paint((painter) => {
+      painter.clear();
+    });
     const bytes = paint ? imageBytes(paint) : null;
     if (!bytes) return;
     try {
       const image = this.#drawing.decodeImage(bytes);
-      this.#drawing.paint((painter) => painter.drawImage(image, 0, 0));
+      this.#drawing.paint((painter) => {
+        painter.drawImage(image, 0, 0);
+      });
     } catch (error) {
       // An undecodable painting leaves the layer blank rather than failing
       // the card; say so, so it is never mistaken for an empty layer.

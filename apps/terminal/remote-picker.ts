@@ -106,6 +106,7 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     .bindValue(selected)
     .empty("No computers are announcing a shell.")
     .onChange((id) => {
+      if (typeof id !== "string") return;
       clicked.set(id);
       typed.set("");
     })
@@ -156,9 +157,15 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
 
   // The dialog is live the moment customDialog returns: drive the Connect
   // button off the validity computed.
-  const stopValidity = effect(() => dlg.setPrimaryEnabled(valid.get()));
+  const stopValidity = effect(() => {
+    dlg.setPrimaryEnabled(valid.get());
+  });
 
-  const unsubRoster = rosterTopic ? busOn(rosterTopic, () => refresh()) : () => {};
+  const unsubRoster = rosterTopic
+    ? busOn(rosterTopic, () => {
+        refresh();
+      })
+    : () => {};
 
   try {
     const ok = await dlg.result();

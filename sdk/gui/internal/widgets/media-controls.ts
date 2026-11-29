@@ -16,8 +16,8 @@ function time(seconds: number, showHours: boolean): string {
   const minutes = Math.floor(total / 60);
   const secondsText = String(total % 60).padStart(2, "0");
   return showHours
-    ? `${Math.floor(total / 3600)}:${String(minutes % 60).padStart(2, "0")}:${secondsText}`
-    : `${minutes}:${secondsText}`;
+    ? `${String(Math.floor(total / 3600))}:${String(minutes % 60).padStart(2, "0")}:${secondsText}`
+    : `${String(minutes)}:${secondsText}`;
 }
 
 /** Shared transport chrome for an AudioPlayer or VideoPlayer. The player
@@ -100,7 +100,9 @@ export class MediaControls extends Widget {
     });
     const speedOptions = [0.5, 0.75, 1, 1.25, 1.5, 2];
     const speedItems = speedOptions.map((rate) =>
-      new Menu(`${rate}×`).indicator("radio").onClick(() => this.#player.get()?.playbackRate(rate)),
+      new Menu(`${String(rate)}×`)
+        .indicator("radio")
+        .onClick(() => this.#player.get()?.playbackRate(rate)),
     );
     const speed = new Button("1×")
       .look("tool")
@@ -172,7 +174,7 @@ export class MediaControls extends Widget {
       effect(() => {
         const player = this.#player.get();
         const rate = player?.getPlaybackRate() ?? 1;
-        speed.text(`${rate}×`).enabled(!!player);
+        speed.text(`${String(rate)}×`).enabled(!!player);
         speedItems.forEach((item, index) => item.checked(speedOptions[index] === rate));
         download.visible(!!player && !!this.#download.get());
         fullscreen.visible(player?.mediaType === "video");

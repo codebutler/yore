@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   DOCK_CENTER,
@@ -166,7 +167,10 @@ describe("dockPanel", () => {
   });
 
   test("the five compass zones of a group", () => {
-    const propsPath = pathOfPanel(burst().root, "props")!;
+    const propsPath = requiredFixtureValue(
+      pathOfPanel(burst().root, "props"),
+      'the five compass zones of a group requires pathOfPanel(burst().root, "props")',
+    );
     const expected: Record<DockSide | "center", unknown> = {
       center: { x: ["C", "props+layers"] },
       left: { x: ["C", "layers", "props"] },
@@ -182,7 +186,10 @@ describe("dockPanel", () => {
   });
 
   test("splitting a 200px rail horizontally halves the slot", () => {
-    const propsPath = pathOfPanel(burst().root, "props")!;
+    const propsPath = requiredFixtureValue(
+      pathOfPanel(burst().root, "props"),
+      'splitting a 200px rail horizontally halves the slot requires pathOfPanel(burst().root, "props")',
+    );
     const next = dockPanel(burst(), "layers", {
       kind: "group",
       groupPath: propsPath,
@@ -192,17 +199,29 @@ describe("dockPanel", () => {
   });
 
   test("tabbing activates the moved panel; dragging back out restores a split", () => {
-    const propsPath = pathOfPanel(burst().root, "props")!;
+    const propsPath = requiredFixtureValue(
+      pathOfPanel(burst().root, "props"),
+      'tabbing activates the moved panel; dragging back out restores a split requires pathOfPanel(burst().root, "props")',
+    );
     const tabbed = dockPanel(burst(), "layers", {
       kind: "group",
       groupPath: propsPath,
       zone: "center",
     });
-    const group = nodeAt(tabbed.root, pathOfPanel(tabbed.root, "layers")!) as DockTabs;
+    const group = nodeAt(
+      tabbed.root,
+      requiredFixtureValue(
+        pathOfPanel(tabbed.root, "layers"),
+        'tabbing activates the moved panel; dragging back out restores a split requires pathOfPanel(tabbed.root, "layers")',
+      ),
+    ) as DockTabs;
     expect(group.active).toBe("layers");
     const back = dockPanel(tabbed, "layers", {
       kind: "group",
-      groupPath: pathOfPanel(tabbed.root, "props")!,
+      groupPath: requiredFixtureValue(
+        pathOfPanel(tabbed.root, "props"),
+        'tabbing activates the moved panel; dragging back out restores a split requires pathOfPanel(tabbed.root, "props")',
+      ),
       zone: "bottom",
     });
     expect(shape(back)).toEqual(shape(burst()));
@@ -210,7 +229,10 @@ describe("dockPanel", () => {
 
   test("dropping a lone panel on its own group is a no-op", () => {
     const value = burst();
-    const path = pathOfPanel(value.root, "layers")!;
+    const path = requiredFixtureValue(
+      pathOfPanel(value.root, "layers"),
+      'dropping a lone panel on its own group is a no-op requires pathOfPanel(value.root, "layers")',
+    );
     for (const zone of [...sides, "center"] as const) {
       expect(dockPanel(value, "layers", { kind: "group", groupPath: path, zone })).toBe(value);
     }
@@ -239,10 +261,13 @@ describe("dockPanel", () => {
     const left = (value.root as DockSplit).children[0];
     const next = dockPanel(value, "d", {
       kind: "group",
-      groupPath: pathOfPanel(value.root, "c")!,
+      groupPath: requiredFixtureValue(
+        pathOfPanel(value.root, "c"),
+        'untouched subtrees keep their identity requires pathOfPanel(value.root, "c")',
+      ),
       zone: "center",
     });
-    expect((next.root as DockSplit).children[0]).toBe(left!);
+    expect((next.root as DockSplit).children[0]).toBe(left);
   });
 });
 
@@ -255,7 +280,7 @@ describe("close / show", () => {
     const shown = showPanel(closed, "props");
     expect(shape(shown)).toEqual(shape(burst()));
     const rail = nodeAt(shown.root, [1]) as DockSplit;
-    expect(rail.sizes[0]! / rail.sizes[1]!).toBeCloseTo(3);
+    expect(rail.sizes[0] / rail.sizes[1]).toBeCloseTo(3);
     expect(shown.hidden).toEqual([]);
   });
 
@@ -277,7 +302,7 @@ describe("close / show", () => {
       expect(shape(shown)).toEqual({ y: ["C", first] });
       expect((shown.root as DockSplit).sizes).toEqual([1, 200]);
       const next = showPanel(shown, first === "out" ? "imm" : "out");
-      expect(panelsIn((next.root as DockSplit).children[1]!).length).toBe(2);
+      expect(panelsIn((next.root as DockSplit).children[1]).length).toBe(2);
     }
   });
 
@@ -338,7 +363,7 @@ describe("activate / resize / reorder", () => {
   test("resizeSplit leaves sibling subtrees alone", () => {
     const value = burst();
     const rail = (value.root as DockSplit).children[1];
-    expect((resizeSplit(value, [], [1, 260]).root as DockSplit).children[1]).toBe(rail!);
+    expect((resizeSplit(value, [], [1, 260]).root as DockSplit).children[1]).toBe(rail);
   });
 
   test("reorderTab", () => {
@@ -497,7 +522,9 @@ describe("auto-hide", () => {
     const back = unpinPanel(pinPanel(start, "props"), "props");
     expect(shape(back)).toEqual(shape(start));
     const rail = nodeAt(back.root, [1]) as DockSplit;
-    expect(rail.sizes[0]! / (rail.sizes[0]! + rail.sizes[1]!)).toBeCloseTo(0.25);
+    const [before, after] = rail.sizes;
+    if (before === undefined || after === undefined) throw new Error("Expected a two-slot rail");
+    expect(before / (before + after)).toBeCloseTo(0.25);
     expect(back.autoHide.right).toEqual([]);
     expect(back.lastPosition.props).toBeUndefined();
     expect(unpinPanel(start, "props")).toBe(start);
@@ -614,7 +641,9 @@ describe("floating", () => {
     const back = dockFloating(floatPanel(start, "props", rect), "props");
     expect(shape(back)).toEqual(shape(start));
     const rail = nodeAt(back.root, [1]) as DockSplit;
-    expect(rail.sizes[0]! / (rail.sizes[0]! + rail.sizes[1]!)).toBeCloseTo(0.25);
+    const [before, after] = rail.sizes;
+    if (before === undefined || after === undefined) throw new Error("Expected a two-slot rail");
+    expect(before / (before + after)).toBeCloseTo(0.25);
     expect(back.floating).toEqual([]);
     expect(back.lastPosition.props).toBeUndefined();
   });
@@ -654,7 +683,7 @@ describe("floating", () => {
       width: DOCK_MIN_PX,
       height: 400,
     });
-    expect(moveFloating(value, "props", value.floating[0]!)).toBe(value);
+    expect(moveFloating(value, "props", value.floating[0])).toBe(value);
     expect(moveFloating(value, "nope", rect)).toBe(value);
     expect(moveFloating(value, "props", { ...rect, width: Number.NaN })).toBe(value);
     value = floatPanel(value, "props", rect);
@@ -848,8 +877,11 @@ describe("serialize / parse", () => {
   });
 
   test("fields a later build adds are ignored, not fatal", () => {
+    const original: unknown = JSON.parse(serialize(pinPanel(burst(), "layers")));
+    if (!original || typeof original !== "object" || Array.isArray(original))
+      throw new Error("serialized dock must be a record");
     const later = {
-      ...JSON.parse(serialize(pinPanel(burst(), "layers"))),
+      ...original,
       namedLayouts: { debug: { root: { kind: "center" } } },
       autoHide: { left: [], right: ["layers"], top: [], bottom: [], corner: ["zzz"] },
     };
@@ -940,7 +972,7 @@ describe("hit testing", () => {
       height: 600,
     });
     expect(dropRect(rects, { kind: "group", groupPath: [1, 0], zone: "center" })).toEqual(
-      rects.groups[0]!.rect,
+      rects.groups[0].rect,
     );
     expect(dropRect(rects, { kind: "group", groupPath: [1, 0], zone: "top" })).toEqual({
       left: 600,
@@ -979,7 +1011,7 @@ describe("fuzz", () => {
     );
     for (let seed = 1; seed <= 60; seed++) {
       const random = rng(seed);
-      const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+      const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
       let value = fallback;
       for (let step = 0; step < 120; step++) {
         const panel = pick(ids);
@@ -1047,7 +1079,9 @@ describe("fuzz", () => {
           const walk = (node: DockLayoutValue["root"], path: number[]) => {
             if (node.kind !== "split") return;
             splits.push(path);
-            node.children.forEach((child, i) => walk(child, [...path, i]));
+            node.children.forEach((child, i) => {
+              walk(child, [...path, i]);
+            });
           };
           walk(value.root, []);
           if (splits.length) {
@@ -1062,7 +1096,9 @@ describe("fuzz", () => {
         }
         const problems = violations(value);
         if (problems.length) {
-          throw new Error(`seed ${seed} step ${step} op ${op} ${panel}: ${problems.join("; ")}`);
+          throw new Error(
+            `seed ${String(seed)} step ${String(step)} op ${String(op)} ${panel}: ${problems.join("; ")}`,
+          );
         }
         // Every id is in exactly one place, and nothing is invented.
         const placed = [

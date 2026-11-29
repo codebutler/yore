@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { Slide } from "./slide.ts";
@@ -56,7 +58,7 @@ test("a linked button reports its press only while the stack plays", () => {
   const renderer = new RecordingRenderer();
   const links: unknown[] = [];
   const slide = new Slide(document).onPlayLink((link) => links.push(link));
-  const mounted = slide.mount(renderer, "test");
+  const mounted = widgetKernel(slide).mount(renderer, "test");
   const press = () => {
     const view = face(slide).childNodes[2];
     renderer.emit({
@@ -85,7 +87,7 @@ test("playing keys ask to move or stop; the program decides", () => {
     .onPlayNavigation((navigation) => seen.push(navigation))
     .onPlayStop(() => seen.push("stop"))
     .mode("present");
-  const mounted = slide.mount(renderer, "test");
+  const mounted = widgetKernel(slide).mount(renderer, "test");
   const key = (value: string) =>
     renderer.emit({
       type: "key",
@@ -109,7 +111,7 @@ test("playing keys ask to move or stop; the program decides", () => {
 test("a card change while playing comes in with its transition, whatever document object arrives", () => {
   const renderer = new RecordingRenderer();
   const slide = new Slide(document).mode("present");
-  const mounted = slide.mount(renderer, "test");
+  const mounted = widgetKernel(slide).mount(renderer, "test");
   const entered: unknown[] = [];
   // The recording renderer has no environment to animate in: record the pose.
   const card = face(slide) as WidgetNode & { enter(frame: unknown): unknown };
@@ -129,7 +131,7 @@ test("a card change while playing comes in with its transition, whatever documen
 test("printing a stack with no cards prints nothing", () => {
   const renderer = new RecordingRenderer();
   const slide = new Slide(document);
-  const mounted = slide.mount(renderer, "test");
+  const mounted = widgetKernel(slide).mount(renderer, "test");
   slide.printCards({ ...document, cards: [] });
   expect(renderer.commands.filter((command) => command.type === "print")).toEqual([]);
   mounted.dispose();
@@ -142,7 +144,10 @@ test("Present puts the stack in the presentation band", async () => {
   const slide = new Slide(document);
   recording.environment.mount(slide);
   slide.startPresentation(document);
-  const root = recording.renderer.mounts.at(-1)!.root;
+  const root = requiredFixtureValue(
+    recording.renderer.mounts.at(-1),
+    "Present puts the stack in the presentation band requires recording.renderer.mounts.at(-1)",
+  ).root;
   expect(root.kind).toBe("surface");
   expect(root.state.layout.zIndex).toBe(Z_LAYERS.presentation);
   recording.environment.dispose();

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
@@ -24,7 +25,10 @@ function fixture(observeFocus: (observation: FocusObservation) => void = () => {
   const second = new Button("Second").w(20).h(20);
   const third = new Button("Third").w(20).h(20);
   const root = new Box().flow("column").w(80).h(80).children([button, second, third]);
-  const surface = kit.MakeSurface(80, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 80),
+    "skia-button-input.test.ts:22: expected kit.MakeSurface(80, 80)",
+  );
   const text = new SkiaText(kit, { ui: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const calls: ButtonControlInput[] = [];
@@ -94,7 +98,11 @@ test("an inert ancestor is not a pointer target", () => {
     const parent = host.button.parent;
     expect(parent).not.toBeNull();
     host.renderer.apply(host.tree, [
-      { type: "semantics", id: parent!.id, changes: { inert: true } },
+      {
+        type: "semantics",
+        id: requireFixture(parent, "skia-button-input.test.ts:92: expected parent").id,
+        changes: { inert: true },
+      },
     ]);
     host.renderer.pointer(host.tree, { type: "down", x: 5, y: 5, pointerId: 3 });
     expect(host.calls).toEqual([]);

@@ -20,8 +20,10 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
+
+const settingLabel = (value: unknown): string => String(value);
 
 /** An override value — a memory/enum number, an enum string, or a toggle. */
 export type SettingValue = number | string | boolean;
@@ -47,16 +49,17 @@ export interface SettingsResult {
   values: Record<string, SettingValue>;
 }
 
-export interface SettingsViewHandle {
+export type SettingsViewHandle = MountedView<SettingsViewControls>;
+
+interface SettingsViewControls {
   root: Window;
-  dispose(): void;
 }
 
 export interface SettingsViewOpts {
   vmName: string;
   fields: SettingsFieldSpec[];
   /** field key -> current effective value (existing override or profile default). */
-  initial: Record<string, SettingValue>;
+  initial: Record<string, unknown>;
   onCancel: () => void;
   onOk: (result: SettingsResult) => void;
   /** Discard persistent hard-disk overlay + RAM snapshot (powered-off only). */
@@ -65,7 +68,7 @@ export interface SettingsViewOpts {
 
 // The same section frame as the manager's details pane (view.ts's
 // detailSection): fg-bordered Panel with an icon+title header band.
-function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsViewHandle, "dispose"> {
+function settingsView(window: Window, opts: SettingsViewOpts): SettingsViewControls {
   const LABEL_W = 110;
 
   // ── General: rename ──
@@ -95,8 +98,10 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
         value: String(o.value),
         label: o.label,
       }));
-      const value = signal<string>(String(cur));
-      const sel = new Select(entries).value(String(cur)).onChange((v) => value.set(v));
+      const value = signal<string>(settingLabel(cur));
+      const sel = new Select(entries).value(settingLabel(cur)).onChange((v) => {
+        value.set(v);
+      });
       // Map the string-keyed selection back to the option's real value type.
       const byKey = new Map(field.options.map((o) => [String(o.value), o.value]));
       readers.set(field.key, () => byKey.get(value.get()) ?? value.get());
@@ -110,7 +115,9 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
       label: fmtMem(v),
     }));
     const value = signal<number>(cur);
-    const sel = new Select(entries).value(String(cur)).onChange((v) => value.set(Number(v)));
+    const sel = new Select(entries).value(settingLabel(cur)).onChange((v) => {
+      value.set(Number(v));
+    });
     readers.set(field.key, () => value.get());
     systemBody.child(new FormRow(field.label, sel, { labelWidth: LABEL_W }));
   }
@@ -150,7 +157,9 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
     .minW(76)
     .padX(14)
     .padY(3)
-    .onClick(() => submit());
+    .onClick(() => {
+      submit();
+    });
   const foot = new Box().flexRow().justify("end").gap(8).padX(10).padY(8).borderTop(fg(0.15));
   foot.children([cancelBtn, okBtn]);
 
@@ -159,7 +168,9 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
     for (const [key, read] of readers) values[key] = read();
     opts.onOk({ name: nameInput.getValue(), values });
   }
-  nameInput.onEnter(() => submit());
+  nameInput.onEnter(() => {
+    submit();
+  });
   nameInput.onEscape(opts.onCancel);
 
   const root = window;

@@ -21,6 +21,7 @@
 // `localStorage["yore.wrench.renameDebug"]="1"` traces each rename as
 // `[wrench-rename]` lines (and `yore.history.linkDebug` its undo).
 
+import { parseSpecFormulaKey, specFormulaText } from "../../sdk/wren/runtime/spec-model.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { CodeEditorTextEdit } from "../../sdk/gui/toolkit.ts";
 import {
@@ -35,6 +36,7 @@ import { userControlEventClass } from "../../sdk/wren/runtime/controls/user-cont
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
 import { commandById, popupById } from "../../sdk/wren/runtime/command-model.ts";
 import { parseFormulaUnit } from "./formula-units.ts";
+import { trayRowText } from "../../sdk/wren/runtime/tray-model.ts";
 import { trayItemById } from "../../sdk/wren/runtime/form-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
 import type { ProjectStore, RenameEngine } from "./project-store.ts";
@@ -80,15 +82,13 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     if (!ref || !doc) return null;
     const control = doc.controls.find((c) => c.id === ref.objectId);
     if (control) {
-      const [, id, field] = /^column:([^:]+):(cell|sort)$/.exec(ref.key) ?? [];
-      if (id && field) {
-        const column = control.table?.columns.find((c) => c.id === id);
-        return field === "cell" ? (column?.cell ?? null) : (column?.sort ?? null);
-      }
+      // A formula a structured design property holds (a column's cell).
+      if (parseSpecFormulaKey(ref.key))
+        return specFormulaText(control.type, control.specs, ref.key);
       return control.binds?.[ref.key]?.formula ?? null;
     }
     const item = doc.tray?.find((t) => t.id === ref.objectId);
-    return item ? ((ref.key === "value" ? item.value : item.formula) ?? null) : null;
+    return trayRowText(item, ref.key);
   };
   const codeOf = (unit: string): string =>
     formulaOf(unit) ??
@@ -219,18 +219,36 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
       }
       const value = {
         get: () => codeOf(u.unit),
-        set: (code: string) => writeCode(u.unit, code),
+        set: (code: string) => {
+          writeCode(u.unit, code);
+        },
         label: u.label,
       };
       const editor = opts.editorOf?.(u.unit) ?? null;
       if (editor) {
         const history = editor.history();
         members.push(
-          member(history, () => editor.applyEdits(editorEdits(u.edits), plan.label), value, 0),
+          member(
+            history,
+            () => {
+              editor.applyEdits(editorEdits(u.edits), plan.label);
+            },
+            value,
+            0,
+          ),
         );
       } else {
         const history = project.storeOf(u.unit)?.history ?? null;
-        members.push(member(history, () => writeCode(u.unit, u.after), value, 0));
+        members.push(
+          member(
+            history,
+            () => {
+              writeCode(u.unit, u.after);
+            },
+            value,
+            0,
+          ),
+        );
       }
     }
     if (designer && "moduleId" in designer) {
@@ -281,9 +299,9 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     }
     opts.linked.link(plan.label, members);
     dbg("apply", plan.label, {
-      units: plan.units.map((u) => `${u.label}:${u.edits.length}`),
+      units: plan.units.map((u) => `${u.label}:${String(u.edits.length)}`),
       designer,
-      members: members.map((m) => ("history" in m ? `step ${m.stepId}` : m.label)),
+      members: members.map((m) => ("history" in m ? `step ${String(m.stepId)}` : m.label)),
     });
     return null;
   }

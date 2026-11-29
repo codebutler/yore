@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Clipboard chords in a Skia text field are the editing session's (#1507,
 // audit B11): the session recognizes the chord and says what to copy, the
 // editor carries it out with the host clipboard, and the renderer keeps no
@@ -20,7 +21,10 @@ const kit = await init({
 test("Ctrl+C/X/V in a Skia text field go through the shared session", async () => {
   const field = new Input().value("hello world").w(200);
   const root = new Box().flow("column").w(240).h(60).child(field);
-  const surface = kit.MakeSurface(240, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(240, 60),
+    "skia-text-clipboard.test.ts:23: expected kit.MakeSurface(240, 60)",
+  );
   const font = await Bun.file(
     fileURLToPath(new URL("../../../fonts/gf-22.woff2", import.meta.url)),
   ).arrayBuffer();
@@ -89,7 +93,10 @@ test("Ctrl+C/X/V in a Skia text field go through the shared session", async () =
 test("browser cut waits for queued navigation and confirmed clipboard write", async () => {
   const field = new Input().value("hello world").w(200);
   const root = new Box().flow("column").w(240).h(60).child(field);
-  const surface = kit.MakeSurface(240, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(240, 60),
+    "skia-text-clipboard.test.ts:92: expected kit.MakeSurface(240, 60)",
+  );
   const font = await Bun.file(
     fileURLToPath(new URL("../../../fonts/gf-22.woff2", import.meta.url)),
   ).arrayBuffer();
@@ -145,6 +152,7 @@ test("browser cut waits for queued navigation and confirmed clipboard write", as
       releaseWrite = resolve;
     });
     let copied: Promise<string> | null = null;
+    const readCopied = (): Promise<string> | null => copied;
     expect(
       renderer.deferFocusedEditorClipboard("cut", (value) => {
         copied = value;
@@ -154,7 +162,9 @@ test("browser cut waits for queued navigation and confirmed clipboard write", as
     expect(renderer.deferFocusedEditorClipboard("cut", () => Promise.resolve())).toBe(false);
     expect(field.getValue()).toBe("hello world");
     releaseLayout();
-    expect(await copied!).toBe("d");
+    expect(
+      await requireFixture(readCopied(), "skia-text-clipboard.test.ts:157: expected copied"),
+    ).toBe("d");
     expect(field.getValue()).toBe("hello world");
     releaseWrite();
     await editor.layoutsSettled();
@@ -169,6 +179,7 @@ test("browser cut waits for queued navigation and confirmed clipboard write", as
     renderer.key(tree, "ArrowLeft", modifiers);
     renderer.key(tree, "x", { shift: false, alt: false, ctrl: true, meta: false });
     let rejectedCopy: Promise<string> | null = null;
+    const readRejectedcopy = (): Promise<string> | null => rejectedCopy;
     const warning = console.warn;
     console.warn = () => {};
     try {
@@ -179,7 +190,12 @@ test("browser cut waits for queued navigation and confirmed clipboard write", as
         }),
       ).toBe(true);
       releaseSecondLayout();
-      expect(await rejectedCopy!).toBe("l");
+      expect(
+        await requireFixture(
+          readRejectedcopy(),
+          "skia-text-clipboard.test.ts:182: expected rejectedCopy",
+        ),
+      ).toBe("l");
       await editor.layoutsSettled();
       expect(field.getValue()).toBe("hello worl");
     } finally {
@@ -200,6 +216,7 @@ test("browser cut waits for queued navigation and confirmed clipboard write", as
       releaseThirdWrite = resolve;
     });
     let staleCopy: Promise<string> | null = null;
+    const readStalecopy = (): Promise<string> | null => staleCopy;
     expect(
       renderer.deferFocusedEditorClipboard("cut", (value) => {
         staleCopy = value;
@@ -207,7 +224,9 @@ test("browser cut waits for queued navigation and confirmed clipboard write", as
       }),
     ).toBe(true);
     releaseThirdLayout();
-    expect(await staleCopy!).toBe("l");
+    expect(
+      await requireFixture(readStalecopy(), "skia-text-clipboard.test.ts:210: expected staleCopy"),
+    ).toBe("l");
     field.value("outside");
     mounted.flush();
     releaseThirdWrite();

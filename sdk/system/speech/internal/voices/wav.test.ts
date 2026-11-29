@@ -1,13 +1,12 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
 import { parseWav } from "./wav.ts";
 
 // Build a minimal 16-bit PCM mono WAV around the given Int16 samples.
-function makeWav(samples, sampleRate = 22050) {
+function makeWav(samples: readonly number[], sampleRate = 22050) {
   const bytes = samples.length * 2;
   const buf = new ArrayBuffer(44 + bytes);
   const dv = new DataView(buf);
-  const put = (o, s) => {
+  const put = (o: number, s: string) => {
     for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i));
   };
   put(0, "RIFF");

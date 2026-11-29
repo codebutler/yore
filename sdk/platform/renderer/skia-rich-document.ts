@@ -1,5 +1,6 @@
 import { awaitRichEditingGeometry, EditingGeometryPending } from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import { textCaretCharacter } from "./text-caret.ts";
 import { skiaRichParagraphPlan, type RichParagraphPlacement } from "./skia-rich-plan.ts";
 import type { RichStyleFlow } from "./rich-style-flow.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
@@ -198,7 +199,11 @@ export class SkiaRichDocument {
   }
   #ensureGeometry(): void {
     this.#check();
+    // Propagate the original asynchronous geometry failure identity to the matching caller.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (this.#reflowError) throw this.#reflowError;
+    // The matching geometry/input catch recognizes this non-Error pending token and retries.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (this.#reflow) throw this.#reflow;
     if (this.#geometryRevision === this.#composedRevision || !this.#recompose) return;
     this.#composedRevision = this.#geometryRevision;
@@ -218,6 +223,8 @@ export class SkiaRichDocument {
         if (this.#disposed) this.#release();
       });
     this.#reflow = new EditingGeometryPending(ready);
+    // The matching geometry/input catch recognizes this non-Error pending token and retries.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw this.#reflow;
   }
 
@@ -307,7 +314,9 @@ export class SkiaRichDocument {
     ): void => {
       if (item.kind === "block") {
         const parents = Object.freeze([...ancestors, item]);
-        item.children.forEach((child) => visit(child, parents));
+        item.children.forEach((child) => {
+          visit(child, parents);
+        });
       } else {
         const result = skiaRichParagraphPlan(
           item,
@@ -348,6 +357,7 @@ export class SkiaRichDocument {
     ) => Promise<RichArrangement>,
     cache?: SkiaRichParagraphCache,
   ): Promise<SkiaRichDocument> {
+    const isAborted = () => signal.aborted;
     if (signal.aborted) throw signal.reason;
     if (!Number.isFinite(width) || width < 0) throw new RangeError("Invalid rich document width");
     if (!plans.length) throw new Error("Rich document layout requires an empty paragraph");
@@ -421,7 +431,7 @@ export class SkiaRichDocument {
         );
         shaped.push({ paragraph, plan });
       }
-      if (signal.aborted) throw signal.reason;
+      if (isAborted()) throw signal.reason;
       const compose = async (layoutSignal: AbortSignal) => {
         let paints: readonly RichBoxPaint[] = [];
         try {
@@ -466,7 +476,11 @@ export class SkiaRichDocument {
             tops = [...arrangement.tops];
             areas = arrangement.areas ?? [];
             objects = arrangement.objects ?? [];
-            arranged = Number.isFinite(arrangement.width) ? arrangement.width! : 0;
+            const arrangementWidth = arrangement.width;
+            arranged =
+              arrangementWidth !== undefined && Number.isFinite(arrangementWidth)
+                ? arrangementWidth
+                : 0;
             heights = shaped.map(({ paragraph }, index) =>
               skiaAt(arrangement.lineBoxes, index, "Rich paragraph line box")
                 ? paragraph.height
@@ -580,7 +594,7 @@ export class SkiaRichDocument {
     const index = this.blocks.findIndex(({ paragraph }) => paragraph.unavailable);
     if (index >= 0)
       throw new Error(
-        `Cannot export: paragraph ${index + 1} is displayed as an excerpt. The full source is preserved; reduce the paragraph or export its source instead.`,
+        `Cannot export: paragraph ${String(index + 1)} is displayed as an excerpt. The full source is preserved; reduce the paragraph or export its source instead.`,
       );
   }
 
@@ -729,6 +743,19 @@ export class SkiaRichDocument {
     return this.caret(this.#treeSource().position(point, affinity), affinity, text);
   }
 
+  /** The next character's painted cell, retaining the insertion caret's text height. */
+  treeCaretCell(point: RichTextTreePoint, affinity: -1 | 1 = 1): Rect {
+    const position = this.#treeSource().position(point, affinity);
+    const block = this.#block(position);
+    const caret = this.caret(position, affinity, true);
+    const character = textCaretCharacter(block.paragraph.offsets.source, position.offset);
+    const end = Math.min(block.end, position.offset + character.length);
+    const range = block.paragraph.ranges(position.offset, end)[0];
+    const width = range?.width || caret.height / 2;
+    const left = range ? block.left + range.left : caret.left;
+    return { ...caret, left, right: left + width, width };
+  }
+
   treeHit(x: number, y: number, affinity: -1 | 1 = 1): RichTextTreePoint {
     return this.#treeSource().point(this.hit(x, y, affinity), affinity);
   }
@@ -738,7 +765,7 @@ export class SkiaRichDocument {
    * this geometry object never mutates selection or keeps a navigation cursor. */
   treeVertical(
     point: RichTextTreePoint,
-    direction: -1 | 1,
+    direction: number,
     desiredX?: number,
     affinity: -1 | 1 = 1,
   ): { readonly point: RichTextTreePoint; readonly x: number; readonly affinity: -1 | 1 } {
@@ -837,7 +864,7 @@ export class SkiaRichDocument {
   treeBoundary(
     point: RichTextTreePoint,
     kind: "line" | "paragraph" | "document",
-    direction: -1 | 1,
+    direction: number,
     affinity: -1 | 1 = 1,
   ): { readonly point: RichTextTreePoint; readonly affinity: -1 | 1 } {
     const source = this.#treeSource();

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { root } from "../../sdk/std/signal.ts";
 import { createTestsModel, rowId, testMarks, testOutputPlan } from "./tests-model.ts";
@@ -125,7 +126,7 @@ describe("tests model", () => {
   test("failure marks: a filtered begin drops only the marks of the tests it reruns", () => {
     root(() => {
       const m = createTestsModel();
-      const fail = (name: string, line: number) =>
+      const fail = (name: string, line: number) => {
         m.result({
           file: "t_1",
           path: ["Score", "lines", name],
@@ -134,6 +135,7 @@ describe("tests model", () => {
           output: [],
           failure: { message: `${name} broke`, line },
         });
+      };
       m.begin(FILES);
       fail("one", 3);
       fail("four", 5);
@@ -205,7 +207,11 @@ describe("tests model", () => {
       expect(m.pendingSnapshots.get()).toBe(4);
       const one = rowId("t_1", ["Score", "lines", "one"]);
       const four = rowId("t_1", ["Score", "lines", "four"]);
-      const row = (id: string) => m.rows.get().find((r) => r.id === id)!;
+      const row = (id: string) =>
+        requiredFixtureValue(
+          m.rows.get().find((r) => r.id === id),
+          "snapshots: pending counted; Accept passes a row once no difference is left; Reject fails a new one requires m.rows.get().find((r) => r.id === id)",
+        );
       // The last new one accepted: the row passes.
       m.acceptSnapshot(one, "a");
       expect(row(one).status).toBe("new-snapshot");
@@ -262,7 +268,11 @@ describe("tests model", () => {
         failure: { message: "Expected 1 to be 2", line: 3 },
         snapshots: [fresh("c")],
       });
-      const row = (id: string) => m.rows.get().find((r) => r.id === id)!;
+      const row = (id: string) =>
+        requiredFixtureValue(
+          m.rows.get().find((r) => r.id === id),
+          "rejecting a new snapshot fails its row: nothing was stored requires m.rows.get().find((r) => r.id === id)",
+        );
       m.rejectSnapshot(one, "empty board");
       expect(row(one).status).toBe("fail");
       expect(row(one).result?.status).toBe("fail");
@@ -434,7 +444,10 @@ describe("tests model", () => {
       });
       const one = rowId("t_1", ["Score", "lines", "one"]);
       m.acceptSnapshot(one, "a");
-      const row = m.rows.get().find((r) => r.id === one)!;
+      const row = requiredFixtureValue(
+        m.rows.get().find((r) => r.id === one),
+        "accepting a new snapshot never passes a test that failed for another reason requires m.rows.get().find((r) => r.id === one)",
+      );
       expect(row.status).toBe("fail");
       expect(row.result?.failure?.message).toBe("Expected 1 to be 2");
       expect(row.result?.snapshots).toBeUndefined();

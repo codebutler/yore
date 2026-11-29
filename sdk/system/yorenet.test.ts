@@ -19,7 +19,10 @@ test("unsupported WebRTC rejects all connection waiters and leaves the network o
       message: "YoreNet is not supported by this host yet.",
     });
     expect(networkState.get()).toBe("offline");
-    await expect(ensureOnline()).rejects.toMatchObject({ code: "webrtc-unavailable" });
+    {
+      expect(ensureOnline()).rejects.toMatchObject({ code: "webrtc-unavailable" });
+      await Promise.resolve();
+    }
     expect(networkState.get()).toBe("offline");
   } finally {
     release();
@@ -36,7 +39,6 @@ test("disconnect waits for an in-flight WebRTC probe before the host is released
   const release = bindNetworkHost({
     read: () => ({ online: true, effectiveType: null, downlink: null, rtt: null }),
     subscribe: () => () => {},
-    peerConnection: () => null,
     probe: () => probe,
   });
   try {

@@ -8,7 +8,7 @@
 //                          (the classic Mac "doc with creator badge" look)
 //   - { base, inside? }  → base shape (typically px-folder) + a smaller
 //                          icon centered INSIDE the base. Used for
-//                          Library subfolders so /Home/Library/Mail
+//                          Library subfolders so /Home/Library/mail
 //                          reads as "folder containing the mail app".
 //                          `inside` and `overlay` are independent — a
 //                          spec can carry both.
@@ -133,7 +133,7 @@ function runDetectionUpgrade(entry: GlyphEntry, apply: (spec: GlyphSpec) => void
       if (typeof det.icon === "string") {
         const icon = glyphIcon(det.icon);
         if (icon) apply(icon);
-      } else if (det.icon && typeof det.icon === "object") apply(det.icon);
+      } else if (typeof det.icon === "object") apply(det.icon);
     })
     .catch(() => {});
 }

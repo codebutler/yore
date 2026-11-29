@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import * as documentKinds from "../../../lib/documents/internal/kind.ts";
 import { deliverIntent, type Program } from "../../../system/program/internal/program.ts";
@@ -28,10 +29,16 @@ function documentAfterLauncher() {
       app: {
         ...p.project.app,
         entries: p.project.app.entries.map((entry) => ({ ...entry, startup: "f_note" })),
-        document: { ...p.project.app.document!, form: "f_note" },
+        document: {
+          ...strictFixture(p.project.app.document, "expected p.project.app.document"),
+          form: "f_note",
+        },
       },
     },
-    forms: [blankProject().forms[0]!, { ...p.forms[0]!, id: "f_note" }],
+    forms: [
+      strictFixture(blankProject().forms[0], "expected blankProject().forms[0]"),
+      { ...strictFixture(p.forms[0], "expected p.forms[0]"), id: "f_note" },
+    ],
   };
 }
 
@@ -40,7 +47,7 @@ for (const thread of ["main", "worker"] as const) {
     test(`${thread}: explicit ${preview ? "preview" : "named form"} does not launch documents`, async () => {
       const p = documentAfterLauncher();
       const doc = setCode(
-        p.forms[1]!.doc,
+        strictFixture(p.forms[1], "expected p.forms[1]").doc,
         `import "gui/form" for Form
 class DocumentForm is Form {
   formLoad(e) { editor.value = document == null ? "plain" : "document" }
@@ -68,10 +75,13 @@ class DocumentForm is Form {
     try {
       const first = createFormDriver(a, a.startupForm(), raster);
       const other = createFormDriver(b, b.startupForm(), raster);
-      const doc = a.document()!;
+      const doc = strictFixture(a.document(), "expected a.document()");
       const path = doc.path;
-      const id = a.fakes.documents.files.stat(path)!.id;
-      expect(b.document()!.path).toBe(path);
+      const id = strictFixture(
+        a.fakes.documents.files.stat(path),
+        "expected a.fakes.documents.files.stat(path)",
+      ).id;
+      expect(strictFixture(b.document(), "expected b.document()").path).toBe(path);
       await first.type("editor", "keep in Trash");
       expect(other.documentValue()).toBe("");
       a.fakes.dialogs.answer("Delete this draft", "Cancel");
@@ -89,7 +99,7 @@ class DocumentForm is Form {
       expect(b.fakes.files.exists(path)).toBe(true);
       await a.dispose();
       await other.type("editor", "still alive");
-      await b.document()!.save();
+      await strictFixture(b.document(), "expected b.document()").save();
       expect(b.fakes.files.read(path)).toBe("still alive");
       expect(other.isShown()).toBe(true);
     } finally {
@@ -101,8 +111,8 @@ class DocumentForm is Form {
   test(`${thread}: initial Load edits stay clean and closing silently removes the generated draft`, async () => {
     const p = documentAfterLauncher();
     const doc = setCode(
-      p.forms[1]!.doc,
-      p.forms[1]!.doc.code.replace(
+      strictFixture(p.forms[1], "expected p.forms[1]").doc,
+      strictFixture(p.forms[1], "expected p.forms[1]").doc.code.replace(
         "editor.value = document.value",
         'document.set("from Load", "Load")\n    editor.value = document.value',
       ),
@@ -110,7 +120,7 @@ class DocumentForm is Form {
     const host = await startProgramHost(replaceForm(p, "f_note", doc), { thread });
     try {
       const form = createFormDriver(host, host.startupForm(), raster);
-      const document = host.document()!;
+      const document = strictFixture(host.document(), "expected host.document()");
       expect(form.documentValue()).toBe("from Load");
       expect(document.edited).toBe(false);
       const path = document.path;
@@ -128,8 +138,8 @@ class DocumentForm is Form {
   test(`${thread}: a claimed open can drive a modal Load while document work is pending`, async () => {
     const p = documentAfterLauncher();
     const doc = setCode(
-      p.forms[1]!.doc,
-      p.forms[1]!.doc.code.replace(
+      strictFixture(p.forms[1], "expected p.forms[1]").doc,
+      strictFixture(p.forms[1], "expected p.forms[1]").doc.code.replace(
         "editor.value = document.value",
         'if (document.value == "second") Forms.Form1.showDialog()\n    editor.value = document.value',
       ),
@@ -171,13 +181,15 @@ class DocumentForm is Form {
           [firstPath, "first"],
           [secondPath, "second"],
         ]),
-      }).finally(() => factory.mockRestore());
-      const entered = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<void>();
+      }).finally(() => {
+        factory.mockRestore();
+      });
+      const entered = Promise.withResolvers<undefined>();
+      const release = Promise.withResolvers<undefined>();
       const read = deps.readById;
       const blocked = spyOn(deps, "readById").mockImplementation(async (id) => {
         if (host.fakes.documents.files.pathFor(id) === secondPath) {
-          entered.resolve();
+          entered.resolve(undefined);
           await release.promise;
           if (outcome === "fail") throw new Error("held read failed");
         }
@@ -204,11 +216,11 @@ class DocumentForm is Form {
           await host.dispose();
           await delivering;
           expect(delivered).toBe(true);
-          release.resolve();
+          release.resolve(undefined);
           await Promise.all(host.fakes.documents.pending());
           expect(host.copies().filter((form) => form.shown)).toEqual([]);
         } else {
-          release.resolve();
+          release.resolve(undefined);
           expect(await delivering).toBe(0);
           expect(host.copies().filter((form) => form.shown)).toHaveLength(
             outcome === "open" ? 2 : 1,
@@ -218,7 +230,7 @@ class DocumentForm is Form {
           ).toHaveLength(outcome === "fail" ? 1 : 0);
         }
       } finally {
-        release.resolve();
+        release.resolve(undefined);
         blocked.mockRestore();
         await host.dispose();
       }
@@ -243,7 +255,11 @@ class DocumentForm is Form {
       await host.deliver({ kind: "open", paths: [secondPath] });
       const copies = host.copies().filter((form) => form.shown);
       expect(copies).toHaveLength(2);
-      const second = createFormDriver(host, copies[1]!.id, raster);
+      const second = createFormDriver(
+        host,
+        strictFixture(copies[1], "expected copies[1]").id,
+        raster,
+      );
       expect(second).not.toBe(first);
       expect(second.name).toBe("DocumentForm");
       expect(second.documentValue()).toBe("second");
@@ -252,7 +268,9 @@ class DocumentForm is Form {
       expect(first.documentValue()).toBe("first");
       await host.deliver({ kind: "open", paths: [secondPath] });
       expect(host.copies().filter((form) => form.shown)).toHaveLength(2);
-      expect(createFormDriver(host, copies[1]!.id, raster)).toBe(second);
+      expect(
+        createFormDriver(host, strictFixture(copies[1], "expected copies[1]").id, raster),
+      ).toBe(second);
       await first.close();
       expect(first.isShown()).toBe(false);
       expect(second.isShown()).toBe(true);
@@ -291,7 +309,7 @@ class DocumentForm is Form {
 
   test(`${thread}: startup aliases beat conflicting loaded launcher controls`, async () => {
     let p = documentAfterLauncher();
-    const launcher = addControl(p.forms[0]!.doc, "TextArea", {
+    const launcher = addControl(strictFixture(p.forms[0], "expected p.forms[0]").doc, "TextArea", {
       id: "c_launcher_editor",
       name: "editor",
       rect: { x: 0, y: 0, width: 100, height: 40 },
@@ -301,8 +319,8 @@ class DocumentForm is Form {
       p,
       "f_note",
       setCode(
-        p.forms[1]!.doc,
-        p.forms[1]!.doc.code.replace(
+        strictFixture(p.forms[1], "expected p.forms[1]").doc,
+        strictFixture(p.forms[1], "expected p.forms[1]").doc.code.replace(
           "class DocumentForm is Form {",
           "class DocumentForm is Form {\n  construct new() { Forms.Form1.show() }",
         ),
@@ -319,7 +337,7 @@ class DocumentForm is Form {
       expect(host.get("Form1.editor", "value")).toBe("");
       expect(host.get("DocumentForm.editor", "value")).toBe("document");
       await host.input("editor", "copy edit");
-      expect(host.document()!.value).toBe("copy edit");
+      expect(strictFixture(host.document(), "expected host.document()").value).toBe("copy edit");
       expect(host.get("c_launcher_editor", "value")).toBe("");
     } finally {
       await host.dispose();
@@ -328,7 +346,7 @@ class DocumentForm is Form {
 
   test(`${thread}: copied UserControl and Repeater parents follow their actual placement`, async () => {
     let p = addUserControl(documentAfterLauncher(), "u_part").project;
-    const unit = p.userControls[0]!;
+    const unit = strictFixture(p.userControls[0], "expected p.userControls[0]");
     let part = addControl(unit.doc, "Box", {
       id: "c_inner",
       name: "inner",
@@ -360,7 +378,7 @@ class DocumentForm is Form {
     }).doc;
     part = setBind(part, "c_rep", "items", { formula: '["one"]' });
     p = { ...p, userControls: [{ ...unit, doc: part }] };
-    let doc = addControl(p.forms[1]!.doc, "Box", {
+    let doc = addControl(strictFixture(p.forms[1], "expected p.forms[1]").doc, "Box", {
       id: "c_outer",
       name: "outer",
       rect: { x: 0, y: 0, width: 300, height: 200 },
@@ -380,8 +398,19 @@ class DocumentForm is Form {
       expect(host.parentOf(id("c_part"))?.id).toBe(id("c_outer"));
       const rows = host.rows(id("c_part/c_rep"));
       expect(rows).toHaveLength(1);
-      expect(host.parentOf(rows[0]!.leaf!)?.id).toBe(rows[0]!.rowBox);
-      expect(host.parentOf(rows[0]!.rowBox!)?.id).toBe(id("c_part/c_rep"));
+      expect(
+        host.parentOf(
+          strictFixture(strictFixture(rows[0], "expected rows[0]").leaf, "expected rows[0]!.leaf"),
+        )?.id,
+      ).toBe(strictFixture(rows[0], "expected rows[0]").rowBox);
+      expect(
+        host.parentOf(
+          strictFixture(
+            strictFixture(rows[0], "expected rows[0]").rowBox,
+            "expected rows[0]!.rowBox",
+          ),
+        )?.id,
+      ).toBe(id("c_part/c_rep"));
     } finally {
       await host.dispose();
     }
@@ -389,7 +418,7 @@ class DocumentForm is Form {
 
   test(`${thread}: document copies enforce their own container visibility`, async () => {
     const p = documentAfterLauncher();
-    const grouped = addControl(p.forms[1]!.doc, "Box", {
+    const grouped = addControl(strictFixture(p.forms[1], "expected p.forms[1]").doc, "Box", {
       id: "c_group",
       name: "box",
       rect: { x: 0, y: 0, width: 300, height: 200 },
@@ -403,13 +432,17 @@ class DocumentForm is Form {
     const host = await startProgramHost(replaceForm(p, "f_note", doc), { thread });
     try {
       const form = createFormDriver(host, host.startupTarget(), raster);
-      const group = host.controlId("box", host.startupTarget().id)!;
+      const group = strictFixture(
+        host.controlId("box", host.startupTarget().id),
+        'expected host.controlId("box", host.startupTarget().id)',
+      );
       host.type(group, "visible", false);
       const error = await form.type("editor", "hidden edit").then(
         () => null,
-        (e) => e,
+        (e: unknown) => e,
       );
       expect(error).toBeInstanceOf(Error);
+      if (!(error instanceof Error)) throw new Error("expected hidden edit error");
       expect(error.message).toContain("box is hidden");
       expect(form.documentValue()).toBe("");
     } finally {
@@ -431,40 +464,57 @@ class DocumentForm is Form {
       thread,
       documentPath: paths[0],
       files: new Map(paths.map((path, i) => [path, String(i)])),
-    }).finally(() => factory.mockRestore());
-    const thirdRead = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
+    }).finally(() => {
+      factory.mockRestore();
+    });
+    const thirdRead = Promise.withResolvers<undefined>();
+    const release = Promise.withResolvers<undefined>();
     const read = deps.readById;
     const blocked = spyOn(deps, "readById").mockImplementation(async (id) => {
       const path = host.fakes.documents.files.pathFor(id);
-      if (path === paths[1]) deliverIntent(program, { kind: "open", paths: [paths[2]!] });
+      if (path === paths[1])
+        deliverIntent(program, {
+          kind: "open",
+          paths: [strictFixture(paths[2], "expected paths[2]")],
+        });
       if (path === paths[2]) {
-        thirdRead.resolve();
+        thirdRead.resolve(undefined);
         await release.promise;
       }
       return read(id);
     });
     try {
       let done = false;
-      const delivery = host.deliver({ kind: "open", paths: [paths[1]!] }).then((rc) => {
-        done = true;
-        return rc;
-      });
+      const delivery = host
+        .deliver({ kind: "open", paths: [strictFixture(paths[1], "expected paths[1]")] })
+        .then((rc) => {
+          done = true;
+          return rc;
+        });
       await thirdRead.promise;
       expect(await host.vm.interpret("null")).toBe(0);
       expect(done).toBe(false);
-      release.resolve();
+      release.resolve(undefined);
       expect(await delivery).toBe(0);
       expect(host.copies().filter((copy) => copy.shown)).toHaveLength(3);
       expect(
         host
           .shownForms()
-          .map((target) => target.window.document!.value)
-          .sort(),
+          .map(
+            (target) =>
+              strictFixture(target.window.document, "expected target.window.document").value,
+          )
+          .sort((a, b) => {
+            if (typeof a !== "string" || typeof b !== "string")
+              throw new Error("expected document strings");
+            const left = a;
+            const right = b;
+            return left < right ? -1 : left > right ? 1 : 0;
+          }),
       ).toEqual(["0", "1", "2"]);
       expect(host.fakes.documents.pending()).toEqual([]);
     } finally {
-      release.resolve();
+      release.resolve(undefined);
       blocked.mockRestore();
       await host.dispose();
     }
@@ -472,7 +522,7 @@ class DocumentForm is Form {
 
   test(`${thread}: a driver cannot follow a reused default form id after close and reopen`, async () => {
     const p = formAppProject();
-    const doc = addControl(p.forms[0]!.doc, "Text", {
+    const doc = addControl(strictFixture(p.forms[0], "expected p.forms[0]").doc, "Text", {
       id: "c_status",
       name: "status",
       rect: { x: 0, y: 0, width: 100, height: 24 },

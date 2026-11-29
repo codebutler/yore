@@ -77,11 +77,14 @@ test("measureImage does not treat an encoded PNG header as successful native dec
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Image");
   Reflect.deleteProperty(globalThis, "Image");
   try {
-    await expect(
-      measureImage(
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      ),
-    ).rejects.toThrow("requires an image decoder");
+    {
+      expect(
+        measureImage(
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        ),
+      ).rejects.toThrow("requires an image decoder");
+      await Promise.resolve();
+    }
   } finally {
     if (descriptor) Object.defineProperty(globalThis, "Image", descriptor);
   }

@@ -11,7 +11,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Display ${Date.now().toString(36)}`;
@@ -43,7 +43,7 @@ try {
   await snap.click();
   await page.waitForFunction(() =>
     import("/sdk/system/windows/internal/window-snap-prefs.ts").then(
-      (prefs) => prefs.snapEnabled() === false,
+      (prefs) => !prefs.snapEnabled(),
     ),
   );
 

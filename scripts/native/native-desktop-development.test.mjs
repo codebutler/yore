@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
@@ -7,6 +8,7 @@ import {
   nativeDesktopBuildFingerprint,
   prepareNativeDesktopDevelopment,
 } from "./native-desktop-development.mjs";
+/** @param {string|Uint8Array} bytes */
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 test("native cache tracks compiler, native sources, SDL headers and verified libraries; app source stays live", async () => {
@@ -57,7 +59,10 @@ test("native cache tracks compiler, native sources, SDL headers and verified lib
     await writeFile(join(sdl, "include/SDL.h"), "header changed");
     expect(await nativeDesktopBuildFingerprint(options)).not.toBe(second);
     await writeFile(join(cache, "skia/libskia.a"), "modified");
-    await expect(nativeDesktopBuildFingerprint(options)).rejects.toThrow("Native archive changed");
+    {
+      expect(nativeDesktopBuildFingerprint(options)).rejects.toThrow("Native archive changed");
+      await Promise.resolve();
+    }
   } finally {
     await rm(repository, { recursive: true, force: true });
   }
@@ -68,11 +73,12 @@ test("launch cache reuses exact FFI output and retains record across failed or c
   try {
     let builds = 0;
     const build = async () => {
-      const bytes = `library-${++builds}`;
+      const bytes = `library-${String(++builds)}`;
       const path = join(outputDirectory, "libyore-skia.dylib");
       await writeFile(path, bytes);
       return { library: { path, sha256: hash(bytes) } };
     };
+    /** @param {string} fingerprint @param {typeof build} [builder] */
     const prepare = (fingerprint, builder = build) =>
       prepareNativeDesktopDevelopment({ fingerprint, outputDirectory, build: builder });
     expect((await prepare("native-1")).rebuilt).toBe(true);
@@ -82,16 +88,26 @@ test("launch cache reuses exact FFI output and retains record across failed or c
     await writeFile(join(outputDirectory, "libyore-skia.dylib"), "changed by another build");
     expect((await prepare("native-2")).rebuilt).toBe(true);
     const cache = await readFile(join(outputDirectory, "development-build.json"), "utf8");
-    await expect(
-      prepare("native-3", async () => {
-        throw new Error("compiler failed");
-      }),
-    ).rejects.toThrow("compiler failed");
-    await expect(
-      prepare("native-3", async () => ({
-        library: { path: join(outputDirectory, "libyore-skia.dylib"), sha256: "wrong" },
-      })),
-    ).rejects.toThrow("verified library");
+    {
+      expect(
+        prepare("native-3", () => {
+          return promiseFrom(() => {
+            throw new Error("compiler failed");
+          });
+        }),
+      ).rejects.toThrow("compiler failed");
+      await Promise.resolve();
+    }
+    {
+      expect(
+        prepare("native-3", () =>
+          promiseFrom(() => ({
+            library: { path: join(outputDirectory, "libyore-skia.dylib"), sha256: "wrong" },
+          })),
+        ),
+      ).rejects.toThrow("verified library");
+      await Promise.resolve();
+    }
     expect(await readFile(join(outputDirectory, "development-build.json"), "utf8")).toBe(cache);
     expect(builds).toBe(3);
   } finally {

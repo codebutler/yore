@@ -8,7 +8,9 @@ test("activityKey joins kind and optional id", () => {
 
 test("pulse is a no-op until onActivity is registered", () => {
   const a = createActivityEmitter(50);
-  expect(() => a.pulse("network")).not.toThrow();
+  expect(() => {
+    a.pulse("network");
+  }).not.toThrow();
 });
 
 test("pulse delivers the activity key to the listener", () => {
@@ -49,4 +51,16 @@ test("throttle is independent per id within a kind", () => {
   a.pulse("hdd", "yorevfs");
   a.pulse("hdd", "root");
   expect(seen).toEqual(["hdd:root", "hdd:yorevfs"]);
+});
+
+test("emitter methods return undefined even when the listener returns a value", () => {
+  const activity = createActivityEmitter(0);
+  const onActivity: unknown = Reflect.get(activity, "onActivity");
+  if (typeof onActivity !== "function") throw new Error("Activity registration method missing");
+  const registration: unknown = Reflect.apply(onActivity, activity, [() => ({ type: "consume" })]);
+  expect(registration).toBeUndefined();
+  const pulse: unknown = Reflect.get(activity, "pulse");
+  if (typeof pulse !== "function") throw new Error("Activity pulse method missing");
+  const pulseResult: unknown = Reflect.apply(pulse, activity, ["network"]);
+  expect(pulseResult).toBeUndefined();
 });

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // An AudioPlayer on the Skia renderer, with real CanvasKit and a fake audio
 // host: the player's source, gain and speed reach the host's audio media, the
 // transport plays, pauses and seeks it, its clock comes back as the widget's
@@ -55,8 +57,10 @@ function audioHost() {
         return peer.time;
       },
       duration: 10,
-      async play() {
-        peer.playing = true;
+      play() {
+        return fixturePromise(() => {
+          peer.playing = true;
+        });
       },
       pause() {
         peer.playing = false;
@@ -80,7 +84,10 @@ function audioHost() {
 
 function mount(player: AudioPlayer) {
   const root = new Box().flow("column").w(100).h(100).child(player);
-  const surface = kit.MakeSurface(100, 100)!,
+  const surface = requireFixture(
+      kit.MakeSurface(100, 100),
+      "skia-media.test.ts:83: expected kit.MakeSurface(100, 100)",
+    ),
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -130,45 +137,47 @@ test("an AudioPlayer plays through the host's audio media on Skia", async () => 
     expect(peers.length).toBe(1);
     expect(peers[0]).toMatchObject({ source: "blob:one", volume: 0.5, rate: 1.5 });
 
-    peers[0]!.emit("metadata");
+    peers[0].emit("metadata");
     await app.settle();
     expect(loaded.length).toBe(1);
     expect(player.duration()).toBe(10);
 
     await player.play();
-    expect(peers[0]!.playing).toBe(true);
+    expect(peers[0].playing).toBe(true);
     await app.settle();
     expect(player.isPlaying()).toBe(true);
 
-    peers[0]!.time = 3;
-    peers[0]!.emit("time");
+    peers[0].time = 3;
+    peers[0].emit("time");
     await app.settle();
     expect(player.currentTime()).toBe(3);
 
     player.seek(7);
     await app.settle();
-    expect(peers[0]!.time).toBe(7);
+    expect(peers[0].time).toBe(7);
     expect(player.currentTime()).toBe(7);
 
     player.muted(true);
     app.mounted.flush();
-    expect(peers[0]!.volume).toBe(0);
+    expect(peers[0].volume).toBe(0);
 
     player.pause();
     await app.settle();
-    expect(peers[0]!.playing).toBe(false);
+    expect(peers[0].playing).toBe(false);
     expect(player.isPlaying()).toBe(false);
 
     // A new source retires the old one; speed and gain carry over.
     player.muted(false).source("blob:two");
     await app.settle();
-    expect(peers[0]!.disposed).toBe(true);
+    expect(peers[0].disposed).toBe(true);
     expect(peers[1]).toMatchObject({ source: "blob:two", volume: 0.5, rate: 1.5 });
   } finally {
     app.dispose();
   }
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(peers.at(-1)!.disposed).toBe(true);
+  expect(
+    requireFixture(peers.at(-1), "skia-media.test.ts:171: expected peers.at(-1)").disposed,
+  ).toBe(true);
 });
 
 test("Skia admits an AudioPlayer and refuses a VideoPlayer by its surface", () => {

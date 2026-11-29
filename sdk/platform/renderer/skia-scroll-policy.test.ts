@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The shared scroll policy (#1505) on the Skia renderer: scrolling keys, the
 // pressed-node anchor, and focus revealing its control. The policy is
 // sdk/gui's; this tree only reports metrics and realizes offsets.
@@ -27,7 +28,10 @@ const shift = { shift: true, alt: false, ctrl: false, meta: false };
 const ctrl = { shift: false, alt: false, ctrl: true, meta: false };
 
 function mount(root: Widget, size = 100) {
-  const surface = kit.MakeSurface(size, size)!;
+  const surface = requireFixture(
+    kit.MakeSurface(size, size),
+    "skia-scroll-policy.test.ts:30: expected kit.MakeSurface(size, size)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {

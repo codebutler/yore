@@ -91,7 +91,7 @@ test("row heights, column widths and image anchors move with their band", () => 
 });
 
 test("an insert that would push data off the grid is refused", () => {
-  const result = applyStructureEdit(sheet({ [`A${DEFAULT_ROWS}`]: { v: "last" } }), {
+  const result = applyStructureEdit(sheet({ [`A${String(DEFAULT_ROWS)}`]: { v: "last" } }), {
     axis: "row",
     kind: "insert",
     at: 1,

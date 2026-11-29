@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @param {string} n @param {string} d @returns {string} */
 const arg = (n, d) => {
   const i = process.argv.indexOf("--" + n);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : d;
@@ -54,7 +55,9 @@ if (!arg("exe", "")) {
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
 const unimplemented = [];
-page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message);
+});
 page.on("console", (m) => {
   const t = m.text();
   const hit = /UNIMPLEMENTED API:\s*(\S+)/.exec(t);
@@ -64,7 +67,7 @@ page.on("console", (m) => {
 
 console.log("[e2e] boot pc…");
 await page.goto(BASE + "/?user=E2E&saver=0&welcome=0");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 
@@ -103,8 +106,8 @@ await page.evaluate(
 
 console.log("[e2e] wine.openExe ws2probe.exe…");
 await page.evaluate(async () => {
-  const reg = await import("/sdk/system/apps.ts");
-  const wine = await reg.loadAppModule("wine");
+  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+  const wine = await loadWineApp();
   await wine.openExe("/Home/Programs/ws2probe.exe");
 });
 

@@ -3,7 +3,7 @@
 
 // Standalone, self-styled HTML document (Times body, sans headings) —
 // readable on its own, independent of the desktop's app CSS.
-export function toHtmlDocument(path: string | null, body: string) {
+export function toHtmlDocument(path: string | null | undefined, body: string) {
   const title = stripExt(pathBase(path)) || "Document";
   return [
     "<!doctype html>",
@@ -32,7 +32,7 @@ function escapeHtml(text: string) {
     .replace(/"/g, "&quot;");
 }
 
-function pathBase(path: string | null) {
+function pathBase(path: string | null | undefined) {
   if (!path) return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }

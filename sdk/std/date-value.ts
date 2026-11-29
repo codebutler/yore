@@ -19,8 +19,11 @@ export function parseDateValue(type: DateInputType, value: string): number | nul
   if (type === "datetime-local") {
     const parts = value.split(/[T ]/);
     if (parts.length !== 2) return null;
-    const date = parseDateValue("date", parts[0]!);
-    const time = parseDateValue("time", parts[1]!);
+    const datePart = parts[0];
+    const timePart = parts[1];
+    if (datePart === undefined || timePart === undefined) return null;
+    const date = parseDateValue("date", datePart);
+    const time = parseDateValue("time", timePart);
     return date == null || time == null ? null : date + time;
   }
   if (type === "time") {
@@ -85,7 +88,7 @@ export function dateValueError(value: string, options: DateConstraints): string 
     const base = min ?? parseDateValue(options.type, options.stepBase || "") ?? 0;
     const ticks = (number - base) / step;
     if (Math.abs(ticks - Math.round(ticks)) > 1e-7)
-      return `Choose a value in steps of ${step / scale} ${options.type === "date" ? "days" : "seconds"}.`;
+      return `Choose a value in steps of ${String(step / scale)} ${options.type === "date" ? "days" : "seconds"}.`;
   }
   return null;
 }

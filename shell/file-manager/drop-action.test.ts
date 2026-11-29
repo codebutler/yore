@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { dropOnFolder, type DropFiles } from "./drop-action.ts";
 
@@ -9,22 +10,29 @@ function fakeFiles(paths: string[]) {
   const calls: string[] = [];
   const vfs: DropFiles = {
     isWritablePath: () => true,
-    stat: async (path) => (files.has(path) ? { path } : null),
-    uniqueName: async (folder, name) => {
-      let candidate = name;
-      for (let n = 2; files.has(`${folder}/${candidate}`); n++) candidate = `${name} (${n})`;
-      return candidate;
+    stat: (path) => fixturePromise(() => (files.has(path) ? { path } : null)),
+    uniqueName: (folder, name) => {
+      return fixturePromise(() => {
+        let candidate = name;
+        for (let n = 2; files.has(`${folder}/${candidate}`); n++)
+          candidate = `${name} (${String(n)})`;
+        return candidate;
+      });
     },
-    move: async (from, to) => {
-      calls.push(`move ${from} → ${to}`);
-      if (backend(from) !== backend(to))
-        throw Object.assign(new Error("cross-device"), { code: "EXDEV" });
-      files.delete(from);
-      files.add(to);
+    move: (from, to) => {
+      return fixturePromise(() => {
+        calls.push(`move ${from} → ${to}`);
+        if (backend(from) !== backend(to))
+          throw Object.assign(new Error("cross-device"), { code: "EXDEV" });
+        files.delete(from);
+        files.add(to);
+      });
     },
-    copy: async (from, to) => {
-      calls.push(`copy ${from} → ${to}`);
-      files.add(to);
+    copy: (from, to) => {
+      return fixturePromise(() => {
+        calls.push(`copy ${from} → ${to}`);
+        files.add(to);
+      });
     },
   };
   return { vfs, files, calls };

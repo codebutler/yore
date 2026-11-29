@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { FakeChat } from "./FakeChat.ts";
 import { FakeRooms } from "./FakeRooms.ts";
 import { FakeSessions } from "./FakeSessions.ts";
+import { FakeSockets } from "./FakeSockets.ts";
 
 export const FakeNet = defineValue("FakeNet", {
   module: "net/testing",
@@ -38,6 +39,14 @@ export const FakeNet = defineValue("FakeNet", {
       {
         readOnly: true,
         docs: '```wren\nimport "net/testing" for FakeNet\nvar mine = FakeNet.sessions.host("Grace", {"name": "Board"})\nSystem.print(mine.role) //> host\n```',
+      },
+    ),
+    sockets: prop(
+      t.handle(FakeSockets),
+      "The test's virtual network: servers the test plays, for the program's `Socket.connect`.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "net/testing" for FakeNet\nvar server = FakeNet.sockets.listen(2323)\nSystem.print(server.connections) //> 0\n```',
       },
     ),
   },

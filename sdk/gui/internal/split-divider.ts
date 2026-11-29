@@ -68,7 +68,7 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
     return { type: "consume" };
   };
 
-  const onKey = (event: Extract<WidgetEvent, { type: "key" }>): WidgetEventResponse | void => {
+  const onKey = (event: Extract<WidgetEvent, { type: "key" }>): WidgetEventResponse | undefined => {
     if (event.kind !== "down" || event.composing) return;
     const lowerKey = axis === "x" ? "ArrowLeft" : "ArrowUp";
     const upperKey = axis === "x" ? "ArrowRight" : "ArrowDown";

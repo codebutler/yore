@@ -71,7 +71,8 @@ export class Wasm4Apu {
 
   tone(frequency: number, duration: number, volume: number, flags: number): void {
     const index = flags & 3;
-    const voice = this.#channels[index]!;
+    const voice = this.#channels[index];
+    if (!voice) throw new Error("WASM-4 tone channel is missing");
     const first = frequency & 0xffff;
     const second = (frequency >>> 16) & 0xffff;
     const sustain = duration & 255;
@@ -118,8 +119,7 @@ export class Wasm4Apu {
       // when storing the final sample in its Float32Array output buffers.
       let leftSample = 0;
       let rightSample = 0;
-      for (let number = 0; number < 4; number++) {
-        const voice = this.#channels[number]!;
+      for (const [number, voice] of this.#channels.entries()) {
         if (this.#sample >= voice.release && this.#tick !== voice.endTick) continue;
         const frequency = voice.targetFrequency
           ? ramp(voice.frequency, voice.targetFrequency, this.#sample, voice.start, voice.release)

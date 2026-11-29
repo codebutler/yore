@@ -1,3 +1,4 @@
+import { promiseFrom } from "../std/promise.ts";
 import type {
   WindowFrameAuthoredGeometry,
   WindowFrameLength,
@@ -48,10 +49,16 @@ export function testSessionHost(options: TestSessionHostOptions = {}): SessionHo
 export function testFileHost(
   folders: Readonly<Record<string, readonly FileEntry[]>> = {},
   urls: Readonly<Record<string, string>> = {},
+  named: Readonly<Record<string, string>> = {},
 ): FileHost {
   return {
-    listFolder: async (path) => folders[path] ?? [],
-    fileUrl: async (path) => urls[path] ?? null,
+    listFolder: (path) => promiseFrom(() => folders[path] ?? []),
+    fileUrl: (path) => promiseFrom(() => urls[path] ?? null),
+    folder: (name) => {
+      const path = named[name];
+      if (path === undefined) throw new Error(`ENOTSUP: no folder named ${name}`);
+      return path;
+    },
   };
 }
 
@@ -60,6 +67,9 @@ export interface RecordingEnvironmentOptions {
    *  state and recorded windows, nothing else. Null: none, so the test can
    *  attach its own. */
   readonly host?: UiHostServices | null;
+  /** The host's reduced-motion preference (`recordingWindowEnvironment`
+   *  only; default true, so motion settles at once). */
+  readonly reducedMotion?: boolean;
 }
 
 /** Deterministic recording host for behavioral tests; never a runtime fallback. */
@@ -85,7 +95,7 @@ export function recordingWindowEnvironment(
   height = 240,
   options: RecordingEnvironmentOptions = {},
 ) {
-  const host = recordingEnvironment(width, true, options);
+  const host = recordingEnvironment(width, options.reducedMotion ?? true, options);
   const original = host.renderer.command.bind(host.renderer);
   const geometry = new WeakMap<object, Map<number, WindowFrameAuthoredGeometry>>();
   const pixels = (value: WindowFrameLength, extent: number, initial: number): number =>
@@ -94,7 +104,7 @@ export function recordingWindowEnvironment(
     const result = original(tree, command);
     if (command.type !== "window-frame" || result.type !== "none") return result;
     let windows = geometry.get(tree);
-    if (!windows) geometry.set(tree, (windows = new Map()));
+    if (!windows) geometry.set(tree, (windows = new Map<number, WindowFrameAuthoredGeometry>()));
     const current = windows.get(command.id) ?? {
       left: null,
       top: null,

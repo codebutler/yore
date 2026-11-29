@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Real-input, persistence, lifecycle, and visual proof for Wine's #950 catalog migration.
 
 import assert from "node:assert/strict";
@@ -5,12 +6,14 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Wine ${Date.now().toString(36)}`;
@@ -34,18 +37,26 @@ try {
 
   // Filtering patches the table while the search control itself keeps focus,
   // identity, value, and selection.
-  await search.evaluate((input) => (window.__retainedWineSearch = input));
+  await search.evaluate((input) => {
+    if (!(input instanceof HTMLInputElement)) throw new Error("Wine search is not an input");
+    window.__retainedWineSearch = input;
+  });
   await search.fill("PuTTY");
   await win.getByText("PuTTY", { exact: true }).waitFor();
   assert.equal(await win.getByText("Notepad", { exact: true }).count(), 0);
   assert.deepEqual(
-    await search.evaluate((input) => ({
-      same: input === window.__retainedWineSearch,
-      focused: input.getRootNode().activeElement === input,
-      value: input.value,
-      start: input.selectionStart,
-      end: input.selectionEnd,
-    })),
+    await search.evaluate((input) => {
+      if (!(input instanceof HTMLInputElement)) throw new Error("Wine search is not an input");
+      const root = input.getRootNode();
+      return {
+        same: input === window.__retainedWineSearch,
+        focused:
+          (root instanceof Document || root instanceof ShadowRoot) && root.activeElement === input,
+        value: input.value,
+        start: input.selectionStart,
+        end: input.selectionEnd,
+      };
+    }),
     { same: true, focused: true, value: "PuTTY", start: 5, end: 5 },
   );
   await win.getByRole("button", { name: "Clear", exact: true }).click();
@@ -79,14 +90,17 @@ try {
   });
   await page.mouse.up();
   const afterRailWidth = await rail.evaluate((element) => element.getBoundingClientRect().width);
-  assert.ok(afterRailWidth >= beforeRailWidth + 34, `${beforeRailWidth} -> ${afterRailWidth}`);
+  assert.ok(
+    afterRailWidth >= beforeRailWidth + 34,
+    `${String(beforeRailWidth)} -> ${String(afterRailWidth)}`,
+  );
   assert.equal(
     await page.evaluate(() => localStorage.getItem("yore-splitter.wine-demos.split")),
     String(Math.round(afterRailWidth)),
   );
 
   await win.evaluate((windowElement) => {
-    window.__retainedWineRoot = windowElement.$root.querySelector('[data-yore-recipe="window"]');
+    window.__retainedWineRoot = window.__pcE2E?.root(windowElement);
   });
   await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
@@ -105,13 +119,11 @@ try {
   const reopenedRailWidth = await rail.evaluate((element) => element.getBoundingClientRect().width);
   assert.ok(
     Math.abs(reopenedRailWidth - afterRailWidth) <= 1,
-    `${afterRailWidth} -> ${reopenedRailWidth}`,
+    `${String(afterRailWidth)} -> ${String(reopenedRailWidth)}`,
   );
   assert.equal(
     await win.evaluate(
-      (windowElement) =>
-        windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-        window.__retainedWineRoot,
+      (windowElement) => window.__pcE2E?.root(windowElement) === window.__retainedWineRoot,
     ),
     false,
   );

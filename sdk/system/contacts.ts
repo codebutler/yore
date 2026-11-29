@@ -1,7 +1,7 @@
 // Address Book — canonical "people directory" data layer. Cards UI consumes
 // this, but Buzz and Mail also lazy-import it for read-only lookups to
 // route an incoming pubkey to a human-friendly card. Storage is a single
-// VFS file at /Home/Library/Cards/Address Book.
+// VFS file, "Address Book" in the Cards app's data folder.
 
 import {
   stat as vfsStat,
@@ -10,6 +10,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   appFolderIcon,
+  appDataFolder,
 } from "./files.ts";
 import { emit as busEmit } from "./bus.ts";
 
@@ -23,18 +24,17 @@ export const TOPIC_ADDRESS_BOOK_CHANGED = "yore.address-book.changed";
 // this structurally rather than importing it (apps must not depend on a
 // sibling app's internals, but address-book.ts is the shared service both
 // consume, so this is the source of truth for the shape).
-export interface AddressBookCard {
-  id: string;
-  title: string;
-  body: string;
-  buddiesPubkey?: string;
-  mailPubkey?: string;
-  createdAt?: number;
-  updatedAt?: number;
-}
+export type { AddressBookCard } from "./contacts/internal/model.ts";
+import { parseAddressBook, type AddressBookCard } from "./contacts/internal/model.ts";
 
-const FOLDER_PATH = "/Home/Library/Cards";
-const FILE_PATH = "/Home/Library/Cards/Address Book";
+// The Cards app's data folder, asked at call time (the filesystem binds
+// after this module loads).
+function folderPath(): string {
+  return appDataFolder("cards");
+}
+function filePath(): string {
+  return `${folderPath()}/Address Book`;
+}
 
 let loadPromise: Promise<AddressBookCard[]> | null = null;
 let inodeId: string | null = null;
@@ -110,34 +110,25 @@ function seedDeck(): AddressBookCard[] {
   return seeds.map((s) => ({ id: newCardId(), createdAt: now, updatedAt: now, ...s }));
 }
 
-function parseRecord(rec: { body?: string } | null): AddressBookCard[] {
-  if (!rec) return [];
-  try {
-    const parsed = JSON.parse(rec.body || '{"cards":[]}');
-    return Array.isArray(parsed?.cards) ? parsed.cards : [];
-  } catch {
-    return [];
-  }
-}
-
 async function ensureFolder() {
   // mkdir is idempotent at the userFS layer. The icon xattr is set on
   // fresh creates and backfilled onto pre-existing icon-less folders.
-  await vfsMkdir(FOLDER_PATH, { icon: appFolderIcon("px-contact") });
+  await vfsMkdir(folderPath(), { icon: appFolderIcon("px-contact") });
 }
 
 async function loadOnce(): Promise<AddressBookCard[]> {
   await ensureFolder();
-  const existing = await vfsStat(FILE_PATH).catch(() => null);
+  const existing = await vfsStat(filePath()).catch(() => null);
   if (existing) {
-    inodeId = existing.id ?? null;
-    const rec = await readById(existing.id!);
-    snapshot = parseRecord(rec);
+    if (existing.id === undefined) throw new Error("Address book has no writable inode");
+    inodeId = existing.id;
+    const rec = await readById(existing.id);
+    snapshot = parseAddressBook(rec.body);
     rebuildIndices();
     return snapshot;
   }
   const initial = [welcomeCard(), ...seedDeck()];
-  const created = await vfsWrite(FILE_PATH, {
+  const created = await vfsWrite(filePath(), {
     type: "card",
     creator: "cards",
     mime: "application/json",
@@ -156,8 +147,8 @@ export function load(): Promise<AddressBookCard[]> {
 
 async function persist() {
   if (!inodeId) await load();
-  // load() always leaves inodeId set (either branch of loadOnce assigns it).
-  await writeById(inodeId!, {
+  if (inodeId === null) throw new Error("Address book has no writable inode");
+  await writeById(inodeId, {
     type: "card",
     creator: "cards",
     mime: "application/json",
@@ -180,7 +171,7 @@ export async function upsert(card: Partial<AddressBookCard>): Promise<AddressBoo
   if (card.id && byId.has(card.id)) {
     const idx = snapshot.findIndex((c) => c.id === card.id);
     const prev = snapshot[idx];
-    if (!prev) throw new Error(`Address book index ${idx} has no card`);
+    if (!prev) throw new Error(`Address book index ${String(idx)} has no card`);
     // Explicit id/title/body pin the merge to AddressBookCard's required
     // (non-optional) fields — a plain `{ ...prev, ...card }` would widen
     // their inferred type to `string | undefined` because `card` (a

@@ -281,10 +281,14 @@ async function ensureModal() {
     // Route the titlebar × through hideStatusWindow() so it clears
     // userOpenedModal like every other close path (fail toasts reappear once
     // Status is gone).
-    setWindowCloseAction(win, () => hideStatusWindow());
+    setWindowCloseAction(win, () => {
+      hideStatusWindow();
+    });
     els.connect.onClick(() => ensureOnline().catch(() => {}));
     els.retry.onClick(() => ensureOnline().catch(() => {}));
-    els.cancel.onClick(() => cancelConnect());
+    els.cancel.onClick(() => {
+      cancelConnect();
+    });
     els.disconnect.onClick(() => disconnect());
     modalWin = win; // publish only once fully wired
     bindFabricSignals();
@@ -336,8 +340,12 @@ let bound = false;
 function bindFabricSignals() {
   if (bound) return;
   bound = true;
-  networkState.on(() => updateModalForState());
-  peerStats.on(() => updateModalForState());
+  networkState.on(() => {
+    updateModalForState();
+  });
+  peerStats.on(() => {
+    updateModalForState();
+  });
   busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, ({ text, frac }) => {
     setStatus(text);
     if (frac != null) setProgress(frac);
@@ -351,7 +359,7 @@ function setStatus(text: string) {
 
 function setProgress(frac: number) {
   if (!modalEls) return;
-  modalEls.progress.w(Math.round(frac * 100) + "%");
+  modalEls.progress.w(String(Math.round(frac * 100)) + "%");
 }
 
 function updateModalForState() {

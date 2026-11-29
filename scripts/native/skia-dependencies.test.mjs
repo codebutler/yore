@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  skiaPinSchema,
   repository,
   sha256,
   patchSetSha256,
@@ -11,6 +13,7 @@ import {
   archivePathsFromGraph,
 } from "./build-skia-dependencies.mjs";
 
+/** @type {string[]} */
 const temporary = [];
 const temp = () => {
   const path = mkdtempSync(join(tmpdir(), "yore-skia-test-"));
@@ -23,7 +26,7 @@ afterEach(() => {
 function fixture() {
   const cache = temp();
   const pinPath = join(repository, "vendor/skia/manifest.json");
-  const pin = JSON.parse(readFileSync(pinPath, "utf8"));
+  const pin = skiaPinSchema.parse(JSON.parse(readFileSync(pinPath, "utf8")));
   const path = "skia/out/NativeMetal/libskia.a";
   mkdirSync(join(cache, "skia/out/NativeMetal"), { recursive: true });
   const bytes = Buffer.from("integrity fixture, not a compiled library");
@@ -108,17 +111,19 @@ describe("pinned native Skia dependencies", () => {
   });
 
   test("native and browser use the same Skia source and source patches", () => {
-    const native = JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8"));
-    const browser = JSON.parse(
-      readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8"),
+    const native = skiaPinSchema.parse(
+      JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8")),
     );
+    const browser = z
+      .object({ sourceCommit: z.string(), patches: z.record(z.string(), z.string()) })
+      .parse(JSON.parse(readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8")));
     expect(native.commit).toBe(browser.sourceCommit);
     expect(native.patches.map((patch) => patch.path.split("/").pop())).toEqual([
       "css-line-height.patch",
       "paragraph-cache-unresolved.patch",
     ]);
     for (const patch of native.patches) {
-      expect(patch.sha256).toBe(browser.patches[patch.path.split("/").pop()]);
+      expect(patch.sha256).toBe(browser.patches[patch.path.split("/").pop() ?? ""]);
       verifyBytes(readFileSync(join(repository, patch.path)), patch.sha256, patch.path);
     }
     verifyBytes(

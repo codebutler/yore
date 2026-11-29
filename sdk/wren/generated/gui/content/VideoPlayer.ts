@@ -10,7 +10,7 @@ export const VideoPlayer = defineClass("VideoPlayer", {
   wire: "gui/content.VideoPlayer",
   description:
     "Plays a video, scaled to fit its box, with playback controls supplied separately by `MediaControls`.",
-  docs: '```wren\nimport "gui/content" for VideoPlayer\nvar clip = VideoPlayer.new().source("/Home/Movies/intro.mp4").fit("cover")\n```',
+  docs: '```wren\nimport "gui/content" for VideoPlayer\nimport "system/files" for Files\nvar clip = VideoPlayer.new().source(Files.folder("movies") + "/intro.mp4").fit("cover")\n```',
   extends: MediaPlayer,
   constructors: {
     new: ctor({}, "A player with nothing loaded; the picture fits inside its box.", { host: true }),

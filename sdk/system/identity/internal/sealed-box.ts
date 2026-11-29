@@ -15,6 +15,8 @@ export class SealError extends Error {
     super(message);
     this.name = "SealError";
     if (cause instanceof Error) this.debugCause = `${cause.name}: ${cause.message}`;
+    // Preserve diagnostic coercion for non-Error rejection reasons.
+    // oxlint-disable-next-line typescript/no-base-to-string
     else if (cause !== undefined) this.debugCause = String(cause);
   }
 }

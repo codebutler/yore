@@ -13,7 +13,9 @@ test("TURN preference validates and persists one user-supplied relay", () => {
     get: (key) => data.get(key) ?? null,
     set: (key, value) => void data.set(key, value),
     delete: (key) => void data.delete(key),
-    clear: () => data.clear(),
+    clear: () => {
+      data.clear();
+    },
     entries: (prefix = "") => [...data].filter(([key]) => key.startsWith(prefix)),
   };
   const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });

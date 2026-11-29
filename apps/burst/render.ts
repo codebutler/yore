@@ -28,7 +28,7 @@ import type { VectorSurfaceBuilder } from "./vector-surface.ts";
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -202,7 +202,7 @@ function geometry(obj: BurstObj): VectorCanvasNode | null {
         x: obj.x + anchor,
         y: obj.y,
         verticalOrigin: "line-top",
-        value: String(obj.text ?? ""),
+        value: obj.text ?? "",
         fontFamily: obj.font ?? "sans-serif",
         fontSize: obj.size ?? 16,
         ...(obj.weight === undefined ? {} : { fontWeight: obj.weight }),
@@ -369,7 +369,7 @@ export function drawPathEdit(
         radiusX: hr,
         radiusY: hr,
         paint: { type: "solid", color: Color.hex("#1e90ff") },
-        hit: { key: `${i}:${which}`, kind: "control", hpt: { index: i, which } },
+        hit: { key: `${String(i)}:${String(which)}`, kind: "control", hpt: { index: i, which } },
       });
     }
     nodes.push({

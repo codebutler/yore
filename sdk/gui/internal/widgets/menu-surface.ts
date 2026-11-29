@@ -9,7 +9,7 @@ export class MenuSurface extends Surface {
 
   constructor() {
     super({ marker: "context-menu" });
-    this.controlId(`yore-context-menu-${nextMenuSurfaceId++}`);
+    this.controlId(`yore-context-menu-${String(nextMenuSurfaceId++)}`);
     this.fixed().z(Z_BANDS.modal).thinScrollbarScope();
     this.semantics({ role: "menu" });
     // A right-click on an open menu is not a request for the browser's own

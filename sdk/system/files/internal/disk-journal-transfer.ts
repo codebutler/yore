@@ -140,8 +140,10 @@ export async function* parseDiskJournalTransfer(
     }
     if (!exactKeys(row, ["kind", "mode", "path", "size", "sha256", "data"]) || row.kind !== "chunk")
       throw new TypeError("Invalid disk journal transfer record");
-    validLocation(row.mode, row.path);
-    const key = row.mode + "\0" + row.path;
+    if (typeof row.path !== "string") throw new TypeError("Invalid Linux disk chunk path");
+    const path = row.path;
+    validLocation(row.mode, path);
+    const key = row.mode + "\0" + path;
     if (key <= previous) throw new TypeError("Unsorted or duplicate Linux disk chunk");
     previous = key;
     const bytes = unbase64(row.data);
@@ -153,7 +155,7 @@ export async function* parseDiskJournalTransfer(
       throw new TypeError("Linux disk chunk digest or size differs");
     digest = await chain(digest, line);
     count++;
-    yield { mode: row.mode, path: row.path as string, blob: new Blob([bytes]) };
+    yield { mode: row.mode, path, blob: new Blob([bytes]) };
   }
   if (phase !== "end") throw new TypeError("Disk journal transfer is incomplete");
   return { count, sha256: digest };

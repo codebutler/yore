@@ -153,7 +153,9 @@ test("same code at different locations and empty-code fallbacks are distinct", (
   const keyboard = new UiKeyboard();
   const identities: string[] = [];
   keyboard.pushRoute("owner", (identity) => {
-    identities.push(`${identity.code}:${identity.key}:${identity.keyCode}:${identity.location}`);
+    identities.push(
+      `${identity.code}:${identity.key}:${String(identity.keyCode)}:${String(identity.location)}`,
+    );
     return route(() => {});
   });
 
@@ -228,7 +230,7 @@ test("an exact route lease retires once and is inert after retirement or termina
   keyboard.pushRoute("owner", (identity, lease) => {
     leases.set(identity.code, lease);
     return route(
-      (event) => void deliveries.push(`${identity.code}:${event.kind}:${event.repeat}`),
+      (event) => void deliveries.push(`${identity.code}:${event.kind}:${String(event.repeat)}`),
       (reason) => cancellations.push(`${identity.code}:${reason}`),
     );
   });
@@ -310,12 +312,12 @@ test("repeat retirement preserves only peer routes captured by the original down
   const keyboard = new UiKeyboard();
   const calls: string[] = [];
   keyboard.pushRoute("lower", () =>
-    route((event) => void calls.push(`lower:${event.kind}:${event.repeat}`)),
+    route((event) => void calls.push(`lower:${event.kind}:${String(event.repeat)}`)),
   );
   keyboard.pushRoute("upper", (_identity, lease) =>
     route(
       (event) => {
-        calls.push(`upper:${event.kind}:${event.repeat}`);
+        calls.push(`upper:${event.kind}:${String(event.repeat)}`);
         if (event.repeat) lease.retire();
       },
       (reason) => calls.push(`upper:cancel:${reason}`),
@@ -342,12 +344,12 @@ test("disposing an already retired registration does not cancel its captured pee
   const calls: string[] = [];
   let upperLease: KeySequenceRouteLease | undefined;
   keyboard.pushRoute("lower", () =>
-    route((event) => void calls.push(`lower:${event.kind}:${event.repeat}`)),
+    route((event) => void calls.push(`lower:${event.kind}:${String(event.repeat)}`)),
   );
   const removeUpper = keyboard.pushRoute("upper", (_identity, lease) => {
     upperLease = lease;
     return route(
-      (event) => void calls.push(`upper:${event.kind}:${event.repeat}`),
+      (event) => void calls.push(`upper:${event.kind}:${String(event.repeat)}`),
       (reason) => calls.push(`upper:cancel:${reason}`),
     );
   });
@@ -445,9 +447,9 @@ test("throwing retirement may create a replacement without letting the stale lea
     const currentToken = ++token;
     leases.push(lease);
     return route(
-      (event) => void calls.push(`${currentToken}:${event.kind}:${event.repeat}`),
+      (event) => void calls.push(`${String(currentToken)}:${event.kind}:${String(event.repeat)}`),
       (reason) => {
-        calls.push(`${currentToken}:cancel:${reason}`);
+        calls.push(`${String(currentToken)}:cancel:${reason}`);
         if (currentToken === 1) {
           keyboard.dispatch(key("down"));
           throw failure;
@@ -457,7 +459,9 @@ test("throwing retirement may create a replacement without letting the stale lea
   });
 
   keyboard.dispatch(key("down"));
-  expect(() => leases[0].retire()).toThrow(failure);
+  expect(() => {
+    leases[0].retire();
+  }).toThrow(failure);
   expect(leases[0].current()).toBe(false);
   expect(leases[1].current()).toBe(true);
   leases[0].retire();
@@ -519,7 +523,7 @@ test("a factory-created replacement owns the code before the old orphan returns"
       keyboard.dispatch(key("down"));
     }
     return route(
-      (event) => void deliveries.push(`${label}:${event.kind}:${event.repeat}`),
+      (event) => void deliveries.push(`${label}:${event.kind}:${String(event.repeat)}`),
       (reason) => cancellations.push(reason),
     );
   });
@@ -537,7 +541,7 @@ test("an attached route keeps its terminal lease through a nested repeat and key
   const calls: string[] = [];
   keyboard.pushRoute("owner", () =>
     route((event) => {
-      calls.push(`${event.kind}:${event.repeat}`);
+      calls.push(`${event.kind}:${String(event.repeat)}`);
       if (event.kind === "down" && !event.repeat) {
         keyboard.dispatch(repeat());
         keyboard.dispatch(key("up"));
@@ -612,7 +616,7 @@ test("bulk cancellation detaches every selected sequence before callbacks", () =
   const cancellations: string[] = [];
   keyboard.pushRoute("owner", (identity) =>
     route(
-      (event) => void deliveries.push(`${identity.code}:${event.kind}:${event.repeat}`),
+      (event) => void deliveries.push(`${identity.code}:${event.kind}:${String(event.repeat)}`),
       () => {
         cancellations.push(identity.code);
         if (identity.code === "KeyA") {
@@ -781,8 +785,8 @@ test("identity and delivered samples are immutable and completed routes stay bou
   });
 
   for (let index = 0; index < 100; index += 1) {
-    keyboard.dispatch(key("down", `Key${index}`));
-    keyboard.dispatch(key("up", `Key${index}`));
+    keyboard.dispatch(key("down", `Key${String(index)}`));
+    keyboard.dispatch(key("up", `Key${String(index)}`));
   }
   expect(frozen.every(Boolean)).toBe(true);
   expect(keyboard.activeSequenceCount).toBe(0);
@@ -803,14 +807,16 @@ test("explicit lanes capture complete local tiers before desktop with monotonic 
     lane.registrations.push(
       name,
       (event) => {
-        calls.push(`${name}:${event.kind}:${event.repeat}`);
+        calls.push(`${name}:${event.kind}:${String(event.repeat)}`);
         action(event);
       },
       { tier },
     );
   register(local, "local-global", "global");
   register(local, "local-semantic", "semantic");
-  register(local, "local-transient", "transient", (event) => event.preventDefault());
+  register(local, "local-transient", "transient", (event) => {
+    event.preventDefault();
+  });
   register(desktop, "desktop-global", "global");
   register(desktop, "desktop-semantic", "semantic", (event) => event.stopPropagation?.());
   register(desktop, "desktop-transient", "transient");
@@ -874,7 +880,7 @@ test("selection misuse on repeat or up leaves the existing sequence untouched", 
   const lane = keyboard.createLane("owner");
   const calls: string[] = [];
   lane.registrations.pushRoute("owner", () =>
-    route((event) => void calls.push(`${event.kind}:${event.repeat}`)),
+    route((event) => void calls.push(`${event.kind}:${String(event.repeat)}`)),
   );
   keyboard.dispatch(key("down"), { lanes: [lane] });
 
@@ -898,13 +904,13 @@ test("lane retirement cancels only local records and stale disposers cannot affe
   const calls: string[] = [];
   const removeLocal = local.registrations.pushRoute("local", () =>
     route(
-      (event) => void calls.push(`local:${event.kind}:${event.repeat}`),
+      (event) => void calls.push(`local:${event.kind}:${String(event.repeat)}`),
       (reason) => calls.push(`local:cancel:${reason}`),
     ),
   );
   desktop.registrations.pushRoute("desktop", () =>
     route(
-      (event) => void calls.push(`desktop:${event.kind}:${event.repeat}`),
+      (event) => void calls.push(`desktop:${event.kind}:${String(event.repeat)}`),
       (reason) => calls.push(`desktop:cancel:${reason}`),
     ),
   );
@@ -934,11 +940,11 @@ test("registration disposal preserves captured peer records and removes an empty
   const lane = keyboard.createLane("shared");
   const calls: string[] = [];
   lane.registrations.pushRoute("peer", () =>
-    route((event) => void calls.push(`peer:${event.kind}:${event.repeat}`)),
+    route((event) => void calls.push(`peer:${event.kind}:${String(event.repeat)}`)),
   );
   const removeOwner = lane.registrations.pushRoute("owner", () =>
     route(
-      (event) => void calls.push(`owner:${event.kind}:${event.repeat}`),
+      (event) => void calls.push(`owner:${event.kind}:${String(event.repeat)}`),
       (reason) => calls.push(`owner:cancel:${reason}`),
     ),
   );
@@ -1001,14 +1007,14 @@ test("registration disposal in factory down repeat and up preserves only already
     const calls: string[] = [];
     lane.registrations.pushRoute("peer", () => {
       calls.push("peer:factory");
-      return route((event) => void calls.push(`peer:${event.kind}:${event.repeat}`));
+      return route((event) => void calls.push(`peer:${event.kind}:${String(event.repeat)}`));
     });
     let remove = () => {};
     remove = lane.registrations.pushRoute("owner", () => {
       if (phase === "factory") remove();
       return route(
         (event) => {
-          calls.push(`owner:${event.kind}:${event.repeat}`);
+          calls.push(`owner:${event.kind}:${String(event.repeat)}`);
           if (
             (phase === "down" && event.kind === "down" && !event.repeat) ||
             (phase === "repeat" && event.repeat) ||
@@ -1061,7 +1067,7 @@ test("repeat and terminal lane retirement preserve already captured desktop owne
     local.registrations.pushRoute("local", () =>
       route(
         (event) => {
-          calls.push(`local:${event.kind}:${event.repeat}`);
+          calls.push(`local:${event.kind}:${String(event.repeat)}`);
           if ((phase === "repeat" && event.repeat) || (phase === "up" && event.kind === "up"))
             local.retire();
         },
@@ -1069,7 +1075,7 @@ test("repeat and terminal lane retirement preserve already captured desktop owne
       ),
     );
     desktop.registrations.pushRoute("desktop", () =>
-      route((event) => void calls.push(`desktop:${event.kind}:${event.repeat}`)),
+      route((event) => void calls.push(`desktop:${event.kind}:${String(event.repeat)}`)),
     );
     keyboard.dispatch(key("down"), { lanes: [local, desktop] });
     if (phase === "repeat") keyboard.dispatch(repeat());
@@ -1105,7 +1111,7 @@ test("registration retirement detaches all old records before callbacks and pres
   let remove = () => {};
   remove = lane.registrations.pushRoute("owner", (identity) =>
     route(
-      (event) => void calls.push(`owner:${identity.code}:${event.kind}:${event.repeat}`),
+      (event) => void calls.push(`owner:${identity.code}:${event.kind}:${String(event.repeat)}`),
       () => {
         calls.push(`cancel:${identity.code}`);
         if (identity.code === "KeyA") {
@@ -1116,7 +1122,9 @@ test("registration retirement detaches all old records before callbacks and pres
     ),
   );
   peer.registrations.pushRoute("peer", (identity) =>
-    route((event) => void calls.push(`peer:${identity.code}:${event.kind}:${event.repeat}`)),
+    route(
+      (event) => void calls.push(`peer:${identity.code}:${event.kind}:${String(event.repeat)}`),
+    ),
   );
   keyboard.dispatch(key("down", "KeyA"), { lanes: [lane, peer] });
   keyboard.dispatch(key("down", "KeyB"), { lanes: [lane, peer] });
@@ -1143,7 +1151,7 @@ test("lane retirement detaches every sequence before callbacks and keeps peer la
   const calls: string[] = [];
   local.registrations.pushRoute("local", (identity) =>
     route(
-      (event) => void calls.push(`local:${identity.code}:${event.kind}:${event.repeat}`),
+      (event) => void calls.push(`local:${identity.code}:${event.kind}:${String(event.repeat)}`),
       () => {
         calls.push(`cancel:${identity.code}`);
         if (identity.code === "KeyA") {
@@ -1154,7 +1162,9 @@ test("lane retirement detaches every sequence before callbacks and keeps peer la
     ),
   );
   desktop.registrations.pushRoute("desktop", (identity) =>
-    route((event) => void calls.push(`desktop:${identity.code}:${event.kind}:${event.repeat}`)),
+    route(
+      (event) => void calls.push(`desktop:${identity.code}:${event.kind}:${String(event.repeat)}`),
+    ),
   );
   keyboard.dispatch(key("down", "KeyA"), { lanes: [local, desktop] });
   keyboard.dispatch(key("down", "KeyB"), { lanes: [local, desktop] });
@@ -1191,7 +1201,7 @@ test("throwing lane cancellation preserves a callback-created replacement in ano
     ),
   );
   desktop.registrations.pushRoute("desktop", () =>
-    route((event) => void calls.push(`desktop:${event.kind}:${event.repeat}`)),
+    route((event) => void calls.push(`desktop:${event.kind}:${String(event.repeat)}`)),
   );
   keyboard.dispatch(key("down"), { lanes: [local, desktop] });
 
@@ -1242,10 +1252,10 @@ test("separate keyboards keep lane locations registration and teardown isolated"
   const secondLane = second.createLane("second");
   const calls: string[] = [];
   firstLane.registrations.pushRoute("first", (identity) =>
-    route((event) => void calls.push(`first:${identity.location}:${event.kind}`)),
+    route((event) => void calls.push(`first:${String(identity.location)}:${event.kind}`)),
   );
   secondLane.registrations.pushRoute("second", (identity) =>
-    route((event) => void calls.push(`second:${identity.location}:${event.kind}`)),
+    route((event) => void calls.push(`second:${String(identity.location)}:${event.kind}`)),
   );
   first.dispatch(key("down", "ShiftLeft", { key: "Shift", location: 1 }), {
     lanes: [firstLane],
@@ -1270,8 +1280,8 @@ test("captured cancellation is callback-free until one exact finish and preserve
   keyboard.pushRoute("owner", () => {
     const current = ++generation;
     return route(
-      (event) => void calls.push(`${current}:${event.kind}:${event.repeat}`),
-      (reason) => calls.push(`${current}:cancel:${reason}`),
+      (event) => void calls.push(`${String(current)}:${event.kind}:${String(event.repeat)}`),
+      (reason) => calls.push(`${String(current)}:cancel:${reason}`),
     );
   });
 
@@ -1429,6 +1439,8 @@ test("captured cleanup aggregates thrown undefined and preserves callback replac
         if (identity.code === "KeyA" && !replacement) {
           replacement = true;
           keyboard.dispatch(key("down", "KeyA"));
+          // Retain the original failure value in this propagation/cleanup regression.
+          // oxlint-disable-next-line typescript/only-throw-error
           throw undefined;
         }
         if (identity.code === "KeyB") throw cleanupFailure;

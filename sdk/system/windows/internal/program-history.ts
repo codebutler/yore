@@ -28,10 +28,16 @@ export function windowHistoryOf(history: UndoHistory): WindowHistory {
   return {
     canUndo: () => untrack(() => history.canUndo()),
     canRedo: () => untrack(() => history.canRedo()),
-    undo: () => history.undo(),
-    redo: () => history.redo(),
+    undo: () => {
+      history.undo();
+    },
+    redo: () => {
+      history.redo();
+    },
     timeline: () => untrack(timeline),
-    jumpTo: (position) => history.jumpTo(position),
+    jumpTo: (position) => {
+      history.jumpTo(position);
+    },
     subscribe: (listener) =>
       root((dispose) => {
         let first = true;

@@ -266,4 +266,6 @@ export const CheckboxDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  placed: [["overflow", "hidden"], ["nowrap"]],
+  order: 70,
 };

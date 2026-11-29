@@ -13,10 +13,10 @@ type VerifySignature = (
 ) => Promise<boolean>;
 
 /** Bind signed lobby actions to the peer that announced their identity. */
-export function senderCandidatesForPeer<T extends Candidate>(
+export function senderCandidatesForPeer(
   peerId: string,
   ownPeerId: string,
-  roster: readonly T[],
+  roster: readonly Candidate[],
   me: Candidate | null,
   isLocalProxyPeer: IsLocalProxyPeer,
 ): Candidate[] {

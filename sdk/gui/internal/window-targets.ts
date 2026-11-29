@@ -22,7 +22,9 @@ export function trackFocusOrder<T>(targets: Signal<readonly T[]>, target: T, wid
     const rest = untrack(() => targets.get()).filter((t) => t !== target);
     targets.set([target, ...rest]);
   });
-  widget.own(() => targets.set(untrack(() => targets.get()).filter((t) => t !== target)));
+  widget.own(() => {
+    targets.set(untrack(() => targets.get()).filter((t) => t !== target));
+  });
 }
 
 /**

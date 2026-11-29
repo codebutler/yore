@@ -13,6 +13,7 @@ const widgetsPath = join(root, "sdk", "gui", "internal", "widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
 const legacyClassModule = /sdk\/gui\/internal\/legacy\/(?:widget|box|window|split-view)\.ts$/;
 
+/** @param {string} path */
 function parse(path) {
   return ts.createSourceFile(
     path,
@@ -23,18 +24,26 @@ function parse(path) {
   );
 }
 
-function isLegacyClassImport(importingPath, specifier) {
+/** @param {string} importingPath @param {string} specifier */ function isLegacyClassImport(
+  importingPath,
+  specifier,
+) {
   const resolved = specifier.startsWith(".")
     ? relative(root, resolve(dirname(importingPath), specifier))
     : specifier;
   return legacyClassModule.test(resolved.replaceAll("\\", "/"));
 }
 
+/** @param {ts.Node} node */
 function isExported(node) {
-  return node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
+  return (
+    (ts.canHaveModifiers(node) &&
+      ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) ??
+    false
+  );
 }
 
-function kebabCase(name) {
+/** @param {string} name */ function kebabCase(name) {
   return name
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
     .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
@@ -59,6 +68,7 @@ if (tracked.status !== 0) {
     const absolute = join(root, path);
     if (!existsSync(absolute)) continue;
     const source = parse(absolute);
+    /** @param {ts.Node} node */
     const visit = (node) => {
       if (
         ts.isImportDeclaration(node) &&
@@ -90,18 +100,22 @@ if (tracked.status !== 0) {
 }
 let widgetCount = 0;
 for (const name of readdirSync(widgetsPath).filter(
-  (entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"),
+  /** @param {string} entry */ (entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"),
 )) {
   const path = join(widgetsPath, name);
   const source = parse(path);
-  const widgets = source.statements.filter(
-    (statement) => ts.isClassDeclaration(statement) && isExported(statement),
-  );
+  const widgets = source.statements.filter(ts.isClassDeclaration).filter(isExported);
   widgetCount += widgets.length;
   if (widgets.length > 1) {
-    findings.push(`sdk/gui/internal/widgets/${name}: contains ${widgets.length} widget classes`);
+    findings.push(
+      `sdk/gui/internal/widgets/${name}: contains ${String(widgets.length)} widget classes`,
+    );
   }
   for (const widget of widgets) {
+    if (!widget.name) {
+      findings.push(`sdk/gui/internal/widgets/${name}: anonymous widget class needs a name`);
+      continue;
+    }
     const implementationName = widget.name.text;
     const expected = `${kebabCase(implementationName)}.ts`;
     if (basename(path) !== expected) {
@@ -119,5 +133,5 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ widget source-layout gate: ${widgetCount} widgets are one per file, application trees use child(), ${legacyClassImports} private legacy class imports and ${legacyToolkitClasses} legacy toolkit classes remain.`,
+  `✓ widget source-layout gate: ${String(widgetCount)} widgets are one per file, application trees use child(), ${String(legacyClassImports)} private legacy class imports and ${String(legacyToolkitClasses)} legacy toolkit classes remain.`,
 );

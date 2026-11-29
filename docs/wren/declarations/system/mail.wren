@@ -117,7 +117,7 @@ class Mail {
 
 // A message in a mailbox folder.
 class MailItem {
-  // Its id in the mailbox (the file's id under /Home/Library/Mail).
+  // Its id in the mailbox (the file's id in mail's data folder).
   id as String
 
   // The letter.

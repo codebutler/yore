@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { recordPicture } from "../../sdk/gui/canvas-surface.ts";
 import { FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH, paintNoBg, sample } from "./filters.ts";
@@ -27,10 +28,38 @@ test("every filter paints a picture that fits the output, and NO BG composites o
       paintNoBg(painter, { width: 2, height: 2, data: new Uint8Array(16).fill(255) }, at);
     });
     expect(picture[0]).toMatchObject({ op: "clear" });
-    expect(at!.x).toBeGreaterThanOrEqual(0);
-    expect(at!.y).toBeGreaterThanOrEqual(0);
-    expect(at!.x + at!.width).toBeLessThanOrEqual(OUTPUT_WIDTH + 1e-9);
-    expect(at!.y + at!.height).toBeLessThanOrEqual(OUTPUT_HEIGHT + 1e-9);
+    expect(
+      requiredFixtureValue(
+        at,
+        "every filter paints a picture that fits the output, and NO BG composites over it requires at",
+      ).x,
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      requiredFixtureValue(
+        at,
+        "every filter paints a picture that fits the output, and NO BG composites over it requires at",
+      ).y,
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      requiredFixtureValue(
+        at,
+        "every filter paints a picture that fits the output, and NO BG composites over it requires at",
+      ).x +
+        requiredFixtureValue(
+          at,
+          "every filter paints a picture that fits the output, and NO BG composites over it requires at",
+        ).width,
+    ).toBeLessThanOrEqual(OUTPUT_WIDTH + 1e-9);
+    expect(
+      requiredFixtureValue(
+        at,
+        "every filter paints a picture that fits the output, and NO BG composites over it requires at",
+      ).y +
+        requiredFixtureValue(
+          at,
+          "every filter paints a picture that fits the output, and NO BG composites over it requires at",
+        ).height,
+    ).toBeLessThanOrEqual(OUTPUT_HEIGHT + 1e-9);
     // The mask is drawn last-but-one with destinationIn, then the green behind.
     const ops = picture.map((c) => c.op);
     expect(ops.at(-1)).toBe("drawRect");

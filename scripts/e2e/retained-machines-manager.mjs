@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Toolbar, master/detail, selection, resize, lifecycle, and visual proof for Machines manager.
 
 import assert from "node:assert/strict";
@@ -6,12 +7,14 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Machines Manager ${Date.now().toString(36)}`;
@@ -45,15 +48,12 @@ try {
     console.log(`SHOT ${shot}`);
   } else {
     await manager.evaluate((windowElement) => {
-      window.__retainedMachinesManagerRoot = windowElement.$root.querySelector(
-        '[data-yore-recipe="window"]',
-      );
+      window.__retainedMachinesManagerRoot = window.__pcE2E?.root(windowElement);
     });
     assert.equal(
       await manager.evaluate(
         (windowElement) =>
-          windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-          window.__retainedMachinesManagerRoot,
+          window.__pcE2E?.root(windowElement) === window.__retainedMachinesManagerRoot,
       ),
       true,
     );
@@ -64,7 +64,8 @@ try {
     assert.deepEqual(
       await buttons.evaluateAll((items) =>
         items.map((button) => {
-          const [icon, label] = button.children;
+          const icon = button.children.item(0),
+            label = button.children.item(1);
           const br = button.getBoundingClientRect();
           const ir = icon?.getBoundingClientRect();
           const lr = label?.getBoundingClientRect();
@@ -96,8 +97,8 @@ try {
     await alphaRow.evaluate((row) => (window.__retainedMachinesAlphaRow = row));
     assert.equal(await alphaRow.getAttribute("aria-selected"), "true");
     const selectedColors = await alphaRow.evaluate((row) => {
-      const content = row.children[1];
-      const secondary = content?.children[1];
+      const content = row.children.item(1);
+      const secondary = content?.children.item(1);
       return {
         row: getComputedStyle(row).color,
         secondary: secondary ? getComputedStyle(secondary).color : null,
@@ -112,7 +113,11 @@ try {
 
     const divider = manager.getByRole("separator", { name: "Resize panes" });
     const paneWidth = () =>
-      divider.evaluate((element) => element.previousElementSibling.getBoundingClientRect().width);
+      divider.evaluate((element) => {
+        const sibling = element.previousElementSibling;
+        if (!sibling) throw new Error("Master pane is missing");
+        return sibling.getBoundingClientRect().width;
+      });
     assert.ok(Math.abs((await paneWidth()) - 200) < 1);
     const box = await divider.boundingBox();
     assert.ok(box);
@@ -150,8 +155,7 @@ try {
     assert.equal(
       await manager.evaluate(
         (windowElement) =>
-          windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-          window.__retainedMachinesManagerRoot,
+          window.__pcE2E?.root(windowElement) === window.__retainedMachinesManagerRoot,
       ),
       false,
     );

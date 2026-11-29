@@ -52,11 +52,12 @@ So **default to vendoring engines under `vendor/`**, exactly like DOOM/ScummVM/x
 Some vendored deps have an Eric-owned fork upstream of pc. For those, a generic
 fix goes **into the fork**, not into pc's `patches/`:
 
-- **`vendor/wine-assembly/`** → https://github.com/codebutler/wine-assembly.
+- **`vendor/berrry-wine/`** → https://github.com/codebutler/berrry-wine.
   `fetch.sh` clones it. Push generic emulator fixes straight to the fork's
   `main` (no PRs on the fork); keep a pc patch only for integration a standalone
-  build couldn't want. **Never contact the original upstream repo, author, or
-  demo host.** Fork-first ordering: land the fix in the fork, *then* re-vendor —
+  build couldn't want. **Never contact the original upstream repo or author**;
+  the one exception, read-only downloads from the berrry.wine asset host for
+  the Wine catalog, is in `.claude/rules/wine.md`. Fork-first ordering: land the fix in the fork, *then* re-vendor —
   the reverse strands generic work in pc. Full rule: `.claude/rules/wine.md`.
 - **`vendor/executor/`** → https://github.com/codebutler/executor.
   `build.sh` clones it. Generic Toolbox / emulator / wasm-submodule fixes go
@@ -79,6 +80,15 @@ fix goes **into the fork**, not into pc's `patches/`:
   `SOURCE.md` is generated; edit its template in `build.sh`. The maintained
   `README.md` documents updating, toolchain changes, and validation.
 - **`vendor/linux-wasm/`** → built by the `nix-wasm` repo (see its `SOURCE.md`).
+- **`vendor/aftertalk/`** → Eric's AfterTalk repo (`codebutler/ClassicShare`,
+  private until it is renamed `codebutler/AfterTalk` and published, so the
+  build is local-only for now). `build.sh` pins `AFTERTALK_REPO` +
+  `AFTERTALK_REF` and runs the repo's own `Embed/build.sh` (swift.org Swift
+  6.4.2 + its wasm SDK, `wasm-opt -Oz`, the two-station proof); it copies one
+  artifact, `aftertalk.wasm`, a WASI reactor with no JavaScript glue
+  (`sdk/system/appletalk/internal/wasm.ts` loads it). Engine fixes go to that
+  repo first, then bump the ref and rebuild; no `patches/`. Full rule:
+  `.claude/rules/appletalk.md`.
 
 ## Upstream bug in a vendored dependency → FIX IT IN OUR REPO (don't file/track upstream)
 

@@ -394,8 +394,14 @@ export class Artboard extends Widget {
         this.#outline.setHidden(false).w(outer.width).h(outer.height);
         return { type: "prevent-default" };
       }
-      if (p.phase === "up") return end(p, "commit");
-      if (p.phase === "cancel") return end(p, "cancel");
+      if (p.phase === "up") {
+        end(p, "commit");
+        return;
+      }
+      if (p.phase === "cancel") {
+        end(p, "cancel");
+        return;
+      }
       if (p.phase === "move") {
         const drag = this.#drag;
         if (!drag || drag.edge !== edge || p.pointerId !== drag.pointerId) return;
@@ -414,6 +420,7 @@ export class Artboard extends Widget {
         this.#outline.w(outer.width).h(outer.height);
         this.#onResize?.({ width, height, phase: "preview" });
       }
+      return undefined;
     });
   }
 }

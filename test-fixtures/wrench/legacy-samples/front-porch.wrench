@@ -74,6 +74,8 @@ forms:
         width: 400
         height: 100
         tabIndex: 4
+        binds:
+          items: 'folders.value.count == 0 ? ["(nothing shared)"] : folders.value'
         props:
           font: default 14px
       - id: c_add
@@ -144,6 +146,12 @@ forms:
         tabIndex: 10
         props:
           text: ""
+    tray:
+      - id: t_folders
+        kind: Signal
+        name: folders
+        type: List(of String)
+        value: "[]"
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -169,7 +177,8 @@ forms:
 
         show_() {
           sharingBox.checked = Sharing.fileSharing
-          folderList.options = Sharing.sharedFolders.count == 0 ? ["(nothing shared)"] : Sharing.sharedFolders
+          // The folder list shows the folders cell (its Items formula).
+          folders.value = Sharing.sharedFolders
           webBox.checked = Sharing.webServing
           shellBox.checked = Sharing.shellServing
           var net = Network.enabled() ? "on, %(Network.config().gatewayCidr)" : "off"
@@ -208,9 +217,8 @@ forms:
         }
 
         removeButtonClick(e as PressSample(of Button)) {
-          var i = folderList.selectedIndex
-          if (i == null || Sharing.sharedFolders.count == 0) return status.text = "Pick a folder."
-          var path = Sharing.sharedFolders[i]
+          var path = folderList.selectedItem
+          if (path == null || !folders.value.contains(path)) return status.text = "Pick a folder."
           if (change_ { Sharing.unshareFolder(path) }) status.text = "Stopped sharing %(path)."
         }
 
@@ -230,12 +238,15 @@ tests:
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for TestRun, Fake
 
+      // The text each row of a list shows.
+      var listed = Fn.new {|list| list.getRowWidgets().map {|row| row.childNodes[0].text }.toList }
+
       Testie.test("Front Porch") {|it|
         it.should("rename, turn off sharing, and unshare the folder") {
           var form = TestRun.start()
           Expect.value(form["nameBox"].value).toEqual("Ada's Desk")
           Expect.value(form["sharingBox"].checked).toEqual(true)
-          Expect.value(form["folderList"].options).toEqual(["/Shared"])
+          Expect.value(listed.call(form["folderList"])).toEqual(["/Shared"])
           form.type("nameBox", "  Porch  ")
           form.click("renameButton")
           Expect.value(Fake.sharing.computerName).toEqual("Porch")
@@ -246,6 +257,6 @@ tests:
           form.click("removeButton")
           Expect.value(form["status"].text).toEqual("Stopped sharing /Shared.")
           Expect.value(Fake.sharing.sharedFolders).toEqual([])
-          Expect.value(form["folderList"].options).toEqual(["(nothing shared)"])
+          Expect.value(listed.call(form["folderList"])).toEqual(["(nothing shared)"])
         }
       }

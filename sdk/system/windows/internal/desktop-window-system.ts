@@ -44,6 +44,9 @@ interface WindowOwnerLink {
   readonly owner: Window;
   readonly childGeneration: number;
   readonly ownerGeneration: number;
+  /** A tool window (a dock panel's float): part of its owner, as a sheet
+   *  is, so it shares its owner's active look. */
+  readonly tool: boolean;
 }
 
 /** Exact ownership token for one semantic Window registration generation. */
@@ -54,7 +57,7 @@ export interface DesktopWindowRegistration {
   /** Publish presentation/state changes for this exact live generation. */
   changed(): void;
   /** Terminal roster removal. Stale calls are no-ops. */
-  unregister(): void;
+  unregister(this: void): void;
   /** Observe terminal removal of this exact registration generation. */
   onTerminal(callback: () => void): Dispose;
   /** A generation-owned delay, canceled by unregister/dispose. */
@@ -199,7 +202,18 @@ export class DesktopWindowSystem {
     return this.#ownerFor(win);
   }
 
-  setOwner(win: Window, owner: Window | null): void {
+  /** The window `win` is a tool window of (a dock panel's float, owned with
+   *  `setOwner(…, { tool: true })`), or null. */
+  toolOwnerOf(win: Window): Window | null {
+    const owner = this.#ownerFor(win);
+    return owner && this.#owners.get(win)?.tool ? owner : null;
+  }
+
+  /** Makes `owner` own `win` (it stays above it, closes and hides with
+   *  it). A `tool` window (a dock panel's float) shares its owner's active
+   *  look: raising or pressing it leaves the owner painted active, and it
+   *  is active exactly while the owner is. */
+  setOwner(win: Window, owner: Window | null, options: { readonly tool?: boolean } = {}): void {
     if (!this.#isRegistered(win)) return;
     if (owner === null || owner === win || !this.#isRegistered(owner)) {
       this.#owners.delete(win);
@@ -211,13 +225,21 @@ export class DesktopWindowSystem {
       if (ancestor === win || seen.has(ancestor)) return;
       seen.add(ancestor);
     }
-    if (this.#isRegistered(win) && this.#isRegistered(owner)) {
+    const childRecord = this.#registrations.get(win);
+    const ownerRecord = this.#registrations.get(owner);
+    if (childRecord?.active && ownerRecord?.active) {
+      const tool = options.tool === true;
       this.#owners.set(win, {
         owner,
-        childGeneration: this.#registrations.get(win)!.generation,
-        ownerGeneration: this.#registrations.get(owner)!.generation,
+        childGeneration: childRecord.generation,
+        ownerGeneration: ownerRecord.generation,
+        tool,
       });
       this.#activationOperation++;
+      // A tool window takes its owner's look from the start.
+      const active = windowSystem(owner).frameState().active;
+      if (tool && windowSystem(win).frameState().active !== active)
+        windowSystem(win).applyFrameState({ active, ...(active ? { attention: false } : {}) });
     }
   }
 
@@ -254,13 +276,19 @@ export class DesktopWindowSystem {
       this.#activationOperation++;
       if (registration.current()) this.#clearInputLead(win);
       if (previous && previousRegistration?.current() && previous._presentationAlive())
-        this.#syncInputLead(previous, previousRegistration.current);
+        this.#syncInputLead(previous, previousRegistration.current.bind(previousRegistration));
       else this.focusPrevious();
       if (index >= 0) this.#callbacks.windowsChanged();
     };
     try {
       if (parent) this.setOwner(win, parent);
       win.setGeometry({ zIndex: this.#nextZ(win) });
+      // A sheet shares its parent's activation; a screen modal is active
+      // while it is up, since it holds the keys (see #raiseWindow). The
+      // renderers draw no focus look in an inactive window.
+      const active = parent ? windowSystem(parent).frameState().active : true;
+      if (windowSystem(win).frameState().active !== active)
+        windowSystem(win).applyFrameState({ active, ...(active ? { attention: false } : {}) });
       this.#activationOperation++;
       this.#syncInputLead(win, record.current);
       this.#callbacks.windowsChanged();
@@ -378,21 +406,41 @@ export class DesktopWindowSystem {
         if (!ownsOperation()) return null;
       }
       ordered = this.#shadowOrder(
-        group.slice().sort((a, b) => {
-          const x = frames.get(a)!;
-          const y = frames.get(b)!;
-          return x.left + x.top - y.left - y.top;
-        }),
+        group
+          .map((appWindow) => {
+            const frame = frames.get(appWindow);
+            if (!frame) throw new Error("Window group is missing its captured frame");
+            return { window: appWindow, frame };
+          })
+          .sort((a, b) => a.frame.left + a.frame.top - b.frame.left - b.frame.top)
+          .map(({ window: appWindow }) => appWindow),
         frames,
       );
     }
     const orderedSet = new Set(ordered);
+    // A sheet is part of its parent: active exactly while the parent is, so
+    // the focus inside it shows (the renderers draw no focus look in an
+    // inactive window) and it composites as an active window does.
+    const sheets = new Set(this.#sheetsOf(ordered));
+    // A current screen modal stays active whatever is raised under it.
+    const modals = new Set(
+      this.#transients.filter((t) => t.parent === null && t.current()).map((t) => t.win),
+    );
+    // Tool windows are part of their owner: the owner and its tool windows
+    // are active together, whichever of them is raised.
+    const tools = new Set(this.#toolFamilies(ordered));
     const raiseUnder = this.#ownerChain(win).filter((owner) => !orderedSet.has(owner));
     const raiseOver = this.#ownedDescendants(win).filter((owned) => !orderedSet.has(owned));
     const deactivated: Array<ReturnType<Window["applyFrameState"]>> = [];
     for (const item of this.windows()) {
       if (!ownsOperation()) return null;
-      if (!orderedSet.has(item) && windowSystem(item).frameState().active) {
+      if (
+        !orderedSet.has(item) &&
+        !sheets.has(item) &&
+        !tools.has(item) &&
+        !modals.has(item) &&
+        windowSystem(item).frameState().active
+      ) {
         if (!ownsOperation()) return null;
         const transition = windowSystem(item).applyFrameState({ active: false });
         if (!transition.current() || !ownsOperation()) return null;
@@ -403,6 +451,7 @@ export class DesktopWindowSystem {
       item: Window;
       transition: ReturnType<Window["applyFrameState"]>;
     }> = [];
+    const sheetsActivated: Array<ReturnType<Window["applyFrameState"]>> = [];
     let windowTransition: ReturnType<Window["applyFrameState"]> | null = null;
     for (const item of [...raiseUnder, ...ordered, ...raiseOver]) {
       if (!ownsOperation() || !this.#isRegistered(item)) return null;
@@ -413,7 +462,22 @@ export class DesktopWindowSystem {
         if (!transition.current() || !ownsOperation()) return null;
         if (item === win) windowTransition = transition;
         activated.push({ item, transition });
+      } else if ((sheets.has(item) || tools.has(item)) && !windowSystem(item).frameState().active) {
+        // Not pushed on the active stack: the parent stays the active window.
+        const transition = windowSystem(item).applyFrameState({ active: true, attention: false });
+        if (!transition.current() || !ownsOperation()) return null;
+        sheetsActivated.push(transition);
       }
+    }
+    // A tool window of the family that was not raised (the owner's other
+    // floats) takes the look too, where it is.
+    const raised = new Set([...raiseUnder, ...ordered, ...raiseOver]);
+    for (const item of tools) {
+      if (raised.has(item) || windowSystem(item).frameState().active) continue;
+      if (!ownsOperation() || !this.#isRegistered(item)) return null;
+      const transition = windowSystem(item).applyFrameState({ active: true, attention: false });
+      if (!transition.current() || !ownsOperation()) return null;
+      sheetsActivated.push(transition);
     }
     stackDebug("raise", () => ({
       target: win.label(),
@@ -434,6 +498,7 @@ export class DesktopWindowSystem {
       !windowTransition?.current() ||
       !ownsOperation() ||
       deactivated.some((transition) => !transition.current()) ||
+      sheetsActivated.some((transition) => !transition.current()) ||
       activated.some(({ transition }) => !transition.current())
     )
       return null;
@@ -457,6 +522,7 @@ export class DesktopWindowSystem {
         windowTransition.current() &&
         ownsOperation() &&
         deactivated.every((transition) => transition.current()) &&
+        sheetsActivated.every((transition) => transition.current()) &&
         activated.every(({ transition }) => transition.current()),
     };
   }
@@ -506,6 +572,11 @@ export class DesktopWindowSystem {
     this.#activationOperation++;
     this.#activeStack = this.#activeStack.filter((candidate) => candidate !== win);
     this.#clearInputLead(win);
+  }
+
+  /** The window keys go to (the selected input lead), or null. */
+  inputLead(): Window | null {
+    return this.#selectedInputLead;
   }
 
   activeWindow(): Window | null {
@@ -563,6 +634,7 @@ export class DesktopWindowSystem {
   show(win: Window, { bringToFront = true }: { bringToFront?: boolean } = {}): readonly Window[] {
     const record = this.#registrations.get(win);
     if (!record?.active) return [];
+    const stillActive = () => record.active;
     const members = this.members(win);
     const transitions = new Map<Window, ReturnType<Window["applyFrameState"]>>();
     for (const member of members) {
@@ -581,7 +653,7 @@ export class DesktopWindowSystem {
       const revealed = windowSystem(member).applyFrameState({ visible: true });
       if (revealed.current() && this.#isRegistered(member)) shown.push(member);
     }
-    if (bringToFront && record.active) this.bringToFront(win);
+    if (bringToFront && stillActive()) this.bringToFront(win);
     return shown;
   }
 
@@ -737,6 +809,17 @@ export class DesktopWindowSystem {
       if (!authorization.current()) return null;
       if (result !== "continue-default") return { kind: "handled" };
     }
+    // The accepted close already took the window away: its registration
+    // ended while the close action ran (a document's close removes its draft
+    // file, and the file's watcher retires the window). The close happened,
+    // so report it handled — never "refused", which tells a quitting app its
+    // window is still open and leaves the app running with no window.
+    // Known gap: if `win` led a group, its other members are not torn down
+    // here (#prepareDetach needs the lead's live registration). That was so
+    // before too (the old path returned null, a refusal, and did nothing);
+    // no grouped document window retires itself from its close action today.
+    // Detaching the remaining members without the lead is out of scope.
+    if (!this.#registrations.get(win)?.active) return { kind: "handled" };
     if (windowSystem(win).group() !== null && !windowSystem(win).isGroupLead()) {
       if (!authorization.current()) return null;
       this.hideMember(win);
@@ -792,7 +875,7 @@ export class DesktopWindowSystem {
       current: () =>
         current() &&
         captured.every(
-          (record, index) => record.terminal || transitions[index]?.current() === true,
+          (record, index) => record.terminal || (transitions.at(index)?.current() ?? false),
         ),
       settle: () => {
         if (settled || !current()) return false;
@@ -899,7 +982,9 @@ export class DesktopWindowSystem {
       changed: () => {
         if (this.#current(record)) this.#callbacks.windowsChanged();
       },
-      unregister: () => this.#unregister(record, true),
+      unregister: () => {
+        this.#unregister(record, true);
+      },
       onTerminal: (callback) => {
         if (!this.#owned(record)) return () => {};
         record.terminalListeners.add(callback);
@@ -1027,6 +1112,45 @@ export class DesktopWindowSystem {
     return chain;
   }
 
+  /** For each of `windows`, the window its tool windows belong to (itself,
+   *  or the owner a tool window hangs from) and every tool window of that
+   *  owner, tool windows of tool windows included. */
+  #toolFamilies(windows: readonly Window[]): Window[] {
+    const out = new Set<Window>();
+    for (const win of windows) {
+      let root = win;
+      const seen = new Set<Window>();
+      while (!seen.has(root) && this.#owners.get(root)?.tool) {
+        seen.add(root);
+        const owner = this.#ownerFor(root);
+        if (!owner) break;
+        root = owner;
+      }
+      const tools = this.#ownedDescendants(root).filter(
+        (owned) => this.#owners.get(owned)?.tool === true && this.#ownerFor(owned) !== null,
+      );
+      if (!tools.length) continue;
+      out.add(root);
+      for (const tool of tools) out.add(tool);
+    }
+    return [...out];
+  }
+
+  /** The current sheets on `parents`, and the sheets on those sheets. */
+  #sheetsOf(parents: readonly Window[]): Window[] {
+    const out: Window[] = [];
+    let frontier = [...parents];
+    while (frontier.length) {
+      const next = this.#transients
+        .filter((t) => t.parent !== null && frontier.includes(t.parent) && t.current())
+        .map((t) => t.win)
+        .filter((sheet) => !out.includes(sheet));
+      out.push(...next);
+      frontier = next;
+    }
+    return out;
+  }
+
   #ownedDescendants(win: Window): Window[] {
     const out: Window[] = [];
     let frontier = [win];
@@ -1066,23 +1190,36 @@ export class DesktopWindowSystem {
     frames: ReadonlyMap<Window, ReturnType<Window["frame"]>>,
   ): Window[] {
     if (input.length < 2) return input;
-    const indegree = new Map(input.map((win) => [win, 0]));
-    const edges = new Map(input.map((win) => [win, [] as Window[]]));
-    for (const a of input)
-      for (const b of input)
-        if (a !== b && this.#shadows(frames.get(a)!, frames.get(b)!)) {
-          edges.get(a)!.push(b);
-          indegree.set(b, indegree.get(b)! + 1);
+    type ShadowNode = {
+      window: Window;
+      frame: ReturnType<Window["frame"]>;
+      indegree: number;
+      edges: ShadowNode[];
+    };
+    const byWindow = new Map<Window, ShadowNode>();
+    for (const appWindow of input) {
+      const frame = frames.get(appWindow);
+      if (!frame) throw new Error("Window shadow ordering requires a captured frame");
+      byWindow.set(appWindow, { window: appWindow, frame, indegree: 0, edges: [] });
+    }
+    const nodes = input.map((appWindow) => {
+      const node = byWindow.get(appWindow);
+      if (!node) throw new Error("Window shadow node was not initialized");
+      return node;
+    });
+    for (const a of nodes)
+      for (const b of nodes)
+        if (a !== b && this.#shadows(a.frame, b.frame)) {
+          a.edges.push(b);
+          b.indegree++;
         }
-    const ready = input.filter((win) => indegree.get(win) === 0);
+    const ready = nodes.filter((node) => node.indegree === 0);
     const out: Window[] = [];
-    while (ready.length) {
-      const win = ready.shift()!;
-      out.push(win);
-      for (const target of edges.get(win)!) {
-        const next = indegree.get(target)! - 1;
-        indegree.set(target, next);
-        if (next === 0) ready.push(target);
+    for (let node = ready.shift(); node; node = ready.shift()) {
+      out.push(node.window);
+      for (const target of node.edges) {
+        target.indegree--;
+        if (target.indegree === 0) ready.push(target);
       }
     }
     return out.length === input.length ? out : input;

@@ -131,8 +131,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   }
 
   function openContextMenu(x: number, y: number, menu: Menu) {
-    import("../../sdk/gui/menu.ts").then((m) =>
-      m.openContextMenu(x, y, menu, desktopEnvironment()),
+    const environment = desktopEnvironment();
+    environment.retirement.own(
+      import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, environment)),
     );
   }
 
@@ -140,7 +141,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     const win = model.win;
     const state = windowSystem(win).frameState();
     const minimized = state.minimized;
-    const maximized = state.maximized ?? false;
+    const maximized = state.maximized;
     const active = state.active;
     const appId = win.app();
     const pinTarget = appId ? appPath(appId) : null;
@@ -159,20 +160,18 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     if (pinTarget) {
       menu.add(new Menu().separator());
       menu.add(
-        new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(() => {
-          void (async () => {
-            if (pinned) {
-              const pinPath = await findPinByTarget(pinTarget);
-              if (pinPath) unpinFromQuickLaunch(pinPath);
-            } else if (appId) {
-              const entry = appsById[appId];
-              pinToQuickLaunch({
-                name: entry?.label || appId,
-                target: pinTarget,
-                icon: entry?.icon ? glyphFromName(entry.icon) : null,
-              });
-            }
-          })();
+        new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(async () => {
+          if (pinned) {
+            const pinPath = await findPinByTarget(pinTarget);
+            if (pinPath) await unpinFromQuickLaunch(pinPath);
+          } else if (appId) {
+            const entry = appsById[appId];
+            await pinToQuickLaunch({
+              name: entry?.label || appId,
+              target: pinTarget,
+              icon: entry?.icon ? glyphFromName(entry.icon) : null,
+            });
+          }
         }),
       );
     }
@@ -288,8 +287,12 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
           );
       }),
     );
-    button.onClick(() => clickButton(model));
-    taskbarButton(button, () => clickButton(model));
+    button.onClick(() => {
+      clickButton(model);
+    });
+    taskbarButton(button, () => {
+      clickButton(model);
+    });
     button.onRightClick((e) => {
       void openButtonContextMenu(e.x, e.y, model);
       // Same sequence race as tray icons: the bar's menu opens on the bubble
@@ -517,9 +520,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       const current = drawer;
       drawer = null;
       if (current)
-        void current.surface
-          .exit({ opacity: 0, translateY: px(-4) }, 140)
-          .then(() => current.surface.dispose());
+        void current.surface.exit({ opacity: 0, translateY: px(-4) }, 140).then(() => {
+          current.surface.dispose();
+        });
     };
     const renderDrawer = (wins: Window[]) => {
       if (!drawer) return;
@@ -533,7 +536,10 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       drawer.items.set(models);
     };
     const openDrawer = () => {
-      if (drawerOpen.get()) return closeDrawer();
+      if (drawerOpen.get()) {
+        closeDrawer();
+        return;
+      }
       const surface = new SwitcherSurface()
         .controlId("yore-switcher-drawer")
         .top(calculatedLength(px(40), "add", environmentLength("safe-area-inset-top")))
@@ -648,7 +654,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       drawerOpen.set(true);
       surface.enter({ opacity: 0, translateY: px(-4) }, 140);
     };
-    switcher.onClick(() => openDrawer());
+    switcher.onClick(() => {
+      openDrawer();
+    });
 
     const reconcile = () => {
       const wins = listSemanticWindows().filter(isTaskbarLead);
@@ -755,7 +763,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
           switcherActiveWin
             ? titleFor(switcherActiveWin)
             : wins.length
-              ? `${wins.length} windows`
+              ? `${String(wins.length)} windows`
               : "—",
         );
         switcherGlyph.set(switcherActiveWin ? glyphForWindow(switcherActiveWin) : null);
@@ -764,8 +772,14 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     };
 
     root.own(onWindowsChanged(reconcile));
-    root.own(onWindowResize(() => narrowViewport.set(viewport().width <= 640)));
-    root.own(() => closeDrawer());
+    root.own(
+      onWindowResize(() => {
+        narrowViewport.set(viewport().width <= 640);
+      }),
+    );
+    root.own(() => {
+      closeDrawer();
+    });
     reconcile();
     return root;
   }

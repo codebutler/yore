@@ -23,7 +23,7 @@ export function create(context: AppFactoryContext) {
   // slot. Same reasoning as DOSBox / Tux Racer.
   let driver: DoomDriver | null = null;
 
-  const app = toolkitApp<{ driver: () => DoomDriver }>(
+  const app = toolkitApp<{ driver: () => DoomDriver | null }>(
     context,
     {
       app: "doom",
@@ -39,20 +39,41 @@ export function create(context: AppFactoryContext) {
     (window) => {
       const view = buildDoomView(window);
       driver = createDoomDriver(view.stage);
-      return { driver: () => driver! };
+      return { driver: () => driver };
     },
     {
       // Re-show reveals the mode picker (unless an engine is already booted).
-      onShow: (inst) => inst.driver().showPicker(),
+      onShow: (inst) => {
+        const current = inst.driver();
+        if (current) current.showPicker();
+      },
     },
   );
 
   return {
     ...app,
-    onQuit(): void {
-      void driver?.teardown();
+    async onQuit(): Promise<void> {
+      const previous = driver;
       driver = null;
-      app.onQuit();
+      const failures: unknown[] = [];
+      let completion: Promise<void> | undefined;
+      try {
+        completion = previous?.teardown();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await app.onQuit();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await completion;
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "DOOM quit failed");
     },
   };
 }

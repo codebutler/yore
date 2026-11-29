@@ -1,3 +1,6 @@
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -42,10 +45,10 @@ const kit = await initCanvasKit({
 });
 const fontFaces = Object.fromEntries(
   await Promise.all(
-    Object.values(CORE_FONT_FACES).map(async (asset) => [
-      asset.id,
-      new Uint8Array(await readFile(resolve(repository, asset.path))).buffer,
-    ]),
+    Object.values(CORE_FONT_FACES).map(
+      async (asset) =>
+        [asset.id, new Uint8Array(await readFile(resolve(repository, asset.path))).buffer] as const,
+    ),
   ),
 );
 const fonts = {
@@ -76,8 +79,8 @@ class Transport implements NativeDesktopCatalogTransport {
     this.acceptHook?.();
     if (this.acceptThrows) throw this.acceptError;
     this.accepts.push(generation);
-    this.surfaceTransactions.push(`accept:${generation}`);
-    this.commands.push(`accept:${generation}`);
+    this.surfaceTransactions.push(`accept:${String(generation)}`);
+    this.commands.push(`accept:${String(generation)}`);
     return { accepted: true };
   }
   rejectSurface(generation: bigint) {
@@ -86,18 +89,18 @@ class Transport implements NativeDesktopCatalogTransport {
       return { rejected: false, reason: "backpressured" as const };
     }
     this.rejects.push(generation);
-    this.surfaceTransactions.push(`reject:${generation}`);
-    this.commands.push(`reject:${generation}`);
+    this.surfaceTransactions.push(`reject:${String(generation)}`);
+    this.commands.push(`reject:${String(generation)}`);
     return { rejected: true };
   }
   activateInputGeometry(revision: bigint, generation: bigint) {
     this.activations.push([revision, generation]);
-    this.commands.push(`activate:${revision}:${generation}`);
+    this.commands.push(`activate:${String(revision)}:${String(generation)}`);
     return { accepted: true };
   }
   acknowledgeInputResync(token: bigint) {
     this.acknowledgements.push(token);
-    this.commands.push(`ack:${token}`);
+    this.commands.push(`ack:${String(token)}`);
     return { accepted: true };
   }
   commitBgraFrame(
@@ -110,7 +113,7 @@ class Transport implements NativeDesktopCatalogTransport {
   ) {
     if (this.commitThrows) throw this.commitError;
     this.commits.push({ generation, sequence, pixels: pixels.slice() });
-    this.commands.push(`commit:${generation}:${sequence}`);
+    this.commands.push(`commit:${String(generation)}:${String(sequence)}`);
     return { accepted: true };
   }
   commitCatalogFixtureCheckpoint(
@@ -131,7 +134,7 @@ class Transport implements NativeDesktopCatalogTransport {
       accepted,
     ]);
     this.commands.push(
-      `checkpoint:${stage}:${semanticState}:${generation}:${geometryRevision}:${frameSequence}:${accepted}`,
+      `checkpoint:${String(stage)}:${String(semanticState)}:${String(generation)}:${String(geometryRevision)}:${String(frameSequence)}:${String(accepted)}`,
     );
     return accepted ? { accepted: true } : { accepted: false, reason: "backpressured" as const };
   }
@@ -151,7 +154,7 @@ function offer(generation: bigint, revision: bigint, width = 700): NativeDesktop
 }
 
 let sequence = 0n;
-function inputBatch(...observations: readonly Record<string, unknown>[]) {
+function inputBatch<const T extends Record<string, unknown>>(...observations: readonly T[]) {
   return {
     type: "native-input-batch" as const,
     session: 90n,
@@ -177,10 +180,10 @@ function geometryValue(revision: bigint, generation: bigint, width = 700) {
   };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
+function deferred() {
+  let resolve!: () => void;
   let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
+  const promise = new Promise<void>((yes, no) => {
     resolve = yes;
     reject = no;
   });
@@ -208,118 +211,130 @@ interface HarnessOptions {
   readonly onServiceDispose?: () => void;
 }
 
-async function harness(options: HarnessOptions = {}) {
-  const maximumWidth = options.viewportWidth ?? 700;
-  const scheduler = new ManualUiScheduler();
-  const keyboard = new UiKeyboard();
-  const text = new SkiaText(kit, fonts);
-  const transport = new Transport();
-  let allocated = 0;
-  let released = 0;
-  let serviceReleases = 0;
-  let textReleases = 0;
-  let allocationAttempts = 0;
-  const child = new NativeDesktopCatalogChild({
-    catalog: options.catalog ?? TEST_APPS,
-    kit,
-    scheduler,
-    transport,
-    vfs: unusedAppVfs,
-    maximumCanvasKitBytes: 2 * maximumWidth * 500 * 4,
-    maximumSnapshotBytes: maximumWidth * 500 * 4,
-    text: {
-      ownership: "owned",
-      value: text,
-      dispose: () => {
-        textReleases++;
-        text.dispose();
-      },
-    },
-    services: {
-      ownership: "owned",
-      value: {
-        preferences: {
-          read: () => ({
-            palette: themePalette("light"),
-            colorScheme: "light",
-            reducedMotion: true,
-          }),
-          subscribe: () => () => {},
+function harness(options: HarnessOptions = {}) {
+  return promiseFrom(() => {
+    const maximumWidth = options.viewportWidth ?? 700;
+    const scheduler = new ManualUiScheduler();
+    const keyboard = new UiKeyboard();
+    const text = new SkiaText(kit, fonts);
+    const transport = new Transport();
+    let allocated = 0;
+    let released = 0;
+    let serviceReleases = 0;
+    let textReleases = 0;
+    let allocationAttempts = 0;
+    const child = new NativeDesktopCatalogChild({
+      catalog: options.catalog ?? TEST_APPS,
+      kit,
+      scheduler,
+      transport,
+      vfs: unusedAppVfs,
+      maximumCanvasKitBytes: 2 * maximumWidth * 500 * 4,
+      maximumSnapshotBytes: maximumWidth * 500 * 4,
+      text: {
+        ownership: "owned",
+        value: text,
+        dispose: () => {
+          textReleases++;
+          text.dispose();
         },
-        scheduler,
-        keyboard,
-        fonts: {
-          ready: async (roles) => {
-            await options.fontReady?.();
-            requireNativeFontRoles(fonts, roles);
+      },
+      services: {
+        ownership: "owned",
+        value: {
+          preferences: {
+            read: () => ({
+              palette: themePalette("light"),
+              colorScheme: "light",
+              reducedMotion: true,
+            }),
+            subscribe: () => () => {},
+          },
+          scheduler,
+          keyboard,
+          links: {
+            open(href) {
+              throw new Error(`Catalog fixture has no link navigation: ${href}`);
+            },
+          },
+          fonts: {
+            ready: async (roles) => {
+              await options.fontReady?.();
+              requireNativeFontRoles(fonts, roles);
+            },
+          },
+          assets: {
+            read: async (path, signal) =>
+              new Uint8Array(await readFile(resolve(repository, path), { signal })),
           },
         },
-        assets: {
-          read: async (path, signal) =>
-            new Uint8Array(await readFile(resolve(repository, path), { signal })),
-        },
-      },
-      dispose: () => {
-        serviceReleases++;
-        options.onServiceDispose?.();
-        scheduler.dispose();
-        keyboard.dispose();
-      },
-    },
-    allocateSurface: async (surfaceOffer, role) => {
-      await options.beforeAllocate?.(role, ++allocationAttempts);
-      const byteLength = surfaceOffer.rowBytes * surfaceOffer.height;
-      const pixels = kit.Malloc(Uint8Array, byteLength);
-      const surface = kit.MakeRasterDirectSurface(
-        {
-          width: surfaceOffer.width,
-          height: surfaceOffer.height,
-          colorType: kit.ColorType.BGRA_8888,
-          alphaType: kit.AlphaType.Premul,
-          colorSpace: kit.ColorSpace.SRGB,
-        },
-        pixels,
-        surfaceOffer.rowBytes,
-      );
-      if (!surface) {
-        kit.Free(pixels);
-        throw new Error("Test CanvasKit surface allocation failed");
-      }
-      allocated++;
-      let disposed = false;
-      return {
-        surface,
-        pixels: () => pixels.toTypedArray(),
         dispose: () => {
-          if (disposed) return;
-          disposed = true;
-          released++;
-          surface.dispose();
-          kit.Free(pixels);
+          serviceReleases++;
+          options.onServiceDispose?.();
+          scheduler.dispose();
+          keyboard.dispose();
         },
-      };
-    },
-    fixture: {
-      appId: options.appId ?? "calc",
-      instances: options.instances ?? 2,
-      arrange: (windows) => {
-        if (options.arrange) options.arrange(windows);
-        else {
-          windows[0]?.setGeometry({ left: 20, top: 20 });
-          windows[1]?.setGeometry({ left: 350, top: 20 });
-        }
       },
-      open: options.openFixture,
-      afterOpen: options.afterOpen,
-      checkpoint: options.checkpoint,
-    },
+      allocateSurface: async (surfaceOffer, role) => {
+        await options.beforeAllocate?.(role, ++allocationAttempts);
+        const byteLength = surfaceOffer.rowBytes * surfaceOffer.height;
+        const pixels = kit.Malloc(Uint8Array, byteLength);
+        const surface = kit.MakeRasterDirectSurface(
+          {
+            width: surfaceOffer.width,
+            height: surfaceOffer.height,
+            colorType: kit.ColorType.BGRA_8888,
+            alphaType: kit.AlphaType.Premul,
+            colorSpace: kit.ColorSpace.SRGB,
+          },
+          pixels,
+          surfaceOffer.rowBytes,
+        );
+        if (!surface) {
+          kit.Free(pixels);
+          throw new Error("Test CanvasKit surface allocation failed");
+        }
+        allocated++;
+        let disposed = false;
+        return {
+          surface,
+          pixels: () => {
+            const bytes = pixels.toTypedArray();
+            if (!(bytes instanceof Uint8Array))
+              throw new TypeError("Catalog fixture allocated non-byte pixels");
+            return bytes;
+          },
+          dispose: () => {
+            if (disposed) return;
+            disposed = true;
+            released++;
+            surface.dispose();
+            kit.Free(pixels);
+          },
+        };
+      },
+      fixture: {
+        appId: options.appId ?? "calc",
+        instances: options.instances ?? 2,
+        arrange: (windows) => {
+          if (options.arrange) options.arrange(windows);
+          else {
+            windows[0]?.setGeometry({ left: 20, top: 20 });
+            windows[1]?.setGeometry({ left: 350, top: 20 });
+          }
+        },
+        open: options.openFixture,
+        afterOpen: options.afterOpen,
+        checkpoint: options.checkpoint,
+      },
+    });
+    return {
+      child,
+      scheduler,
+      transport,
+      counts: () => ({ allocated, released, serviceReleases, textReleases }),
+    };
   });
-  return {
-    child,
-    scheduler,
-    transport,
-    counts: () => ({ allocated, released, serviceReleases, textReleases }),
-  };
 }
 
 function liveHandshake(revision: bigint, generation: bigint, width = 700) {
@@ -357,9 +372,11 @@ describe("native desktop catalog child composition", () => {
       windows: 1,
       roots: 1,
     });
-    expect(fixture.child.evidence.processes).toContainEqual(
-      expect.objectContaining({ id: "settings-display", windowCount: 1 }),
-    );
+    expect(
+      fixture.child.evidence.processes.some(
+        (process) => process.id === "settings-display" && process.windowCount === 1,
+      ),
+    ).toBe(true);
     await fixture.child.dispose();
     expect(fixture.counts().released).toBe(fixture.counts().allocated);
   });
@@ -374,12 +391,15 @@ describe("native desktop catalog child composition", () => {
         for (const [index, window] of context.windows.entries()) {
           let control: WidgetNode | null = null;
           const visit = (node: WidgetNode) => {
-            if (node.kind === "button" && node.state.semantics.label === "7") control = node;
+            if (node.kind === "button" && widgetKernel(node).state.semantics.label === "7")
+              control = node;
             for (const child of node.childNodes) visit(child);
           };
           visit(window);
-          if (!control) throw new Error("Calculator 7 control was not mounted");
-          const rect = (control as WidgetNode).measure();
+          const readControl = (): WidgetNode | null => control;
+          const mountedControl = readControl();
+          if (!mountedControl) throw new Error("Calculator 7 control was not mounted");
+          const rect = mountedControl.measure();
           const x = rect.left + rect.width / 2;
           const y = rect.top + rect.height / 2;
           routed.push([
@@ -485,9 +505,11 @@ describe("native desktop catalog child composition", () => {
       currentCanvasKitBytes: 700 * 500 * 4,
       peakCanvasKitBytes: 2 * 700 * 500 * 4,
     });
-    expect(fixture.child.evidence.processes).toContainEqual(
-      expect.objectContaining({ id: "calc", windowCount: 2 }),
-    );
+    expect(
+      fixture.child.evidence.processes.some(
+        (process) => process.id === "calc" && process.windowCount === 2,
+      ),
+    ).toBe(true);
 
     fixture.child.enqueue([liveHandshake(10n, 1n)]);
     await fixture.child.drain();
@@ -559,7 +581,10 @@ describe("native desktop catalog child composition", () => {
       "second-8",
       "second-9",
     ]);
-    const secondNine = evidence.controls.find(({ point }) => point === "second-9")!;
+    const secondNine = required(
+      evidence.controls.find(({ point }) => point === "second-9"),
+      "scripts/native/native-desktop-catalog-child.test.ts:562",
+    );
     expect(secondNine.rect.left).toBeLessThan(620);
     expect(secondNine.rect.right).toBeGreaterThan(620);
     fixture.child.enqueue([
@@ -648,8 +673,8 @@ describe("native desktop catalog child composition", () => {
   });
 
   test("does not accept a generation superseded while asynchronous font/catalog setup is pending", async () => {
-    const fontsGate = deferred<void>();
-    const fontsEntered = deferred<void>();
+    const fontsGate = deferred();
+    const fontsEntered = deferred();
     let entered = false;
     const fixture = await harness({
       fontReady: async () => {
@@ -751,8 +776,8 @@ describe("native desktop catalog child composition", () => {
   });
 
   test("unwinds exact owners and drains crossing retire/reject after setup failure", async () => {
-    const fontsGate = deferred<void>();
-    const fontsEntered = deferred<void>();
+    const fontsGate = deferred();
+    const fontsEntered = deferred();
     const fixture = await harness({
       fontReady: async () => {
         fontsEntered.resolve();
@@ -787,8 +812,8 @@ describe("native desktop catalog child composition", () => {
   });
 
   test("disposal during a late surface allocation owns one stable completion and no resurrection", async () => {
-    const allocationEntered = deferred<void>();
-    const allocationGate = deferred<void>();
+    const allocationEntered = deferred();
+    const allocationGate = deferred();
     let nestedDisposal: Promise<void> | null = null;
     const fixture = await harness({
       beforeAllocate: async (_role, attempt) => {
@@ -807,7 +832,8 @@ describe("native desktop catalog child composition", () => {
     expect(fixture.child.dispose()).toBe(disposal);
     allocationGate.resolve();
     await Promise.all([draining, disposal]);
-    expect(nestedDisposal).toBe(disposal);
+    const readNestedDisposal = (): Promise<void> | null => nestedDisposal;
+    expect(readNestedDisposal()).toBe(disposal);
     expect(fixture.child.evidence).toMatchObject({
       disposed: true,
       failed: false,
@@ -824,8 +850,8 @@ describe("native desktop catalog child composition", () => {
   });
 
   test("disposal during asynchronous host font initialization retires the late host owner", async () => {
-    const fontsEntered = deferred<void>();
-    const fontsGate = deferred<void>();
+    const fontsEntered = deferred();
+    const fontsGate = deferred();
     const fixture = await harness({
       fontReady: async () => {
         fontsEntered.resolve();
@@ -854,15 +880,17 @@ describe("native desktop catalog child composition", () => {
   });
 
   test("an asynchronous provider may await the stable disposal without a drain cycle", async () => {
-    const fontsEntered = deferred<void>();
-    const serviceReleased = deferred<void>();
+    const fontsEntered = deferred();
+    const serviceReleased = deferred();
     let fixture!: Awaited<ReturnType<typeof harness>>;
     fixture = await harness({
       fontReady: async () => {
         fontsEntered.resolve();
         await fixture.child.dispose();
       },
-      onServiceDispose: () => serviceReleased.resolve(),
+      onServiceDispose: () => {
+        serviceReleased.resolve();
+      },
     });
     fixture.child.enqueue([offer(1n, 10n)]);
     const draining = fixture.child.drain();
@@ -881,8 +909,8 @@ describe("native desktop catalog child composition", () => {
   });
 
   test("disposal during the runtime-open await cannot publish a late process or deadlock", async () => {
-    const openEntered = deferred<void>();
-    const openGate = deferred<void>();
+    const openEntered = deferred();
+    const openGate = deferred();
     const fixture = await harness({
       openFixture: async (openCatalogApp, index) => {
         if (index !== 0) return openCatalogApp();
@@ -918,7 +946,8 @@ describe("native desktop catalog child composition", () => {
     fixture.child.enqueue([offer(1n, 10n)]);
     const draining = fixture.child.drain();
     await draining;
-    expect(nestedDrain).toBe(draining);
+    const readNestedDrain = (): Promise<void> | null => nestedDrain;
+    expect(readNestedDrain()).toBe(draining);
     expect(fixture.transport.accepts).toEqual([1n]);
     await fixture.child.dispose();
   });
@@ -948,7 +977,9 @@ describe("native desktop catalog child composition", () => {
     const commitError = new Error("injected commit fault");
     commitFixture.transport.commitThrows = true;
     commitFixture.transport.commitError = commitError;
-    expect(() => commitFixture.child.flushPresentation()).toThrow(commitError);
+    expect(() => {
+      commitFixture.child.flushPresentation();
+    }).toThrow(commitError);
     expect(commitFixture.child.failed).toBe(true);
     expect(commitFixture.child.evidence).toMatchObject({ windows: 0, roots: 0, failed: true });
     await commitFixture.child.dispose();
@@ -963,7 +994,9 @@ describe("native desktop catalog child composition", () => {
     advanceFixture.scheduler.frame(() => {
       throw advanceError;
     });
-    expect(() => advanceFixture.child.advance(0)).toThrow(advanceError);
+    expect(() => {
+      advanceFixture.child.advance(0);
+    }).toThrow(advanceError);
     expect(advanceFixture.child.failed).toBe(true);
     expect(advanceFixture.child.evidence).toMatchObject({ windows: 0, roots: 0, failed: true });
     await advanceFixture.child.dispose();

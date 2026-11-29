@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -16,7 +17,10 @@ const kit = await init({
 test("radial circle and translucent ellipse paint the shared reference pixels", () => {
   for (const entry of radialGradientCases) {
     const root = radialGradientFixture(entry);
-    const surface = kit.MakeSurface(80, 40)!;
+    const surface = requireFixture(
+      kit.MakeSurface(80, 40),
+      "skia-radial-gradient.test.ts:19: expected kit.MakeSurface(80, 40)",
+    );
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
     const mounted = root.mount(renderer, {
@@ -43,16 +47,19 @@ test("radial circle and translucent ellipse paint the shared reference pixels", 
       const image = surface.makeImageSnapshot();
       try {
         for (const sample of entry.samples) {
-          const actual = image.readPixels(sample.x, sample.y, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!;
-          sample.color.forEach((value, i) =>
-            expect(Math.abs(actual[i] - value)).toBeLessThanOrEqual(1),
+          const actual = requireFixture(
+            image.readPixels(sample.x, sample.y, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-radial-gradient.test.ts:46: expected image.readPixels(sample.x, sample.y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.Col",
           );
+          sample.color.forEach((value, i) => {
+            expect(Math.abs(actual[i] - value)).toBeLessThanOrEqual(1);
+          });
           expect(actual[3]).toBe(255);
         }
       } finally {

@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen } from "bun:ffi";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -43,7 +44,10 @@ nativeTest(
       });
       try {
         const host = await createNativeRenderer({
-          library: process.env.YORE_SKIA_FFI_LIBRARY!,
+          library: required(
+            process.env.YORE_SKIA_FFI_LIBRARY,
+            "scripts/native/text-clipboard.test.ts:46",
+          ),
           repository: fileURLToPath(new URL("../../", import.meta.url)),
           preferences: {
             read: () => ({

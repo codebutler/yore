@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import {
@@ -27,7 +28,7 @@ for (const file of readdirSync(music).filter((name) => name.endsWith(".mid"))) {
       lanes(saved).map((p) => p.notes.map(({ id: _id, offId: _offId, ...note }) => note)),
     ).toEqual(parts.map((p) => p.notes.map(({ id: _id, offId: _offId, ...note }) => note)));
     const editor = createEditor(song, () => {});
-    const part = editor.active.get()!;
+    const part = requiredFixtureValue(editor.active.get(), "bundled MIDI has an active lane");
     const note = part.notes[0];
     editor.update([
       {
@@ -38,10 +39,14 @@ for (const file of readdirSync(music).filter((name) => name.endsWith(".mid"))) {
         velocity: 64,
       },
     ]);
-    const reopened = lanes(parseSong(encodeSong(editor.song.get()))).find(
-      (p) => p.track === part.track && p.channel === part.channel,
-    )!;
-    expect(reopened.notes).toContainEqual(
+    const reopened = requiredFixtureValue(
+      lanes(parseSong(encodeSong(editor.song.get()))).find(
+        (p) => p.track === part.track && p.channel === part.channel,
+      ),
+      "apps/groove/midi-file.test.ts requires lanes(parseSong(encodeSong(editor.song.get()))).find( (p) => p.track === part.track && p.channel ===",
+    );
+    const reopenedNotes: readonly unknown[] = reopened.notes;
+    expect(reopenedNotes).toContainEqual(
       expect.objectContaining({
         pitch: note.pitch === 127 ? 126 : note.pitch + 1,
         tick: songEnd(song) + song.ppq,
@@ -166,4 +171,22 @@ test("add, resize, transpose, delete, undo, redo and paste persist as real notes
   expect(editor.active.get()?.program).toBe(40);
   editor.addTrack(true);
   expect(editor.active.get()?.channel).toBe(9);
+});
+
+test("an empty MIDI song has no active lane and note edits remain inert", () => {
+  let changes = 0;
+  const editor = createEditor({ format: 1, ppq: 480, tracks: [] }, () => {
+    changes++;
+  });
+  expect(editor.active.get()).toBeUndefined();
+  expect(editor.selected.get()).toEqual([]);
+  editor.add(0, 60);
+  editor.update([{ id: 1, pitch: 62 }]);
+  editor.remove();
+  editor.copy();
+  editor.paste();
+  editor.rename("No track");
+  expect(editor.song.get().tracks).toEqual([]);
+  expect(changes).toBe(0);
+  editor.dispose();
 });

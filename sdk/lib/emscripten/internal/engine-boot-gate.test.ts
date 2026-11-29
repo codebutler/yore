@@ -6,7 +6,9 @@ describe("createBootGate", () => {
     const gate = createBootGate("dosbox");
     const token = gate.begin();
     expect(gate.isCurrent(token)).toBe(true);
-    expect(() => gate.throwIfCancelled(token)).not.toThrow();
+    expect(() => {
+      gate.throwIfCancelled(token);
+    }).not.toThrow();
   });
 
   test("cancel() invalidates the attempt and runs abort", () => {
@@ -19,13 +21,19 @@ describe("createBootGate", () => {
 
     expect(calls).toEqual(["abort"]);
     expect(gate.isCurrent(token)).toBe(false);
-    expect(() => gate.throwIfCancelled(token)).toThrow(BootCancelledError);
-    expect(() => gate.throwIfCancelled(token)).toThrow("dosbox: boot cancelled");
+    expect(() => {
+      gate.throwIfCancelled(token);
+    }).toThrow(BootCancelledError);
+    expect(() => {
+      gate.throwIfCancelled(token);
+    }).toThrow("dosbox: boot cancelled");
   });
 
   test("cancel() is a no-op abort when nothing is in flight", () => {
     const gate = createBootGate("scummvm");
-    expect(() => gate.cancel()).not.toThrow();
+    expect(() => {
+      gate.cancel();
+    }).not.toThrow();
   });
 
   test("begin() aborts a leftover previous attempt", () => {
@@ -50,8 +58,12 @@ describe("createBootGate", () => {
 
     expect(gate.isCurrent(first)).toBe(false);
     expect(gate.isCurrent(second)).toBe(true);
-    expect(() => gate.throwIfCancelled(first)).toThrow(BootCancelledError);
-    expect(() => gate.throwIfCancelled(second)).not.toThrow();
+    expect(() => {
+      gate.throwIfCancelled(first);
+    }).toThrow(BootCancelledError);
+    expect(() => {
+      gate.throwIfCancelled(second);
+    }).not.toThrow();
   });
 
   test("clearing abort after publish means cancel only invalidates", () => {

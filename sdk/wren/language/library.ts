@@ -1,3 +1,5 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import { propertyAt } from "../../std/record.ts";
 // The Wren library as the language service reads it: the core classes (List,
 // Fiber — from the VM's own source), pc's desktop library (VFS, Dialog — the
 // stdlib sources and binding descriptors) and the scriptable apps' classes
@@ -139,7 +141,7 @@ export function memberName(display: string): string {
   const d = display.replace(/^static\s+/, "");
   if (d.startsWith("[")) return d.includes("]=") ? "[]=" : "[]";
   const setter = /^([A-Za-z_]\w*)=\(/.exec(d);
-  if (setter) return `${setter[1]}=`;
+  if (setter) return `${String(setter[1])}=`;
   return d.replace(/[([].*$/, "");
 }
 
@@ -253,8 +255,20 @@ function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
   // Own keys only: `toString` must not find Object.prototype's.
   if (desc.kind === "value" && Object.hasOwn(desc.fields, name)) return desc.fields[name];
   if (desc.kind === "value" && Object.hasOwn(desc.staticProps, name))
-    return desc.staticProps[name]!.type;
-  return Object.hasOwn(desc.props, name) ? desc.props[name]!.type : undefined;
+    return checkedInvariant(desc.staticProps[name], "required desc.staticProps[name]").type;
+  return Object.hasOwn(desc.props, name)
+    ? checkedInvariant(desc.props[name], "required desc.props[name]").type
+    : undefined;
+}
+
+/** What reading a property gives back: its reader's result when that is
+ *  narrower than what the setter takes (`reads`), else its type. */
+function bindingReadType(desc: ClassyDesc, name: string): WrenType | undefined {
+  if (desc.kind !== "value" || !Object.hasOwn(desc.fields, name)) {
+    const prop = Object.hasOwn(desc.props, name) ? desc.props[name] : undefined;
+    if (prop?.reads) return prop.reads;
+  }
+  return bindingPropType(desc, name);
 }
 
 /** A binding type's own class, looking through `optional`/`default`. */
@@ -289,7 +303,7 @@ function bindingParams(
   const names = displayParams(s.display);
   let params: Readonly<Record<string, WrenType>> | undefined;
   if (s.kind === "constructor" && desc.kind !== "service") {
-    const entry = desc.constructors[name];
+    const entry = propertyAt(desc.constructors, name);
     params = entry
       ? ctorList(entry).find((c) => names.every((n) => n in c.params))?.params
       : undefined;
@@ -303,11 +317,14 @@ function bindingParams(
     }
   } else if (s.kind === "setter") {
     const prop = name.replace(/=$/, "");
-    const type = bindingPropType(desc, prop)!;
+    const type = bindingPropType(desc, prop);
+    if (!type) throw new Error(`Missing property descriptor for ${prop}`);
     // A bindable property's setter also takes a reactive value: assigning
     // a Signal, Computed or Fn binds it (F16 § 2.1).
     const bindable =
-      desc.kind !== "value" && Object.hasOwn(desc.props, prop) && desc.props[prop]!.bind;
+      desc.kind !== "value" &&
+      Object.hasOwn(desc.props, prop) &&
+      checkedInvariant(desc.props[prop], "required desc.props[prop]").bind;
     if (bindable) {
       const value = fromWrenType(type);
       return [{ name: names[0] ?? "value", type: union(value, followsType(value)) }];
@@ -344,7 +361,7 @@ export function bindingLangClass(
         ? bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
         : undefined;
     const returns: Type | undefined = both.has(name)
-      ? bindingReturn(bindingPropType(desc, name))
+      ? bindingReturn(bindingReadType(desc, name))
       : s.kind === "constructor"
         ? { kind: "class", name: desc.name }
         : // An operator (a generated subscript, `[name]`) gives what its
@@ -355,7 +372,7 @@ export function bindingLangClass(
             ? { kind: "class", name: desc.name }
             : bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
           : s.kind === "getter"
-            ? bindingReturn(bindingPropType(desc, name))
+            ? bindingReturn(bindingReadType(desc, name))
             : undefined;
     const description = s.description || docSummary(doc?.members.get(s.signature)?.body);
     return {
@@ -393,9 +410,9 @@ export function bindingLangClass(
 /** Every scriptable app's class, from the registry dictionary. */
 export function appLangClasses(apps: Record<string, LibraryApp>): LangClass[] {
   return listDictionaries(apps)
-    .filter((d) => apps[d.appId]?.verbs && d.className)
+    .filter((d): d is typeof d & { className: string } => !!(apps[d.appId]?.verbs && d.className))
     .map((d): LangClass => {
-      const className = d.className!;
+      const className = d.className;
       const members = Object.entries(d.verbs).map(([verb, decl]): LangMember => {
         const params = Object.keys(decl.args);
         return {
@@ -433,7 +450,7 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
     const md = src.docs.get(name);
     return md ? parseClassDoc(md) : null;
   };
-  const coreTypes = src.coreTypes ? declaredTypes(src.coreTypes) : new Map();
+  const coreTypes = src.coreTypes ? declaredTypes(src.coreTypes) : new Map<string, DeclaredClass>();
   for (const [name, cls] of coreClasses(src.core)) {
     const optional = (OPTIONAL_CLASSES as readonly string[]).includes(name);
     const lang = fromWrenClass(cls, "core", doc(name), "Wren core library", coreTypes.get(name));

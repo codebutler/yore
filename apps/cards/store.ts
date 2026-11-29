@@ -108,22 +108,30 @@ export async function refreshOnlineRoster(): Promise<void> {
 }
 
 busOn(TOPIC_PRESENCE_CHANGED, () => {
-  refreshOnlineRoster();
+  refreshOnlineRoster().catch((error: unknown) => {
+    console.error("[cards] roster refresh failed:", error);
+  });
 });
 
-busOn(TOPIC_ADDRESS_BOOK_CHANGED, async () => {
-  if (suppressNextRefresh) {
-    suppressNextRefresh = false;
-    return;
-  }
-  const next = await loadAddressBook();
-  deck = next.length ? next : [makeBlankCard()];
-  notify();
+busOn(TOPIC_ADDRESS_BOOK_CHANGED, () => {
+  (async () => {
+    if (suppressNextRefresh) {
+      suppressNextRefresh = false;
+      return;
+    }
+    const next = await loadAddressBook();
+    deck = next.length ? next : [makeBlankCard()];
+    notify();
+  })().catch((error: unknown) => {
+    console.error("[cards] address book refresh failed:", error);
+  });
 });
 
 export function scheduleSave(): void {
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+  saveTimer = setTimeout(() => {
+    flushSave();
+  }, SAVE_DEBOUNCE_MS);
 }
 
 export function flushSave(): void {
@@ -162,7 +170,7 @@ export function deleteCard(id: string): string | null {
   } else {
     deck.splice(idx, 1);
     const sorted = sortedDeck(deck);
-    const pick = sorted[Math.min(idx, sorted.length - 1)] || sorted[0];
+    const pick = sorted.at(Math.min(idx, sorted.length - 1)) || sorted.at(0);
     nextId = pick ? pick.id : null;
   }
   scheduleSave();
@@ -190,7 +198,8 @@ export function updatePubkeyField(
   if (!card) return true;
   const norm = normalizePubkey(raw);
   if (!norm) {
-    delete card[field];
+    if (field === "buddiesPubkey") delete card.buddiesPubkey;
+    else delete card.mailPubkey;
     scheduleSave();
     notify();
     return true;

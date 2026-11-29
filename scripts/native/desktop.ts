@@ -1,4 +1,20 @@
 #!/usr/bin/env bun
+import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { requiredValue } from "../../sdk/platform/required-value.ts";
+import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
+import { createMeshHost } from "../../sdk/platform/renderer/mesh-host.ts";
+import {
+  bindDesktopWorkerFactories,
+  hasDesktopWorkerFactories,
+} from "../../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "./worker-factories.ts";
+import {
+  bindGeneratedBindingsSource,
+  hasGeneratedBindingsSource,
+} from "../../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { networkInterfaces } from "node:os";
 import {
   validateServiceStores,
@@ -19,9 +35,9 @@ import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
-import { createNativeTextAccessibility } from "./text-accessibility.ts";
-import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
-import { createExternalFileDrop } from "./external-file-drop.ts";
+import { createNativeTextAccessibility } from "../../sdk/platform/native/text-accessibility.ts";
+import { createNativeAccessibilityTree } from "../../sdk/platform/native/accessibility-tree.ts";
+import { createExternalFileDrop } from "../../sdk/platform/native/external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
 import { createNativeStorage } from "./storage.ts";
 export { createNativeStorage } from "./storage.ts";
@@ -36,6 +52,9 @@ import type {
   SkiaWorkerSurfaces,
 } from "../../sdk/platform/renderer/skia-renderer.ts";
 import {
+  skiaAccessibleAction,
+  skiaAccessibleDesktop,
+  skiaAccessibleFrame,
   skiaControlBounds,
   skiaKeyboardIngress,
   skiaDesktopBackgroundAt,
@@ -60,6 +79,13 @@ import { createAppearancePreferences } from "../../sdk/system/appearance/interna
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
+import {
+  bindProgramDiscInstaller,
+  hasProgramDiscInstaller,
+} from "../../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
@@ -168,7 +194,11 @@ export function createNativeServiceStorage(
     name: "Native service storage",
     transactionName: "Service transaction",
     encode: serialize,
-    decode: (value) => deserialize(value as Uint8Array),
+    decode(value): unknown {
+      if (!(value instanceof Uint8Array))
+        throw new TypeError("Native serialized record is not binary");
+      return deserialize(value);
+    },
   });
   return {
     transaction<T>(
@@ -180,7 +210,9 @@ export function createNativeServiceStorage(
       try {
         validateServiceStores(name, stores);
       } catch (error) {
-        return Promise.reject(error);
+        return promiseFrom(() => {
+          throw error;
+        });
       }
       return records.transactionAsync(mode, async (tx) => {
         function scope(store: ServiceStoreName) {
@@ -188,22 +220,32 @@ export function createNativeServiceStorage(
           return [name, store];
         }
         return operation({
-          async get(store, key) {
-            return tx.get(scope(store), key) ?? null;
+          get(store, key) {
+            return promiseFrom(() => {
+              return tx.get(scope(store), key) ?? null;
+            });
           },
-          async put(store, key, value) {
-            validateServiceRow(store, key, value);
-            tx.put(scope(store), key, value);
+          put(store, key, value) {
+            return promiseFrom(() => {
+              validateServiceRow(store, key, value);
+              tx.put(scope(store), key, value);
+            });
           },
-          async delete(store, key) {
-            tx.delete(scope(store), key);
+          delete(store, key) {
+            return promiseFrom(() => {
+              tx.delete(scope(store), key);
+            });
           },
-          async clear(store) {
-            tx.clear(scope(store));
+          clear(store) {
+            return promiseFrom(() => {
+              tx.clear(scope(store));
+            });
           },
-          async entries(store, prefix) {
-            const rows = tx.entries(scope(store));
-            return prefix ? rows.filter(([key]) => key.startsWith(prefix)) : rows;
+          entries(store, prefix) {
+            return promiseFrom(() => {
+              const rows = tx.entries(scope(store));
+              return prefix ? rows.filter(([key]) => key.startsWith(prefix)) : rows;
+            });
           },
         });
       });
@@ -241,7 +283,8 @@ export function checkoutAssets(
         const local = await localMedia?.read(path, signal);
         if (local) return local;
         const response = await request(path, { signal });
-        if (!response.ok) throw new Error(`Asset fetch failed (${response.status}): ${path}`);
+        if (!response.ok)
+          throw new Error(`Asset fetch failed (${String(response.status)}): ${path}`);
         return new Uint8Array(await response.arrayBuffer());
       }
       // Bundled app icons use import.meta.url, which is a file: URL in the
@@ -271,28 +314,44 @@ export function createNativeIdentity(directory: string): IdentityPersistence & {
     encoding: "bun-v8-serialize-v1",
     name: "Native identity persistence",
     encode: serialize,
-    decode: (value) => deserialize(value as Uint8Array),
+    decode(value): unknown {
+      if (!(value instanceof Uint8Array))
+        throw new TypeError("Native serialized record is not binary");
+      return deserialize(value);
+    },
   });
   function read(key: string): unknown {
     return records.transaction("readonly", (tx) => tx.get([], key));
   }
   function write(key: string, record: unknown): void {
-    records.transaction("readwrite", (tx) => tx.put([], key, record));
+    records.transaction("readwrite", (tx) => {
+      tx.put([], key, record);
+    });
   }
   return {
-    async getIdentity() {
-      return read("identity") as IdentityRecord | null;
+    getIdentity() {
+      return promiseFrom(() => {
+        return read("identity") as IdentityRecord | null;
+      });
     },
-    async setIdentity(record) {
-      write("identity", record);
+    setIdentity(record) {
+      return promiseFrom(() => {
+        write("identity", record);
+      });
     },
-    async readNeighborIdentity() {
-      return read("neighbors") as NetFsIdentity | null;
+    readNeighborIdentity() {
+      return promiseFrom(() => {
+        return read("neighbors") as NetFsIdentity | null;
+      });
     },
-    async writeNeighborIdentity(record) {
-      write("neighbors", record);
+    writeNeighborIdentity(record) {
+      return promiseFrom(() => {
+        write("neighbors", record);
+      });
     },
-    dispose: () => records.dispose(),
+    dispose: () => {
+      records.dispose();
+    },
   };
 }
 
@@ -424,8 +483,10 @@ export async function createNativeRenderer(options: {
   };
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
+  const readCapturedPng = (): Uint8Array | null => capturedPng;
   let capturePixelsRequested = false;
   let capturedPixels: { width: number; height: number; data: Uint8Array } | null = null;
+  const readCapturedPixels = () => capturedPixels;
   const remotePaintListeners = new Set<() => void>();
   let disposing: Promise<void> | null = null;
   const dispose = (): Promise<void> => {
@@ -463,20 +524,24 @@ export async function createNativeRenderer(options: {
         bytes.byteOffset + bytes.byteLength,
       ) as ArrayBuffer;
     });
+    const trace = options.trace;
     const native = binding.createNativeSkia(
       options.library,
-      options.trace
-        ? (operation, duration) =>
-            options.trace!({
+      trace
+        ? (operation, duration) => {
+            trace({
               kind: "native-operation",
               time: performance.now(),
               operation,
               duration,
-            })
+            });
+          }
         : undefined,
       { systemFontFallback: true },
     );
-    cleanups.push(() => native.dispose());
+    cleanups.push(() => {
+      native.dispose();
+    });
     const headless = options.headless
       ? (await import("./headless-window.ts")).createHeadlessWindow(
           native.kit,
@@ -487,7 +552,10 @@ export async function createNativeRenderer(options: {
       : null;
     const window: NativeSkiaWindow =
       headless ?? native.createWindow(options.width ?? 1024, options.height ?? 720);
-    if (headless) cleanups.push(() => headless.dispose());
+    if (headless)
+      cleanups.push(() => {
+        headless.dispose();
+      });
     let pointerLockOwner: { id: number; changed: (locked: boolean) => void } | null = null;
     const releasePointerLock = (): boolean => {
       const owner = pointerLockOwner;
@@ -536,9 +604,13 @@ export async function createNativeRenderer(options: {
       releasePointerLock();
     });
     const scheduler = new clockModule.ManualUiScheduler();
-    cleanups.push(() => scheduler.dispose());
+    cleanups.push(() => {
+      scheduler.dispose();
+    });
     const keyboard = new keyboardModule.UiKeyboard();
-    cleanups.push(() => keyboard.dispose());
+    cleanups.push(() => {
+      keyboard.dispose();
+    });
     const text = new textModule.SkiaText(native.kit, fonts);
     cleanups.push(async () => {
       await text.layoutsSettled();
@@ -547,7 +619,9 @@ export async function createNativeRenderer(options: {
     const { createNativePixelWorkerSurfaces } =
       await import("../../sdk/platform/native/pixels/worker-surfaces.ts");
     const pixelSurfaces = createNativePixelWorkerSurfaces(native.kit);
-    cleanups.push(() => pixelSurfaces.dispose());
+    cleanups.push(() => {
+      pixelSurfaces.dispose();
+    });
     let workerSurfaces: SkiaWorkerSurfaces = pixelSurfaces;
     // Worker WebGL shares the SDL window's GPU context: a headless desktop
     // has none, so its canvases are all pixel surfaces.
@@ -566,7 +640,9 @@ export async function createNativeRenderer(options: {
             : pixelSurfaces.open(width, height, context, onFrame);
         },
       };
-      cleanups.push(() => surfaces.dispose());
+      cleanups.push(() => {
+        surfaces.dispose();
+      });
     }
     // Shortcut hints spell keys for this keyboard ("⇧⌘Z"), as the browser
     // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
@@ -594,7 +670,9 @@ export async function createNativeRenderer(options: {
         writeClipboard: (text) => window.writeClipboardText(text),
         readClipboardHtml: () => window.readClipboardHtml(),
         writeClipboardRich: (text, html) => window.writeClipboardRich(text, html),
-        textInput: (rect, active) => window.textInput(rect, active),
+        textInput: (rect, active) => {
+          window.textInput(rect, active);
+        },
       },
       // Print shows the macOS print panel as a sheet on the desktop window.
       // A failure to make the document or to print it is reported here; a
@@ -629,8 +707,10 @@ export async function createNativeRenderer(options: {
           keyboard: { push: keyboard.push, pushRoute: keyboard.pushRoute },
           pointerAction: desktopPointerActionService(),
           fonts: {
-            async ready(families) {
-              fontModule.requireNativeFontRoles(fonts, families);
+            ready(families) {
+              return promiseFrom(() => {
+                fontModule.requireNativeFontRoles(fonts, families);
+              });
             },
           },
         },
@@ -698,7 +778,7 @@ export async function createNativeRenderer(options: {
               }
               let shown: boolean;
               try {
-                shown = frame.present(damage) !== false;
+                shown = frame.present(damage);
                 unshownFrame = !shown;
                 if (shown) presentRetry.shown();
                 else presentRetry.skipped(performance.now());
@@ -754,9 +834,23 @@ export async function createNativeRenderer(options: {
       if (failures.length) throw new AggregateError(failures, "Native host retirement failed");
     });
     const accessibility = createNativeTextAccessibility(host.renderer, window);
-    cleanups.push(() => accessibility.dispose());
-    const accessibilityTree = createNativeAccessibilityTree(host, window);
-    cleanups.push(() => accessibilityTree.dispose());
+    cleanups.push(() => {
+      accessibility.dispose();
+    });
+    // The desktop's one window shows every visible root.
+    const accessibilityTree = createNativeAccessibilityTree(
+      {
+        roots: () => skiaAccessibleDesktop(host),
+        frame: (root, widget) => skiaAccessibleFrame(host, root, widget),
+        action: (root, widget, action) => {
+          skiaAccessibleAction(host, root, widget, action);
+        },
+      },
+      window,
+    );
+    cleanups.push(() => {
+      accessibilityTree.dispose();
+    });
     return {
       accessibility,
       accessibilityTree,
@@ -796,8 +890,9 @@ export async function createNativeRenderer(options: {
         capturedPng = null;
         try {
           host.drawNow();
-          if (!capturedPng) throw new Error("Native screenshot did not acquire a frame");
-          return capturedPng;
+          const png = readCapturedPng();
+          if (!png) throw new Error("Native screenshot did not acquire a frame");
+          return png;
         } finally {
           captureRequested = false;
           capturedPng = null;
@@ -816,8 +911,9 @@ export async function createNativeRenderer(options: {
             time: performance.now(),
             duration: performance.now() - drawStarted,
           });
-          if (!capturedPixels) throw new Error("Native screenshot did not acquire pixels");
-          return capturedPixels;
+          const pixels = readCapturedPixels();
+          if (!pixels) throw new Error("Native screenshot did not acquire pixels");
+          return pixels;
         } finally {
           captureRequested = false;
           capturePixelsRequested = false;
@@ -884,12 +980,21 @@ export async function startNativeDesktop(options: {
     const webAssets = checkoutAssets(repository);
     cleanups.push(bindWebDocumentHost(createNativeWebDocumentHost((path) => webAssets.read(path))));
     const storage = createNativeStorage(options.profile);
-    cleanups.push(() => storage.dispose());
+    cleanups.push(() => {
+      storage.dispose();
+    });
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    cleanups.push(bindMeshHost(createMeshHost));
+    if (!hasDesktopWorkerFactories())
+      cleanups.push(bindDesktopWorkerFactories(nativeWorkerFactories));
     // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     if (!hasCompressionHost()) cleanups.push(bindCompressionHost(streamCompressionHost));
+    if (!hasPdfExportHost()) cleanups.push(bindPdfExportHost(jsPdfExportHost));
+    if (!hasGeneratedBindingsSource())
+      cleanups.push(bindGeneratedBindingsSource(fullGeneratedBindings));
+    if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),
@@ -918,12 +1023,16 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/nostr-cache-host.ts"),
     ]);
     const nostrCache = new NativeNdkCache(options.profile);
-    cleanups.push(() => nostrCache.close());
+    cleanups.push(() => {
+      nostrCache.close();
+    });
     cleanups.push(bindNativeNostrCache(nostrCache));
     const { disposeNostrSession } = await import("../../sdk/system/nostr/internal/ensure.ts");
     cleanups.push(disposeNostrSession);
     const identity = createNativeIdentity(options.profile);
-    cleanups.push(() => identity.dispose());
+    cleanups.push(() => {
+      identity.dispose();
+    });
     const { bindIdentityPersistence } =
       await import("../../sdk/system/identity/internal/identity-persistence.ts");
     cleanups.push(bindIdentityPersistence(identity));
@@ -981,13 +1090,21 @@ export async function startNativeDesktop(options: {
       height: options.height,
       preferences: (window) => {
         preferences = createAppearancePreferences(storage, options.osPreferences ?? window.poll());
-        cleanups.push(() => preferences.dispose());
+        cleanups.push(() => {
+          preferences.dispose();
+        });
         cleanups.push(bindPreferences(preferences));
         return preferences;
       },
       links: {
         open(href) {
-          void import("../../sdk/platform/link-opener.ts").then(({ openLink }) => openLink(href));
+          void import("../../sdk/platform/link-opener.ts")
+            .then(({ openLink }) => {
+              openLink(href);
+            })
+            .catch((error: unknown) => {
+              console.error("Native link opening failed", error);
+            });
         },
       },
     });
@@ -1023,7 +1140,7 @@ export async function startNativeDesktop(options: {
           // ending an otherwise healthy sharing session.
           let pixels: { width: number; height: number; data: Uint8Array };
           const deadline = performance.now() + 1000;
-          while (true) {
+          for (;;) {
             try {
               pixels = renderer.screenshotPixels();
               break;
@@ -1063,15 +1180,17 @@ export async function startNativeDesktop(options: {
               // the readback separately for the occasional PNG keyframe.
               data,
             },
-            encodePng: async () => encodeNativeDesktopPng(renderer.native.kit, pixels),
+            encodePng: () => promiseFrom(() => encodeNativeDesktopPng(renderer.native.kit, pixels)),
           };
         },
       }),
     );
     cleanups.push(
       bindDesktopImageDecoder({
-        async decode(bytes, width, height) {
-          return decodeNativeDesktopPng(renderer.native.kit, bytes, width, height);
+        decode(bytes, width, height) {
+          return promiseFrom(() => {
+            return decodeNativeDesktopPng(renderer.native.kit, bytes, width, height);
+          });
         },
       }),
     );
@@ -1079,14 +1198,17 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/native/audio/sdl.ts"),
       import("../../sdk/platform/audio-host.ts"),
     ]);
-    const audioManifest = JSON.parse(
+    const audioManifest = parseSdlBuildManifest(
       await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
     );
     // A headless desktop makes no sound on this machine's speakers.
     if (options.headless) process.env.SDL_AUDIODRIVER ??= "dummy";
     const audio = createSdlAudio(resolve(dirname(options.library), audioManifest.sdl.path));
-    cleanups.push(() => audio.dispose());
+    cleanups.push(() => {
+      audio.dispose();
+    });
     const { createSdlCursor } = await import("../../sdk/platform/native/cursor/sdl.ts");
+    const { skiaCursorDecoder } = await import("../../sdk/platform/native/cursor/values.ts");
     const kit = renderer.native.kit;
     let headlessCursor: Parameters<ReturnType<typeof createSdlCursor>["apply"]>[0] = null;
     const cursor = renderer.headless
@@ -1096,35 +1218,10 @@ export async function startNativeDesktop(options: {
           },
           dispose() {},
         }
-      : createSdlCursor(audioManifest.sdl.path, (bytes) => {
-          const image = kit.MakeImageFromEncoded(bytes);
-          if (!image) return null;
-          try {
-            const width = image.width();
-            const height = image.height();
-            if (width < 1 || height < 1 || width > 256 || height > 256) return null;
-            const surface = kit.MakeSurface(width, height);
-            if (!surface) return null;
-            try {
-              const canvas = surface.getCanvas();
-              canvas.clear(kit.TRANSPARENT);
-              canvas.drawImage(image, 0, 0);
-              const data = canvas.readPixels(0, 0, {
-                width,
-                height,
-                colorType: kit.ColorType.RGBA_8888,
-                alphaType: kit.AlphaType.Unpremul,
-                colorSpace: kit.ColorSpace.SRGB,
-              });
-              return data instanceof Uint8Array ? { width, height, data } : null;
-            } finally {
-              surface.dispose();
-            }
-          } finally {
-            image.delete();
-          }
-        });
-    cleanups.push(() => cursor.dispose());
+      : createSdlCursor(audioManifest.sdl.path, skiaCursorDecoder(kit));
+    cleanups.push(() => {
+      cursor.dispose();
+    });
     const { loadNativeCursorArtwork, nativeCursorArtwork } =
       await import("../../sdk/platform/native/cursor/artwork.ts");
     const cursorArtwork = await loadNativeCursorArtwork(kit, (file) =>
@@ -1135,11 +1232,21 @@ export async function startNativeDesktop(options: {
       nativeCursorArtwork(cursorArtwork, "default", cursorScheme()) ?? "default";
     cursor.apply(defaultCursor());
     cleanups.push(bindAudioHost(audio));
+    const [{ bindMidiSynthFactory }, { fluidSynthFactory }] = await Promise.all([
+      import("../../sdk/platform/midi-synth.ts"),
+      import("../../sdk/platform/vendors/fluid-synth.ts"),
+    ]);
+    cleanups.push(bindMidiSynthFactory(fluidSynthFactory));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
       import("../../sdk/platform/speech.ts"),
       import("../../sdk/platform/native/audio/speech.ts"),
     ]);
     cleanups.push(bindSpeechAudio(() => createNativeSpeechAudio(audio)));
+    const [{ bindAlertAnnouncer }, { speechAlertAnnouncer }] = await Promise.all([
+      import("../../sdk/system/dialog/internal/alert-announcer.ts"),
+      import("../../shell/talking-alerts.ts"),
+    ]);
+    cleanups.push(bindAlertAnnouncer(speechAlertAnnouncer));
     const [{ bindAudioMedia }, { nativeAudioMedia }] = await Promise.all([
       import("../../sdk/platform/media.ts"),
       import("../../sdk/platform/native/audio/media.ts"),
@@ -1167,6 +1274,8 @@ export async function startNativeDesktop(options: {
         let pending = runtimeBundles.get(url);
         if (!pending) {
           pending = bundleReader(url).then((bytes) => {
+            // Execute a repository asset bundle with only window supplied; Node module parameters stay undefined.
+            // oxlint-disable-next-line typescript/no-implied-eval
             new Function(
               "window",
               "process",
@@ -1242,6 +1351,7 @@ export async function startNativeDesktop(options: {
       }),
     );
     const { bindNetworkHost } = await import("../../sdk/platform/network-host.ts");
+    const { bindPeerConnectionProvider } = await import("../../sdk/platform/webrtc-host.ts");
     const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
     const { nativeRtcLibrary } = await import("./rtc-library.ts");
     const rtc = nativeRtcLibrary(repository, options.rtcLibrary);
@@ -1251,6 +1361,7 @@ export async function startNativeDesktop(options: {
         await import("../../sdk/platform/native/rtc/peer-connection.ts")
       ).nativePeerConnectionClass(rtc.path);
     else console.warn(`[native-rtc] YoreNet is unavailable: ${rtc.unavailable}`);
+    cleanups.push(bindPeerConnectionProvider(() => peerConnection));
     cleanups.push(
       bindNetworkHost(
         createNativeNetwork(
@@ -1269,22 +1380,32 @@ export async function startNativeDesktop(options: {
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");
     cleanups.push(
       bindClipboardHost({
-        async readText() {
-          return renderer.window.readClipboardText();
+        readText() {
+          return promiseFrom(() => {
+            return renderer.window.readClipboardText();
+          });
         },
         // A Paste command keeps formatting, as the paste key does.
-        async readRich() {
-          const text = renderer.window.readClipboardText();
-          return text === null ? null : { text, html: renderer.window.readClipboardHtml() ?? "" };
+        readRich() {
+          return promiseFrom(() => {
+            const text = renderer.window.readClipboardText();
+            return text === null ? null : { text, html: renderer.window.readClipboardHtml() ?? "" };
+          });
         },
-        async writeText(text) {
-          return renderer.window.writeClipboardText(text);
+        writeText(text) {
+          return promiseFrom(() => {
+            return renderer.window.writeClipboardText(text);
+          });
         },
-        async readImage() {
-          return renderer.window.readClipboardImage();
+        readImage() {
+          return promiseFrom(() => {
+            return renderer.window.readClipboardImage();
+          });
         },
-        async writeImage(png) {
-          return renderer.window.writeClipboardImage(png);
+        writeImage(png) {
+          return promiseFrom(() => {
+            return renderer.window.writeClipboardImage(png);
+          });
         },
       }),
     );
@@ -1310,17 +1431,20 @@ export async function startNativeDesktop(options: {
       { PLAIN_DESKTOP_PRESENTATION },
       { desktopHostServices },
       { DESKTOP_BACKGROUND_SERVICES },
+      { DESKTOP_BOOT_SERVICES },
       { endSession },
-      { faultFromError, errorFromRejection },
+      { nativeFaultHost },
     ] = await Promise.all([
       import("./desktop-composition.ts"),
-      import("../../shell/desktop-runtime-composition.ts"),
+      import("../../shell/platforms/yoreos.ts"),
       import("../../shell/desktop-host-services.ts"),
       import("../../shell/background-services.ts"),
+      import("../../shell/boot-services-full.ts"),
       import("../../sdk/platform/session.ts"),
-      import("../../sdk/platform/lifecycle.ts"),
+      import("./faults.ts"),
     ]);
     const desktopSession = await createDesktopSession({
+      bootServices: DESKTOP_BOOT_SERVICES,
       backgroundServices: DESKTOP_BACKGROUND_SERVICES,
       services: desktopHostServices(),
       bundledWaps: SHIPPED_WRAP_PROJECTS,
@@ -1329,34 +1453,12 @@ export async function startNativeDesktop(options: {
       platform: {
         isApple: process.platform === "darwin",
         portableLinkBase: "https://yore.computer/",
-        faults: {
-          // Listening replaces Bun's own report, so print the fault too.
-          onFault(fn) {
-            const listener = (error: unknown) => {
-              console.error("[native] uncaught exception:", error);
-              fn(faultFromError(error));
-            };
-            process.on("uncaughtException", listener);
-            return () => {
-              process.off("uncaughtException", listener);
-            };
-          },
-          onUnhandled(fn) {
-            const listener = (reason: unknown) => {
-              console.error("[native] unhandled rejection:", reason);
-              fn(errorFromRejection(reason));
-            };
-            process.on("unhandledRejection", listener);
-            return () => {
-              process.off("unhandledRejection", listener);
-            };
-          },
-          restart() {
-            endSession("restart").catch((error: unknown) =>
-              console.error("[native] restart after a crash failed:", error),
-            );
-          },
-        },
+        filePanels: yoreFilePanelHost,
+        faults: nativeFaultHost(() => {
+          endSession("restart").catch((error: unknown) => {
+            console.error("[native] restart after a crash failed:", error);
+          });
+        }),
         // A native launch carries no invite link.
         launchLink: () => null,
         desktop: PLAIN_DESKTOP_PRESENTATION,
@@ -1398,7 +1500,9 @@ export async function startNativeDesktop(options: {
       owner.windows,
       skiaKeyboardIngress(renderer.host, renderer.keyboard),
     );
-    cleanups.push(() => router.dispose());
+    cleanups.push(() => {
+      router.dispose();
+    });
     let exportActive = false;
     const reportTransferError = (error: unknown) => {
       console.error("[native-file-transfer]", error);
@@ -1431,9 +1535,12 @@ export async function startNativeDesktop(options: {
       }
     });
     const externalDrop = createExternalFileDrop({
+      mimeOf: (path) => Bun.file(path).type || "application/octet-stream",
       over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
       accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
-      cancel: () => renderer.host.renderer.cancelExternalFileDrag(),
+      cancel: () => {
+        renderer.host.renderer.cancelExternalFileDrag();
+      },
       onError: reportTransferError,
     });
     cleanups.push(() => externalDrop.dispose());
@@ -1513,7 +1620,9 @@ export async function startNativeDesktop(options: {
         }
       }
       if (status.revision !== previous.revision)
-        router.recoverGeometry(() => renderer.host.updateGeometry(status.geometry));
+        router.recoverGeometry(() => {
+          renderer.host.updateGeometry(status.geometry);
+        });
       preferences.updateOs(options.osPreferences ?? status);
       if (status.hidden !== hidden) {
         hidden = status.hidden;
@@ -1533,18 +1642,20 @@ export async function startNativeDesktop(options: {
       renderer.accessibility.update(inputFocused);
       renderer.accessibilityTree.update();
       for (const { values: v, text } of renderer.window.events()) {
-        const kind = v[0];
+        const eventValue = (index: number): number =>
+          requiredValue(v[index], `native event slot ${String(index)}`);
+        const kind = eventValue(0);
         if (kind >= 22 && kind <= 25) {
           nativeGamepadEvent(
             kind === 22 ? "added" : kind === 23 ? "removed" : kind === 24 ? "button" : "axis",
-            v[2],
-            v[3],
-            v[4],
+            eventValue(2),
+            eventValue(3),
+            eventValue(4),
           );
           continue;
         }
         if (kind === 20 || kind === 21) {
-          renderer.accessibilityTree.event(kind, v[1], v[2]);
+          renderer.accessibilityTree.event(kind, eventValue(1), eventValue(2));
           continue;
         }
         if (kind === 17 || kind === 18 || kind === 19) {
@@ -1552,17 +1663,17 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if ((kind >= 13 && kind <= 16) || kind === 26 || kind === 27) {
-          externalDrop.event(kind, v[2], v[3], text, v[4]);
+          externalDrop.event(kind, eventValue(2), eventValue(3), text, eventValue(4));
           continue;
         }
         options.trace?.({
           kind: "input-received",
           time: performance.now(),
           event: kind,
-          nativeTime: v[1],
+          nativeTime: eventValue(1),
           nativeNow: status.nativeNow,
-          x: v[2],
-          y: v[3],
+          x: eventValue(2),
+          y: eventValue(3),
         });
         const dispatchBegin = performance.now();
         if (kind === 1) {
@@ -1648,12 +1759,13 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 2 && kind <= 4) {
-          const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
+          const button = eventValue(4) === 3 ? 2 : eventValue(4) === 2 ? 1 : 0;
           const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
-          if (kind === 2) buttons = (v[5] & 1) | ((v[5] & 2) << 1) | ((v[5] & 4) >> 1);
+          if (kind === 2)
+            buttons = (eventValue(5) & 1) | ((eventValue(5) & 2) << 1) | ((eventValue(5) & 4) >> 1);
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
-          const at = { x: v[2], y: v[3] };
+          const at = { x: eventValue(2), y: eventValue(3) };
           if (kind === 3 && button === 0) clickDown = { ...at, moved: false };
           if (
             kind === 2 &&
@@ -1663,8 +1775,8 @@ export async function startNativeDesktop(options: {
             clickDown.moved = true;
           const pointerInput: RawInputSample = {
             type: "pointer",
-            movementX: kind === 2 ? v[6] : 0,
-            movementY: kind === 2 ? v[7] : 0,
+            movementX: kind === 2 ? eventValue(6) : 0,
+            movementY: kind === 2 ? eventValue(7) : 0,
             sample: {
               phase: kind === 2 ? "move" : kind === 3 ? "down" : "up",
               ...at,
@@ -1674,12 +1786,13 @@ export async function startNativeDesktop(options: {
               pointerType: "mouse",
               detail: 0,
               overChrome: !skiaDesktopBackgroundAt(renderer.host, at.x, at.y),
-              ...nativeShortcutModifiers(v[8]),
+              ...nativeShortcutModifiers(eventValue(8)),
             },
           };
           observeInput(pointerInput);
           observeInput({ ...pointerInput, type: "mouse-pointer" });
           let clickConsumed = false;
+          const wasClickConsumed = () => clickConsumed;
           if (
             kind === 4 &&
             button === 0 &&
@@ -1716,7 +1829,7 @@ export async function startNativeDesktop(options: {
               capture = "refused";
             }
           }
-          const mods = nativeShortcutModifiers(v[8]);
+          const mods = nativeShortcutModifiers(eventValue(8));
           const modifierBits =
             Number(mods.shift) |
             (Number(mods.alt) << 1) |
@@ -1725,8 +1838,8 @@ export async function startNativeDesktop(options: {
           const pointer = decodeNativePointer({
             kind: 3,
             phase: kind === 2 ? 1 : kind === 3 ? 2 : 3,
-            x: v[2],
-            y: v[3],
+            x: eventValue(2),
+            y: eventValue(3),
             pointerId: 1n,
             button: kind === 2 ? 0xffff : button,
             buttons,
@@ -1735,22 +1848,25 @@ export async function startNativeDesktop(options: {
             primary: true,
             pressure: buttons ? 0.5 : 0,
             capture: capture === "confirmed" ? 2 : capture === "refused" ? 3 : 1,
-            deltaX: kind === 2 ? v[6] : 0,
-            deltaY: kind === 2 ? v[7] : 0,
+            deltaX: kind === 2 ? eventValue(6) : 0,
+            deltaY: kind === 2 ? eventValue(7) : 0,
             sampleCount: 1,
           });
           if (kind === 3) revokeRemoteDesktopControl();
-          if (clickConsumed) router.cancelPointer(1);
+          if (wasClickConsumed()) router.cancelPointer(1);
           else
             router.pointer(
-              { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
+              {
+                ...pointer,
+                background: skiaDesktopBackgroundAt(renderer.host, eventValue(2), eventValue(3)),
+              },
               admission,
             );
           if (kind === 3 && button === 2)
             observeInput({
               type: "contextmenu",
-              sample: { x: v[2], y: v[3], ...mods },
-              background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]),
+              sample: { x: eventValue(2), y: eventValue(3), ...mods },
+              background: skiaDesktopBackgroundAt(renderer.host, eventValue(2), eventValue(3)),
               // There is no additional OS context-menu default after observation.
               consume() {},
             });
@@ -1763,10 +1879,10 @@ export async function startNativeDesktop(options: {
             decodeNativeWheel(
               {
                 kind: 4,
-                x: v[2],
-                y: v[3],
-                deltaX: -v[10],
-                deltaY: -v[11],
+                x: eventValue(2),
+                y: eventValue(3),
+                deltaX: -eventValue(10),
+                deltaY: -eventValue(11),
                 unit: 2,
                 modifiers: 0,
                 sampleCount: 1,
@@ -1778,12 +1894,12 @@ export async function startNativeDesktop(options: {
         } else if (kind === 6 || kind === 7) {
           const mapped = mapSdlShortcutKey({
             phase: kind === 6 ? 1 : 2,
-            location: v[15] as 0 | 1 | 2 | 3,
-            scancode: v[7],
-            keycode: v[6],
-            raw: v[13],
-            modifiers: v[8],
-            repeat: v[9] !== 0,
+            location: eventValue(14) as 0 | 1 | 2 | 3,
+            scancode: eventValue(7),
+            keycode: eventValue(6),
+            raw: eventValue(13),
+            modifiers: eventValue(8),
+            repeat: eventValue(9) !== 0,
           });
           if (mapped.status !== "mapped") {
             // A key the vocabulary has no name for is real hardware, not a
@@ -1794,9 +1910,9 @@ export async function startNativeDesktop(options: {
               throw new Error(`Unsupported native key: ${mapped.reason}`);
             if (readLocalStorage("yore.native.keyDebug") === "1")
               console.debug("[native-key] dropped", mapped.reason, {
-                scancode: v[7],
-                keycode: v[6],
-                location: v[15],
+                scancode: eventValue(7),
+                keycode: eventValue(6),
+                location: eventValue(14),
               });
             continue;
           }
@@ -1805,6 +1921,7 @@ export async function startNativeDesktop(options: {
             continue;
           }
           let stopped = false;
+          const wasStopped = () => stopped;
           const sample = {
             ...mapped.value,
             ...mapped.value.modifiers,
@@ -1819,22 +1936,24 @@ export async function startNativeDesktop(options: {
             },
           };
           observeInput({ type: "key", sample });
-          if (!stopped) {
+          if (!wasStopped()) {
             if (mapped.value.kind === "down") revokeRemoteDesktopControl();
             router.key({ ...mapped.value, composing: sample.composing }, admission);
           }
         } else if (kind === 8 || kind === 9) {
           revokeRemoteDesktopControl();
           if (!inputFocused) continue;
-          const offset = (count: number) => [...text].slice(0, Math.max(0, count)).join("").length;
+          const offset = (count: number) =>
+            Array.from(text).slice(0, Math.max(0, count)).join("").length;
           renderer.host.renderer.textInput(
             kind === 8
               ? { type: "text", text }
               : {
                   type: "preedit",
                   text,
-                  start: offset(v[13]),
-                  length: offset(v[13] + Math.max(0, v[14])) - offset(v[13]),
+                  start: offset(eventValue(13)),
+                  length:
+                    offset(eventValue(13) + Math.max(0, eventValue(14))) - offset(eventValue(13)),
                 },
           );
         }
@@ -1896,7 +2015,7 @@ export async function startNativeDesktop(options: {
       // shutdown after those hosts have already been disposed.
       await owner.dispose();
     });
-    void ready.catch(async (error) => {
+    void ready.catch(async (error: unknown) => {
       await lifetime.fail(error).catch(() => {});
     });
     return {

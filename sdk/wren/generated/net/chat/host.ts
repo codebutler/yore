@@ -10,6 +10,8 @@ import {
 import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../net/chat.ts";
 import * as D from "./index.ts";
+import type { ChatLine as U_ChatLine } from "../../../../net/chat.ts";
+import type { ChatMember as U_ChatMember } from "../../../../net/chat.ts";
 
 export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => {
   return {
@@ -23,12 +25,12 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
     methods: {
       members: (_a, _c) => {
         const r = o.members();
-        return r.map((x) => (x == null ? x : out_ChatMember(x)) as never);
+        return r.map((x) => out_ChatMember(x) as never);
       },
       isOp: (a, _c) => o.isOp(a.pubkey),
       history: async (a, _c) => {
         const r = await o.history(opt(a.limit));
-        return r.map((x) => (x == null ? x : out_ChatLine(x)) as never);
+        return r.map((x) => out_ChatLine(x) as never);
       },
       send: async (a, _c) => {
         await o.send(
@@ -45,7 +47,7 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
       echo: async (a, _c) => {
         await o.echo(a.text);
       },
-      setTopic: async (a, _c) => await o.setTopic(a.text),
+      setTopic: async (a, _c) => await o.setTopic(opt(a.text)),
       kick: async (a, _c) => await o.kick(a.pubkey, opt(a.reason)),
       leave: async (_a, _c) => {
         await o.leave();
@@ -56,39 +58,15 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
         o.onMessage((p0) => {
           fire({
             e: {
-              msgId: ((value) => {
-                if (value === undefined) throw new Error("Missing msgId in onMessage event");
-                return value;
-              })(p0.msgId),
-              from: ((value) => {
-                if (value === undefined) throw new Error("Missing from in onMessage event");
-                return value;
-              })(p0.from),
-              screenName: ((value) => {
-                if (value === undefined) throw new Error("Missing screenName in onMessage event");
-                return value;
-              })(p0.screenName),
-              text: ((value) => {
-                if (value === undefined) throw new Error("Missing text in onMessage event");
-                return value;
-              })(p0.text),
-              action: ((value) => {
-                if (value === undefined) throw new Error("Missing action in onMessage event");
-                return value;
-              })(p0.action),
+              msgId: p0.msgId,
+              from: p0.from,
+              screenName: p0.screenName,
+              text: p0.text,
+              action: p0.action,
               style: nul(p0.style),
-              ts: ((value) => {
-                if (value === undefined) throw new Error("Missing ts in onMessage event");
-                return value;
-              })(p0.ts),
-              fromSelf: ((value) => {
-                if (value === undefined) throw new Error("Missing fromSelf in onMessage event");
-                return value;
-              })(p0.fromSelf),
-              local: ((value) => {
-                if (value === undefined) throw new Error("Missing local in onMessage event");
-                return value;
-              })(p0.local),
+              ts: p0.ts,
+              fromSelf: p0.fromSelf,
+              local: p0.local,
               proof: nul(p0.proof),
             },
           });
@@ -96,34 +74,12 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
       },
       Join: (fire) => {
         o.onJoin((p0) => {
-          fire({
-            e: {
-              pubkey: ((value) => {
-                if (value === undefined) throw new Error("Missing pubkey in onJoin event");
-                return value;
-              })(p0.pubkey),
-              screenName: ((value) => {
-                if (value === undefined) throw new Error("Missing screenName in onJoin event");
-                return value;
-              })(p0.screenName),
-            },
-          });
+          fire({ e: { pubkey: p0.pubkey, screenName: p0.screenName } });
         });
       },
       Leave: (fire) => {
         o.onLeave((p0) => {
-          fire({
-            e: {
-              pubkey: ((value) => {
-                if (value === undefined) throw new Error("Missing pubkey in onLeave event");
-                return value;
-              })(p0.pubkey),
-              screenName: ((value) => {
-                if (value === undefined) throw new Error("Missing screenName in onLeave event");
-                return value;
-              })(p0.screenName),
-            },
-          });
+          fire({ e: { pubkey: p0.pubkey, screenName: p0.screenName } });
         });
       },
       MembersChange: (fire) => {
@@ -133,55 +89,17 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
       },
       Topic: (fire) => {
         o.onTopic((p0) => {
-          fire({
-            e: {
-              text: ((value) => {
-                if (value === undefined) throw new Error("Missing text in onTopic event");
-                return value;
-              })(p0.text),
-              setter: nul(p0.setter),
-            },
-          });
+          fire({ e: { text: p0.text, setter: nul(p0.setter) } });
         });
       },
       Kick: (fire) => {
         o.onKick((p0) => {
-          fire({
-            e: {
-              target: ((value) => {
-                if (value === undefined) throw new Error("Missing target in onKick event");
-                return value;
-              })(p0.target),
-              reason: ((value) => {
-                if (value === undefined) throw new Error("Missing reason in onKick event");
-                return value;
-              })(p0.reason),
-              signer: ((value) => {
-                if (value === undefined) throw new Error("Missing signer in onKick event");
-                return value;
-              })(p0.signer),
-            },
-          });
+          fire({ e: { target: p0.target, reason: p0.reason, signer: p0.signer } });
         });
       },
       Kicked: (fire) => {
         o.onKicked((p0) => {
-          fire({
-            e: {
-              target: ((value) => {
-                if (value === undefined) throw new Error("Missing target in onKicked event");
-                return value;
-              })(p0.target),
-              reason: ((value) => {
-                if (value === undefined) throw new Error("Missing reason in onKicked event");
-                return value;
-              })(p0.reason),
-              signer: ((value) => {
-                if (value === undefined) throw new Error("Missing signer in onKicked event");
-                return value;
-              })(p0.signer),
-            },
-          });
+          fire({ e: { target: p0.target, reason: p0.reason, signer: p0.signer } });
         });
       },
       History: (fire) => {
@@ -194,11 +112,11 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
 };
 export const wrapChatRoom = handleClass(D.ChatRoom, M.ChatRoom, membersChatRoom);
 function out_ChatLine(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ChatLine & { source?: Parameters<typeof wrapChatRoom.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
 }
 function out_ChatMember(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ChatMember & { source?: Parameters<typeof wrapChatRoom.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
 }
 

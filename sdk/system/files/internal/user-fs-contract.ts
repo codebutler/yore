@@ -73,6 +73,7 @@ export interface UserFsBackend {
   purgePhantomRootChildren(): Promise<void>;
   list(subPath: string): Promise<UserRecord[]>;
   stat(subPath: string): Promise<(UserRecord & { path: string | null }) | null>;
+  statMany(subPaths: readonly string[]): Promise<((UserRecord & { path: string | null }) | null)[]>;
   read(subPath: string): Promise<UserRecord & { path: string | null }>;
   write(
     subPath: string,

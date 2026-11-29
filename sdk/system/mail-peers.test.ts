@@ -11,7 +11,10 @@ test("addPeer adds a new address and leaves a known one's name alone", () => {
 });
 
 test("send rejects a program-chosen message id that cannot be acknowledged", async () => {
-  await expect(
-    send({ to: "ab".repeat(32), msgId: "x".repeat(129), subject: "Never queued" }),
-  ).rejects.toThrow("`msgId` must be at most 128 characters");
+  {
+    expect(
+      send({ to: "ab".repeat(32), msgId: "x".repeat(129), subject: "Never queued" }),
+    ).rejects.toThrow("`msgId` must be at most 128 characters");
+    await Promise.resolve();
+  }
 });

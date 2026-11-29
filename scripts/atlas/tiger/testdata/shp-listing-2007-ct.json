@@ -1,0 +1,198 @@
+{
+  "TIGER2007FE/09_CONNECTICUT/": {
+    "files": [
+      {
+        "type": "directory",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09001_Fairfield/"
+      },
+      {
+        "type": "directory",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09003_Hartford/"
+      },
+      {
+        "type": "directory",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09005_Litchfield/"
+      },
+      {
+        "type": "directory",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/"
+      },
+      {
+        "type": "directory",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09009_New_Haven/"
+      },
+      {
+        "type": "directory",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09011_New_London/"
+      },
+      {
+        "type": "directory",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09013_Tolland/"
+      },
+      {
+        "type": "directory",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09015_Windham/"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_cd106.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_cd108.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_cd110.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_concity.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_concity00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_county.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_county00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_elsd.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_elsd00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_place.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_place00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_puma100.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_puma500.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_scsd.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_scsd00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_sldl.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_sldl00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_sldu.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_sldu00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_unsd.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/fe_2007_09_unsd00.zip"
+      }
+    ]
+  },
+  "TIGER2007FE/09_CONNECTICUT/09007_Middlesex/": {
+    "files": [
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_addr.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_addrfn.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_arealm.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_areawater.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_bg00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_cousub.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_cousub00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_edges.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_faces.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_facesah.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_facesal.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_featnames.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_pointlm.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_tabblock.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_tabblock00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_taz00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_tract00.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_vtd00.zip"
+      }
+    ]
+  }
+}

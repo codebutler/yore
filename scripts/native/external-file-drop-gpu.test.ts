@@ -1,3 +1,10 @@
+import type { WidgetId } from "../../sdk/platform/renderer/types.ts";
+function requiredBlob(value: unknown): Blob {
+  if (!(value instanceof Blob)) throw new TypeError("Imported file has no Blob payload");
+  return value;
+}
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -8,26 +15,34 @@ import { Window } from "../../sdk/gui/internal/widgets/window.ts";
 import { startNativeDesktop, createNativeStorage } from "./desktop.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpu = process.env.YORE_SKIA_GPU_TESTS === "1";
-if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
-  const profile = process.argv[3]!;
+if (import.meta.main && ["child", "verify"].includes(process.argv[2] ?? "")) {
+  const profile = required(process.argv[3], "scripts/native/external-file-drop-gpu.test.ts:12");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/external-file-drop-gpu.test.ts:18"),
     profile,
     bootUser: "Drop Test",
     rtcLibrary: join(profile, "missing-rtc.dylib"),
   });
   await desktop.ready;
   const sdl = dlopen(
-    JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+    parseSdlBuildManifest(
+      await readFile(
+        join(
+          dirname(required(library, "scripts/native/external-file-drop-gpu.test.ts:25")),
+          "manifest.json",
+        ),
+        "utf8",
+      ),
+    ).sdl.path,
     { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
   );
   const screenshot = async () => {
     const deadline = performance.now() + 1000;
-    while (true) {
+    for (;;) {
       try {
         return desktop.renderer.screenshot();
       } catch (error) {
@@ -169,14 +184,20 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
           file.type === "txt"
             ? new TextEncoder().encode(record.body)
             : file.type === "image"
-              ? new Uint8Array(Buffer.from(record.body.split(",")[1], "base64"))
-              : new Uint8Array(await record.blob.arrayBuffer());
+              ? new Uint8Array(
+                  Buffer.from(
+                    required(record.body, "Imported image has no data URL").split(",")[1],
+                    "base64",
+                  ),
+                )
+              : new Uint8Array(await requiredBlob(record.blob).arrayBuffer());
         assert.deepEqual(actual, file.bytes);
       }
     }
     if (process.argv[2] === "child") {
       let rendered = false;
-      for (let retry = 0; retry < 100 && !rendered; retry++) {
+      const read_rendered = (): boolean => rendered;
+      for (let retry = 0; retry < 100 && !read_rendered(); retry++) {
         for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {
           const tree = desktop.renderer.host.renderer.tree(root.rootId);
           let table = false;
@@ -185,7 +206,8 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
             if (node.state.semantics.role === "grid") table = true;
             if (node.state.content.text) labels.add(node.state.content.text);
           });
-          if (table && fixtures.every((file) => labels.has(file.key))) {
+          const readTable = (): boolean => table;
+          if (readTable() && fixtures.every((file) => labels.has(file.key))) {
             rendered = true;
             const headers: { left: number; width: number; bottom: number }[] = [];
             tree.scene.walk((node) => {
@@ -210,7 +232,7 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
             });
           }
         }
-        if (!rendered) await Bun.sleep(20);
+        if (!read_rendered()) await Bun.sleep(20);
       }
       assert.ok(rendered, "Filer must render every imported row before acceptance");
       // Opening effects deliberately retain a snapshot until their duration ends.
@@ -233,7 +255,8 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
         assert.ok(point, `${mode} button missing`);
         click(point.x, point.y);
         let switched = false;
-        for (let retry = 0; retry < 100 && !switched; retry++) {
+        const read_switched = (): boolean => switched;
+        for (let retry = 0; retry < 100 && !read_switched(); retry++) {
           for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {
             const tree = desktop.renderer.host.renderer.tree(root.rootId);
             tree.scene.walk((node) => {
@@ -241,14 +264,17 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
                 switched = true;
             });
           }
-          if (!switched) await Bun.sleep(20);
+          if (!read_switched()) await Bun.sleep(20);
         }
         assert.ok(switched, `${mode} must become selected`);
         // Paint every switched mode, including paragraph-backed icon labels.
         const image = await screenshot();
         if (process.env.YORE_NATIVE_DROP_SCREENSHOT)
           await writeFile(
-            process.env.YORE_NATIVE_DROP_SCREENSHOT.replace(/\.png$/, `-${mode.split(" ")[0]}.png`),
+            process.env.YORE_NATIVE_DROP_SCREENSHOT.replace(
+              /\.png$/,
+              `-${String(mode.split(" ")[0])}.png`,
+            ),
             image,
           );
       }
@@ -263,10 +289,11 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
           tree.scene.walk((node) => {
             if (node.state.semantics.role === "grid") found = true;
           });
-          return found;
+          const readFound = (): boolean => found;
+          return readFound();
         });
       assert.ok(filerTree);
-      let firstRow: number | undefined;
+      let firstRow: WidgetId | undefined;
       filerTree.scene.walk((node) => {
         if (
           firstRow === undefined &&
@@ -279,11 +306,12 @@ if (import.meta.main && ["child", "verify"].includes(process.argv[2]!)) {
       const rowRect = filerTree.rect(firstRow);
       click(rowRect.left + 30, rowRect.top + rowRect.height / 2);
       let selected = false;
-      for (let retry = 0; retry < 100 && !selected; retry++) {
+      const read_selected = (): boolean => selected;
+      for (let retry = 0; retry < 100 && !read_selected(); retry++) {
         filerTree.scene.walk((node) => {
           if (node.state.semantics.role === "row" && node.state.semantics.selected) selected = true;
         });
-        if (!selected) await Bun.sleep(20);
+        if (!read_selected()) await Bun.sleep(20);
       }
       assert.ok(selected, "Clicking a retained table row must select the real file");
 

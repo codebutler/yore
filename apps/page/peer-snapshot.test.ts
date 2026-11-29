@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { encodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
@@ -30,13 +31,17 @@ test("malformed, unsupported, and legacy peer bodies leave HTML as the fallback"
 test("peer reception dispatches admitted trees and falls back to HTML", async () => {
   const calls: string[] = [];
   const surface = {
-    receiveHtml: async (html: string) => {
-      calls.push(`html:${html}`);
-      return html;
+    receiveHtml: (html: string) => {
+      return fixturePromise(() => {
+        calls.push(`html:${html}`);
+        return html;
+      });
     },
-    receiveTree: async () => {
-      calls.push("tree");
-      return admitted.html;
+    receiveTree: () => {
+      return fixturePromise(() => {
+        calls.push("tree");
+        return admitted.html;
+      });
     },
   };
   await receivePagePeerSnapshot({ html: admitted.html, treeBody }, policy, surface);

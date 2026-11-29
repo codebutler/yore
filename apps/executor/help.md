@@ -41,10 +41,10 @@ the next Mac launch):
 - **Sticky menus** / **Sound**
 
 **Running your own programs:** drop classic Mac files into the
-**/Home/Library/Mac** folder (created on first launch; older installs'
+**/Home/Library/executor/Mac** folder (created on first launch; older installs'
 /Home/Mac moves there automatically). They appear inside Executor under
 `vol:/mac` — and it's a **live two-way mirror**: files the Mac saves under
-`vol:/mac` show up in /Home/Library/Mac (with version history), and files
+`vol:/mac` show up in /Home/Library/executor/Mac (with version history), and files
 you add or change in Filer appear inside the running Mac. Double-clicking
 classic Mac software anywhere else in your files offers to move it into
 the Mac for you. MacBinary `.bin` downloads unpack on import — the file
@@ -57,7 +57,7 @@ those emulators exchange files cleanly.
 
 **Disk images — the best way to install software:** drop a raw HFS disk
 image (`.dsk`, `.img`, `.hfv` — the kind Macintosh Garden serves and
-Basilisk/Mini vMac use) into **/Home/Library/Mac/Disks** (double-clicking
+Basilisk/Mini vMac use) into **/Home/Library/executor/Mac/Disks** (double-clicking
 an image elsewhere offers to move it there). Images there mount as real
 Mac volumes with resource forks intact: at launch automatically, or while
 the Mac is running via **File ▸ Check For Disk** in the Browser. Anything
@@ -85,7 +85,7 @@ parts of the system will not run — that's the nature of an API
 reimplementation. For real full-machine emulation with genuine Apple
 system software, use **Machines** (Mini vMac) instead.
 
-**Bundled apps** (seeded into `/Home/Library/Mac` on first hub open):
+**Bundled apps** (seeded into `/Home/Library/executor/Mac` on first hub open):
 **TeachText** (System 6 editor), **Flynn** (Telnet/Finger), **MacPaint**
 (bitmap editor — Bill Atkinson's classic; click **Continue** past the
 32-bit-clean warning), **Geomys** (Gopher browser), and **Wallops** (IRC).

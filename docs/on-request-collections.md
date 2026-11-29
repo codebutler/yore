@@ -22,6 +22,6 @@ The callback must finish synchronously. An asynchronous lookup may update a live
 
 `IconGrid.tileWidget(id)` can construct a wrapper for an offscreen item. In data-backed mode, prefer `visibleTileWidget(id)` when work applies only to displayed tiles. Call `revealTile(id)` before an action such as inline rename, then read the newly visible content. A drag source that must receive its end event after autoscroll can call `holdTile(id)` at drag start and invoke the returned release function at drag end. The grid keeps that one source mounted in the meantime.
 
-Use `Repeater.data()` to replace a data-backed collection. Direct `append`, `insert`, and `remove` are for the caller-owned child mode and throw while data mode is active. Selection is an index in data mode, independent of a temporary row widget; use an application item key if a selection must survive reordering.
+Use `Repeater.data()` to replace a data-backed collection. Direct `append`, `insert`, and `remove` are for the caller-owned child mode and throw while data mode is active. Selection is an index in data mode, independent of a temporary row widget. Rows given by key (`rowKeys` with `onRowNeeded`, which `ListView` and Wren's `items(source)` use) keep their pick on the key (`selectedKey`), so it survives reordering; Wren's `selectedItem` follows the item itself.
 
 These synchronous widget factories are TypeScript-only. Wren's worker VM cannot return a widget to the UI host during a render request; Wren callers keep using the existing widget APIs.

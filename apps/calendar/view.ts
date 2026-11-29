@@ -23,7 +23,7 @@ import {
   type Widget,
   Text,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
@@ -35,18 +35,19 @@ import type { Audience } from "./free-busy-protocol.ts";
 export interface CalendarViewOpts {
   miniMonth: Widget;
   onSelectView: (name: ViewName) => void;
-  onToday: () => void;
-  onNewEvent: () => void;
+  onToday: () => unknown;
+  onNewEvent: () => unknown;
   onFilterChange: (active: Set<string>) => void;
-  onNewCalendar: () => void;
-  onShareCalendar: (id: string) => void;
+  onNewCalendar: () => unknown;
+  onShareCalendar: (id: string) => unknown;
   onCalendarMenu: (id: string, x: number, y: number) => void;
   onCalendarVisibility: (id: string, visible: boolean) => void;
 }
 
-export interface CalendarViewHandle {
+export type CalendarViewHandle = MountedView<CalendarViewControls>;
+
+interface CalendarViewControls {
   root: Window;
-  dispose(): void;
   /** Sync the toolbar period label (headerFor). */
   setTitle: (text: string) => void;
   /** Reflect the active view in the tab strip. */
@@ -64,8 +65,8 @@ export interface CalendarViewHandle {
   ) => void;
 }
 
-function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarViewHandle, "dispose"> {
-  const viewSig = signal<string>("month");
+function calendarView(window: Window, opts: CalendarViewOpts): CalendarViewControls {
+  const viewSig = signal<ViewName>("month");
   const calendarSig = signal<CalendarFolder[]>([]);
   const hiddenSig = signal<ReadonlySet<string>>(new Set());
   const syncingSig = signal<ReadonlySet<string>>(new Set());
@@ -74,13 +75,17 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
   // ── toolbar ──────────────────────────────────────────────────────────────
   // A segmented control (joined pill group) for the four views — sets the
   // signal on click and mirrors that into the app action via onChange.
-  const tabs = new Segmented<string>(
+  const tabs = new Segmented<ViewName>(
     VIEW_NAMES.map((v) => ({ value: v, label: VIEW_LABELS[v] })),
     { variant: "pill" },
   )
     .bindValue(viewSig)
-    .onChange((value) => viewSig.set(value))
-    .onChange((value) => opts.onSelectView(value as ViewName))
+    .onChange((value) => {
+      viewSig.set(value);
+    })
+    .onChange((value) => {
+      opts.onSelectView(value);
+    })
     // Fixed width so the four pill segments render equal (they `.grow()`),
     // and a hair of left margin so the strip isn't flush against the frame.
     .w(300)
@@ -97,26 +102,34 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
       .icon("calendar-2")
       .group("Calendar")
       .shortcut("t")
-      .onRun(() => opts.onToday()),
+      .onRun(() => {
+        return opts.onToday();
+      }),
   );
   window.addCommand(
     new Command("calendar.new-event", "New Event…")
       .icon("plus")
       .group("Calendar")
       .shortcut("mod+n")
-      .onRun(() => opts.onNewEvent()),
+      .onRun(() => {
+        return opts.onNewEvent();
+      }),
   );
   window.addCommand(
     new Command("calendar.new-calendar", "New Calendar…")
       .icon("plus")
       .group("Calendar")
-      .onRun(() => opts.onNewCalendar()),
+      .onRun(() => {
+        opts.onNewCalendar();
+      }),
   );
   window.addCommand(
     new Command("calendar.share-calendar", "Share Calendar…")
       .icon("share")
       .group("Calendar")
-      .onRun(() => opts.onShareCalendar(selectedCalendar.get())),
+      .onRun(() => {
+        return opts.onShareCalendar(selectedCalendar.get());
+      }),
   );
   VIEW_NAMES.forEach((name, index) => {
     window.addCommand(
@@ -125,7 +138,9 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
         .indicator("radio")
         .shortcut(String(index + 1))
         .bindChecked(computed(() => viewSig.get() === name))
-        .onRun(() => selectView(name)),
+        .onRun(() => {
+          selectView(name);
+        }),
     );
   });
   const audience = signal<Audience>(getAudience());
@@ -187,9 +202,9 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     const rows = calendarSig.get().map((calendar) => {
       const selected = selectedCalendar.get() === calendar.id;
       const checked = !hiddenSig.get().has(calendar.id);
-      const box = new Checkbox()
-        .checked(checked)
-        .onChange((on) => opts.onCalendarVisibility(calendar.id, on));
+      const box = new Checkbox().checked(checked).onChange((on) => {
+        opts.onCalendarVisibility(calendar.id, on);
+      });
       const swatch = new Box()
         .w(10)
         .h(10)
@@ -321,13 +336,17 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
   return {
     root,
     setTitle: (text) => void title.text(text),
-    setActiveView: (name) => viewSig.set(name),
-    setViewContent: (widget) => viewWidgetSig.set(widget),
+    setActiveView: (name) => {
+      viewSig.set(name);
+    },
+    setViewContent: (widget) => {
+      viewWidgetSig.set(widget);
+    },
     getActiveCategories: () => new Set(activeCategories),
     setCalendars: (folders, hidden, syncing) => {
       const previous = calendarSig.get().find((folder) => folder.id === selectedCalendar.get());
       const replacement = previous && folders.find((folder) => folder.path === previous.path);
-      if (replacement && replacement.id !== previous?.id) selectedCalendar.set(replacement.id);
+      if (replacement && replacement.id !== previous.id) selectedCalendar.set(replacement.id);
       calendarSig.set(folders);
       hiddenSig.set(new Set(hidden));
       syncingSig.set(new Set(syncing));

@@ -48,7 +48,9 @@ function decodeOffThread(
       }, 5000);
       pending.set(id, { resolve, timer });
       try {
-        worker!.postMessage({ id, bytes, width, height });
+        const current = worker;
+        if (!current) throw new Error("Desktop decoder worker stopped before submission");
+        current.postMessage({ id, bytes, width, height });
       } catch {
         stopWorker();
       }

@@ -1,5 +1,5 @@
-// @ts-nocheck
 import { describe, expect, test } from "bun:test";
+import { required } from "../../../sdk/std/testing/required.ts";
 import { QEMU_PROFILES, QEMU_VENDOR_FILES, deriveQemuX86Profiles } from "./qemu-catalog.ts";
 import { V86_PROFILES } from "./v86-catalog.ts";
 
@@ -33,7 +33,7 @@ describe("qemu-catalog", () => {
     const archProfiles = ["qemu-linux-aarch64", "qemu-linux-riscv64"].map((id) => {
       const p = QEMU_PROFILES.find((q) => q.id === id);
       expect(p, `${id} exists`).toBeTruthy();
-      return p;
+      return required(p, `${id} must be in the catalog`);
     });
     for (const profile of archProfiles) {
       const argv = profile.config.args.join(" ");
@@ -50,10 +50,16 @@ describe("qemu-catalog", () => {
       expect(profile.config.clipboard).toBeUndefined();
     }
     // virt's default CPU is 32-bit — the aarch64 profile must pin a 64-bit core.
-    const a64 = QEMU_PROFILES.find((p) => p.id === "qemu-linux-aarch64");
+    const a64 = required(
+      QEMU_PROFILES.find((p) => p.id === "qemu-linux-aarch64"),
+      "ARM profile",
+    );
     expect(a64.config.args.join(" ")).toContain("-cpu cortex-a53");
     // riscv64 boots through OpenSBI resolved from -L /pack/.
-    const rv64 = QEMU_PROFILES.find((p) => p.id === "qemu-linux-riscv64");
+    const rv64 = required(
+      QEMU_PROFILES.find((p) => p.id === "qemu-linux-riscv64"),
+      "RISC-V profile",
+    );
     expect(rv64.config.pack).toContain("opensbi-riscv64-generic-fw_dynamic.bin");
   });
 
@@ -173,7 +179,7 @@ describe("qemu-catalog", () => {
   test("disk/CD x86 guests carry the auxiliary tools optical drive; floppies don't (#641)", () => {
     const derived = deriveQemuX86Profiles(V86_PROFILES);
     for (const p of derived) {
-      const c = p.config as { media: { kind: string }; args: string[]; opticalDrive?: boolean };
+      const c = p.config;
       const argv = c.args.join(" ");
       if (c.media.kind === "fda") {
         // DOS floppies get no tools drive — nothing to install from a driver CD.
@@ -191,7 +197,7 @@ describe("qemu-catalog", () => {
     }
     // Windows guests (the whole point) must carry it.
     const win2k = derived.find((p) => p.id === "windows2000-boot");
-    expect((win2k?.config as { opticalDrive?: boolean } | undefined)?.opticalDrive).toBe(true);
+    expect(win2k?.config.opticalDrive).toBe(true);
   });
 
   test("multi-engine ids exist (the gallery grouping has something to group)", () => {

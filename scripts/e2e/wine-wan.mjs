@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @param {string} n @param {string} d @returns {string} */
 const arg = (n, d) => {
   const i = process.argv.indexOf("--" + n);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : d;
@@ -67,18 +68,23 @@ const relay = spawn("bun", [path.join(HERE, "wisp-local-relay.mjs"), "--port", "
 });
 const relayPort = await new Promise((res, rej) => {
   let buf = "";
-  const t = setTimeout(() => rej(new Error("relay never came up")), 10000);
-  relay.stdout.on("data", (d) => {
-    buf += d;
-    const m = buf.match(/RELAY LISTENING (\d+)/);
-    if (m) {
-      clearTimeout(t);
-      res(Number(m[1]));
-    }
-  });
+  const t = setTimeout(() => {
+    rej(new Error("relay never came up"));
+  }, 10000);
+  relay.stdout.on(
+    "data",
+    /** @param {Buffer} d */ (d) => {
+      buf += d.toString();
+      const m = buf.match(/RELAY LISTENING (\d+)/);
+      if (m) {
+        clearTimeout(t);
+        res(Number(m[1]));
+      }
+    },
+  );
   relay.on("error", rej);
 });
-console.log(`[e2e] local Wisp relay on ws://127.0.0.1:${relayPort}`);
+console.log(`[e2e] local Wisp relay on ws://127.0.0.1:${String(relayPort)}`);
 const cleanup = () => {
   try {
     relay.kill("SIGKILL");
@@ -88,7 +94,9 @@ process.on("exit", cleanup);
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message);
+});
 page.on("console", (m) => {
   const t = m.text();
   if (/wine|winsock|vnet|wan|wisp|sock|hostConnect|relay|WASM|crash|ERROR/i.test(t))
@@ -97,26 +105,29 @@ page.on("console", (m) => {
 
 console.log("[e2e] boot pc…");
 await page.goto(BASE + "/?user=E2E");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 30000,
 });
 
 // Point the uplink at the local relay through the PRODUCT's own seam — the
 // `custom` provider (pc#799) — rather than monkey-patching the registry.
-await page.evaluate((relayUrl) => {
-  localStorage.setItem(
-    "yore.vnet.wan",
-    JSON.stringify({
-      enabled: true,
-      provider: "custom",
-      custom: { url: relayUrl, wispVersion: 1 },
-    }),
-  );
-  localStorage.setItem("yore.vnet.uplinkOffered", "1");
-  localStorage.setItem("yore.vnet.enabled", "1");
-}, `ws://127.0.0.1:${relayPort}/`);
+await page.evaluate(
+  (relayUrl) => {
+    localStorage.setItem(
+      "yore.vnet.wan",
+      JSON.stringify({
+        enabled: true,
+        provider: "custom",
+        custom: { url: relayUrl, wispVersion: 1 },
+      }),
+    );
+    localStorage.setItem("yore.vnet.uplinkOffered", "1");
+    localStorage.setItem("yore.vnet.enabled", "1");
+  },
+  `ws://127.0.0.1:${String(relayPort)}/`,
+);
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 30000,
 });
 
@@ -126,7 +137,7 @@ const up = await page.evaluate(async () => {
   await vnet.enable();
   for (let i = 0; i < 60; i++) {
     const st = vnet.getStatus();
-    if (st?.wan?.connected) return { ok: true };
+    if (st.wan?.connected) return { ok: true };
     await new Promise((r) => setTimeout(r, 300));
   }
   return { ok: false, st: vnet.getStatus() };
@@ -134,40 +145,44 @@ const up = await page.evaluate(async () => {
 console.log("[e2e] uplink connected:", JSON.stringify(up).slice(0, 200));
 
 // Host-side sanity: prove hostConnect reaches the real internet before Wine.
-const hostProbe = await page.evaluate(async () => {
-  try {
-    const sockets = {
-      // The stack itself: these probes test it, below the program-facing Socket.
-      ...(await import("/sdk/system/vnet.ts")),
-      ...(await import("/sdk/system/vnet/internal/services.ts")),
-    };
-    const sock = await sockets.hostConnect("example.com", 80);
-    return await new Promise((resolve) => {
-      let got = "";
-      sock.onData = (d) => {
-        got += new TextDecoder().decode(d);
-        if (got.length > 200) {
-          sock.close();
-          resolve(got);
-        }
+const hostProbe = await page.evaluate(
+  /** @returns {Promise<string>} */ async () => {
+    try {
+      const sockets = {
+        // The stack itself: these probes test it, below the program-facing Socket.
+        ...(await import("/sdk/system/vnet.ts")),
+        ...(await import("/sdk/system/vnet/internal/services.ts")),
       };
-      sock.onClose = () => resolve(got);
-      sock.send(
-        new TextEncoder().encode(
-          "GET / HTTP/1.0\r\nHost: example.com\r\nConnection: close\r\n\r\n",
-        ),
-      );
-      setTimeout(() => {
-        try {
-          sock.close();
-        } catch {}
-        resolve(got || "(timeout)");
-      }, 12000);
-    });
-  } catch (e) {
-    return "ERR " + (e?.message || e);
-  }
-});
+      const sock = await sockets.hostConnect("example.com", 80);
+      return await new Promise((resolve) => {
+        let got = "";
+        sock.onData = (d) => {
+          got += new TextDecoder().decode(d);
+          if (got.length > 200) {
+            sock.close();
+            resolve(got);
+          }
+        };
+        sock.onClose = () => {
+          resolve(got);
+        };
+        sock.send(
+          new TextEncoder().encode(
+            "GET / HTTP/1.0\r\nHost: example.com\r\nConnection: close\r\n\r\n",
+          ),
+        );
+        setTimeout(() => {
+          try {
+            sock.close();
+          } catch {}
+          resolve(got || "(timeout)");
+        }, 12000);
+      });
+    } catch (e) {
+      return "ERR " + String(e instanceof Error && e.message ? e.message : e);
+    }
+  },
+);
 console.log("[e2e] host hostConnect probe →", hostProbe.split("\r\n")[0]);
 
 // ── Inject and run the real Win32 exe through Wine ─────────────────────────
@@ -196,8 +211,8 @@ await page.evaluate(
 
 console.log("[e2e] wine.openExe httpget.exe…");
 await page.evaluate(async () => {
-  const reg = await import("/sdk/system/apps.ts");
-  const wine = await reg.loadAppModule("wine");
+  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+  const wine = await loadWineApp();
   await wine.openExe("/Home/Programs/httpget.exe");
 });
 

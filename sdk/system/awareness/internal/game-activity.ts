@@ -27,8 +27,8 @@ export function installGameActivityObserver({
       if (!id) continue;
       const entry = appsById[id] as { label: string; kind?: string; category?: string } | undefined;
       const cat = entry && (entry.category || entry.kind);
-      if (cat === "game" || cat === "game-beta") {
-        return { id, label: entry!.label };
+      if (entry && (cat === "game" || cat === "game-beta")) {
+        return { id, label: entry.label };
       }
     }
     return null;

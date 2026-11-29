@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 // Integration: unknown / IP Host → directory HTML; known Host still routes.
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { handleConnection } from "./proxy.ts";
@@ -62,7 +63,7 @@ beforeEach(() => {
         identity: IDENTITY_YORE,
         listen: [{ port: 80, protocol: "http" }],
         dns: { zone: "yore.internal" },
-        module: async () => ({ handleConnection }),
+        module: () => fixturePromise(() => ({ handleConnection })),
       },
     },
   });

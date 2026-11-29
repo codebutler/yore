@@ -1,45 +1,75 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 // Chromium's forked reporter follows the impl-only frame; the original follows
 // the main update until presentation. A begin-frame sequence can span multiple
 // display frames. See cc/metrics/compositor_frame_reporter.cc and
 // compositor_frame_reporting_controller.cc in chromium/chromium.
 import { summarize } from "./performance-stats.ts";
 
-interface Reporter {
-  state?: string;
-  frame_type?: string;
-  frame_source?: string;
-  frame_sequence?: string;
-  display_trace_id?: string;
-  layer_tree_host_id?: number;
-  has_high_latency?: boolean;
-  has_missing_content?: boolean;
-}
-export interface TraceEvent {
+import { z } from "zod";
+
+const reporterSchema = z.looseObject({
+  state: z.string().optional(),
+  frame_type: z.string().optional(),
+  frame_source: z.string().optional(),
+  frame_sequence: z.string().optional(),
+  display_trace_id: z.string().optional(),
+  layer_tree_host_id: z.number().optional(),
+  has_high_latency: z.boolean().optional(),
+  has_missing_content: z.boolean().optional(),
+});
+type Reporter = z.infer<typeof reporterSchema>;
+const traceEventSchema = z.looseObject({
+  name: z.string().optional(),
+  cat: z.string().optional(),
+  ph: z.string().optional(),
+  pid: z.number().optional(),
+  tid: z.number().optional(),
+  ts: z.number().optional(),
+  dur: z.number().optional(),
+  id2: z.looseObject({ local: z.string().optional(), global: z.string().optional() }).optional(),
+  args: z
+    .looseObject({
+      name: z.string().optional(),
+      frame_reporter: reporterSchema.optional(),
+      event_latency: z
+        .looseObject({ event_type: z.string().optional(), display_trace_id: z.string().optional() })
+        .optional(),
+      event: z.looseObject({ type: z.string().optional() }).optional(),
+      send_begin_mainframe_to_commit_breakdown: z.record(z.string(), z.number()).optional(),
+      args: z
+        .looseObject({
+          frame_time_us: z.number().optional(),
+          deadline_us: z.number().optional(),
+          interval_us: z.number().optional(),
+          sequence_number: z.union([z.string(), z.number()]).optional(),
+          source_id: z.union([z.string(), z.number()]).optional(),
+        })
+        .optional(),
+      main_thread_missed_last_deadline: z.boolean().optional(),
+      begin_frame_id: z.union([z.string(), z.number()]).optional(),
+      "deadline mode": z.string().optional(),
+      "new deadline": z.number().optional(),
+    })
+    .optional(),
+});
+/** Chrome metadata and identity-only records need not contain a timed event. */
+export type TraceEvent = z.infer<typeof traceEventSchema>;
+type TimedTraceEvent = TraceEvent & {
   name: string;
-  cat?: string;
   ph: string;
   pid: number;
   tid: number;
   ts: number;
-  dur?: number;
-  id2?: { local?: string; global?: string };
-  args?: {
-    [key: string]: unknown;
-    name?: string;
-    frame_reporter?: Reporter;
-    send_begin_mainframe_to_commit_breakdown?: Record<string, number>;
-    args?: {
-      frame_time_us?: number;
-      deadline_us?: number;
-      interval_us?: number;
-      sequence_number?: string | number;
-      source_id?: string | number;
-    };
-    main_thread_missed_last_deadline?: boolean;
-    begin_frame_id?: string | number;
-    "deadline mode"?: string;
-    "new deadline"?: number;
-  };
+};
+/** Require the fields used by timed summaries only at their consumption boundary. */
+export function isTimedTraceEvent(event: TraceEvent): event is TimedTraceEvent {
+  return (
+    typeof event.name === "string" &&
+    typeof event.ph === "string" &&
+    typeof event.pid === "number" &&
+    typeof event.tid === "number" &&
+    typeof event.ts === "number"
+  );
 }
 
 /** Inclusive complete-event spans clipped to the capture, including work
@@ -49,14 +79,23 @@ export function summarizeInclusiveThreadSpans(events: TraceEvent[], start: numbe
   const threads = new Map(
     events
       .filter((event) => event.name === "thread_name")
-      .map((event) => [`${event.pid}:${event.tid}`, event.args?.name ?? String(event.tid)]),
+      .map((event) => [
+        `${String(event.pid)}:${String(event.tid)}`,
+        event.args?.name ?? String(event.tid),
+      ]),
   );
   const groups = new Map<string, number[]>();
-  for (const event of events) {
-    if (event.ph !== "X" || !Number.isFinite(event.dur) || event.dur! < 0) continue;
-    const duration = Math.min(end, event.ts + event.dur!) - Math.max(start, event.ts);
+  for (const event of events.filter(isTimedTraceEvent)) {
+    if (
+      event.ph !== "X" ||
+      !Number.isFinite(event.dur) ||
+      requirePresent(event.dur, "event.dur") < 0
+    )
+      continue;
+    const duration =
+      Math.min(end, event.ts + requirePresent(event.dur, "event.dur")) - Math.max(start, event.ts);
     if (duration <= 0) continue;
-    const key = `${event.pid}:${event.tid} ${threads.get(`${event.pid}:${event.tid}`) ?? "unknown"} / ${event.name}`;
+    const key = `${String(event.pid)}:${String(event.tid)} ${threads.get(`${String(event.pid)}:${String(event.tid)}`) ?? "unknown"} / ${event.name}`;
     let values = groups.get(key);
     if (!values) groups.set(key, (values = []));
     values.push(duration / 1000);
@@ -76,12 +115,14 @@ function asyncId(event: TraceEvent): string | null {
     event.id2?.global !== undefined
       ? `global:${event.id2.global}`
       : event.id2?.local !== undefined
-        ? `${event.pid}:${event.id2.local}`
+        ? `${String(event.pid)}:${event.id2.local}`
         : null;
   return id === null ? null : `${event.cat ?? ""}:${id}`;
 }
-const orderedEvents = (events: TraceEvent[], alreadySorted: boolean) =>
-  alreadySorted ? events : [...events].sort((a, b) => a.ts - b.ts);
+const orderedEvents = (events: TraceEvent[], alreadySorted: boolean) => {
+  const timed = events.filter(isTimedTraceEvent);
+  return alreadySorted ? timed : timed.sort((a, b) => a.ts - b.ts);
+};
 
 /** Scheduler observations, not a diagnosis of why a deadline was missed.
  * Select by BeginImplFrame event time; unlike presentation selection this
@@ -116,9 +157,9 @@ export function summarizeScheduler(
   let unmatchedSends = 0;
   let invalidBegins = 0;
   const delta = (value: number | undefined, base: number) =>
-    Number.isFinite(value) ? (value! - base) / 1000 : null;
+    Number.isFinite(value) ? (requirePresent(value, "value") - base) / 1000 : null;
   for (const event of orderedEvents(events, alreadySorted)) {
-    const key = `${event.pid}:${event.tid}`;
+    const key = `${String(event.pid)}:${String(event.tid)}`;
     const inside = event.ts >= start && event.ts < end;
     if (event.name === "Scheduler::BeginImplFrame") {
       const args = event.args?.args;
@@ -133,14 +174,19 @@ export function summarizeScheduler(
         sequence: String(args.sequence_number),
         source: String(args.source_id ?? "unknown"),
         begin: event.ts,
-        frameTime: args.frame_time_us!,
+        frameTime: requirePresent(args.frame_time_us, "args.frame_time_us"),
         intervalMs:
-          Number.isFinite(args.interval_us) && args.interval_us! > 0
-            ? args.interval_us! / 1000
+          Number.isFinite(args.interval_us) &&
+          requirePresent(args.interval_us, "args.interval_us") > 0
+            ? requirePresent(args.interval_us, "args.interval_us") / 1000
             : null,
-        deadlineMs: delta(args.deadline_us, args.frame_time_us!),
+        deadlineMs: delta(
+          args.deadline_us,
+          requirePresent(args.frame_time_us, "args.frame_time_us"),
+        ),
         missedLastDeadline: event.args?.main_thread_missed_last_deadline ?? null,
-        deliveryDelayMs: (event.ts - args.frame_time_us!) / 1000,
+        deliveryDelayMs:
+          (event.ts - requirePresent(args.frame_time_us, "args.frame_time_us")) / 1000,
         sendDelaysMs: [],
         drawOffsetsMs: [],
         ackOffsetsMs: [],
@@ -219,35 +265,42 @@ export function parseBrowserTrace(source: string): TraceEvent[] {
     new Error(
       `Invalid or possibly rounded ${field} (profiler export); capture with agent-browser trace start/stop`,
     );
-  const parsed = JSON.parse(source, (key, value, context) => {
-    if (
-      [
-        "display_trace_id",
-        "frame_source",
-        "frame_sequence",
-        "event_latency_id",
-        "surface_frame_trace_id",
-      ].includes(key)
-    ) {
-      const text =
-        typeof value === "string" ? value : typeof value === "number" ? context?.source : undefined;
-      if (text === undefined)
-        throw new Error(
-          "Trace parsing requires lossless JSON source context for numeric frame ids",
-        );
-      if (identityFields.has(key)) {
-        // Both signed and unsigned decimal identities occur in valid exports;
-        // -1 is also used for a missing surface frame. Preserve all exactly.
-        if (!/^-?\d+$/.test(text)) throw badIds(key);
-        const id = BigInt(text);
-        ids.add(id);
-        if (id > BigInt(Number.MAX_SAFE_INTEGER) || id < -BigInt(Number.MAX_SAFE_INTEGER))
-          largeOccurrences++;
+  const parsed: unknown = JSON.parse(
+    source,
+    (key: string, value: unknown, context?: { source: string }) => {
+      if (
+        [
+          "display_trace_id",
+          "frame_source",
+          "frame_sequence",
+          "event_latency_id",
+          "surface_frame_trace_id",
+        ].includes(key)
+      ) {
+        const text =
+          typeof value === "string"
+            ? value
+            : typeof value === "number"
+              ? context?.source
+              : undefined;
+        if (text === undefined)
+          throw new Error(
+            "Trace parsing requires lossless JSON source context for numeric frame ids",
+          );
+        if (identityFields.has(key)) {
+          // Both signed and unsigned decimal identities occur in valid exports;
+          // -1 is also used for a missing surface frame. Preserve all exactly.
+          if (!/^-?\d+$/.test(text)) throw badIds(key);
+          const id = BigInt(text);
+          ids.add(id);
+          if (id > BigInt(Number.MAX_SAFE_INTEGER) || id < -BigInt(Number.MAX_SAFE_INTEGER))
+            largeOccurrences++;
+        }
+        return text;
       }
-      return text;
-    }
-    return value;
-  });
+      return value;
+    },
+  );
   // The CLI's profiler export has been observed to round these 64-bit ids.
   // Chrome's stream writer preserves them. Reject suspiciously
   // aligned large populations rather than publishing a plausible false join.
@@ -265,12 +318,11 @@ export function parseBrowserTrace(source: string): TraceEvent[] {
     tested.every(({ id, spacing }) => id % spacing === 0n)
   )
     throw badIds("display/input trace ids");
-  if (!Array.isArray(parsed.traceEvents)) throw new Error("Expected Chrome traceEvents");
-  return parsed.traceEvents;
+  return z.looseObject({ traceEvents: z.array(traceEventSchema) }).parse(parsed).traceEvents;
 }
 
 interface Frame {
-  event: TraceEvent;
+  event: TimedTraceEvent;
   reporter: Reporter;
   end: number;
   main?: Record<string, number>;
@@ -289,7 +341,7 @@ function summarizeFeedback(
   );
   const conflictingDisplayIds = selected.filter((times) => times.size !== 1).length;
   const times = [...new Set(selected.flatMap((group) => [...group]))].sort((a, b) => a - b);
-  const gaps = times.slice(1).map((at, i) => (at - times[i]!) / 1000);
+  const gaps = times.slice(1).map((at, i) => (at - times[i]) / 1000);
   return {
     selection,
     displayIds: selected.length,
@@ -347,7 +399,7 @@ export function summarizePresentation(
     const r = frame.reporter;
     if (r.state === "STATE_NO_UPDATE_DESIRED" && !r.frame_type)
       idle.add(
-        `${frame.event.pid}:${r.layer_tree_host_id}:${r.frame_source}:${r.frame_sequence ?? frame.event.ts}`,
+        `${String(frame.event.pid)}:${String(r.layer_tree_host_id)}:${String(r.frame_source)}:${String(r.frame_sequence ?? frame.event.ts)}`,
       );
     if (r.state === "STATE_DROPPED" && !r.frame_type) droppedIntervals++;
     if (!isAll(frame) && !isPartial(frame)) continue;
@@ -357,7 +409,7 @@ export function summarizePresentation(
     }
     // A display may contain several layer-tree hosts. Keep their update status
     // separate so a second surface cannot masquerade as a late main update.
-    const key = `${r.display_trace_id}:${frame.event.pid}:${r.layer_tree_host_id ?? "unknown"}`;
+    const key = `${r.display_trace_id}:${String(frame.event.pid)}:${String(r.layer_tree_host_id ?? "unknown")}`;
     const group = displays.get(key) ?? [];
     group.push(frame);
     displays.set(key, group);
@@ -370,7 +422,7 @@ export function summarizePresentation(
       ] as const) {
         const value = frame.main[field];
         // Chromium can serialize a negative TimeDelta as a wrapped uint64.
-        if (Number.isFinite(value) && value! >= 0 && value! < 1e12) values.push(value! / 1000);
+        if (Number.isFinite(value) && value >= 0 && value < 1e12) values.push(value / 1000);
         else invalidBreakdowns++;
       }
     }
@@ -421,7 +473,7 @@ export function summarizePresentation(
   return {
     selection: "reporter termination in the capture interval",
     displayFrames: new Set(
-      [...displays.values()].map((group) => group[0]!.reporter.display_trace_id),
+      [...displays.values()].map((group) => group[0].reporter.display_trace_id),
     ).size,
     displayFeedback: summarizeFeedback(
       feedback,
@@ -460,7 +512,7 @@ export function summarizeEventLatency(
 ) {
   if (!(Number.isFinite(start) && end > start)) throw new Error("Invalid capture interval");
   type Input = {
-    begin: TraceEvent;
+    begin: TimedTraceEvent;
     end: number;
     stages: Record<string, number[]>;
     pending: Map<string, number[]>;
@@ -539,24 +591,22 @@ export function summarizeEventLatency(
     }
   >();
   const names = new Set<string>();
-  const object = (value: unknown): Record<string, unknown> =>
-    value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const feedbackByType = new Map<string, Map<string, Set<number>>>();
   for (const input of completed) {
-    const metadata = object(input.begin.args?.event_latency);
+    const metadata = input.begin.args?.event_latency ?? {};
     if (metadata.display_trace_id === undefined) continue;
-    const type = String(metadata.event_type ?? object(input.begin.args?.event).type ?? "unknown");
+    const type = metadata.event_type ?? input.begin.args?.event?.type ?? "unknown";
     let feedback = feedbackByType.get(type);
-    if (!feedback) feedbackByType.set(type, (feedback = new Map()));
-    const id = String(metadata.display_trace_id);
+    if (!feedback) feedbackByType.set(type, (feedback = new Map<string, Set<number>>()));
+    const id = metadata.display_trace_id;
     const times = feedback.get(id) ?? new Set<number>();
     times.add(input.end);
     feedback.set(id, times);
   }
   for (const input of selected) {
     const args = input.begin.args ?? {};
-    const metadata = object(args.event_latency);
-    const type = String(metadata.event_type ?? object(args.event).type ?? "unknown");
+    const metadata = args.event_latency ?? {};
+    const type = metadata.event_type ?? args.event?.type ?? "unknown";
     let group = types.get(type);
     if (!group)
       types.set(
@@ -598,7 +648,7 @@ export function summarizeEventLatency(
           // Excludes resource-only display updates. Multiple input events can
           // share feedback; this still does not prove unique content positions.
           presentationFeedback: summarizeFeedback(
-            feedbackByType.get(type) ?? new Map(),
+            feedbackByType.get(type) ?? new Map<string, Set<number>>(),
             start,
             end,
             "unique display feedback for this input type; not scanout or content identity",
@@ -626,11 +676,9 @@ export function summarizeEventLatency(
     ...(includeTimeline
       ? {
           timeline: selected.map((input) => {
-            const metadata = object(input.begin.args?.event_latency);
+            const metadata = input.begin.args?.event_latency ?? {};
             return {
-              type: String(
-                metadata.event_type ?? object(input.begin.args?.event).type ?? "unknown",
-              ),
+              type: metadata.event_type ?? input.begin.args?.event?.type ?? "unknown",
               eventId: metadata.event_latency_id ?? null,
               displayId: metadata.display_trace_id ?? null,
               pid: input.begin.pid,

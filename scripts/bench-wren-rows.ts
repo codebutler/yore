@@ -32,7 +32,7 @@ for (i in 1..100000) {
     floor = Math.min(floor, performance.now() - f0);
     run.vm.reset();
     await run.vm.interpret(
-      `Forms.TodoForm.todos.set((1..${N}).map {|i| Todo.new("Item %(i)") }.toList)`,
+      `Forms.TodoForm.todos.set((1..${String(N)}).map {|i| Todo.new("Item %(i)") }.toList)`,
     );
     const m = /built in ([\d.]+) ms/.exec(run.vm.output());
     if (!m)
@@ -40,8 +40,10 @@ for (i in 1..100000) {
         `no [wrench-rows] line: ${run.vm.output()} ${JSON.stringify(run.vm.errors())}`,
       );
     best = Math.min(best, Number(m[1]));
-    run.vm.dispose();
+    await run.vm.dispose();
   }
-  console.log(`[${thread} VM] ${N} rows: ${best.toFixed(0)} ms (floor ${floor.toFixed(0)} ms)`);
+  console.log(
+    `[${thread} VM] ${String(N)} rows: ${best.toFixed(0)} ms (floor ${floor.toFixed(0)} ms)`,
+  );
 }
 process.exit(0);

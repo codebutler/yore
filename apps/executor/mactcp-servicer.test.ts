@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 // mactcp-servicer.test.ts — the browser-main MacTCP servicer (#711) driven over
 // a REAL SharedArrayBuffer ring + the futex codec, the way the C `.IPP` driver
 // (codebutler/executor mactcp_bridge.cpp) drives it. We encode SOCK_* /
@@ -90,16 +91,22 @@ function fakeBackend() {
     }
   }
   const backend: NetBackend = {
-    async connect(host, port) {
-      const s = new FakeStream(host, port);
-      streams.push(s);
-      return s;
+    connect(host, port) {
+      return fixturePromise(() => {
+        const s = new FakeStream(host, port);
+        streams.push(s);
+        return s;
+      });
     },
-    async resolve(host) {
-      return host === "example.com" ? "93.184.216.34" : null;
+    resolve(host) {
+      return fixturePromise(() => {
+        return host === "example.com" ? "93.184.216.34" : null;
+      });
     },
-    async localAddr() {
-      return "10.0.2.1";
+    localAddr() {
+      return fixturePromise(() => {
+        return "10.0.2.1";
+      });
     },
   };
   return { backend, streams };

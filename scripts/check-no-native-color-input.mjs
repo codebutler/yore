@@ -32,7 +32,7 @@ const PATTERNS = [
 ];
 
 /** True when a source line would reintroduce a native colour input. */
-export function matchesNativeColorInput(line) {
+/** @param {string} line */ export function matchesNativeColorInput(line) {
   if (/^\s*(\/\/|\*|\/\*)/.test(line)) return false;
   // A CSS attribute selector styles existing content; it creates no desktop
   // control. Gecko's UA theme styles third-party page inputs this way.
@@ -61,7 +61,7 @@ function scan() {
         const line = lines[index];
         // A comment explaining the retirement is not a reintroduction.
         if (matchesNativeColorInput(line)) {
-          offenders.push(`${file.slice(ROOT.length)}:${index + 1}: ${line.trim()}`);
+          offenders.push(`${file.slice(ROOT.length)}:${String(index + 1)}: ${line.trim()}`);
         }
       }
     }

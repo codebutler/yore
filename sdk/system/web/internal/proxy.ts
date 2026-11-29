@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // proxy.ts — Server's HTTP plugin: guest HTTP ↔ net-web webReq.
 // Loads without opening Server/Surf windows. Key-bearing DNS labels are
 // self-describing; friendly HTTP hosts resolve against the live server roster.
@@ -53,7 +54,7 @@ function peerKeyFromHost(hostHeader: string | undefined): string | null {
   // match the first half against pubkeyFromDnsLabel's 32-hex form and route
   // on half a key — which resolves to nobody.
   if (labels.length >= 2) {
-    const split = pubkeyFromSplitDnsRest(`${labels[0]}.${labels[1]}`);
+    const split = pubkeyFromSplitDnsRest(`${String(labels[0])}.${String(labels[1])}`);
     if (split) return split;
   }
   return pubkeyFromDnsLabel(labels[0] ?? host);
@@ -79,13 +80,14 @@ async function routablePeerKey(
   try {
     const nw = await loadNetWeb();
     const keys = new Set(
-      (nw.getServers() as DirectoryServer[])
+      nw
+        .getServers()
         .filter(
           (server) => server.hostname.toLowerCase() === host && matchesDestination(server.pubkey),
         )
         .map((server) => server.pubkey),
     );
-    return keys.size === 1 ? [...keys][0]! : null;
+    return keys.size === 1 ? checkedInvariant([...keys][0], "required [...keys][0]") : null;
   } catch {
     return null;
   }
@@ -140,7 +142,7 @@ async function handleAppLink(
   if (!match) return false;
   let target: string;
   try {
-    target = decodeURIComponent(match[1]!);
+    target = decodeURIComponent(checkedInvariant(match[1], "required match[1]"));
   } catch {
     return false;
   }
@@ -172,7 +174,7 @@ async function handleAppLink(
 
 /** The subset of the net-web façade the proxy uses (mockable in tests). */
 interface NetWebFacade {
-  ensureNetworkForBrowse(): void;
+  ensureNetworkForBrowse(): void | Promise<void>;
   fetchPage(
     pubkey: string,
     path: string,
@@ -185,7 +187,7 @@ interface NetWebFacade {
     query?: Record<string, string>,
   ): Promise<{ body?: string }>;
   fetchHead(pubkey: string, path: string): Promise<{ body?: string }>;
-  getServers(): unknown[];
+  getServers(): DirectoryServer[];
 }
 
 // Test seam: bun test can't import the live façade (index → bootstrap →
@@ -220,7 +222,7 @@ function serversToDnsNames(servers: DirectoryServer[]) {
       }
       return [
         {
-          name: `${String(s.hostname).toLowerCase()}-${labels.a}.${labels.b}`,
+          name: `${s.hostname.toLowerCase()}-${labels.a}.${labels.b}`,
           pubkey: s.pubkey,
         },
       ];
@@ -232,7 +234,7 @@ async function directoryHtml(): Promise<string> {
   let servers: DirectoryServer[] = [];
   try {
     const nw = await loadNetWeb();
-    servers = nw.getServers() as DirectoryServer[];
+    servers = nw.getServers();
     dnsNamesCache = serversToDnsNames(servers);
   } catch {
     servers = [];
@@ -271,8 +273,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // falls through as an unknown Host.
   if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
     if (
-      !isSameLocalOrigin(req.headers.host!, req.headers.origin) ||
-      !isSameLocalOrigin(req.headers.host!, req.headers.referer)
+      !isSameLocalOrigin(
+        checkedInvariant(req.headers.host, "required req.headers.host"),
+        req.headers.origin,
+      ) ||
+      !isSameLocalOrigin(
+        checkedInvariant(req.headers.host, "required req.headers.host"),
+        req.headers.referer,
+      )
     ) {
       await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
       return;
@@ -340,13 +348,15 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);
   if (targetPath) {
     try {
-      const target = new URL(decodeURIComponent(targetPath[2]!));
+      const target = new URL(
+        decodeURIComponent(checkedInvariant(targetPath[2], "required targetPath[2]")),
+      );
       if (target.protocol !== "yore:") throw new Error("Unsupported scheme");
       await nw.ensureNetworkForBrowse();
       const authority = decodeURIComponent(target.hostname);
-      const servers = nw.getServers() as DirectoryServer[];
+      const servers = nw.getServers();
       const peer = servers.find(
-        (s) => s.pubkey === authority || s.hostname?.toLowerCase() === authority.toLowerCase(),
+        (s) => s.pubkey === authority || s.hostname.toLowerCase() === authority.toLowerCase(),
       );
       const pubkey = peer?.pubkey || (/^[a-f0-9]{64}$/i.test(authority) ? authority : null);
       if (!pubkey) {
@@ -404,8 +414,8 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       req.method === "HEAD"
         ? ""
         : documentRendererOverride
-          ? documentRendererOverride(page?.body ?? "")
-          : await webDocumentHost().prepare(page?.body ?? "");
+          ? documentRendererOverride(page.body ?? "")
+          : await webDocumentHost().prepare(page.body ?? "");
     await writeHttpResponse(conn.socket.writable, {
       status: 200,
       headers: {
@@ -416,7 +426,8 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     });
   } catch (err) {
     const code =
-      (err as { code?: string })?.code || (err instanceof Error ? err.message : String(err));
+      (err as { code?: string } | null | undefined)?.code ||
+      (err instanceof Error ? err.message : String(err));
     const status = code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
     await writeHttpResponse(conn.socket.writable, {
       status,

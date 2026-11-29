@@ -6,7 +6,7 @@
 export function checkRandomSeed(seed: number): number {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw new RangeError(
-      `wren: a random seed must be a whole number from 0 to 4294967295, not ${seed}`,
+      `wren: a random seed must be a whole number from 0 to 4294967295, not ${String(seed)}`,
     );
   return seed;
 }

@@ -15,21 +15,21 @@ function poolDbgOn(): boolean {
 }
 function byteAt(frame: Uint8Array, index: number): number {
   const byte = frame[index];
-  if (byte === undefined) throw new RangeError(`Ethernet frame byte ${index} is missing`);
+  if (byte === undefined) throw new RangeError(`Ethernet frame byte ${String(index)} is missing`);
   return byte;
 }
 function frameSummary(f: Uint8Array): string | null {
   if (f.length < 34 || byteAt(f, 12) !== 0x08 || byteAt(f, 13) !== 0x00) return null; // not IPv4
   const ihl = (byteAt(f, 14) & 0x0f) * 4;
   const proto = byteAt(f, 14 + 9);
-  const dip = `${byteAt(f, 14 + 16)}.${byteAt(f, 14 + 17)}.${byteAt(f, 14 + 18)}.${byteAt(f, 14 + 19)}`;
+  const dip = `${String(byteAt(f, 14 + 16))}.${String(byteAt(f, 14 + 17))}.${String(byteAt(f, 14 + 18))}.${String(byteAt(f, 14 + 19))}`;
   const l4 = 14 + ihl;
   if (proto === 6 && f.length >= l4 + 14) {
     const dport = (byteAt(f, l4 + 2) << 8) | byteAt(f, l4 + 3);
-    return `TCP → ${dip}:${dport} flags 0x${byteAt(f, l4 + 13).toString(16)}`;
+    return `TCP → ${dip}:${String(dport)} flags 0x${byteAt(f, l4 + 13).toString(16)}`;
   }
   if (proto === 17 && f.length >= l4 + 4)
-    return `UDP → ${dip}:${(byteAt(f, l4 + 2) << 8) | byteAt(f, l4 + 3)}`;
+    return `UDP → ${dip}:${String((byteAt(f, l4 + 2) << 8) | byteAt(f, l4 + 3))}`;
   return null;
 }
 
@@ -72,12 +72,13 @@ export function makeSlot<T extends FrameStream>(
 } {
   const tapWriter = tap.writable.getWriter();
   type Lease = {
-    guestWriter: WritableStreamDefaultWriter;
-    guestReader: ReadableStreamDefaultReader;
+    guestWriter: WritableStreamDefaultWriter<Uint8Array>;
+    guestReader: ReadableStreamDefaultReader<Uint8Array>;
   };
   /** @type {Lease | null} current lease */
   let current: Lease | null = null;
   let gen = 0;
+  const currentLease = (): Lease | null => current;
 
   // The tap's outbound pump: runs for the tap's whole life, forwarding frames
   // to whichever guest holds the lease (dropped when unleased).
@@ -86,12 +87,9 @@ export function makeSlot<T extends FrameStream>(
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      // Cast, not annotation: TS flow-analyzes this IIFE inline (where
-      // `current` is still null — the lease assignment happens later at
-      // runtime), and const-initializer narrowing re-narrows an annotated
-      // binding right back to null. The cast is the CFA escape hatch.
-      const c = current as Lease | null;
-      if (c && value) {
+      // Read through an accessor because this pump outlives individual leases.
+      const c = currentLease();
+      if (c) {
         if (poolDbgOn()) {
           const s = frameSummary(value);
           if (s) console.log("[vnet-wan] pool→guest", s);
@@ -99,7 +97,9 @@ export function makeSlot<T extends FrameStream>(
         c.guestWriter.write(value).catch(() => {});
       }
     }
-  })();
+  })().catch((error: unknown) => {
+    console.error("[vnet-wan] tap outbound pump failed", error);
+  });
 
   return {
     tap,
@@ -134,13 +134,15 @@ export function makeSlot<T extends FrameStream>(
           for (;;) {
             const { value, done } = await guestReader.read();
             if (done || gen !== myGen) break;
-            if (value) await tapWriter.write(value);
+            await tapWriter.write(value);
           }
         } catch {
           // guest stream torn down, or the reader lock was released by release()
           // (its pending read rejects) — either way, stop pumping.
         }
-      })();
+      })().catch((error: unknown) => {
+        console.error("[vnet-wan] guest-to-tap pump failed", error);
+      });
       return function release() {
         if (gen === myGen) gen++;
         if (current === lease) current = null;

@@ -1,3 +1,5 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
+import { itemAt } from "../../std/array.ts";
 // sdk/platform/vendors/pdfjs.ts — pdf.js, in two halves.
 //
 // The ENGINE (`pdfjsEngine`, bound by the browser host as its PdfEngine,
@@ -253,10 +255,11 @@ async function resolveDest(doc: PdfDoc, dest: unknown): Promise<number | null> {
 }
 
 async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocument> {
-  const { getDocument } = await pdfjs();
+  const module = await pdfjs();
   // pdf.js transfers what it is given to its worker; the caller keeps its bytes.
-  const task = getDocument({ data: bytes.slice(), ...ASSET_URLS });
+  const task = module.getDocument({ data: bytes.slice(), ...ASSET_URLS });
   let refused = false;
+  const wasRefused = () => refused;
   let given: string | null = null;
   task.onPassword = (update, reason) => {
     void options.password(reason === 2).then((password) => {
@@ -273,7 +276,7 @@ async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocu
   try {
     doc = await task.promise;
   } catch (err) {
-    if (refused) throw new PdfOpenError("password", "");
+    if (wasRefused()) throw new PdfOpenError("password", "");
     throw new PdfOpenError("invalid", (err as { message?: string } | null)?.message ?? "");
   }
   const pageSizes: PdfPageSize[] = [];
@@ -315,9 +318,9 @@ async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocu
 
 function openDocument(id: PdfDocumentId, page: number): OpenDocument {
   const record = documents.get(id);
-  if (!record) throw new Error(`PDF document ${id} is not open`);
+  if (!record) throw new Error(`PDF document ${String(id)} is not open`);
   if (!Number.isInteger(page) || page < 0 || page >= record.doc.numPages)
-    throw new Error(`PDF document ${id} has no page ${page}`);
+    throw new Error(`PDF document ${String(id)} has no page ${String(page)}`);
   return record;
 }
 
@@ -453,7 +456,9 @@ function raster(): Worker {
   };
   signal.addEventListener(
     "abort",
-    () => retireRaster(owned, new Error("PDF raster worker stopped")),
+    () => {
+      retireRaster(owned, new Error("PDF raster worker stopped"));
+    },
     { once: true },
   );
   rasterWorker = owned;
@@ -566,8 +571,8 @@ export function createPdfPageSurface(
     canvas.style.display = "block";
     canvas.width = Math.max(1, Math.floor(vp.width * ratio));
     canvas.height = Math.max(1, Math.floor(vp.height * ratio));
-    canvas.style.width = `${vp.width}px`;
-    canvas.style.height = `${vp.height}px`;
+    canvas.style.width = `${String(vp.width)}px`;
+    canvas.style.height = `${String(vp.height)}px`;
     const rendering = page.render({
       canvasContext: canvas.getContext("2d", { alpha: false }),
       viewport: vp,
@@ -593,8 +598,8 @@ export function createPdfPageSurface(
     textDiv.className = "textLayer";
     textDiv.style.cssText =
       "position:absolute;inset:0;overflow:clip;line-height:1;transform-origin:0 0;z-index:2;";
-    textDiv.style.width = `${vp.width}px`;
-    textDiv.style.height = `${vp.height}px`;
+    textDiv.style.width = `${String(vp.width)}px`;
+    textDiv.style.height = `${String(vp.height)}px`;
     textDiv.style.setProperty("--scale-factor", String(scale));
     textDiv.style.setProperty("--total-scale-factor", String(scale));
     try {
@@ -628,7 +633,7 @@ export function createPdfPageSurface(
     const nodes = textNodes(layer);
     let currentMark: HTMLElement | null = null;
     for (let r = highlights.length - 1; r >= 0; r--) {
-      const mark = wrapRange(nodes, highlights[r]!);
+      const mark = wrapRange(nodes, checkedInvariant(highlights[r], "required highlights[r]"));
       if (!mark) continue;
       mark.className = "viewer-hit";
       mark.style.cssText =
@@ -654,7 +659,8 @@ export function createPdfPageSurface(
 
   function clearMarks(target: HTMLElement): void {
     for (const m of target.querySelectorAll("mark.viewer-hit")) {
-      const p = m.parentNode!;
+      const p = m.parentNode;
+      if (!p) throw new Error("PDF text highlight lost its parent");
       while (m.firstChild) p.insertBefore(m.firstChild, m);
       p.removeChild(m);
     }
@@ -667,8 +673,9 @@ export function createPdfPageSurface(
     let at = 0;
     let n: Node | null;
     while ((n = walker.nextNode())) {
+      if (n.nodeValue === null) throw new Error("PDF text node has no value");
       nodes.push({ node: n as Text, start: at });
-      at += n.nodeValue!.length;
+      at += n.nodeValue.length;
     }
     return nodes;
   }
@@ -678,11 +685,15 @@ export function createPdfPageSurface(
     pos: number,
   ): { node: Text; offset: number } | null {
     for (const it of nodes) {
-      if (pos <= it.start + it.node.nodeValue!.length)
-        return { node: it.node, offset: pos - it.start };
+      const value = it.node.nodeValue;
+      if (value === null) throw new Error("PDF text node has no value");
+      if (pos <= it.start + value.length) return { node: it.node, offset: pos - it.start };
     }
-    const last = nodes[nodes.length - 1];
-    return last ? { node: last.node, offset: last.node.nodeValue!.length } : null;
+    const last = itemAt(nodes, nodes.length - 1);
+    if (!last) return null;
+    const value = last.node.nodeValue;
+    if (value === null) throw new Error("PDF text node has no value");
+    return { node: last.node, offset: value.length };
   }
 
   function wrapRange(

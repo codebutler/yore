@@ -29,6 +29,7 @@
  * @wren-service
  */
 
+import { emptyText, textValue } from "./internal/coercion.ts";
 import { marked } from "../../vendor/marked/marked.mjs";
 import { run, Run } from "./styled-text.ts";
 import { Color } from "../std/color.ts";
@@ -328,7 +329,7 @@ function blocksFrom(tokens: readonly BlockToken[]): Block[] {
       case "html": {
         // Raw HTML shows as the text a browser would: comments vanish, tags
         // drop, their text stays. It is never markup here.
-        const text = (token.raw ?? "")
+        const text = emptyText(token.raw)
           .replace(/<!--[\s\S]*?-->/g, "")
           .replace(/<[^>]*>/g, "")
           .trim();
@@ -405,8 +406,11 @@ function blocksFrom(tokens: readonly BlockToken[]): Block[] {
  * @wren-name markdown
  */
 export function markdownDocument(source: string, baseUrl?: string): StyledDocument {
-  const tokens = marked.lexer(String(source ?? ""));
+  const tokens = marked.lexer(textValue(emptyText(source)));
   if (baseUrl) {
+    // Marked collects visitor return values as MaybePromise[]; this visitor is
+    // entirely synchronous and returns only undefined, so there is no completion to own.
+    // oxlint-disable-next-line typescript/no-floating-promises
     marked.walkTokens(tokens, (token: { type: string; href?: string }) => {
       if ((token.type === "link" || token.type === "image") && token.href) {
         try {

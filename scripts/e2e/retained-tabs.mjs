@@ -1,5 +1,6 @@
 // Stable Tabs API, keyboard behavior, geometry, and visual proof for #950.
 
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
@@ -14,7 +15,8 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Tabs ${Date.now().toString(36)}`;
@@ -49,10 +51,15 @@ try {
   await win.locator("th", { hasText: /^ID$/ }).first().waitFor();
 
   const metrics = await win.evaluate((windowElement) => {
-    const root = windowElement.$root || windowElement.shadowRoot;
-    const selected = root?.querySelector('[role="tab"][aria-selected="true"]');
+    const inspection = window.__pcE2E;
+    const root = inspection?.root(windowElement);
+    if (!root || !inspection) throw new Error("Window inspection root is unavailable");
+    const selected = root.querySelector('[role="tab"][aria-selected="true"]');
     const tablist = selected?.parentElement;
+    if (!tablist) throw new Error("Tabs container is missing");
+    /** @param {Element|null|undefined} element */
     const describe = (element) => {
+      if (!element) throw new Error("Tab geometry target is missing");
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
       return {

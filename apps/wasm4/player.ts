@@ -2,7 +2,7 @@
 // 160×160 pixels enter the ordinary Canvas path on every desktop renderer.
 import { Canvas } from "../../sdk/gui/toolkit.ts";
 import { canvasBlitTarget } from "../../sdk/gui/canvas-surface.ts";
-import { readBlob, writeBlob, mkdir, stat } from "../../sdk/system/files.ts";
+import { readBlob, writeBlob, mkdir, stat, appDataFolder } from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import { gamepadSnapshots } from "../../sdk/system/gamepads.ts";
@@ -18,7 +18,14 @@ import {
 import { wasm4Gamepads, wasm4Key } from "./wasm4-input.ts";
 import { decodeLegacyWasm4Disk } from "./wasm4-disk-codec.ts";
 
-const DISK_DIR = "/Home/Library/WASM-4";
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
+/** Where carts keep their save disks: WASM-4's data folder. */
+const diskDir = () => appDataFolder("wasm4");
 const inputDebug = () => storage.getBool("yore.wasm4.inputDebug");
 
 type WorkerMessage =
@@ -44,7 +51,7 @@ type WorkerMessage =
 async function diskPath(name: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name));
   const id = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${DISK_DIR}/${id}.disk`;
+  return `${diskDir()}/${id}.disk`;
 }
 
 export class Wasm4Console extends Canvas {
@@ -54,7 +61,7 @@ export class Wasm4Console extends Canvas {
   #generation = 0;
   #stateHandler: ((state: Wasm4ConsoleState) => void) | null = null;
   #noticeHandler: ((message: string) => void) | null = null;
-  #diskWrites: Promise<void> = Promise.resolve();
+  #diskWrites: Promise<unknown> = Promise.resolve();
   #nextDiskRequest = 0;
   readonly #diskRequests = new Map<
     number,
@@ -138,7 +145,9 @@ export class Wasm4Console extends Canvas {
       },
       { signal: pointerRelease.signal },
     );
-    this.own(() => pointerRelease.abort());
+    this.own(() => {
+      pointerRelease.abort();
+    });
     this.own(() => this.stop());
   }
 
@@ -155,9 +164,10 @@ export class Wasm4Console extends Canvas {
   #sendInput(): void {
     const physical = wasm4Gamepads(gamepadSnapshots());
     const gamepads = this.#gamepads.map(
-      (buttons, index) => buttons | physical[index]! | (index === 0 ? this.#virtualGamepad : 0),
+      (buttons, index) =>
+        buttons | (physical[index] ?? 0) | (index === 0 ? this.#virtualGamepad : 0),
     );
-    const signature = `${gamepads.join(",")}:${this.#mouseX}:${this.#mouseY}:${this.#buttons}`;
+    const signature = `${gamepads.join(",")}:${String(this.#mouseX)}:${String(this.#mouseY)}:${String(this.#buttons)}`;
     if (signature === this.#lastInput) return;
     this.#lastInput = signature;
     if (inputDebug())
@@ -256,7 +266,7 @@ export class Wasm4Console extends Canvas {
           disk = decodeLegacyWasm4Disk(legacy);
           if (disk) {
             try {
-              if (!(await stat(DISK_DIR))) await mkdir(DISK_DIR);
+              if (!(await stat(diskDir()))) await mkdir(diskDir());
               await writeBlob(path, disk);
               storage.remove(legacyKey);
             } catch (error) {
@@ -276,7 +286,7 @@ export class Wasm4Console extends Canvas {
         if (message.type === "disk") {
           this.#diskWrites = this.#diskWrites
             .then(async () => {
-              if (!(await stat(DISK_DIR))) await mkdir(DISK_DIR);
+              if (!(await stat(diskDir()))) await mkdir(diskDir());
               await writeBlob(path, message.bytes);
             })
             .catch((error: unknown) =>

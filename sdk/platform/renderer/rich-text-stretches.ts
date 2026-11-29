@@ -1,3 +1,5 @@
+import { propertyAt } from "../../std/record.ts";
+import { itemAt } from "../../std/array.ts";
 // Plain stretches of bold, italic and underlined text, and the rich-text
 // editor's HTML for them: a closed codec over the shared HTML parser (no
 // DOM). A text box that edits in place (Slide's card text) stores
@@ -29,7 +31,10 @@ export function richStretchesHtml(runs: readonly RichTextStretch[]): string {
       if (stretch.underline) html = `<u>${html}</u>`;
       if (stretch.italic) html = `<i>${html}</i>`;
       if (stretch.bold) html = `<b>${html}</b>`;
-      lines[lines.length - 1] += html;
+      const last = lines.length - 1;
+      const line = lines[last];
+      if (line === undefined) throw new Error("Rich text has no output line");
+      lines[last] = line + html;
     });
   return lines.map((line) => `<p>${line || "<br>"}</p>`).join("");
 }
@@ -53,7 +58,7 @@ export function htmlRichStretches(html: string): RichTextStretch[] {
   const out: RichTextStretch[] = [];
   const push = (text: string, format: Format) => {
     if (!text) return;
-    const last = out[out.length - 1];
+    const last = itemAt(out, out.length - 1);
     if (
       last &&
       !!last.bold === format.bold &&
@@ -76,7 +81,7 @@ export function htmlRichStretches(html: string): RichTextStretch[] {
     underline: !!stretch?.underline,
   });
   const newline = () => {
-    const last = out[out.length - 1];
+    const last = itemAt(out, out.length - 1);
     if (last && !last.text.endsWith("\n")) push("\n", formatOf(last));
   };
   const walk = (node: RichHtmlNode, format: Format) => {
@@ -92,7 +97,10 @@ export function htmlRichStretches(html: string): RichTextStretch[] {
         continue;
       }
       const style = new Map(
-        parseRichStyle(child.attributes.style ?? "").map((d) => [d.property, d.value]),
+        parseRichStyle(propertyAt(child.attributes, "style") ?? "").map((d) => [
+          d.property,
+          d.value,
+        ]),
       );
       const weight = style.get("font-weight") ?? "";
       const decoration = `${style.get("text-decoration") ?? ""} ${style.get("text-decoration-line") ?? ""}`;

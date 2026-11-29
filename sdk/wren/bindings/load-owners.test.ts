@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A host call made while a block runs as a form's Load is inside that Load
 // (load-context.ts). Which Loads a run is inside is kept per RUN: a later
 // awaited run of the same block — after an earlier one ended or was
@@ -21,12 +22,13 @@ function probe() {
   const bindings = bindHost([implement(Probe, { inside: () => inLoad(marker) })], {
     interpretLibrary: () => 0,
   });
-  const wire = Object.keys(bindings.methods).find((k) =>
-    k.toLowerCase().endsWith("loadprobe.inside"),
-  )!;
+  const wire = requireFixture(
+    Object.keys(bindings.methods).find((k) => k.toLowerCase().endsWith("loadprobe.inside")),
+    'load-owners.test.ts:24: expected Object.keys(bindings.methods).find((k) => k.toLowerCase().endsWith("loadprobe.inside"), )',
+  );
   const inside = async (): Promise<boolean> =>
-    JSON.parse(await bindings.methods[wire]!("{}")) as boolean;
-  const post = (method: string, json: string) => bindings.methods[method]!(json);
+    JSON.parse(await bindings.methods[wire]("{}")) as boolean;
+  const post = (method: string, json: string) => bindings.methods[method](json);
   /** Fire block 7 awaited, inside the marker's Load or not. */
   const fire = (inLoadOf: boolean) => {
     const run = inLoadOf
@@ -64,7 +66,10 @@ test("a dropped run takes its Load with it: the next run of that block is outsid
   const { bindings, inside, post, fire } = probe();
   const first = fire(true);
   await post(DROPPED, "1");
-  await expect(first).rejects.toThrow("did not run");
+  {
+    expect(first).rejects.toThrow("did not run");
+    await Promise.resolve();
+  }
   void fire(false);
   await post(BLOCK, "[7,2]");
   expect(await inside()).toBe(false);

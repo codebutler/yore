@@ -13,6 +13,7 @@ const URL = `http://localhost:${PORT}/index.html?user=wltest&mocknet=1`;
 const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
 const page = await browser.newPage();
 
+/** @type {string[]} */
 const pageLogs = [];
 page.on("console", (msg) => {
   const t = msg.text();
@@ -25,14 +26,19 @@ page.on("console", (msg) => {
     console.log("PAGE>", t);
   }
 });
-page.on("pageerror", (e) => console.log("PAGEERROR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERROR>", e.message);
+});
 
 await page.goto(URL, { waitUntil: "domcontentloaded" });
 // Give the boot session a moment to settle (identity, etc.).
 await page.waitForTimeout(1500);
 
 const result = await page.evaluate(async () => {
-  const log = (...a) => console.log(...a);
+  /** @param {unknown[]} a */
+  const log = (...a) => {
+    console.log(...a);
+  };
   try {
     const rt = await import("/vendor/linux-wasm/runtime/index.ts");
     const wc = await import("/sdk/platform/vendors/wayland/compositor.ts");
@@ -48,21 +54,43 @@ const result = await page.evaluate(async () => {
 
     const handle = await rt.bootNixSystem({
       vfs,
-      baseUrl: new URL("/vendor/linux-wasm/", location.href).href,
+      baseUrl: new globalThis.URL("/vendor/linux-wasm/", location.href).href,
       nix: false, // busybox-only — the handshake needs no /nix; faster boot
       onLog: (m) => {
-        const s = String(m);
+        const s = m;
         if (/virtio-wl|wl-server|SEND|RECV|IN push|NEW|wayland/.test(s)) console.log("HOSTLOG>", s);
       },
       // Phase 2 (2b): bridge the guest virtio_wl device to Greenfield.
       wayland: {
-        onOut: (clientId, buffer, fds, replyTo) => {
+        sendOut: (clientId, buffer, fds) => {
           try {
-            compositor.feedFromGuest(clientId, buffer, fds, replyTo);
+            compositor.feedFromGuest(clientId, buffer, fds);
           } catch (e) {
             console.log("BRIDGE_ERR>", String(e));
           }
         },
+        onClose: (clientId) => {
+          compositor.destroyGuestClient(clientId);
+        },
+        onPipeData: (pipe, bytes) => {
+          compositor.hostPipeData(pipe, bytes);
+        },
+        onPipeClose: (pipe) => {
+          compositor.hostPipeClose(pipe);
+        },
+      },
+    });
+    // Match the current sdk/lib/linux.ts bridge: all server replies use the
+    // single guest IN sink, including descriptors carried by the handshake.
+    compositor.setPushIn((clientId, bytes, fds) => {
+      handle.pushIn(Number(clientId) >>> 0, bytes, fds);
+    });
+    compositor.setGuestPipes({
+      write: (pipe, bytes) => {
+        handle.pipeWrite(pipe, bytes);
+      },
+      close: (pipe) => {
+        handle.pipeClose(pipe);
       },
     });
 
@@ -71,8 +99,13 @@ const result = await page.evaluate(async () => {
       transcript += decoder.decode(b);
     });
 
-    const send = (s) => con.write(s);
+    /** @param {string} s */
+    const send = (s) => {
+      con.write(s);
+    };
+    /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    /** @param {RegExp} re @param {number} ms */
     const waitFor = async (re, ms) => {
       const t0 = Date.now();
       while (Date.now() - t0 < ms) {
@@ -106,7 +139,7 @@ const result = await page.evaluate(async () => {
     const passM = transcript.match(/RESULT wl-handshake PASS (\d+)/);
     const globals = [
       ...transcript.matchAll(/wlhandshake: global #\d+ name=\d+ interface=(\S+) version=(\d+)/g),
-    ].map((m) => `${m[1]}@${m[2]}`);
+    ].map((m) => `${String(m[1])}@${String(m[2])}`);
     const handle_kill = () => {
       try {
         handle.kill();
@@ -121,7 +154,10 @@ const result = await page.evaluate(async () => {
       tail: transcript.slice(-3000),
     };
   } catch (e) {
-    return { ok: false, why: "exception: " + (e && e.stack ? e.stack : String(e)) };
+    return {
+      ok: false,
+      why: "exception: " + (e instanceof Error ? (e.stack ?? e.message) : String(e)),
+    };
   }
 });
 
@@ -148,7 +184,7 @@ if (result.ok && greenfieldSeen.length >= 1) {
   console.log(`\nRESULT phase2-handshake PASS ${greenfieldSeen.join(",")}`);
 } else {
   console.log(
-    `\nRESULT phase2-handshake FAIL (ok=${result.ok}, greenfield-globals=${greenfieldSeen.join(",")})`,
+    `\nRESULT phase2-handshake FAIL (ok=${String(result.ok)}, greenfield-globals=${greenfieldSeen.join(",")})`,
   );
 }
 

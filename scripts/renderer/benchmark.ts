@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import { Color } from "../../sdk/std/color.ts";
 // Real CanvasKit CPU workloads. See docs/skia-performance.md for interpretation.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -75,8 +76,10 @@ const descendants = (node: WidgetNode): WidgetNode[] => [
 ];
 
 async function run(name: Name) {
-  const surface = kit.MakeSurface(W * scale, H * scale)!;
-  if (!surface) throw new Error("CanvasKit surface allocation failed");
+  const surface = requirePresent(
+    kit.MakeSurface(W * scale, H * scale),
+    "CanvasKit surface allocation failed",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face, prose: face });
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -101,7 +104,7 @@ async function run(name: Name) {
   };
   const labels = Array.from(
     { length: name === "scroll" || name.startsWith("drag") ? 240 : 40 },
-    (_, i) => new Text(`Row ${i}: retained text and layout`).h(22).flexNone(),
+    (_, i) => new Text(`Row ${String(i)}: retained text and layout`).h(22).flexNone(),
   );
   const box = new Box().flexCol().w(600).h(450).scrollY();
   for (const label of labels) box.child(label);
@@ -109,8 +112,8 @@ async function run(name: Name) {
   if (name === "sheet")
     for (let row = 1; row <= 100; row++)
       for (let col = 0; col < 10; col++)
-        cells[`${String.fromCharCode(65 + col)}${row}`] = {
-          v: col === 0 ? `Row ${row}` : row * col,
+        cells[`${String.fromCharCode(65 + col)}${String(row)}`] = {
+          v: col === 0 ? `Row ${String(row)}` : row * col,
         };
   const tiles = new Box().flexRow().wrap().w(720).h(450);
   const makeTiles = (frame: number) =>
@@ -137,13 +140,13 @@ async function run(name: Name) {
               new Box()
                 .w(220)
                 .h(140)
-                .child(new Text(`Window ${i}`)),
+                .child(new Text(`Window ${String(i)}`)),
             )
           : [box];
   const roots = contents.map((content, i) =>
     new Window({
       frame: {
-        name: `Benchmark ${name} ${i}`,
+        name: `Benchmark ${name} ${String(i)}`,
         width: name === "many-windows" ? 230 : 760,
         height: name === "many-windows" ? 180 : 520,
       },
@@ -169,7 +172,8 @@ async function run(name: Name) {
       const start = performance.now();
       counts.layouts++;
       try {
-        return flush(...args);
+        flush(...args);
+        return;
       } finally {
         layoutMs += performance.now() - start;
       }
@@ -177,9 +181,11 @@ async function run(name: Name) {
     const paint = tree.painter.paint.bind(tree.painter);
     tree.painter.paint = (...args) => {
       counts.paints++;
-      return paint(...args);
+      paint(...args);
     };
   }
+  // This standalone factory is forwarded unchanged and restored in finally.
+  // oxlint-disable-next-line typescript/unbound-method
   const make = kit.ParagraphBuilder.MakeFromFontCollection;
   kit.ParagraphBuilder.MakeFromFontCollection = (...args) => {
     counts.paragraphs++;
@@ -218,28 +224,29 @@ async function run(name: Name) {
     draw();
     await Bun.sleep(0);
     draw();
-    const scroller = descendants(contents[0]!).find((node) =>
+    const scroller = descendants(contents[0]).find((node) =>
       ["auto", "scroll"].includes(node.state.layout.overflowY ?? ""),
     );
     let previousTop = 0;
-    let previousWidth = trees[0]!.layout.get(trees[0]!.scene.rootId).rect.width;
+    let previousWidth = trees[0].layout.get(trees[0].scene.rootId).rect.width;
     for (let frame = 1; frame <= warmup + samples; frame++) {
       reset();
       skiaFrameProfiler.reset();
       const start = performance.now();
       if (name === "bulk") tiles.replaceChildren(makeTiles(frame));
-      if (name === "paint") labels[4]!.opacity(frame % 2 ? 0.6 : 1);
-      if (name === "text") labels[4]!.text(`Edited ${frame}: retained text and layout`);
-      if (name === "resize") roots[0]!.setGeometry({ width: frame % 2 ? 740 : 760 });
+      if (name === "paint") labels[4].opacity(frame % 2 ? 0.6 : 1);
+      if (name === "text") labels[4].text(`Edited ${String(frame)}: retained text and layout`);
+      if (name === "resize") roots[0].setGeometry({ width: frame % 2 ? 740 : 760 });
       if (name.startsWith("drag")) {
         const step = name === "drag" ? 2 : 1.5;
-        roots[0]!.setGeometry({ left: 10 + (frame % 40) * step, top: 10 + (frame % 20) * step });
+        roots[0].setGeometry({ left: 10 + (frame % 40) * step, top: 10 + (frame % 20) * step });
       }
       if (name === "scroll" || name === "sheet") {
         if (!scroller) throw new Error("Missing scroller");
-        trees[0]!.scrollTo(scroller.id, 0, scrollStep(frame));
-        const top = trees[0]!.scrollOffsets.get(scroller.id)?.top ?? 0;
-        if (top === previousTop) throw new Error(`Scroll clamped at frame ${frame}: ${top}`);
+        trees[0].scrollTo(scroller.id, 0, scrollStep(frame));
+        const top = trees[0].scrollOffsets.get(scroller.id)?.top ?? 0;
+        if (top === previousTop)
+          throw new Error(`Scroll clamped at frame ${String(frame)}: ${String(top)}`);
         previousTop = top;
       }
       const updated = performance.now();
@@ -247,18 +254,16 @@ async function run(name: Name) {
       const end = performance.now();
       if (name.startsWith("drag")) {
         const step = name === "drag" ? 2 : 1.5;
-        if (
-          trees[0]!.left !== 10 + (frame % 40) * step ||
-          trees[0]!.top !== 10 + (frame % 20) * step
-        )
+        if (trees[0].left !== 10 + (frame % 40) * step || trees[0].top !== 10 + (frame % 20) * step)
           throw new Error("Drag did not move the window");
       }
       if (name === "resize") {
-        const width = trees[0]!.layout.get(trees[0]!.scene.rootId).rect.width;
+        const width = trees[0].layout.get(trees[0].scene.rootId).rect.width;
         if (width === previousWidth) throw new Error("Resize did not change frame width");
         previousWidth = width;
       }
-      const pictures = skiaFrameProfiler.frames().at(-1)?.pictures ?? {};
+      const pictures: Partial<Record<string, number>> =
+        skiaFrameProfiler.frames().at(-1)?.pictures ?? {};
       if (frame > warmup)
         rows.push({
           update: updated - start,
@@ -293,7 +298,7 @@ async function run(name: Name) {
         `${name}: sustained scroll changed the current direct-paint policy; review the workload guard`,
       );
     const metrics = Object.fromEntries(
-      Object.keys(rows[0]!).map((key) => [
+      Object.keys(rows[0]).map((key) => [
         key,
         summarize(rows.map((row) => row[key as keyof typeof row])),
       ]),
@@ -325,7 +330,7 @@ for (const name of names)
     const result = await run(name);
     results.push(result);
     console.error(
-      `${name.padEnd(14)} ${result.metrics.total!.median.toFixed(3)} ms median, ${result.metrics.total!.p95.toFixed(3)} p95; layout ${result.metrics.layouts!.mean.toFixed(1)}, paint ${result.metrics.paints!.mean.toFixed(1)}, paragraphs ${result.metrics.paragraphs!.mean.toFixed(1)}/frame`,
+      `${name.padEnd(14)} ${result.metrics.total.median.toFixed(3)} ms median, ${result.metrics.total.p95.toFixed(3)} p95; layout ${result.metrics.layouts.mean.toFixed(1)}, paint ${result.metrics.paints.mean.toFixed(1)}, paragraphs ${result.metrics.paragraphs.mean.toFixed(1)}/frame`,
     );
   }
 const report = {
@@ -380,13 +385,13 @@ if (values.compare) {
   for (const result of results) {
     const before = previous.results.find((item) => item.name === result.name);
     if (!before) throw new Error(`Baseline lacks ${result.name}`);
-    const delta = (result.metrics.total!.median / before.metrics.total!.median - 1) * 100;
+    const delta = (result.metrics.total.median / before.metrics.total.median - 1) * 100;
     console.error(
       `${result.name}: ${delta.toFixed(1)}% median change (negative is faster); ` +
         ["min", "median", "p95"]
           .map(
             (key) =>
-              `${key} ${before.metrics.total![key as "min"].toFixed(3)} -> ${result.metrics.total![key as "min"].toFixed(3)} ms`,
+              `${key} ${before.metrics.total[key as "min"].toFixed(3)} -> ${result.metrics.total[key as "min"].toFixed(3)} ms`,
           )
           .join(", "),
     );

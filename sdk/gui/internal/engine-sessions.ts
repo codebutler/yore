@@ -17,20 +17,20 @@ import type { Window } from "./widgets/window.ts";
 /** What a running engine reports to its surface. */
 export interface EngineSessionEvents {
   /** "Loading…", "Ready", "Error: …". */
-  status(message: string): void;
+  status(this: void, message: string): void;
   /** The engine's page or window title changed. */
-  title(title: string): void;
+  title(this: void, title: string): void;
   /** Covers the engine with a message ("Loading…"), or uncovers it (null).
    *  Only a session that `ownsStatus` uses it. */
-  overlay(message: string | null): void;
+  overlay(this: void, message: string | null): void;
   /** The session stopped unexpectedly; a later load or reload starts a new one. */
-  stopped?(): void;
+  stopped?(this: void): void;
   /** The engine's page moved (a browser engine). */
-  location(location: EngineSurfaceLocation, change: EngineSurfaceLocationChange): void;
+  location(this: void, location: EngineSurfaceLocation, change: EngineSurfaceLocationChange): void;
   /** The page asked for a new window with this address (a browser engine). */
-  newWindow(url: string): void;
+  newWindow(this: void, url: string): void;
   /** A browser engine's page or engine diagnostic output. */
-  console?(level: "log" | "error", text: string): void;
+  console?(this: void, level: "log" | "error", text: string): void;
 }
 
 /** Where a session draws besides its canvas. */

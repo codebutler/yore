@@ -1,6 +1,7 @@
 // Flash file loading, recents, dialogs and menu actions. The app view owns
 // catalog navigation; the retained FlashConsole owns only the Ruffle player.
 
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import {
   chooseDocument,
@@ -13,7 +14,7 @@ import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import type { FlashCommands } from "./view.ts";
 import { literalCaption } from "../../sdk/gui/menu.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
-import { readBlob, stat } from "../../sdk/system/files.ts";
+import { readBlob, stat, folder } from "../../sdk/system/files.ts";
 import type { FlashConsole, FlashConsoleState } from "./player.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];
@@ -45,16 +46,27 @@ export function createFlashDriver(
 ): FlashDriver {
   // Every alert here answers "what happened to the movie THIS window tried to
   // open" — a sheet on that window, not a desktop-wide modal.
+  const retirement = mountedEnvironmentOf(parentWindow)?.retirement;
+  const ownCompletion = (completion: Promise<unknown>): void => {
+    if (retirement) retirement.own(completion);
+    else
+      completion.catch((error: unknown) => {
+        console.warn("[flash] movie action failed:", error);
+      });
+  };
   let state: FlashConsoleState = { name: null, started: false };
 
   // Open Movie… is the desktop's document dialog: movies only, with the
   // movies opened lately on its Recent tab and in Open Recent.
   const movies: DocumentCfg = {
+    app: "flash",
     appLabel: "Flash",
     fileIcon: "px-zap",
     canCreate: false,
     fileAccept: MOVIE_EXTS.map((extension) => `.${extension}`).join(","),
-    startFolder: "/Home",
+    get startFolder() {
+      return folder("home");
+    },
     open: async (path) => {
       const entry = await stat(path);
       if (entry) await loadMovie(entry);
@@ -86,10 +98,12 @@ export function createFlashDriver(
     if (!entry?.path) return;
     const name = entry.origName || entry.label || entry.name || "movie";
     if (!isMovieFilename(entryFilename(entry))) {
-      alertDialog(`“${name}” isn’t a Flash movie Flash recognises. Supported: .swf .spl`, {
-        parent: parentWindow,
-        title: "Unknown movie type",
-      });
+      ownCompletion(
+        alertDialog(`“${name}” isn’t a Flash movie Flash recognises. Supported: .swf .spl`, {
+          parent: parentWindow,
+          title: "Unknown movie type",
+        }),
+      );
       return;
     }
     try {
@@ -97,11 +111,13 @@ export function createFlashDriver(
       rememberRecent(entry.path);
       player.loadMovie(bytes, name);
     } catch (error) {
-      alertDialog(
-        `Couldn’t read “${name}”: ${String(
-          (error as { message?: unknown } | null)?.message || error,
-        )}`,
-        { parent: parentWindow, title: "Flash" },
+      ownCompletion(
+        alertDialog(
+          `Couldn’t read “${name}”: ${String(
+            (error as { message?: unknown } | null)?.message || error,
+          )}`,
+          { parent: parentWindow, title: "Flash" },
+        ),
       );
     }
   }
@@ -120,10 +136,12 @@ export function createFlashDriver(
     if (!entry) {
       forgetDocumentRecent(movies, path);
       refreshRecents();
-      alertDialog(`“${path}” is gone — removed from Recent Movies.`, {
-        parent: parentWindow,
-        title: "Flash",
-      });
+      ownCompletion(
+        alertDialog(`“${path}” is gone — removed from Recent Movies.`, {
+          parent: parentWindow,
+          title: "Flash",
+        }),
+      );
       return;
     }
     await loadMovie(entry);
@@ -163,7 +181,9 @@ export function createFlashDriver(
   refreshRecents();
 
   player
-    .onStatus((message) => sink.setStatus(message))
+    .onStatus((message) => {
+      sink.setStatus(message);
+    })
     .onState((next) => {
       state = next;
       for (const command of [commands.rewind, commands.play, commands.pause])

@@ -1,5 +1,13 @@
 import { edgeStrokeRects } from "../edge-strokes.ts";
-import type { PaintState, ThemeColor } from "../types.ts";
+import type { EdgeStrokeState, PaintState, ThemeColor } from "../types.ts";
+
+/** Optional edges may be present with an explicit undefined value. */
+export function hasVisibleEdgeStroke(edges: NonNullable<PaintState["edgeStrokes"]>): boolean {
+  // Object.values' optional-property overload drops undefined from its inferred
+  // element type. Keep the actual paint contract at this projection boundary.
+  const strokes: (EdgeStrokeState | undefined)[] = Object.values(edges);
+  return strokes.some((stroke) => stroke && stroke.width > 0);
+}
 
 /** An independent paint peer: borders here do not change the box's layout. */
 export function drawEdgeStrokes(
@@ -31,10 +39,10 @@ export function drawEdgeStrokes(
         const shape = document.createElement("div");
         Object.assign(shape.style, {
           position: "absolute",
-          left: `${rect.left}px`,
-          top: `${rect.top}px`,
-          width: `${rect.width}px`,
-          height: `${rect.height}px`,
+          left: `${String(rect.left)}px`,
+          top: `${String(rect.top)}px`,
+          width: `${String(rect.width)}px`,
+          height: `${String(rect.height)}px`,
           backgroundColor: color(stroke.color),
         });
         return shape;

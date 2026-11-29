@@ -3,11 +3,18 @@
 // stop → unlisten + unmount. Headless with a fake vsock device looped to the
 // vendored 9P server.
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
 import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.ts";
 import type { createGuest9pFs } from "../../../system/files/internal/backends/guest-9p.ts";
 import { serveGuestFs, GUEST_FS_PORT, type GuestFsConn, type GuestFsDevice } from "./guest-fs.ts";
+
+const pendingReplies: Promise<void>[] = [];
+const replyFailures: unknown[] = [];
+afterEach(async () => {
+  while (pendingReplies.length > 0) await Promise.all(pendingReplies.splice(0));
+  if (replyFailures.length > 0) throw replyFailures.shift();
+});
 
 function fakeWorld() {
   const guestFs = MemVfs.from({ etc: { "os-release": "ID=nix-wasm\n" } });
@@ -24,8 +31,8 @@ function fakeWorld() {
   /** Simulate the guest's ninepd dialing in; returns a guest-side hangup fn. */
   function dial(port = GUEST_FS_PORT) {
     const cb = listeners.get(port);
-    if (!cb) throw new Error("no listener on " + port);
-    let onData = (_b: Uint8Array<ArrayBufferLike>) => {};
+    if (!cb) throw new Error("no listener on " + String(port));
+    let onData = (_b: Uint8Array) => {};
     let onClose = () => {};
     const conn: GuestFsConn = {
       onData: (fn: (_b: Uint8Array) => void) => {
@@ -34,13 +41,25 @@ function fakeWorld() {
       onClose: (fn: () => void) => {
         onClose = fn;
       },
-      write: (bytes: Uint8Array<ArrayBufferLike>) => {
-        server.handle(bytes).then((reply) => onData(reply));
+      write: (bytes: Uint8Array) => {
+        pendingReplies.push(
+          server.handle(bytes).then(
+            (reply) => {
+              onData(reply);
+            },
+            (error: unknown) => {
+              replyFailures.push(error);
+              onClose();
+            },
+          ),
+        );
       },
       close: () => {},
     };
     cb(conn);
-    return () => onClose();
+    return () => {
+      onClose();
+    };
   }
   /** @type {string[]} */
   const events: string[] = [];

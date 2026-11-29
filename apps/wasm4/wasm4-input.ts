@@ -45,7 +45,7 @@ export function wasm4Gamepads(pads: readonly GamepadSnapshot[]): number[] {
   const result = [0, 0, 0, 0];
   for (const pad of pads) {
     if (!Number.isSafeInteger(pad.index) || pad.index < 0) continue;
-    const button = (at: number) => pad.buttons[at] === true;
+    const button = (at: number) => pad.buttons[at];
     const axis = (at: number) => pad.axes[at] ?? 0;
     let mask = 0;
     if (button(0) || button(3) || button(5) || button(7)) mask |= 1;

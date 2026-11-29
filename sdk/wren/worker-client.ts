@@ -1,4 +1,6 @@
-import { createModuleWorker, terminateWorker } from "../platform/make-worker.ts";
+import { defined } from "./invariants.ts";
+import type { HostWorker } from "../platform/host-worker.ts";
+import { wrenWorkers } from "./worker-factory.ts";
 import { postDrawingTarget } from "../platform/drawing/drawing-target.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
 import type { PainterCommand } from "../platform/drawing/recording-surface.ts";
@@ -13,6 +15,7 @@ const FRAME_DEBUG = "yore.wrench.frameDebug";
 const SITE_ROOT = new URL("../../", import.meta.url).href;
 import {
   ABORT,
+  ABORT_ANY,
   COMMAND,
   CONTROL_BYTES,
   MAILBOX_BYTES,
@@ -40,6 +43,7 @@ import { createWatchdog, DEFAULT_BUDGET_MS } from "./watchdog.ts";
 import { wallMs, watchdogDebugEnabled, wdbg } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 import { kitModule } from "../platform/drawing/kit-module.ts";
+import { importRoots } from "./module-names.ts";
 
 /** The page's compiled CanvasKit for an attach, once it has one. */
 const withKit = () => {
@@ -72,8 +76,9 @@ export async function createWorkerVM(
 ): Promise<WrenEngine> {
   // GitHub Pages serves the worker script through sw.js. Chromium blocks that
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
-  // shim in createModuleWorker is the path that actually starts.
-  let worker: Worker | null = createModuleWorker(new URL("./vm-worker.ts", import.meta.url));
+  // shim supplied by the browser factory is the path that actually starts.
+  const owned = wrenWorkers.create();
+  let worker: HostWorker<Request, Response> | null = owned.worker;
   const bridgeDebug = readLocalStorage("yore.wren.bridgeDebug") === "1";
   let alive = true;
   let nextRequest = 0;
@@ -103,7 +108,9 @@ export async function createWorkerVM(
     watchdogOpts && words
       ? createWatchdog({
           budgetMs: watchdogOpts.budgetMs ?? DEFAULT_BUDGET_MS,
-          onNotResponding: () => watchdogOpts.onNotResponding(watchdogControl!),
+          onNotResponding: () => {
+            watchdogOpts.onNotResponding(defined(watchdogControl, "watchdogControl must exist"));
+          },
           onResponding: () => watchdogOpts.onResponding?.(),
           ...(watchdogOpts.timers ? { timers: watchdogOpts.timers } : {}),
         })
@@ -117,8 +124,15 @@ export async function createWorkerVM(
     paused = false;
     clock?.dispose();
     death = error;
-    exited = terminateWorker(worker);
     worker = null;
+    // A script spinning in a loop (`while (true) {}`) that has run long
+    // enough to be optimized gives JavaScriptCore no point to stop its thread
+    // at: Bun ended one only seconds after terminate() (1-15 s idle, 30 s and
+    // more under load). End the script first through the interrupt hook, so
+    // the thread is back in its event loop when the termination lands. Only
+    // VMs with a watchdog install the hook.
+    if (words && watchdogOpts) Atomics.store(words, ABORT, ABORT_ANY);
+    exited = owned.dispose();
     for (const job of pending.values()) job.reject(error);
     pending.clear();
     for (const reply of replies.splice(0)) reply.reject(error);
@@ -132,11 +146,11 @@ export async function createWorkerVM(
   }
 
   function settle(message: Settling): Promise<Settled> {
-    if (!worker) return Promise.reject(death!);
+    if (!worker) return Promise.reject(defined(death, "death must exist"));
     return new Promise((resolve, reject) => {
       pending.set(message.id, { resolve, reject });
       try {
-        worker!.postMessage(message);
+        defined(worker, "worker must exist").postMessage(message);
       } catch (error) {
         die(new Error(errorMessage(error)));
       }
@@ -169,7 +183,7 @@ export async function createWorkerVM(
     }
   }
 
-  worker.onmessage = ({ data }: MessageEvent<Response>) => {
+  worker.onMessage((data) => {
     if (!worker) return;
     try {
       switch (data.type) {
@@ -222,20 +236,20 @@ export async function createWorkerVM(
             const now = wallMs();
             const ran = "ran" in data && data.ran;
             wdbg(
-              `result #${data.id}`,
+              `result #${String(data.id)}`,
               ran
                 ? `worker ran ${(ran[1] - ran[0]).toFixed(1)} ms, started ${(ran[0] - (sent.get(data.id) ?? ran[0])).toFixed(1)} ms after send, read ${(now - ran[1]).toFixed(1)} ms after it finished`
                 : "",
             );
           }
           if ("bridge" in data && data.bridge) {
-            performance.mark(`wren-bridge:${data.id}:worker-start`, {
+            performance.mark(`wren-bridge:${String(data.id)}:worker-start`, {
               startTime: data.bridge.started - performance.timeOrigin,
             });
-            performance.mark(`wren-bridge:${data.id}:result`);
+            performance.mark(`wren-bridge:${String(data.id)}:result`);
             console.log(
               "[wren-bridge]",
-              `interpret #${data.id}`,
+              `interpret #${String(data.id)}`,
               JSON.stringify({
                 calls: data.bridge.calls,
                 posts: data.bridge.posts,
@@ -261,7 +275,7 @@ export async function createWorkerVM(
     } catch (error) {
       die(new Error(errorMessage(error)));
     }
-  };
+  });
   /** A host call from code a command runs on the stopped worker, which waits
    *  on SYNC for the answer in the mailbox. */
   async function syncCall(message: {
@@ -318,16 +332,25 @@ export async function createWorkerVM(
     return run;
   }
 
-  worker.onerror = (event) => {
-    event.preventDefault();
-    die(new Error(event.message || "wren: worker failed"));
-  };
-  worker.onmessageerror = () => die(new Error("wren: worker message could not be decoded"));
+  worker.onError((error) => {
+    die(error instanceof Error ? error : new Error(errorMessage(error)));
+  });
+  owned.signal.addEventListener(
+    "abort",
+    () => {
+      die(new Error("wren: worker exited"));
+    },
+    {
+      once: true,
+    },
+  );
 
   const debuggerControl: EngineDebugger | undefined =
     words && debug
       ? {
-          setBreakpoints: (lines) => writeBreakpoints(words, lines),
+          setBreakpoints: (lines) => {
+            writeBreakpoints(words, lines);
+          },
           pause: () => Atomics.store(words, PAUSE, 1),
           resume(action) {
             if (!paused || !worker) return;
@@ -380,7 +403,9 @@ export async function createWorkerVM(
             if (running.done) return;
             Atomics.store(words, ABORT, running.value + 1);
           },
-          wait: () => clock.wait(),
+          wait: () => {
+            clock.wait();
+          },
           notResponding: () => clock.notResponding(),
         }
       : undefined;
@@ -414,11 +439,15 @@ export async function createWorkerVM(
         });
       return surface;
     },
-    resize: (surface, size) => post({ type: "surface", op: "resize", surface, size }),
-    picture: (surface, frame, picture) =>
-      post({ type: "surface", op: "picture", surface, frame, picture }),
-    appearance: (surface, appearance) =>
-      post({ type: "surface", op: "appearance", surface, appearance }),
+    resize: (surface, size) => {
+      post({ type: "surface", op: "resize", surface, size });
+    },
+    picture: (surface, frame, picture) => {
+      post({ type: "surface", op: "picture", surface, frame, picture });
+    },
+    appearance: (surface, appearance) => {
+      post({ type: "surface", op: "appearance", surface, appearance });
+    },
     detach(surface) {
       surfaceEvents.delete(surface);
       post({ type: "surface", op: "detach", surface });
@@ -458,7 +487,7 @@ export async function createWorkerVM(
         timed.add(id);
         if (watchdogDebugEnabled()) {
           sent.set(id, wallMs());
-          wdbg(`interpret #${id} sent: ${JSON.stringify(source.trim().slice(0, 40))}`);
+          wdbg(`interpret #${String(id)} sent: ${JSON.stringify(source.trim().slice(0, 40))}`);
         }
         clock.interpretStarted();
       }
@@ -488,6 +517,7 @@ export async function createWorkerVM(
       bootstrap,
       modules: { ...modules },
       ...(mainPath ? { mainPath } : {}),
+      importRoots: { ...importRoots() },
       ...(checkAnnotations ? { checkAnnotations: true } : {}),
       ...(randomSeed !== undefined ? { randomSeed } : {}),
       local: true,
@@ -509,7 +539,11 @@ export async function createWorkerVM(
     });
     return vm;
   } catch (error) {
-    vm.dispose();
+    try {
+      await vm.dispose();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Wren startup and cleanup both failed");
+    }
     throw error;
   }
 }

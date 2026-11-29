@@ -2,6 +2,9 @@
 // row (50px tabs, a 2px gap, a 24px » button) drives Tabs/TabbedPane and
 // DocumentTabs through overflow, the » menu, and selection scrolling in.
 
+import { requiredProperty } from "../../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { sourceRows } from "../menu-tree.ts";
@@ -37,7 +40,10 @@ class RowRenderer extends RecordingRenderer {
     return super.command(tree, command);
   }
   #rect(id: number): { left: number; width: number } | null {
-    const strip = this.strip!;
+    const strip = requiredFixtureValue(
+      this.strip,
+      "sdk/gui/internal/widgets/tab-strip-overflow.test.ts requires this.strip",
+    );
     const beside = this.beside?.() ?? null;
     const stripWidth = this.width - (beside && !beside.isHidden() ? MORE : 0);
     if (id === strip.id) return { left: 0, width: stripWidth };
@@ -56,17 +62,33 @@ class RowRenderer extends RecordingRenderer {
   }
 }
 
-const names = Array.from({ length: 10 }, (_, i) => `t${i}`);
+const names = Array.from({ length: 10 }, (_, i) => `t${String(i)}`);
 
 async function menuLabels(button: Button): Promise<string[]> {
-  const items = () => sourceRows(toolButtonMenuRow(button).items!);
+  const items = () =>
+    sourceRows(
+      requiredFixtureValue(
+        toolButtonMenuRow(button).items,
+        "sdk/gui/internal/widgets/tab-strip-overflow.test.ts requires toolButtonMenuRow(button).items",
+      ),
+    );
   return (await items()).map((item) => item.label ?? "");
 }
 
 async function chooseFromMenu(button: Button, label: string): Promise<void> {
-  const items = () => sourceRows(toolButtonMenuRow(button).items!);
+  const items = () =>
+    sourceRows(
+      requiredFixtureValue(
+        toolButtonMenuRow(button).items,
+        "sdk/gui/internal/widgets/tab-strip-overflow.test.ts requires toolButtonMenuRow(button).items",
+      ),
+    );
   const row = (await items()).find((item) => item.label === label);
-  row!.action!();
+  return requiredProperty(
+    requiredFixtureValue(row, "sdk/gui/internal/widgets/tab-strip-overflow.test.ts requires row"),
+    "action",
+    "sdk/gui/internal/widgets/tab-strip-overflow.test.ts requires stable method action",
+  ).action();
 }
 
 function mountPane() {
@@ -74,19 +96,18 @@ function mountPane() {
   const changes: string[] = [];
   const pane = new TabbedPane(names.map((value) => ({ value, label: value })))
     .bindValue(current)
-    .onChange((value) => current.set(value))
+    .onChange((value) => {
+      current.set(value);
+    })
     .onChange((value) => changes.push(value));
   const renderer = new RowRenderer();
   renderer.strip = pane.strip;
-  pane.mount(renderer, "root");
+  widgetKernel(pane).mount(renderer, "root");
   const resize = (width: number) => {
     renderer.width = width;
     renderer.emit({ type: "resize", id: pane.strip.id, width, height: 30 });
   };
-  const button = () =>
-    (pane.strip.childNodes as Widget[]).find((node) => node instanceof Button) as
-      | Button
-      | undefined;
+  const button = () => (pane.strip.childNodes as Widget[]).find((node) => node instanceof Button);
   const shown = () =>
     (pane.strip.childNodes as Widget[])
       .filter((node) => !(node instanceof Button) && !node.isHidden())
@@ -106,10 +127,13 @@ test("a narrow strip hides the tabs that do not fit behind a » menu", async () 
   // 300 less the » (24 + a 2px gap) leaves 274: five 50px tabs fit.
   s.resize(300);
   expect(s.shown()).toEqual(["t0", "t1", "t2", "t3", "t4"]);
-  const button = s.button()!;
+  const button = requiredFixtureValue(
+    s.button(),
+    "a narrow strip hides the tabs that do not fit behind a » menu requires s.button()",
+  );
   expect(button.isHidden()).toBe(false);
-  expect(button.state.semantics.label).toBe("More tabs");
-  expect(button.state.semantics.hasPopup).toBe("menu");
+  expect(widgetKernel(button).state.semantics.label).toBe("More tabs");
+  expect(widgetKernel(button).state.semantics.hasPopup).toBe("menu");
   expect(await menuLabels(button)).toEqual(["t5", "t6", "t7", "t8", "t9"]);
 
   // Wide again: everything back, the » hides.
@@ -121,11 +145,24 @@ test("a narrow strip hides the tabs that do not fit behind a » menu", async () 
 test("choosing a hidden tab selects it and scrolls it in", async () => {
   const s = mountPane();
   s.resize(300);
-  await chooseFromMenu(s.button()!, "t8");
+  await chooseFromMenu(
+    requiredFixtureValue(
+      s.button(),
+      "choosing a hidden tab selects it and scrolls it in requires s.button()",
+    ),
+    "t8",
+  );
   expect(s.current.get()).toBe("t8");
   expect(s.changes).toEqual(["t8"]);
   expect(s.shown()).toEqual(["t4", "t5", "t6", "t7", "t8"]);
-  expect(await menuLabels(s.button()!)).toEqual(["t0", "t1", "t2", "t3", "t9"]);
+  expect(
+    await menuLabels(
+      requiredFixtureValue(
+        s.button(),
+        "choosing a hidden tab selects it and scrolls it in requires s.button()",
+      ),
+    ),
+  ).toEqual(["t0", "t1", "t2", "t3", "t9"]);
 });
 
 test("selecting past the edge reflows at once, so the tab can take focus", () => {
@@ -145,10 +182,12 @@ test("a plain Tabs strip overflows the same way", async () => {
     { variant: "strip" },
   )
     .bindValue(current)
-    .onChange((value) => current.set(value));
+    .onChange((value) => {
+      current.set(value);
+    });
   const renderer = new RowRenderer();
   renderer.strip = tabs;
-  tabs.mount(renderer, "root");
+  widgetKernel(tabs).mount(renderer, "root");
   renderer.width = 200;
   renderer.emit({ type: "resize", id: tabs.id, width: 200, height: 30 });
   const button = (tabs.childNodes as Widget[]).find((n) => n instanceof Button) as Button;
@@ -167,16 +206,17 @@ test("DocumentTabs shows its active tab and lists the hidden ones beside the str
   const docs = new DocumentTabs()
     .bindTabs(list)
     .bindActiveTab(active)
-    .onActivate((id) => active.set(id));
+    .onActivate((id) => {
+      active.set(id);
+    });
   const bar = docs.childNodes[0] as Widget;
   const strip = bar.childNodes[0] as Widget;
   const renderer = new RowRenderer();
   renderer.width = 300;
   renderer.strip = strip;
-  const button = () =>
-    ((bar.childNodes as Widget[]).find((n) => n instanceof Button) as Button) ?? null;
+  const button = () => bar.childNodes.find((n): n is Button => n instanceof Button) ?? null;
   renderer.beside = button;
-  docs.mount(renderer, "root");
+  widgetKernel(docs).mount(renderer, "root");
   // The reflow runs after mount.
   await Promise.resolve();
   await Promise.resolve();
@@ -187,12 +227,24 @@ test("DocumentTabs shows its active tab and lists the hidden ones beside the str
   // The strip loses the » button's 24px: 276 holds five tabs, ending at t9.
   expect(shown()).toEqual(["t5", "t6", "t7", "t8", "t9"]);
   // The » sits between the strip and the trailing box.
-  expect(bar.childNodes.indexOf(button()!)).toBe(1);
-  const items = await sourceRows(toolButtonMenuRow(button()!).items!);
+  expect(bar.childNodes.indexOf(button())).toBe(1);
+  const items = await sourceRows(
+    requiredFixtureValue(
+      toolButtonMenuRow(button()).items,
+      "DocumentTabs shows its active tab and lists the hidden ones beside the strip requires toolButtonMenuRow(button()).items",
+    ),
+  );
   expect(items.map((item) => item.label)).toEqual(["t0", "t1", "t2", "t3", "t4"]);
   expect(items[0].iconName).toBe("file");
 
-  items[2].action!();
+  const tabMenuItem = requiredFixtureValue(items[2], "third hidden tab menu item");
+  const actionCompletion = requiredProperty(
+    tabMenuItem,
+    "action",
+    "DocumentTabs shows its active tab and lists the hidden ones beside the strip requires stable method action",
+  ).action();
   expect(active.get()).toBe("t2");
   expect(shown()).toEqual(["t2", "t3", "t4", "t5", "t6"]);
+
+  await actionCompletion;
 });

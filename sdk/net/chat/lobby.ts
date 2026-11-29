@@ -41,10 +41,10 @@ export type PeerTarget = string;
 // and from `selfPeerId()`.
 type LobbyActionPair<T> = [
   (payload: T, target?: PeerTarget | typeof SELF) => Promise<void>,
-  (fn: (payload: T, peerId: string | typeof SELF, metadata?: unknown) => void) => void,
+  (fn: (payload: T, peerId: string | typeof SELF, metadata?: unknown) => unknown) => void,
 ];
 export type LobbyRoom = {
-  leave: () => void;
+  leave: () => void | Promise<void>;
   getPeers: () => Record<string, unknown>;
   makeAction: <T>(name: string) => LobbyActionPair<T>;
   onPeerJoin: (fn: (peerId: string) => void) => void;
@@ -54,7 +54,9 @@ type ActionSend<T> = (payload: T, target?: PeerTarget) => Promise<void>;
 // Incoming data is peer-controlled — callers narrow before trusting it
 // (presence.ts's handleIncomingPresence is the reference: typeof/sig/
 // pubkey checks before touching a field).
-type ActionRecv = (handler: (payload: unknown, peerId: string, metadata?: unknown) => void) => void;
+type ActionRecv = (
+  handler: (payload: unknown, peerId: string, metadata?: unknown) => unknown,
+) => void;
 
 type LobbyActions = {
   sendPresence: ActionSend<PresenceEnvelope>;
@@ -141,7 +143,7 @@ export async function rejoinLobby({
   stopPresence();
   if (lobby) {
     try {
-      lobby.leave();
+      await lobby.leave();
     } catch {}
   }
   lobby = null;
@@ -184,7 +186,7 @@ function startPeerSetPoll(room: LobbyRoom) {
   peerSetPollStartedAt = Date.now();
   peerSetPollTimer = setInterval(() => {
     try {
-      const peers = typeof room.getPeers === "function" ? Object.keys(room.getPeers() || {}) : [];
+      const peers = typeof room.getPeers === "function" ? Object.keys(room.getPeers()) : [];
       const added = peers.filter((p) => !peerSetSeen.has(p));
       const removed = [...peerSetSeen].filter((p) => !peers.includes(p));
       if (added.length || removed.length) {
@@ -210,7 +212,9 @@ export function signOff() {
   stopPeerSetPoll();
   if (lobby) {
     try {
-      lobby.leave();
+      void Promise.resolve(lobby.leave()).catch((error: unknown) => {
+        console.warn("[Buzz] lobby leave failed:", error);
+      });
     } catch {}
     lobby = null;
     lobbyActions = null;
@@ -226,7 +230,7 @@ export function getLobby() {
 /** This desktop's own peer id: a send `to` it comes back to this
  *  desktop's own handlers, and arrives `from` it. */
 export function selfPeerId(): string {
-  return String(getTrystero().selfId);
+  return getTrystero().selfId;
 }
 export function getLobbyActions() {
   return lobbyActions;
@@ -268,9 +272,9 @@ function traceSend<T>(
   return function tracedSend(payload: T, target?: PeerTarget) {
     const size = payloadSize(payload);
     if (target) {
-      dbg("→ send", name, "to", target, "(" + size + "b)");
+      dbg("→ send", name, "to", target, "(" + String(size) + "b)");
     } else {
-      dbg("→ send", name, "(broadcast,", size + "b)");
+      dbg("→ send", name, "(broadcast,", String(size) + "b)");
     }
     noteActivity();
     // The fabric's loopback is a symbol; callers only ever see peer ids.
@@ -288,22 +292,27 @@ function traceSend<T>(
 // the app depending on sign-on order.
 function traceRecv<T>(
   name: string,
-  recvFn: (handler: (payload: T, peerId: string | typeof SELF, metadata?: unknown) => void) => void,
+  recvFn: (
+    handler: (payload: T, peerId: string | typeof SELF, metadata?: unknown) => unknown,
+  ) => void,
 ) {
-  const handlers = new Set<(payload: T, peerId: string, metadata?: unknown) => void>();
+  const handlers = new Set<(payload: T, peerId: string, metadata?: unknown) => unknown>();
   let attached = false;
-  return function tracedRecv(handler: (payload: T, peerId: string, metadata?: unknown) => void) {
+  return function tracedRecv(handler: (payload: T, peerId: string, metadata?: unknown) => unknown) {
     handlers.add(handler);
     if (attached) return;
     attached = true;
-    return recvFn((payload: T, from: string | typeof SELF, metadata?: unknown) => {
+    recvFn((payload: T, from: string | typeof SELF, metadata?: unknown) => {
       const peerId = from === SELF ? selfPeerId() : from;
       const size = payloadSize(payload);
-      dbg("← recv", name, "from", peerId, "(" + size + "b)");
+      dbg("← recv", name, "from", peerId, "(" + String(size) + "b)");
       noteActivity();
       for (const h of handlers) {
         try {
-          h(payload, peerId, metadata);
+          const completion = h(payload, peerId, metadata);
+          void Promise.resolve(completion).catch((error: unknown) => {
+            console.error("[Buzz] recv handler threw:", name, error);
+          });
         } catch (e) {
           console.error("[Buzz] recv handler threw:", name, e);
         }

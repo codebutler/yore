@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Wrench's problems through the one Wren language service: the service's
 // rules over a form's controls (a misspelt control, a member a control
 // hides, a member a control's class lacks) and over its wiring (an event
@@ -39,7 +40,7 @@ beforeAll(async () => {
 /** Form1 with a button (`button1`) and a list box (`entries`), and `code`. */
 function form(code: string, edit?: (p: ProjectDoc) => ProjectDoc): ProjectDoc {
   const p = blankProject();
-  let doc = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc;
+  let doc = addControl(p.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc;
   doc = addControl(doc, "ListView", { rect: { x: 10, y: 60 }, id: "c_l" }).doc;
   doc = renameControl(doc, "c_l", "entries");
   const out = replaceForm(p, "f_1", setCode(doc, code));
@@ -53,7 +54,10 @@ function problems(project: ProjectDoc): string[] {
   });
   return svc
     .diagnostics("f_1")
-    .map((d: LangDiagnostic) => `${d.line}:${d.col} ${d.severity} ${d.code} ${d.message}`);
+    .map(
+      (d: LangDiagnostic) =>
+        `${String(d.line)}:${String(d.col)} ${d.severity} ${d.code} ${d.message}`,
+    );
 }
 
 describe("Wrench problems", () => {
@@ -101,7 +105,7 @@ class Form1 is Form {
     const renamed = form(
       `import "gui/form" for Form
 class Form1 is Form {\n  go() { button1.text = "Go" }\n}\n`,
-      (p) => replaceForm(p, "f_1", renameControl(p.forms[0]!.doc, "c_b", "okButton")),
+      (p) => replaceForm(p, "f_1", renameControl(p.forms[0].doc, "c_b", "okButton")),
     );
     expect(problems(renamed)).toEqual([
       "3:10 error unknown-name Form1 has no member named button1; this line fails when it runs. Did you mean okButton?",
@@ -119,7 +123,7 @@ class Form1 is Form {
 }
 `;
     const wired = (p: ProjectDoc) => {
-      let doc = setHandler(BUILTIN_CONTROLS, p.forms[0]!.doc, ["c_b"], "Click", "typed");
+      let doc = setHandler(BUILTIN_CONTROLS, p.forms[0].doc, ["c_b"], "Click", "typed");
       doc = setHandler(BUILTIN_CONTROLS, doc, ["c_b"], "MouseDown", "go");
       doc = setHandler(BUILTIN_CONTROLS, doc, ["c_l"], "Click", "two");
       doc = setFormHandler(doc, "Load", "wide");
@@ -166,7 +170,7 @@ describe("Wrench's quick fixes", () => {
     });
   const at = (code: string, needle: string) => {
     const lines = code.slice(0, code.indexOf(needle)).split("\n");
-    return { line: lines.length, col: lines[lines.length - 1]!.length + 1 };
+    return { line: lines.length, col: lines[lines.length - 1].length + 1 };
   };
 
   test("Generate Event Handler on a control: Wrench wires it (a command)", () => {
@@ -186,11 +190,16 @@ describe("Wrench's quick fixes", () => {
   test("an event wired to a method nobody wrote: write it, typed and imported", () => {
     const code = 'import "gui/form" for Form\nclass Form1 is Form {\n}\n';
     const p = form(code, (q) =>
-      replaceForm(q, "f_1", setHandler(BUILTIN_CONTROLS, q.forms[0]!.doc, ["c_b"], "Click", "go")),
+      replaceForm(q, "f_1", setHandler(BUILTIN_CONTROLS, q.forms[0].doc, ["c_b"], "Click", "go")),
     );
     const [fix] = service(p).codeActions("f_1", { from: at(code, "Form1"), to: at(code, "Form1") });
-    expect(fix!.title).toBe("Write go(e as PressSample(of Button))");
-    expect(fix!.edit!.units[0]!.after).toBe(
+    expect(fix.title).toBe("Write go(e as PressSample(of Button))");
+    expect(
+      requiredFixtureValue(
+        fix.edit,
+        "an event wired to a method nobody wrote: write it, typed and imported requires fix.edit",
+      ).units[0].after,
+    ).toBe(
       'import "gui/form" for Form\nimport "gui/toolkit" for PressSample, Button\nclass Form1 is Form {\n  go(e as PressSample(of Button)) {\n    \n  }\n}\n',
     );
   });

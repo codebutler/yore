@@ -20,7 +20,8 @@ export function createNativeDiskJournal(profile: string): DiskJournalHost {
       const targets = chunks.map(({ path }) => file(mode, path));
       await mkdir(dir(mode), { recursive: true, mode: 0o700 });
       for (const [index, { blob }] of chunks.entries()) {
-        const target = targets[index]!;
+        const target = targets.at(index);
+        if (target === undefined) throw new Error("Linux disk chunk target is absent");
         const temporary = `${target}.writing`;
         await writeFile(temporary, new Uint8Array(await blob.arrayBuffer()));
         await rename(temporary, target);

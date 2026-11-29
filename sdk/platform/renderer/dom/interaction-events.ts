@@ -84,6 +84,8 @@ export function focusDebug(): boolean {
 }
 
 function describe(node: EventTarget | null | undefined): string {
+  // Preserve native EventTarget diagnostic coercion for Window, Document, and shadow roots.
+  // oxlint-disable-next-line typescript/no-base-to-string
   if (!(node instanceof Element)) return String(node);
   return `${node.tagName.toLowerCase()}${node.textContent ? `"${node.textContent.slice(0, 8)}"` : ""}`;
 }
@@ -150,7 +152,7 @@ export function trackInteractions<K>(
       console.debug(
         "[dom-focus] focusin",
         describe(event.composedPath()[0]),
-        `widgets=${path.length} self=${self} requested=${visible} changed=${changed.size}`,
+        `widgets=${String(path.length)} self=${String(self)} requested=${String(visible)} changed=${String(changed.size)}`,
       );
     report(changed);
   }
@@ -197,8 +199,20 @@ export function trackInteractions<K>(
         report(tracker.press(host.pressTarget(widgets(event).path)));
       },
     ],
-    [doc, "pointerup", () => report(tracker.release())],
-    [doc, "pointercancel", () => report(tracker.release())],
+    [
+      doc,
+      "pointerup",
+      () => {
+        report(tracker.release());
+      },
+    ],
+    [
+      doc,
+      "pointercancel",
+      () => {
+        report(tracker.release());
+      },
+    ],
     [
       doc,
       "keydown",
@@ -223,7 +237,9 @@ export function trackInteractions<K>(
     [doc, "focusout", onFocusOut],
   ];
   const view = doc.defaultView;
-  const release = () => report(tracker.release());
+  const release = () => {
+    report(tracker.release());
+  };
   for (const [target, type, listener] of listeners)
     target.addEventListener(type, listener, { capture: true });
   view?.addEventListener("blur", release);

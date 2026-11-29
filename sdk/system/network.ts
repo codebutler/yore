@@ -156,14 +156,14 @@ function merged(changes: NetworkConfigChanges): VnetConfig {
   const now = config();
   const pick = <K extends keyof NetworkConfigChanges>(k: K) => changes[k] ?? now[k];
   return {
-    gatewayCidr: pick("gatewayCidr") as string,
-    gatewayCidr6: pick("gatewayCidr6") as string,
+    gatewayCidr: pick("gatewayCidr"),
+    gatewayCidr6: pick("gatewayCidr6"),
     dhcpServerEnabled: pick("dhcpServerEnabled") as boolean,
     routerAdvertisementsEnabled: pick("routerAdvertisementsEnabled") as boolean,
-    dhcpStart: pick("dhcpStart") as string,
-    dhcpEnd: pick("dhcpEnd") as string,
-    dnsServers: [...(pick("dnsServers") as readonly string[])],
-    dnsRecords: (pick("dnsRecords") as readonly DnsRecord[]).map((r) => ({
+    dhcpStart: pick("dhcpStart"),
+    dhcpEnd: pick("dhcpEnd"),
+    dnsServers: [...pick("dnsServers")],
+    dnsRecords: pick("dnsRecords").map((r) => ({
       name: r.name,
       ip: r.ip,
     })),

@@ -7,7 +7,6 @@ import {
   type TopicRecord,
   type KickRecord,
   type RoomMode,
-  type RoomRecord,
 } from "./room-records.ts";
 import { MAX_SKEW_MS } from "./room-timing.ts";
 export type { FounderRecord, OpsRecord, TopicRecord, KickRecord } from "./room-records.ts";
@@ -106,7 +105,7 @@ export async function applyRoomRecord(
     return reject(state, "too-long");
   const parsed = parseRoomRecord(value, kind);
   if (!parsed) return reject(state, "shape");
-  const record = parsed as RoomRecord;
+  const record = parsed;
   if (record.mode !== ctx.mode || record.slug !== ctx.slug) return reject(state, "wrong-room");
   const signer =
     kind === "ops"

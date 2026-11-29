@@ -28,7 +28,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
 // Style/format commands: [id, dispatch key, label, glyph]. `key` is both the
@@ -60,10 +60,10 @@ export interface SheetViewOpts {
   onClipart: () => void;
   onFancyText: () => void;
   /** Starts or stops sharing the document. */
-  onShare: () => void;
+  onShare: (() => void) | (() => Promise<void> | undefined);
   /** Whether this window may start a share (a joining peer's cannot). */
   canShare: boolean;
-  onShareStatusClick: () => void;
+  onShareStatusClick: (() => void) | (() => Promise<void> | undefined);
 }
 
 export interface SheetViewHandle {
@@ -86,10 +86,9 @@ export interface SheetViewHandle {
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
   /** Releases the view's reactive subscriptions. */
-  dispose(): void;
 }
 
-function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "dispose"> {
+function sheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
   const activeButtons = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
   const editable = signal(true);
@@ -113,29 +112,59 @@ function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "
         .onRun(run),
     );
   const commands: Command[] = [
-    ...STYLE_CMDS.map((spec) => toggle(spec, () => opts.onCmd(spec[1]), spec[1])),
-    ...ALIGN_CMDS.map((spec) => toggle(spec, () => opts.onCmd(spec[1]), spec[1])),
-    ...FMT_CMDS.map((spec) => toggle(spec, () => opts.onFmt(spec[1]), "fmt:" + spec[1])),
+    ...STYLE_CMDS.map((spec) =>
+      toggle(
+        spec,
+        () => {
+          opts.onCmd(spec[1]);
+        },
+        spec[1],
+      ),
+    ),
+    ...ALIGN_CMDS.map((spec) =>
+      toggle(
+        spec,
+        () => {
+          opts.onCmd(spec[1]);
+        },
+        spec[1],
+      ),
+    ),
+    ...FMT_CMDS.map((spec) =>
+      toggle(
+        spec,
+        () => {
+          opts.onFmt(spec[1]);
+        },
+        "fmt:" + spec[1],
+      ),
+    ),
     ...STRUCTURE_COMMANDS.map(({ id, label, icon, chord, axis, kind }) =>
       editing(
         new Command(id, label)
           .icon(icon)
           .group("Structure")
           .shortcut(chord)
-          .onRun(() => opts.onStructure(axis, kind)),
+          .onRun(() => {
+            opts.onStructure(axis, kind);
+          }),
       ),
     ),
     editing(
       new Command("sheet.fancy-text", "Insert FancyText…")
         .icon("sparkles")
         .group("Insert")
-        .onRun(() => opts.onFancyText()),
+        .onRun(() => {
+          opts.onFancyText();
+        }),
     ),
     editing(
       new Command("sheet.clipart", "Insert Clipart…")
         .icon("image")
         .group("Insert")
-        .onRun(() => opts.onClipart()),
+        .onRun(() => {
+          opts.onClipart();
+        }),
     ),
   ];
   // A joining peer's window has no YoreLink command: it leaves by closing.
@@ -253,7 +282,9 @@ function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "
     sheet,
     formula,
     setCellRef: (ref) => cellRef.text(ref),
-    setActiveButtons: (ids) => activeButtons.set(ids),
+    setActiveButtons: (ids) => {
+      activeButtons.set(ids);
+    },
     setStatus: (summary, path) => {
       statusSummary.text(summary);
       statusPath.text(path);
@@ -266,13 +297,17 @@ function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "
         bannerHidden.set(true);
       }
     },
-    setEditable: (on) => editable.set(on),
-    setSharing: (on) => sharing.set(on),
+    setEditable: (on) => {
+      editable.set(on);
+    },
+    setSharing: (on) => {
+      sharing.set(on);
+    },
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };
 }
 
-export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
+export function buildSheetView(window: Window, opts: SheetViewOpts): MountedView<SheetViewHandle> {
   return mountView(window, (cx) => sheetView(cx.window, opts));
 }

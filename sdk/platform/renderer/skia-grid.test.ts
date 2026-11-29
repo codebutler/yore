@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -22,7 +23,10 @@ const face = new Uint8Array(
 ).buffer;
 
 function mountGrid(root: Box) {
-  const surface = kit.MakeSurface(400, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 200),
+    "skia-grid.test.ts:25: expected kit.MakeSurface(400, 200)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -389,9 +393,13 @@ for (const flexible of [false, true]) {
       }[];
     }[];
     const compareDom = (width: number) => {
-      const reference = references
-        .find((entry) => entry.flexible === flexible)!
-        .sizes.find((entry) => entry.width === width)!;
+      const reference = requireFixture(
+        requireFixture(
+          references.find((entry) => entry.flexible === flexible),
+          "skia-grid.test.ts:392: expected references .find((entry) => entry.flexible === flexible)",
+        ).sizes.find((entry) => entry.width === width),
+        "skia-grid.test.ts:392: expected references .find((entry) => entry.flexible === flexible)! .sizes.find((entry) => entry.width === width)",
+      );
       expect(reference.rects).toHaveLength(children.length);
       children.forEach((child, index) => {
         const actual = tree.rect(child.id);

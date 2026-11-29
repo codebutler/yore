@@ -42,8 +42,7 @@
  * @wren-service
  */
 
-import { calculatedLength, environmentLength, px } from "../gui/toolkit.ts";
-
+import { announceAlert, reportAnnouncementFailure } from "./dialog/internal/alert-announcer.ts";
 import { Color } from "../std/color.ts";
 import type { ColorChange, Window as AppWindow } from "../gui/toolkit.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
@@ -118,12 +117,14 @@ export interface MessageDialogOptions {
 export function alertDialog(message: string, opts: MessageDialogOptions = {}): Promise<void> {
   const p = openDialog({ ...opts, message, mode: "alert" });
   // Talking Alerts (Speech control panel): announce the alert through the
-  // system voice. The module reads its own prefs and no-ops when disabled;
-  // dynamic import keeps the tts service out of the dialog path until an
-  // alert actually fires. Passing `p` cancels the announcement on dismiss.
-  import("./speech/internal/alerts.ts")
-    .then((m) => m.announceAlert(message, p, opts.signal))
-    .catch(() => {});
+  // host's announcer (YoreOS's speaks it; a standalone app has none) while
+  // they are on. Passing `p` cancels the announcement on dismiss. A missing
+  // announcer is reported once per session, never the alert's failure.
+  try {
+    announceAlert(message, p, opts.signal);
+  } catch (error) {
+    reportAnnouncementFailure(error);
+  }
   return p.then(() => undefined);
 }
 
@@ -496,7 +497,7 @@ export function progressDialog(
   if (signal?.aborted) teardown();
   else signal?.addEventListener("abort", teardown, { once: true });
 
-  Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
+  void Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
       destroyFn = destroyWindowGroup;
       const { Box, Text, Button, Progress } = tk;
@@ -524,14 +525,12 @@ export function progressDialog(
 
       const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
       if (mobile) {
-        btnsBox
-          .padT(12)
-          .padX(16)
-          .padB(calculatedLength(px(12), "add", environmentLength("safe-area-inset-bottom")))
-          .gap(10);
+        btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
       }
       const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
-      cancelBtn.onClick(() => doCancel());
+      cancelBtn.onClick(() => {
+        doCancel();
+      });
       btnsBox.child(cancelBtn);
 
       return mountWindow({
@@ -553,7 +552,9 @@ export function progressDialog(
         // mount is still finishing cancels too. No global Esc handler: this
         // is a non-modal floating window, so it must not swallow Escape from
         // the rest of the (still-usable) desktop — Cancel / × are the outs.
-        onClose: () => doCancel(),
+        onClose: () => {
+          doCancel();
+        },
       }).then((w) => {
         win = w;
         // Cancelled/closed before the mount resolved — tear the window down.
@@ -573,7 +574,9 @@ export function progressDialog(
       pendingFrac = frac;
       barRef?.value(frac == null ? null : frac * 100);
     },
-    () => teardown(),
+    () => {
+      teardown();
+    },
   );
 }
 
@@ -630,7 +633,7 @@ export async function promptDialog(
   // Shared flat-until-focused text-field recipe.
   const input = new Input({ bare: true }).flat().w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
-  if (opts.defaultValue != null) input.value(String(opts.defaultValue));
+  if (opts.defaultValue != null) input.value(opts.defaultValue);
   body.child(input);
   // openDialog focuses + selects the first input field once the dialog is
   // mounted, so no focus handling is needed here.

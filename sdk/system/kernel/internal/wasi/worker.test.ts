@@ -1,26 +1,24 @@
-// @ts-nocheck
 // Route B end-to-end: the REAL coreutils.wasm runs in a Worker, reaching the
 // VFS + stdin over the futex bridge while the main thread services the async
 // backing. Headless (Bun has Workers + SAB + Atomics; no COOP/COEP needed).
 import { test, expect, describe, beforeAll } from "bun:test";
-import { loadCoreutils, makeWorkerCoreutilsRunner } from "./coreutils.ts";
+import { loadCoreutils, makeWorkerBinRunner } from "./coreutils.ts";
 import { MemVfs, toAsyncVfs } from "./sync-vfs.ts";
 import { Pipe, run, spawn } from "./applet-run.fixture.ts";
 
-const enc = (s) => new TextEncoder().encode(s);
-const dec = (b) => new TextDecoder().decode(b);
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
-let MOD;
-let APPLETS;
+let MOD: WebAssembly.Module;
+let APPLETS: string[];
 beforeAll(async () => {
   ({ module: MOD, applets: APPLETS } = await loadCoreutils());
 });
 
-function runnerOver(mem) {
-  return makeWorkerCoreutilsRunner({
-    module: MOD,
-    applets: APPLETS,
+function runnerOver(mem: MemVfs) {
+  return makeWorkerBinRunner({
+    packages: [{ argv0: "coreutils", module: MOD, applets: APPLETS }],
     asyncVfs: toAsyncVfs(mem),
   });
 }

@@ -1,11 +1,18 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { tokenize } from "../outline.ts";
 import { parseType } from "../typing/parse.ts";
 import type { Type } from "../typing/model.ts";
 import { guardTable, narrowAt } from "./narrowing.ts";
 
-const MAYBE = parseType("Contact or Null")!;
-const CONTACT = parseType("Contact")!;
+const MAYBE = requireFixture(
+  parseType("Contact or Null"),
+  'narrowing.test.ts:7: expected parseType("Contact or Null")',
+);
+const CONTACT = requireFixture(
+  parseType("Contact"),
+  'narrowing.test.ts:8: expected parseType("Contact")',
+);
 
 // x's type at each n-marker comment, declared at the first x.
 function at(source: string, type: Type | null = MAYBE): (Type | undefined)[] {
@@ -13,7 +20,7 @@ function at(source: string, type: Type | null = MAYBE): (Type | undefined)[] {
   const declared = source.indexOf("x");
   const out: (Type | undefined)[] = [];
   for (const m of source.matchAll(/\/\*n\*\//g))
-    out.push(narrowAt(table, "x", declared, m.index!, type ?? undefined));
+    out.push(narrowAt(table, "x", declared, m.index, type ?? undefined));
   return out;
 }
 
@@ -66,7 +73,7 @@ describe("narrowing (§ 5.2)", () => {
 
   test("an is test gives the class, even to an untyped variable", () => {
     expect(at(`f(x) {\n  if (x is Button) { /*n*/ }\n  /*n*/\n}`, null)).toEqual([
-      parseType("Button"),
+      requireFixture(parseType("Button"), "Expected Button type"),
       undefined,
     ]);
   });

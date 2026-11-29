@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../../std/testing/required.ts";
 import { describe, test, expect } from "bun:test";
 import { buildResourceFork, listResources, getResource } from "./resource-fork.ts";
 import { decodeIconFamily, appIconFamilyId, resolveMacIcon, CUSTOM_ICON_ID } from "./mac-icons.ts";
@@ -58,17 +59,35 @@ describe("resource fork round-trip", () => {
       { type: "ICN#", id: 128, bytes: icn() },
       { type: "STR ", id: 0, bytes: new Uint8Array([5, 72, 101, 108, 108, 111]) },
     ]);
-    const refs = listResources(fork)!;
+    const refs = requireFixture(
+      listResources(fork),
+      "mac-icons.test.ts:61: expected listResources(fork)",
+    );
     expect(refs.length).toBe(2);
     expect(refs.map((r) => r.type).sort()).toEqual(["ICN#", "STR "]);
-    expect(getResource(fork, "ICN#", 128)!.length).toBe(256);
-    expect(getResource(fork, "STR ", 0)![0]).toBe(5);
+    expect(
+      requireFixture(
+        getResource(fork, "ICN#", 128),
+        'mac-icons.test.ts:64: expected getResource(fork, "ICN#", 128)',
+      ).length,
+    ).toBe(256);
+    expect(
+      requireFixture(
+        getResource(fork, "STR ", 0),
+        'mac-icons.test.ts:65: expected getResource(fork, "STR ", 0)',
+      )[0],
+    ).toBe(5);
     expect(getResource(fork, "ICN#", 129)).toBeNull();
   });
 
   test("negative ids (custom icon) round-trip", () => {
     const fork = buildResourceFork([{ type: "icl8", id: CUSTOM_ICON_ID, bytes: icl8(255) }]);
-    expect(getResource(fork, "icl8", CUSTOM_ICON_ID)!.length).toBe(1024);
+    expect(
+      requireFixture(
+        getResource(fork, "icl8", CUSTOM_ICON_ID),
+        'mac-icons.test.ts:71: expected getResource(fork, "icl8", CUSTOM_ICON_ID)',
+      ).length,
+    ).toBe(1024);
   });
 
   test("garbage is rejected, not thrown", () => {
@@ -80,7 +99,10 @@ describe("resource fork round-trip", () => {
 describe("icon decoding", () => {
   test("ICN# 1-bit + mask → black pixels, split alpha", () => {
     const fork = buildResourceFork([{ type: "ICN#", id: 128, bytes: icn() }]);
-    const icon = decodeIconFamily(fork, 128)!;
+    const icon = requireFixture(
+      decodeIconFamily(fork, 128),
+      "mac-icons.test.ts:83: expected decodeIconFamily(fork, 128)",
+    );
     expect(icon.size).toBe(32);
     // top-left pixel: black, opaque
     expect([icon.rgba[0], icon.rgba[3]]).toEqual([0, 255]);
@@ -95,29 +117,37 @@ describe("icon decoding", () => {
       { type: "ICN#", id: 128, bytes: icn() },
       { type: "icl8", id: 128, bytes: icl8(5) },
     ]);
-    const icon = decodeIconFamily(fork, 128)!;
+    const icon = requireFixture(
+      decodeIconFamily(fork, 128),
+      "mac-icons.test.ts:98: expected decodeIconFamily(fork, 128)",
+    );
     // Not pure black (a color-cube CLUT entry) and top half opaque.
     expect(icon.rgba[0] !== 0 || icon.rgba[1] !== 0 || icon.rgba[2] !== 0).toBe(true);
     expect(icon.rgba[3]).toBe(255);
   });
 
   test("8-bit CLUT endpoints: 0 is white, 255 is black", () => {
-    const white = decodeIconFamily(
-      buildResourceFork([{ type: "icl8", id: 1, bytes: icl8(0) }]),
-      1,
-    )!;
+    const white = requireFixture(
+      decodeIconFamily(buildResourceFork([{ type: "icl8", id: 1, bytes: icl8(0) }]), 1),
+      'mac-icons.test.ts:105: expected decodeIconFamily( buildResourceFork([{ type: "icl8", id: 1, bytes: icl8(0) }]), 1, )',
+    );
     expect([white.rgba[0], white.rgba[1], white.rgba[2]]).toEqual([255, 255, 255]);
-    const black = decodeIconFamily(
-      buildResourceFork([{ type: "icl8", id: 1, bytes: icl8(255) }]),
-      1,
-    )!;
+    const black = requireFixture(
+      decodeIconFamily(buildResourceFork([{ type: "icl8", id: 1, bytes: icl8(255) }]), 1),
+      'mac-icons.test.ts:110: expected decodeIconFamily( buildResourceFork([{ type: "icl8", id: 1, bytes: icl8(255) }]), 1, )',
+    );
     expect([black.rgba[0], black.rgba[1], black.rgba[2]]).toEqual([0, 0, 0]);
   });
 
   test("16px ics# fallback when no 32px family exists", () => {
     const small = new Uint8Array(64).fill(0xff);
     const fork = buildResourceFork([{ type: "ics#", id: 128, bytes: small }]);
-    expect(decodeIconFamily(fork, 128)!.size).toBe(16);
+    expect(
+      requireFixture(
+        decodeIconFamily(fork, 128),
+        "mac-icons.test.ts:120: expected decodeIconFamily(fork, 128)",
+      ).size,
+    ).toBe(16);
   });
 });
 
@@ -150,9 +180,15 @@ describe("app icon resolution", () => {
       { type: "icl8", id: CUSTOM_ICON_ID, bytes: icl8(255) }, // black custom
       { type: "icl8", id: 128, bytes: icl8(0) }, // white app icon
     ]);
-    const custom = resolveMacIcon(fork, { hasCustomIcon: true, isApp: true })!;
+    const custom = requireFixture(
+      resolveMacIcon(fork, { hasCustomIcon: true, isApp: true }),
+      "mac-icons.test.ts:153: expected resolveMacIcon(fork, { hasCustomIcon: true, isApp: true })",
+    );
     expect(custom.rgba[0]).toBe(0); // black → the custom family won
-    const app = resolveMacIcon(fork, { hasCustomIcon: false, isApp: true })!;
+    const app = requireFixture(
+      resolveMacIcon(fork, { hasCustomIcon: false, isApp: true }),
+      "mac-icons.test.ts:155: expected resolveMacIcon(fork, { hasCustomIcon: false, isApp: true })",
+    );
     expect(app.rgba[0]).toBe(255); // white → the id-128 family
     expect(resolveMacIcon(fork, {})).toBeNull(); // plain doc: no raster
   });

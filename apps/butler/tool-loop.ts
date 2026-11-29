@@ -18,6 +18,7 @@ import {
   formatToolResults,
   parseToolCalls,
 } from "./tool-protocol.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 // Multi-step cap. Each step is a full generation; 4 covers the deepest real
 // chain (list_apps → open_app → confirmation) with one to spare.
@@ -46,14 +47,14 @@ export interface EngineChatRequest {
   tool_choice?: string;
 }
 export interface EngineChatResponse {
-  choices?: { message?: { content?: string; tool_calls?: EngineToolCall[] } }[];
+  choices?: { message?: { content?: string | null; tool_calls?: EngineToolCall[] } }[];
 }
 
 // Merge consecutive same-role turns — the engine's conversation builder is
 // strict about ordering (a failed generation can leave two user turns back to
 // back, and the loop appends tool results as a user turn after the question).
 function appendMerged(into: { role: string; content: string }[], role: string, content: string) {
-  const prev = into[into.length - 1];
+  const prev = itemAt(into, into.length - 1);
   if (prev && prev.role === role) prev.content += `\n\n${content}`;
   else into.push({ role, content });
 }
@@ -63,7 +64,7 @@ const stripThink = (s: string | undefined | null) =>
 
 /**
  * @typedef {object} ToolTurnDeps
- * @property {{ chat: { completions: { create(req: EngineChatRequest): Promise<EngineChatResponse> } }, interruptGenerate?: () => void }} engine
+ * @property {{ chat: { completions: { create(req: EngineChatRequest): Promise<EngineChatResponse | null | undefined> } }, interruptGenerate?: () => void }} engine
  * @property {(call: { name: string, arguments: object }) => Promise<{ name: string, result: string }>} execToolCall
  * @property {Array<{ name: string, description: string, parameters: object }>} specs
  * @property {string} [appVerbs]
@@ -73,7 +74,11 @@ const stripThink = (s: string | undefined | null) =>
  */
 export interface ToolTurnDeps {
   engine: {
-    chat: { completions: { create(req: EngineChatRequest): Promise<EngineChatResponse> } };
+    chat: {
+      completions: {
+        create(req: EngineChatRequest): Promise<EngineChatResponse | null | undefined>;
+      };
+    };
     interruptGenerate?: () => void;
   };
   execToolCall: (call: {
@@ -127,8 +132,8 @@ export async function runGrammarToolTurn(
         response_format: { type: "json_object", schema },
         ...extra,
       });
-      const text = stripThink(res?.choices?.[0]?.message?.content);
-      log(`tool decision ${step}:`, text);
+      const text = stripThink(itemAt(res?.choices ?? [], 0)?.message?.content);
+      log(`tool decision ${String(step)}:`, text);
       const calls = parseToolCalls(text);
       if (!calls.length) break;
       const plan = JSON.stringify(calls);
@@ -155,7 +160,7 @@ export async function runGrammarToolTurn(
       appendMerged(reply, "user", `[Tool results]\n${formatToolResults(allResults)}`);
     }
     const res = await engine.chat.completions.create({ messages: reply, ...extra });
-    return { text: stripThink(res?.choices?.[0]?.message?.content), lastToolResult };
+    return { text: stripThink(itemAt(res?.choices ?? [], 0)?.message?.content), lastToolResult };
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
@@ -196,8 +201,10 @@ export async function runNativeToolTurn(
         tool_choice: "auto",
         ...extra,
       });
-      const msg: { content?: string; tool_calls?: EngineToolCall[] } = res?.choices?.[0]
-        ?.message ?? { content: "" };
+      const msg: { content?: string | null; tool_calls?: EngineToolCall[] } = itemAt(
+        res?.choices ?? [],
+        0,
+      )?.message ?? { content: "" };
       const toolCalls = msg.tool_calls ?? [];
       if (!toolCalls.length) return { text: stripThink(msg.content), lastToolResult };
       messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: toolCalls });

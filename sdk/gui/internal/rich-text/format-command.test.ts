@@ -1,10 +1,11 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { RichEditingController } from "./controller.ts";
 
 test("retained formatting vocabulary uses ordered shared input and confirmed worker state", async () => {
   const controller = new RichEditingController(
     () => false,
-    async () => () => {},
+    () => fixturePromise(() => () => {}),
   );
   try {
     const initial = await controller.open("<p>abc</p>");
@@ -32,7 +33,7 @@ test("retained formatting vocabulary uses ordered shared input and confirmed wor
 test("invalid and host-dependent format requests cannot mutate the document", async () => {
   const controller = new RichEditingController(
     () => false,
-    async () => () => {},
+    () => fixturePromise(() => () => {}),
   );
   try {
     const initial = await controller.open("abc");
@@ -44,15 +45,19 @@ test("invalid and host-dependent format requests cannot mutate the document", as
       ["copy", undefined],
       ["cut", undefined],
     ] as const) {
-      expect(await controller.format(command, value).catch((error) => error)).toBeInstanceOf(Error);
+      expect(
+        await controller.format(command, value).catch((error: unknown) => error),
+      ).toBeInstanceOf(Error);
       expect(controller.presented).toBe(initial);
     }
     expect(
-      String(await controller.format("bold", undefined, true).catch((error) => error)),
+      String(await controller.format("bold", undefined, true).catch((error: unknown) => error)),
     ).toContain("read only");
     expect(controller.presented).toBe(initial);
     await controller.dispose();
-    expect(String(await controller.format("bold").catch((error) => error))).toContain("disposed");
+    expect(String(await controller.format("bold").catch((error: unknown) => error))).toContain(
+      "disposed",
+    );
   } finally {
     await controller.dispose();
   }

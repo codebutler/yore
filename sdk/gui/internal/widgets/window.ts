@@ -1,13 +1,7 @@
 import { setWindowGeometryKey } from "../window-frame/geometry-key.ts";
-import type {
-  Dispose,
-  MountedWidgetTree,
-  WidgetId,
-  WidgetMountOptions,
-  WindowKeyHandler,
-} from "../../widget-kernel.ts";
+import type { Dispose, WidgetId, WindowKeyHandler } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { UndoHistory } from "../../undo-history.ts";
 import { createHeldKeys, type HeldKeys } from "../held-keys.ts";
@@ -114,6 +108,7 @@ import {
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { registeredWindowSystemAdapter } from "../window-system-adapters.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
 export interface PageSetup {
@@ -577,17 +572,24 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  */
 export class Window extends WindowBody {
   static {
-    // A test double that stands in for a Window carries the system half's
-    // methods itself; a real Window builds its half once.
+    // Real Windows build their private half once. Structural fixtures must
+    // register an explicit adapter before entering window policy.
     windowSystem = (w) => {
-      if (!(#system in w)) return w as unknown as WindowSystem;
+      if (!(#system in w)) {
+        const adapter = registeredWindowSystemAdapter(w);
+        if (!adapter) throw new TypeError("Window has no registered window system adapter");
+        return adapter;
+      }
       return (w.#system ??= {
         frameId: () => w.frameId(),
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
         prepareSheet: () => w.prepareSheet(),
         opened: () => w.#opened,
         presented: () => w.#whenPresented(),
-        onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
+        onFramePointerEvent: (handler, phase) => {
+          widgetKernel(w.#frame).onPointerEvent(handler, phase);
+          return w;
+        },
         group: () => w.group(),
         isGroupLead: () => w.isGroupLead(),
         showsInTaskbar: () => w.showsInTaskbar(),
@@ -605,7 +607,9 @@ export class Window extends WindowBody {
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         onDesktop: () => w.#onDesktop(),
-        onLeave: (fn) => void w.#leaveHooks.push(fn),
+        onLeave: (fn) => {
+          w.#leaveHooks.push(fn);
+        },
         claimPresentation: () => {
           if (w.#presentationClaim || w.#frame.lifecycle !== "detached" || w.isClosed())
             throw new Error("The window already has a presentation or is closed.");
@@ -617,8 +621,9 @@ export class Window extends WindowBody {
         },
         instanceKey: () => w.instanceKey(),
         selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
-        notePointerActivation: (pointerId, activated) =>
-          widgetKernel(w.#frame).noteWindowPressActivation(pointerId, activated),
+        notePointerActivation: (pointerId, activated) => {
+          widgetKernel(w.#frame).noteWindowPressActivation(pointerId, activated);
+        },
         releaseInputFocus: () => w.releaseInputFocus(),
         authoredGeometry: () => w.authoredGeometry(),
         setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
@@ -642,8 +647,12 @@ export class Window extends WindowBody {
           w.#frame.append(w.#workerToolbarHolder);
           w.#syncWorkerToolbarContent();
         },
-        syncWorkerToolbarContent: () => w.#syncWorkerToolbarContent(),
-        syncMirroredToolbarContent: () => w.#syncMirroredToolbarContent(),
+        syncWorkerToolbarContent: () => {
+          w.#syncWorkerToolbarContent();
+        },
+        syncMirroredToolbarContent: () => {
+          w.#syncMirroredToolbarContent();
+        },
         bindWorkerChromeIntent: (handler) => {
           w.#workerChromeIntent = handler;
           return () => {
@@ -695,7 +704,9 @@ export class Window extends WindowBody {
           return () => void w.#titleBlocks.delete(blocked);
         },
         setTitleIconProxy: (proxy) => w.#setTitleIconProxy(proxy),
-        refreshTitleIconExport: () => w.#refreshTitleIconExport(),
+        refreshTitleIconExport: () => {
+          w.#refreshTitleIconExport();
+        },
         paletteList: async () => {
           // A listener that never settles holds the list back only so long.
           let timer: ReturnType<typeof setTimeout> | undefined;
@@ -769,7 +780,7 @@ export class Window extends WindowBody {
     super();
     // Built in code: a window's own background, like any app window's.
     if (!options) this.paintBackground(windowColor());
-    options ??= { frame: { name: `window-${++codeWindows}` } };
+    options ??= { frame: { name: `window-${String(++codeWindows)}` } };
     validateWindowFrameInitialGeometry(options.frame);
     const document = options.document ?? null;
     const frame = Object.freeze({
@@ -784,7 +795,9 @@ export class Window extends WindowBody {
     this.#groupLead = frame.groupLead ?? false;
     this.#independentClose = frame.independentClose ?? false;
     this.#frame = buildApplicationWindow(this, frame, {
-      publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
+      publishState: () => {
+        this.#frameStateTick.set(++this.#frameStatePublication);
+      },
     });
     this.#frame._setDeferredKeyCommands(
       (sample, focusId) => this.#runCommandKeys(sample, focusId)?.type === "consume",
@@ -806,10 +819,14 @@ export class Window extends WindowBody {
     this.#policy = new WindowFramePolicyController({
       command: (command) => this.#frame.sendCommand(command),
     });
-    widgetKernel(this.#frame).onWindowFrameEvent(({ event }) => this.#policy.emit(event));
+    widgetKernel(this.#frame).onWindowFrameEvent(({ event }) => {
+      this.#policy.emit(event);
+    });
     this.#wireTitle();
     // Its toolbar items' content goes with it, placed on the toolbar or not.
-    this.own(() => disposeToolbarItems(untrack(() => this.#toolbarItems.get())));
+    this.own(() => {
+      disposeToolbarItems(untrack(() => this.#toolbarItems.get()));
+    });
     // The document it shows, from the start; its host then gives the window
     // what a document window has before it is shown.
     if (document) {
@@ -861,7 +878,9 @@ export class Window extends WindowBody {
       return;
     });
     const hovered = signal(false);
-    pill.onHoverChange((on) => hovered.set(on));
+    pill.onHoverChange((on) => {
+      hovered.set(on);
+    });
     const shown = computed(() => {
       // Touch is the host's to say, readable once mounted (a frame-state
       // publication follows the mount).
@@ -981,13 +1000,8 @@ export class Window extends WindowBody {
   }
 
   /** The renderer mounts the frame; the Window itself is its content child. */
-  protected override mount<TTarget, TTree>(
-    renderer: WidgetRenderer<TTarget, TTree>,
-    target: TTarget,
-    environment?: UiEnvironment,
-    options: WidgetMountOptions = {},
-  ): MountedWidgetTree<TTarget, TTree> {
-    return widgetKernel(this.#frame).mount(renderer, target, environment, options);
+  protected override mountRootNode(): WidgetNode {
+    return this.#frame;
   }
 
   override _mountableAsRoot(): boolean {
@@ -1018,12 +1032,6 @@ export class Window extends WindowBody {
    */
   private frameId(): WidgetId {
     return this.#frame.id;
-  }
-
-  /** Observe pointers anywhere on the window, titlebar and resize grip included. */
-  private onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
-    widgetKernel(this.#frame).onPointerEvent(...args);
-    return this;
   }
 
   /**
@@ -1079,7 +1087,8 @@ export class Window extends WindowBody {
   /**
    * Prints `content` without ever showing it — a report, a listing, pages
    * composed only for paper — on this window's page setup. The window must be
-   * showing. It keeps the content until the next print.
+   * showing. The content is released (disposed) once the print has ended, or
+   * at the next print on a renderer that cannot tell when it ends.
    *
    * @example
    * ```wren
@@ -1223,7 +1232,9 @@ export class Window extends WindowBody {
         walk(command.getChildren());
       }
     };
-    untrack(() => walk(this.#commands.get()));
+    untrack(() => {
+      walk(this.#commands.get());
+    });
     let exactMatch = false;
     for (const exact of [true, false]) {
       if (!exact && exactMatch) break;
@@ -1625,7 +1636,7 @@ export class Window extends WindowBody {
   /** Whether the window is rolled up to its titlebar. */
   #toolbarRolledUp(): boolean {
     this.#frameStateTick.get();
-    return this.#frame.lifecycle === "mounted" && (this.frameState().collapsed ?? false);
+    return this.#frame.lifecycle === "mounted" && this.frameState().collapsed;
   }
 
   /** Makes the slot the first time the window gets a toolbar, and keeps it
@@ -1652,7 +1663,9 @@ export class Window extends WindowBody {
       effect(() => {
         const wanted = this.#toolbarWanted();
         const rolledUp = this.#toolbarRolledUp();
-        untrack(() => this.#placeToolbarSlot(slot, wanted, rolledUp));
+        untrack(() => {
+          this.#placeToolbarSlot(slot, wanted, rolledUp);
+        });
       });
       return dispose;
     });
@@ -1810,9 +1823,9 @@ export class Window extends WindowBody {
   #notifyPaletteOpening(): Promise<void> {
     const settled = Array.from(this.#paletteOpening, (handler) => {
       try {
-        return Promise.resolve(handler()).catch((error: unknown) =>
-          console.warn("[command-palette] an opening listener failed:", error),
-        );
+        return Promise.resolve(handler()).catch((error: unknown) => {
+          console.warn("[command-palette] an opening listener failed:", error);
+        });
       } catch (error) {
         console.warn("[command-palette] an opening listener failed:", error);
         return Promise.resolve();
@@ -1932,7 +1945,10 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     // The host before the lifetime: a show that cannot happen keeps nothing.
     const host = windowHostFor(owner, environment);
-    if (lifetime) keepWindow(lifetime, this, () => this.leave());
+    if (lifetime)
+      keepWindow(lifetime, this, () => {
+        this.leave();
+      });
     this.#host = host;
     const shown = host.present(this, {
       owner,
@@ -1958,7 +1974,9 @@ export class Window extends WindowBody {
     const frame: WidgetNode = this.#frame;
     if (joining && frame.lifecycle === "detached") {
       markWindowOpening(joining, this);
-      const settled = () => windowSettled(joining, this);
+      const settled = () => {
+        windowSettled(joining, this);
+      };
       this.own(settled);
       this.afterMount(settled);
       if (shown instanceof Promise) void shown.then(settled, settled);
@@ -2178,7 +2196,9 @@ export class Window extends WindowBody {
         const next = value.get();
         if (next === previous) return;
         previous = next;
-        untrack(() => handler(next));
+        untrack(() => {
+          handler(next);
+        });
       }),
     );
   }
@@ -2292,16 +2312,16 @@ export class Window extends WindowBody {
 
   /** Whether the window is asking for attention (its taskbar button pulses). */
   attention(): boolean {
-    return this.frameState().attention ?? false;
+    return this.frameState().attention;
   }
 
   /** Whether the window is maximized. */
   isMaximized(): boolean {
-    return this.frameState().maximized ?? false;
+    return this.frameState().maximized;
   }
 
   private isOnCurrentWorkspace(): boolean {
-    return !(this.frameState().offDesktop ?? false);
+    return !this.frameState().offDesktop;
   }
 
   private instanceKey(): string | number | null {
@@ -2611,7 +2631,12 @@ export class Window extends WindowBody {
     return this.appearance({ iconImage: imageUrl ?? null });
   }
 
-  /** Shows these pixels as the window's icon (its taskbar button); null restores the app's. */
+  /**
+   * Shows these pixels as the window's icon (its taskbar button); null restores the app's.
+   *
+   * @wren-ts-only A window icon as raw pixels is for programs that produce pixels themselves
+   * (an emulator's guest windows); a Wren program names its icon with setIcon.
+   */
   setIconPixels(pixels: CanvasPixels | null): this {
     return this.appearance({ iconPixels: pixels });
   }

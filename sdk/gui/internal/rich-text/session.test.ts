@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { richFontRuns } from "./font-state.ts";
 import { expect, test } from "bun:test";
 import { RichEditingSession, type RichEditingCommand } from "./session.ts";
@@ -99,6 +100,8 @@ test("policy failure during HTML insertion preserves exact failure and both owne
     policy: {
       ...options.policy,
       allowUrl: () => {
+        // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw failure;
       },
     },
@@ -505,6 +508,8 @@ test("remote admission failure retains the original error and current document",
     policy: {
       ...options.policy,
       allowUrl: () => {
+        // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw failure;
       },
     },
@@ -582,7 +587,10 @@ test("receiving an empty document clamps to its editable boundary without retain
     anchor: { path: [0, 0], offset: 0 },
     focus: { path: [0, 0], offset: 0 },
   });
-  const caret = received.document.current.treeSelection!.focus;
+  const caret = requiredFixtureValue(
+    received.document.current.treeSelection,
+    "receiving an empty document clamps to its editable boundary without retaining an old path requires received.document.current.treeSelection",
+  ).focus;
   expect(Object.isFrozen(caret)).toBe(true);
   expect(Object.isFrozen(caret.path)).toBe(true);
   expect(owner.input({ type: "insert-text", text: "X" }).document.current.html).toBe(

@@ -8,15 +8,15 @@ import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 
 import { literalCaption, openMenu } from "../../../sdk/gui/menu.ts";
 import { loadAppModule } from "../../../sdk/system/apps.ts";
-import { showConsole, reload, listScripts, setEnabled, SCRIPTS_DIR } from "./index.ts";
+import { showConsole, reload, listScripts, setEnabled, scriptsDir } from "./index.ts";
 
 export async function openScriptsMenu(anchor: { left: number; bottom: number }) {
   const items: Menu[] = [
-    new Menu("Show Console").onClick(() => void showConsole()),
-    new Menu("Reload Scripts").onClick(() => void reload()),
+    new Menu("Show Console").onClick(() => showConsole()),
+    new Menu("Reload Scripts").onClick(() => reload()),
     new Menu("Open Scripts Folder…").onClick(async () => {
       const filer = await loadAppModule("filer");
-      filer.openFile?.({ path: SCRIPTS_DIR });
+      filer.openFile?.({ path: scriptsDir });
     }),
   ];
   const list = await listScripts();
@@ -25,8 +25,8 @@ export async function openScriptsMenu(anchor: { left: number; bottom: number }) 
     for (const s of list) {
       items.push(
         new Menu(literalCaption(s.name))
-          .checked(!!s.enabled)
-          .onClick(() => void setEnabled(s.name, !s.enabled)),
+          .checked(s.enabled)
+          .onClick(() => setEnabled(s.name, !s.enabled)),
       );
     }
   }

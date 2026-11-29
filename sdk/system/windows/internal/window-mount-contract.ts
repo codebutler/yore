@@ -1,6 +1,7 @@
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { DocumentCfg } from "../../documents/model.ts";
+import type { WindowDocument } from "../../../gui/internal/document.ts";
 
 type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
@@ -26,6 +27,9 @@ export interface WindowManifest {
   noActivate?: boolean;
   noTaskButton?: boolean;
   utility?: boolean;
+  /** A tool window its maker will own (a dock panel's float): a host with
+   *  real OS windows keeps it above its owner as a utility window. */
+  toolWindow?: boolean;
   compact?: boolean;
   paper?: boolean;
   sticky?: boolean;
@@ -65,7 +69,10 @@ export interface WindowManifest {
   onClose?: (win: Window) => void | Promise<void>;
   /** Compatibility declaration: every toolkit root is already isolated. */
   isolated?: boolean;
-  document?: DocumentCfg | null;
+  /** The document chrome: an editor's `DocumentCfg` (installed when the
+   *  window mounts), or a document kind's `WindowDocument` the window is made
+   *  to show (`WindowOptions.document`; the kind installs its chrome). */
+  document?: DocumentCfg | WindowDocument | null;
   singleton?: boolean;
   instanceKey?: string | number | null;
   rememberGeom?: boolean;

@@ -101,6 +101,8 @@ export {
   type PropertyFont,
 } from "./property-font.ts";
 export { SearchField, type SearchFieldOptions } from "./internal/widgets/search-field.ts";
+export * from "./address-field.ts";
+export { slashCrumbs } from "./internal/widgets/address-field.ts";
 export type { SelectEntry, SelectHeader, SelectOption } from "./internal/widgets/select-types.ts";
 export { Spacer } from "./internal/widgets/spacer.ts";
 export { TabbedPane } from "./internal/widgets/tabbed-pane.ts";

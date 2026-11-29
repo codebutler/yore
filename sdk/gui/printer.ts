@@ -23,6 +23,7 @@
  */
 
 import { Font } from "../std/font.ts";
+import { requiredItem } from "../std/array.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { Text } from "./internal/widgets/text.ts";
 import { foregroundColor } from "./internal/widgets/widget.ts";
@@ -45,6 +46,8 @@ export class PrintDocument {
   #font = new Font("", 14);
 
   /** An empty document: one page, the default 14-pixel Font. */
+  // The explicit documented constructor is part of the generated Wren factory surface.
+  // oxlint-disable-next-line no-useless-constructor
   constructor() {}
 
   /**
@@ -84,7 +87,7 @@ export class PrintDocument {
    * @wren-text text
    */
   line(text: string = ""): this {
-    const page = this.#pages[this.#pages.length - 1]!;
+    const page = requiredItem(this.#pages, this.#pages.length - 1);
     for (const part of text.split("\n")) page.push({ text: part, font: this.#font });
     return this;
   }
@@ -121,7 +124,7 @@ export class PrintDocument {
 
   /** The document, as text: how many pages it has. */
   toString(): string {
-    return `PrintDocument (${this.pageCount} pages)`;
+    return `PrintDocument (${String(this.pageCount)} pages)`;
   }
 }
 
@@ -137,7 +140,7 @@ export interface PrinterOptions {
  *  on is not a blank sheet; a document with nothing on it is null. */
 function printedPages(doc: PrintDocument): Box | null {
   const pages = doc.pages();
-  while (pages.length > 1 && pages[pages.length - 1]!.length === 0) pages.pop();
+  while (pages.length > 1 && requiredItem(pages, pages.length - 1).length === 0) pages.pop();
   if (pages.every((page) => page.length === 0)) return null;
   return new Box().foreground(foregroundColor()).children(
     pages.map((lines, index) => {

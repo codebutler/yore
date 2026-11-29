@@ -11,5 +11,7 @@ count.set(21);
 if (seen !== 42) throw new Error("Reactive update failed");
 dispose();
 count.set(22);
+// A reactive callback can mutate captured seen; preserve this compiler control oracle.
+// oxlint-disable-next-line typescript/no-unnecessary-condition
 if (seen !== 42) throw new Error("Effect disposal failed");
 console.log(seen);

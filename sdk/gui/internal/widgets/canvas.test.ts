@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
@@ -22,12 +24,12 @@ test("Canvas routes semantic resize samples without exposing a rendering context
     size = { width, height };
     canvas.backing(width, height);
   });
-  canvas.mount(renderer, "canvas-resize");
+  widgetKernel(canvas).mount(renderer, "canvas-resize");
 
   renderer.emit({ type: "resize", id: canvas.id, width: 480, height: 270 });
 
   expect(size).toEqual({ width: 480, height: 270 });
-  expect(canvas.state.content.canvasSurface).toMatchObject({
+  expect(widgetKernel(canvas).state.content.canvasSurface).toMatchObject({
     width: 480,
     height: 270,
     fixed: true,
@@ -40,7 +42,7 @@ test("Canvas exposes committed text and composition as one semantic input stream
   const canvas = new Canvas();
   const received: unknown[] = [];
   canvas.onTextInput((input) => received.push(input));
-  canvas.mount(renderer, "canvas-text-input");
+  widgetKernel(canvas).mount(renderer, "canvas-text-input");
 
   renderer.emit({
     type: "text-input",
@@ -55,7 +57,7 @@ test("Canvas exposes committed text and composition as one semantic input stream
     { type: "cancel-composition" },
     { type: "text", text: "日" },
   ]);
-  expect(canvas.state.interactions.textInput).toBe(true);
+  expect(widgetKernel(canvas).state.interactions.textInput).toBe(true);
   canvas.dispose();
 });
 
@@ -64,7 +66,7 @@ test("Canvas claims narrow pixel blitting through renderer commands", () => {
   const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) } as CanvasPixels;
   const canvas = new Canvas().backing(160, 90);
   renderer.commandResults.push({ type: "none" }, { type: "none" });
-  canvas.mount(renderer, "imperative-canvas");
+  widgetKernel(canvas).mount(renderer, "imperative-canvas");
 
   canvasBlitTarget(canvas).blitPixels(pixels, 0, 0);
   canvasBlitTarget(canvas).blitPixels(pixels, 0, 0, undefined, { width: 320, height: 180 });
@@ -94,11 +96,13 @@ test("late guest frames are dropped after their Canvas is disposed", () => {
   const renderer = new RecordingRenderer();
   const canvas = new Canvas().backing(1, 1);
   const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) } as CanvasPixels;
-  canvas.mount(renderer, "late-guest-frame");
+  widgetKernel(canvas).mount(renderer, "late-guest-frame");
   const blit = canvasBlitTarget(canvas);
   canvas.dispose();
 
-  expect(() => blit.blitPixels(pixels, 0, 0)).not.toThrow();
+  expect(() => {
+    blit.blitPixels(pixels, 0, 0);
+  }).not.toThrow();
   expect(renderer.commands).toHaveLength(0);
 });
 
@@ -109,10 +113,10 @@ test("Canvas retains native-boundary metadata and dynamic cursors as typed state
     .noDrag()
     .cursorImage("data:image/png;base64,AAAA", 3, 5);
 
-  expect(canvas.state.content.elementId).toBe("guest-screen");
-  expect(canvas.state.semantics.capturesInput).toBe(true);
-  expect(canvas.state.interactions.dragBlock).toBe(true);
-  expect(canvas.state.paint.cursor).toEqual({
+  expect(widgetKernel(canvas).state.content.elementId).toBe("guest-screen");
+  expect(widgetKernel(canvas).state.semantics.capturesInput).toBe(true);
+  expect(widgetKernel(canvas).state.interactions.dragBlock).toBe(true);
+  expect(widgetKernel(canvas).state.paint.cursor).toEqual({
     image: "data:image/png;base64,AAAA",
     hotspot: [3, 5],
     fallback: "default",
@@ -122,7 +126,7 @@ test("Canvas retains native-boundary metadata and dynamic cursors as typed state
 test("Canvas retains engine focus policy without exposing its native element", () => {
   const canvas = new Canvas().keepFocused().capturesInput();
 
-  expect(canvas.snapshot()).toMatchObject({
+  expect(widgetKernel(canvas).snapshot()).toMatchObject({
     state: {
       content: { canvasSurface: { refocusWithinWindow: true } },
       semantics: { capturesInput: true },
@@ -140,10 +144,12 @@ test("Canvas reports a worker-drawn frame as a commit the renderer can resample"
     displayPaced: true,
   };
   renderer.commandResults.push({ type: "canvas-transfer", transfer }, { type: "none" });
-  canvas.mount(renderer, "worker-canvas");
+  widgetKernel(canvas).mount(renderer, "worker-canvas");
 
   // Only a worker surface has frames the main thread cannot see.
-  expect(() => commitCanvasWorkerFrame(canvas)).toThrow();
+  expect(() => {
+    commitCanvasWorkerFrame(canvas);
+  }).toThrow();
 
   transferCanvasToWorker(canvas, 64, 48);
   commitCanvasWorkerFrame(canvas);
@@ -160,7 +166,7 @@ test("Canvas forwards each renderer frame callback to onWorkerFrameDue", () => {
   const canvas = new Canvas();
   let due = 0;
   onCanvasWorkerFrameDue(canvas, () => due++);
-  canvas.mount(renderer, "worker-frame-callback");
+  widgetKernel(canvas).mount(renderer, "worker-frame-callback");
 
   renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
   renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
@@ -177,7 +183,7 @@ test("Canvas mirrors another window by frame identity and releases it", () => {
     { type: "none" },
     { type: "canvas-mirror", width: 0, height: 0 },
   );
-  canvas.mount(renderer, "window-mirror");
+  widgetKernel(canvas).mount(renderer, "window-mirror");
 
   expect(mirrorWindowOnCanvas(canvas, 7 as never, 240, 160)).toEqual({ width: 240, height: 120 });
   expect(renderer.commands.at(-1)).toEqual({
@@ -194,29 +200,36 @@ test("Canvas mirrors another window by frame identity and releases it", () => {
 
 test("Canvas declares itself opaque as retained surface state", () => {
   const canvas = new Canvas();
-  expect(canvas.state.content.canvasSurface?.opaque ?? false).toBe(false);
+  expect(widgetKernel(canvas).state.content.canvasSurface?.opaque ?? false).toBe(false);
   canvas.opaque();
-  expect(canvas.state.content.canvasSurface).toMatchObject({ opaque: true });
+  expect(widgetKernel(canvas).state.content.canvasSurface).toMatchObject({ opaque: true });
   canvas.opaque(false);
-  expect(canvas.state.content.canvasSurface).toMatchObject({ opaque: false });
+  expect(widgetKernel(canvas).state.content.canvasSurface).toMatchObject({ opaque: false });
 });
 
 test("Canvas records Painter commands and expires the painter after the callback", () => {
   const renderer = new RecordingRenderer();
   const canvas = claimCanvasDrawing(new Canvas().backing(32, 24));
-  canvas.mount(renderer, "drawing");
+  widgetKernel(canvas).mount(renderer, "drawing");
   const drawing = canvasDrawing(canvas);
   let expired: (() => void) | undefined;
   drawing.paint((p) => {
     p.clear();
-    expired = () => p.clear();
+    expired = () => {
+      p.clear();
+    };
   });
   expect(renderer.commands.at(-1)).toEqual({
     type: "canvas-surface",
     id: canvas.id,
     action: { type: "draw", commands: [{ op: "clear", color: null }] },
   });
-  expect(() => expired!()).toThrow();
+  expect(() => {
+    requiredFixtureValue(
+      expired,
+      "Canvas records Painter commands and expires the painter after the callback requires expired",
+    )();
+  }).toThrow();
   canvas.dispose();
   expect(() => drawing.readPixels()).toThrow("not mounted");
 });
@@ -235,10 +248,10 @@ test("Canvas retains dimensions when renderer cleanup fails after backing commit
     return originalCommand(tree, command);
   };
   const canvas = claimCanvasDrawing(new Canvas().backing(4, 3));
-  canvas.mount(renderer, "committed-backing-cleanup-failure");
+  widgetKernel(canvas).mount(renderer, "committed-backing-cleanup-failure");
 
   expect(() => canvas.backing(8, 6)).toThrow(CanvasBackingCommittedError);
-  expect(canvas.state.content.canvasSurface).toMatchObject({
+  expect(widgetKernel(canvas).state.content.canvasSurface).toMatchObject({
     width: 8,
     height: 6,
     fixed: true,
@@ -256,18 +269,22 @@ test("Canvas rolls its backing back when the renderer rejects an allocation", ()
   };
   const canvas = new Canvas().backing(4, 3);
   canvasBlitTarget(canvas);
-  canvas.mount(renderer, "rejected-backing");
+  widgetKernel(canvas).mount(renderer, "rejected-backing");
 
   expect(() => canvas.backing(8, 6)).toThrow("allocation failed");
-  expect(canvas.state.content.canvasSurface).toMatchObject({ width: 4, height: 3, fixed: true });
+  expect(widgetKernel(canvas).state.content.canvasSurface).toMatchObject({
+    width: 4,
+    height: 3,
+    fixed: true,
+  });
   canvas.dispose();
 });
 
 test("an unclaimed canvas takes one profile, lazily, and keeps it", () => {
   const canvas = new Canvas();
-  expect(canvas.state.content.canvasSurface?.profile).toBe("unclaimed");
+  expect(widgetKernel(canvas).state.content.canvasSurface?.profile).toBe("unclaimed");
   claimCanvasDrawing(canvas);
-  expect(canvas.state.content.canvasSurface?.profile).toBe("drawing");
+  expect(widgetKernel(canvas).state.content.canvasSurface?.profile).toBe("drawing");
   expect(() => canvasBlitTarget(canvas)).toThrow("already claimed");
   canvas.dispose();
 });
@@ -275,9 +292,9 @@ test("an unclaimed canvas takes one profile, lazily, and keeps it", () => {
 test("Canvas fails an uncertain worker transfer closed", () => {
   const renderer = new RecordingRenderer();
   const worker = new Canvas();
-  worker.mount(renderer, "failed-worker-claim");
+  widgetKernel(worker).mount(renderer, "failed-worker-claim");
   expect(() => transferCanvasToWorker(worker, 4, 4)).toThrow("no canvas transfer");
-  expect(worker.state.content.canvasSurface).toMatchObject({
+  expect(widgetKernel(worker).state.content.canvasSurface).toMatchObject({
     profile: "worker",
     fixed: true,
     width: 4,

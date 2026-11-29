@@ -105,7 +105,7 @@ export function initializeWindowSize(
       if (authored.width === null && authored.height === null) {
         appWindow.setGeometry({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
         console.warn(
-          `[mountWindow] "${request.app}/${request.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`,
+          `[mountWindow] "${request.app}/${request.title}" has no width/height — using ${String(DEFAULT_WIDTH)}x${String(DEFAULT_HEIGHT)} fallback. Pass {width, height} to the manifest.`,
         );
       }
     });

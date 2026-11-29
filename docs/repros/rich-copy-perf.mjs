@@ -197,7 +197,7 @@ export async function run(strategy = "worker", renderer = "dom") {
       }
     }
   } finally {
-    unbind?.();
+    await unbind?.();
     wrapper.remove();
     if (descriptor) Object.defineProperty(navigator, "clipboard", descriptor);
     else delete navigator.clipboard;

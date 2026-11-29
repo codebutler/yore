@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   buildSearchUrl,
@@ -112,7 +113,7 @@ test("a superseded catalog search cannot append stale results", async () => {
         });
       return { games: [{ id: "new", title: "New" }], total: 1 };
     },
-    resolve: async () => ({ url: "movie", name: "Movie" }),
+    resolve: () => fixturePromise(() => ({ url: "movie", name: "Movie" })),
     fetch: globalThis.fetch,
   });
   const pending = store.start();
@@ -129,12 +130,12 @@ test("a superseded catalog search cannot append stale results", async () => {
 test("Back cancels a movie download even when the server completes it late", async () => {
   let finish!: (value: { url: string; name: string }) => void;
   const store = createFlashStore({
-    search: async () => ({ games: [], total: 0 }),
+    search: () => fixturePromise(() => ({ games: [], total: 0 })),
     resolve: () =>
       new Promise((resolve) => {
         finish = resolve;
       }),
-    fetch: (async () => new Response(new Uint8Array([1]))) as typeof fetch,
+    fetch: (() => fixturePromise(() => new Response(new Uint8Array([1])))) as typeof fetch,
   });
   const pending = store.launch({ id: "game", title: "Game" });
   expect(store.mode.get()).toBe("loading");
@@ -149,11 +150,13 @@ test("pagination appends stable items and stops after an empty page", async () =
   const starts: number[] = [];
   const game = { id: "first", title: "First" };
   const store = createFlashStore({
-    search: async (_query, options) => {
-      starts.push(options?.start ?? 0);
-      return { games: starts.length === 1 ? [game] : [], total: 100 };
+    search: (_query, options) => {
+      return fixturePromise(() => {
+        starts.push(options?.start ?? 0);
+        return { games: starts.length === 1 ? [game] : [], total: 100 };
+      });
     },
-    resolve: async () => ({ url: "movie", name: "Movie" }),
+    resolve: () => fixturePromise(() => ({ url: "movie", name: "Movie" })),
     fetch: globalThis.fetch,
   });
   await store.start();
@@ -166,11 +169,13 @@ test("pagination appends stable items and stops after an empty page", async () =
 
 test("movie fetch does not receive the dependency object as its receiver", async () => {
   const store = createFlashStore({
-    search: async () => ({ games: [], total: 0 }),
-    resolve: async () => ({ url: "movie.swf", name: "Movie" }),
-    fetch: async function (this: unknown) {
-      if (this !== undefined) throw new TypeError("Illegal invocation");
-      return new Response(new Uint8Array([1, 2, 3]));
+    search: () => fixturePromise(() => ({ games: [], total: 0 })),
+    resolve: () => fixturePromise(() => ({ url: "movie.swf", name: "Movie" })),
+    fetch: function (this: unknown) {
+      return fixturePromise(() => {
+        if (this !== undefined) throw new TypeError("Illegal invocation");
+        return new Response(new Uint8Array([1, 2, 3]));
+      });
     } as typeof fetch,
   });
   expect(await store.launch({ id: "movie", title: "Movie" })).toEqual({

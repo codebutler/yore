@@ -42,10 +42,13 @@ import { fileURLToPath } from "node:url";
 
 // Keep the CLI and fixture tests on the same path without reloading TypeScript
 // in a fresh process for each import form.
+/** @param {string} root @param {{log?:(message:string)=>void,error?:(message:string)=>void}} options */
 export function runPlatformImportsGate(root, { log = console.log, error = console.error } = {}) {
   const platformDir = join(root, "sdk/platform");
 
+  /** @type {string[]} */
   const files = [];
+  /** @param {string} p */
   const walk = (p) => {
     for (const e of readdirSync(p)) {
       const full = join(p, e);
@@ -55,6 +58,7 @@ export function runPlatformImportsGate(root, { log = console.log, error = consol
   };
   walk(platformDir);
 
+  /** @type {string[]} */
   const findings = [];
   for (const file of files) {
     const rel = relative(root, file);
@@ -80,11 +84,12 @@ export function runPlatformImportsGate(root, { log = console.log, error = consol
       if (inJs || (inGui && !rel.endsWith(".test.ts") && kind === "runtime")) {
         const { line } = src.getLineAndCharacterOfPosition(node.getStart());
         findings.push(
-          `${rel}:${line + 1}: imports ${spec} (resolves into ${inJs ? "js/**" : "sdk/gui/**"})`,
+          `${rel}:${String(line + 1)}: imports ${spec} (resolves into ${inJs ? "js/**" : "sdk/gui/**"})`,
         );
       }
     };
 
+    /** @param {ts.Node} node */
     const visit = (node) => {
       if (
         (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -92,13 +97,13 @@ export function runPlatformImportsGate(root, { log = console.log, error = consol
         ts.isStringLiteral(node.moduleSpecifier)
       ) {
         const typeOnly = ts.isImportDeclaration(node)
-          ? node.importClause?.isTypeOnly === true ||
+          ? node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword ||
             (!node.importClause?.name &&
               node.importClause?.namedBindings &&
               ts.isNamedImports(node.importClause.namedBindings) &&
               node.importClause.namedBindings.elements.length > 0 &&
               node.importClause.namedBindings.elements.every((element) => element.isTypeOnly))
-          : node.isTypeOnly === true ||
+          : node.isTypeOnly ||
             (node.exportClause &&
               ts.isNamedExports(node.exportClause) &&
               node.exportClause.elements.length > 0 &&
@@ -145,7 +150,7 @@ export function runPlatformImportsGate(root, { log = console.log, error = consol
     );
     for (const f of findings) error("  " + f);
     error(
-      `\n${findings.length} upward import(s). Platform is the bottom layer — hoist the ` +
+      `\n${String(findings.length)} upward import(s). Platform is the bottom layer — hoist the ` +
         "shared leaf module down into sdk/ (e.g. sdk/platform/vendors/term/), or invert " +
         "the dependency behind a platform-declared interface. Explicit erased type-only " +
         "dependencies into sdk/gui are allowed; dependencies into js always fail.",
@@ -153,7 +158,7 @@ export function runPlatformImportsGate(root, { log = console.log, error = consol
     return 1;
   }
   log(
-    `✓ platform-imports gate: ${files.length} sdk/platform files have no js/** or runtime sdk/gui/** imports.`,
+    `✓ platform-imports gate: ${String(files.length)} sdk/platform files have no js/** or runtime sdk/gui/** imports.`,
   );
 
   return 0;
@@ -162,7 +167,11 @@ export function runPlatformImportsGate(root, { log = console.log, error = consol
 // Run as a CLI (bun scripts/check-platform-imports.mjs), importable as a function from tests.
 // `import.meta.main` is bun/node-24+ only; the argv comparison keeps the gate
 // from silently exiting 0 on an older runtime.
+/** @type {unknown} */
+const mainFlag = Reflect.get(import.meta, "main");
+const invocationPath = process.argv.at(1);
 const invokedDirectly =
-  import.meta.main ??
-  (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]));
+  typeof mainFlag === "boolean"
+    ? mainFlag
+    : invocationPath && fileURLToPath(import.meta.url) === resolve(invocationPath);
 if (invokedDirectly) process.exitCode = runPlatformImportsGate(process.cwd());

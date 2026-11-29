@@ -1,3 +1,6 @@
+import type { SyncVfsClient as SyncClient } from "../../sdk/system/kernel/futex.ts";
+import type { createVfsFs as makeVfsFs } from "../../sdk/lib/emscripten-vfs-fs.ts";
+import type { workerFramePublisher as framePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
 import type {
   Tic80CanvasTransfer,
   Tic80FileSystem,
@@ -27,7 +30,20 @@ import type {
 let hostReady: Promise<Tic80WorkerHost> | null = null;
 function loadHost(base: string): Promise<Tic80WorkerHost> {
   hostReady ??= import(new URL("sdk/platform/vendors/tic80-worker-host.ts", base).href).then(
-    ({ installTic80WorkerHost }) => installTic80WorkerHost(),
+    (namespace: unknown) => {
+      if (
+        namespace === null ||
+        typeof namespace !== "object" ||
+        !("installTic80WorkerHost" in namespace) ||
+        typeof namespace.installTic80WorkerHost !== "function"
+      ) {
+        throw new TypeError("Missing installTic80WorkerHost worker entry point");
+      }
+      // This URL names our pinned worker host; validate its entry point before
+      // applying the host ABI, retaining the original factory and return value.
+      const install = namespace.installTic80WorkerHost as () => Tic80WorkerHost;
+      return install();
+    },
   );
   return hostReady;
 }
@@ -92,15 +108,46 @@ async function typeKeys(text: string): Promise<void> {
 // wakes us through the `go` message.
 async function boot(msg: BootMessage): Promise<void> {
   const host = await loadHost(msg.base);
-  const { workerFramePublisher } = await import(
+  const publisherNamespace: unknown = await import(
     new URL("sdk/lib/worker-frame-publisher.ts", msg.base).href
   );
+  if (
+    publisherNamespace === null ||
+    typeof publisherNamespace !== "object" ||
+    !("workerFramePublisher" in publisherNamespace) ||
+    typeof publisherNamespace.workerFramePublisher !== "function"
+  ) {
+    throw new TypeError("Missing workerFramePublisher worker entry point");
+  }
+  const workerFramePublisher = publisherNamespace.workerFramePublisher as typeof framePublisher;
   const here = msg.base;
-  const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
+  const [clientNamespace, fsNamespace] = await Promise.all<[unknown, unknown]>([
     import(new URL("sdk/system/kernel/futex.ts", here).href),
     import(new URL("sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
-  const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
+  if (
+    clientNamespace === null ||
+    typeof clientNamespace !== "object" ||
+    !("SyncVfsClient" in clientNamespace) ||
+    typeof clientNamespace.SyncVfsClient !== "function"
+  ) {
+    throw new TypeError("Missing SyncVfsClient worker entry point");
+  }
+  if (
+    fsNamespace === null ||
+    typeof fsNamespace !== "object" ||
+    !("createVfsFs" in fsNamespace) ||
+    typeof fsNamespace.createVfsFs !== "function"
+  ) {
+    throw new TypeError("Missing createVfsFs worker entry point");
+  }
+  const SyncVfsClient = clientNamespace.SyncVfsClient as typeof SyncClient;
+  const createVfsFs = fsNamespace.createVfsFs as typeof makeVfsFs;
+  const client = new SyncVfsClient(msg.sab, {
+    onGo: () => {
+      self.postMessage({ type: "go" });
+    },
+  });
   // Push-driven: the console draws on its own loop and takes no frame
   // callbacks, so it only commits. Measured without this under the
   // html-in-canvas compositor: 13 frames drawn, 1 shown.
@@ -119,16 +166,22 @@ async function boot(msg: BootMessage): Promise<void> {
     canvas,
     arguments: [],
     locateFile: (path) => (path === "tic80.wasm" ? msg.base + "vendor/tic80/tic80.wasm" : path),
-    showAddPopup: (callback) => callback(null, null),
+    showAddPopup: (callback) => {
+      callback(null, null);
+    },
     print: (value) => {
-      const text = String(value);
+      const text = value;
       self.postMessage({ type: "log", text });
       if (text.includes("type help")) self.postMessage({ type: "console-ready" });
     },
-    printErr: (value) => self.postMessage({ type: "err", text: String(value) }),
+    printErr: (value) => {
+      self.postMessage({ type: "err", text: value });
+    },
     setStatus: () => {},
     monitorRunDependencies: () => {},
-    onRuntimeInitialized: () => self.postMessage({ type: "ready" }),
+    onRuntimeInitialized: () => {
+      self.postMessage({ type: "ready" });
+    },
   };
 
   try {

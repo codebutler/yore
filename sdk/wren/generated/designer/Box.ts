@@ -19,6 +19,11 @@ export const BoxDesign: DesignerControl = {
   },
   container: "place",
   flow: null,
+  flowBy: {
+    direction: "flow",
+    columns: "gridColumns",
+    rowSizes: "gridRowSizes",
+  },
   slots: [],
   rows: [
     {
@@ -196,6 +201,16 @@ export const BoxDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "padX",
+      label: "Horizontal Padding",
+      description: "Sets the padding on the left and right, in pixels.",
+      kind: "number",
+      setter: "padX",
+      reader: "getPadX",
+      default: 0,
+      derived: true,
+    },
+    {
       key: "justify",
       label: "Justify",
       description:
@@ -228,6 +243,15 @@ export const BoxDesign: DesignerControl = {
       default: "start",
     },
     {
+      key: "opacity",
+      label: "Opacity",
+      description: "Sets how opaque the widget is, from 0 (invisible) to 1.",
+      kind: "number",
+      setter: "opacity",
+      reader: "getOpacity",
+      default: 1,
+    },
+    {
       key: "padding",
       label: "Padding",
       description: "Sets the padding on all four sides, in pixels (the same as p).",
@@ -242,6 +266,7 @@ export const BoxDesign: DesignerControl = {
       description:
         "The heights of a grid box's rows, as relative shares: \"1 1 2\" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.",
       kind: "text",
+      format: "tracks",
       setter: "gridRowSizes",
       reader: "getGridRowSizes",
       default: "",
@@ -263,6 +288,16 @@ export const BoxDesign: DesignerControl = {
       setter: "tag",
       reader: "getTag",
       default: null,
+    },
+    {
+      key: "padY",
+      label: "Vertical Padding",
+      description: "Sets the padding on the top and bottom, in pixels.",
+      kind: "number",
+      setter: "padY",
+      reader: "getPadY",
+      default: 0,
+      derived: true,
     },
     {
       key: "visible",
@@ -320,4 +355,7 @@ export const BoxDesign: DesignerControl = {
       sample: "MouseSample",
     },
   ],
+  designOutline: "isBordered",
+  role: "container",
+  order: 170,
 };

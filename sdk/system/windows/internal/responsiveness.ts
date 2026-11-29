@@ -64,7 +64,9 @@ export class WindowResponsiveness {
     this.#cancelQuiet = null;
     this.#state = "deferred";
     this.hooks.changed(true, true);
-    this.#cancelRetry = this.hooks.scheduler.delay(this.#backoff, () => this.retry());
+    this.#cancelRetry = this.hooks.scheduler.delay(this.#backoff, () => {
+      this.retry();
+    });
   }
   retry(): void {
     if (this.#stopped || this.#state === "responsive") return;

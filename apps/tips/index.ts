@@ -29,7 +29,9 @@ export function create(context: AppFactoryContext) {
     (window) => buildTipsView(window, { requestClose: () => quitApp("tips") }),
     {
       onShow: (view) => view.refresh(),
-      onQuit: (view) => view.dispose(),
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
   return { ...app, openUrl: () => app.show() };

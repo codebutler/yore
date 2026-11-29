@@ -1,3 +1,5 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
+import { itemAt } from "../../std/array.ts";
 import { beginTextMeasureFrame, textMeasureLayout } from "./skia-text-measure-debug.ts";
 import { SkiaMeasureCache } from "./skia-measure-cache.ts";
 import { wordAround } from "./word-boundary.ts";
@@ -15,6 +17,7 @@ import { skiaColor, skiaRect } from "./skia-values.ts";
 import { fauxBold, isBoldWeight } from "../font-assets.ts";
 import { storageHost } from "../storage-host.ts";
 import { wrapSegments, type WrapBand, type WrapLine, type WrapSegment } from "./float-wrap.ts";
+import { badgeBox, badgeInner, badgeLabelPx } from "./badge-layout.ts";
 import type {
   StyledTextState,
   TextRangeState,
@@ -96,6 +99,9 @@ export interface StyledParagraphPaint {
     name: string,
     rect: { left: number; top: number; width: number; height: number },
     color: InputColor,
+    /** A badge's glyph: its label is drawn over it, so a host that draws
+     *  icons after the text (the tiles) draws this one before. */
+    badge?: boolean,
   ) => void;
 }
 
@@ -353,8 +359,20 @@ export function formatMissingGlyph({ codePoint, family }: MissingGlyph): string 
   );
 }
 
-export const consoleMissingGlyphSink: MissingGlyphSink = (missing) =>
+export const consoleMissingGlyphSink: MissingGlyphSink = (missing) => {
   console.warn(formatMissingGlyph(missing));
+};
+
+/** One shaping request; cancellation belongs to the caller, not the worker build. */
+export interface EditingLayoutRequest {
+  readonly value: string;
+  readonly style: ParagraphTypography;
+  readonly width: number;
+  readonly color?: InputColor;
+  readonly styled?: StyledParagraph | null;
+  readonly paint?: StyledParagraphPaint | null;
+  readonly signal?: AbortSignal;
+}
 
 /** Native shaping and line breaking; no browser font discovery or fallback. */
 export class SkiaParagraphText {
@@ -424,7 +442,8 @@ export class SkiaParagraphText {
     }
     let run = "";
     for (const character of text) {
-      if (!missing.has(character.codePointAt(0)!)) {
+      const point = character.codePointAt(0);
+      if (point === undefined || !missing.has(point)) {
         run += character;
         continue;
       }
@@ -460,7 +479,8 @@ export class SkiaParagraphText {
     range: IndexRange | null = null,
   ) {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
-    if (style.direction !== undefined && style.direction !== "ltr" && style.direction !== "rtl")
+    const direction: unknown = style.direction;
+    if (direction !== undefined && direction !== "ltr" && direction !== "rtl")
       throw new Error("Paragraph base direction must be resolved to ltr or rtl");
     const family = style.family ?? "ui",
       size = style.size;
@@ -701,7 +721,14 @@ export class SkiaParagraphText {
       this.#paragraphs++;
       // This discovery width does not cap intrinsic metrics: CanvasKit reports
       // max-content beyond it (covered by the 1,040,000px regression probe).
-      textMeasureLayout(() => paragraph!.layout(1e6), content.length, 1e6);
+      const initialParagraph = paragraph;
+      textMeasureLayout(
+        () => {
+          initialParagraph.layout(1e6);
+        },
+        content.length,
+        1e6,
+      );
       const missing = this.#unresolved(paragraph, family);
       // Tabs were laid out zero-wide; where each one starts on its unwrapped
       // line says how far it reaches.
@@ -731,14 +758,28 @@ export class SkiaParagraphText {
         fill(again, missing, tabs);
         paragraph = again.build();
         this.#paragraphs++;
-        textMeasureLayout(() => paragraph!.layout(1e6), content.length, 1e6);
+        const replacementParagraph = paragraph;
+        textMeasureLayout(
+          () => {
+            replacementParagraph.layout(1e6);
+          },
+          content.length,
+          1e6,
+        );
       }
+      const shapedParagraph = paragraph;
       const maxContentWidth = paragraph.getMaxIntrinsicWidth();
       // break-word permits emergency breaks and includes them in min-content.
       // A zero-width layout asks the shaper for its smallest indivisible runs,
       // preserving clusters and styled placeholders without inserting characters.
       if (emergencyWrap && !singleLine)
-        textMeasureLayout(() => paragraph!.layout(0), content.length, 0);
+        textMeasureLayout(
+          () => {
+            shapedParagraph.layout(0);
+          },
+          content.length,
+          0,
+        );
       const minContentWidth = singleLine
         ? maxContentWidth
         : emergencyWrap
@@ -754,7 +795,13 @@ export class SkiaParagraphText {
               (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
             ? maxContentWidth
             : inlineWidth;
-      textMeasureLayout(() => paragraph!.layout(layoutWidth), content.length, layoutWidth);
+      textMeasureLayout(
+        () => {
+          shapedParagraph.layout(layoutWidth);
+        },
+        content.length,
+        layoutWidth,
+      );
       const longestLine = content.length === 0 ? 0 : paragraph.getLongestLine();
       if (!Number.isFinite(longestLine) || longestLine < 0)
         throw new Error("Paragraph returned an invalid line width");
@@ -861,7 +908,7 @@ export class SkiaParagraphText {
       carry = 0;
     for (const piece of pieces) {
       if (piece.kind !== "text") {
-        const rect = rects[placeholder++];
+        const rect = itemAt(rects, placeholder++);
         if (piece.kind === "tab") {
           let index = 0;
           for (let i = 0; i < lines.length; i++) {
@@ -886,6 +933,10 @@ export class SkiaParagraphText {
 
   /** Whether wrap bands apply: a wrapping, horizontal paragraph with a
    *  width, beside at least one float. */
+  #assertActive(): void {
+    if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+  }
+
   #wraps(
     style: TypographyState,
     width: number | undefined,
@@ -905,7 +956,7 @@ export class SkiaParagraphText {
    *  each run of lines laid out at the width its band leaves. */
   #segments(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     wrap: readonly WrapBand[],
@@ -925,7 +976,10 @@ export class SkiaParagraphText {
         Math.max(lineWidth, floor),
         this.kit.BLACK,
         (paragraph) => {
-          const metrics = paragraph.getLineMetrics?.();
+          // Older host paragraphs can omit line metrics; retain the height-only fallback.
+          const compatible: { getLineMetrics?: () => ReturnType<Paragraph["getLineMetrics"]> } =
+            paragraph;
+          const metrics = compatible.getLineMetrics?.();
           lines = metrics
             ? metrics.map((line) => ({
                 start: line.startIndex + from,
@@ -978,7 +1032,9 @@ export class SkiaParagraphText {
       this.#drawn.size >= DRAW_CACHE_LIMIT ||
       this.#drawnCodeUnits + entry.cost > DRAW_CACHE_CODE_UNITS
     ) {
-      const [oldKey, oldEntry] = this.#drawn.entries().next().value!;
+      const oldest = this.#drawn.entries().next();
+      if (oldest.done) throw new Error("Paragraph draw cache accounting has no entry to evict");
+      const [oldKey, oldEntry] = oldest.value;
       // The least recently drawn entry is in the working set, so all are.
       const working = this.#frame > 0 && oldEntry.frame >= this.#frame - 1;
       if (
@@ -1031,8 +1087,8 @@ export class SkiaParagraphText {
     canvasText = false,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
-    if (this.#wraps(style, width, wrap))
-      return this.#measureWrapped(value, style, width!, styled, wrap);
+    if (width !== undefined && this.#wraps(style, width, wrap))
+      return this.#measureWrapped(value, style, width, styled, wrap);
     // Every ParagraphTypography field is a primitive or a plain value, so JSON is a
     // faithful key; differing key order only costs a miss, never a wrong hit.
     const key = JSON.stringify([canvasText, style, styled?.state.ranges]);
@@ -1061,7 +1117,7 @@ export class SkiaParagraphText {
    *  segments' (float-wrap.ts). Cached like any measure. */
   #measureWrapped(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     wrap: readonly WrapBand[],
@@ -1157,7 +1213,7 @@ export class SkiaParagraphText {
     paragraph: Paragraph,
     metrics: ParagraphMetrics,
     boxes: readonly Piece[],
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor,
     styled: StyledParagraph | null,
@@ -1346,7 +1402,7 @@ export class SkiaParagraphText {
   #draw(
     canvas: Canvas,
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     y: number,
     width: number,
@@ -1358,7 +1414,7 @@ export class SkiaParagraphText {
     selection: ParagraphSelection | null,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
-    const render = (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) =>
+    const render = (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) => {
       this.#paintParagraph(
         canvas,
         paragraph,
@@ -1374,6 +1430,7 @@ export class SkiaParagraphText {
         x,
         y,
       );
+    };
     // Paint color is baked into a paragraph; location and the current canvas
     // transform/clip are not. Keep all authored typography in the key.
     // A wrap segment (range) is laid out once per draw of its paragraph and
@@ -1392,7 +1449,7 @@ export class SkiaParagraphText {
     const key =
       styleKey === null || styleKey.includes("null")
         ? null
-        : `${canvasText ? 1 : 0}|${width}|${color.join(",")}|${styleKey}\0${value}`;
+        : `${String(canvasText ? 1 : 0)}|${String(width)}|${color.join(",")}|${styleKey}\0${value}`;
     const cost = key === null ? 0 : key.length + value.length;
     const cacheKey = cacheable && cost <= DRAW_CACHE_CODE_UNITS ? key : null;
     const hit = cacheKey === null ? undefined : this.#drawn.get(cacheKey);
@@ -1510,7 +1567,7 @@ export class SkiaParagraphText {
     styled: StyledParagraph | null = null,
     paint: StyledParagraphPaint | null = null,
   ) {
-    let retained: Paragraph | null = null;
+    const held: { paragraph: Paragraph | null } = { paragraph: null };
     const metrics = this.#layout(
       value + "\u200b",
       style,
@@ -1522,24 +1579,25 @@ export class SkiaParagraphText {
       paint,
       false,
       (paragraph) => {
-        retained = paragraph;
+        held.paragraph = paragraph;
         return true;
       },
       true,
     );
-    return this.#editingResult(value, style, retained!, metrics);
+    if (!held.paragraph) throw new Error("Editing layout did not retain its paragraph");
+    return this.#editingResult(value, style, held.paragraph, metrics);
   }
 
   /** Shape in the background where supported; callers await before retiring fonts. */
-  async editingLayoutAsync(
-    value: string,
-    style: ParagraphTypography,
-    width: number,
-    color: InputColor = this.kit.BLACK,
-    styled: StyledParagraph | null = null,
-    paint: StyledParagraphPaint | null = null,
-    signal?: AbortSignal,
-  ) {
+  async editingLayoutAsync({
+    value,
+    style,
+    width,
+    color = this.kit.BLACK,
+    styled = null,
+    paint = null,
+    signal,
+  }: EditingLayoutRequest) {
     const factory = this.kit.ParagraphBuilder;
     // CanvasKit has no background paragraph worker. Rich documents still need
     // the same geometry, so shape them on this host's thread; native Skia
@@ -1636,7 +1694,7 @@ export class SkiaParagraphText {
           current = again;
           paragraph = await build(again, missing);
           if (signal?.aborted) throw signal.reason;
-          if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+          this.#assertActive();
         }
         lineWidth = content.length === 0 ? 0 : paragraph.getLongestLine();
         lineHeight = paragraph.getHeight();
@@ -1658,7 +1716,8 @@ export class SkiaParagraphText {
         }
         throwFailures(errors, "Asynchronous paragraph layout and cleanup failed");
       }
-      return this.#editingResult(value, style, paragraph!, {
+      if (!paragraph) throw new Error("Asynchronous editing layout did not create its paragraph");
+      return this.#editingResult(value, style, paragraph, {
         width: vertical ? lineHeight : lineWidth,
         height: vertical ? lineWidth : lineHeight,
       });
@@ -1696,7 +1755,7 @@ export class SkiaParagraphText {
       let object: { top: number; height: number } | null = null;
       for (const at of sides) {
         if (at < 0 || at >= value.length || value[at] === "\n") continue;
-        const own = ranges(at, at + 1, true)[0];
+        const own = itemAt(ranges(at, at + 1, true), 0);
         if (!own || own.height <= 0) continue;
         if (own.top < line.top - 0.5 || own.top + own.height > line.top + line.height + 0.5)
           continue;
@@ -1737,7 +1796,7 @@ export class SkiaParagraphText {
        * the text's own box, as a browser draws its caret: a line holding a
        * taller object keeps the caret at the text's size. */
       caret: (offset: number, association: -1 | 0 | 1 = 0, text = false) => {
-        const next = ranges(offset, Math.min(value.length + 1, offset + 1))[0];
+        const next = itemAt(ranges(offset, Math.min(value.length + 1, offset + 1)), 0);
         const previous = offset > 0 ? ranges(offset - 1, offset)[0] : undefined;
         // Explicit upstream affinity selects the trailing edge of the prior
         // run. Hard newlines still place the caret on the following line.
@@ -1772,7 +1831,9 @@ export class SkiaParagraphText {
           return null;
         return { start, end: Math.min(value.length, end) };
       },
-      draw: (canvas: Canvas, x: number, y: number) => canvas.drawParagraph(current(), x, y),
+      draw: (canvas: Canvas, x: number, y: number) => {
+        canvas.drawParagraph(current(), x, y);
+      },
       dispose: () => {
         const paragraph = retained;
         retained = null;
@@ -1893,10 +1954,11 @@ export class SkiaParagraphText {
       slice(from, to) {
         let out = "";
         pieces.forEach((piece, i) => {
-          const start = starts[i]!;
+          const start = checkedInvariant(starts[i], "required starts[i]");
           const end = start + pieceLength(piece);
           if (end <= from || start >= to) return;
           if (piece.kind === "text") out += piece.text.slice(Math.max(0, from - start), to - start);
+          else if (piece.kind === "icon" && piece.range?.badge) out += piece.range.badge.label;
           else if (piece.kind !== "icon" && piece.kind !== "box") out += piece.text;
         });
         return out;
@@ -2010,11 +2072,14 @@ export class SkiaParagraphText {
     const { pos } = paragraph.getGlyphPositionAtCoordinate(x, y);
     for (const index of [pos, pos - 1]) {
       if (index < 0 || index >= limit) continue;
-      const [rect] = paragraph.getRectsForRange(
-        index,
-        index + 1,
-        this.kit.RectHeightStyle.Max,
-        this.kit.RectWidthStyle.Tight,
+      const rect = itemAt(
+        paragraph.getRectsForRange(
+          index,
+          index + 1,
+          this.kit.RectHeightStyle.Max,
+          this.kit.RectWidthStyle.Tight,
+        ),
+        0,
       );
       if (!rect) continue;
       const [l, t, r, b] = skiaRect(rect.rect);
@@ -2237,7 +2302,8 @@ export class SkiaParagraphText {
       const text = this.#rangeTextStyle(base, style, effective, paint);
       const size = text.fontSize ?? 16;
       if (piece.kind === "box") {
-        const box = piece.format.box!;
+        const box = piece.format.box;
+        if (!box) throw new Error("A paragraph box must carry its box geometry");
         if (
           piece.text !== "\uFFFC" ||
           ![box.width, box.height, box.baseline].every(Number.isFinite)
@@ -2246,6 +2312,18 @@ export class SkiaParagraphText {
         builder.addPlaceholder(
           box.width,
           box.height,
+          this.kit.PlaceholderAlignment.Baseline,
+          this.kit.TextBaseline.Alphabetic,
+          box.baseline,
+        );
+        continue;
+      }
+      if (piece.kind === "icon" && piece.range?.badge) {
+        // A badge: the shared badge square (badge-layout.ts), as the DOM's.
+        const box = badgeBox(size);
+        builder.addPlaceholder(
+          box.size,
+          box.size,
           this.kit.PlaceholderAlignment.Baseline,
           this.kit.TextBaseline.Alphabetic,
           box.baseline,
@@ -2326,7 +2404,7 @@ export class SkiaParagraphText {
   ): void {
     const rects = paragraph.getRectsForPlaceholders();
     boxes.forEach((piece, index) => {
-      const placed = rects[index];
+      const placed = itemAt(rects, index);
       // An object box is the host's to draw; a tab draws nothing.
       if (!placed || piece.kind === "box" || piece.kind === "tab") return;
       const [l, t, r, b] = skiaRect(placed.rect);
@@ -2341,7 +2419,11 @@ export class SkiaParagraphText {
           piece.range.icon,
           { left: x + l, top: y + t, width: r - l, height: b - t },
           tint,
+          !!piece.range.badge,
         );
+        const badge = piece.range.badge;
+        if (badge)
+          this.#drawBadgeLabel(canvas, badge, style, effective, paint, tint, x + l, y + t, r - l);
         return;
       }
       const size = (typeof style.size === "number" ? style.size : 16) * (effective.scale ?? 1);
@@ -2355,6 +2437,55 @@ export class SkiaParagraphText {
         tint,
       );
     });
+  }
+
+  /** A badge's label, set inside its glyph by the shared rule
+   *  (badge-layout.ts): as tall as the inner box, shrunk to its width. Drawn
+   *  after the glyph, so a filled glyph never covers it. */
+  #drawBadgeLabel(
+    canvas: Canvas,
+    badge: NonNullable<ParagraphRangeState["badge"]>,
+    style: ParagraphTypography,
+    range: ParagraphRangeFormat,
+    paint: StyledParagraphPaint,
+    tint: InputColor,
+    left: number,
+    top: number,
+    size: number,
+  ): void {
+    let color = tint;
+    if (badge.labelColor) {
+      const [r, g, b, a] = skiaColor(paint.color(badge.labelColor));
+      const opacity = range.opacity ?? 1;
+      color = this.kit.Color4f(r, g, b, a * opacity);
+    }
+    const label = (px: number): ParagraphTypography => ({
+      ...this.#shiftTypography(style, range, px),
+      lineHeight: 1,
+      letterSpacing: 0,
+      underline: false,
+      strike: false,
+    });
+    const widthPerPx = this.measure(badge.label, label(100)).width / 100;
+    const px = badgeLabelPx(size, widthPerPx);
+    const metrics = this.measure(badge.label, label(px));
+    const inner = badgeInner(size);
+    canvas.save();
+    try {
+      // A label too long even at the minimum size is clipped to the glyph.
+      canvas.clipRect(this.kit.XYWHRect(left, top, size, size), this.kit.ClipOp.Intersect, true);
+      this.draw(
+        canvas,
+        badge.label,
+        label(px),
+        left + (size - metrics.width) / 2,
+        top + inner.top + (inner.height - metrics.height) / 2,
+        metrics.width + 1,
+        color,
+      );
+    } finally {
+      canvas.restore();
+    }
   }
 
   dispose(): void {

@@ -1,5 +1,32 @@
-import type { RgbColor } from "./color-contract.ts";
-export type { RgbColor } from "./color-contract.ts";
+import type { WidgetId } from "./widget-id-contract.ts";
+export type { WidgetId } from "./widget-id-contract.ts";
+import type { LayoutState } from "./layout-state.ts";
+export type { Length, Insets, LayoutState } from "./layout-state.ts";
+import type { TypographyState, PaintState } from "./paint-contract.ts";
+export type {
+  BorderState,
+  ShadowState,
+  FocusRingPlacement,
+  OutlineState,
+  GradientStop,
+  LinearGradientState,
+  RepeatingGradientStop,
+  RepeatingLinearGradientState,
+  RadialGradientState,
+  TransformState,
+  MotionProperty,
+  MotionState,
+  AnimationState,
+  PaintRefinementState,
+  NamedPaintStates,
+  TypographyState,
+  PaintRecipe,
+  EdgeStrokeState,
+  PreviewState,
+  PaintState,
+} from "./paint-contract.ts";
+import type { RgbColor, ThemeColor } from "./color-contract.ts";
+export type { RgbColor, ThemeColor, AdaptiveColor } from "./color-contract.ts";
 import type { Rect } from "./geometry-contract.ts";
 export type { Rect } from "./geometry-contract.ts";
 import type { PainterCommand } from "../drawing/recording-surface.ts";
@@ -215,8 +242,6 @@ export type {
   WindowResizeStart,
 } from "./window-frame-contract.ts";
 
-export type WidgetId = number & { readonly __widgetId: unique symbol };
-
 /** The closed set of text styles (`Text.style`). */
 export type TextStyle =
   | "body"
@@ -277,143 +302,6 @@ export type WidgetKind =
   | "pdf-page"
   | "vector-canvas";
 
-/** A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content). */
-export type Length =
-  | {
-      /** The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill"). */
-      readonly unit: "px";
-      /** The number of units. */
-      readonly value: number;
-    }
-  | { readonly unit: "em"; readonly value: number }
-  | { readonly unit: "character"; readonly value: number }
-  | { readonly unit: "percent"; readonly value: number }
-  | { readonly unit: "viewport-width"; readonly value: number }
-  | { readonly unit: "viewport-height"; readonly value: number }
-  | { readonly unit: "fraction"; readonly value: number }
-  | {
-      readonly unit: "calculation";
-      /** A calculation's first length. */
-      readonly left: Length;
-      /** A calculation's "add" or "subtract". */
-      readonly operator: "add" | "subtract";
-      /** A calculation's second length. */
-      readonly right: Length;
-    }
-  | {
-      readonly unit: "environment";
-      /** The safe-area inset an environment length names. */
-      readonly name:
-        | "safe-area-inset-top"
-        | "safe-area-inset-right"
-        | "safe-area-inset-bottom"
-        | "safe-area-inset-left";
-    }
-  | { readonly unit: "none" }
-  | { readonly unit: "auto" }
-  | { readonly unit: "fill" }
-  | { readonly unit: "content" }
-  | { readonly unit: "min-content" }
-  | { readonly unit: "max-content" };
-
-export interface Insets {
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly left: number;
-}
-
-export interface LayoutState {
-  readonly boxSizing?: "border-box" | "content-box";
-  /** How the children are laid out. `flow` is a document column: its
-   *  children stack top to bottom, a child with `float` sits against a side
-   *  out of the flow, the text of the children after it wraps beside it and
-   *  runs the full width below it, any other child beside it is narrowed to
-   *  the room left, and the container's height includes its floats. Its
-   *  children's margins are not collapsed by every renderer: give each gap
-   *  one margin. */
-  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack";
-  readonly inline?: boolean;
-  /** In a `flow` container: sit against this side, out of the flow, with
-   *  the following text wrapping beside it. */
-  readonly float?: "left" | "right";
-  /** In a `flow` container: start below the earlier floats on these sides
-   *  (a float that clears its own side stacks under the one before it). */
-  readonly clear?: "left" | "right" | "both";
-  readonly position?: "relative" | "absolute" | "fixed";
-  readonly inset?: Insets;
-  readonly top?: Length;
-  readonly right?: Length;
-  readonly bottom?: Length;
-  readonly left?: Length;
-  /** A positioned box placed from its frame's middle: its left edge sits
-   *  this many pixels from the middle of the frame's padding box (negative:
-   *  left of it), on a whole pixel (half-way rounds right). Wins over
-   *  `left`. A widget anchored to the middle (sdk/gui/anchoring.ts). */
-  readonly centerLeft?: number;
-  /** `centerLeft`, down: the top edge this many pixels from the frame's
-   *  middle, on a whole pixel (half-way goes down the page). Wins over `top`. */
-  readonly centerTop?: number;
-  readonly width?: Length;
-  readonly height?: Length;
-  readonly minWidth?: Length;
-  readonly minHeight?: Length;
-  readonly maxWidth?: Length;
-  readonly maxHeight?: Length;
-  readonly grow?: number;
-  readonly shrink?: number;
-  readonly basis?: Length;
-  readonly gap?: number;
-  readonly rowGap?: number;
-  readonly columnGap?: number;
-  readonly padding?: Insets;
-  readonly paddingTop?: number;
-  readonly paddingTopSafeArea?: number;
-  readonly paddingRight?: number;
-  readonly paddingBottom?: number;
-  readonly paddingBottomSafeArea?: number;
-  readonly paddingLeft?: number;
-  readonly margin?: Insets;
-  readonly marginLeft?: Length;
-  readonly marginRight?: Length;
-  readonly align?: "start" | "center" | "end" | "stretch" | "baseline";
-  readonly alignSelf?: "auto" | "start" | "center" | "end" | "stretch" | "baseline";
-  readonly justify?: "start" | "center" | "end" | "between" | "around";
-  readonly contentAlign?: "start" | "center" | "end" | "stretch" | "between" | "around";
-  readonly wrap?: boolean;
-  readonly columns?: number;
-  readonly columnTracks?: readonly Length[];
-  readonly columnSubgrid?: boolean;
-  readonly rowTracks?: readonly Length[];
-  readonly autoRowTrack?: Length | "min-content" | "max-content";
-  readonly autoColumnsMin?: number;
-  readonly autoFillColumnWidth?: number;
-  readonly columnSpan?: number;
-  readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
-  readonly overflowY?: "visible" | "hidden" | "auto" | "scroll";
-  readonly contentVisibility?: "visible" | "auto" | "hidden";
-  readonly intrinsicWidth?: number;
-  readonly intrinsicHeight?: number;
-  readonly containLayout?: boolean;
-  /** Start this box on a new printed page (fragmentation only: no effect on
-   *  screen). A printed document's second and later pages. */
-  readonly pageBreakBefore?: boolean;
-  readonly resize?: "none" | "horizontal" | "vertical" | "both";
-  readonly aspectRatio?: number;
-  readonly zIndex?: number;
-  readonly stickyTop?: number;
-  /** Where an inline box sits on its line, or a table cell's content in its
-   *  row (CSS vertical-align): named, or an em offset for baseline-tuned
-   *  glyphs. Not a box's content alignment — that is `verticalAlignment`. */
-  readonly lineAlign?: "top" | "middle" | "bottom" | number;
-  /** Where a box's content — its text and inline pieces — sits between its
-   *  top and bottom edges (Figma's vertical text alignment). Horizontal is
-   *  the typography's `align`. A row/column box arranges its children with
-   *  `align`/`justify` instead. */
-  readonly verticalAlignment?: "top" | "middle" | "bottom";
-  readonly hidden?: boolean;
-}
-
 /** The colours of a paper window (a sticky note). */
 export interface WindowFramePaperPalette {
   /** The title band and the frame's edge. */
@@ -434,59 +322,6 @@ export interface WindowFramePaperAppearance {
   readonly colorId: string | null;
   /** The colours it is drawn in. */
   readonly palette: WindowFramePaperPalette;
-}
-
-/** A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB. */
-export type ThemeColor =
-  | {
-      /** The theme colour's name ("accent", "foreground", "window"…). */
-      readonly token:
-        | "accent"
-        | "background"
-        | "foreground"
-        | "warning"
-        | "success"
-        | "danger"
-        | "share";
-      /** How opaque, from 0 to 1. */
-      readonly opacity: number;
-    }
-  /** A theme surface: the window, a button, a field, a scroll bar's track
-   *  (`scrollTrack`), the taskbar's Start button wash (`start`), or the
-   *  parent's colour (`inherit`). Inside a
-   *  paper window (a sticky note) `paper`, `ink` and `paperLine` are its
-   *  sheet, its text and its ruled lines (`WindowFramePaperPalette`);
-   *  elsewhere the paper and its lines are clear and the ink is the
-   *  foreground. */
-  | {
-      readonly token:
-        | "window"
-        | "button"
-        | "input"
-        | "scrollTrack"
-        | "start"
-        | "paper"
-        | "ink"
-        | "paperLine"
-        | "inherit";
-    }
-  | {
-      /** The two colours a mix blends. */
-      readonly mix: readonly [ThemeColor, ThemeColor];
-      /** Fraction contributed by the first color, from 0 through 1. */
-      readonly ratio: number;
-    }
-  | AdaptiveColor
-  | RgbColor;
-
-/** A colour that differs by appearance: `light` paints in light mode, `dark`
- *  in dark mode. The renderer picks the half when it paints, so a mode switch
- *  repaints it without the widget being told. Neither half is `inherit`. */
-export interface AdaptiveColor {
-  /** The colour in light mode. */
-  readonly light: ThemeColor;
-  /** The colour in dark mode. */
-  readonly dark: ThemeColor;
 }
 
 /** Native-canvas configuration that stays value-only in retained state. The
@@ -573,378 +408,6 @@ export type CanvasSurfaceAction =
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" };
 
-export interface BorderState {
-  readonly width: number;
-  readonly color: ThemeColor;
-  readonly pattern: "solid" | "dashed" | "dotted";
-}
-
-export interface ShadowState {
-  readonly offsetX: number;
-  readonly offsetY: number;
-  readonly blur: number;
-  readonly spread: number;
-  readonly color: ThemeColor;
-  readonly inset?: boolean;
-}
-
-/** Where a focus ring sits: inside the border, round the outside (a control
- *  too small to hold one), or not at all. */
-export type FocusRingPlacement = "inside" | "outside" | "none";
-
-export interface OutlineState {
-  readonly width: number;
-  readonly color: ThemeColor;
-  readonly offset: number;
-  readonly pattern?: "solid" | "dashed" | "dotted";
-}
-
-export interface GradientStop {
-  readonly color: ThemeColor;
-  readonly position?: number;
-}
-
-export interface LinearGradientState {
-  readonly angleDegrees: number;
-  readonly stops: readonly GradientStop[];
-}
-
-export interface RepeatingGradientStop {
-  readonly color: ThemeColor;
-  readonly position?: Length;
-}
-
-export interface RepeatingLinearGradientState {
-  readonly angleDegrees: number;
-  readonly stops: readonly RepeatingGradientStop[];
-}
-
-export interface RadialGradientState {
-  readonly shape: "circle" | "ellipse";
-  readonly center: readonly [number, number];
-  readonly stops: readonly GradientStop[];
-}
-
-export interface TransformState {
-  readonly translateX?: number | Length;
-  readonly translateY?: number | Length;
-  readonly scaleX?: number;
-  readonly scaleY?: number;
-  readonly rotateDegrees?: number;
-  readonly rotateYDegrees?: number;
-  /** Named edge/center, or a fraction of the border box dimension. */
-  readonly originX?: "left" | "center" | "right" | number;
-  readonly originY?: "top" | "center" | "bottom" | number;
-}
-
-export type MotionProperty =
-  | "width"
-  | "height"
-  | "minWidth"
-  | "minHeight"
-  | "maxWidth"
-  | "maxHeight"
-  | "padding"
-  | "margin"
-  | "marginLeft"
-  | "marginRight"
-  | "opacity"
-  | "brightness"
-  | "transform"
-  | "background"
-  | "foreground"
-  | "border"
-  | "borderTop"
-  | "borderRight"
-  | "borderBottom"
-  | "borderLeft"
-  | "shadow";
-
-export interface MotionState {
-  readonly properties: readonly MotionProperty[];
-  readonly durationMs: number;
-  readonly delayMs?: number;
-  readonly easing: "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out";
-}
-
-export type AnimationState =
-  | {
-      readonly kind: "marquee";
-      readonly durationMs: number;
-      readonly steps: number;
-    }
-  | {
-      readonly kind: "pulse";
-      readonly durationMs: number;
-    }
-  | {
-      readonly kind: "attention";
-      readonly durationMs: number;
-    }
-  | {
-      readonly kind: "background-pulse";
-      readonly durationMs: number;
-      readonly from: ThemeColor;
-      readonly to: ThemeColor;
-    }
-  /** A steady turn about the box's centre, one revolution per `durationMs`:
-   *  flat (`z`, a sync arrow), or about the vertical axis (`y`) seen in
-   *  perspective from `perspective` px away, tipped `tiltXDegrees` about the
-   *  horizontal axis (the throbber's globe). Stills under reduced motion. */
-  | {
-      readonly kind: "spin";
-      readonly durationMs: number;
-      readonly axis: "z";
-    }
-  | {
-      readonly kind: "spin";
-      readonly durationMs: number;
-      readonly axis: "y";
-      readonly perspective: number;
-      readonly tiltXDegrees: number;
-    };
-
-export interface PaintRefinementState {
-  readonly foreground?: ThemeColor;
-  readonly background?: ThemeColor;
-  /** A colour painted over the fill (after any gradient), in the fill's box. */
-  readonly overlay?: ThemeColor;
-  readonly linearGradient?: LinearGradientState;
-  readonly border?: BorderState;
-  readonly borderTop?: BorderState;
-  readonly borderBottom?: BorderState;
-  readonly shadow?: ShadowState;
-  readonly outline?: OutlineState;
-  /** Draw the desktop's focus ring (`focus-ring.ts`): resolved against the
-   *  widget's border into an outline. A later explicit `outline` wins. */
-  readonly focusRing?: FocusRingPlacement;
-  readonly transform?: TransformState;
-  readonly opacity?: number;
-  readonly weight?: "normal" | "medium" | "bold" | number;
-  readonly underline?: boolean;
-  readonly underlineColor?: ThemeColor;
-  readonly cursor?: PaintState["cursor"];
-}
-
-export interface NamedPaintStates {
-  readonly hover?: PaintRefinementState;
-  readonly parentHover?: PaintRefinementState;
-  readonly pressed?: PaintRefinementState;
-  readonly selected?: PaintRefinementState;
-  readonly focus?: PaintRefinementState;
-  readonly focusWithin?: PaintRefinementState;
-}
-
-export interface TypographyState {
-  readonly family?:
-    | "ui"
-    | "mono"
-    | "code"
-    | "classic-mono"
-    | "serif"
-    | "display"
-    | "workbench"
-    | "technical"
-    | "chat"
-    | "handwriting"
-    /** Long-form reading text: documents, articles (Cairo). */
-    | "prose";
-  readonly size?: number | Length | "inherit";
-  readonly weight?: "normal" | "medium" | "bold" | number;
-  readonly lineHeight?: number | Length | "normal";
-  readonly align?: "left" | "center" | "right" | "justify";
-  readonly uppercase?: boolean;
-  readonly nowrap?: boolean;
-  readonly strike?: boolean;
-  readonly underline?: boolean;
-  readonly underlineColor?: ThemeColor;
-  readonly wrapAnywhere?: boolean;
-  readonly italic?: boolean;
-  /** Explicit slant takes precedence over the legacy italic flag. */
-  readonly fontStyle?: "normal" | "italic" | "oblique";
-  readonly letterSpacing?: number | "inherit";
-  readonly ellipsis?: boolean;
-  readonly pre?: boolean;
-  readonly preLine?: boolean;
-  readonly preWrap?: boolean;
-  readonly wordBreak?: "normal" | "break-all" | "break-word";
-  readonly tabularNumbers?: boolean;
-  /** Lines run top to bottom (a sideways tab label on a vertical strip). */
-  readonly vertical?: boolean;
-  readonly textShadow?: Omit<ShadowState, "spread" | "inset">;
-}
-
-export type PaintRecipe =
-  | "plain"
-  | "link"
-  | "window"
-  | "toolbar"
-  | "tool-button"
-  | "button"
-  | "tint-button"
-  | "ghost-button"
-  | "input"
-  | "bare-input"
-  | "select"
-  | "listbox"
-  | "list-row"
-  | "scroll-region"
-  | "data-table-header"
-  | "data-table-header-sortable"
-  | "segmented-bar"
-  | "segmented-item"
-  | "segmented-pill-bar"
-  | "segmented-pill-item"
-  | "tabs"
-  | "tab"
-  | "tabs-subtle"
-  | "tab-subtle"
-  | "tabs-connected"
-  | "tab-connected"
-  | "tab-panel"
-  | "tabs-connected-bottom"
-  | "tab-connected-bottom"
-  | "tab-panel-bottom"
-  | "taskbar-start"
-  | "status-bar"
-  | "throbber"
-  | "progress"
-  | "progress-chunky"
-  | "paper-window"
-  | "ruled-note"
-  | "empty-state"
-  | "icon-grid"
-  | "icon-grid-tile"
-  | "desktop-icon";
-
-/** A line along a box edge. Endpoint outsets allow adjacent segments to
- * meet without repainting their shared junction. Omitted: a square cap. */
-export interface EdgeStrokeState extends BorderState {
-  readonly startOutset?: number;
-  readonly endOutset?: number;
-}
-
-/** A state a widget can be forced to paint as if it were in: a designer's
- *  preview of a state look. Real interaction still applies on top. */
-export type PreviewState = "hover" | "pressed" | "selected" | "focus";
-
-export interface PaintState {
-  /** Paint as if hovered / pressed / selected / focused, whatever the pointer
-   *  and focus really are (see `setPreviewState`). */
-  readonly previewState?: PreviewState;
-  /** Strokes along a box's edges, above its children and independent of layout. */
-  readonly edgeStrokes?: {
-    readonly top?: EdgeStrokeState;
-    readonly right?: EdgeStrokeState;
-    readonly bottom?: EdgeStrokeState;
-    readonly left?: EdgeStrokeState;
-  };
-  /** A frame whose top edge passes through a child title, leaving that
-   * child's bounds open. The stroke is paint only; it consumes no layout. */
-  readonly titledFrame?: {
-    readonly title: WidgetId;
-    readonly border: BorderState & { readonly pattern: "solid" };
-  };
-  readonly foreground?: ThemeColor;
-  readonly background?: ThemeColor;
-  /** A colour painted over the fill (after any gradient), in the fill's box. */
-  readonly overlay?: ThemeColor;
-  /** Insets of the background/gradient paint bounds; do not affect layout or content. */
-  readonly backgroundInset?: Insets;
-  readonly linearGradient?: LinearGradientState;
-  readonly repeatingLinearGradient?: RepeatingLinearGradientState;
-  readonly radialGradient?: RadialGradientState;
-  readonly border?: BorderState;
-  readonly borderTop?: BorderState;
-  readonly borderRight?: BorderState;
-  readonly borderBottom?: BorderState;
-  readonly borderLeft?: BorderState;
-  readonly shadow?: ShadowState;
-  readonly shadows?: readonly ShadowState[];
-  readonly outline?: OutlineState | "none";
-  /** The node is where the keyboard is inside the focus stop around it (a
-   *  multi-select tree's focus row, a table's cursor row): it wears the focus
-   *  ring while that focus stop has keyboard-visible focus (`focus-ring.ts`). */
-  readonly focusMark?: boolean;
-  readonly transform?: TransformState;
-  readonly motion?: MotionState;
-  readonly animation?: AnimationState;
-  readonly states?: NamedPaintStates;
-  readonly radius?:
-    | number
-    | {
-        readonly topLeft: number;
-        readonly topRight: number;
-        readonly bottomRight: number;
-        readonly bottomLeft: number;
-      };
-  readonly opacity?: number;
-  readonly visibility?: "visible" | "hidden";
-  readonly brightness?: number;
-  readonly saturation?: number;
-  readonly backdropBlur?: number;
-  /** Paint this subtree as the desktop would in `light` or `dark` mode —
-   *  theme tokens and light/dark pairs resolve for that mode, in the user's
-   *  current accent — whatever mode the desktop is in (a designer's
-   *  preview). Absent: the desktop's own mode. */
-  readonly colorScheme?: "light" | "dark";
-  readonly texture?: "checkerboard";
-  /** Ruled lines behind the text, as on a note pad: one line per line of
-   *  text (the period is the resolved line height), each the last pixel row
-   *  of its line box, the first line box starting `offset` px below the
-   *  padding box's top. The lines scroll with the content. */
-  readonly ruledLines?: { readonly color: ThemeColor; readonly offset: number };
-  /** A faint square grid behind the content, `spacing` px apart from the
-   *  padding box's top-left corner: a 1px line along the left and top edge of
-   *  every cell. The grid stays put when the content scrolls. */
-  readonly gridLines?: { readonly color: ThemeColor; readonly spacing: number };
-  /** A labeled button that opens a menu of choices draws a caret after its
-   *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
-   *  icon-only menu button gets its corner caret from `hasPopup` instead;
-   *  `"none"` withholds it where the glyph already says "menu" (a ⋯). */
-  readonly menuCaret?: "trailing" | "none";
-  readonly typography?: TypographyState;
-  readonly cursor?:
-    | "default"
-    | "pointer"
-    | "text"
-    | "grab"
-    | "grabbing"
-    | "move"
-    | "cell"
-    | "copy"
-    | "crosshair"
-    | "not-allowed"
-    | "none"
-    | "zoom-in"
-    | "col-resize"
-    | "row-resize"
-    | "ew-resize"
-    | "ns-resize"
-    | "nesw-resize"
-    | "nwse-resize"
-    | {
-        readonly image: string;
-        readonly hotspot: readonly [number, number];
-        readonly fallback: "default" | "pointer";
-      };
-  readonly pointerEvents?: "auto" | "none";
-  /** A finger's drags on the widget are the widget's own: the platform
-   *  neither scrolls nor zooms under it. */
-  readonly ownsTouch?: boolean;
-  /** Whether the user may select the widget's text (absent: as its parent). */
-  readonly selectableText?: boolean;
-  readonly imageRendering?: "auto" | "pixelated" | "crisp-edges";
-  readonly objectFit?: "contain" | "cover" | "fill" | "none" | "scale-down";
-  readonly willChange?: "transform";
-  readonly maskImage?: string;
-  readonly scrollbar?: "auto" | "thin" | "none";
-  /** Every scroller in this subtree (this box included) uses the compact
-   *  scrollbar. A scope, where `scrollbar` is one element's own. */
-  readonly scrollbars?: "thin";
-  readonly recipe?: PaintRecipe;
-}
-
 /** How one range of a widget's styled text differs from the widget's own
  *  typography. Every field is optional: an absent field inherits the
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
@@ -1001,6 +464,20 @@ export interface TextRangeState {
   readonly link?: number;
   /** The pixel icon the range draws in place of its one U+FFFC. */
   readonly icon?: string;
+  /** A label set inside the icon (a badge run): the icon sized to the
+   *  line, the label fitted inside it. */
+  readonly badge?: TextBadgeState;
+}
+
+/** A badge's label: what it shows inside its icon, what it reads as aloud,
+ *  and its colour (the range's foreground when absent). */
+export interface TextBadgeState {
+  /** The short text set inside the icon. */
+  readonly label: string;
+  /** What the badge reads as aloud. */
+  readonly spoken: string;
+  /** The label's colour; the range's foreground when absent. */
+  readonly labelColor?: ThemeColor;
 }
 
 /** A widget's text as plain text plus sorted, non-overlapping styled
@@ -1115,6 +592,37 @@ export interface TextSelection {
   readonly direction?: "forward" | "backward" | "none";
 }
 
+/** What moved a slider: the pointer (a drag or a track click), a key (or an
+ *  assistive step), or the program. */
+export type SliderCause = "pointer" | "key" | "program";
+
+/** How a slider mark is drawn on the track: "solid" a filled bar, "hollow" an
+ *  outline, "hatched" a diagonally hatched box, "none" nothing (a label only). */
+export type SliderMarkTone = "solid" | "hollow" | "hatched" | "none";
+
+/** A mark on a slider's track at one value, optionally labelled under it. */
+export interface SliderMark {
+  /** The value the mark stands at. */
+  readonly value: number;
+  /** How it is drawn: "solid" (the default), "hollow", "hatched" or "none". */
+  readonly tone?: SliderMarkTone;
+  /** Text drawn under the track, centred on the mark. */
+  readonly label?: string;
+  /** Whether PageUp/PageDown stop at it (true when left out). */
+  readonly pageStop?: boolean;
+}
+
+/** One piece of a slider's piecewise scale: the values from `from` to `to`
+ *  take `share` of the track (shares are relative to their sum). */
+export interface SliderSegment {
+  /** The value the piece starts at. */
+  readonly from: number;
+  /** The value the piece ends at. */
+  readonly to: number;
+  /** How much of the track it takes, relative to the other pieces. */
+  readonly share: number;
+}
+
 export interface ControlState {
   readonly value?: string;
   readonly buttonType?: "button" | "submit" | "reset";
@@ -1151,6 +659,16 @@ export interface ControlState {
    *  placement) reads this. There is no inverted flag: a top-is-min slider has
    *  no caller yet, and adding one means keys that follow the thumb. */
   readonly orientation?: "horizontal" | "vertical";
+  /** Slider only: marks drawn on the track (under the thumb), with optional
+   *  labels in a row under it. PageUp/PageDown step between the marks whose
+   *  `pageStop` is not false. Absent or empty: no marks. */
+  readonly marks?: readonly SliderMark[];
+  /** Slider only: a piecewise-linear scale mapping values to track positions
+   *  (`slider-scale.ts`). Absent or empty: linear. Validated by the widget,
+   *  which also refuses a min/max change that would leave it unmatched;
+   *  geometry maps linearly while a renderer has seen only one of the two
+   *  updates. */
+  readonly scale?: readonly SliderSegment[];
   readonly progress?: number | null;
   /** Who executes a plain Tab / Shift+Tab press while this control holds
    *  focus.
@@ -1296,7 +814,6 @@ export interface InteractionState {
   /** Focused canvas accepts committed text and IME preedit values. */
   readonly textInput?: boolean;
   readonly focus?: boolean;
-  readonly windowTitleLabelEdit?: boolean;
   readonly scroll?: boolean;
   readonly resize?: boolean;
   readonly visibility?: { readonly root: WidgetId; readonly marginPx: number };
@@ -1489,13 +1006,6 @@ export type RenderCommand =
       readonly command: WindowFrameCommand;
     }
   | {
-      readonly type: "window-title-label";
-      readonly id: WidgetId;
-      readonly action:
-        | { readonly type: "begin-edit"; readonly initial: string }
-        | { readonly type: "cancel-edit" };
-    }
-  | {
       readonly type: "rich-text";
       readonly id: WidgetId;
       readonly action: RichTextAction;
@@ -1585,8 +1095,8 @@ export type RenderResult =
       readonly bounds: VectorCanvasBounds | null;
     }
   | { readonly type: "vector-canvas-png"; readonly bytes: Promise<Uint8Array> }
-  /** A print a host finishes later (the native print panel): settles when
-   *  it was printed or cancelled. */
+  /** A print under way: settles once it has ended — printed or cancelled
+   *  (the native print panel), or the live UI restored (the browser). */
   | { readonly type: "print-task"; readonly value: Promise<void> };
 
 /** The modifier keys held during an event: shift, ctrl, alt and meta. */
@@ -1671,7 +1181,13 @@ export type WidgetEvent =
       readonly clientY: number;
       readonly modifiers: EventModifiers;
     }
-  | { readonly type: "input"; readonly id: WidgetId; readonly value: string }
+  | {
+      readonly type: "input";
+      readonly id: WidgetId;
+      readonly value: string;
+      /** A slider's: what moved it (absent for other controls). */
+      readonly cause?: SliderCause;
+    }
   | {
       readonly type: "text-input";
       readonly id: WidgetId;
@@ -1682,6 +1198,8 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly value: string;
       readonly checked: boolean | null;
+      /** A slider's: what settled it (absent for other controls). */
+      readonly cause?: SliderCause;
     }
   | {
       /** The kind of event. */
@@ -1710,13 +1228,6 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
-  | {
-      readonly type: "window-title-label-edit";
-      readonly id: WidgetId;
-      readonly outcome:
-        | { readonly type: "commit"; readonly value: string }
-        | { readonly type: "cancel" };
-    }
   | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
   | { readonly type: "image-load"; readonly id: WidgetId }
   | { readonly type: "image-error"; readonly id: WidgetId }
@@ -2095,6 +1606,15 @@ export type WidgetEvent =
       readonly bounds: Rect;
       /** The modifier keys held. */
       readonly modifiers: EventModifiers;
+      /**
+       * True when the host knows this is a pinch (Safari's trackpad gesture):
+       * `deltaY` is then −100 × ln(the step's scale), so spreading the fingers
+       * gives a negative `deltaY`, as a wheel turned up does. Absent where the
+       * host cannot tell: a Chromium or Firefox pinch arrives as a wheel with
+       * `modifiers.ctrl` in pixels, in the same units, and cannot be told from
+       * Ctrl held over a smooth-scrolling mouse.
+       */
+      readonly pinch?: boolean;
     }
   | {
       /** The kind of event. */

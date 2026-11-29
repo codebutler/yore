@@ -1,4 +1,4 @@
-import { registerCanvasWorkerBinding } from "../canvas.ts";
+import { registerCanvasWorkerBinding } from "../canvas-worker-bridge.ts";
 import type { CanvasWorkerTransfer } from "../renderer/canvas-values-contract.ts";
 import type { NativeWorkerSurface } from "../renderer/worker-surface-contract.ts";
 

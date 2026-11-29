@@ -13,12 +13,15 @@ export const SelectEntry = defineValue("SelectEntry", {
     value: t.optional(t.string),
     label: t.optional(t.string),
     trailingIcon: t.optional(t.string),
+    muted: t.optional(t.bool),
     header: t.optional(t.string),
   },
   fieldDocs: {
     value: "The value the option stands for.",
     label: "The text the option shows.",
     trailingIcon: "An icon shown after the label.",
+    muted:
+      "Shown dimmed: still picked like any other, but not what the list suggests (a binding source that does not fit its row).",
     header: "A header's text (a row that cannot be picked).",
   },
 });

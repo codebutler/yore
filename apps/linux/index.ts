@@ -237,10 +237,15 @@ export function create() {
       ];
     }
     const files = [];
-    for (const e of entries) {
-      if (!e?.name?.endsWith(".desktop")) continue;
+    for (const entry of entries) {
+      const e: unknown = entry;
+      if (typeof e !== "object" || e === null) continue;
+      const name = "name" in e ? e.name : undefined;
+      const path = "path" in e ? e.path : undefined;
+      if (typeof name !== "string" || !name.endsWith(".desktop")) continue;
       try {
-        files.push({ file: e.name, text: await (await vfs.readBlob(e.path)).text() });
+        if (typeof path !== "string") continue;
+        files.push({ file: name, text: await (await vfs.readBlob(path)).text() });
       } catch {
         /* entry vanished between list and read — skip */
       }
@@ -324,7 +329,7 @@ export function create() {
     if (!ok) return;
     try {
       const selected = await kernel.rollbackLinux();
-      notify(`Linux generation ${selected.generation} will start on the next boot.`, {
+      notify(`Linux generation ${String(selected.generation)} will start on the next boot.`, {
         title: "Linux",
       });
     } catch (error) {
@@ -341,7 +346,7 @@ export function create() {
   function openConsole() {
     ensureTray();
     if (kernel.isBooted() && !kernel.hasFreeConsole()) {
-      throw new Error(`all ${HVC_CONSOLES} Linux consoles are in use — close one first`);
+      throw new Error(`all ${String(HVC_CONSOLES)} Linux consoles are in use — close one first`);
     }
     return kernel.openConsole();
   }

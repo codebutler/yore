@@ -9,7 +9,9 @@ export function decodeLegacyWasm4Disk(encoded: string): Uint8Array | null {
   for (let offset = 0; offset < encoded.length; offset += 5) {
     let value = 0;
     for (let index = 0; index < 5; index++) {
-      const digit = ALPHABET.indexOf(encoded[offset + index]!);
+      const character = encoded[offset + index];
+      if (character === undefined) return null;
+      const digit = ALPHABET.indexOf(character);
       if (digit < 0) return null;
       value = value * 85 + digit;
     }

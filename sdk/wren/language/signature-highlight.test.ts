@@ -1,3 +1,5 @@
+import { itemAt } from "../../std/array.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // LSP slice 2 (+3), app-agnostic: signature help, document highlight and the
 // type inference that makes chains like `contacts.all[0].name` resolve —
 // over a plain multi-file program (Scribe's shape) and the real library. The
@@ -72,7 +74,7 @@ function pos(source: string, lineText: string, name: string, extra = 0, nth = 0)
   const lines = source.split("\n");
   let seen = 0;
   for (let i = 0; i < lines.length; i++) {
-    const at = lines[i]!.indexOf(lineText);
+    const at = lines[i].indexOf(lineText);
     if (at < 0) continue;
     if (seen++ < nth) continue;
     const inLine = lineText.indexOf(name);
@@ -85,8 +87,8 @@ function pos(source: string, lineText: string, name: string, extra = 0, nth = 0)
 /** The label of the active signature with its active parameter bracketed. */
 function shown(help: SignatureHelp | null): string | null {
   if (!help) return null;
-  const sig = help.signatures[help.active]!;
-  const p = sig.parameters[help.activeParameter];
+  const sig = help.signatures[help.active];
+  const p = itemAt(sig.parameters, help.activeParameter);
   return p
     ? `${sig.label.slice(0, p.start)}[${sig.label.slice(p.start, p.end)}]${sig.label.slice(p.end)}`
     : sig.label;
@@ -101,8 +103,14 @@ describe("chains through subscripts, loops, blocks and declared results", () => 
     ];
     svc = createWrenLanguageService({ library: () => library, provider: provider(() => units) });
   });
-  const hoverOf = (lineText: string, expr: string, name = expr.split(".").pop()!) =>
-    svc.hover("main", expr, pos(MAIN, lineText, name))?.text ?? null;
+  const hoverOf = (
+    lineText: string,
+    expr: string,
+    name = requireFixture(
+      expr.split(".").pop(),
+      'signature-highlight.test.ts:104: expected expr.split(".").pop()',
+    ),
+  ) => svc.hover("main", expr, pos(MAIN, lineText, name))?.text ?? null;
 
   test("a chain's parts keep subscripts as steps", () => {
     expect(chainParts("Contacts.all[0].name")).toEqual(["Contacts", "all", "[]", "name"]);
@@ -154,7 +162,9 @@ describe("chains through subscripts, loops, blocks and declared results", () => 
       ["Contacts", "all", "[]"],
       line,
     );
-    expect(members?.map((m) => m.name)).toEqual(expect.arrayContaining(["name", "phone", "call"]));
+    expect(members?.map((m) => m.name)).toEqual<unknown>(
+      expect.arrayContaining(["name", "phone", "call"]),
+    );
   });
 });
 
@@ -191,8 +201,11 @@ System.print(c.call())
 
   test("an overload by arity: every one listed, the one the arguments match active", () => {
     const h = help("c.call(3)", "(");
-    expect(h?.signatures.map((s) => s.label)).toEqual(["Contact.call()", "Contact.call(times)"]);
-    expect(shown(h)).toBe("Contact.call([times])");
+    expect(h?.signatures.map((s) => s.label)).toEqual([
+      "Contact.call() as Null",
+      "Contact.call(times) as Null",
+    ]);
+    expect(shown(h)).toBe("Contact.call([times]) as Null");
     // Nothing written yet in an empty call: the no-argument one.
     const empty = svc.signatureHelp("main", pos(src, "System.print(c.call())", "()", 1));
     expect(empty?.active).toBe(0);
@@ -214,7 +227,7 @@ System.print(c.call())
   });
 
   test("an empty argument after a comma; not a call; after the call", () => {
-    expect(shown(help('Contacts.add("x", )', ", "))).toBe("Contacts.add(name, [phone])");
+    expect(shown(help('Contacts.add("x", )', ", "))).toBe("Contacts.add(name, [phone]) as Contact");
     expect(help('if (c.name == "Ada")', "(")).toBeNull();
     expect(help("c.call(3)", "c.call(3)")).toBeNull();
   });
@@ -232,7 +245,7 @@ describe("document highlight", () => {
   const marks = (unit: string, source: string, lineText: string, name: string, nth = 0) =>
     svc
       .documentHighlights(unit, pos(source, lineText, name, 0, nth))
-      .map((h) => `${h.line}:${h.col}${h.kind === "read" ? "" : `:${h.kind}`}`);
+      .map((h) => `${String(h.line)}:${String(h.col)}${h.kind === "read" ? "" : `:${h.kind}`}`);
 
   test("a local: its declaration, its writes and its reads", () => {
     expect(marks("main", MAIN, "var count = 1", "count")).toEqual([
@@ -264,11 +277,11 @@ describe("document highlight", () => {
       Array.from(
         { length: 240 },
         (_, i) =>
-          `  m${i}_${n}() {\n    var x = ${i}\n    return x + m${(i + 1) % 240}_${n}()\n  }`,
+          `  m${String(i)}_${String(n)}() {\n    var x = ${String(i)}\n    return x + m${String((i + 1) % 240)}_${String(n)}()\n  }`,
       ).join("\n");
     let units = Array.from({ length: 20 }, (_, n) => ({
-      id: `u${n}`,
-      source: `class C${n} {\n${lines(n)}\n}\n`,
+      id: `u${String(n)}`,
+      source: `class C${String(n)} {\n${lines(n)}\n}\n`,
     }));
     const big = createWrenLanguageService({
       library: () => library,
@@ -313,11 +326,20 @@ describe("Find All References and Rename from a generated declaration", () => {
       library: () => library,
       provider: provider(() => units),
     });
-    const decl = svc.declaration("Timers")!;
-    const every = { line: decl.lineOf("every", true)!, col: 3 };
+    const decl = requireFixture(
+      svc.declaration("Timers"),
+      'signature-highlight.test.ts:316: expected svc.declaration("Timers")',
+    );
+    const every = {
+      line: requireFixture(
+        decl.lineOf("every", true),
+        'signature-highlight.test.ts:317: expected decl.lineOf("every", true)',
+      ),
+      col: 3,
+    };
     const refs = svc.references(decl.unit, every);
     expect(refs?.symbol.name).toBe("every");
-    expect(refs?.references.map((r) => `${r.unit}:${r.line}`)).toEqual(["main:11"]);
+    expect(refs?.references.map((r) => `${r.unit}:${String(r.line)}`)).toEqual(["main:11"]);
     const classLine = decl.source.split("\n").findIndex((l) => l.startsWith("class ")) + 1;
     expect(svc.symbolAt(decl.unit, { line: classLine, col: 7 })?.name).toBe("Timers");
     // The library's: F2 says why not.
@@ -345,9 +367,19 @@ items[0]
   });
   const help = svc.signatureHelp("main", pos(source, "items[0]", "[", 1));
   expect(help).not.toBeNull();
-  expect(help!.activeParameter).toBe(0);
-  expect(help!.signatures[help!.active]!.label).toContain("[");
-  expect(help!.signatures[help!.active]!.parameters).toHaveLength(1);
+  expect(
+    requireFixture(help, "signature-highlight.test.ts:348: expected help").activeParameter,
+  ).toBe(0);
+  expect(
+    requireFixture(help, "signature-highlight.test.ts:349: expected help").signatures[
+      requireFixture(help, "signature-highlight.test.ts:349: expected help").active
+    ].label,
+  ).toContain("[");
+  expect(
+    requireFixture(help, "signature-highlight.test.ts:350: expected help").signatures[
+      requireFixture(help, "signature-highlight.test.ts:350: expected help").active
+    ].parameters,
+  ).toHaveLength(1);
 });
 
 describe("signature help on a subscript", () => {
@@ -435,7 +467,7 @@ form["entry"].visible
     const names = completionMembersAt(svc().completionScope("main"), ["form", "[]"], 3)?.map(
       (m) => m.name,
     );
-    expect(names).toEqual(expect.arrayContaining(["visible", "enabled"]));
+    expect(names).toEqual<unknown>(expect.arrayContaining(["visible", "enabled"]));
   });
 
   test("the form's own members have no named lookup alias", () => {
@@ -455,10 +487,14 @@ form["entry"].visible
   test("signature help after the bracket names TestForm's subscript", () => {
     const help = svc().signatureHelp("main", { line: 3, col: 6 });
     expect(help).not.toBeNull();
-    const sig = help!.signatures[help!.active]!;
+    const sig = requireFixture(help, "signature-highlight.test.ts:458: expected help").signatures[
+      requireFixture(help, "signature-highlight.test.ts:458: expected help").active
+    ];
     expect(sig.label).toBe("TestForm.[name as String] as Widget");
-    expect(help!.activeParameter).toBe(0);
-    const p = sig.parameters[0]!;
+    expect(
+      requireFixture(help, "signature-highlight.test.ts:460: expected help").activeParameter,
+    ).toBe(0);
+    const p = sig.parameters[0];
     expect(sig.label.slice(p.start, p.end)).toBe("name as String");
   });
 });

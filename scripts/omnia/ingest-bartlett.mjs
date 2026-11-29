@@ -22,21 +22,23 @@ text = text.replace(/\*\*\* END OF[\s\S]*$/, "");
 // Blocks separated by blank lines.
 const blocks = text
   .split(/\n{2,}/)
-  .map((b) => b.replace(/\n/g, " ").replace(/\s+/g, " ").trim())
+  .map(/** @param {string} b */ (b) => b.replace(/\n/g, " ").replace(/\s+/g, " ").trim())
   .filter(Boolean);
 
+/** @param {string} b */
 const isFootnote = (b) => /^\[\d+-\d+\]/.test(b);
 // A source citation is a single wholly-italic run: _…_ with no interior
 // underscore pairs, reasonably short.
+/** @param {string} b */
 const isSource = (b) => /^_[^_]+_$/.test(b) && b.length < 240;
 
-function esc(t) {
+/** @param {string} t */ function esc(t) {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
-function unital(s) {
+/** @param {string} s */ function unital(s) {
   return s.replace(/^_/, "").replace(/_$/, "").trim();
 }
-function clean(s) {
+/** @param {string} s */ function clean(s) {
   // Drop inline footnote markers like [46-2]; collapse spaces.
   return s
     .replace(/\[\d+-\d+\]/g, "")
@@ -45,6 +47,7 @@ function clean(s) {
 }
 
 const quotes = [];
+/** @type {string | null} */
 let pending = null;
 for (const b of blocks) {
   if (isFootnote(b)) {
@@ -63,37 +66,41 @@ for (const b of blocks) {
   }
 }
 
-function slug(t) {
+/** @param {string} t */ function slug(t) {
   return t
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 60);
 }
+/** @param {string} t */
 function bucketOf(t) {
-  const c = t[0]?.toLowerCase() ?? "_";
+  const c = t.at(0)?.toLowerCase() ?? "_";
   return c >= "a" && c <= "z" ? c : "_misc";
 }
+/** @param {string} q */
 function titleOf(q) {
   return q.length > 72 ? q.slice(0, 72).replace(/\s+\S*$/, "") + "…" : q;
 }
 
+/** @type {Map<string,{id:string,title:string,html:string}[]>} */
 const buckets = new Map();
 const index = [];
 const seen = new Set();
 let n = 0;
 for (const { quote, source } of quotes) {
   const title = titleOf(quote);
-  let id = slug(quote) || `q-${n}`;
-  if (seen.has(id)) id = `${id}-${n}`;
+  let id = slug(quote) || `q-${String(n)}`;
+  if (seen.has(id)) id = `${id}-${String(n)}`;
   seen.add(id);
   n++;
   const html =
     `<p class="omnia-quote">${esc(quote)}</p>` +
     (source ? `<p class="omnia-source">— ${esc(source)}</p>` : "");
   const bucket = bucketOf(title);
-  if (!buckets.has(bucket)) buckets.set(bucket, []);
-  buckets.get(bucket).push({ id, title, html });
+  const articles = buckets.get(bucket) ?? [];
+  articles.push({ id, title, html });
+  buckets.set(bucket, articles);
   index.push({ id, title, bucket });
 }
 
@@ -103,4 +110,6 @@ for (const [bucket, arr] of buckets) {
 }
 index.sort((a, b) => a.title.localeCompare(b.title));
 writeFileSync(`${OUT}/index.json`, JSON.stringify(index));
-console.log(`Bartlett: ${index.length} quotations across ${buckets.size} buckets → ${OUT}`);
+console.log(
+  `Bartlett: ${String(index.length)} quotations across ${String(buckets.size)} buckets → ${OUT}`,
+);

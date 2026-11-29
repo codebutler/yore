@@ -23,12 +23,12 @@ function fixture() {
     changed: (state, deferred) => states.push([state, deferred]),
     offer: () => offers++,
   });
-  const stop = ledger.subscribe((frame) =>
+  const stop = ledger.subscribe((frame) => {
     policy.observe(
       frame.windows.find((row) => row.frameId === 1),
       frame.intervalMs,
-    ),
-  );
+    );
+  });
   return {
     policy,
     states,

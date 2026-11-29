@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Search rendered cells, never the raw byte stream: erased output and escape
 // sequences are not text. Both renderers expose this small buffer contract.
 export interface SearchCell {
@@ -133,8 +134,8 @@ export class ScrollbackSearch {
       return;
     }
     this.#publish(true);
-    this.#timer = setTimeout(async () => {
-      const previous = this.#matches[this.#index];
+    const search = async () => {
+      const previous = itemAt(this.#matches, this.#index);
       const matches = await findMatches(
         this.host.buffer(),
         this.host.cols(),
@@ -156,11 +157,16 @@ export class ScrollbackSearch {
               );
       }
       this.#show(reveal);
+    };
+    this.#timer = setTimeout(() => {
+      search().catch((error: unknown) => {
+        console.error("[terminal/search] search failed", error);
+      });
     }, 80);
   }
 
   #show(reveal: boolean): void {
-    const match = this.#matches[this.#index];
+    const match = itemAt(this.#matches, this.#index);
     if (match) {
       if (reveal) this.host.reveal(match.row);
       this.host.select(match);

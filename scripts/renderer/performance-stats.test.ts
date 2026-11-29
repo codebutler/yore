@@ -51,7 +51,7 @@ test("wheel travel rejects clamped or unrelated scrolling but permits coalesced 
   const clamped = [sample(10, 0, 1878), sample(50, 1878, 0)];
   expect(validateWheelTravel(clamped, 0, 50, 100, 2400).valid).toBe(false);
   expect(validateWheelTravel(clamped, 0, 50, 100, null).valid).toBe(true);
-  expect(validateWheelTravel([full[0]!, sample(50, 1200, 0, 3)], 0, 50, 100, 1200).valid).toBe(
+  expect(validateWheelTravel([full[0], sample(50, 1200, 0, 3)], 0, 50, 100, 1200).valid).toBe(
     false,
   );
   expect(

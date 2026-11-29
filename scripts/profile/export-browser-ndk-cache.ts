@@ -27,8 +27,12 @@ function existingDatabase(): Promise<IDBDatabase> {
       request.transaction?.abort();
       reject(new Error("NDK cache changed while opening it for export"));
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error("NDK cache could not be opened"));
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      reject(request.error || new Error("NDK cache could not be opened"));
+    };
   });
 }
 
@@ -43,29 +47,49 @@ function page(
     const range = after === null ? undefined : IDBKeyRange.lowerBound(after, true);
     const keys = object.getAllKeys(range, 64);
     const values = object.getAll(range, 64);
-    transaction.oncomplete = () => resolve({ keys: keys.result, values: values.result });
-    transaction.onerror = () => reject(transaction.error || new Error("NDK cache read failed"));
-    transaction.onabort = () => reject(transaction.error || new Error("NDK cache read aborted"));
+    transaction.oncomplete = () => {
+      resolve({ keys: keys.result, values: values.result });
+    };
+    transaction.onerror = () => {
+      reject(transaction.error || new Error("NDK cache read failed"));
+    };
+    transaction.onabort = () => {
+      reject(transaction.error || new Error("NDK cache read aborted"));
+    };
   });
 }
 
+function isCacheKey(value: unknown): value is NdkCacheKey {
+  return (
+    typeof value === "string" ||
+    (Array.isArray(value) &&
+      value.length === 2 &&
+      value.every((part: unknown) => typeof part === "string"))
+  );
+}
+function isCacheValue(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 async function* rows(db: IDBDatabase): AsyncGenerator<NdkCacheRow> {
   if (Array.from(db.objectStoreNames).join("\0") !== NDK_CACHE_STORES.join("\0"))
     throw new Error("NDK cache has an unrecognized store schema");
   for (const store of NDK_CACHE_STORES) {
     let after: IDBValidKey | null = null;
-    while (true) {
+    for (;;) {
       const next = await page(db, store, after);
       if (next.keys.length !== next.values.length)
         throw new Error("NDK cache keys and rows changed during export");
-      for (let index = 0; index < next.keys.length; index++)
-        yield {
-          store,
-          key: next.keys[index] as NdkCacheKey,
-          value: next.values[index] as Record<string, unknown>,
-        };
+      for (let index = 0; index < next.keys.length; index++) {
+        const key = next.keys[index],
+          value = next.values[index];
+        if (!isCacheKey(key) || !isCacheValue(value))
+          throw new TypeError("NDK cache contains a nonportable key or row");
+        yield { store, key, value };
+      }
       if (next.keys.length < 64) break;
-      after = next.keys.at(-1)!;
+      const last = next.keys.at(-1);
+      if (last === undefined) throw new Error("Full NDK cache page has no final key");
+      after = last;
     }
   }
 }

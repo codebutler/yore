@@ -34,10 +34,10 @@ export function createBrowserUiServices(
   resize.observe(target);
   view.addEventListener("resize", geometryChanged);
   // Moving between displays can change scale without changing CSS dimensions.
-  let scale = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
+  let scale = view.matchMedia(`(resolution: ${String(view.devicePixelRatio)}dppx)`);
   const scaleChanged = () => {
     scale.removeEventListener("change", scaleChanged);
-    scale = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
+    scale = view.matchMedia(`(resolution: ${String(view.devicePixelRatio)}dppx)`);
     scale.addEventListener("change", scaleChanged);
     geometryChanged();
   };
@@ -59,7 +59,7 @@ export function createBrowserUiServices(
       const response = await view.fetch(new URL(path, document.baseURI), {
         signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
       });
-      if (!response.ok) throw new Error(`UI asset ${path}: HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`UI asset ${path}: HTTP ${String(response.status)}`);
       const bytes = new Uint8Array(await response.arrayBuffer());
       assertLive();
       return bytes;
@@ -108,6 +108,8 @@ export function createBrowserUiServices(
               };
               const aborted = () => {
                 cleanup();
+                // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+                // oxlint-disable-next-line typescript/prefer-promise-reject-errors
                 reject(signal?.reason);
               };
               image.onload = () => {
@@ -125,7 +127,9 @@ export function createBrowserUiServices(
             const width = size === "intrinsic" ? image.naturalWidth : 96;
             const height = size === "intrinsic" ? image.naturalHeight : 96;
             if (!width || !height || width > 4096 || height > 4096)
-              throw new Error(`SVG image has unsupported dimensions: ${width}x${height}`);
+              throw new Error(
+                `SVG image has unsupported dimensions: ${String(width)}x${String(height)}`,
+              );
             const canvas = new OffscreenCanvas(width, height);
             const context = canvas.getContext("2d", { willReadFrequently: true });
             if (!context) throw new Error("Browser SVG rasterizer is unavailable");
@@ -138,7 +142,11 @@ export function createBrowserUiServices(
           }
         },
       },
-      links: { open: (href) => openLink(href) },
+      links: {
+        open: (href) => {
+          openLink(href);
+        },
+      },
       pointer: {
         read: () => pointerAt,
         coarse: () => view.matchMedia("(pointer: coarse)").matches,
@@ -164,14 +172,29 @@ export function createBrowserUiServices(
         }
       };
       attempt(bindings.keyboard.dispose);
-      attempt(() => scheduler.dispose());
-      for (const controller of requests) attempt(() => controller.abort());
+      attempt(() => {
+        scheduler.dispose();
+      });
+      for (const controller of requests)
+        attempt(() => {
+          controller.abort();
+        });
       requests.clear();
-      attempt(() => resize.disconnect());
-      attempt(() => view.removeEventListener("resize", geometryChanged));
-      attempt(() => scale.removeEventListener("change", scaleChanged));
-      attempt(() => pointerTarget.removeEventListener("pointermove", pointerMoved, true));
-      attempt(() => pointerTarget.removeEventListener("pointerdown", pointerMoved, true));
+      attempt(() => {
+        resize.disconnect();
+      });
+      attempt(() => {
+        view.removeEventListener("resize", geometryChanged);
+      });
+      attempt(() => {
+        scale.removeEventListener("change", scaleChanged);
+      });
+      attempt(() => {
+        pointerTarget.removeEventListener("pointermove", pointerMoved, true);
+      });
+      attempt(() => {
+        pointerTarget.removeEventListener("pointerdown", pointerMoved, true);
+      });
       geometryListeners.clear();
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1)

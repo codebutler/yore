@@ -48,5 +48,14 @@ test("subtract a fully-enclosed rect makes a hole (two rings)", () => {
 test("booleanOp needs ≥2 inputs", () => {
   const doc = newDoc();
   const a = createRect(doc, 0, 0, 10, 10);
+  expect(booleanOp(doc, [], "union")).toBeNull();
   expect(booleanOp(doc, [a], "union")).toBeNull();
+});
+
+test("booleanOp retains unknown-operation and empty-intersection results", () => {
+  const doc = newDoc();
+  const a = createRect(doc, 0, 0, 10, 10);
+  const b = createRect(doc, 20, 20, 10, 10);
+  expect(booleanOp(doc, [a, b], "unknown")).toBeNull();
+  expect(booleanOp(doc, [a, b], "intersect")).toBeNull();
 });

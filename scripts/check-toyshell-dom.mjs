@@ -50,13 +50,16 @@ const text = readFileSync(TARGET, "utf8");
 const rel = relative(ROOT, TARGET);
 const src = ts.createSourceFile(rel, text, ts.ScriptTarget.ES2022, true);
 
+/** @type {string[]} */
 const findings = [];
 
+/** @param {ts.Node} node @param {string} msg */
 function reportAt(node, msg) {
   const { line } = src.getLineAndCharacterOfPosition(node.getStart());
-  findings.push(`${rel}:${line + 1}: ${msg}`);
+  findings.push(`${rel}:${String(line + 1)}: ${msg}`);
 }
 
+/** @param {ts.Node} node */
 function visit(node) {
   if (ts.isIdentifier(node)) {
     const name = node.text;
@@ -93,7 +96,7 @@ if (findings.length) {
     "✗ toyshell-DOM gate: sdk/lib/toy-shell.ts names a DOM type or reaches past El (#627 Phase 3 §2).\n",
   );
   for (const f of findings) console.error("  " + f);
-  console.error(`\n${findings.length} finding(s).`);
+  console.error(`\n${String(findings.length)} finding(s).`);
   process.exit(1);
 }
 console.log("✓ toyshell-DOM gate: sdk/lib/toy-shell.ts names no DOM type.");

@@ -1,3 +1,4 @@
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Spin view (sdk/gui toolkit, DOM-free) — the authoring side of the
 // in-world web. Edits the pages of your one site (/Home/Site, served by
@@ -50,14 +51,14 @@ import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-l
 import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { spinTreeMenu } from "./context-menu.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { SITE_ROOT } from "../../sdk/system/web/config.ts";
+import { siteRoot } from "../../sdk/system/web/config.ts";
 import { wrapPageDoc, isHtmlPath } from "../../sdk/lib/markdown.ts";
 import {
   EventMap,
@@ -108,12 +109,32 @@ const SPIN_DOCK_LAYOUT = closePanel(
   "store",
 );
 
-export interface SpinView {
+export type SpinView = MountedView<SpinViewControls>;
+
+interface SpinViewControls {
   onShown(): Promise<void>;
-  dispose(): void;
+  onQuit(): Promise<void>;
 }
 
-function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): void } {
+function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): Promise<void> } {
+  let disposed = false;
+  const isLive = () => !disposed;
+  const retirement = new AsyncRetirement();
+  const returnedJobs = new Set<Promise<unknown>>();
+  let quitCompletion: Promise<void> | null = null;
+  let previewRevision = 0;
+  let selectionRevision = 0;
+  function returned<T>(completion: Promise<T>): Promise<T> {
+    returnedJobs.add(completion);
+    void completion.then(
+      () => returnedJobs.delete(completion),
+      () => returnedJobs.delete(completion),
+    );
+    return completion;
+  }
+  function own(completion: Promise<unknown>): void {
+    retirement.own(completion);
+  }
   // Spin edits the site in THIS window — every prompt/confirm is a sheet.
   let pages: PageRef[] = [];
   let currentPath: string | null = null;
@@ -180,7 +201,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .minH(0)
     .noBorder()
     .background(bgWindow())
-    .onForm((method, fields, action) => routeFormToSimulator(method, { ...fields }, action));
+    .onForm((method, fields, action) => {
+      routeFormToSimulator(method, { ...fields }, action);
+    });
 
   const devViewBox = () => new Box().scroll().grow().wFull().minH(0).padY(8).padX(10).size(13);
 
@@ -188,8 +211,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // The tinted icon+label action button (Button.icon) — the shared
   // server/spin icon-row recipe (tint face + leading Icon + optional
   // trailing Span), no local flex/gap/icon-child wiring needed.
-  const storeBtn = (label: string, icon: string, onClick: () => void) => {
-    const b = new Button().icon(icon, label || undefined).onClick(onClick);
+  const storeBtn = (label: string, icon: string, onClick: () => unknown) => {
+    const b = new Button().icon(icon, label || undefined).onClick(() => {
+      if (!isLive()) return;
+      const completion = onClick();
+      return completion instanceof Promise ? returned(completion) : completion;
+    });
     if (!label) b.tooltip("Delete");
     return b;
   };
@@ -220,7 +247,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         .items("stretch") // classic bar had no align-items → equal-height buttons
         .gap(6)
         .mB(8)
-        .child(storeBtn("Refresh", "reload", () => storeTick.set(storeTick.get() + 1)))
+        .child(
+          storeBtn("Refresh", "reload", () => {
+            storeTick.set(storeTick.get() + 1);
+          }),
+        )
         .child(
           storeBtn("Clear all", "trash", async () => {
             if (
@@ -228,6 +259,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
                 parent: cx.window,
               })
             ) {
+              if (!isLive()) return;
               previewStore.clear();
               schedulePreview();
             }
@@ -238,7 +270,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
             previewStore.clear();
             previewStore.seeded = false;
             await ensurePreviewStore(previewStore);
-            schedulePreview();
+            if (isLive()) schedulePreview();
           }),
         ),
     );
@@ -267,7 +299,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
             parent: cx.window,
             defaultValue: String(snap[k]),
           });
-          if (next == null) return;
+          if (next == null || !isLive()) return;
           previewStore.set(k, coerceValue(next));
           schedulePreview();
         });
@@ -302,10 +334,14 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     new Input({ bare: true }).grow().minW(0).codeFont().size(12).spellcheck(false);
   const reqPath = reqField()
     .placeholder("/index.md")
-    .onInput(() => schedulePreview());
+    .onInput(() => {
+      schedulePreview();
+    });
   const reqQuery = reqField()
     .placeholder("name=World&sort=asc")
-    .onInput(() => schedulePreview());
+    .onInput(() => {
+      schedulePreview();
+    });
   const reqPost = new TextArea()
     .resize("vertical")
     .grow()
@@ -315,7 +351,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .size(12)
     .spellcheck(false)
     .placeholder("entry=Hello")
-    .onInput(() => schedulePreview());
+    .onInput(() => {
+      schedulePreview();
+    });
   const reqRow = (name: string, control: Widget, area = false) =>
     new Text()
       .style("caption")
@@ -367,7 +405,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
                 .padX(6)
                 .mB(4)
                 .text(
-                  `${e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace"} error · line ${e.line}\n${e.message}`,
+                  `${e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace"} error · line ${String(e.line)}\n${e.message}`,
                 );
         row.codeFont().size(12).lineHeight(1.5).preWrap().wordBreak("break-word");
         box.child(row);
@@ -392,12 +430,13 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .bindTabs(documentTabs)
     .bindActiveTab(activeTab)
     .onActivate((id) => {
-      if (id === PREVIEW_TAB) void doPreview();
-      else void selectPage(id);
+      if (!isLive()) return;
+      if (id === PREVIEW_TAB) own(doPreview());
+      else own(selectPage(id));
     })
     .onClose((id) => {
       if (id === PREVIEW_TAB) return;
-      void closePage(id);
+      if (isLive()) own(closePage(id));
     });
   documents.onPaneNeeded((id) =>
     documents.paneContent(
@@ -409,10 +448,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // ── Pages tree ──────────────────────────────────────────────────────
   const tree = new Tree().grow().minW(0).minH(0).dnd();
   tree.onSelect((id, kind) => {
+    if (!isLive()) return;
     treeSel = id;
     if (kind === "leaf") {
       selectedFolder = null;
-      void selectPage(id);
+      own(selectPage(id));
     } else {
       selectedFolder = id;
     }
@@ -421,30 +461,42 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (isOpen) expanded.add(id);
     else expanded.delete(id);
   });
-  tree.onContext((d) => openTreeMenu(d));
-  tree.onMove((sourceId, targetId) => void moveItem(sourceId, targetId));
+  tree.onContext((d) => {
+    openTreeMenu(d);
+  });
+  tree.onMove((sourceId, targetId) => {
+    if (isLive()) own(moveItem(sourceId, targetId));
+  });
   // Keyboard on the focused tree: Delete → Trash, F2 → rename, Enter → open.
   tree.onKeys(({ key, preventDefault }) => {
+    if (!isLive()) return;
     const sel = treeSel;
     if (!sel) return;
     if (key === "Delete" || key === "Backspace") {
       preventDefault();
-      loadPageRecord(sel)
-        .then((rec: FileEntry | null) => deleteItem(sel, rec?.type === "folder"))
-        .catch(() => {});
+      own(
+        loadPageRecord(sel)
+          .then((rec: FileEntry | null) =>
+            isLive() ? deleteItem(sel, rec?.type === "folder") : undefined,
+          )
+          .catch(() => {}),
+      );
     } else if (key === "F2") {
       preventDefault();
-      void renameItem(sel);
+      own(renameItem(sel));
     } else if (key === "Enter") {
       preventDefault();
-      loadPageRecord(sel)
-        .then((rec: FileEntry | null) => {
-          if (rec && rec.type === "folder") {
-            expanded.add(sel);
-            void renderPageList();
-          } else void selectPage(sel);
-        })
-        .catch(() => {});
+      own(
+        loadPageRecord(sel)
+          .then((rec: FileEntry | null) => {
+            if (!isLive()) return;
+            if (rec && rec.type === "folder") {
+              expanded.add(sel);
+              return renderPageList();
+            } else return selectPage(sel);
+          })
+          .catch(() => {}),
+      );
     }
   });
 
@@ -458,14 +510,14 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       .icon("plus")
       .group("Pages")
       .tooltip("New page")
-      .onRun(() => void newPage(targetDir())),
+      .onRun(() => (isLive() ? returned(newPage(targetDir())) : undefined)),
   );
   win.addCommand(
     new Command("spin.new-folder", "New Folder")
       .icon("folder")
       .group("Pages")
       .tooltip("New folder")
-      .onRun(() => void newFolder(targetDir())),
+      .onRun(() => (isLive() ? returned(newFolder(targetDir())) : undefined)),
   );
   win.addCommand(
     // No icon: a command without one shows its label, so Publish stays the
@@ -474,13 +526,15 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       .group("Site")
       .tooltip("Publish to the live site")
       .bindEnabled(computed(() => !publishingSig.get()))
-      .onRun(() => void publishSite()),
+      .onRun(() => (isLive() ? returned(publishSite()) : undefined)),
   );
   win.addCommand(
     new Command("spin.open-in-surf", "Open in Surf")
       .icon("external-link")
       .group("Site")
-      .onRun(() => void viewInSurf(surfTargetPage(treeSel, pages, currentPath))),
+      .onRun(() =>
+        isLive() ? returned(viewInSurf(surfTargetPage(treeSel, pages, currentPath))) : undefined,
+      ),
   );
   win.titleCommands([]);
   win.toolbar(
@@ -521,11 +575,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // Store tab's edit/delete/clear/reseed) fire here. Coalesce into one
   // refresh per microtask; only re-render if the Store tab is showing.
   const unsubPreviewStore = previewStore.subscribe(() => {
-    if (storeRefreshScheduled) return;
+    if (!isLive() || storeRefreshScheduled) return;
     storeRefreshScheduled = true;
     queueMicrotask(() => {
       storeRefreshScheduled = false;
-      if (dock.isPanelVisible("store")) storeTick.set(storeTick.get() + 1);
+      if (isLive() && dock.isPanelVisible("store")) storeTick.set(storeTick.get() + 1);
     });
   });
 
@@ -536,6 +590,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     fields: Record<string, string>,
     action: string,
   ): void {
+    if (!isLive()) return;
     const pairs = Object.entries(fields).map(([k, v]) => `${k}=${v}`);
     reqMethodSig.set(method);
     if (method === "POST") {
@@ -548,14 +603,17 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     // Empty action means "submit to the current document URL" — clear the
     // path so the renderer falls back to the current page's rel.
     reqPath.value(action || "");
-    void doPreview();
+    if (isLive()) own(doPreview());
   }
 
   async function refresh(): Promise<void> {
+    if (!isLive()) return;
     await ensureSite();
+    if (!isLive()) return;
     await renderPageList();
+    if (!isLive()) return;
     if (!currentPath || !pages.some((p) => p.path === currentPath)) {
-      const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages[0];
+      const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages.at(0);
       if (idx) await selectPage(idx.path);
       else {
         currentPath = null;
@@ -566,7 +624,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function renderPageList(): Promise<void> {
-    const built = await buildSiteTree(SITE_ROOT);
+    if (!isLive()) return;
+    const built = await buildSiteTree(siteRoot());
+    if (!isLive()) return;
     pages = built.pages;
     tree.nodes(built.nodes).expanded([...expanded]);
     if (currentPath) {
@@ -576,11 +636,15 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function selectPage(path: string): Promise<void> {
+    if (!isLive()) return;
+    const revision = ++selectionRevision;
+    const isCurrent = () => isLive() && revision === selectionRevision;
     if (currentPath && currentPath !== path) await doSave(currentPath);
+    if (!isCurrent()) return;
     let pageEditor = editors.get(path);
     if (!pageEditor) {
       const rec = await loadPageRecord(path);
-      if (!rec) return;
+      if (!rec || !isCurrent()) return;
       pageEditor = makeEditor(path);
       pageEditor.setValue(typeof rec.body === "string" ? rec.body : "");
       editors.set(path, pageEditor);
@@ -598,7 +662,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function closePage(path: string): Promise<void> {
+    if (!isLive()) return;
     await doSave(path);
+    if (!isLive()) return;
     editors.get(path)?.dispose();
     editors.delete(path);
     openPages.set(openPages.get().filter((id) => id !== path));
@@ -620,14 +686,17 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   function scheduleSave(path: string): void {
+    if (!isLive()) return;
     markStatus("Editing…");
     clearTimeout(saveTimer);
     pendingSavePath = path;
-    saveTimer = setTimeout(() => void doSave(path), 500);
+    saveTimer = setTimeout(() => {
+      if (isLive()) own(doSave(path));
+    }, 500);
   }
 
   async function doSave(path = currentPath): Promise<void> {
-    if (!path) return;
+    if (!isLive() || !path) return;
     if (pendingSavePath === path) {
       clearTimeout(saveTimer);
       pendingSavePath = null;
@@ -635,10 +704,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const pageEditor = editors.get(path);
     if (!pageEditor) return;
     const ok = await savePage(path, pageEditor.getValue());
-    markStatus(ok ? "Saved" : "Save failed");
+    if (isLive()) markStatus(ok ? "Saved" : "Save failed");
   }
 
-  async function newPage(dir = SITE_ROOT): Promise<void> {
+  async function newPage(dir = siteRoot()): Promise<void> {
+    if (!isLive()) return;
     // Page title, and its format beside it.
     const titleField = new Input({ bare: true }).flat().w("100%").boxBorder();
     const format = new Select([
@@ -661,40 +731,44 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     ) {
       return;
     }
+    if (!isLive()) return;
     const ext: ".md" | ".html" = format.getValue() === "html" ? ".html" : ".md";
     const title = titleField.getValue().trim();
     await doSave();
+    if (!isLive()) return;
     const created = await createPage(dir, title, ext);
-    if (!created) return;
-    if (dir !== SITE_ROOT) expanded.add(dir);
+    if (!created || !isLive()) return;
+    if (dir !== siteRoot()) expanded.add(dir);
     await renderPageList();
     await selectPage(created.path);
-    activeEditor()?.focus();
+    if (isLive()) activeEditor()?.focus();
   }
 
   const targetDir = () => newItemDir(selectedFolder, currentPath);
 
-  async function newFolder(dir = SITE_ROOT): Promise<void> {
+  async function newFolder(dir = siteRoot()): Promise<void> {
+    if (!isLive()) return;
     const name = await promptDialog("Folder name", {
       parent: cx.window,
       title: "New Folder",
       okLabel: "Create",
       trim: true,
     });
-    if (name == null) return;
+    if (name == null || !isLive()) return;
     const path = await createFolder(dir, name);
-    if (!path) return;
-    if (dir !== SITE_ROOT) expanded.add(dir);
+    if (!path || !isLive()) return;
+    if (dir !== siteRoot()) expanded.add(dir);
     expanded.add(path);
     selectedFolder = path;
     await renderPageList();
+    if (!isLive()) return;
     tree.value(path);
     treeSel = path;
   }
 
   // Rename a page or folder in place (within its parent).
   async function renameItem(path: string): Promise<void> {
-    if (!path) return;
+    if (!isLive() || !path) return;
     const slash = path.lastIndexOf("/");
     const oldName = path.slice(slash + 1);
     const next = await promptDialog("New name", {
@@ -704,11 +778,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       okLabel: "Rename",
       trim: true,
     });
-    if (next == null) return;
+    if (next == null || !isLive()) return;
     const result = await renamePath(path, next, doSave);
+    if (!isLive()) return;
     if (result.kind === "no-op" || result.kind === "error") return;
     if (result.kind === "conflict") {
-      await alertDialog(`"${result.to.split("/").pop()}" already exists here.`, {
+      await alertDialog(`"${String(result.to.split("/").pop())}" already exists here.`, {
         parent: cx.window,
       });
       return;
@@ -716,6 +791,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     // Keep the open page / expansion pointed at the new path.
     const selected = reparentPath(currentPath, path, result.to);
     await remapOpenPages(path, result.to);
+    if (!isLive()) return;
     currentPath = selected;
     if (expanded.delete(path)) expanded.add(result.to);
     await renderPageList();
@@ -725,15 +801,15 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function duplicatePage(path: string): Promise<void> {
-    if (!path) return;
+    if (!isLive() || !path) return;
     const dst = await duplicatePath(path, doSave);
-    if (!dst) return;
+    if (!dst || !isLive()) return;
     await renderPageList();
     await selectPage(dst);
   }
 
   async function deleteItem(path: string, isFolder: boolean): Promise<void> {
-    if (!path) return;
+    if (!isLive() || !path) return;
     const name = path.slice(path.lastIndexOf("/") + 1);
     const ok = await confirmDialog(
       isFolder
@@ -741,8 +817,8 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         : `Move "${name}" to the Trash?`,
       { parent: cx.window },
     );
-    if (!ok) return;
-    if (!(await deletePath(path))) return;
+    if (!ok || !isLive()) return;
+    if (!(await deletePath(path)) || !isLive()) return;
     expanded.delete(path);
     for (const id of openPages.get()) {
       if (id === path || id.startsWith(path + "/")) {
@@ -756,9 +832,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     }
     if (selectedFolder === path) selectedFolder = null;
     await renderPageList();
+    if (!isLive()) return;
     if (!currentPath) {
       // Open whatever's left (prefer the root index), or clear the editor.
-      const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages[0];
+      const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages.at(0);
       if (idx) await selectPage(idx.path);
       else {
         activeTab.set(PREVIEW_TAB);
@@ -771,16 +848,19 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   // Drag-drop move: source page/folder → target folder (null = site root).
   async function moveItem(sourceId: string, targetId: string | null): Promise<void> {
+    if (!isLive()) return;
     const result = await movePath(sourceId, targetId, doSave);
+    if (!isLive()) return;
     if (result.kind === "no-op" || result.kind === "error") return;
     if (result.kind === "conflict") {
-      await alertDialog(`"${result.to.split("/").pop()}" already exists there.`, {
+      await alertDialog(`"${String(result.to.split("/").pop())}" already exists there.`, {
         parent: cx.window,
       });
       return;
     }
     const selected = reparentPath(currentPath, sourceId, result.to);
     await remapOpenPages(sourceId, result.to);
+    if (!isLive()) return;
     currentPath = selected;
     if (expanded.delete(sourceId)) expanded.add(result.to);
     if (targetId) expanded.add(targetId);
@@ -799,6 +879,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       editors.delete(id);
       if (!next) continue;
       const rec = await loadPageRecord(next);
+      if (!isLive()) return;
       if (!rec) continue;
       const pageEditor = makeEditor(next);
       editors.set(next, pageEditor);
@@ -821,9 +902,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // `selectedFolder`), and a right-click that opened the page would save the
   // open one and switch tabs before the user picked Rename or Delete.
   function openTreeMenu(d: { kind: string; id: string; x: number; y: number }): void {
+    if (!isLive()) return;
     const kind = d.kind === "leaf" || d.kind === "branch" ? d.kind : "root";
     if (kind === "root") {
-      selectedFolder = SITE_ROOT;
+      selectedFolder = siteRoot();
       treeSel = null;
       tree.value(null);
     } else {
@@ -832,29 +914,42 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       selectedFolder = kind === "leaf" ? null : d.id;
     }
     const menu = spinTreeMenu(cx.window, kind, {
-      rename: () => renameItem(d.id),
-      duplicate: () => duplicatePage(d.id),
-      remove: () => deleteItem(d.id, kind === "branch"),
+      rename: () => returned(renameItem(d.id)),
+      duplicate: () => returned(duplicatePage(d.id)),
+      remove: () => returned(deleteItem(d.id, kind === "branch")),
     });
     openMenu({ menu, x: d.x, y: d.y }, desktopEnvironment());
   }
 
   function schedulePreview(): void {
+    previewRevision++;
+    if (!isLive()) return;
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(() => void doPreview(), PREVIEW_DEBOUNCE_MS);
+    previewTimer = setTimeout(() => {
+      if (isLive()) own(doPreview());
+    }, PREVIEW_DEBOUNCE_MS);
   }
 
   // The preview runs the page through the SAME renderer the host uses —
   // always against the sandbox overlay. Errors and Console.log calls are
   // collected and shown in the Console tab.
   async function doPreview(): Promise<void> {
+    const path = currentPath;
     const pageEditor = activeEditor();
-    if (!pageEditor || !currentPath) return;
-    const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
+    if (!isLive() || !pageEditor || !path) return;
+    const revision = ++previewRevision;
+    const isCurrent = () =>
+      isLive() &&
+      revision === previewRevision &&
+      currentPath === path &&
+      activeEditor() === pageEditor;
+    const rel = "/" + String(path.split("/").pop());
     const sim = readSimulator(rel);
     await ensurePreviewStore(previewStore);
+    if (!isCurrent()) return;
     const { html, entries } = await renderPreviewSource(pageEditor.getValue(), sim, previewStore);
-    previewFrame.document(wrapPageDoc(html, { html: isHtmlPath(currentPath || "") }));
+    if (!isCurrent()) return;
+    previewFrame.document(wrapPageDoc(html, { html: isHtmlPath(path) }));
     consoleEntries.set(entries);
   }
 
@@ -869,64 +964,127 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     );
   }
 
-  // Publish: mirror SITE_ROOT → PUBLIC_ROOT so net-web serves the latest
+  // Publish: mirror siteRoot() → publicRoot() so net-web serves the latest
   // edits to peers. Always a full reset. The KV store is unaffected.
   let publishing = false;
   async function publishSite(): Promise<void> {
-    if (publishing) return;
+    if (!isLive() || publishing) return;
     publishing = true;
     publishingSig.set(true);
     try {
       await doSave();
+      if (!isLive()) return;
       const r = await publishToLive();
       const parts = [];
-      if (r.written) parts.push(`${r.written} page${r.written === 1 ? "" : "s"}`);
-      if (r.removed) parts.push(`${r.removed} removed`);
+      if (r.written) parts.push(`${String(r.written)} page${r.written === 1 ? "" : "s"}`);
+      if (r.removed) parts.push(`${String(r.removed)} removed`);
       markStatus(parts.length ? `Published — ${parts.join(", ")}` : "Published");
     } catch (e) {
       console.warn("[spin] publish failed:", e);
       markStatus("Publish failed");
     } finally {
       publishing = false;
-      publishingSig.set(false);
+      if (isLive()) publishingSig.set(false);
     }
   }
 
   // Open the current page in Surf at its real yore:// address.
   async function viewInSurf(path = currentPath): Promise<void> {
-    if (!path) return;
+    if (!isLive() || !path) return;
     await doSave();
+    if (!isLive()) return;
     let pubkey: string | null = null;
     try {
-      pubkey = ((await getIdentity()) as { pubkey: string }).pubkey;
+      pubkey = (await getIdentity()).pubkey;
     } catch {
       /* no identity → no-op */
     }
     if (!pubkey) return;
-    openApp("surf", { url: "yore://" + pubkey + surfPathFor(path) });
+    if (isLive()) await openApp("surf", { url: "yore://" + pubkey + surfPathFor(path) });
   }
 
   function updateStatus(): void {
+    if (!isLive()) return;
     const n = pages.length;
-    statusText.set(`${n} page${n === 1 ? "" : "s"}`);
+    statusText.set(`${String(n)} page${n === 1 ? "" : "s"}`);
   }
 
   function markStatus(text: string): void {
+    if (!isLive()) return;
     statusText.set(text);
     clearTimeout(statusTimer);
     statusTimer = setTimeout(updateStatus, 1200);
   }
 
-  function onQuit(): void {
+  function onQuit(): Promise<void> {
+    if (quitCompletion) return quitCompletion;
+    const settle: { resolve?: () => void; reject?: (error: unknown) => void } = {};
+    const receipt = new Promise<void>((resolve, reject) => {
+      settle.resolve = resolve;
+      settle.reject = reject;
+    });
+    quitCompletion = receipt;
+    const resolve = settle.resolve,
+      reject = settle.reject;
+    if (!resolve || !reject) throw new Error("Spin quit was not initialized");
+    const failures: unknown[] = [];
+    // Read the pending edit while its editor is still attached. The final
+    // write follows admitted saves so a slower old write cannot replace it.
+    let finalSave: { path: string; body: string } | undefined;
+    try {
+      const path = pendingSavePath;
+      const editor = path ? editors.get(path) : undefined;
+      if (path && editor) finalSave = { path, body: editor.getValue() };
+    } catch (error) {
+      failures.push(error);
+    }
+    disposed = true;
+    selectionRevision++;
+    previewRevision++;
     clearTimeout(saveTimer);
     clearTimeout(statusTimer);
     clearTimeout(previewTimer);
-    for (const pageEditor of editors.values()) pageEditor.dispose();
-    unsubPreviewStore();
+    for (const pageEditor of editors.values()) {
+      try {
+        pageEditor.dispose();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    try {
+      unsubPreviewStore();
+    } catch (error) {
+      failures.push(error);
+    }
+    const finish = async () => {
+      await Promise.resolve();
+      while (returnedJobs.size) await Promise.allSettled(returnedJobs);
+      try {
+        await retirement.settled();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (finalSave) {
+        try {
+          await savePage(finalSave.path, finalSave.body);
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "Spin quit failed");
+    };
+    finish().then(resolve, reject);
+    return receipt;
   }
 
-  async function onShown(): Promise<void> {
+  function onShown(): Promise<void> {
+    if (!isLive()) return Promise.resolve();
+    return returned(show());
+  }
+  async function show(): Promise<void> {
     await refresh();
+    if (!isLive()) return;
     if (layoutReady) return;
     layoutReady = true;
     const savedTabs = documents.restoredTabs();
@@ -934,6 +1092,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       for (const path of savedTabs) {
         if (path !== PREVIEW_TAB && pages.some((page) => page.path === path))
           await selectPage(path);
+        if (!isLive()) return;
       }
       await documents.restore();
     } else if (currentPath) {
@@ -945,6 +1104,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   return { root, onShown, onQuit };
 }
 
-export function buildSpinView(window: Window): SpinView & { onQuit(): void } {
+export function buildSpinView(window: Window): SpinView {
   return mountView(window, spinView);
 }

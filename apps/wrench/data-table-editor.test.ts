@@ -1,13 +1,21 @@
 import { expect, test } from "bun:test";
-import { newDataTableSpec } from "../../sdk/wren/runtime/form-model.ts";
+import type { DataTableDesign } from "../../sdk/gui/toolkit.ts";
+import { DataTableDesign as Design } from "../../sdk/wren/generated/designer/DataTable.ts";
 import { tableForRecord } from "./data-table-editor.ts";
+import { specEditor } from "./designer-editors.ts";
+import { required as requireFixture } from "../../sdk/std/testing/required.ts";
+
+/** The spec default a new table gets (its `@wren-default`). */
+const newTable = () =>
+  requireFixture(Design.specs, "data-table-editor.test.ts:8: expected Design.specs")[0]
+    .default as unknown as DataTableDesign;
 
 test("Store connection derives typed columns and preserves surviving field settings on refresh", () => {
   const fields = [
     { name: "name", type: "String" },
     { name: "age", type: "Num" },
   ];
-  const first = tableForRecord(fields, newDataTableSpec(), false);
+  const first = tableForRecord(fields, newTable(), false);
   expect(first.source).toBe("items");
   expect(first.columns).toEqual([
     {
@@ -34,8 +42,22 @@ test("Store connection derives typed columns and preserves surviving field setti
       column.id === "name" ? { ...column, header: "Contact", width: 220 } : column,
     ),
   };
-  const refreshed = tableForRecord([fields[0]!, { name: "city", type: "String" }], changed, true);
+  const refreshed = tableForRecord([fields[0], { name: "city", type: "String" }], changed, true);
   expect(refreshed.columns.map((column) => column.id)).toEqual(["name", "city"]);
   expect(refreshed.columns[0]).toMatchObject({ header: "Contact", width: 220 });
   expect(refreshed.columns[1]).toMatchObject({ cell: "item.city.value" });
+});
+
+test("the table's spec opens the editor registered under its @wren-editor id", () => {
+  const spec = requireFixture(
+    Design.specs,
+    "data-table-editor.test.ts:49: expected Design.specs",
+  )[0];
+  expect(spec.editor).toBe("table-columns");
+  const editor = requireFixture(
+    specEditor(spec.editor),
+    "data-table-editor.test.ts:51: expected specEditor(spec.editor)",
+  );
+  expect(editor.label).toBe("Edit Columns and Rows…");
+  expect(editor.fromRecord).toBeDefined();
 });

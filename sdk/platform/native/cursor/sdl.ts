@@ -5,9 +5,15 @@
 // made a colour cursor. Called on the thread that pumps SDL's events.
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import { dlopen as runtimeDlopen } from "bun:ffi";
-import type { PaintState } from "../../renderer/types.ts";
+import {
+  cursorKey,
+  decodeCursorImage,
+  sdlSystemCursor,
+  type Cursor,
+  type CursorImageDecoder,
+} from "./values.ts";
 
-type Cursor = PaintState["cursor"];
+export type { CursorImageDecoder } from "./values.ts";
 
 const definitions = {
   SDL_GetError: { args: [], returns: "cstring" },
@@ -38,61 +44,8 @@ type Sdl = {
   SDL_HideCursor(): boolean;
 };
 const open: (path: string, definitions: object) => { symbols: Sdl; close(): void } = runtimeDlopen;
-
-/** SDL_SystemCursor (SDL 3.4) for each toolkit cursor name. */
-const SYSTEM: Readonly<Record<string, number>> = {
-  default: 0,
-  text: 1,
-  wait: 2,
-  crosshair: 3,
-  cell: 3,
-  progress: 4,
-  "nwse-resize": 5,
-  "nesw-resize": 6,
-  "ew-resize": 7,
-  "col-resize": 7,
-  "ns-resize": 8,
-  "row-resize": 8,
-  move: 9,
-  grab: 9,
-  grabbing: 9,
-  "not-allowed": 10,
-  pointer: 11,
-};
 const ABGR8888 = 0x16762004; // RGBA bytes in memory on a little-endian host
 const IMAGES_KEPT = 8;
-/** Cursor images larger than this are refused (an OS cursor is far smaller). */
-const MAX_CURSOR_SIZE = 256;
-const MAX_URL_LENGTH = 1 << 20;
-
-/** Whether a PNG's header names a size a cursor may have; other formats pass
- *  (the decoder's own result is checked after). */
-function plausibleCursorImage(bytes: Uint8Array): boolean {
-  const png = bytes.length >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[12] === 0x49;
-  if (!png) return true;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const width = view.getUint32(16);
-  const height = view.getUint32(20);
-  return width >= 1 && height >= 1 && width <= MAX_CURSOR_SIZE && height <= MAX_CURSOR_SIZE;
-}
-
-/** Straight RGBA pixels of an encoded image, or null when it does not decode. */
-export type CursorImageDecoder = (
-  bytes: Uint8Array,
-) => { width: number; height: number; data: Uint8Array } | null;
-
-/** The bytes of a `data:` URL, or null for any other address (a native host
- *  does not fetch a cursor image; its fallback name stands in). */
-function dataUrlBytes(url: string): Uint8Array | null {
-  // A cursor is small; refuse a huge address before decoding any of it.
-  if (url.length > MAX_URL_LENGTH) return null;
-  const match = /^data:[^,]*?(;base64)?,(.*)$/s.exec(url);
-  if (!match) return null;
-  const payload = match[2];
-  if (payload === undefined) return null;
-  if (match[1]) return Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
-  return new TextEncoder().encode(decodeURIComponent(payload));
-}
 
 export function createSdlCursor(path: string, decode: CursorImageDecoder) {
   const library = open(path, definitions);
@@ -107,7 +60,7 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
   let disposed = false;
 
   const systemCursor = (name: string) => {
-    const id = SYSTEM[name] ?? 0;
+    const id = sdlSystemCursor(name);
     let cursor = system.get(id);
     if (cursor === undefined) {
       cursor = s.SDL_CreateSystemCursor(id);
@@ -116,7 +69,7 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
     return cursor;
   };
   const imageCursor = (image: string, x: number, y: number): number => {
-    const key = `${x},${y} ${image}`;
+    const key = `${String(x)},${String(y)} ${image}`;
     const kept = images.get(key);
     if (kept) {
       images.delete(key);
@@ -124,17 +77,14 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
       return kept.cursor;
     }
     if (refused.has(key)) return 0;
-    const bytes = dataUrlBytes(image);
-    const decoded = bytes && plausibleCursorImage(bytes) ? decode(bytes) : null;
-    if (
-      !decoded ||
-      decoded.width > MAX_CURSOR_SIZE ||
-      decoded.height > MAX_CURSOR_SIZE ||
-      decoded.data.length !== decoded.width * decoded.height * 4
-    ) {
+    const decoded = decodeCursorImage(image, decode);
+    if (!decoded) {
       // Remember the refusal so a guest repeating it costs nothing.
       refused.add(key);
-      if (refused.size > IMAGES_KEPT) refused.delete(refused.values().next().value!);
+      if (refused.size > IMAGES_KEPT) {
+        const oldest = refused.values().next();
+        if (!oldest.done) refused.delete(oldest.value);
+      }
       return 0;
     }
     const pixels = new Uint8Array(decoded.data);
@@ -158,7 +108,9 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
     }
     images.set(key, { cursor, surface, pixels });
     while (images.size > IMAGES_KEPT) {
-      const [oldKey, old] = images.entries().next().value!;
+      const oldest = images.entries().next();
+      if (oldest.done) break;
+      const [oldKey, old] = oldest.value;
       images.delete(oldKey);
       s.SDL_DestroyCursor(old.cursor);
       s.SDL_DestroySurface(old.surface);
@@ -176,15 +128,13 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
     /** Shows `value` (null: the default arrow). Repeating a value is free. */
     apply(value: Cursor | null): void {
       if (disposed) return;
-      const key =
-        value == null
-          ? "default"
-          : typeof value === "string"
-            ? value
-            : `${value.hotspot[0]},${value.hotspot[1]} ${value.fallback} ${value.image}`;
+      const key = cursorKey(value);
       if (key === current) return;
       current = key;
-      if (value === "none") return show(false);
+      if (value === "none") {
+        show(false);
+        return;
+      }
       show(true);
       let cursor = 0;
       if (value != null && typeof value !== "string") {

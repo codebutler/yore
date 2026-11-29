@@ -39,13 +39,13 @@ export interface ChirpNav {
   /** The breadcrumb, or null at a tab's own view. */
   readonly crumb: ReadSignal<Crumb | null>;
   /** Picks a tab. Picking the selected tab again returns to its own view. */
-  selectTab(tab: TabKey): void;
+  selectTab(tab: TabKey): undefined;
   /** Drills into a view from the current one; back returns here. */
-  drill(view: ViewKey, title: string): void;
+  drill(view: ViewKey, title: string): undefined;
   /** Renames the current place (a profile's name once it loads). */
-  retitle(title: string): void;
+  retitle(title: string): undefined;
   /** Goes back one place. */
-  back(): void;
+  back(): undefined;
 }
 
 export function createChirpNav(start: TabKey = "home"): ChirpNav {
@@ -55,12 +55,17 @@ export function createChirpNav(start: TabKey = "home"): ChirpNav {
   const here = () => untrack(() => trail.get());
   const view = computed(() => {
     const t = trail.get();
-    return t[t.length - 1]!.view;
+    const last = t.at(-1);
+    if (last === undefined) throw new Error("Navigation trail is empty");
+    return last.view;
   });
   const crumb = computed((): Crumb | null => {
     const t = trail.get();
     if (t.length < 2) return null;
-    return { backLabel: t[t.length - 2]!.title, title: t[t.length - 1]!.title };
+    const previous = t.at(-2);
+    const last = t.at(-1);
+    if (previous === undefined || last === undefined) return null;
+    return { backLabel: previous.title, title: last.title };
   });
 
   return {
@@ -76,7 +81,8 @@ export function createChirpNav(start: TabKey = "home"): ChirpNav {
     },
     retitle(title) {
       const t = here();
-      const last = t[t.length - 1]!;
+      const last = t.at(-1);
+      if (last === undefined) throw new Error("Navigation trail is empty");
       if (last.title === title) return;
       trail.set([...t.slice(0, -1), { view: last.view, title }]);
     },

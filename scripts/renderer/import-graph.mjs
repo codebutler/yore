@@ -1,8 +1,11 @@
+/** @import * as TypescriptApiTypes from "typescript-api" */
 import ts from "typescript-api";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 
-/** Trace all literal dependency forms, including type-only edges. */
+/** @typedef {{typeOnly?: boolean, specifier?: string}} Dependency */
+/** Trace all literal dependency forms, including type-only edges.
+ * @param {{root: string, entries: string[], forbidden?: (name: string, dependency: Dependency) => boolean, trusted?: (name: string, dependency: Dependency) => boolean, traverseTypeOnly?: boolean}} options */
 export function inspectImportGraph({
   root,
   entries,
@@ -10,14 +13,21 @@ export function inspectImportGraph({
   trusted = () => false,
   traverseTypeOnly = true,
 }) {
-  const visited = new Set(),
-    failing = new Map(),
-    failures = [],
-    edges = [];
+  /** @type {Set<string>} */
+  const visited = new Set();
+  /** @type {Map<string, string[]>} */
+  const failing = new Map();
+  /** @type {string[]} */
+  const failures = [];
+  /** @type {{from:string,line:number,specifier:string,to:string,typeOnly:boolean}[]} */
+  const edges = [];
+  /** @param {string} location */
   const fileOf = (location) => location.slice(0, location.lastIndexOf(":"));
   // Remember, per file on a failing chain, the tail of that chain from the
   // file onward, so a later chain that reaches the file after it was visited
   // is still reported — otherwise which entry wins depends on readdir order.
+  /** @param {string[]} chain
+   * @param {string} tail */
   const rememberFailing = (chain, tail) => {
     for (let i = 0; i < chain.length; i++) {
       const key = fileOf(chain[i]);
@@ -31,6 +41,9 @@ export function inspectImportGraph({
     allowJs: true,
     allowImportingTsExtensions: true,
   };
+  /** @param {string} file
+   * @param {string[]} chain
+   * @param {Dependency} [dependency] */
   const visit = (file, chain, dependency = {}) => {
     const name = relative(root, file).replaceAll("\\", "/");
     if (forbidden(name, dependency)) {
@@ -55,13 +68,20 @@ export function inspectImportGraph({
       ts.ScriptTarget.Latest,
       true,
     );
-    if (source.parseDiagnostics.length) {
+    if (
+      "parseDiagnostics" in source &&
+      Array.isArray(source.parseDiagnostics) &&
+      source.parseDiagnostics.length
+    ) {
       failures.push(`${name}: invalid syntax`);
       return;
     }
+    /** @param {string | null} specifier
+     * @param {TypescriptApiTypes.Node} node
+     * @param {boolean} [typeOnly] */
     const edge = (specifier, node, typeOnly = false) => {
       const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-      const location = `${name}:${line}`;
+      const location = `${name}:${String(line)}`;
       if (!specifier) {
         failures.push(`${location}: computed dependency cannot be audited`);
         return;
@@ -84,7 +104,9 @@ export function inspectImportGraph({
           visit(runtime, [...chain, location], { typeOnly: false, specifier });
       }
     };
+    /** @param {TypescriptApiTypes.Node | undefined} node */
     const literal = (node) => (node && ts.isStringLiteralLike(node) ? node.text : null);
+    /** @param {TypescriptApiTypes.Node} node */
     const walk = (node) => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier)
         edge(
@@ -92,7 +114,7 @@ export function inspectImportGraph({
           node,
           ts.isImportDeclaration(node)
             ? !!node.importClause &&
-                (node.importClause.isTypeOnly ||
+                (node.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
                   (!node.importClause.name &&
                     !!node.importClause.namedBindings &&
                     ts.isNamedImports(node.importClause.namedBindings) &&

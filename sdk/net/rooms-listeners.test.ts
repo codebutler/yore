@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 import { Room } from "./rooms.ts";
 
+function messageData(data: unknown): string {
+  if (typeof data === "string") return data;
+  return JSON.stringify(data);
+}
+
 test("room and channel listeners can retire independently while a room remains joined", () => {
   const receives = new Map<string, (data: unknown, peer: string, meta: unknown) => void>();
   let join: (peer: string) => void = () => {};
@@ -31,8 +36,8 @@ test("room and channel listeners can retire independently while a room remains j
   const room = Reflect.construct(Room, ["shared", native, "self"]) as Room;
   const messages: string[] = [];
   const channel = room.channel("hello");
-  const stopFirst = channel.onMessage(({ data }) => messages.push(`first:${data}`));
-  const stopSecond = channel.onMessage(({ data }) => messages.push(`second:${data}`));
+  const stopFirst = channel.onMessage(({ data }) => messages.push(`first:${messageData(data)}`));
+  const stopSecond = channel.onMessage(({ data }) => messages.push(`second:${messageData(data)}`));
   receives.get("hello")?.("one", "peer", null);
   stopFirst();
   receives.get("hello")?.("two", "peer", null);
@@ -40,7 +45,7 @@ test("room and channel listeners can retire independently while a room remains j
   stopSecond();
   let stopLate: (() => void) | null = null;
   const stopEarly = channel.onMessage(() => {
-    stopLate ??= channel.onMessage(({ data }) => messages.push(`late:${data}`));
+    stopLate ??= channel.onMessage(({ data }) => messages.push(`late:${messageData(data)}`));
   });
   receives.get("hello")?.("three", "peer", null);
   receives.get("hello")?.("four", "peer", null);

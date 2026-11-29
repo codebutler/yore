@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../sdk/std/testing/promise.ts";
 import { test, expect, describe } from "bun:test";
 import {
   SyncSockClient,
@@ -24,14 +25,16 @@ function fakeNet() {
   const streams: FakeStream[] = [];
   let failNext = false;
   const backend: NetBackend = {
-    connect: async (host, port) => {
-      if (failNext) {
-        failNext = false;
-        throw new Error("refused");
-      }
-      const s = new FakeStream(host, port);
-      streams.push(s);
-      return s;
+    connect: (host, port) => {
+      return fixturePromise(() => {
+        if (failNext) {
+          failNext = false;
+          throw new Error("refused");
+        }
+        const s = new FakeStream(host, port);
+        streams.push(s);
+        return s;
+      });
     },
   };
   return {
@@ -346,14 +349,20 @@ describe("client ⇄ servicer turn protocol (synchronous ops)", () => {
   test("SOCK_DGRAM connect uses udpConnect backend", async () => {
     const sab = createSockSab();
     const streams: FakeStream[] = [];
+    const observed: { receiver?: unknown } = {};
     const backend: NetBackend = {
-      connect: async () => {
-        throw new Error("tcp should not be used");
+      connect: () => {
+        return fixturePromise(() => {
+          throw new Error("tcp should not be used");
+        });
       },
-      udpConnect: async (host, port) => {
-        const s = new FakeStream(host, port);
-        streams.push(s);
-        return s;
+      udpConnect(host, port) {
+        observed.receiver = this;
+        return fixturePromise(() => {
+          const s = new FakeStream(host, port);
+          streams.push(s);
+          return s;
+        });
       },
     };
     const srv = createSockServicer(sab, backend);
@@ -367,6 +376,7 @@ describe("client ⇄ servicer turn protocol (synchronous ops)", () => {
       payload: host,
     });
     expect(conn.status).toBe(0);
+    expect(observed.receiver).toBe(backend);
     expect(streams[0]?.host).toBe("10.0.2.1");
     expect(streams[0]?.port).toBe(53);
   });

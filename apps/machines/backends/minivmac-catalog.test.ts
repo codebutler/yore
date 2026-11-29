@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 

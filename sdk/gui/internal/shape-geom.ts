@@ -3,6 +3,7 @@
 // the rectangle (inset by half the width), so a thick border never clips at
 // the control's edge.
 
+import { propertyAt } from "../../std/record.ts";
 import type { CornerRadii, PaintSpec, PictureCommand } from "../../platform/drawing/surfaces.ts";
 
 /** A figure with an inside: what `shapePicture` draws. */
@@ -101,7 +102,7 @@ export function lineEndpoints(
       [width - half, half],
     ],
   };
-  const [from, to] = ends[direction] ?? ends.horizontal;
+  const [from, to] = propertyAt(ends, direction) ?? ends.horizontal;
   return { from, to };
 }
 

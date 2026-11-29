@@ -22,7 +22,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import type { Profile } from "./view.ts";
 
 // One gallery tile = one operating system. `engines` are the backend ids that
@@ -34,30 +34,31 @@ export interface GalleryEntry {
   engines: string[];
 }
 
-export interface GalleryViewHandle {
+export type GalleryViewHandle = MountedView<GalleryViewControls>;
+
+interface GalleryViewControls {
   root: Window;
   selected: Signal<GalleryEntry | null>;
   query: Signal<string>;
   /** "" = automatic (each OS on its default engine); else a backend id that
    *  filters the grid to OSes it can run and launches them on it. */
   engine: Signal<string>;
-  dispose(): void;
 }
 
 export interface GalleryViewOpts {
   entries: GalleryEntry[];
   /** Footer dropdown choices: `{ value: "" | backendId, label }`, "" first. */
   engineOptions: { value: string; label: string }[];
-  onCancel: () => void;
-  onOk: () => void;
-  onConfirm: (entry: GalleryEntry) => void;
+  onCancel: () => unknown;
+  onOk: () => unknown;
+  onConfirm: (entry: GalleryEntry) => unknown;
 }
 
 function bareIcon(cls: string): string {
   return cls.replace(/^px-/, "");
 }
 
-function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHandle, "dispose"> {
+function galleryView(window: Window, opts: GalleryViewOpts): GalleryViewControls {
   const query = signal("");
   const selected = signal<GalleryEntry | null>(null);
   const engine = signal("");
@@ -79,11 +80,13 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     if (sel && !filtered.get().includes(sel)) selected.set(null);
   });
   const count = computed(() => filtered.get().length);
-  const countText = computed(() => `${count.get()} system${count.get() === 1 ? "" : "s"}`);
+  const countText = computed(() => `${String(count.get())} system${count.get() === 1 ? "" : "s"}`);
 
   const searchField = new SearchField({ placeholder: "Search systems…" })
     .bindValue(query)
-    .onInput((value) => query.set(value))
+    .onInput((value) => {
+      query.set(value);
+    })
     .grow();
   const countLabel = new Text().opacity(0.6).size(13).flexNone().nowrap().bindText(countText);
   // Standard yore-toolbar band — gap/padding/border/tint come from the widget.
@@ -107,10 +110,12 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
       .hover(new Style().background(accent(0.14)).border(accent(0.5)))
       .bindSelected(isSelected)
       .selectedStyle(new Style().background(accent(0.85)).foreground(bgWindow()).border(accent(1)))
-      .onClick(() => selected.set(entry));
+      .onClick(() => {
+        selected.set(entry);
+      });
     tile.onDoubleClick(() => {
       selected.set(entry);
-      opts.onConfirm(entry);
+      return opts.onConfirm(entry);
     });
     tile.child(new Icon(bareIcon(entry.profile.icon)).w(28).h(28));
     // One line, the OS name — no engine subtitle (that's the footer dropdown's
@@ -123,7 +128,9 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
   // Engine selector (bottom-left): picks which emulator runs the launched OS,
   // and filters the grid to what that engine can boot. Automatic = every OS on
   // its default engine.
-  const engineSelect = new Select(opts.engineOptions).value("").onChange((v) => engine.set(v));
+  const engineSelect = new Select(opts.engineOptions).value("").onChange((v) => {
+    engine.set(v);
+  });
   const engineLabel = new Text().text("Engine").opacity(0.6).size(13).flexNone().nowrap();
   const engineGroup = new Box()
     .flexRow()
@@ -140,7 +147,8 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     .bindEnabled(computed(() => selected.get() !== null))
     .onClick(() => {
       const s = selected.get();
-      if (s) opts.onOk();
+      if (s) return opts.onOk();
+      return;
     });
   const actions = new Box().flexRow().gap(8).children([cancelBtn, okBtn]);
   const foot = new Box()

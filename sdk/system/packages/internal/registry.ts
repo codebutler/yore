@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // In-repo catalog of installable disc packages (issue #288). Each entry
 // is the static truth about one package; ensureDisc(pkgId) consumes it.
 // Republishing a rebuilt .iso means bumping `version` + `sha256` here and
@@ -21,7 +22,7 @@ import type { FilesManifest } from "./files-install.ts";
  * @typedef {Object} PackageEntry
  * @property {string} pkgId      Stable id apps reference.
  * @property {string} title      Human label shown in the Setup wizard.
- * @property {string} [isoName]  Filename under /Home/Library/Discs/ (iso kind).
+ * @property {string} [isoName]  Filename in the discs folder (iso kind; `discs.ts`).
  * @property {string} [url]      CORP-stamped absolute URL to the .iso (iso kind).
  * @property {number} bytes      Expected size (drives the progress bar).
  * @property {string} [sha256]   Lowercase hex digest of the .iso bytes (iso kind).
@@ -46,9 +47,9 @@ import type { FilesManifest } from "./files-install.ts";
  *   before showing the wizard or fetching anything; throw to block the
  *   install (linux: the engine-ABI guard). Keep the body lazy (dynamic
  *   imports only) so this module stays a headless-importable leaf.
- * @property {string[]} [removeAlso]  Extra VFS paths the Add/Remove panel
- *   moves to the Trash when the package is removed (#401) — e.g. linux's
- *   offline channel sidecar. Best-effort; missing paths are skipped.
+ * @property {string[]} [removeAlso]  Extra files in the discs folder
+ *   (`discs.ts`) the Add/Remove panel moves to the Trash when the package is removed (#401) — e.g. linux's
+ *   offline channel sidecar. Best-effort; missing files are skipped.
  */
 export interface PackageEntry {
   pkgId: string;
@@ -102,13 +103,13 @@ const PACKAGES: Record<string, PackageEntry> = {
     // their offline channel sidecars. Installed user state remains governed by
     // Reset Linux; reopening can re-fetch its pinned immutable base.
     removeAlso: [
-      "/Home/Library/Discs/linux.channel.json",
-      "/Home/Library/Discs/linux-nommu.iso",
-      "/Home/Library/Discs/linux-nommu.channel.json",
-      "/Home/Library/Discs/linux-installed.iso",
-      "/Home/Library/Discs/linux-installed.channel.json",
-      "/Home/Library/Discs/linux-installed-nommu.iso",
-      "/Home/Library/Discs/linux-installed-nommu.channel.json",
+      "linux.channel.json",
+      "linux-nommu.iso",
+      "linux-nommu.channel.json",
+      "linux-installed.iso",
+      "linux-installed.channel.json",
+      "linux-installed-nommu.iso",
+      "linux-installed-nommu.channel.json",
     ],
   },
   sample: {
@@ -179,12 +180,31 @@ const PACKAGES: Record<string, PackageEntry> = {
     volumeName: "Atlas Data",
   },
   // Vintage TIGER/Line annual editions for the Atlas app — the throwback "Atlas
-  // USA '92/'00/'06" shelf (built by scripts/atlas/build-tiger-edition.mjs from
-  // legacy Census TIGER/Line via GDAL, published nationally by the
+  // USA" shelf of 1992, 1999, 2000, 2002, 2003, 2005 SE and 2006 SE, then one
+  // per TIGER/Line Shapefile year, 2007 to 2025 (built by
+  // scripts/atlas/build-tiger-edition.mjs from legacy Census TIGER/Line with our own record reader — no GDAL — carrying
+  // drawing tiles plus routing, address and Find data; published nationally by the
   // atlas-vintage-disc workflow). Channel packages: the live version + digest
   // come from packages/<id>/latest.json on R2 once the workflow runs. Until the
   // first publish there is no seed object, so bytes/sha256 are zeroed (the
   // channel resolver treats this as "not yet published" — same as omnia-images).
+  // The 1980 city maps for Atlas: the Census Bureau's GBF/DIME files (ICPSR
+  // 8378), built by scripts/atlas/build-dime-edition.mjs into a street disc
+  // with no routing (streets, towns and addresses only). The source sits on
+  // the owner's NAS, so the disc is built locally; until it is published
+  // there is no seed object (bytes/sha256 zeroed, "not yet published").
+  "atlas-1980": {
+    pkgId: "atlas-1980",
+    title: "Atlas USA 1980",
+    isoName: "atlas-1980.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/2.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    // 2: overview lines (lines.bin) from the disc's own major streets, z4–z9.
+    version: 2,
+    volumeName: "Atlas Data 1980",
+  },
   "atlas-1992": {
     pkgId: "atlas-1992",
     title: "Atlas USA 1992",
@@ -195,6 +215,87 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Data 1992",
+  },
+  // The 1994 edition: TIGER/Line 1994 read from Strategic Mapping's geocoder
+  // files on ABI's 1996 STREETS disc (scripts/atlas/build-tiger94-edition.mjs):
+  // every street, its names and address ranges, no routing. The source sits
+  // on the owner's NAS, so the disc is built locally; until it is published
+  // there is no seed object (bytes/sha256 zeroed, "not yet published").
+  "atlas-1994": {
+    pkgId: "atlas-1994",
+    title: "Atlas USA 1994",
+    isoName: "atlas-1994.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/2.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 2,
+    volumeName: "Atlas Data 1994",
+  },
+  // The NHPN gap years (1995, 1997, 1998, 2004): major roads only, from the
+  // FHWA National Highway Planning Network of a year no TIGER/Line copy
+  // survives for (scripts/atlas/build-nhpn-edition.mjs). Channel packages,
+  // unpublished until their workflow runs, like the TIGER years.
+  "atlas-1995": {
+    pkgId: "atlas-1995",
+    title: "Atlas USA 1995",
+    isoName: "atlas-1995.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1995/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1995",
+  },
+  "atlas-1997": {
+    pkgId: "atlas-1997",
+    title: "Atlas USA 1997",
+    isoName: "atlas-1997.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1997/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1997",
+  },
+  // The 1997 street map for Atlas: Microsoft Expedia Streets 98's own road
+  // data (June 1997), built by scripts/atlas/build-expedia-edition.mjs into a
+  // street disc with no routing and no addresses. The source sits on the
+  // owner's NAS, so the disc is built locally and staged as a release; until
+  // it is published there is no seed object (bytes/sha256 zeroed). 1997's
+  // default map; atlas-1997 (NHPN) stays as its alternate.
+  "atlas-1997-streets": {
+    pkgId: "atlas-1997-streets",
+    title: "Atlas USA 1997 Streets",
+    isoName: "atlas-1997-streets.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1997-streets/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Sts 1997",
+  },
+  "atlas-1998": {
+    pkgId: "atlas-1998",
+    title: "Atlas USA 1998",
+    isoName: "atlas-1998.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1998/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1998",
+  },
+  "atlas-1999": {
+    pkgId: "atlas-1999",
+    title: "Atlas USA 1999",
+    isoName: "atlas-1999.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1999/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1999",
   },
   "atlas-2000": {
     pkgId: "atlas-2000",
@@ -207,6 +308,50 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Data 2000",
   },
+  "atlas-2002": {
+    pkgId: "atlas-2002",
+    title: "Atlas USA 2002",
+    isoName: "atlas-2002.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2002/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2002",
+  },
+  "atlas-2003": {
+    pkgId: "atlas-2003",
+    title: "Atlas USA 2003",
+    isoName: "atlas-2003.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2003/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2003",
+  },
+  "atlas-2004": {
+    pkgId: "atlas-2004",
+    title: "Atlas USA 2004",
+    isoName: "atlas-2004.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2004/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2004",
+  },
+  "atlas-2005": {
+    pkgId: "atlas-2005",
+    title: "Atlas USA 2005",
+    isoName: "atlas-2005.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2005/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2005",
+  },
   "atlas-2006": {
     pkgId: "atlas-2006",
     title: "Atlas USA 2006",
@@ -217,6 +362,215 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Data 2006",
+  },
+  "atlas-2007": {
+    pkgId: "atlas-2007",
+    title: "Atlas USA 2007",
+    isoName: "atlas-2007.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2007/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2007",
+  },
+  "atlas-2008": {
+    pkgId: "atlas-2008",
+    title: "Atlas USA 2008",
+    isoName: "atlas-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2008",
+  },
+  "atlas-2009": {
+    pkgId: "atlas-2009",
+    title: "Atlas USA 2009",
+    isoName: "atlas-2009.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2009/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2009",
+  },
+  "atlas-2010": {
+    pkgId: "atlas-2010",
+    title: "Atlas USA 2010",
+    isoName: "atlas-2010.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2010/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2010",
+  },
+  "atlas-2011": {
+    pkgId: "atlas-2011",
+    title: "Atlas USA 2011",
+    isoName: "atlas-2011.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2011/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2011",
+  },
+  "atlas-2012": {
+    pkgId: "atlas-2012",
+    title: "Atlas USA 2012",
+    isoName: "atlas-2012.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2012/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2012",
+  },
+  "atlas-2013": {
+    pkgId: "atlas-2013",
+    title: "Atlas USA 2013",
+    isoName: "atlas-2013.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2013/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2013",
+  },
+  "atlas-2014": {
+    pkgId: "atlas-2014",
+    title: "Atlas USA 2014",
+    isoName: "atlas-2014.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2014/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2014",
+  },
+  "atlas-2015": {
+    pkgId: "atlas-2015",
+    title: "Atlas USA 2015",
+    isoName: "atlas-2015.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2015/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2015",
+  },
+  "atlas-2016": {
+    pkgId: "atlas-2016",
+    title: "Atlas USA 2016",
+    isoName: "atlas-2016.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2016/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2016",
+  },
+  "atlas-2017": {
+    pkgId: "atlas-2017",
+    title: "Atlas USA 2017",
+    isoName: "atlas-2017.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2017/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2017",
+  },
+  "atlas-2018": {
+    pkgId: "atlas-2018",
+    title: "Atlas USA 2018",
+    isoName: "atlas-2018.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2018/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2018",
+  },
+  "atlas-2019": {
+    pkgId: "atlas-2019",
+    title: "Atlas USA 2019",
+    isoName: "atlas-2019.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2019/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2019",
+  },
+  "atlas-2020": {
+    pkgId: "atlas-2020",
+    title: "Atlas USA 2020",
+    isoName: "atlas-2020.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2020/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2020",
+  },
+  "atlas-2021": {
+    pkgId: "atlas-2021",
+    title: "Atlas USA 2021",
+    isoName: "atlas-2021.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2021/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2021",
+  },
+  "atlas-2022": {
+    pkgId: "atlas-2022",
+    title: "Atlas USA 2022",
+    isoName: "atlas-2022.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2022/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2022",
+  },
+  "atlas-2023": {
+    pkgId: "atlas-2023",
+    title: "Atlas USA 2023",
+    isoName: "atlas-2023.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2023/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2023",
+  },
+  "atlas-2024": {
+    pkgId: "atlas-2024",
+    title: "Atlas USA 2024",
+    isoName: "atlas-2024.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2024/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2024",
+  },
+  "atlas-2025": {
+    pkgId: "atlas-2025",
+    title: "Atlas USA 2025",
+    isoName: "atlas-2025.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2025/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2025",
   },
   // Detailed terrain overlay for the Atlas app — worldwide Natural Earth 1:10m
   // land / water / rivers as a streaming PMTiles archive (built by
@@ -252,6 +606,54 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Hydro",
+  },
+  // Historic overlay for the Atlas app: Atack's railroads, canals and
+  // steamboat rivers, Newberry's historic county lines, Interstates by year
+  // (PR-511 on NHPN v1995) and GNIS former places, as history.bin (built by
+  // scripts/atlas/build-history-disc.mjs). Orthogonal to the road editions and
+  // never routable. Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-history": {
+    pkgId: "atlas-history",
+    title: "Atlas History",
+    isoName: "atlas-history.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-history/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas History",
+  },
+  // Atlas's place gazetteer overlay (docs/superpowers/specs/
+  // 2026-11-22-atlas-places-design.md): GNIS 2021 features with the 2010
+  // census populations, National Register sites and the ETOPO1 elevation
+  // grid, built by scripts/atlas/build-places-disc.mjs. Never routable.
+  // Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-places": {
+    pkgId: "atlas-places",
+    title: "Atlas Places",
+    isoName: "atlas-places.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-places/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Places",
+  },
+  // Atlas's "what was here" overlay (docs/superpowers/specs/
+  // 2026-11-22-atlas-businesses-design.md): business listings from the
+  // 1995–2002 phone-directory discs, placed on the TIGER street discs, built
+  // by scripts/atlas/build-businesses-disc.ts. Never routable.
+  // Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-businesses": {
+    pkgId: "atlas-businesses",
+    title: "Atlas Businesses",
+    isoName: "atlas-businesses.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-businesses/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Businesses",
   },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
@@ -386,7 +788,7 @@ const PACKAGES: Record<string, PackageEntry> = {
 
 /** @param {string} pkgId */
 export function getPackage(pkgId: string) {
-  const entry = PACKAGES[pkgId];
+  const entry = propertyAt(PACKAGES, pkgId);
   if (!entry) throw new Error(`Unknown package: ${pkgId}`);
   return entry;
 }

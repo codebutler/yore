@@ -29,6 +29,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     empty: prop(t.string, 'The note shown while it has no properties ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     selectedKey: prop(
       t.optional(t.string),
@@ -82,6 +83,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                       description: t.optional(t.string),
                       ariaLabel: t.optional(t.string),
                       indent: t.optional(t.bool),
+                      bindable: t.optional(t.bool),
                       modeKey: t.optional(t.string),
                       modes: t.optional(
                         t.list(
@@ -90,6 +92,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                               value: t.string,
                               label: t.string,
                               trailingIcon: t.optional(t.string),
+                              muted: t.optional(t.bool),
                             },
                             "SelectOption",
                           ),
@@ -104,6 +107,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                               value: t.string,
                               label: t.string,
                               trailingIcon: t.optional(t.string),
+                              muted: t.optional(t.bool),
                             },
                             "PropertyOption",
                           ),
@@ -118,6 +122,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                               value: t.string,
                               label: t.string,
                               trailingIcon: t.optional(t.string),
+                              muted: t.optional(t.bool),
                             },
                             "SelectOption",
                           ),
@@ -195,6 +200,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         description: t.optional(t.string),
                         ariaLabel: t.optional(t.string),
                         indent: t.optional(t.bool),
+                        bindable: t.optional(t.bool),
                         modeKey: t.optional(t.string),
                         modes: t.optional(
                           t.list(
@@ -203,6 +209,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                                 value: t.string,
                                 label: t.string,
                                 trailingIcon: t.optional(t.string),
+                                muted: t.optional(t.bool),
                               },
                               "SelectOption",
                             ),
@@ -217,6 +224,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                                 value: t.string,
                                 label: t.string,
                                 trailingIcon: t.optional(t.string),
+                                muted: t.optional(t.bool),
                               },
                               "PropertyOption",
                             ),
@@ -231,6 +239,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                                 value: t.string,
                                 label: t.string,
                                 trailingIcon: t.optional(t.string),
+                                muted: t.optional(t.bool),
                               },
                               "SelectOption",
                             ),

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -30,7 +31,10 @@ test("a pointer move that changes the hovered widget asks the host to draw", () 
     .background(Color.rgb(255, 255, 255));
   const buttons = [new Button("One").w(100).h(30), new Button("Two").w(100).h(30)];
   root.children(buttons);
-  const surface = kit.MakeSurface(120, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 80),
+    "skia-hover-invalidate.test.ts:33: expected kit.MakeSurface(120, 80)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;

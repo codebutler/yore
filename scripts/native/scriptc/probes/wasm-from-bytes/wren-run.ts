@@ -16,13 +16,17 @@ export async function runWren(host: WasmHost, source: string) {
       output += text;
     },
     error(_id: number, type: number, module: string, line: number, message: string) {
-      errors.push(`error ${type} ${module}:${line} ${message}`);
+      errors.push(`error ${String(type)} ${module}:${String(line)} ${message}`);
     },
     call(_id: number, name: string, arg: string) {
       calls++;
       const answer = `${name}(${arg})`;
       return calls % 2
-        ? new Promise<string>((resolve) => queueMicrotask(() => resolve(answer)))
+        ? new Promise<string>((resolve) => {
+            queueMicrotask(() => {
+              resolve(answer);
+            });
+          })
         : answer;
     },
     callBin(_id: number, _name: string, bytes: Uint8Array) {
@@ -61,7 +65,7 @@ export async function runWren(host: WasmHost, source: string) {
   const rounds = 2000;
   const callsStarted = performance.now();
   const callResult = await run(
-    `for (i in 0...${rounds}) H.call("echo", "x")\nSystem.print(H.callBin("rev", "abc"))`,
+    `for (i in 0...${String(rounds)}) H.call("echo", "x")\nSystem.print(H.callBin("rev", "abc"))`,
   );
   const callsMs = performance.now() - callsStarted;
   wren.wren_vm_free(id);
@@ -94,9 +98,9 @@ export const SOURCE = [
 export function report(run: Awaited<ReturnType<typeof runWren>>) {
   for (const line of run.output.trimEnd().split("\n")) console.log(`wren: ${line}`);
   for (const line of run.errors) console.log(line);
-  console.log(`result: ${run.result}`);
-  console.log(`calls: ${run.callResult} ${run.calls}`);
+  console.log(`result: ${String(run.result)}`);
+  console.log(`calls: ${String(run.callResult)} ${String(run.calls)}`);
   console.log(`time load-ms ${run.loadMs.toFixed(1)}`);
   console.log(`time run-ms ${run.runMs.toFixed(1)}`);
-  console.log(`time host-calls-per-s ${Math.round(run.callRate)}`);
+  console.log(`time host-calls-per-s ${String(Math.round(run.callRate))}`);
 }

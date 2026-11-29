@@ -14,9 +14,9 @@ const indentKey: EditingInput = {
 test("indentation survives read commands and commits one undoable byte-preserving edit", async () => {
   const retirement = new AsyncRetirement();
   const constraints = { code: true, language: "json" as const };
-  const session = new TextEditingSession(source, undefined, undefined, (work) =>
-    retirement.own(work),
-  );
+  const session = new TextEditingSession(source, undefined, undefined, (work) => {
+    retirement.own(work);
+  });
   const apply = (input: EditingInput) => session.apply({ input }, false, constraints);
   try {
     apply({ type: "select", anchor: 0, focus: source.length });
@@ -38,9 +38,9 @@ test("pending indentation is rejected after selection, content, language or perm
   for (const cancel of ["selection", "typing", "language", "readonly", "dispose"] as const) {
     const retirement = new AsyncRetirement();
     const constraints = { code: true, language: "json" as "json" | "markdown" };
-    const session = new TextEditingSession(source, undefined, undefined, (work) =>
-      retirement.own(work),
-    );
+    const session = new TextEditingSession(source, undefined, undefined, (work) => {
+      retirement.own(work);
+    });
     const apply = (input: EditingInput, readOnly = false) =>
       session.apply({ input }, readOnly, constraints);
     try {

@@ -9,13 +9,29 @@ import {
   setPictureCaching,
 } from "./skia-picture-debug.ts";
 
-afterEach(() => resetPictureDebug());
+afterEach(() => {
+  resetPictureDebug();
+});
 
 interface PictureDebugGlobal {
   memory(): Record<string, number>;
   dump(): unknown[];
 }
-const pictures = () => (globalThis as { yoreSkiaPictures?: PictureDebugGlobal }).yoreSkiaPictures!;
+function isPictureDebugGlobal(value: unknown): value is PictureDebugGlobal {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "memory" in value &&
+    typeof value.memory === "function" &&
+    "dump" in value &&
+    typeof value.dump === "function"
+  );
+}
+function pictures(): PictureDebugGlobal {
+  const value: unknown = Reflect.get(globalThis, "yoreSkiaPictures");
+  if (!isPictureDebugGlobal(value)) throw new Error("Skia picture debug API was not installed");
+  return value;
+}
 
 test("the debug view shows each budget's ceiling and warns once when a mask is evicted", () => {
   resetPictureDebug();

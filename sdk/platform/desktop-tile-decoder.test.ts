@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { DesktopTileDecoder } from "./desktop-tile-decoder.ts";
 import { encodeTiles } from "./desktop-tiles.ts";
@@ -19,11 +20,38 @@ test("tile decoder preserves exact pixels across a keyframe, deltas, and a reset
   const decoder = new DesktopTileDecoder();
   try {
     decoder.reset(first);
-    expect((await decoder.apply(encodeTiles(first, second)!))?.data).toEqual(second.data);
-    expect((await decoder.apply(encodeTiles(second, third)!))?.data).toEqual(third.data);
+    expect(
+      (
+        await decoder.apply(
+          requireFixture(
+            encodeTiles(first, second),
+            "desktop-tile-decoder.test.ts:22: expected encodeTiles(first, second)",
+          ),
+        )
+      )?.data,
+    ).toEqual(second.data);
+    expect(
+      (
+        await decoder.apply(
+          requireFixture(
+            encodeTiles(second, third),
+            "desktop-tile-decoder.test.ts:23: expected encodeTiles(second, third)",
+          ),
+        )
+      )?.data,
+    ).toEqual(third.data);
     expect(await decoder.apply(new Uint8Array([0, 0, 0, 1]))).toBeNull();
     decoder.reset(second);
-    expect((await decoder.apply(encodeTiles(second, third)!))?.data).toEqual(third.data);
+    expect(
+      (
+        await decoder.apply(
+          requireFixture(
+            encodeTiles(second, third),
+            "desktop-tile-decoder.test.ts:26: expected encodeTiles(second, third)",
+          ),
+        )
+      )?.data,
+    ).toEqual(third.data);
   } finally {
     decoder.close();
   }
@@ -34,7 +62,12 @@ test("closing a tile decoder settles in-flight work", async () => {
   const first: CanvasPixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
   decoder.reset(first);
   const next: CanvasPixels = { ...first, data: new Uint8ClampedArray([1, 2, 3, 4]) };
-  const pending = decoder.apply(encodeTiles(first, next)!);
+  const pending = decoder.apply(
+    requireFixture(
+      encodeTiles(first, next),
+      "desktop-tile-decoder.test.ts:37: expected encodeTiles(first, next)",
+    ),
+  );
   decoder.close();
   expect(await pending).toBeNull();
 });
@@ -49,14 +82,29 @@ test("compressed tile updates decode exactly and reject oversized output", async
     ...first,
     data: new Uint8ClampedArray(128 * 128 * 4).fill(77),
   };
-  const raw = encodeTiles(first, second)!;
+  const raw = requireFixture(
+    encodeTiles(first, second),
+    "desktop-tile-decoder.test.ts:52: expected encodeTiles(first, second)",
+  );
   const compressed = await deflateTiles(raw);
   expect(compressed).toBeInstanceOf(Uint8Array);
   const decoder = new DesktopTileDecoder();
   try {
     decoder.reset(first);
-    expect((await decoder.apply(compressed!, "tiles-deflate"))?.data).toEqual(second.data);
-    expect(await inflateTiles(compressed!, raw.length - 1)).toBeNull();
+    expect(
+      (
+        await decoder.apply(
+          requireFixture(compressed, "desktop-tile-decoder.test.ts:58: expected compressed"),
+          "tiles-deflate",
+        )
+      )?.data,
+    ).toEqual(second.data);
+    expect(
+      await inflateTiles(
+        requireFixture(compressed, "desktop-tile-decoder.test.ts:59: expected compressed"),
+        raw.length - 1,
+      ),
+    ).toBeNull();
   } finally {
     decoder.close();
   }

@@ -42,10 +42,10 @@ describe("overlay packet transport", () => {
     });
   });
 
-  test("forwards authenticated node packets and rejects spoofing/transit", () => {
-    transport.outbound(udp(bNode, aNode, 1000, 1001));
+  test("forwards authenticated node packets and rejects spoofing/transit", async () => {
+    await transport.outbound(udp(bNode, aNode, 1000, 1001));
     expect(sent).toHaveLength(1);
-    transport.outbound(udp(aNode, bNode, 1000, 1001));
+    await transport.outbound(udp(aNode, bNode, 1000, 1001));
     expect(sent).toHaveLength(1);
 
     transport.inbound(udp(aNode, bNode, 1000, 1001), "a");
@@ -54,7 +54,7 @@ describe("overlay packet transport", () => {
     expect(injected).toHaveLength(1);
   });
 
-  test("applies guest policy and permits tracked return traffic", () => {
+  test("applies guest policy and permits tracked return traffic", async () => {
     const unsolicited = udp(aGuest, bGuest, 4000, 7);
     transport.inbound(unsolicited, "a");
     expect(injected).toHaveLength(0);
@@ -63,7 +63,7 @@ describe("overlay packet transport", () => {
     expect(injected).toHaveLength(1);
 
     reachable = null;
-    transport.outbound(udp(bGuest, aGuest, 5000, 9));
+    await transport.outbound(udp(bGuest, aGuest, 5000, 9));
     transport.inbound(udp(aGuest, bGuest, 9, 5000), "a");
     expect(injected).toHaveLength(2);
   });

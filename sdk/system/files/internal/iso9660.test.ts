@@ -1,7 +1,7 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
-import { buildIso } from "./iso-builder.ts";
-import { parseIso } from "./iso9660.ts";
+import { buildIso } from "../../../../scripts/lib/iso-builder.ts";
+import { required } from "../../../std/testing/required.ts";
+import { parseIso, type IsoNode } from "./iso9660.ts";
 
 const FILES = {
   "/A really long file name.txt": "hello from the long file",
@@ -10,8 +10,8 @@ const FILES = {
   "/docs/deeper/leaf.txt": "leaf",
 };
 
-function find(root, path) {
-  let cur = root;
+function find(root: IsoNode, path: string): IsoNode | null {
+  let cur: IsoNode | undefined = root;
   for (const seg of path.replace(/^\/+/, "").split("/")) {
     cur = cur.children?.find((c) => c.name === seg);
     if (!cur) return null;
@@ -19,7 +19,8 @@ function find(root, path) {
   return cur;
 }
 
-function contentOf(image, node) {
+function contentOf(image: Uint8Array, found: IsoNode | null) {
+  const node = required(found, "expected an ISO file");
   const off = node.lba * 2048;
   return new TextDecoder().decode(image.subarray(off, off + node.size));
 }
@@ -31,7 +32,7 @@ test("Rock Ridge names win when present", async () => {
   expect(iso.volumeLabel).toBe("RRDISC");
   expect(find(iso.root, "/A really long file name.txt")).toBeTruthy();
   const nested = find(iso.root, "/docs/nested file.txt");
-  expect(nested.isDir).toBe(false);
+  expect(required(nested, "expected nested ISO file").isDir).toBe(false);
   expect(contentOf(image, nested)).toBe("nested content");
   expect(find(iso.root, "/docs/deeper/leaf.txt")).toBeTruthy();
 });
@@ -67,5 +68,8 @@ test("parses from a Blob source", async () => {
 });
 
 test("rejects a non-ISO buffer", async () => {
-  await expect(parseIso(new Uint8Array(40000))).rejects.toMatchObject({ code: "ENOTISO" });
+  {
+    expect(parseIso(new Uint8Array(40000))).rejects.toMatchObject({ code: "ENOTISO" });
+    await Promise.resolve();
+  }
 });

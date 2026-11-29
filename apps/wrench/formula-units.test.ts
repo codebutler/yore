@@ -1,3 +1,4 @@
+import { requiredProperty } from "../../sdk/std/testing/required.ts";
 // Properties formulas as language units (F16 § 11): each formula is a
 // scratch unit the service resolves in its form's scope, indexed for
 // references and rename; the formula rules — a static cycle, ↔ on a
@@ -13,7 +14,7 @@ import {
   addControl,
   blankForm,
   setBind,
-  setDataTable,
+  setSpec,
   setCode,
   type FormDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
@@ -69,14 +70,14 @@ function serviceFor(p: ProjectDoc) {
 }
 
 describe("formula units", () => {
-  test("DataTable column formulas see a typed item and appear in Problems", () => {
+  test("a spec's formulas (a table's column cells) see a typed item and appear in Problems", () => {
     const p = project((doc) => {
       doc = addControl(doc, "DataTable", {
         rect: { x: 20, y: 80 },
         id: "c_table",
         name: "people",
       }).doc;
-      doc = setDataTable(doc, "c_table", {
+      doc = setSpec(doc, "c_table", "columns", {
         source: "items",
         columns: [
           {
@@ -107,7 +108,7 @@ describe("formula units", () => {
       };
     });
     const service = serviceFor(p);
-    const unit = "formula:f_1/c_table/column:name:cell";
+    const unit = "formula:f_1/c_table/spec:columns:name:cell";
     expect(formulaUnits(p).some((f) => f.id === unit)).toBe(true);
     expect(
       service
@@ -126,7 +127,7 @@ describe("formula units", () => {
       "formula:f_1/t_count/value",
       "formula:f_1/t_left/formula",
     ]);
-    expect(parseFormulaUnit(ids[0]!)).toEqual({ formId: "f_1", objectId: "c_status", key: "text" });
+    expect(parseFormulaUnit(ids[0])).toEqual({ formId: "f_1", objectId: "c_status", key: "text" });
     expect(formulaUnitId({ formId: "f_1", objectId: "c_status", key: "text" })).toBe(ids[0]);
     expect(formulaUnits(p)[0]).toMatchObject({
       label: "Form1 ▸ status.Text",
@@ -171,7 +172,7 @@ describe("formula units", () => {
     const service = serviceFor(p);
     const text = service.diagnostics("formula:f_1/c_status/text");
     expect(text.map((d) => d.code)).toEqual(["formula-type"]);
-    expect(text[0]!.message).toBe("Num where the row takes String.");
+    expect(text[0].message).toBe("Num where the row takes String.");
     const checked = service.diagnostics("formula:f_1/c_box/checked");
     expect(checked.map((d) => d.code)).toContain("not-linkable");
     // A cycle: left reads total, total reads left.
@@ -182,9 +183,9 @@ describe("formula units", () => {
         { id: "t_total", kind: "Computed", name: "total", formula: "left.value * 2", props: {} },
       ],
     }));
-    const cycles = bindingCycles("f_1", looped.forms[0]!.doc);
+    const cycles = bindingCycles("f_1", looped.forms[0].doc);
     expect(cycles).toHaveLength(1);
-    expect(cycles[0]!.path).toMatch(/left → total → left|total → left → total/);
+    expect(cycles[0].path).toMatch(/left → total → left|total → left → total/);
     const loopedService = serviceFor(looped);
     expect(loopedService.diagnostics("formula:f_1/t_left/formula").map((d) => d.code)).toContain(
       "binding-cycle",
@@ -194,7 +195,7 @@ describe("formula units", () => {
       doc = setBind(doc, "c_status", "text", { formula: "left.value.toString" });
       return { ...doc, tray: [{ ...left, formula: "status.text.count" }] };
     });
-    expect(bindingCycles("f_1", through.forms[0]!.doc)[0]?.path).toMatch(
+    expect(bindingCycles("f_1", through.forms[0].doc)[0]?.path).toMatch(
       /status → left → status|left → status → left/,
     );
   });
@@ -227,11 +228,16 @@ describe("a Repeater's template (F16 § 6.3, § 6.4)", () => {
 
   test("a row control's handler may declare the item and index after the event, and no more", async () => {
     const p = await todoForm();
-    const form = p.forms[0]!;
+    const form = p.forms[0];
     const svc = serviceFor(p);
     expect(svc.diagnostics("f_1").map((d) => d.code)).toEqual([]);
-    const remove = (await import("./language-provider.ts")).wrenchLanguageProvider(() => p)
-      .handlers!("f_1").find((h) => h.object === "removeButton" && h.event === "Click");
+    const remove = requiredProperty(
+      (await import("./language-provider.ts")).wrenchLanguageProvider(() => p),
+      "handlers",
+      "a row control's handler may declare the item and index after the event, and no more requires stable method handlers",
+    )
+      .handlers("f_1")
+      .find((h) => h.object === "removeButton" && h.event === "Click");
     expect(remove?.extra).toEqual(["item as Todo", "index as Num"]);
     const greedy = replaceForm(
       p,

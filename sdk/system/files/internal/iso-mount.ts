@@ -37,7 +37,7 @@ function volumeName(label: string, entry: MountableEntry) {
 
 async function freeMountPath(name: string, base = "") {
   let candidate = base + "/" + name;
-  for (let n = 2; await stat(candidate); n++) candidate = base + "/" + name + " " + n;
+  for (let n = 2; await stat(candidate); n++) candidate = `${base}/${name} ${String(n)}`;
   return candidate;
 }
 

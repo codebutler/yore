@@ -10,7 +10,7 @@ import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts"
 
 function requiredAt<T>(items: readonly T[], index: number, label: string): T {
   const item = items[index];
-  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
   return item;
 }
 
@@ -44,13 +44,13 @@ export function mergeRichLists(
   const plain = (node: RichHtmlNode) => Object.keys(node.attributes).every((key) => key === "id");
   const aliases = new Map<RichHtmlNode, RichHtmlNode>();
   const latest = (node: RichHtmlNode) => {
-    while (true) {
+    for (;;) {
       const alias = aliases.get(node);
       if (!alias) return node;
       node = alias;
     }
   };
-  let merged = false;
+  let mergedCount = 0;
   const visit = (node: RichHtmlNode): RichHtmlNode => {
     if (options.offsets?.isEmbed?.(node)) return node;
     const children = node.childNodes.map(visit),
@@ -88,7 +88,7 @@ export function mergeRichLists(
             point.offset += offset;
           }
         });
-        merged = true;
+        mergedCount += 1;
       } else output.push(child);
       previousCovered = selected;
     });
@@ -111,7 +111,7 @@ export function mergeRichLists(
     return result;
   };
   const root = visit(original.root);
-  if (!merged) return state;
+  if (mergedCount === 0) return state;
   const treeSelection = {
     anchor: richTreePoint(
       root,

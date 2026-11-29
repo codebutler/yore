@@ -1,5 +1,7 @@
 // Form's lifecycle headless: load once, a dialog's answer, the close box.
 
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
 import { afterEach, expect, test } from "bun:test";
 import { Form } from "./form.ts";
 import { createSandboxEnvironment } from "./internal/sandbox-environment.ts";
@@ -60,12 +62,15 @@ test("a form surface counts only its own pointer and press events", () => {
   const surface = new Box().children([button, label]);
   const form = new Form().child(surface).formSurface(surface);
   const seen: string[] = [];
-  form.onMouseDown((e) => seen.push(`down ${e.x},${e.y}`));
-  form.onMouseMove((e) => seen.push(`move ${e.x},${e.y}`));
-  form.onMouseUp((e) => seen.push(`up ${e.x},${e.y}`));
-  form.onClick((e) => seen.push(`click ${e.x},${e.y}`));
+  form.onMouseDown((e) => seen.push(`down ${String(e.x)},${String(e.y)}`));
+  form.onMouseMove((e) => seen.push(`move ${String(e.x)},${String(e.y)}`));
+  form.onMouseUp((e) => seen.push(`up ${String(e.x)},${String(e.y)}`));
+  form.onClick((e) => seen.push(`click ${String(e.x)},${String(e.y)}`));
   local.environment.mount(form);
-  const tree = local.renderer.mounts.at(-1)!;
+  const tree = requiredFixtureValue(
+    local.renderer.mounts.at(-1),
+    "a form surface counts only its own pointer and press events requires local.renderer.mounts.at(-1)",
+  );
 
   for (const child of [button, label]) {
     local.renderer.emit(pointer(child.id, "down"), tree);
@@ -95,9 +100,12 @@ test("a form surface counts a press armed on that surface", () => {
   const surface = new Button("surface");
   const form = new Form().child(surface).formSurface(surface);
   const seen: string[] = [];
-  form.onClick((e) => seen.push(`${e.x},${e.y}`));
+  form.onClick((e) => seen.push(`${String(e.x)},${String(e.y)}`));
   local.environment.mount(form);
-  const tree = local.renderer.mounts.at(-1)!;
+  const tree = requiredFixtureValue(
+    local.renderer.mounts.at(-1),
+    "a form surface counts a press armed on that surface requires local.renderer.mounts.at(-1)",
+  );
   local.renderer.emit(pointer(surface.id, "down"), tree);
   local.renderer.emit(press(surface.id), tree);
   expect(seen).toEqual(["25,35"]);
@@ -112,7 +120,10 @@ test("a form surface emits no Mouse events while its window is dragging", () => 
   const moves: number[] = [];
   form.onMouseMove(() => moves.push(1));
   local.environment.mount(form);
-  const tree = local.renderer.mounts.at(-1)!;
+  const tree = requiredFixtureValue(
+    local.renderer.mounts.at(-1),
+    "a form surface emits no Mouse events while its window is dragging requires local.renderer.mounts.at(-1)",
+  );
 
   local.renderer.emit(pointer(source.id, "down"), tree);
   local.renderer.emit(
@@ -138,7 +149,7 @@ test("a code-built form keeps its program alive and closes when that lifetime en
   const lifetime = new AbortController();
   const form = await new Form().show(null, lifetime.signal, undefined, undefined, env);
   expect(windowsKeptOpen(lifetime.signal)).toBe(1);
-  form.close();
+  const formClose = form.close();
   expect(windowsKeptOpen(lifetime.signal)).toBe(0);
   const next = await new Form().show(null, lifetime.signal, undefined, undefined, env);
   expect(windowsKeptOpen(lifetime.signal)).toBe(1);
@@ -148,6 +159,8 @@ test("a code-built form keeps its program alive and closes when that lifetime en
   expect(new Form().show(null, lifetime.signal, undefined, undefined, env)).rejects.toThrow(
     "has ended",
   );
+
+  await formClose;
 });
 
 test("Load runs once, with its argument; close runs Unload and ends the form", async () => {
@@ -165,14 +178,17 @@ test("Load runs once, with its argument; close runs Unload and ends the form", a
   await form.load(3);
   await form.load(4);
   expect(form.isLoaded()).toBe(true);
-  form.close();
+  const formClose = form.close();
   expect(form.isClosed()).toBe(true);
-  form.close();
+  const formCloseAgain = form.close();
   expect(seen).toEqual(["load 3", "unload"]);
   expect(form.isLoaded()).toBe(false);
   // Done: it loads no more.
   await form.load();
   expect(form.isLoaded()).toBe(false);
+
+  await formClose;
+  await formCloseAgain;
 });
 
 test("close() waits for an async Unload handler, and a failing one still closes the form", async () => {
@@ -192,14 +208,17 @@ test("close() waits for an async Unload handler, and a failing one still closes 
   expect(seen).toEqual(["first begins"]);
   // Closed from close() on, while its Unload still runs: it shows no more.
   expect([form.isClosed(), form.isLoaded()]).toEqual([true, true]);
-  await expect(form.show(null, undefined, undefined, undefined, env)).rejects.toThrow(
+  expect(form.show(null, undefined, undefined, undefined, env)).rejects.toThrow(
     "the form was closed",
   );
+  await Promise.resolve();
   // A second close waits for the one under way.
   const again = form.close();
   release();
-  await expect(closing).rejects.toThrow("Unload failed");
-  await expect(again).rejects.toThrow("Unload failed");
+  expect(closing).rejects.toThrow("Unload failed");
+  await Promise.resolve();
+  expect(again).rejects.toThrow("Unload failed");
+  await Promise.resolve();
   expect(seen).toEqual(["first begins", "second"]);
   expect([form.isClosed(), form.isLoaded()]).toEqual([true, false]);
 });
@@ -264,8 +283,10 @@ test("a Load that fails leaves the form unshown, and show() and showDialog() fai
   expect(form.show(null, undefined, undefined, undefined, env)).rejects.toThrow("Load failed");
   await settle();
   expect(shown).toHaveLength(0);
-  const dialog = new Form().onLoad(async () => {
-    throw new Error("no file");
+  const dialog = new Form().onLoad(() => {
+    return fixturePromise(() => {
+      throw new Error("no file");
+    });
   });
   expect(dialog.showDialog(null, null, env)).rejects.toThrow("Load failed");
   await settle();
@@ -279,18 +300,20 @@ test("show() loads first and centres it; showDialog() is a sheet on its owner", 
   const form = new Form().onLoad(() => void loads.push("load"));
   await form.show(null, undefined, undefined, undefined, env);
   expect(loads).toEqual(["load"]);
-  expect(shown[0]!.request).toMatchObject({ owner: null, sheet: false, center: true });
+  expect(shown[0].request).toMatchObject({ owner: null, sheet: false, center: true });
   const dialog = new Form();
   expect(dialog.isDialog()).toBe(false);
   const answer = dialog.showDialog({ name: "Ada" }, owner, env);
   await settle();
   expect(dialog.isDialog()).toBe(true);
-  expect(shown[1]!.window).toBe(dialog);
-  expect(shown[1]!.request).toMatchObject({ owner, sheet: true });
+  expect(shown[1].window).toBe(dialog);
+  expect(shown[1].request).toMatchObject({ owner, sheet: true });
   expect(dialog.showDialog()).rejects.toThrow(/already loaded/);
-  dialog.close({ ok: true });
+  const dialogClose = dialog.close({ ok: true });
   expect(dialog.isDialog()).toBe(false);
   expect(await answer).toEqual({ ok: true });
+
+  await dialogClose;
 });
 
 test("the close box closes it (Unload first); a dialog closed by its box answers null", async () => {
@@ -298,7 +321,7 @@ test("the close box closes it (Unload first); a dialog closed by its box answers
   const dialog = new Form().onUnload(() => unloads++);
   const answer = dialog.showDialog(null, null, env);
   await settle();
-  shown[0]!.request.closeRequest?.();
+  shown[0].request.closeRequest?.();
   expect(unloads).toBe(1);
   expect(await answer).toBeNull();
 });
@@ -326,9 +349,11 @@ test("a dialog with no window to sheet onto is a modal on the desktop", async ()
   const dialog = new Form();
   const answer = dialog.showDialog(null, null, env);
   await settle();
-  expect(shown[0]!.request).toMatchObject({ owner: null, sheet: false, modal: true });
-  dialog.close();
+  expect(shown[0].request).toMatchObject({ owner: null, sheet: false, modal: true });
+  const dialogClose = dialog.close();
   expect(await answer).toBeNull();
+
+  await dialogClose;
 });
 
 test("close() takes a shown form off through its window host, and it is closed at once", async () => {
@@ -346,7 +371,7 @@ test("close() takes a shown form off through its window host, and it is closed a
   let unloads = 0;
   const form = new Form().onUnload(() => unloads++);
   await form.show(null, undefined, undefined, undefined, desk.environment);
-  form.close();
+  const formClose = form.close();
   expect(unloads).toBe(1);
   expect(leaving).toEqual([form]);
   // Still on the desktop while it leaves, but closed from the program's side.
@@ -361,8 +386,11 @@ test("close() takes a shown form off through its window host, and it is closed a
   form.dispose();
   // A form never put on a desktop is disposed at once.
   const unshown = new Form();
-  unshown.close();
+  const unshownClose = unshown.close();
   expect(unshown.lifecycle).toBe("disposed");
+
+  await formClose;
+  await unshownClose;
 });
 
 test("a dialog whose window is disposed without close() answers null", async () => {
@@ -430,7 +458,14 @@ test("presented() waits for a dialog's present, which follows its Load, and for 
 /** A promise, or "hung" when it has not settled in time (a re-entrant load
  *  once waited for itself for ever). */
 const within = <T>(p: Promise<T>, ms = 500) =>
-  Promise.race([p, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), ms))]);
+  Promise.race([
+    p,
+    new Promise<"hung">((resolve) =>
+      setTimeout(() => {
+        resolve("hung");
+      }, ms),
+    ),
+  ]);
 
 test("load() or show() from inside the form's own Load answers at once instead of waiting for itself", async () => {
   const shows = new Form().title("shows");
@@ -455,8 +490,8 @@ for (const method of ["load", "show"] as const)
     const sandbox = createSandboxEnvironment();
     const env = sandbox.environment;
     const shown = sandbox.windows;
-    const called = Promise.withResolvers<void>();
-    const finish = Promise.withResolvers<void>();
+    const called = Promise.withResolvers<undefined>();
+    const finish = Promise.withResolvers<undefined>();
     let inner: Promise<Form> | undefined;
     let answered = false;
     const form = new Form().onLoad(async () => {
@@ -466,7 +501,7 @@ for (const method of ["load", "show"] as const)
       void inner.then(() => {
         answered = true;
       });
-      called.resolve();
+      called.resolve(undefined);
       await finish.promise;
     });
     const outer = form.show(null, undefined, undefined, undefined, env);
@@ -497,11 +532,13 @@ test("a Load that fails leaves the form closed: no Unload, nothing to show again
   expect(form.showDialog(null, null, env)).rejects.toThrow("Load failed");
   await settle();
   expect([form.isLoaded(), form.isClosed(), form.isDialog()]).toEqual([false, true, false]);
-  form.close();
+  const formClose = form.close();
   expect(seen).toEqual([]);
   expect(form.show(null, undefined, undefined, undefined, env)).rejects.toThrow(/was closed/);
   expect(form.showDialog(null, null, env)).rejects.toThrow(/was closed/);
   expect(shown).toHaveLength(0);
+
+  await formClose;
 });
 
 test("a show from outside the Load waits for it; only the Load's own calls answer at once", async () => {
@@ -557,14 +594,18 @@ test("a Load inside a dialog shows it once, as the dialog; a dialog inside a sho
   expect(shown.map((s) => [s.window.getTitle(), s.request.modal === true])).toEqual([
     ["Dialog", true],
   ]);
-  dialog.close(7);
+  const dialogClose = dialog.close(7);
   expect(await answer).toBe(7);
   shown.length = 0;
   const shows = new Form().title("Shows");
   let inner: Promise<unknown> | null = null;
+  const readInner = (): Promise<unknown> | null => inner;
   shows.onLoad(() => void (inner = shows.showDialog(null, null, env)));
   await shows.show(null, undefined, undefined, undefined, env);
   expect(shown).toHaveLength(1);
-  shows.close(1);
-  expect(await inner).toBe(1);
+  const showsClose = shows.close(1);
+  expect(await readInner()).toBe(1);
+
+  await dialogClose;
+  await showsClose;
 });

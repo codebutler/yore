@@ -38,7 +38,9 @@ function internalsView(cx: ViewCx): { root: Window } {
   const activeTab = signal("processes");
   const tabs = new Segmented(TABS as Array<{ value: string; label: string }>, { variant: "strip" })
     .bindValue(activeTab)
-    .onChange((value) => activeTab.set(value));
+    .onChange((value) => {
+      activeTab.set(value);
+    });
 
   // .mon-tab-body
   const body = bindWidget(() => buildTab(activeTab.get(), cx.window))

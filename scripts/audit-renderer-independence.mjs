@@ -1,4 +1,8 @@
 #!/usr/bin/env bun
+/** @param {string|null|undefined} value */
+function outputText(value) {
+  return value ?? "";
+}
 // Read-only audit probes. Reports observations, not a replacement CI gate.
 // Run from the repository root: bun scripts/audit-renderer-independence.mjs
 
@@ -7,6 +11,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+/** @param {string[]} args @param {NodeJS.ProcessEnv} [env] */
 function run(args, env = process.env) {
   const result = spawnSync(process.execPath, args, {
     cwd: process.cwd(),
@@ -19,7 +24,7 @@ function run(args, env = process.env) {
     status: result.status,
     signal: result.signal,
     error: result.error?.message,
-    output: `${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
+    output: `${outputText(result.stdout)}${outputText(result.stderr)}`.trim(),
   };
 }
 
@@ -78,7 +83,9 @@ for (const config of [
     signal: result.signal,
     error: result.error,
     diagnostics: diagnostics.length,
-    programDiagnostics: diagnostics.filter((line) => line.startsWith("js/")).length,
+    programDiagnostics: diagnostics.filter(
+      /** @param {string} line */ (line) => line.startsWith("js/"),
+    ).length,
     sample: diagnostics.slice(0, 3),
     nonDiagnosticOutput: diagnostics.length ? undefined : result.output,
   };

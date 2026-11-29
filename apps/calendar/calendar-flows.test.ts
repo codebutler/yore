@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   applyLeaveChoice,
@@ -8,11 +9,15 @@ import {
 
 test("dismiss and Cancel never leave or trash a shared calendar", async () => {
   const actions: string[] = [];
-  const leave = async () => {
-    actions.push("leave");
+  const leave = () => {
+    return fixturePromise(() => {
+      actions.push("leave");
+    });
   };
-  const trash = async () => {
-    actions.push("trash");
+  const trash = () => {
+    return fixturePromise(() => {
+      actions.push("trash");
+    });
   };
   await applyLeaveChoice(null, leave, trash);
   await applyLeaveChoice("Cancel", leave, trash);
@@ -25,12 +30,16 @@ test("dismiss and Cancel never leave or trash a shared calendar", async () => {
 
 test("share creation waits for a confirmed action", async () => {
   const actions: string[] = [];
-  const link = async () => {
-    actions.push("share");
-    return "calendar:join";
+  const link = () => {
+    return fixturePromise(() => {
+      actions.push("share");
+      return "calendar:join";
+    });
   };
-  const send = async () => {
-    actions.push("send");
+  const send = () => {
+    return fixturePromise(() => {
+      actions.push("send");
+    });
   };
   await shareAfterConfirmation(false, ["eli"], link, send);
   expect(actions).toEqual([]);

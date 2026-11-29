@@ -20,9 +20,9 @@ test("started buffers leave as PCM, scaled by the gains on their way out", async
   source.onended = () => (ended = true);
   source.start(context.currentTime, 2 / 22050);
   expect(out).toHaveLength(1);
-  expect(out[0]!.rate).toBe(22050);
-  expect([...out[0]!.channels[0]!]).toEqual([0.5, 0.5]);
-  expect([...out[0]!.channels[1]!]).toEqual([-0.5, -0.5]);
+  expect(out[0].rate).toBe(22050);
+  expect([...out[0].channels[0]]).toEqual([0.5, 0.5]);
+  expect([...out[0].channels[1]]).toEqual([-0.5, -0.5]);
   // The original buffer is untouched (the guest may reuse it).
   expect(buffer.getChannelData(0)[0]).toBe(1);
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -39,6 +39,6 @@ test("a source connected nowhere still plays its length, silently", () => {
   source.buffer = context.createBuffer(1, 8, 44100);
   source.buffer.getChannelData(0).fill(1);
   source.start();
-  expect(out[0]![0]!.length).toBe(8);
-  expect(out[0]![0]!.every((sample) => sample === 0)).toBe(true);
+  expect(out[0][0].length).toBe(8);
+  expect(out[0][0].every((sample) => sample === 0)).toBe(true);
 });

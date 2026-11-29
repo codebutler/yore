@@ -15,10 +15,12 @@ import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-con
 import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/types.ts";
 import type { EditorCommentKind, EditorCommentRegion } from "./editor-comments.ts";
 
+type LiteralRange = Pick<TextRangeState, "start" | "end"> | TextRangeState;
+
 export interface EditorSyntaxSnapshot {
   readonly nodes: readonly EditorSyntaxNode[];
   readonly ranges: readonly TextRangeState[];
-  readonly literals: readonly { readonly start: number; readonly end: number }[];
+  readonly literals: readonly LiteralRange[];
   readonly comments: readonly EditorCommentRegion[];
 }
 
@@ -135,7 +137,7 @@ function wren(text: string, base = 0): TextRangeState[] {
 
 export function editorLiteralAt(
   text: string,
-  literals: readonly { readonly start: number; readonly end: number }[],
+  literals: readonly LiteralRange[],
   offset: number,
 ): boolean {
   return literals.some((range) => {
@@ -171,13 +173,13 @@ export class EditorSyntax {
   #text = "";
   #tree: ReturnType<typeof jsonParser.parse> | null = null;
   #ranges: readonly TextRangeState[] = [];
-  #literals: { start: number; end: number }[] = [];
+  #literals: LiteralRange[] = [];
   #comments: readonly EditorCommentRegion[] = [];
   #nodes: readonly EditorSyntaxNode[] = [];
 
   #nodeAt(index: number): EditorSyntaxNode {
     const node = this.#nodes[index];
-    if (!node) throw new RangeError(`Editor syntax node ${index} is missing`);
+    if (!node) throw new RangeError(`Editor syntax node ${String(index)} is missing`);
     return node;
   }
 
@@ -450,7 +452,8 @@ export class EditorSyntax {
         });
         if (parent >= 0) {
           const parentNode = nodes[parent];
-          if (!parentNode) throw new RangeError(`Editor syntax parent ${parent} is missing`);
+          if (!parentNode)
+            throw new RangeError(`Editor syntax parent ${String(parent)} is missing`);
           parentNode.children.push(index);
         }
         parents.push(index);
@@ -494,7 +497,10 @@ export class EditorSyntax {
         ranges.push({
           start,
           end,
-          format: Object.assign({}, ...kinds.split(" ").map((kind) => formats[kind] ?? {})),
+          format: kinds.split(" ").reduce<TextRangeFormat>((combined, kind) => {
+            const format = formats[kind];
+            return format === undefined ? combined : { ...combined, ...format };
+          }, {}),
         });
       });
     if (language === "html" || language === "markdown") {

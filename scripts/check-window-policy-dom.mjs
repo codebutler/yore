@@ -90,21 +90,27 @@ const DOM_TYPE_NAMES = new Set([
   "DOMTokenList",
 ]);
 
+/** @param {string} specifier */
+const forbiddenImport = (specifier) => FORBIDDEN_IMPORTS.some((pattern) => pattern.test(specifier));
+
+/** @type {string[]} */
 const findings = [];
 
 for (const rel of POLICY_FILES) {
   const text = readFileSync(join(ROOT, rel), "utf8");
   const src = ts.createSourceFile(rel, text, ts.ScriptTarget.ES2022, true);
+  /** @param {ts.Node} node @param {string} msg */
   const reportAt = (node, msg) => {
     const { line } = src.getLineAndCharacterOfPosition(node.getStart());
-    findings.push(`${relative(ROOT, join(ROOT, rel))}:${line + 1}: ${msg}`);
+    findings.push(`${relative(ROOT, join(ROOT, rel))}:${String(line + 1)}: ${msg}`);
   };
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier) &&
-      FORBIDDEN_IMPORTS.some((pattern) => pattern.test(node.moduleSpecifier.text))
+      forbiddenImport(node.moduleSpecifier.text)
     ) {
       reportAt(node, `imports browser frame code \`${node.moduleSpecifier.text}\``);
     }
@@ -147,11 +153,11 @@ for (const rel of POLICY_FILES) {
 if (findings.length) {
   console.error("✗ window-policy-DOM gate: a ported window-policy file reaches the DOM (#874).\n");
   for (const f of findings) console.error("  " + f);
-  console.error(`\n${findings.length} finding(s).`);
+  console.error(`\n${String(findings.length)} finding(s).`);
   process.exit(1);
 }
 console.log(
   POLICY_FILES.length
-    ? `✓ window-policy-DOM gate: ${POLICY_FILES.length} window-policy file(s) are DOM-free.`
+    ? `✓ window-policy-DOM gate: ${String(POLICY_FILES.length)} window-policy file(s) are DOM-free.`
     : "✓ window-policy-DOM gate: no window-policy file ported yet (the list grows per wave).",
 );

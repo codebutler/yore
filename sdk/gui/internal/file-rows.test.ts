@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   dirRows,
@@ -42,6 +43,11 @@ describe("files-model", () => {
       ["Apps", 3, false],
       ["Pics", 3, false],
     ]);
-    expect(dirRows("/Home/Documents", entries).at(-1)!.path).toBe("/Home/Documents/Pics");
+    expect(
+      requiredFixtureValue(
+        dirRows("/Home/Documents", entries).at(-1),
+        'rows requires dirRows("/Home/Documents", entries).at(-1)',
+      ).path,
+    ).toBe("/Home/Documents/Pics");
   });
 });

@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 // Diagnostic cold-open capture. Use a fresh page and the same warm network
 // state for both arms; enable yore.skia.iconCacheDebug before booting.
 import { SkiaMasks } from "../../sdk/platform/renderer/skia-masks.ts";
@@ -16,8 +17,11 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
   });
   capturing = true;
   const wasEnabled = skiaFrameProfiler.enabled;
-  const set = SkiaMasks.prototype.set,
-    draw = SkiaMasks.prototype.draw;
+  // Originals retain call(this,...) receivers and are restored in finally.
+  // oxlint-disable-next-line typescript/unbound-method
+  const set = SkiaMasks.prototype.set;
+  // oxlint-disable-next-line typescript/unbound-method
+  const draw = SkiaMasks.prototype.draw;
   const requests: {
     id: number;
     source: string;
@@ -27,8 +31,8 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
     draws: number[];
     visible: boolean;
   }[] = [];
-  let overflow = false;
-  const owners = new WeakMap<SkiaMasks, Map<number, (typeof requests)[number]>>();
+  const observations = { overflow: false };
+  const owners = new WeakMap<object, Map<number, (typeof requests)[number]>>();
   let cache: SkiaMasks["cache"] | undefined;
   const samples: {
     at: number;
@@ -49,7 +53,7 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
     if (typeof id !== "number") return set.call(this, id, source);
     cache = this.cache;
     if (requests.length >= 10000) {
-      overflow = true;
+      observations.overflow = true;
       return set.call(this, id, source);
     }
     const request: (typeof requests)[number] = {
@@ -61,7 +65,7 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
     };
     requests.push(request);
     let map = owners.get(this);
-    if (!map) owners.set(this, (map = new Map()));
+    if (!map) owners.set(this, (map = new Map<number, (typeof requests)[number]>()));
     map.set(id, request);
     const result = await set.call(this, id, source);
     request.ready = performance.now() - start;
@@ -70,8 +74,11 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
   };
   const rect = new Float32Array(4);
   SkiaMasks.prototype.draw = function (id, canvas, box, color) {
-    const request = owners.get(this)?.get(id);
-    if (!request) return draw.call(this, id, canvas, box, color);
+    const request = typeof id === "number" ? owners.get(this)?.get(id) : undefined;
+    if (!request) {
+      draw.call(this, id, canvas, box, color);
+      return;
+    }
     rect.set([box.left, box.top, box.right, box.bottom]);
     const visible = !canvas.quickReject(rect);
     if (visible) request.visible = true;
@@ -79,7 +86,7 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
     draw.call(this, id, canvas, box, color);
     if (visible && this.cache.stats.drawHits > hits) {
       if (request.draws.length < 240) request.draws.push(performance.now() - start);
-      else overflow = true;
+      else observations.overflow = true;
     }
   };
   const debug = globalThis as typeof globalThis & {
@@ -107,7 +114,7 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
     await new Promise((resolve) => setTimeout(resolve, settleMs));
     const ended = performance.now() - start;
     performance.mark("yore-skia-capture-end");
-    if (overflow) throw new Error("Mask population observations exceeded their bound");
+    if (observations.overflow) throw new Error("Mask population observations exceeded their bound");
     const rendererFrames = skiaFrameProfiler.frames();
     if (rendererFrames.length === skiaFrameProfiler.capacity)
       throw new Error("Renderer ring may have wrapped during population");
@@ -121,7 +128,15 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
       );
     const painted = visible.filter((r) => r.draws.some((at) => presented(at)));
     const frameEnd = (r: (typeof requests)[number]) => {
-      const f = presented(r.draws.find((at) => presented(at))!)!;
+      const f = requirePresent(
+        presented(
+          requirePresent(
+            r.draws.find((at) => presented(at)),
+            "r.draws.find((at) => presented(at))",
+          ),
+        ),
+        "presented(r.draws.find((at) => presented(at))!)",
+      );
       return f.start + f.duration - start;
     };
     return {
@@ -148,7 +163,7 @@ export async function captureMaskPopulation(open: () => Promise<unknown>, settle
         firstRequest: requests.length ? Math.min(...requests.map((r) => r.start)) : null,
         lastReady:
           requests.length && requests.every((r) => r.state === "ready")
-            ? Math.max(...requests.map((r) => r.ready!))
+            ? Math.max(...requests.map((r) => requirePresent(r.ready, "r.ready")))
             : null,
       },
       requests,

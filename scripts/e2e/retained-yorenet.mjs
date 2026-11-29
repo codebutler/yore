@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained YoreNet ${Date.now().toString(36)}`;
@@ -20,6 +20,7 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
     const vfs = await import("/sdk/system/files.ts");
+    /** @param {string} path */
     const mkdirp = async (path) => {
       let current = "";
       for (const part of path.split("/").filter(Boolean)) {
@@ -27,13 +28,13 @@ try {
         if (current !== "/Home" && !(await vfs.stat(current))) await vfs.mkdir(current);
       }
     };
-    await mkdirp("/Home/Library/Web/Public/assets");
-    await vfs.write("/Home/Library/Web/Public/index.html", {
+    await mkdirp("/Home/Library/web/Public/assets");
+    await vfs.write("/Home/Library/web/Public/index.html", {
       type: "webpage",
       name: "index.html",
       body: "<h1>Retained Tree</h1>",
     });
-    await vfs.write("/Home/Library/Web/Public/assets/site.css", {
+    await vfs.write("/Home/Library/web/Public/assets/site.css", {
       type: "text",
       name: "site.css",
       body: "body { color: navy; }",

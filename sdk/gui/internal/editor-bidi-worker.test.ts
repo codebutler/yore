@@ -12,7 +12,11 @@ test("bidi worker handles multiple carets, visual edges and explicit failures", 
         if (data.id !== expected) reject(new Error("Unexpected bidi result identity"));
         else resolve(data);
       };
-      worker.onerror = (event) => reject(event.error ?? new Error(event.message));
+      worker.onerror = (event) => {
+        // Preserve the native worker error identity received by this boundary.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(event.error ?? new Error(event.message));
+      };
       worker.postMessage({ id: expected, request });
     });
   try {

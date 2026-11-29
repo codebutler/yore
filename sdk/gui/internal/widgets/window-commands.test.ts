@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
 import { setShortcutPlatform } from "../../shortcuts.ts";
@@ -39,7 +41,7 @@ function setup() {
   const button = new Button("Go");
   const win = new Window({ frame: { name: "window-commands" } });
   win.child(button);
-  const mounted = win.mount(renderer, "test");
+  const mounted = widgetKernel(win).mount(renderer, "test");
   return { renderer, button, win, mounted };
 }
 
@@ -132,7 +134,7 @@ test("a plain-key chord does not fire while typing", () => {
       runs += 10;
     }),
   );
-  const mounted = win.mount(renderer, "test");
+  const mounted = widgetKernel(win).mount(renderer, "test");
   // The renderer reports whether the focus is in a text field.
   renderer.emit({
     type: "key",
@@ -296,7 +298,7 @@ test("commands added during a content generation leave with it", () => {
   const { renderer, button, win, mounted } = setup();
   let runs = 0;
   win.addCommand(new Command("system", "System"));
-  const dispose = win.beginContentGeneration();
+  const dispose = widgetKernel(win).beginContentGeneration();
   win.addCommand(
     new Command("view", "View").shortcut("mod+p").onRun(() => {
       runs++;
@@ -309,7 +311,7 @@ test("commands added during a content generation leave with it", () => {
   press(renderer, button.id, "p", { ctrl: true });
   expect(runs).toBe(1);
   // The next generation registers the same id again, and its keys work.
-  win.beginContentGeneration();
+  widgetKernel(win).beginContentGeneration();
   win.addCommand(
     new Command("view", "View").shortcut("mod+p").onRun(() => {
       runs += 10;
@@ -323,7 +325,7 @@ test("commands added during a content generation leave with it", () => {
 test("the window system's commands added during a content generation stay, keys and all", () => {
   const { renderer, button, win, mounted } = setup();
   let runs = 0;
-  const dispose = win.beginContentGeneration();
+  const dispose = widgetKernel(win).beginContentGeneration();
   windowSystem(win).addCommand(
     new Command("system.late", "Late").shortcut("mod+l").onRun(() => {
       runs++;
@@ -369,7 +371,7 @@ function brokerEnvironment() {
       },
       scheduler,
       keyboard,
-      assets: { read: async () => new Uint8Array() },
+      assets: { read: () => fixturePromise(() => new Uint8Array()) },
       fonts: { ready: async () => {} },
     },
     (root, owner, options) => widgetKernel(root).mount(renderer, "recording", owner, options),
@@ -395,7 +397,7 @@ test("a plain-key chord yields to a focused slider's arrows", () => {
   );
   environment.mount(win);
   win.setVisibility(true);
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = renderer.mounts[0].inputs;
   const key = () =>
     keyboard.dispatch({
       kind: "down",
@@ -421,7 +423,7 @@ test("a plain-key chord yields to a focused slider's arrows", () => {
   inputs.observeFocus({ id: button.id, focused: true });
   key();
   expect(runs).toBe(1);
-  environment.dispose?.();
+  environment.dispose();
 });
 
 test("with nothing inside focused, the window's frame runs the commands", () => {
@@ -463,12 +465,15 @@ test("with nothing inside focused, the window's frame runs the commands", () => 
   f5();
   expect(runs).toBe(2);
   expect(heard).toEqual([]);
-  win.command("go")!.enabled(false);
+  requiredFixtureValue(
+    win.command("go"),
+    'with nothing inside focused, the window\'s frame runs the commands requires win.command("go")',
+  ).enabled(false);
   f5();
   expect(runs).toBe(2);
   expect(heard).toEqual(["F5"]);
   void renderer;
-  environment.dispose?.();
+  environment.dispose();
 });
 
 test("a command and Window.onKey on one chord: the command runs once, onKey never hears it", () => {
@@ -517,7 +522,7 @@ test("a command and Window.onKey on one chord: the command runs once, onKey neve
   });
   expect(unfocusedRuns).toBe(1);
   expect(unfocusedHeard).toEqual([]);
-  environment.dispose?.();
+  environment.dispose();
 });
 
 test("a group lead fallback runs its command before onKey, exactly once", () => {
@@ -557,5 +562,5 @@ test("a group lead fallback runs its command before onKey, exactly once", () => 
   command.enabled(false);
   f5();
   expect(order).toEqual(["member key", "command", "member key", "lead key"]);
-  environment.dispose?.();
+  environment.dispose();
 });

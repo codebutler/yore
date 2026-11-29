@@ -3,6 +3,7 @@
 
 import {
   copy,
+  folder,
   list,
   mkdir,
   move,
@@ -12,13 +13,14 @@ import {
   stat,
   type FileEntry,
 } from "../sdk/system/files.ts";
+import { isUnknownArray } from "../sdk/std/array.ts";
 import { parseProject } from "../sdk/wren/runtime/project-model.ts";
 import { wapPresentation } from "./wap-presentation.ts";
 import { installedWrapRows } from "./wrap-app-manifest.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import type { BundledWap } from "../sdk/system/apps/internal/app-volumes.ts";
 import {
-  INSTALLED_APPS_ROOT,
+  installedAppsRoot,
   installedAppPath,
   installedStorePath,
 } from "../sdk/system/apps/installed-paths.ts";
@@ -58,14 +60,20 @@ const RETIRED_EXAMPLES: readonly [string, string][] = [
   ["Ledger", "ledger"],
 ];
 
+// Older VFS records can contain foreign metadata. Retain their native String
+// conversion, including custom coercion and failures, at this migration boundary.
+function legacyRecordText(value: unknown): string {
+  return String(value);
+}
+
 async function digest(source: string): Promise<string> {
   const bytes = new TextEncoder().encode(source);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function* filesUnder(folder: string): AsyncGenerator<FileEntry> {
-  for (const entry of await list(folder).catch(() => [])) {
+async function* filesUnder(root: string): AsyncGenerator<FileEntry> {
+  for (const entry of await list(root).catch(() => [])) {
     if (!entry.path) continue;
     if (entry.type === "folder") yield* filesUnder(entry.path);
     else yield entry;
@@ -75,7 +83,7 @@ async function* filesUnder(folder: string): AsyncGenerator<FileEntry> {
 /** Move older extension files inside the install store, retaining their YAML. */
 export async function migrateLegacyWrapFiles(bundledWaps: readonly BundledWap[]): Promise<void> {
   const moved = new Map<string, string>();
-  for await (const entry of filesUnder(INSTALLED_APPS_ROOT)) {
+  for await (const entry of filesUnder(installedAppsRoot())) {
     const oldPath = entry.path;
     if (entry.type !== "wrap" || !oldPath?.endsWith(".wrap")) continue;
     const path = oldPath.slice(0, -5) + ".wap";
@@ -92,16 +100,18 @@ export async function migrateLegacyWrapFiles(bundledWaps: readonly BundledWap[])
     moved.set(installedAppPath(oldPath), visible);
   }
   if (!moved.size) return;
-  for await (const entry of filesUnder("/Home")) {
+  for await (const entry of filesUnder(folder("home"))) {
     if ((entry.type !== "alias" && entry.type !== "shortcut") || !entry.path) continue;
-    const target = moved.get(String(entry.target ?? ""));
+    const target = moved.get(legacyRecordText(entry.target ?? ""));
     if (target) await patch(entry.path, { target });
   }
   const recentsKey = "yore.document.recents:Wrench";
   try {
-    const recents = JSON.parse(readLocalStorage(recentsKey) ?? "[]");
-    if (Array.isArray(recents)) {
-      const updated = recents.map((path) => moved.get(path) ?? path);
+    const recents: unknown = JSON.parse(readLocalStorage(recentsKey) ?? "[]");
+    if (isUnknownArray(recents)) {
+      // Map lookup accepts arbitrary keys without coercing legacy recent items.
+      const replacements: ReadonlyMap<unknown, string> = moved;
+      const updated = recents.map((path) => replacements.get(path) ?? path);
       if (updated.some((path, index) => path !== recents[index]))
         writeLocalStorage(recentsKey, JSON.stringify(updated));
     }
@@ -110,12 +120,17 @@ export async function migrateLegacyWrapFiles(bundledWaps: readonly BundledWap[])
   }
 }
 
-async function recoverProject(path: string, title: string, folder: string): Promise<void> {
-  await mkdir("/Home/Documents/Wrench");
-  await mkdir(folder);
-  let destination = `${folder}/${title}.wrench`;
+/** Wrench's folder in Documents, where a recovered project is kept. */
+function wrenchDocuments(): string {
+  return `${folder("documents")}/Wrench`;
+}
+
+async function recoverProject(path: string, title: string, into: string): Promise<void> {
+  await mkdir(wrenchDocuments());
+  await mkdir(into);
+  let destination = `${into}/${title}.wrench`;
   for (let suffix = 2; await stat(destination); suffix++)
-    destination = `${folder}/${title} (${suffix}).wrench`;
+    destination = `${into}/${title} (${String(suffix)}).wrench`;
   await copy(path, destination);
   await patch(destination, {
     type: "wrench",
@@ -127,12 +142,12 @@ async function recoverProject(path: string, title: string, folder: string): Prom
 
 /** Retire old seeded files; bundled originals are now read directly. */
 export async function seedShippedWraps(bundledWaps: readonly BundledWap[]): Promise<void> {
-  await mkdir(INSTALLED_APPS_ROOT);
-  if (!(await stat(INSTALLED_APPS_ROOT))?.hidden)
-    await patch(INSTALLED_APPS_ROOT, { hidden: true });
+  const installedRoot = installedAppsRoot();
+  await mkdir(installedRoot);
+  if (!(await stat(installedRoot))?.hidden) await patch(installedRoot, { hidden: true });
   await migrateLegacyWrapFiles(bundledWaps);
   for (const [title, source] of RETIRED_EXAMPLES) {
-    const oldPath = `${INSTALLED_APPS_ROOT}${source === "life" || source === "warp" ? "/Studio" : ""}/${title}`;
+    const oldPath = `${installedRoot}${source === "life" || source === "warp" ? "/Studio" : ""}/${title}`;
     const path = (await stat(oldPath + ".wap")) ? oldPath + ".wap" : oldPath + ".wrap";
     const prior = await stat(path);
     if (
@@ -140,8 +155,9 @@ export async function seedShippedWraps(bundledWaps: readonly BundledWap[]): Prom
       prior.shippedSource.endsWith(`/apps/wrench/samples/${source}.wrench`)
     ) {
       const edited =
-        !prior.shippedHash || (await digest(String(prior.body ?? ""))) !== prior.shippedHash;
-      if (edited) await recoverProject(path, title, "/Home/Documents/Wrench/Retired Examples");
+        !prior.shippedHash ||
+        (await digest(legacyRecordText(prior.body ?? ""))) !== prior.shippedHash;
+      if (edited) await recoverProject(path, title, `${wrenchDocuments()}/Retired Examples`);
       await remove(path);
     }
   }
@@ -152,12 +168,12 @@ export async function seedShippedWraps(bundledWaps: readonly BundledWap[]): Prom
     const edited =
       prior.shippedSource !== url ||
       !prior.shippedHash ||
-      (await digest(String(prior.body ?? ""))) !== prior.shippedHash;
+      (await digest(legacyRecordText(prior.body ?? ""))) !== prior.shippedHash;
     if (edited)
       await recoverProject(
         installed,
         path.slice(path.lastIndexOf("/") + 1, -4),
-        "/Home/Documents/Wrench/Recovered Apps",
+        `${wrenchDocuments()}/Recovered Apps`,
       );
     await remove(installed);
   }

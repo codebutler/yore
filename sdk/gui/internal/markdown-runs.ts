@@ -1,6 +1,7 @@
 // Markdown → runs (sdk/gui/styled-text.ts `markdown`): marked's inline
 // tokens become styled runs, never HTML. Headless.
 
+import { emptyText, textValue } from "./coercion.ts";
 import { Color } from "../../std/color.ts";
 import { marked } from "../../../vendor/marked/marked.mjs";
 import { run, type Run } from "../styled-text.ts";
@@ -82,7 +83,7 @@ export function inlineRuns(tokens: readonly InlineToken[]): Run[] {
 
 /** Markdown's inline formatting as runs; paragraphs join with a line break. */
 export function markdownRuns(source: string): Run {
-  const blocks = marked.lexer(String(source ?? ""));
+  const blocks = marked.lexer(textValue(emptyText(source)));
   const parts: Run[] = [];
   for (const block of blocks as readonly InlineToken[]) {
     const inline =

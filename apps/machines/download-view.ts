@@ -17,18 +17,19 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 import type { ImageDownloadProgress } from "./image-store.ts";
 
 export type DownloadPhase = "prompt" | "downloading" | "error";
 
-export interface DownloadViewHandle {
+export type DownloadViewHandle = MountedView<DownloadViewControls>;
+
+interface DownloadViewControls {
   root: Window;
   setPhase(phase: DownloadPhase): void;
   setProgress(p: ImageDownloadProgress): void;
   setError(message: string): void;
-  dispose(): void;
 }
 
 export interface DownloadViewOpts {
@@ -38,11 +39,11 @@ export interface DownloadViewOpts {
   size: number;
   /** Bytes already stored from an earlier cancelled download (0 = none). */
   resumeBytes: number;
-  onCancel: () => void;
-  onDownload: () => void;
+  onCancel: () => unknown;
+  onDownload: () => unknown;
 }
 
-function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadViewHandle, "dispose"> {
+function downloadView(window: Window, opts: DownloadViewOpts): DownloadViewControls {
   const phase = signal<DownloadPhase>("prompt");
   const progress = signal<ImageDownloadProgress>({
     loaded: opts.resumeBytes,
@@ -78,11 +79,12 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
   const bar = new Progress().chunky().wFull();
   const pctText = computed(() => {
     const p = progress.get();
-    return p.total > 0 ? `${Math.floor((p.loaded / p.total) * 100)}%` : "";
+    return p.total > 0 ? `${String(Math.floor((p.loaded / p.total) * 100))}%` : "";
   });
   const statusText = computed(() => {
     const p = progress.get();
-    const parts = p.partsTotal > 0 ? ` · part ${p.partsDone} of ${p.partsTotal}` : "";
+    const parts =
+      p.partsTotal > 0 ? ` · part ${String(p.partsDone)} of ${String(p.partsTotal)}` : "";
     return `${fmtMem(p.loaded)} of ${fmtMem(p.total)}${parts}`;
   });
   const progressBox = new Box()
@@ -125,7 +127,9 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
 
   return {
     root,
-    setPhase: (p) => phase.set(p),
+    setPhase: (p) => {
+      phase.set(p);
+    },
     setProgress: (p) => {
       progress.set(p);
       bar.value(p.total > 0 ? (p.loaded / p.total) * 100 : null);

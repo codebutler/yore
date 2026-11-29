@@ -1,6 +1,7 @@
 // A Menu is a retained tree: rows are read at each open, and an item sits in
 // one submenu at a time.
 
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { describe, expect, test, spyOn } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { root, signal } from "../../std/signal.ts";
@@ -37,24 +38,24 @@ describe("Menu", () => {
     const m = menus();
     const top = menuRows(m.root);
     expect(labels(top)).toEqual(["File", "View"]);
-    const file = submenu(top[0]!);
+    const file = submenu(top[0]);
     expect(labels(file)).toEqual(["New", "-", "Open", "Recent"]);
-    expect(file[2]!.shortcut).toBe("Ctrl+O");
-    expect(submenu(top[1]!)[0]).toMatchObject({ label: "Status Bar", current: true });
+    expect(file[2].shortcut).toBe("Ctrl+O");
+    expect(submenu(top[1])[0]).toMatchObject({ label: "Status Bar", current: true });
     // Hiding New leaves the separator first: it goes too. A change shows at
     // the next open.
     m.fileNew.visible(false);
     m.open.enabled(false);
-    const after = submenu(menuRows(m.root)[0]!);
+    const after = submenu(menuRows(m.root)[0]);
     expect(labels(after)).toEqual(["Open", "Recent"]);
-    expect(after[0]!.disabled).toBe(true);
+    expect(after[0].disabled).toBe(true);
   });
 
   test("a pick runs the item's Click handlers", () => {
     const m = menus();
     const seen: string[] = [];
     m.open.onClick(() => seen.push("open")).onClick(() => seen.push("again"));
-    (submenu(menuRows(m.root)[0]!)[2]!.action as () => void)();
+    (submenu(menuRows(m.root)[0])[2].action as () => void)();
     m.open.click();
     expect(seen).toEqual(["open", "again", "open", "again"]);
   });
@@ -107,7 +108,7 @@ describe("Menu", () => {
       keepOpen: true,
     });
     expect(rows[2]).toMatchObject({ iconName: "save", trailingIconName: "star-solid" });
-    expect(rows[3]!.swatch).toEqual(Color.hex("#ffee00"));
+    expect(rows[3].swatch).toEqual(Color.hex("#ffee00"));
     expect(rows[4]).toMatchObject({ label: "Recent", noPalette: true });
   });
 
@@ -140,7 +141,7 @@ describe("Menu", () => {
     tools.add(new Menu("Options"));
     expect(heard).toEqual(["root"]);
     heard.length = 0;
-    tools.items()[0]!.visible(false);
+    tools.items()[0].visible(false);
     expect(heard).toEqual(["root"]);
   });
 
@@ -162,11 +163,11 @@ describe("Menu", () => {
     recent.onOpen(() => {
       recent.clear();
       n += 1;
-      recent.add(new Menu(`file ${n}`));
+      recent.add(new Menu(`file ${String(n)}`));
     });
     const bar = new Menu().add(recent);
     // An empty item that fills itself still shows as a submenu.
-    expect(menuRows(bar)[0]!.items).toBe(recent);
+    expect(menuRows(bar)[0].items).toBe(recent);
     menuOpening(recent);
     expect(menuRows(recent).map((r) => r.label)).toEqual(["file 1"]);
     menuOpening(recent);
@@ -182,7 +183,7 @@ describe("Menu", () => {
       dispose = d;
       item.bindChecked(on).bindEnabled(enabled);
     });
-    const rows = () => menuRows(new Menu().add(item))[0]!;
+    const rows = () => menuRows(new Menu().add(item))[0];
     expect(rows().current).toBeUndefined();
     on.set(true);
     enabled.set(false);
@@ -194,18 +195,18 @@ describe("Menu", () => {
 });
 
 test("host menu actions await every asynchronous handler and preserve the failure object", async () => {
-  const first = Promise.withResolvers<void>();
-  const second = Promise.withResolvers<void>();
+  const first = Promise.withResolvers<undefined>();
+  const second = Promise.withResolvers<undefined>();
   const failure = new Error("document save failed");
   const menu = new Menu().add(
     new Menu("Duplicate").onClick(() => first.promise).onClick(() => second.promise),
   );
-  const row = menuRows(menu)[0]!;
+  const row = menuRows(menu)[0];
   expect("action" in row && row.action).toBeTruthy();
   if (!("action" in row) || !row.action) throw new Error("Missing command");
   let settled = false;
   const result = Promise.resolve(row.action())
-    .catch((error) => error)
+    .catch((error: unknown) => error)
     .finally(() => {
       settled = true;
     });
@@ -214,7 +215,7 @@ test("host menu actions await every asynchronous handler and preserve the failur
     first.reject(failure);
     await Promise.resolve();
     expect(settled).toBe(false);
-    second.resolve();
+    second.resolve(undefined);
     expect(await result).toBe(failure);
     expect(log).toHaveBeenCalledWith("[menu] action rejected:", failure);
   } finally {
@@ -227,8 +228,10 @@ test("menu observes a rejected asynchronous command", async () => {
   const log = spyOn(console, "error").mockImplementation(() => {});
   try {
     new Menu("Delete")
-      .onClick(async () => {
-        throw failure;
+      .onClick(() => {
+        return fixturePromise(() => {
+          throw failure;
+        });
       })
       .click();
     await Promise.resolve();
@@ -239,7 +242,7 @@ test("menu observes a rejected asynchronous command", async () => {
 });
 
 test("a synchronous menu failure still awaits previously admitted asynchronous work", async () => {
-  const pending = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<undefined>();
   const failure = new Error("later callback failed");
   const log = spyOn(console, "error").mockImplementation(() => {});
   try {
@@ -250,17 +253,17 @@ test("a synchronous menu failure still awaits previously admitted asynchronous w
           throw failure;
         }),
     );
-    const row = menuRows(menu)[0]!;
+    const row = menuRows(menu)[0];
     if (!("action" in row) || !row.action) throw new Error("Missing command");
     let settled = false;
     const result = Promise.resolve(row.action())
-      .catch((error) => error)
+      .catch((error: unknown) => error)
       .finally(() => {
         settled = true;
       });
     await Promise.resolve();
     expect(settled).toBe(false);
-    pending.resolve();
+    pending.resolve(undefined);
     expect(await result).toBe(failure);
     expect(log).toHaveBeenCalledWith("[menu] action rejected:", failure);
   } finally {

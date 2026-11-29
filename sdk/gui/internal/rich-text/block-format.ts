@@ -113,9 +113,9 @@ export function selectedRichParagraphs(
   const parents = new Map<RichHtmlNode, RichHtmlNode>();
   const leaves: RichHtmlNode[] = [];
   const isBlock = (node: RichHtmlNode) =>
-    (options?.isBlock ?? ((name: string) => BLOCK_TAGS.has(name)))(node.tagName ?? "");
+    (options.isBlock ?? ((name: string) => BLOCK_TAGS.has(name)))(node.tagName ?? "");
   const visit = (node: RichHtmlNode): boolean => {
-    if (options?.isEmbed?.(node)) return false;
+    if (options.isEmbed?.(node)) return false;
     let nested = false;
     for (const child of node.childNodes) {
       parents.set(child, node);
@@ -148,7 +148,7 @@ export function selectedRichParagraphs(
       const find = (nodes: readonly RichHtmlNode[], reverse: boolean): RichHtmlNode | undefined => {
         const ordered = reverse ? [...nodes].reverse() : nodes;
         for (const child of ordered) {
-          if (options?.isEmbed?.(child)) continue;
+          if (options.isEmbed?.(child)) continue;
           if (leaves.includes(child)) return child;
           const nested = find(child.childNodes, reverse);
           if (nested) return nested;
@@ -170,7 +170,7 @@ export function selectedRichParagraphs(
     }
     // Reject uncovered text rather than silently formatting only part of a range.
     const check = (node: RichHtmlNode, covered: boolean): void => {
-      if (options?.isEmbed?.(node)) return;
+      if (options.isEmbed?.(node)) return;
       covered ||= selected.has(node);
       const span = map.spanOf(node);
       if (node.nodeType === 3 && span && span.start < to && span.end > from && !covered)

@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaFontCollection,
@@ -68,14 +69,18 @@ export class NativeFontCollection {
     this.#documentFamilies = assets.documentFamilies ? new Map() : null;
     this.provider = kit.TypefaceFontProvider.Make();
     try {
-      const register = (id: string) => this.#register(id);
+      const register = (id: string) => {
+        this.#register(id);
+      };
       for (const [role, stack] of entries) {
         for (const id of stack) register(id);
         this.#stacks.set(role, Object.freeze([...stack]));
       }
       for (const [name, stack] of documents) {
         for (const id of stack) register(id);
-        this.#documentFamilies!.set(name, Object.freeze([...stack]));
+        if (!this.#documentFamilies)
+          throw new Error("Document font family registry is unavailable");
+        this.#documentFamilies.set(name, Object.freeze([...stack]));
       }
     } catch (error) {
       this.dispose();
@@ -84,7 +89,7 @@ export class NativeFontCollection {
   }
 
   #faceFiles(id: string): readonly ArrayBuffer[] {
-    const files = this.#faces[id];
+    const files = propertyAt(this.#faces, id);
     const list: readonly ArrayBuffer[] =
       files === undefined ? [] : Array.isArray(files) ? files : [files as ArrayBuffer];
     if (!list.length || list.some((file) => !file))
@@ -209,8 +214,8 @@ export class NativeFontCollection {
       return this.#documentFamilies.get(documentKey(family)) ?? null;
     }
     let index = this.#systemFamilies.size;
-    let alias = `yore-document-font-${index}`;
-    while (this.#registered.has(alias)) alias = `yore-document-font-${++index}`;
+    let alias = `yore-document-font-${String(index)}`;
+    while (this.#registered.has(alias)) alias = `yore-document-font-${String(++index)}`;
     const found = this.provider.registerSystemFamily(family, alias);
     const stack = found ? Object.freeze([alias]) : null;
     if (found) this.#registered.add(alias);
@@ -237,7 +242,14 @@ export class NativeFontCollection {
     this.#registered.clear();
     // Release both owners; neither failure hides the other.
     const errors: unknown[] = [];
-    for (const release of [() => this.#retireCollection(), () => this.provider.delete()])
+    for (const release of [
+      () => {
+        this.#retireCollection();
+      },
+      () => {
+        this.provider.delete();
+      },
+    ])
       try {
         release();
       } catch (error) {

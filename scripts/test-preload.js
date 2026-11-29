@@ -41,3 +41,20 @@ bindWasmHost(engineWasmHost);
 import { bindCompressionHost } from "../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../sdk/platform/stream-compression.ts";
 bindCompressionHost(streamCompressionHost);
+
+import { bindPdfExportHost } from "../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../sdk/platform/vendors/jspdf-export-host.ts";
+bindPdfExportHost(jsPdfExportHost);
+
+import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
+bindProgramDiscInstaller(packageDiscInstaller);
+
+// Worker-backed services receive the Bun host explicitly in each test realm.
+import { bindDesktopWorkerFactories } from "../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "./native/worker-factories.ts";
+bindDesktopWorkerFactories(nativeWorkerFactories);
+
+import { bindGeneratedBindingsSource } from "../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../sdk/wren/full-generated-bindings.ts";
+bindGeneratedBindingsSource(fullGeneratedBindings);

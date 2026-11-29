@@ -1,4 +1,5 @@
 import { richParagraphLayoutStyle } from "./rich-text-style.ts";
+import { required } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -89,16 +90,23 @@ test("typography flow retains list/table ancestry and explicit atomic objects", 
   const flow = richStyleFlow(root, initial, host, (node) => node.tagName === "IMG");
   const items = paragraphs(flow);
   expect(items.map((item) => item.source.text)).toEqual(["x\ufffc\n", "cell", ""]);
-  expect(items[0].runs.map((run) => run.kind)).toEqual(["text", "embed", "break"]);
-  expect(items[0].runs[1]).toMatchObject({ start: 1, end: 2, path: [0, 0, 0, 1] });
-  expect(items[1].computed.style).toBe("italic");
-  expect(items[2].runs).toEqual([]);
-  if (flow.kind !== "block" || flow.children[0].kind !== "block")
-    throw new Error("Missing block ancestry");
+  expect(required(items[0], "expected first style paragraph").runs.map((run) => run.kind)).toEqual([
+    "text",
+    "embed",
+    "break",
+  ]);
+  expect(required(items[0].runs[1], "expected embedded art run")).toMatchObject({
+    start: 1,
+    end: 2,
+    path: [0, 0, 0, 1],
+  });
+  expect(required(items[1], "expected second style paragraph").computed.style).toBe("italic");
+  expect(required(items[2], "expected final style paragraph").runs).toEqual([]);
+  if (flow.kind !== "block") throw new Error("Missing block ancestry");
+  const firstChild = required(flow.children[0], "Missing first style child");
+  if (firstChild.kind !== "block") throw new Error("Missing block ancestry");
   expect(
-    flow.children[0].children.map((child) =>
-      child.kind === "block" ? child.node.tagName : child.kind,
-    ),
+    firstChild.children.map((child) => (child.kind === "block" ? child.node.tagName : child.kind)),
   ).toEqual(["UL", "TABLE", "P"]);
 });
 

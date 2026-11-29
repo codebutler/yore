@@ -145,7 +145,7 @@ export const ImageDesign: DesignerControl = {
       key: "file",
       label: "Picture",
       description:
-        "Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.",
+        "Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.",
       kind: "path",
       setter: "file",
       reader: "getFile",
@@ -230,4 +230,6 @@ export const ImageDesign: DesignerControl = {
       sample: "MouseSample",
     },
   ],
+  designOutline: "getFile",
+  order: 120,
 };

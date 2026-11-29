@@ -7,7 +7,7 @@ import { domFontFamily } from "./dom-fonts.ts";
 import { CORE_FONT_ASSETS } from "../../font-assets.ts";
 import { windowBudget } from "../../window-budget.ts";
 
-const coreStacks: Readonly<Record<string, readonly { family: string; probe: string }[]>> =
+const coreStacks: Readonly<Partial<Record<string, readonly { family: string; probe: string }[]>>> =
   CORE_FONT_ASSETS;
 
 /** Explicit browser host. Importing this module never selects a renderer. */
@@ -33,7 +33,11 @@ export function createDomUiEnvironment(
                 ? stack.map(({ family: face, probe }) =>
                     document.fonts.load(`16px '${face}'`, probe),
                   )
-                : [document.fonts.load(`16px ${domFontFamily(family, uiOverride || undefined)}`)];
+                : [
+                    document.fonts.load(
+                      `16px ${String(domFontFamily(family, uiOverride || undefined))}`,
+                    ),
+                  ];
               return family === "ui"
                 ? [
                     ...(uiOverride ? [document.fonts.load(`16px ${uiOverride}`, "←→gyp")] : []),
@@ -60,7 +64,9 @@ export function createDomUiEnvironment(
     // window owns, so a window's budget here is its dispatch and updates, and
     // its frames close on the display clock.
     const unbindBudgetFrames = windowBudget().bindFrameClock((close) => {
-      view.requestAnimationFrame(() => close());
+      view.requestAnimationFrame(() => {
+        close();
+      });
     });
     return new UiEnvironment(
       browser.services,

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Help's generated Wren reference: the member lists come from source, every
 // member has an authored description, no description is stale, and every
 // core signature the reference documents exists in the VM pc ships.
@@ -81,9 +82,9 @@ describe("signatures", () => {
         "}",
       ].join("\n"),
     );
-    expect(cls!.name).toBe("Box");
-    expect(cls!.superclass).toBe("Sequence");
-    expect(cls!.members.map((m) => m.signature)).toEqual([
+    expect(cls.name).toBe("Box");
+    expect(cls.superclass).toBe("Sequence");
+    expect(cls.members.map((m) => m.signature)).toEqual([
       "static new(_)",
       "static make()",
       "value",
@@ -111,20 +112,41 @@ describe("vendored Wren docs match the VM pc builds", () => {
 describe("Core Library reference", () => {
   test("every documented class has members parsed from source", () => {
     for (const name of [...CORE_CLASSES, ...OPTIONAL_CLASSES]) {
-      const cls = CORE.get(name)!;
+      const cls = requiredFixtureValue(
+        CORE.get(name),
+        "every documented class has members parsed from source requires CORE.get(name)",
+      );
       // Bool and Null are tiny, but nothing is empty.
-      expect(`${name}: ${cls.members.length}`).not.toBe(`${name}: 0`);
+      expect(`${name}: ${String(cls.members.length)}`).not.toBe(`${name}: 0`);
     }
-    expect(CORE.get("Num")!.members.some((m) => m.signature === "static fromString(_)")).toBe(true);
-    expect(CORE.get("String")!.members.some((m) => m.signature === "split(_)")).toBe(true);
-    expect(CORE.get("Fn")!.members.some((m) => m.signature === "call(...)")).toBe(true);
+    expect(
+      requiredFixtureValue(
+        CORE.get("Num"),
+        'every documented class has members parsed from source requires CORE.get("Num")',
+      ).members.some((m) => m.signature === "static fromString(_)"),
+    ).toBe(true);
+    expect(
+      requiredFixtureValue(
+        CORE.get("String"),
+        'every documented class has members parsed from source requires CORE.get("String")',
+      ).members.some((m) => m.signature === "split(_)"),
+    ).toBe(true);
+    expect(
+      requiredFixtureValue(
+        CORE.get("Fn"),
+        'every documented class has members parsed from source requires CORE.get("Fn")',
+      ).members.some((m) => m.signature === "call(...)"),
+    ).toBe(true);
   });
 
   for (const name of [...CORE_CLASSES, ...OPTIONAL_CLASSES]) {
     test(`${name}: every member described, no stale descriptions`, () => {
       const path = classDocPath("core", name);
       expect(existsSync(join(ROOT, path))).toBe(true);
-      const coverage = docCoverage(CORE.get(name)!, parseClassDoc(read(path)));
+      const coverage = docCoverage(
+        requiredFixtureValue(CORE.get(name), "apps/help/wren-ref.test.ts requires CORE.get(name)"),
+        parseClassDoc(read(path)),
+      );
       expect(coverage).toEqual({ missing: [], orphaned: [] });
     });
   }
@@ -174,7 +196,7 @@ describe("Core Library reference", () => {
       try {
         for (const m of cls.members) {
           const sig = m.signature.replace(/^static /, "").replace("(...)", "()");
-          const recv = m.isStatic ? name : receivers[name]!;
+          const recv = m.isStatic ? name : receivers[name];
           const name0 = sig.replace(/[([=].*$/, "");
           const arity = /\(([^)]*)\)/.exec(sig)?.[1]?.split(",").filter(Boolean).length ?? 0;
           const args = Array(arity).fill("null").join(", ");
@@ -188,14 +210,14 @@ describe("Core Library reference", () => {
           else expr = `r.${name0}(${args})`;
           vm.reset();
           await vm.interpret(
-            `${imports[name] ?? ""}var r = ${recv}\n` +
+            `${imports[name] ?? ""}var r = ${String(recv)}\n` +
               `var e = Fiber.new { ${expr} }.try()\n` +
               `if (e is String && e.contains("does not implement '${sig}'")) System.print("MISSING")\n`,
           );
           if (vm.output().includes("MISSING")) missing.push(`${name}.${m.signature}`);
         }
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     }
     expect(missing).toEqual(["Num.bogus(_)"]);
@@ -203,7 +225,10 @@ describe("Core Library reference", () => {
 
   test("a class page renders members with their authored headings", () => {
     const md = classPageMarkdown(
-      CORE.get("Num")!,
+      requiredFixtureValue(
+        CORE.get("Num"),
+        'a class page renders members with their authored headings requires CORE.get("Num")',
+      ),
       parseClassDoc(read(classDocPath("core", "Num"))),
       {
         linkFor: (n) => `wren:core:${n}`,
@@ -241,15 +266,31 @@ describe("Desktop Library reference", () => {
       const desc = GENERATED.find((d) => d.name === name);
       if (file === null) {
         expect(existsSync(join(ROOT, classDocPath("desktop", name)))).toBe(false);
-        const doc = descriptorClassDoc(desc!);
-        expect(docCoverage(classes.get(name)!, doc)).toEqual({ missing: [], orphaned: [] });
+        const doc = descriptorClassDoc(
+          requiredFixtureValue(desc, "apps/help/wren-ref.test.ts requires desc"),
+        );
+        expect(
+          docCoverage(
+            requiredFixtureValue(
+              classes.get(name),
+              "apps/help/wren-ref.test.ts requires classes.get(name)",
+            ),
+            doc,
+          ),
+        ).toEqual({ missing: [], orphaned: [] });
         const blank = [...doc.members].filter(([, m]) => !m.body.trim()).map(([k]) => k);
         expect(blank).toEqual([]);
         return;
       }
       const path = classDocPath("desktop", name);
       expect(existsSync(join(ROOT, path))).toBe(true);
-      const coverage = docCoverage(classes.get(name)!, parseClassDoc(read(path)));
+      const coverage = docCoverage(
+        requiredFixtureValue(
+          classes.get(name),
+          "apps/help/wren-ref.test.ts requires classes.get(name)",
+        ),
+        parseClassDoc(read(path)),
+      );
       expect(coverage).toEqual({ missing: [], orphaned: [] });
     });
   }

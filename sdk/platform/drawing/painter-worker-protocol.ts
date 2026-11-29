@@ -5,7 +5,7 @@
 import type { DrawingPicture } from "./thread.ts";
 import type { PixelsSpec } from "./surfaces.ts";
 import type { JsonValue } from "../../std/json-value.ts";
-import type { DrawingFrame, SurfaceRequest } from "./thread.ts";
+import type { DrawingFrame, DrawingFrameTiming, SurfaceRequest } from "./thread.ts";
 
 /** Page → worker. */
 export type PainterWorkerRequest =
@@ -19,7 +19,7 @@ export type PainterWorkerResponse =
   /** A frame drawn there reached the surface. */
   | { readonly type: "committed"; readonly surface: number }
   /** The worker ran the frame the canvas asked for (drawn or not). */
-  | { readonly type: "idle"; readonly surface: number }
+  | { readonly type: "idle"; readonly surface: number; readonly timing?: DrawingFrameTiming }
   | { readonly type: "message"; readonly data: JsonValue }
   /** The answer to a surface `read`: null when the surface is not held. */
   | {

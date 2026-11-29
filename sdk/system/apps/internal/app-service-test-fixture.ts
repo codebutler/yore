@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import { createAppRuntime } from "./app-runtime.ts";
 export function installAppRuntimeFixture(
@@ -17,12 +18,14 @@ export function installAppRuntimeFixture(
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => promiseFrom(() => true) },
         createFactoryContext: () => {
           throw new Error("Tray-only test does not launch apps");
         },
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return promiseFrom(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     );

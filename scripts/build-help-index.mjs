@@ -29,5 +29,5 @@ const classes = catalog.areas.reduce(
   0,
 );
 console.log(
-  `Wrote ${relative(ROOT, OUT)} — ${modules} modules, ${classes} classes and types across ${catalog.areas.length} areas.`,
+  `Wrote ${relative(ROOT, OUT)} — ${String(modules)} modules, ${String(classes)} classes and types across ${String(catalog.areas.length)} areas.`,
 );

@@ -1,3 +1,10 @@
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { z } from "zod";
+const sessionReceiptSchema = z.object({
+  action: z.enum(["logoff", "restart", "reset"]).nullable(),
+});
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
@@ -10,7 +17,10 @@ const gpu = process.env.YORE_SKIA_GPU_TESTS === "1";
 
 if (import.meta.main && process.argv[2] === "early-close") {
   const { startNativeDesktop } = await import("./desktop.ts");
-  const desktop = await startNativeDesktop({ library: library!, profile: process.argv[3]! });
+  const desktop = await startNativeDesktop({
+    library: required(library, "scripts/native/session-lifecycle.test.ts:13"),
+    profile: required(process.argv[3], "scripts/native/session-lifecycle.test.ts:13"),
+  });
   await desktop.dispose();
   await desktop.ready;
   await desktop.closed;
@@ -20,7 +30,7 @@ if (import.meta.main && process.argv[2] === "early-close") {
   const { createNativeStorage, createNativeIdentity } = await import("./desktop.ts");
   const { generateKeypair } = await import("../../sdk/system/identity/internal/keys.ts");
   const { superviseNativeSessions, launchNativeSession } = await import("./session-supervisor.ts");
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/session-lifecycle.test.ts:23");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
@@ -32,7 +42,7 @@ if (import.meta.main && process.argv[2] === "early-close") {
     profile,
     launch: (loggedOut) =>
       launchNativeSession({
-        library: library!,
+        library: required(library, "scripts/native/session-lifecycle.test.ts:35"),
         profile,
         loggedOut,
         repository: join(import.meta.dir, "../.."),
@@ -40,7 +50,7 @@ if (import.meta.main && process.argv[2] === "early-close") {
   });
   console.log("SUPERVISOR_CLOSED");
 } else if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/session-lifecycle.test.ts:43");
   const phase = Number(process.argv[4]);
   const loggedOut = process.argv[5] === "true";
   const { createNativeStorage, startNativeDesktop } = await import("./desktop.ts");
@@ -53,7 +63,7 @@ if (import.meta.main && process.argv[2] === "early-close") {
   storage.dispose();
   let action: SessionAction | null = null;
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/session-lifecycle.test.ts:56"),
     profile,
     loggedOut,
     bootUser: "Session Test",
@@ -61,7 +71,9 @@ if (import.meta.main && process.argv[2] === "early-close") {
       action = next;
     },
   });
-  void desktop.ready.catch((error) => console.error("SESSION BOOT FAILURE", phase, error));
+  desktop.ready.catch((error: unknown) => {
+    console.error("SESSION BOOT FAILURE", phase, error);
+  });
   try {
     if (loggedOut) {
       // Real retained login, driven through the shared pointer router. This
@@ -71,7 +83,7 @@ if (import.meta.main && process.argv[2] === "early-close") {
         desktop.owner.windows,
         {
           captureCancellation: () => desktop.renderer.keyboard.captureCancellation(),
-          dispatch: () => false,
+          dispatch: () => ({ nativeDefault: "allow", propagation: "continue" }),
         },
       );
       try {
@@ -80,8 +92,8 @@ if (import.meta.main && process.argv[2] === "early-close") {
         const win = desktop.owner.windows.windows().find((win) => win.label() === "Log On to Yore");
         assert.ok(win, "logout must gate desktop startup on Log On");
         assert.equal(desktop.owner.runtime.listRunningProcesses().length, 0);
-        const tree = desktop.renderer.host.renderer.tree(win.frameId());
-        await win.whenReady();
+        const tree = desktop.renderer.host.renderer.tree(windowSystem(win).frameId());
+        await widgetKernel(win).whenReady();
         for (
           let attempt = 0;
           attempt < 100 && !desktop.renderer.host.renderer.editingTarget();
@@ -106,13 +118,13 @@ if (import.meta.main && process.argv[2] === "early-close") {
         assert.equal(
           desktop.renderer.host.renderer.textInput({
             type: "text",
-            text: `Edited Session ${phase}`,
+            text: `Edited Session ${String(phase)}`,
           }),
           true,
         );
         assert.equal(
           tree.editor(tree.focus).apply({ type: "read" }).document,
-          `Edited Session ${phase}`,
+          `Edited Session ${String(phase)}`,
         );
         let point: { x: number; y: number } | null = null;
         tree.scene.walk((node) => {
@@ -120,12 +132,14 @@ if (import.meta.main && process.argv[2] === "early-close") {
           const rect = tree.rect(node.id);
           point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
         });
-        assert.ok(point);
+        const readPoint = (): typeof point => point;
+        const buttonPoint = readPoint();
+        assert.ok(buttonPoint);
         for (const type of ["down", "up"] as const)
           router.pointer(
             {
               type,
-              ...point,
+              ...buttonPoint,
               button: 0,
               buttons: type === "down" ? 1 : 0,
               pointerId: 1,
@@ -144,7 +158,7 @@ if (import.meta.main && process.argv[2] === "early-close") {
     const files = await import("../../sdk/system/files.ts");
     const { loadOrCreate } = await import("../../sdk/system/identity/internal/keys.ts");
     const identity = await loadOrCreate();
-    if (loggedOut) assert.equal(identity.screenName, `Edited Session ${phase}`);
+    if (loggedOut) assert.equal(identity.screenName, `Edited Session ${String(phase)}`);
     else if (phase === 2) assert.equal(identity.screenName, "Edited Session 1");
     const path = "/Home/Documents/Session lifecycle";
     if (phase === 0) {
@@ -157,7 +171,9 @@ if (import.meta.main && process.argv[2] === "early-close") {
         JSON.stringify({ id: record.id, publicKey: identity.nostrPubkey }),
       );
     } else {
-      const expected = JSON.parse(await readFile(join(profile, "expected.json"), "utf8"));
+      const expected = z
+        .object({ id: z.string(), publicKey: z.string() })
+        .parse(JSON.parse(await readFile(join(profile, "expected.json"), "utf8")));
       if (phase < 3) {
         const record = await files.read(path);
         assert.equal(record.id, expected.id);
@@ -263,8 +279,8 @@ if (import.meta.main && process.argv[2] === "early-close") {
               {
                 stdout: "pipe",
                 stderr: "pipe",
-                ipc(message) {
-                  receipt = message;
+                ipc(message: unknown) {
+                  receipt = sessionReceiptSchema.parse(message);
                 },
               },
             );
@@ -274,8 +290,9 @@ if (import.meta.main && process.argv[2] === "early-close") {
               new Response(child.stdout).text(),
             ]);
             expect({ exit, errors: exit ? stderr : "" }).toEqual({ exit: 0, errors: "" });
-            expect(receipt).not.toBeNull();
-            return receipt!.action;
+            const readReceipt = (): { action: SessionAction | null } | null => receipt;
+            expect(readReceipt()).not.toBeNull();
+            return required(readReceipt(), "Native session receipt missing").action;
           },
         });
         expect(phase).toBe(4);

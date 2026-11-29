@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
@@ -7,7 +8,9 @@ import { buildButlerSettingsView } from "./settings-view.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   return root;
 }
 
@@ -47,17 +50,17 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
       { value: "tips", label: "Tips (character)" },
     ],
     onModel: (value) => calls.push(`model:${value}`),
-    onTools: (value) => calls.push(`tools:${value}`),
+    onTools: (value) => calls.push(`tools:${String(value)}`),
     onEngine: (value) => calls.push(`engine:${value}`),
-    onVoice: (value) => calls.push(`voice:${value}`),
+    onVoice: (value) => calls.push(`voice:${String(value)}`),
     onProactive: (value) => calls.push(`proactive:${value}`),
-    onProactiveVoice: (value) => calls.push(`proactiveVoice:${value}`),
+    onProactiveVoice: (value) => calls.push(`proactiveVoice:${String(value)}`),
     onResetDismissed: () => calls.push("reset"),
     onClose: () => calls.push("close"),
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  const nodes = descendants(view.root);
+  const nodes = descendants(view.handle.root);
   const selects = nodes.filter((node) => node.state.paint.recipe === "select");
   const checks = nodes.filter((node) => node.kind === "checkbox");
   const reset = nodes.find(
@@ -69,7 +72,7 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
   expect(reset).toBeDefined();
   expect(done).toBeDefined();
 
-  view.refresh({
+  view.handle.refresh({
     model: "large",
     tools: true,
     engine: "piper",
@@ -86,8 +89,22 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
   renderer.emit({ type: "change", id: checks[1].id, value: "", checked: true });
   renderer.emit({ type: "change", id: selects[2].id, value: "tips", checked: null });
   renderer.emit({ type: "change", id: checks[2].id, value: "", checked: false });
-  renderer.emit(press(reset!.id));
-  renderer.emit(press(done!.id));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        reset,
+        "B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal requires reset",
+      ).id,
+    ),
+  );
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        done,
+        "B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal requires done",
+      ).id,
+    ),
+  );
   expect(calls).toEqual([
     "model:small",
     "tools:false",
@@ -103,7 +120,7 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
 });

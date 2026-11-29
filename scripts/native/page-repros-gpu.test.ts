@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { GUI, SHIFT, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 
@@ -18,7 +19,10 @@ const allTrue = (result: Record<string, unknown>) => {
 gpu(
   "the Page repros run on the Skia renderer as they do in the browser",
   async () => {
-    const j = await startPageJourney(library!, "page-repros-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-repros-gpu.test.ts:21"),
+      "page-repros-gpu",
+    );
     const { key, text, settle, focusWindow } = j;
     try {
       // Renderer-neutral: open failures, exact persistence, retirement and

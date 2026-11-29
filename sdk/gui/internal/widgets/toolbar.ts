@@ -18,6 +18,7 @@
 // themselves: an app's own `bindVisible` on a button (Wrench's debug row)
 // keeps writing `hidden` without the two fighting over it.
 
+import { requiredValue } from "../invariant.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { MenuItem } from "../menu-engine.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
@@ -26,12 +27,14 @@ import { Spacer } from "./spacer.ts";
 import { toolButtonMenuRow, toolButtonRows, Button } from "./button.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
 import { Widget } from "./widget.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** `localStorage["yore.toolbar.overflowDebug"]="1"` traces every reflow:
  *  why it ran, what it measured, what moved (`[toolbar-overflow]`). */
 export const TOOLBAR_OVERFLOW_DEBUG = "yore.toolbar.overflowDebug";
-const dbg = (...values: unknown[]) =>
+const dbg = (...values: unknown[]) => {
   flagLog(TOOLBAR_OVERFLOW_DEBUG, "toolbar-overflow", ...values);
+};
 
 /** Rounding room when deciding what still fits beside the » button. */
 const SLACK_PX = 1;
@@ -87,7 +90,9 @@ export class Toolbar extends Widget {
     this.flexRow();
     this.semantics({ role: "toolbar" });
     // Resize events bubble: this hears its own and its children's.
-    this.onResize((e) => this.#resized(e.id === this.id ? e.width : null));
+    this.onResize((e) => {
+      this.#resized(e.id === this.id ? e.width : null);
+    });
   }
 
   override insert(child: WidgetNode, index: number): this {
@@ -160,7 +165,7 @@ export class Toolbar extends Widget {
     if (this.#measuring) return;
     const next = { width: width ?? this.#laidOut.width, shown: this.#shownKey() };
     if (next.width === this.#laidOut.width && next.shown === this.#laidOut.shown) return;
-    this.#reflow(`width ${next.width}, shown ${next.shown}`);
+    this.#reflow(`width ${String(next.width)}, shown ${next.shown}`);
     this.#laidOut = next;
   }
 
@@ -190,9 +195,11 @@ export class Toolbar extends Widget {
       const secondItem = items[1];
       const gap = secondItem ? Math.max(0, secondItem.measure().left - first.right) : 0;
       const pinned = pinnedTrailing(items);
-      const firstPinned = pinned[0];
+      const firstPinned = itemAt(pinned, 0);
       const reserve = firstPinned
-        ? pinned.at(-1)!.measure().right - firstPinned.measure().left + gap
+        ? requiredValue(pinned.at(-1), "toolbar.ts: expected pinned.at(-1)").measure().right -
+          firstPinned.measure().left +
+          gap
         : 0;
       const limit = host.right - inset - more.measure().width - gap - reserve - SLACK_PX;
       dbg(this.id, "overflowing", {
@@ -242,7 +249,11 @@ export class Toolbar extends Widget {
     for (const { widget } of this.#overflowed) {
       if (widget.isHidden()) continue;
       if (widget instanceof ToolbarSeparator) {
-        if (rows.length && !rows.at(-1)!.separator) rows.push({ separator: true });
+        if (
+          rows.length &&
+          !requiredValue(rows.at(-1), "toolbar.ts: expected rows.at(-1)").separator
+        )
+          rows.push({ separator: true });
       } else if (widget instanceof Button) {
         const row = toolButtonMenuRow(widget);
         // Shared button policy only activates a button that is on screen, so

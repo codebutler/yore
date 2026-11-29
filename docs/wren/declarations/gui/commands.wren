@@ -22,13 +22,13 @@ class Command {
   label as String
 
   // Sets the text the command shows ("Save").
-  label=(value as String)
+  label=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets the glyph the command shows (an icon name, "save"); null for none.
   icon as String or Null
 
   // Sets the glyph the command shows (an icon name, "save"); null for none.
-  icon=(value as String or Null)
+  icon=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Sets where a palette files the command ("View ▸ Panels"); empty for the
   // top.
@@ -39,7 +39,7 @@ class Command {
   group=(value as String)
 
   // Sets the text a tooltip shows; null shows the label.
-  tooltip as String or Null
+  tooltip as String
 
   // Sets the text a tooltip shows; null shows the label.
   tooltip=(value as String or Null)
@@ -68,7 +68,7 @@ class Command {
 
   // Gives the command a submenu: child commands (a fixed list), or a `Menu`
   // that fills itself as it opens (Recents); null for none.
-  submenu as Menu or List(of Command) or Null
+  submenu as Menu or Null
 
   // Gives the command a submenu: child commands (a fixed list), or a `Menu`
   // that fills itself as it opens (Recents); null for none.
@@ -88,6 +88,10 @@ class Command {
   // The text the command shows.
   getLabel() as String
 
+  // `label()` that follows a signal ("Release control" while controlling);
+  // binding again replaces the earlier signal.
+  bindLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Command
+
   // Sets the glyph the command shows (an icon name, "save"); null for none.
   icon() as Command
 
@@ -96,6 +100,10 @@ class Command {
 
   // The glyph the command shows, or null.
   getIcon() as String or Null
+
+  // `icon()` that follows a signal; binding again replaces the earlier
+  // signal.
+  bindIcon(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Command
 
   // Sets where a palette files the command ("View ▸ Panels"); empty for the
   // top.

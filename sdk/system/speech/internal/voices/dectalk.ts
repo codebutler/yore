@@ -30,7 +30,7 @@ function loadModule(): Promise<DectalkModule> {
       const wasmUrl = new URL("../../../../../vendor/dectalk/DECtalkMini.wasm", import.meta.url)
         .href;
       const response = await fetch(wasmUrl);
-      if (!response.ok) throw new Error(`DECtalk wasm: ${response.status}`);
+      if (!response.ok) throw new Error(`DECtalk wasm: ${String(response.status)}`);
       const m = (await ModuleFactory({
         wasmBinary: new Uint8Array(await response.arrayBuffer()),
         locateFile: (p: string) => (p.endsWith(".wasm") ? wasmUrl : p),
@@ -69,7 +69,7 @@ export default {
     heap[strPtr + bytes.length] = 0;
     const code = m._tts_speak(strPtr, FORMAT_11KHZ);
     m._free(strPtr);
-    if (code !== 0) throw new Error(`DECtalk synthesis failed: ${code}`);
+    if (code !== 0) throw new Error(`DECtalk synthesis failed: ${String(code)}`);
     const ptr = m._tts_get_buffer();
     const len = m._tts_get_buffer_length();
     if (!len) return null;

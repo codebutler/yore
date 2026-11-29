@@ -23,9 +23,11 @@ export const Run = defineClass("Run", {
     ),
   },
   props: {
-    toString: prop(t.string, "The run's text; icons read as their names in brackets.", {
-      readOnly: true,
-    }),
+    toString: prop(
+      t.string,
+      "The run's text; icons read as their names in brackets, badges as their labels.",
+      { readOnly: true },
+    ),
     text: prop(t.string, "The run's text, with U+FFFC where an icon sits.", { readOnly: true }),
   },
   methods: {

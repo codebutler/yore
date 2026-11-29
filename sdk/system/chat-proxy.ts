@@ -46,7 +46,7 @@ export async function ensureBuzzService(role: BuzzServiceRole = "proxy"): Promis
   if (role === "app") appHeld = true;
   refs += 1;
   if (getLobby()) {
-    log("service: reuse lobby (refs=" + refs + ", role=" + role + ")");
+    log("service: reuse lobby (refs=" + String(refs) + ", role=" + role + ")");
     return;
   }
   if (starting) {
@@ -80,7 +80,15 @@ export async function ensureBuzzService(role: BuzzServiceRole = "proxy"): Promis
 export async function releaseBuzzService(role: BuzzServiceRole = "proxy"): Promise<void> {
   if (role === "app") appHeld = false;
   refs = Math.max(0, refs - 1);
-  log("service: release (refs=" + refs + ", role=" + role + ", appHeld=" + appHeld + ")");
+  log(
+    "service: release (refs=" +
+      String(refs) +
+      ", role=" +
+      role +
+      ", appHeld=" +
+      String(appHeld) +
+      ")",
+  );
   if (refs > 0) return;
   try {
     await announceGoodbye();

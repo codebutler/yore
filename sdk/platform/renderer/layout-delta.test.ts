@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
@@ -122,7 +123,7 @@ test("layout at a scroll offset is the scroll-free layout shifted (the threaded 
   const inner = new Box()
     .h(80)
     .scrollY()
-    .children(Array.from({ length: 6 }, (_, i) => new Text(`inner row ${i}`)));
+    .children(Array.from({ length: 6 }, (_, i) => new Text(`inner row ${String(i)}`)));
   const inline = new Box().children([
     new Text("one").style("inline"),
     new Text("two").style("inline"),
@@ -132,7 +133,7 @@ test("layout at a scroll offset is the scroll-free layout shifted (the threaded 
     .h(200)
     .scrollY()
     .children([
-      ...Array.from({ length: 10 }, (_, i) => new Text(`row ${i}`)),
+      ...Array.from({ length: 10 }, (_, i) => new Text(`row ${String(i)}`)),
       transformed,
       inner,
       inline,
@@ -154,7 +155,11 @@ test("layout at a scroll offset is the scroll-free layout shifted (the threaded 
     let compared = 0;
     for (const [id, node] of laidOut(scene, scrolled)) {
       const { dx, dy } = scrollShift(id, parent, (current) => offsets.get(current));
-      const placed = shiftLaidOut(freeNodes.get(id)!, dx, dy);
+      const placed = shiftLaidOut(
+        requireFixture(freeNodes.get(id), "layout-delta.test.ts:157: expected freeNodes.get(id)"),
+        dx,
+        dy,
+      );
       expect(plainEqual(placed, node)).toBe(true);
       compared++;
     }

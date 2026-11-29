@@ -14,6 +14,7 @@ class Object {
   toString as String
   type as Class
   static same(a as Any, b as Any) as Bool
+  static hash(obj as Any) as Num
 }
 
 class Class {

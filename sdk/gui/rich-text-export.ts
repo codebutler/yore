@@ -135,7 +135,7 @@ function walk(node: TreeNode, out: string[], ctx: WalkCtx) {
       for (const li of elementChildren(node)) {
         if (li.tagName?.toUpperCase() !== "LI") continue;
         const indent = "  ".repeat(ctx.listDepth);
-        const marker = ordered ? `${ordinal}. ` : "- ";
+        const marker = ordered ? `${String(ordinal)}. ` : "- ";
         out.push(indent + marker);
         const buf: string[] = [];
         walkChildren(li, buf, { ...ctx, listDepth: ctx.listDepth + 1 });

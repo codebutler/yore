@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 import type { RelayProbeResult } from "./relay-probe.ts";
 
 export type RelayRow = {
@@ -16,6 +17,13 @@ export type RelaySocket = Pick<
   WebSocket,
   "readyState" | "addEventListener" | "removeEventListener"
 >;
+
+// Diagnostic relay reasons have historically used String coercion, including
+// malformed non-string reasons; do not rewrite the displayed wire evidence.
+function relayReason(value: unknown): string {
+  // oxlint-disable-next-line typescript/no-base-to-string -- Preserve the existing display coercion for raw relay reason values.
+  return String(value ?? "");
+}
 
 /** Parses no relay frames and attaches no listeners while the flag is off. */
 export function createRelayObserver(
@@ -73,33 +81,44 @@ export function createRelayObserver(
       const onMessage = (event: Event) => {
         if (!active) return;
         try {
-          const frame = JSON.parse(String((event as MessageEvent).data));
-          const kind = frame[0];
+          const raw: unknown = (event as MessageEvent<unknown>).data;
+          if (typeof raw !== "string") return;
+          const frame: unknown = JSON.parse(raw);
+          if (!Array.isArray(frame)) return;
+          const values: unknown[] = frame;
+          const kind = values[0];
+          if (typeof kind !== "string") return;
           if (kind === "EVENT") row.events++;
           if (kind === "OK") {
-            if (frame[2]) row.okAccepted++;
+            if (values[2]) row.okAccepted++;
             else {
               row.okRejected++;
-              row.lastReason = String(frame[3] ?? "");
+              row.lastReason = relayReason(values[3]);
               if (row.lastReason.startsWith("rate-limited:")) row.rateLimited++;
             }
           }
           if (kind === "CLOSED") {
             row.closed++;
-            row.lastReason = String(frame[2] ?? "");
+            row.lastReason = relayReason(values[2]);
             if (row.lastReason.startsWith("rate-limited:")) row.rateLimited++;
           }
           if (kind === "NOTICE") {
             row.notices++;
-            row.lastReason = String(frame[1] ?? "");
+            row.lastReason = relayReason(values[1]);
           }
           if (["EVENT", "OK", "CLOSED", "NOTICE"].includes(kind))
             log("frame", { url, kind, reason: row.lastReason });
         } catch {}
       };
-      const onOpen = () => log("open", { url });
-      const onError = () => log("error", { url });
-      const onClose = () => log("close", { url });
+      const onOpen = () => {
+        log("open", { url });
+      };
+      const onError = () => {
+        log("error", { url });
+      };
+      const onClose = () => {
+        log("close", { url });
+      };
       socket.addEventListener("message", onMessage);
       socket.addEventListener("open", onOpen);
       socket.addEventListener("error", onError);
@@ -125,7 +144,10 @@ export function createRelayObserver(
     observe();
     const sockets = getSockets();
     return Object.fromEntries(
-      [...rows].map(([url, row]) => [url, { ...row, readyState: sockets[url]?.readyState ?? 3 }]),
+      [...rows].map(([url, row]) => [
+        url,
+        { ...row, readyState: propertyAt(sockets, url)?.readyState ?? 3 },
+      ]),
     );
   }
 

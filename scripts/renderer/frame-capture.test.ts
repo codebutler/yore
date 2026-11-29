@@ -32,7 +32,10 @@ test("overflow and nonmonotonic samples invalidate the capture without throwing 
     const profiler = new SkiaFrameProfiler();
     profiler.enabled = true;
     const capture = collectFrames(profiler, 2);
-    for (const start of starts) expect(() => profiler.record(sample(start))).not.toThrow();
+    for (const start of starts)
+      expect(() => {
+        profiler.record(sample(start));
+      }).not.toThrow();
     expect(() => capture.finish()).toThrow();
   }
 });
@@ -41,16 +44,16 @@ test("heartbeat and interaction claims exclude one another in both orders", () =
     ["heartbeat", "interaction"],
     ["interaction", "heartbeat"],
   ]) {
-    const release = claimBrowserCapture(a!);
+    const release = claimBrowserCapture(a);
     try {
-      expect(() => claimBrowserCapture(b!)).toThrow("already active");
+      expect(() => claimBrowserCapture(b)).toThrow("already active");
     } finally {
       release();
     }
-    const next = claimBrowserCapture(b!);
+    const next = claimBrowserCapture(b);
     release(); // An old release must not clear a later capture.
     try {
-      expect(() => claimBrowserCapture(a!)).toThrow("already active");
+      expect(() => claimBrowserCapture(a)).toThrow("already active");
     } finally {
       next();
     }

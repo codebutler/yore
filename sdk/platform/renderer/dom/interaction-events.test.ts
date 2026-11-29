@@ -34,8 +34,14 @@ const saved = new Map<string, unknown>();
 beforeAll(() => {
   for (const [name, value] of Object.entries({
     ShadowRoot: FakeShadowRoot,
+    // This native constructor stand-in supplies the exact instanceof identity used by the fixture.
+    // oxlint-disable-next-line typescript/no-extraneous-class
     HTMLTextAreaElement: class {},
+    // This native constructor stand-in supplies the exact instanceof identity used by the fixture.
+    // oxlint-disable-next-line typescript/no-extraneous-class
     HTMLInputElement: class {},
+    // This native constructor stand-in supplies the exact instanceof identity used by the fixture.
+    // oxlint-disable-next-line typescript/no-extraneous-class
     HTMLElement: class {},
   })) {
     saved.set(name, globals[name]);

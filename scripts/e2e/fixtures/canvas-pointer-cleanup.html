@@ -5,6 +5,6 @@
   import { createCanvasKeyboardOwner } from "/scripts/e2e/fixtures/canvas-keyboard-owner.mjs";
   import { mountCanvasSliderFixture } from "/scripts/e2e/fixtures/canvas-host.mjs";
   window.__canvasKeyboardOwner = createCanvasKeyboardOwner(window, document);
-  window.__sliders = await mountCanvasSliderFixture(window.__canvasKeyboardOwner);
+  window.__canvasSliders = await mountCanvasSliderFixture(window.__canvasKeyboardOwner);
   window.__canvasPointerCleanupReady = true;
 </script>

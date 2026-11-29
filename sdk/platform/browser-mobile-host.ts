@@ -9,12 +9,14 @@ let zoomGuardsInstalled = false;
 // The primary pointer decides phone layout. Any coarse pointer also enables
 // touch affordances when a tablet has a trackpad attached.
 function primaryCoarsePointer(): boolean {
-  return window.matchMedia?.("(pointer: coarse)").matches ?? false;
+  const browser: Partial<Window> = window;
+  return browser.matchMedia?.("(pointer: coarse)").matches ?? false;
 }
 
 function coarsePointer(): boolean {
   if (typeof window === "undefined") return false;
-  return primaryCoarsePointer() || (window.matchMedia?.("(any-pointer: coarse)").matches ?? false);
+  const browser: Partial<Window> = window;
+  return primaryCoarsePointer() || (browser.matchMedia?.("(any-pointer: coarse)").matches ?? false);
 }
 
 function detectMobileMode(): boolean {
@@ -29,16 +31,19 @@ function detectMobileMode(): boolean {
   }
   // Use the physical screen, never the viewport: resizing a desktop browser
   // window must not turn it into a phone.
+  const browser: Partial<Window> = window;
   return isPhoneClass(
     primaryCoarsePointer(),
-    Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0),
+    Math.min(browser.screen?.width ?? 0, browser.screen?.height ?? 0),
   );
 }
 
 function installZoomGuards(): void {
   if (zoomGuardsInstalled) return;
   zoomGuardsInstalled = true;
-  const stop = (event: Event): void => event.preventDefault();
+  const stop = (event: Event): void => {
+    event.preventDefault();
+  };
   for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
     document.addEventListener(type, stop, { passive: false });
   }

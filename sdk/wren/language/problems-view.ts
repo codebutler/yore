@@ -53,9 +53,9 @@ export function problemsSummary(problems: readonly { severity: DiagnosticSeverit
   const n = { error: 0, warning: 0, info: 0 };
   for (const p of problems) n[p.severity]++;
   const parts = [
-    n.error ? `${n.error} ${n.error === 1 ? "error" : "errors"}` : "",
-    n.warning ? `${n.warning} ${n.warning === 1 ? "warning" : "warnings"}` : "",
-    n.info ? `${n.info} ${n.info === 1 ? "note" : "notes"}` : "",
+    n.error ? `${String(n.error)} ${n.error === 1 ? "error" : "errors"}` : "",
+    n.warning ? `${String(n.warning)} ${n.warning === 1 ? "warning" : "warnings"}` : "",
+    n.info ? `${String(n.info)} ${n.info === 1 ? "note" : "notes"}` : "",
   ].filter(Boolean);
   return parts.length ? parts.join(", ") : "No problems";
 }
@@ -83,7 +83,7 @@ export function createProblemsView(opts: ProblemsViewOptions): ProblemsView {
     const list = current.get();
     if (list.length === 0) return "No problems in the program.";
     const files = new Set(list.map((p) => p.unit)).size;
-    return `${problemsSummary(list)} in ${files} ${files === 1 ? "file" : "files"} — Alt+F8 goes to the next.`;
+    return `${problemsSummary(list)} in ${String(files)} ${files === 1 ? "file" : "files"} — Alt+F8 goes to the next.`;
   });
   const tree = new Tree().grow().minH(0);
   const nodes = computed((): TreeNode[] => {
@@ -100,9 +100,13 @@ export function createProblemsView(opts: ProblemsViewOptions): ProblemsView {
       icon: "file-text",
       count: list.length,
       children: list.map((p, i) => {
-        const id = `p:${unit}:${i}`;
+        const id = `p:${unit}:${String(i)}`;
         byId.set(id, p);
-        return { id, label: `${p.line}:${p.col}  ${p.message}`, icon: ICON[p.severity] };
+        return {
+          id,
+          label: `${String(p.line)}:${String(p.col)}  ${p.message}`,
+          icon: ICON[p.severity],
+        };
       }),
     }));
   });
@@ -133,7 +137,9 @@ export function createProblemsView(opts: ProblemsViewOptions): ProblemsView {
     ]);
   /** A list's identity, for telling a real change from none. */
   const places = (list: readonly Problem[]) =>
-    list.map((p) => `${p.unit}:${p.line}:${p.col}:${p.severity}:${p.message}`).join("\n");
+    list
+      .map((p) => `${p.unit}:${String(p.line)}:${String(p.col)}:${p.severity}:${p.message}`)
+      .join("\n");
   return {
     root,
     show(list) {

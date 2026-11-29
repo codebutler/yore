@@ -33,7 +33,7 @@ test("keywords are searched after the label but never marked", () => {
   const found = quickOpenMatches("dancer", items);
   // A name match first, then the folder match.
   expect(found.map((m) => m.item.id)).toEqual(["c", "a"]);
-  expect(found[0]!.marks).toEqual([10, 11, 12, 13, 14, 15]);
-  expect(found[1]!.marks).toEqual([]);
+  expect(found[0].marks).toEqual([10, 11, 12, 13, 14, 15]);
+  expect(found[1].marks).toEqual([]);
   expect(quickOpenMatches("tunnel", items).map((m) => m.item.id)).toEqual(["b"]);
 });

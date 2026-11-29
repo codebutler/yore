@@ -1,3 +1,5 @@
+import { defined as checkedInvariant } from "./invariants.ts";
+import { itemAt } from "../std/array.ts";
 // Wren error presentation and live-diagnostic ownership, shared by the apps
 // that edit and run Wren (Scribe, Wrench). Leaf module: no wasm, no DOM.
 
@@ -54,16 +56,25 @@ export function wrenErrorsToDiagnostics(
 ): CodeEditorDiagnostic[] {
   const out: CodeEditorDiagnostic[] = [];
   for (let i = 0; i < records.length; i++) {
-    const rec = records[i]!;
+    const rec = checkedInvariant(records[i], "required records[i]");
     if (rec.type === WREN_ERROR_COMPILE) {
       if (rec.line > 0) out.push({ line: rec.line, message: rec.message, severity: "error" });
       continue;
     }
     if (rec.type !== WREN_ERROR_RUNTIME) continue;
 
-    for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
-      if (!isUserFrame(records[j]!)) continue;
-      out.push({ line: records[j]!.line, message: rec.message, severity: "error" });
+    for (
+      let j = i + 1;
+      j < records.length &&
+      checkedInvariant(records[j], "required records[j]").type === WREN_ERROR_STACK_TRACE;
+      j++
+    ) {
+      if (!isUserFrame(checkedInvariant(records[j], "required records[j]"))) continue;
+      out.push({
+        line: checkedInvariant(records[j], "required records[j]").line,
+        message: rec.message,
+        severity: "error",
+      });
       break;
     }
   }
@@ -93,7 +104,8 @@ export function createWrenErrorPrinter(): {
 } {
   let pending: string | null = null;
   let held: string[] = [];
-  const at = (module: string, line: number, message: string) => `${module}:${line}: ${message}`;
+  const at = (module: string, line: number, message: string) =>
+    `${module}:${String(line)}: ${message}`;
   function release(): string[] {
     const out = pending === null ? held : [pending, ...held];
     pending = null;
@@ -138,7 +150,7 @@ export function compileErrorSpan(
 ): { col: number; endCol: number } | null {
   const quoted = /^Error at '([^']*)'/.exec(message)?.[1];
   if (!quoted) return null;
-  const text = source.split("\n")[line - 1];
+  const text = itemAt(source.split("\n"), line - 1);
   if (text === undefined) return null;
   const word = /^\w+$/.test(quoted);
   for (let at = text.indexOf(quoted); at >= 0; at = text.indexOf(quoted, at + 1)) {

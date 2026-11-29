@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -46,25 +47,24 @@ test("shared import preserves folders, collisions and exact bytes; batch export 
       "/Home/Documents",
     );
     expect(paths).toEqual(["/Home/Documents/Folder (2)"]);
-    expect(await files.list(paths[0] + "/空")).toEqual([]);
-    const copy = await files.readBlob(paths[0] + "/é.bin");
-    expect(new Uint8Array(await copy!.arrayBuffer())).toEqual(bytes);
-    const exported = await prepareFileDragSnapshot([paths[0] + "/é.bin", paths[0] + "/empty"]);
-    expect(exported?.files.map((file) => file.name)).toEqual(["é.bin", "empty"]);
-    expect(exported && "bytes" in exported.files[0] ? exported.files[0].bytes : null).toEqual(
-      bytes,
-    );
-    expect(exported && "bytes" in exported.files[1] ? exported.files[1].bytes.length : null).toBe(
-      0,
-    );
-    expect(exported?.download.mime).toBe("application/zip");
+    const folder = paths[0];
+    if (folder === undefined) throw new Error("Imported folder path is missing");
+    expect(await files.list(folder + "/空")).toEqual([]);
+    const copy = await files.readBlob(folder + "/é.bin");
+    expect(new Uint8Array(await copy.arrayBuffer())).toEqual(bytes);
+    const exported = await prepareFileDragSnapshot([folder + "/é.bin", folder + "/empty"]);
+    assert(exported && "files" in exported, "the valid file selection produces an export snapshot");
+    expect(exported.files.map((file) => file.name)).toEqual(["é.bin", "empty"]);
+    expect("bytes" in exported.files[0] ? exported.files[0].bytes : null).toEqual(bytes);
+    expect("bytes" in exported.files[1] ? exported.files[1].bytes.length : null).toBe(0);
+    expect(exported.download.mime).toBe("application/zip");
     // An alias anywhere in the selection, or inside a selected folder,
     // refuses the whole export instead of shipping part of it.
-    await files.mkAlias(paths[0] + "/link", paths[0] + "/é.bin");
-    expect(await prepareFileDragSnapshot([paths[0] + "/é.bin", paths[0] + "/link"])).toEqual({
+    await files.mkAlias(folder + "/link", folder + "/é.bin");
+    expect(await prepareFileDragSnapshot([folder + "/é.bin", folder + "/link"])).toEqual({
       refused: ALIAS_EXPORT_REFUSAL,
     });
-    expect(await prepareFileDragSnapshot([paths[0]])).toEqual({ refused: ALIAS_EXPORT_REFUSAL });
+    expect(await prepareFileDragSnapshot([folder])).toEqual({ refused: ALIAS_EXPORT_REFUSAL });
     expect(
       (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".import-")),
     ).toBe(false);
@@ -163,19 +163,22 @@ test("unknown imports omit kind and persist structured glyphs; MacBinary imports
       "/Home/Documents",
     );
     expect(paths).toEqual(["/Home/Documents/unknown", "/Home/Documents/Mac App"]);
-    const unknownEntry = await files.stat(paths[0]);
+    const unknownPath = paths[0];
+    const macPath = paths[1];
+    if (unknownPath === undefined || macPath === undefined)
+      throw new Error("Imported paths are missing");
+    const unknownEntry = await files.stat(unknownPath);
     expect(unknownEntry?.kind).toBeUndefined();
     expect(unknownEntry?.icon).toEqual({ base: "px-file" });
-    const macEntry = await files.stat(paths[1]);
+    const macEntry = await files.stat(macPath);
     expect(macEntry?.kind).toBeUndefined();
     expect(macEntry?.icon).toEqual({ base: "px-apple" });
     expect(macEntry?.macType).toBe("APPL");
-    expect(new Uint8Array(await (await files.readBlob(paths[1]))!.arrayBuffer())).toEqual(
-      new Uint8Array([1, 2, 3]),
-    );
-    expect(new Uint8Array(await (await files.readFork(paths[1], "rsrc"))!.arrayBuffer())).toEqual(
-      new Uint8Array([4, 5, 6]),
-    );
+    const macBlob = await files.readBlob(macPath);
+    expect(new Uint8Array(await macBlob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    const resourceFork = await files.readFork(macPath, "rsrc");
+    if (!resourceFork) throw new Error("Imported Mac application resource fork is missing");
+    expect(new Uint8Array(await resourceFork.arrayBuffer())).toEqual(new Uint8Array([4, 5, 6]));
   } finally {
     await closeImports();
     await closeMagic();

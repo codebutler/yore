@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadCoreutils, makeWorkerBinRunner } from "./coreutils.ts";
 import { runWasi, TerminalFd, type TerminalDevice } from "./host.ts";
@@ -102,11 +103,11 @@ describe("WASI controlling terminal device", () => {
     const sab = createSab();
     const views = viewsOf(sab);
     let reads = 0;
-    const read = async () => (++reads === 1 ? enc.encode("abcd") : null);
+    const read = () => fixturePromise(() => (++reads === 1 ? enc.encode("abcd") : null));
     const servicer = createServicer(sab, toAsyncVfs(new MemVfs()), {
       stdin: read,
       stdinIsTty: true,
-      terminal: { read, write: () => {}, readable: async () => false },
+      terminal: { read, write: () => {}, readable: () => fixturePromise(() => false) },
     });
     const request = async (op: number, argLen = 0) => {
       encodeRequest(views, op, { argLen });
@@ -132,7 +133,7 @@ describe("WASI controlling terminal device", () => {
       stdin: pipeOf("worker data\n"),
       stdinIsTty: false,
       terminal: {
-        read: async () => null,
+        read: () => fixturePromise(() => null),
         write: (b) => {
           ttyOut += dec.decode(b);
         },
@@ -154,9 +155,11 @@ describe("WASI controlling terminal device", () => {
       stdin: pipeOf("pipe bytes"),
       stdinIsTty: false,
       terminal: {
-        read: async () => {
-          reads++;
-          return enc.encode("keys-extra");
+        read: () => {
+          return fixturePromise(() => {
+            reads++;
+            return enc.encode("keys-extra");
+          });
         },
         write: () => {},
       },

@@ -43,6 +43,7 @@ import {
   type MessageStyle,
 } from "../../sdk/net/chat/message.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -90,7 +91,9 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
       // state) intact.
       .hover(new Style().background(accent(0.12)).border(accent(0.4)));
     choice.child(new Image().lazy().fill().pixelated().alt(item.code).source(item.src).w(16).h(16));
-    choice.onClick(() => onPick(item.code));
+    choice.onClick(() => {
+      onPick(item.code);
+    });
     grid.child(choice);
   }
   return grid;
@@ -207,7 +210,9 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       { anchor: textarea, placement: "top-start", maxHeight: 200 },
       environmentOf(textarea),
     )
-      .onActivate(({ index }) => pickCandidate(index))
+      .onActivate(({ index }) => {
+        pickCandidate(index);
+      })
       .onDismiss(() => {
         if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
           activeFloater = null;
@@ -217,7 +222,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   }
 
   function pickCandidate(i: number): void {
-    const c = candidates[i];
+    const c = itemAt(candidates, i);
     const handle = activeMention();
     if (!c || !handle) return;
     const start = mentionCtxStart;
@@ -315,7 +320,9 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   }
   // Single-active-popover discipline: the colour panel joins the smiley grid
   // and the mention list in the one-at-a-time rule this composer has always had.
-  colorInput.onOpen(() => closeActiveFloater());
+  colorInput.onOpen(() => {
+    closeActiveFloater();
+  });
   colorInput.onChange((change) => {
     if (change.phase === "commit") opts.onColor?.(change.value);
   });

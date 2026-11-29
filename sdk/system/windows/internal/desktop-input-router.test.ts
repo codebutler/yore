@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { registerWindowSystemAdapter } from "../../../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../../../gui/internal/testing/window-system-double.ts";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
   DesktopInputAdmission,
@@ -113,18 +115,18 @@ class FakeInputRoots implements DesktopInputRoots {
         };
         return frame;
       },
-      pointer: (sample) => {
+      pointer: (sample: DesktopPointerSample) => {
         if (root.state !== "live") return false;
         root.pointers.push(sample);
         root.onPointer?.(sample);
         return true;
       },
-      pointerLeave: (pointerId) => {
+      pointerLeave: (pointerId: number) => {
         if (root.state !== "live") return false;
         root.leaves.push(pointerId);
         return true;
       },
-      wheel: (sample) => {
+      wheel: (sample: DesktopWheelSample) => {
         if (root.state !== "live") return false;
         root.wheels.push(sample);
         return true;
@@ -185,6 +187,11 @@ class FakeInputRoots implements DesktopInputRoots {
 
 type FrameState = ReturnType<Window["frameState"]>;
 
+const adapterReleases: Array<() => void> = [];
+afterEach(() => {
+  for (const release of adapterReleases.splice(0).reverse()) release();
+});
+
 function fakeWindow(frameId: WidgetId, app: string) {
   let revision = 0;
   let zIndex: number | null = 0;
@@ -205,7 +212,7 @@ function fakeWindow(frameId: WidgetId, app: string) {
     apply?: (patch: Partial<FrameState>) => void;
     geometry?: () => void;
   } = {};
-  const window = {
+  const facade = {
     _presentationAlive: () => true,
     frameId: () => frameId,
     app: () => app,
@@ -235,7 +242,9 @@ function fakeWindow(frameId: WidgetId, app: string) {
     notePointerActivation: () => {},
     releaseInputFocus: () => window,
     blockTitlePress: () => () => {},
-  } as unknown as Window;
+  };
+  const window: Window = facade as unknown as Window;
+  adapterReleases.push(registerWindowSystemAdapter(window, windowSystemDouble(facade)));
   return { window, hooks };
 }
 
@@ -727,7 +736,9 @@ describe("DesktopInputRouter", () => {
     expect(upper.root.pointers.map((sample) => sample.type)).toEqual(["down", "up"]);
     expect(lower.root.pointers).toHaveLength(0);
 
-    upper.root.onMeasure = () => host.roots.change(upper.root, { visible: upper.root.visible });
+    upper.root.onMeasure = () => {
+      host.roots.change(upper.root, { visible: upper.root.visible });
+    };
     expect(
       host.router.pointer(
         { type: "down", x: 10, y: 10, pointerId: 8, button: 0, buttons: 1 },
@@ -920,7 +931,9 @@ describe("DesktopInputRouter", () => {
       if (pointerId === 1) throw new Error("first cancellation failed");
     };
 
-    expect(() => host.roots.retire(retiring.root)).toThrow("first cancellation failed");
+    expect(() => {
+      host.roots.retire(retiring.root);
+    }).toThrow("first cancellation failed");
     expect(retiring.root.cancellations).toEqual([1, 2]);
     host.dispose();
   });

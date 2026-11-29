@@ -5,11 +5,14 @@
 // what the test seeded, and a window, a floating panel, a popover or a
 // persisted split there never reaches the page's desktop.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import {
   createSandboxEnvironment,
   type SandboxWindow,
 } from "../../../gui/internal/sandbox-environment.ts";
 import type { FileHost } from "../../../gui/internal/host-services.ts";
+import { vfsFolder } from "../../../system/files/internal/vfs-folders.ts";
+import type { FolderName } from "../../../system/files.ts";
 import type { FakeFilesApi } from "./fakes.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 
@@ -49,15 +52,21 @@ function dataUrl(path: string, text: string): string {
  *  its contents; a folder's entries are what the fake lists there. */
 export function fakeFileHost(files: FakeFilesApi): FileHost {
   return {
-    fileUrl: async (path) => {
-      const text = files.read(path);
-      return text === null ? null : dataUrl(path, text);
+    fileUrl: (path) => {
+      return promiseFrom(() => {
+        const text = files.read(path);
+        return text === null ? null : dataUrl(path, text);
+      });
     },
-    listFolder: async (path) =>
-      files.list(path).map((entry) => {
-        const type = files.type(entry);
-        return type === null ? { name: nameOf(entry) } : { name: nameOf(entry), type };
-      }),
+    listFolder: (path) =>
+      promiseFrom(() =>
+        files.list(path).map((entry) => {
+          const type = files.type(entry);
+          return type === null ? { name: nameOf(entry) } : { name: nameOf(entry), type };
+        }),
+      ),
+    // The fake files are laid out as the Yore VFS is.
+    folder: (name) => vfsFolder(name as FolderName),
   };
 }
 

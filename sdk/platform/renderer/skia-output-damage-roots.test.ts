@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../std/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Output damage, Task 4: every root brings its own image up to date off
 // screen (`prepare`), reporting what changed in desktop CSS px, and draws it
 // later (`blit`) under whatever clip the compositor set. `paintCached` is the
@@ -43,7 +45,10 @@ afterEach(() => {
 });
 
 function targetFor(width: number, height: number, extra: Record<string, unknown> = {}) {
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-output-damage-roots.test.ts:46: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   disposers.push(() => {
     text.dispose();
@@ -92,7 +97,7 @@ function pixels(surface: CpuSurface): Uint8Array {
 function maxDelta(a: Uint8Array, b: Uint8Array): number {
   if (a.length !== b.length) return Infinity;
   let max = 0;
-  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i]! - b[i]!));
+  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i] - b[i]));
   return max;
 }
 
@@ -123,7 +128,9 @@ function mountWindow(left = 30, top = 20) {
   const target = targetFor(320, 240);
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left, top });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree: SkiaTree = renderer.tree(windowSystem(root).frameId());
   tree.visible = true;
   root.reveal(false);
@@ -200,11 +207,17 @@ test("prepare after a full re-record reports bounds including the 16px gutter", 
 test("move by 37px changes presentation bounds by 37px", async () => {
   const { tree, renderer, root } = mountWindow();
   await settle(renderer, tree);
-  const before = tree.presentation([0, 0]).bounds!;
+  const before = requireFixture(
+    tree.presentation([0, 0]).bounds,
+    "skia-output-damage-roots.test.ts:203: expected tree.presentation([0, 0]).bounds",
+  );
   root.setGeometry({ left: tree.left + 37, top: tree.top });
   tree.flush();
   tree.prepare(1);
-  const after = tree.presentation([0, 0]).bounds!;
+  const after = requireFixture(
+    tree.presentation([0, 0]).bounds,
+    "skia-output-damage-roots.test.ts:207: expected tree.presentation([0, 0]).bounds",
+  );
   expect(after.left - before.left).toBe(37);
   expect(after.right - before.right).toBe(37);
   expect(after.top).toBe(before.top);
@@ -255,12 +268,17 @@ test("display-list re-record reports old ∪ new extent; reuse reports none", ()
   const target = targetFor(240, 160);
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 20, top: 10 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   tree.flush();
   renderer.draw(tree);
   expect(tree.prepare(1)).toEqual(NO_DAMAGE);
-  const old = tree.presentation([0, 0]).bounds!;
+  const old = requireFixture(
+    tree.presentation([0, 0]).bounds,
+    "skia-output-damage-roots.test.ts:263: expected tree.presentation([0, 0]).bounds",
+  );
   expect(old).not.toBeNull();
   // Desktop px: the root's own box at (20, 10), with the paint edge.
   expect(old.left).toBeLessThanOrEqual(20);
@@ -269,7 +287,10 @@ test("display-list re-record reports old ∪ new extent; reuse reports none", ()
   mounted.flush();
   tree.flush();
   const damage = tree.prepare(1);
-  const next = tree.presentation([0, 0]).bounds!;
+  const next = requireFixture(
+    tree.presentation([0, 0]).bounds,
+    "skia-output-damage-roots.test.ts:272: expected tree.presentation([0, 0]).bounds",
+  );
   expect(next.right).toBeGreaterThan(old.right);
   const rects = rectsOf(damage);
   const union = rects.reduce(
@@ -290,18 +311,23 @@ test("display-list re-record reports old ∪ new extent; reuse reports none", ()
 });
 
 test("display-list root that sampled a video last frame reports null bounds", () => {
-  const frame = kit.MakeImage(
-    {
-      width: 2,
-      height: 2,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    },
-    new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]),
-    8,
-  )!;
-  disposers.push(() => frame.delete());
+  const frame = requireFixture(
+    kit.MakeImage(
+      {
+        width: 2,
+        height: 2,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]),
+      8,
+    ),
+    "skia-output-damage-roots.test.ts:293: expected kit.MakeImage( { width: 2, height: 2, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, }, new U",
+  );
+  disposers.push(() => {
+    frame.delete();
+  });
   let source: string | undefined;
   const video = new VideoPlayer().w(120).h(80);
   const root = new Box().w(120).h(80).child(video);
@@ -324,7 +350,9 @@ test("display-list root that sampled a video last frame reports null bounds", ()
   });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, target);
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   const draw = () => {
     mounted.flush();
@@ -359,7 +387,9 @@ test("reused list with an animating dot reports only the dot's extent", () => {
   const target = targetFor(260, 120, { reducedMotion: false, clock: { now: () => clock.time } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 30, top: 15 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   tree.flush();
   renderer.draw(tree);
@@ -370,13 +400,16 @@ test("reused list with an animating dot reports only the dot's extent", () => {
   const rects = rectsOf(damage);
   expect(rects.length).toBe(1);
   const dotRect = tree.rect(dot.id);
-  const region = rects[0]!;
+  const region = rects[0];
   // The dot's own extent (its box with the paint edge), in desktop px.
   expect(contains(region, dotRect)).toBe(true);
   expect(region.width).toBeLessThan(20);
   expect(region.height).toBeLessThan(20);
   // Bounds hold the whole root, the dot's motion included.
-  const bounds = tree.presentation([0, 0]).bounds!;
+  const bounds = requireFixture(
+    tree.presentation([0, 0]).bounds,
+    "skia-output-damage-roots.test.ts:379: expected tree.presentation([0, 0]).bounds",
+  );
   expect(bounds).not.toBeNull();
   expect(contains(bounds, region)).toBe(true);
   expect(contains(bounds, tree.rect(root.id))).toBe(true);
@@ -412,8 +445,13 @@ test("an unblitted root's picture survives another root's reserve in the same fr
 test("paintCached and prepare + blit paint what a direct paint of the same state does", async () => {
   const { tree, renderer, target } = mountWindow();
   await settle(renderer, tree);
-  const reference = kit.MakeSurface(320, 240)!;
-  disposers.push(() => reference.dispose());
+  const reference = requireFixture(
+    kit.MakeSurface(320, 240),
+    "skia-output-damage-roots.test.ts:415: expected kit.MakeSurface(320, 240)",
+  );
+  disposers.push(() => {
+    reference.dispose();
+  });
   const paintDirect = () => {
     const canvas = reference.getCanvas();
     canvas.clear(kit.TRANSPARENT);
@@ -463,10 +501,14 @@ test("a compose records a root it left undrawn as blit:skipped outside damage", 
     beginPaintTraceFrame();
     noteBlitSkipped(7, "window");
     endPaintTraceFrame();
-    const frames = (
-      globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }
-    ).yoreSkiaPaint!.frames();
-    expect(frames.at(-1)!.paints).toContainEqual({
+    const frames = requireFixture(
+      (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }).yoreSkiaPaint,
+      "skia-output-damage-roots.test.ts:466: expected ( globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } } ).yoreSkiaPaint",
+    ).frames();
+    expect(
+      requireFixture(frames.at(-1), "skia-output-damage-roots.test.ts:469: expected frames.at(-1)")
+        .paints,
+    ).toContainEqual({
       root: 7,
       kind: "window",
       outcome: BLIT_SKIPPED,
@@ -555,12 +597,20 @@ test("a changed not-responding overlay reports the window's bounds", async () =>
 test("a root no longer laid out reports where it was", async () => {
   const { tree, renderer } = mountWindow();
   await settle(renderer, tree);
-  const was = tree.presentation([0, 0]).bounds!;
+  const was = requireFixture(
+    tree.presentation([0, 0]).bounds,
+    "skia-output-damage-roots.test.ts:558: expected tree.presentation([0, 0]).bounds",
+  );
   const has = tree.layout.has.bind(tree.layout);
   tree.layout.has = (id) => (id === tree.scene.rootId ? false : has(id));
   try {
     expect(rectsOf(tree.prepare(1))).toEqual([was]);
-    expect(tree.presentation([0, 0]).bounds!.width).toBe(0);
+    expect(
+      requireFixture(
+        tree.presentation([0, 0]).bounds,
+        "skia-output-damage-roots.test.ts:563: expected tree.presentation([0, 0]).bounds",
+      ).width,
+    ).toBe(0);
   } finally {
     tree.layout.has = has;
   }
@@ -601,7 +651,7 @@ test("a root moved between prepare and blit prepares again and reports late dama
   const after = windowBounds(tree);
   expect(after.left - before.left).toBe(37);
   expect(taken.length).toBe(1);
-  expect(rectsOf(taken[0]!)).toEqual([before, after]);
+  expect(rectsOf(taken[0])).toEqual([before, after]);
   // A whole-pixel move reuses the raster: nothing changed inside it, only
   // where it is.
   expect(tree.presentation([0, 0]).content).toEqual(NO_DAMAGE);
@@ -626,13 +676,18 @@ test("a morph running more than three frames goes direct (records at most three 
     () => now,
     () => false,
   );
-  disposers.push(() => effects.dispose());
+  disposers.push(() => {
+    effects.dispose();
+  });
   renderer.drawSurface(target, [tree], effects);
   void effects.morphResize(tree.scene.rootId, () => root.setGeometry({ width: 280, height: 200 }));
   setPaintTraceEnabled(true);
   const trace = () =>
-    (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
-      .yoreSkiaPaint!;
+    requireFixture(
+      (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
+        .yoreSkiaPaint,
+      "skia-output-damage-roots.test.ts:634: expected (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } }) .yoreSkiaPaint",
+    );
   let recorded = 0;
   let direct = 0;
   try {
@@ -640,7 +695,10 @@ test("a morph running more than three frames goes direct (records at most three 
     for (let frame = 0; frame < 10; frame++) {
       trace().reset();
       renderer.drawSurface(target, [tree], effects);
-      for (const paint of trace().frames().at(-1)!.paints)
+      for (const paint of requireFixture(
+        trace().frames().at(-1),
+        "skia-output-damage-roots.test.ts:643: expected trace().frames().at(-1)",
+      ).paints)
         if (paint.root === tree.scene.rootId) {
           if (paint.outcome === "recorded") recorded++;
           if (paint.outcome.startsWith("direct:")) direct++;
@@ -670,20 +728,27 @@ test("a root changed after every prepare keeps its miss streak and goes direct",
   };
   setPaintTraceEnabled(true);
   const trace = () =>
-    (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
-      .yoreSkiaPaint!;
+    requireFixture(
+      (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
+        .yoreSkiaPaint,
+      "skia-output-damage-roots.test.ts:673: expected (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } }) .yoreSkiaPaint",
+    );
   const outcomes: string[] = [];
   try {
     for (let frame = 0; frame < 6; frame++) {
       trace().reset();
       renderer.draw(tree);
       outcomes.push(
-        trace()
-          .frames()
-          .at(-1)!
-          .paints.filter((paint) => paint.root === tree.scene.rootId)
-          .map((paint) => paint.outcome)
-          .at(-1)!,
+        requireFixture(
+          requireFixture(
+            trace().frames().at(-1),
+            "skia-output-damage-roots.test.ts:681: expected trace() .frames() .at(-1)",
+          )
+            .paints.filter((paint) => paint.root === tree.scene.rootId)
+            .map((paint) => paint.outcome)
+            .at(-1),
+          "skia-output-damage-roots.test.ts:681: expected trace() .frames() .at(-1)! .paints.filter((paint) => paint.root === tree.scene.rootId) .map((paint) => paint.outcome) .at(-1)",
+        ),
       );
     }
   } finally {
@@ -742,7 +807,9 @@ function taskbarLike(clockWidth: number | null = 60) {
   const target = targetFor(560, 80);
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 20, top: 30 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   tree.visible = true;
   const draw = () => {
@@ -758,7 +825,10 @@ function taskbarLike(clockWidth: number | null = 60) {
 test("taskbar-like root changing one text node reports only that node's extent", () => {
   const t = taskbarLike();
   expect(t.tree.prepare(1)).toEqual(NO_DAMAGE);
-  const bounds = t.tree.presentation([0, 0]).bounds!;
+  const bounds = requireFixture(
+    t.tree.presentation([0, 0]).bounds,
+    "Expected benchmark fixture: t.tree.presentation([0, 0]).bounds",
+  );
   const clockBox = t.tree.rect(t.clock.id);
   const startBox = t.tree.rect(t.start.id);
   const taskBox = t.tree.rect(t.task.id);
@@ -797,7 +867,10 @@ test("a clock that widens damages the sibling it pushes, old and new", () => {
 test("a display list whose paint input changed reports old ∪ new bounds", () => {
   const t = taskbarLike();
   t.tree.prepare(1);
-  const bounds = t.tree.presentation([0, 0]).bounds!;
+  const bounds = requireFixture(
+    t.tree.presentation([0, 0]).bounds,
+    "Expected benchmark fixture: t.tree.presentation([0, 0]).bounds",
+  );
   t.clock.text("12:35");
   t.mounted.flush();
   t.tree.flush();
@@ -810,19 +883,25 @@ test("a display list whose paint input changed reports old ∪ new bounds", () =
 test("a display list moved and re-recorded reports old ∪ new bounds", () => {
   const t = taskbarLike();
   t.tree.prepare(1);
-  const old = t.tree.presentation([0, 0]).bounds!;
+  const old = requireFixture(
+    t.tree.presentation([0, 0]).bounds,
+    "Expected benchmark fixture: t.tree.presentation([0, 0]).bounds",
+  );
   t.clock.text("12:35");
   t.mounted.flush();
   t.tree.flush();
   t.tree.left += 13;
   const union = unionOf(rectsOf(t.tree.prepare(1)));
-  const next = t.tree.presentation([0, 0]).bounds!;
+  const next = requireFixture(
+    t.tree.presentation([0, 0]).bounds,
+    "Expected benchmark fixture: t.tree.presentation([0, 0]).bounds",
+  );
   expect(contains(union, old)).toBe(true);
   expect(contains(union, next)).toBe(true);
 });
 
 for (const scale of [1, 2])
-  test(`a ticking clock composes at age 1 what a full compose does (scale ${scale})`, () => {
+  test(`a ticking clock composes at age 1 what a full compose does (scale ${String(scale)})`, () => {
     const start = new Text("Start");
     const clock = new Text("12:34").w(60);
     const root = new Box()
@@ -834,12 +913,19 @@ for (const scale of [1, 2])
       .items("center")
       .background(Color.rgb(230, 230, 236))
       .children([start, new Button("Notes").w(100).h(24), clock]);
-    const surface = kit.MakeSurface(360 * scale, 80 * scale)!;
+    const surface = requireFixture(
+      kit.MakeSurface(360 * scale, 80 * scale),
+      "Expected benchmark fixture: kit.MakeSurface(360 * scale, 80 * scale)",
+    );
     const target = { ...targetFor(360, 80), surface, scale };
-    disposers.push(() => surface.dispose());
+    disposers.push(() => {
+      surface.dispose();
+    });
     const renderer = new SkiaWidgetRenderer();
     const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
-    disposers.push(() => mounted.dispose());
+    disposers.push(() => {
+      mounted.dispose();
+    });
     const tree = renderer.tree(root.id);
     tree.visible = true;
     const frame = (age?: number) => {
@@ -881,10 +967,12 @@ test("a display list that re-records across an atlas snapshot damages the icons 
     .items("center")
     .background(Color.rgb(230, 230, 236))
     .children([icon, label]);
-  const target = targetFor(300, 80, { assets: { read: async () => svg } });
+  const target = targetFor(300, 80, { assets: { read: () => promiseFrom(() => svg) } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   tree.visible = true;
   const frame = (age?: number) => {
@@ -907,12 +995,12 @@ test("a display list that re-records across an atlas snapshot damages the icons 
     frame();
   });
   expect(tree.blitPlanKind()).toBe("list");
-  expect(atlas!.dirty).toBe(true);
+  expect(requireFixture(atlas, "Expected fixture value").dirty).toBe(true);
   // The page snapshots before its owners hear of it (the inline snapshot a
   // draw takes once additions are quiet; the timer notifies later).
   const variant = cache.atlasVariant(asset, 16, 16, 1);
   const before = cache.atlasVersion(variant);
-  expect(atlas!.sprite(asset, true)).not.toBeNull();
+  expect(requireFixture(atlas, "Expected fixture value").sprite(asset, true)).not.toBeNull();
   // Not vacuous: the list presented now drew the icon from its mask.
   expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
   const iconBox = tree.rect(icon.id);
@@ -949,11 +1037,17 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
     .p(4)
     .items("center")
     .background(Color.rgb(230, 230, 236))
-    .children([first!, second!, label]);
-  const target = targetFor(300, 80, { assets: { read: async () => svg } });
+    .children([
+      requireFixture(first, "Expected fixture value"),
+      requireFixture(second, "Expected fixture value"),
+      label,
+    ]);
+  const target = targetFor(300, 80, { assets: { read: () => promiseFrom(() => svg) } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   tree.visible = true;
   const frame = (age?: number) => {
@@ -968,16 +1062,24 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
     await Bun.sleep(2);
   }
   expect(filled()).toBe(true);
-  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
+  const page = requireFixture(
+    cache.atlas(requireFixture(assets[1], "Expected fixture value"), 16, 16, 1),
+    "Expected fixture value",
+  );
   // Both icons on one page, neither in its snapshot yet.
-  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  expect(cache.atlas(requireFixture(assets[0], "Expected fixture value"), 16, 16, 1)).toBe(page);
   cache.withoutAtlasChanges(() => {
     frame();
     frame();
   });
   expect(tree.blitPlanKind()).toBe("list");
   expect(page.dirty).toBe(true);
-  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const variant = cache.atlasVariant(
+    requireFixture(assets[0], "Expected fixture value"),
+    16,
+    16,
+    1,
+  );
   const before = cache.atlasVersion(variant);
   // Record N: the first icon draws from its mask (the page is held), then
   // the page snapshots before the second icon's draw, which samples it.
@@ -985,9 +1087,9 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
   const draw = tree.masks.draw.bind(tree.masks);
   tree.masks.draw = (id, canvas, rect, color) => {
     draw(id, canvas, rect, color);
-    if (armed && id === first!.id) {
+    if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
     }
   };
   const check = (text: string) => {
@@ -1005,7 +1107,12 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
   expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
   // Record N+1: the first icon now draws from the sprite.
   const result = check("Accessories?");
-  expect(contains(unionOf(rectsOf(result.damage)), tree.rect(first!.id))).toBe(true);
+  expect(
+    contains(
+      unionOf(rectsOf(result.damage)),
+      tree.rect(requireFixture(first, "Expected fixture value").id),
+    ),
+  ).toBe(true);
 });
 
 // The window raster's twin: it re-records whole when a sprite it drew has
@@ -1028,12 +1135,18 @@ test("an atlas snapshot between two icons' draws in one window record re-records
     .p(4)
     .items("center")
     .background(Color.rgb(230, 230, 236))
-    .children([first!, second!, label]);
+    .children([
+      requireFixture(first, "Expected fixture value"),
+      requireFixture(second, "Expected fixture value"),
+      label,
+    ]);
   const root = new Window({ frame: { name: "Atlas", width: 240, height: 90 } }).child(content);
-  const target = targetFor(320, 160, { assets: { read: async () => svg } });
+  const target = targetFor(320, 160, { assets: { read: () => promiseFrom(() => svg) } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 30, top: 20 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(windowSystem(root).frameId());
   tree.visible = true;
   root.reveal(false);
@@ -1051,23 +1164,31 @@ test("an atlas snapshot between two icons' draws in one window record re-records
     await Bun.sleep(2);
   }
   expect(filled()).toBe(true);
-  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
-  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  const page = requireFixture(
+    cache.atlas(requireFixture(assets[1], "Expected fixture value"), 16, 16, 1),
+    "Expected fixture value",
+  );
+  expect(cache.atlas(requireFixture(assets[0], "Expected fixture value"), 16, 16, 1)).toBe(page);
   // Recorded and indexed (the index is taken in the task after a record).
   for (let i = 0; i < 3; i++) {
     frame();
     await Bun.sleep(0);
   }
   expect(page.dirty).toBe(true);
-  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const variant = cache.atlasVariant(
+    requireFixture(assets[0], "Expected fixture value"),
+    16,
+    16,
+    1,
+  );
   const before = cache.atlasVersion(variant);
   let armed = true;
   const draw = tree.masks.draw.bind(tree.masks);
   tree.masks.draw = (id, canvas, rect, color) => {
     draw(id, canvas, rect, color);
-    if (armed && id === first!.id) {
+    if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
     }
   };
   // Whole records (no cull) the painter makes.
@@ -1075,7 +1196,7 @@ test("an atlas snapshot between two icons' draws in one window record re-records
   const paint = tree.painter.paint.bind(tree.painter);
   tree.painter.paint = (...args) => {
     if (!args[5]) records++;
-    return paint(...args);
+    paint(...args);
   };
   // A whole record: the first icon from its mask, a snapshot, the second
   // icon from the sprite.
@@ -1118,12 +1239,18 @@ test("an atlas snapshot during a partial window repaint re-records the whole win
     .p(4)
     .items("center")
     .background(Color.rgb(230, 230, 236))
-    .children([first!, second!, label]);
+    .children([
+      requireFixture(first, "Expected fixture value"),
+      requireFixture(second, "Expected fixture value"),
+      label,
+    ]);
   const root = new Window({ frame: { name: "Atlas", width: 240, height: 90 } }).child(content);
-  const target = targetFor(640, 320, { assets: { read: async () => svg } });
+  const target = targetFor(640, 320, { assets: { read: () => promiseFrom(() => svg) } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 30, top: 20 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(windowSystem(root).frameId());
   tree.visible = true;
   root.reveal(false);
@@ -1141,23 +1268,31 @@ test("an atlas snapshot during a partial window repaint re-records the whole win
     await Bun.sleep(2);
   }
   expect(filled()).toBe(true);
-  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
-  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  const page = requireFixture(
+    cache.atlas(requireFixture(assets[1], "Expected fixture value"), 16, 16, 1),
+    "Expected fixture value",
+  );
+  expect(cache.atlas(requireFixture(assets[0], "Expected fixture value"), 16, 16, 1)).toBe(page);
   // Recorded and indexed (the index is taken in the task after a record).
   for (let i = 0; i < 3; i++) {
     frame();
     await Bun.sleep(0);
   }
   expect(page.dirty).toBe(true);
-  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const variant = cache.atlasVariant(
+    requireFixture(assets[0], "Expected fixture value"),
+    16,
+    16,
+    1,
+  );
   const before = cache.atlasVersion(variant);
   let armed = true;
   const draw = tree.masks.draw.bind(tree.masks);
   tree.masks.draw = (id, canvas, rect, color) => {
     draw(id, canvas, rect, color);
-    if (armed && id === first!.id) {
+    if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
     }
   };
   // Whole records (no cull) the painter makes.
@@ -1167,17 +1302,22 @@ test("an atlas snapshot during a partial window repaint re-records the whole win
   tree.painter.paint = (...args) => {
     if (!args[5]) records++;
     else partials++;
-    return paint(...args);
+    paint(...args);
   };
   // Repaint only the first icon. A snapshot inside that repaint also changes
   // the second icon outside its damage; the same frame must repair it whole.
-  first!.opacity(0.8);
+  requireFixture(first, "Expected fixture value").opacity(0.8);
   const result = frame();
   expect(armed).toBe(false);
   expect(partials).toBeGreaterThan(0);
   expect(records).toBe(1);
   expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
-  expect(contains(unionOf(rectsOf(result.damage)), tree.rect(second!.id))).toBe(true);
+  expect(
+    contains(
+      unionOf(rectsOf(result.damage)),
+      tree.rect(requireFixture(second, "Expected fixture value").id),
+    ),
+  ).toBe(true);
   const ours = pixels(target.surface);
   tree.invalidate();
   frame();

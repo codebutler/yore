@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -9,20 +11,28 @@ import { createNativeStorage, startNativeDesktop } from "./desktop.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/screensaver-gpu.test.ts:12");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver", JSON.stringify({ timeoutSec: null, enabled: {} }));
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/screensaver-gpu.test.ts:18"),
     profile,
     bootUser: "Saver Test",
     rtcLibrary: join(profile, "missing-rtc.dylib"),
   });
   await desktop.ready;
   const sdl = dlopen(
-    JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+    parseSdlBuildManifest(
+      await readFile(
+        join(
+          dirname(required(library, "scripts/native/screensaver-gpu.test.ts:25")),
+          "manifest.json",
+        ),
+        "utf8",
+      ),
+    ).sdl.path,
     {
       SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool },
     },
@@ -85,7 +95,12 @@ if (import.meta.main && process.argv[2] === "child") {
           if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 0) black[quadrant]++;
           else stars++;
         }
-      for (let q = 0; q < 4; q++) assert.ok(black[q]! / totals[q]! > 0.95);
+      for (let q = 0; q < 4; q++)
+        assert.ok(
+          required(black[q], "scripts/native/screensaver-gpu.test.ts:88") /
+            required(totals[q], "scripts/native/screensaver-gpu.test.ts:88") >
+            0.95,
+        );
       assert.ok(stars > 10);
     }
     if (process.env.YORE_NATIVE_SAVER_SCREENSHOTS)
@@ -166,7 +181,7 @@ if (import.meta.main && process.argv[2] === "child") {
     // Same imported modules, new exact host bindings: no stale backdrop,
     // guard, obstacle provider or selected environment may survive.
     const next = await startNativeDesktop({
-      library: library!,
+      library: required(library, "scripts/native/screensaver-gpu.test.ts:169"),
       profile,
       bootUser: "Saver Test",
       rtcLibrary: join(profile, "missing-rtc.dylib"),

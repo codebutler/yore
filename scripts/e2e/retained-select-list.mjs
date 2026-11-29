@@ -14,7 +14,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained SelectList ${Date.now().toString(36)}`;
@@ -68,7 +68,9 @@ try {
   await cards.screenshot({ path: `${out}/pc-950-select-list-cards.png` });
 
   await page.evaluate(() =>
-    import("/sdk/system/apps.ts").then((registry) => registry.killApp("cards")),
+    import("/sdk/system/apps.ts").then((registry) => {
+      registry.killApp("cards");
+    }),
   );
   await cards.waitFor({ state: "detached", timeout: 10_000 });
 

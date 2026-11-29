@@ -1,0 +1,16 @@
+/** Closed messages exchanged only by the native audio decoder owner and its worker. */
+export interface AudioFormat {
+  sampleRate: number;
+  channels: number;
+  duration: number;
+}
+export type AudioDecoderRequest =
+  | { id: number; operation: "open"; bytes: ArrayBuffer }
+  | { id: number; operation: "read"; frames: number }
+  | { id: number; operation: "seek"; seconds: number }
+  | { id: number; operation: "close" };
+export interface AudioDecoderReply {
+  id: number;
+  result?: AudioFormat | Float32Array<ArrayBuffer>[];
+  error?: Error;
+}

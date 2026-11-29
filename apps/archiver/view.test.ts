@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
@@ -10,7 +12,9 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -32,7 +36,7 @@ function press(id: WidgetNode["id"], clickCount = 1): WidgetEvent {
   };
 }
 
-// The path bar measures its crumbs to keep the last one in view; answer
+// The path field measures its crumbs to keep the last one in view; answer
 // every measurement with an empty box.
 class MeasuringRenderer extends RecordingRenderer {
   override command(...args: Parameters<RecordingRenderer["command"]>) {
@@ -85,7 +89,7 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     cwd: signal<string[]>([]),
     selected,
     rows,
-    statusText: computed(() => `${rows.get().length} entries`),
+    statusText: computed(() => `${String(rows.get().length)} entries`),
     preview,
     canExtract: computed(() => selected.get() !== null),
     canView: computed(() => selected.get()?.kind === "file"),
@@ -93,7 +97,9 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     canGoBack: computed(() => false),
     canGoForward: computed(() => false),
     viewMode,
-    setViewMode: (mode: ArchiverViewMode) => viewMode.set(mode),
+    setViewMode: (mode: ArchiverViewMode) => {
+      viewMode.set(mode);
+    },
     rowsAt: (at: string[]) => (at.length ? innerRows : rows.get()),
     crumbs: signal<string[]>([]),
     iconVersion: signal(0),
@@ -111,26 +117,30 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     selectRow(row: ArcRow | null) {
       selected.set(row);
     },
-    async openView(entry: typeof file.entry) {
-      calls.push(`view:${entry.path}`);
-      preview.set({
-        kind: "text",
-        name: entry.name,
-        url: null,
-        text: "Retained preview",
-        size: entry.size,
+    openView(entry: typeof file.entry) {
+      return fixturePromise(() => {
+        calls.push(`view:${entry.path}`);
+        preview.set({
+          kind: "text",
+          name: entry.name,
+          url: null,
+          text: "Retained preview",
+          size: entry.size,
+        });
       });
     },
     closePreview() {
       calls.push("close-preview");
       // A PDF is shown by PdfPages (it runs on every renderer), not a WebView.
       preview.set({ kind: "pdf", name: "x.pdf", url: null, text: "", size: 1 });
-      expect(descendants(view.root).some((node) => node instanceof PdfPages)).toBe(true);
-      expect(descendants(view.root).some((node) => node.kind === "web-view")).toBe(false);
+      expect(descendants(view.handle.root).some((node) => node instanceof PdfPages)).toBe(true);
+      expect(descendants(view.handle.root).some((node) => node.kind === "web-view")).toBe(false);
       preview.set({ kind: "none", name: "", url: null, text: "", size: 0 });
     },
-    async doExtract() {
-      calls.push("extract");
+    doExtract() {
+      return fixturePromise(() => {
+        calls.push("extract");
+      });
     },
     iconSpecFor() {
       return "file";
@@ -140,25 +150,39 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
 
   const view = buildArchiverView(recordingWindow(renderer), store);
   expect(renderer.mounts).toHaveLength(1);
-  expect(view.root.lifecycle).toBe("mounted");
-  let nodes = descendants(view.root);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  let nodes = descendants(view.handle.root);
   expect(nodes.some((node) => node.state.content.text === "README.txt")).toBe(true);
-  // The toolbar slot: the shared path bar (its root crumb names the archive)
-  // and the view switch are toolbar items; Extract and View are commands.
+  // The toolbar slot: Back/Forward/Up, Extract and View are commands; the
+  // shared path field (its root crumb names the archive) and the view switch
+  // are toolbar items.
   // Opening another archive is the document command Open… (doc.open).
-  const bar = view.root
+  const bar = view.handle.root
     .toolbarItems()
-    .flatMap((item) => (item.getContent() ? descendants(item.getContent()!) : []));
+    .flatMap((item) =>
+      item.getContent()
+        ? descendants(
+            requiredFixtureValue(
+              item.getContent(),
+              "Archiver retains its table, capability previews, commands, and lifecycle requires item.getContent()",
+            ),
+          )
+        : [],
+    );
   expect(bar.some((node) => node.state.content.text === "proof.zip")).toBe(true);
+  // Back/Forward/Up are the window's commands, not buttons inside the field.
   for (const label of ["Back", "Forward", "Up"])
-    expect(bar.some((node) => node.state.semantics.label === label)).toBe(true);
-  expect(view.root.toolbarEntries()).toEqual([
+    expect(bar.some((node) => node.state.semantics.label === label)).toBe(false);
+  expect(view.handle.root.toolbarEntries()).toEqual([
+    "archiver.back",
+    "archiver.forward",
+    "archiver.up",
     "archiver.path",
     "archiver.mode",
     "archiver.extract",
     "archiver.view",
   ]);
-  expect(view.root.command("archiver.open")).toBeNull();
+  expect(view.handle.root.command("archiver.open")).toBeNull();
   // Previews are built when shown: nothing is open, so no player, PDF view
   // or text block exists yet (a renderer without video refuses only video).
   expect(nodes.some((node) => node.kind === "media-player")).toBe(false);
@@ -173,30 +197,47 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
       descendants(node).some((child) => child.state.content.text === "README.txt"),
   );
   expect(row).toBeDefined();
-  renderer.emit(press(row!.id));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        row,
+        "Archiver retains its table, capability previews, commands, and lifecycle requires row",
+      ).id,
+    ),
+  );
   expect(selected.get()).toBe(file);
 
-  nodes = descendants(view.root);
-  const viewCommand = view.root.command("archiver.view")!;
+  nodes = descendants(view.handle.root);
+  const viewCommand = requiredFixtureValue(
+    view.handle.root.command("archiver.view"),
+    'Archiver retains its table, capability previews, commands, and lifecycle requires view.root.command("archiver.view")',
+  );
   expect(viewCommand.isEnabled()).toBe(true);
   viewCommand.run();
   await Promise.resolve();
   expect(calls).toEqual(["view:README.txt"]);
   expect(
-    descendants(view.root).find(
+    descendants(view.handle.root).find(
       (node) => node.kind === "text" && node.state.content.textStyle === "codeBlock",
     )?.state,
   ).toMatchObject({
     content: { text: "Retained preview" },
   });
 
-  const close = descendants(view.root).find((node) =>
+  const close = descendants(view.handle.root).find((node) =>
     node.childNodes.some((child) => child.state.content.text === "Close"),
   );
-  renderer.emit(press(close!.id));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        close,
+        "Archiver retains its table, capability previews, commands, and lifecycle requires close",
+      ).id,
+    ),
+  );
   expect(calls).toEqual(["view:README.txt", "close-preview"]);
   expect(
-    descendants(view.root).some(
+    descendants(view.handle.root).some(
       (node) => node.kind === "text" && node.state.content.textStyle === "codeBlock",
     ),
   ).toBe(false);
@@ -208,7 +249,7 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
     ["image", "image"],
   ] as const) {
     preview.set({ kind, name: `x.${kind}`, url: `blob:${kind}`, text: "", size: 1 });
-    const shown = descendants(view.root).filter(
+    const shown = descendants(view.handle.root).filter(
       (node) => node.kind === "media-player" || node.kind === "web-view" || node.kind === "image",
     );
     expect(shown.map((node) => node.kind)).toEqual([expected]);
@@ -220,12 +261,10 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   for (const label of ["List view", "Icon view", "Column view"])
     expect(bar.some((node) => node.state.semantics.label === label)).toBe(true);
   viewMode.set("icons");
-  expect(descendants(view.root).some((node) => node instanceof IconGrid)).toBe(true);
-  expect(descendants(view.root).some((node) => node instanceof DataTable)).toBe(false);
+  expect(descendants(view.handle.root).some((node) => node instanceof IconGrid)).toBe(true);
+  expect(descendants(view.handle.root).some((node) => node instanceof DataTable)).toBe(false);
   viewMode.set("columns");
-  const browser = descendants(view.root).find((node) => node instanceof ColumnBrowser) as
-    | ColumnBrowser
-    | undefined;
+  const browser = descendants(view.handle.root).find((node) => node instanceof ColumnBrowser);
   expect(browser?.getColumns().map((c) => c.id)).toEqual(["folder:"]);
   // Choosing a folder opens its contents in the next column.
   selected.set(folder);
@@ -240,7 +279,7 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
 });

@@ -1,9 +1,11 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { Surface } from "./internal/widgets/surface.ts";
 import { Popover } from "./internal/widgets/popover.ts";
-import { Listbox } from "./internal/widgets/listbox.ts";
+import { openListbox } from "./internal/widgets/listbox.ts";
 import { Overlay } from "./internal/widgets/overlay.ts";
 import { openMenu, isMenuTarget } from "./internal/menu-engine.ts";
 import { Menu } from "./internal/menu-tree.ts";
@@ -46,8 +48,8 @@ test("surfaces and popovers mount and dismiss within the explicitly selected env
       anchor: { left: 95, right: 100, top: 10, bottom: 20 },
       content: new Box().text("Popup"),
     }).openOverlay(b.environment);
-    expect(surface.environment).toBe(a.environment);
-    expect(popover.environment).toBe(b.environment);
+    expect(widgetKernel(surface).environment).toBe(a.environment);
+    expect(widgetKernel(popover).environment).toBe(b.environment);
     expect(a.keyboard.dispatch(key("Escape"))).toEqual(ignoredKey);
     expect(popover.lifecycle).toBe("mounted");
     expect(b.keyboard.dispatch(key("Escape"))).toEqual(consumedKey);
@@ -78,17 +80,17 @@ test("a press any root reports dismisses popovers in every root of the environme
       .onOutsidePress((sample) => void heard.push(sample.x));
     host.environment.mount(listener);
     const [pressed, , other] = host.renderer.mounts;
-    expect(pressed!.root.id).toBe(trigger.id);
-    expect(other!.root.id).toBe(listener.id);
+    expect(pressed.root.id).toBe(trigger.id);
+    expect(other.root.id).toBe(listener.id);
     // The trigger's own press is not outside: its click toggles the popover.
-    pressed!.inputs.pointerDown({ press: 1, clientX: 5, clientY: 5, targetWidgets: [trigger.id] });
+    pressed.inputs.pointerDown({ press: 1, clientX: 5, clientY: 5, targetWidgets: [trigger.id] });
     expect(popover.lifecycle).toBe("mounted");
     expect(heard).toEqual([5]);
     // A renderer that reports one physical press from several roots (each
     // DOM tree listens on the document) is heard once.
-    other!.inputs.pointerDown({ press: 1, clientX: 5, clientY: 5, targetWidgets: [] });
+    other.inputs.pointerDown({ press: 1, clientX: 5, clientY: 5, targetWidgets: [] });
     expect(heard).toEqual([5]);
-    pressed!.inputs.pointerDown({ press: 2, clientX: 7, clientY: 5, targetWidgets: [] });
+    pressed.inputs.pointerDown({ press: 2, clientX: 7, clientY: 5, targetWidgets: [] });
     expect(popover.lifecycle).toBe("disposed");
     expect(heard).toEqual([5, 7]);
   } finally {
@@ -101,7 +103,7 @@ test("listbox placement and highlight jobs use their owner and stop on disposal"
   try {
     const anchor = new Box();
     host.environment.mount(anchor);
-    const listbox = new Listbox({ anchor }).openOverlay(host.environment);
+    const listbox = openListbox({ anchor }, host.environment);
     host.renderer.commandResults.push(
       // The anchor, measured where the list is placed; then the list.
       { type: "rect", rect: { left: 95, top: 10, right: 100, bottom: 20, width: 5, height: 10 } },
@@ -239,7 +241,10 @@ test("a submenu owns fast keyboard input before renderer readiness completes", a
     openMenu(
       {
         items: [
-          { label: "Parent", items: async () => [{ label: "Child", action: () => activated++ }] },
+          {
+            label: "Parent",
+            items: () => fixturePromise(() => [{ label: "Child", action: () => activated++ }]),
+          },
         ],
       },
       host.environment,
@@ -353,7 +358,7 @@ test("an open Menu follows its tree: items filled late, and a change above an op
     expect(host.environment.mountedRoots).toBe(2);
     // A change to the level above redraws it; the open submenu stays open
     // and keeps the keys.
-    file.items()[0]!.text("New File");
+    file.items()[0].text("New File");
     await settle();
     expect(host.environment.mountedRoots).toBe(2);
     expect(host.keyboard.dispatch(key("Enter"))).toEqual(consumedKey);
@@ -378,22 +383,22 @@ test("popover placement follows its anchor inside an offset pane", () => {
     content: new Box().text("Inside the pane"),
   }).openOverlay(host.environment);
   try {
-    expect(popup.state.layout.left).toEqual({ unit: "px", value: 236 });
-    expect(popup.state.layout.top).toEqual({ unit: "px", value: 150 });
+    expect(widgetKernel(popup).state.layout.left).toEqual({ unit: "px", value: 236 });
+    expect(widgetKernel(popup).state.layout.top).toEqual({ unit: "px", value: 150 });
     host.renderer.commandResults.push(size);
     popup.anchor(
       { left: 120, right: 121, top: 90, bottom: 100 },
       { left: 100, right: 300, top: 80, bottom: 200 },
     );
-    expect(popup.state.layout.left).toEqual({ unit: "px", value: 120 });
-    expect(popup.state.layout.top).toEqual({ unit: "px", value: 100 });
+    expect(widgetKernel(popup).state.layout.left).toEqual({ unit: "px", value: 120 });
+    expect(widgetKernel(popup).state.layout.top).toEqual({ unit: "px", value: 100 });
     host.renderer.commandResults.push(size);
     popup.anchor(
       { left: 780, right: 900, top: 280, bottom: 300 },
       { left: 600, right: 1000, top: 80, bottom: 400 },
     );
-    expect(popup.state.layout.left).toEqual({ unit: "px", value: 736 });
-    expect(popup.state.layout.top).toEqual({ unit: "px", value: 206 });
+    expect(widgetKernel(popup).state.layout.left).toEqual({ unit: "px", value: 736 });
+    expect(widgetKernel(popup).state.layout.top).toEqual({ unit: "px", value: 206 });
     expect(host.environment.mountedRoots).toBe(1);
   } finally {
     host.environment.dispose();

@@ -4,14 +4,14 @@
 // Next/Close buttons.
 //
 // The checkbox is backed by the filesystem, not a pref: it's ticked iff an
-// alias to this app lives in /Home/Library/Startup (the folder startup.js
+// alias to this app lives in /Home/Library/startup (the folder startup.js
 // opens at boot). Ticking it writes that alias; unticking removes it. So the
 // box always reflects reality — delete the alias in Filer and the box
 // unticks, drop one in and it ticks. The alias targets `tips:startup` (the
 // app's own URL scheme, see sdk/system/urls.js) so a boot-time launch lands in
 // openUrl() — same as Stickies. system-defaults.js seeds it on first run.
 
-import { signal, computed } from "../../sdk/std/signal.ts";
+import { signal, computed, onCleanup } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -22,6 +22,7 @@ import {
   foregroundColor as fg,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { now } from "../../sdk/std/time.ts";
 import { TIPS, tipIndexForDate } from "./tips.ts";
@@ -38,7 +39,7 @@ export interface TipsView {
 
 interface Hooks {
   // The Close button quits the app; the instance wires this to quitApp.
-  requestClose(): void;
+  requestClose(): unknown;
 }
 
 function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "dispose"> {
@@ -46,6 +47,10 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
   // everyone. Next Tip advances from there.
   const tipIndex = signal(tipIndexForDate(new Date(now()), TIPS.length));
   const startup = signal(false);
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
 
   function nextTip(): void {
     tipIndex.set((tipIndex.get() + 1) % TIPS.length);
@@ -59,18 +64,32 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
   cx.bindKeys({ n: "next-tip", escape: "close" });
 
   async function refresh(): Promise<void> {
-    startup.set(await isStartupEnabled());
+    const enabled = await isStartupEnabled();
+    if (!disposed) startup.set(enabled);
   }
 
-  const check = new Checkbox("Show Tips on StartUp").bindChecked(startup).onChange(async (on) => {
+  async function changeStartup(on: boolean): Promise<void> {
     try {
       await setStartupEnabled(on);
-      startup.set(on);
+      if (!disposed) startup.set(on);
     } catch (e) {
       console.error("[tips] failed to update startup item", e);
       // Re-sync the box to the real filesystem state on failure.
       await refresh();
     }
+  }
+  const check = new Checkbox("Show Tips on StartUp").bindChecked(startup).onChange((on) => {
+    const environment = mountedEnvironmentOf(cx.window);
+    const completion = changeStartup(on);
+    if (environment) environment.retirement.own(completion);
+    else
+      completion.catch((error: unknown) => {
+        try {
+          console.error("[tips] startup action failed", error);
+        } catch {
+          /* A detached view's reporter must not create another rejection. */
+        }
+      });
   });
 
   // flexRow() FIRST — it also sets align-items:center, which items() then
@@ -147,6 +166,9 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
 }
 
 export function buildTipsView(window: Window, hooks: Hooks): TipsView {
-  const { nextTip, refresh, dispose } = mountView(window, (cx) => tipsView(cx, hooks));
+  const {
+    handle: { nextTip, refresh },
+    dispose,
+  } = mountView(window, (cx) => tipsView(cx, hooks));
   return { nextTip, refresh, dispose };
 }

@@ -37,7 +37,7 @@ export class MediaTooLargeError extends Error {
   bytes: number;
   max: number;
   constructor(bytes: number, max: number) {
-    super(`media is ${bytes} bytes, over the ${max}-byte limit`);
+    super(`media is ${String(bytes)} bytes, over the ${String(max)}-byte limit`);
     this.name = "MediaTooLargeError";
     this.bytes = bytes;
     this.max = max;

@@ -41,9 +41,11 @@ function webgl2(): object {
 
 /** True when `name` is a function somewhere on `object`'s prototype chain. */
 function hasMethod(object: object, name: string): boolean {
-  for (let o: object | null = object; o !== null; o = Object.getPrototypeOf(o)) {
-    const descriptor = Object.getOwnPropertyDescriptor(o, name);
+  let current: unknown = object;
+  while (current !== null && typeof current === "object") {
+    const descriptor = Object.getOwnPropertyDescriptor(current, name);
     if (descriptor) return typeof descriptor.value === "function";
+    current = Reflect.getPrototypeOf(current);
   }
   return false;
 }

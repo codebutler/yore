@@ -28,7 +28,7 @@ export async function stageDiskJournalTransfer(
   try {
     const stream = parseDiskJournalTransfer(source.stream());
     let receipt: { count: number; sha256: string };
-    while (true) {
+    for (;;) {
       const next = await stream.next();
       if (next.done) {
         receipt = next.value;

@@ -5,8 +5,13 @@
 import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
 
+/** @typedef {{left: number, top: number, width: number, height: number}} Rect */
+
 /** Device-pixel edges of a logical rect, rounded the same way for every
  * renderer so a window never gains or loses a column by driver. */
+/** @param {Rect} rect
+ * @param {number} scale
+ * @param {{width:number,height:number}} bounds */
 export function deviceRect(rect, scale, bounds) {
   const left = Math.max(0, Math.round(rect.left * scale));
   const top = Math.max(0, Math.round(rect.top * scale));
@@ -15,6 +20,8 @@ export function deviceRect(rect, scale, bounds) {
   return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
+/** @param {PNG} png
+ * @param {Rect} rect */
 export function cropPng(png, rect) {
   const out = new PNG({ width: rect.width, height: rect.height });
   PNG.bitblt(png, out, rect.left, rect.top, rect.width, rect.height, 0, 0);
@@ -23,6 +30,9 @@ export function cropPng(png, rect) {
 
 /** The image on a transparent canvas of at least `width`×`height`, top-left
  * anchored (windows are placed by their top-left corner). */
+/** @param {PNG} png
+ * @param {number} width
+ * @param {number} height */
 export function padTo(png, width, height) {
   if (png.width === width && png.height === height) return png;
   const out = new PNG({ width, height });
@@ -33,7 +43,9 @@ export function padTo(png, width, height) {
 
 /** Share of pixels that are (nearly) one colour: a blank or covered capture
  * reads 0% different on every renderer, so it is flagged, not trusted. */
+/** @param {PNG} png */
 export function dominantShare(png) {
+  /** @type {Map<number, number>} */
   const counts = new Map();
   const step = Math.max(1, Math.floor((png.width * png.height) / 40000));
   let total = 0;
@@ -56,6 +68,8 @@ export function dominantShare(png) {
  * `threshold` is pixelmatch's per-pixel colour tolerance; antialiased edges
  * are ignored so text-rasterization noise does not drown layout bugs.
  */
+/** @param {PNG} a
+ * @param {PNG} b */
 export function compareImages(a, b, { threshold = 0.1 } = {}) {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
@@ -82,5 +96,7 @@ export function compareImages(a, b, { threshold = 0.1 } = {}) {
   };
 }
 
+/** @param {Buffer} bytes */
 export const readPng = (bytes) => PNG.sync.read(bytes);
+/** @param {PNG} png */
 export const writePng = (png) => PNG.sync.write(png);

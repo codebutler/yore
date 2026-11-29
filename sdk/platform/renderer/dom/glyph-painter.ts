@@ -23,13 +23,13 @@ import { paintIconMask } from "./icon-mask.ts";
 // whatever size the box is laid out at.
 function place(element: HTMLElement, rect: Rect, box: number, x: number, y: number): void {
   const at = (anchor: number, offset: number) =>
-    `calc(${anchor * 100}% + ${offset - anchor * box}px)`;
+    `calc(${String(anchor * 100)}% + ${String(offset - anchor * box)}px)`;
   Object.assign(element.style, {
     position: "absolute",
     left: at(x, rect.left),
     top: at(y, rect.top),
-    width: `${rect.width}px`,
-    height: `${rect.height}px`,
+    width: `${String(rect.width)}px`,
+    height: `${String(rect.height)}px`,
   });
 }
 
@@ -46,7 +46,7 @@ function haloFilter(halo: string, distance: number): string {
     [0, distance],
     [0, -distance],
   ]
-    .map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${halo})`)
+    .map(([x, y]) => `drop-shadow(${String(x)}px ${String(y)}px 0 ${halo})`)
     .join(" ");
 }
 
@@ -58,8 +58,8 @@ const owned = new WeakMap<CSSStyleDeclaration, Map<string, string>>();
 /** The glyph box itself: its size, and the accent its base layer takes. */
 export function glyphBoxStyle(style: CSSStyleDeclaration, glyph: GlyphState | undefined): void {
   let mine = owned.get(style);
-  if (!mine) owned.set(style, (mine = new Map()));
-  const box = glyph ? `${glyph.metrics.box}px` : "";
+  if (!mine) owned.set(style, (mine = new Map<string, string>()));
+  const box = glyph ? `${String(glyph.metrics.box)}px` : "";
   const values: [string, string][] = [
     ["position", glyph ? "relative" : ""],
     ["width", box],
@@ -88,7 +88,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
   const spec = glyph.spec;
   if (!spec) return;
   container.style.filter = glyph.shadow
-    ? `drop-shadow(${GLYPH_DEFAULTS.shadowOffset}px ${GLYPH_DEFAULTS.shadowOffset}px ${GLYPH_DEFAULTS.shadowBlur}px ${color(glyph.shadow)})`
+    ? `drop-shadow(${String(GLYPH_DEFAULTS.shadowOffset)}px ${String(GLYPH_DEFAULTS.shadowOffset)}px ${String(GLYPH_DEFAULTS.shadowBlur)}px ${color(glyph.shadow)})`
     : "";
   const bounds: Rect = {
     left: 0,
@@ -146,7 +146,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     Object.assign(box.style, {
       boxSizing: "border-box",
       background: color(background),
-      border: `${border.width}px ${border.pattern} ${color(border.color)}`,
+      border: `${String(border.width)}px ${border.pattern} ${color(border.color)}`,
     });
     const mark = document.createElement("span");
     place(mark, badge.symbol, glyph.metrics.box, 0, 1);
@@ -157,7 +157,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
       webkitMask: mask,
     });
     if (badge.kind === "syncing")
-      mark.style.animation = `${spinKeyframes("z")} ${GLYPH_SYNC_PERIOD_MS}ms linear infinite`;
+      mark.style.animation = `${spinKeyframes("z")} ${String(GLYPH_SYNC_PERIOD_MS)}ms linear infinite`;
     container.append(box, mark);
   }
 }

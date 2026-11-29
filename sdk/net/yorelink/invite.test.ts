@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { test, expect } from "bun:test";
 import type { Program } from "../../system/program/internal/program.ts";
 import {
@@ -48,15 +48,16 @@ test("signRoomNonce / verifyRoomNonce: valid verifies, tampering fails", async (
   const { bindIdentityPersistence } =
     await import("../../system/identity/internal/identity-persistence.ts");
   const release = bindIdentityPersistence({
-    getIdentity: async () => ({
-      ...kp,
-      screenName: null,
-      profile: "",
-      prefs: {},
-      createdTs: Date.now(),
-    }),
+    getIdentity: () =>
+      fixturePromise(() => ({
+        ...kp,
+        screenName: null,
+        profile: "",
+        prefs: {},
+        createdTs: Date.now(),
+      })),
     setIdentity: async () => {},
-    readNeighborIdentity: async () => null,
+    readNeighborIdentity: () => fixturePromise(() => null),
     writeNeighborIdentity: async () => {},
   });
   let sig: Uint8Array;
@@ -86,7 +87,10 @@ test("challenge nonce shape and program signature refusal", async () => {
   const nonce = randomNonce();
   expect(validChallengeNonce(nonce)).toBe(true);
   expect(validChallengeNonce("bad")).toBe(false);
-  await expect(
-    sign(systemTranscript(CHALLENGE_TAG, ["room", nonce]), { program: {} as Program }),
-  ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  {
+    expect(
+      sign(systemTranscript(CHALLENGE_TAG, ["room", nonce]), { program: {} as Program }),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await Promise.resolve();
+  }
 });

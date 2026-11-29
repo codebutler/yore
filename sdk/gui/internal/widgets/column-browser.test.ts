@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { ColumnBrowser, columnArrowIndex, type ColumnBrowserColumn } from "./column-browser.ts";
@@ -35,7 +37,7 @@ function descendants(node: WidgetNode): WidgetNode[] {
 test("a column whose list stays the same keeps its widget; arrows move through the stack", () => {
   const renderer = new RecordingRenderer();
   const browser = new ColumnBrowser();
-  const mounted = browser.mount(renderer, "browser");
+  const mounted = widgetKernel(browser).mount(renderer, "browser");
   const focused: string[] = [];
   browser.onFocusRequest((id) => focused.push(id));
 
@@ -57,7 +59,10 @@ test("a column whose list stays the same keeps its widget; arrows move through t
   expect(browser.handleKey({ key: "ArrowLeft", metaKey: true })).toBe(false);
 
   // Dropping the second column disposes it.
-  const second = browser.columnWidget("/docs")!;
+  const second = requiredFixtureValue(
+    browser.columnWidget("/docs"),
+    'a column whose list stays the same keeps its widget; arrows move through the stack requires browser.columnWidget("/docs")',
+  );
   browser.columns([root]);
   expect(second.lifecycle).toBe("disposed");
   expect(descendants(browser).some((node) => node === first)).toBe(true);
@@ -67,16 +72,19 @@ test("a column whose list stays the same keeps its widget; arrows move through t
 test("a large column keeps only nearby rows and reveals distant keyboard targets", () => {
   const items = Array.from({ length: 100_000 }, (_, index) => ({
     id: String(index),
-    label: `Item ${index}`,
+    label: `Item ${String(index)}`,
   }));
   items[80_000] = { id: "80000", label: "Zebra" };
   const browser = new ColumnBrowser();
   const renderer = new RecordingRenderer();
-  const mounted = browser.mount(renderer, "large-column");
+  const mounted = widgetKernel(browser).mount(renderer, "large-column");
   const focused: string[] = [];
   browser.onFocusRequest((id) => focused.push(id));
   browser.columns([{ id: "root", label: "Root", items }]);
-  const list = browser.columnWidget("root")!.childNodes[0] as ListView<string>;
+  const list = requiredFixtureValue(
+    browser.columnWidget("root"),
+    'a large column keeps only nearby rows and reveals distant keyboard targets requires browser.columnWidget("root")',
+  ).childNodes[0] as ListView<string>;
   expect(list.visibleRange().end).toBeLessThan(40);
   browser.revealItem("99999");
   expect(list.visibleRange().start).toBeGreaterThan(99_900);

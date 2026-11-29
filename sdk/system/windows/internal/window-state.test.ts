@@ -24,7 +24,7 @@ test("tiling a window tells its frame, so a toolbar change keeps the tile", () =
   const win = new Window();
   const told: boolean[] = [];
   const system = windowSystem(win);
-  const setTiled = system.setTiled;
+  const setTiled = system.setTiled.bind(system);
   system.setTiled = (tiled) => {
     told.push(tiled);
     return setTiled(tiled);
@@ -39,7 +39,7 @@ test("clearing a tiled window's state untiles its frame", () => {
   const win = new Window();
   const told: boolean[] = [];
   const system = windowSystem(win);
-  const setTiled = system.setTiled;
+  const setTiled = system.setTiled.bind(system);
   system.setTiled = (tiled) => {
     told.push(tiled);
     return setTiled(tiled);

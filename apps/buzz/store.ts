@@ -7,6 +7,8 @@
 // from the net recv handlers. No module-level mutable state — createBuzzStore()
 // builds a fresh instance per launch (the factory-closure rule).
 
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { computed, type ReadSignal, signal, type Signal } from "../../sdk/std/signal.ts";
 import { currentIdentity as current, type PublicIdentity } from "../../sdk/system/identity.ts";
 import { buzzFlag } from "./prefs.ts";
@@ -108,13 +110,41 @@ export interface ImConvo {
   lastTypingSentAt: number;
 }
 
+/** The actual room capabilities consumed by Buzz's store and its views. */
+export type BuzzRoom = Pick<
+  ChatRoom,
+  | "history"
+  | "leave"
+  | "onMessage"
+  | "onJoin"
+  | "onLeave"
+  | "onMembersChange"
+  | "onTopic"
+  | "onHistory"
+  | "onKicked"
+  | "members"
+  | "topic"
+  | "send"
+  | "isOp"
+  | "kick"
+  | "setTopic"
+>;
+export type BuzzRoomFactory = (...args: Parameters<typeof joinChatRoom>) => Promise<BuzzRoom>;
+
 export interface RoomConvo {
   slug: string;
   messages: Signal<RoomMsg[]>;
   members: Signal<Array<{ pubkey: string; screenName?: string }>>;
   topic: Signal<string>;
   /** The room, once joined (the service's; Buzz's handle on it). */
-  room: ChatRoom | null;
+  room: BuzzRoom | null;
+}
+
+// Local guest rendering also reads cached messages. Their raw database rows
+// are not admitted by a body validator, so this display-only capability keeps
+// the old absent-body behavior without changing what is signed or persisted.
+function localGuestBody(source: { body?: Body | null }): { text: string; action: boolean } {
+  return { text: source.body?.text || "", action: !!source.body?.action };
 }
 
 const TYPING_THROTTLE_MS = 3000;
@@ -177,13 +207,76 @@ export interface BuzzStore {
   /** Send a typed room line. `style` is the composer's text style, carried
    *  like an IM's; a `/me` action goes out unstyled. */
   roomSend(slug: string, text: string, style?: MessageStyle): Promise<void>;
-  closeRoom(slug: string): Promise<void>;
+  /** With an expected conversation, retire only that exact resource. An
+   * explicitly absent expected value admits no close; omitted means current. */
+  closeRoom(slug: string, ...expected: [] | [RoomConvo | null | undefined]): Promise<void>;
   hasRoom(slug: string): boolean;
 
-  revokeAll(): void;
+  revokeAll(): Promise<void>;
 }
 
-export function createBuzzStore(): BuzzStore {
+export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory } = {}): BuzzStore {
+  const joinRoom = options.joinRoom ?? joinChatRoom;
+  interface RoomLifetime {
+    revoked: boolean;
+    finished: boolean;
+    readonly pending: Set<Promise<unknown>>;
+    readonly background: AsyncRetirement;
+    receipt?: Promise<void>;
+  }
+  const newLifetime = (): RoomLifetime => ({
+    revoked: false,
+    finished: false,
+    pending: new Set(),
+    background: new AsyncRetirement(),
+  });
+  let roomLifetime = newLifetime();
+  const conversationLifetimes = new WeakMap<RoomConvo, RoomLifetime>();
+  const leaveReceipts = new WeakMap<BuzzRoom, Promise<void>>();
+  function startLifetime(): RoomLifetime {
+    if (roomLifetime.revoked && roomLifetime.finished) roomLifetime = newLifetime();
+    return roomLifetime;
+  }
+  function lifetimeFor(convo: RoomConvo): RoomLifetime {
+    const lifetime = conversationLifetimes.get(convo);
+    if (!lifetime) throw new TypeError("Buzz room has no admission lifetime");
+    return lifetime;
+  }
+  // A returned startup/close receipt already has an error-owning caller. Keep
+  // its settlement reachable during revoke without reporting its error again.
+  function retain<T>(lifetime: RoomLifetime, completion: Promise<T>): Promise<T> {
+    lifetime.pending.add(completion);
+    void completion.then(
+      () => {
+        lifetime.pending.delete(completion);
+      },
+      () => {
+        lifetime.pending.delete(completion);
+      },
+    );
+    return completion;
+  }
+  function background(lifetime: RoomLifetime, completion: Promise<unknown>): void {
+    lifetime.background.own(retain(lifetime, completion));
+  }
+  function leave(room: BuzzRoom): Promise<void> {
+    const pending = leaveReceipts.get(room);
+    if (pending) return pending;
+    const completion = promiseFrom(() => room.leave());
+    leaveReceipts.set(room, completion);
+    return completion;
+  }
+  function activeRoom(lifetime: RoomLifetime, convo: RoomConvo, room?: BuzzRoom): boolean {
+    return (
+      !lifetime.revoked &&
+      roomConvos.get(convo.slug) === convo &&
+      (room === undefined || convo.room === room)
+    );
+  }
+  function closeConversation(convo: RoomConvo): Promise<void> {
+    if (roomConvos.get(convo.slug) === convo) roomConvos.delete(convo.slug);
+    return retain(lifetimeFor(convo), convo.room ? leave(convo.room) : Promise.resolve());
+  }
   const rosterVersion = signal(0);
   const buddiesVersion = signal(0);
   const identityVersion = signal(0);
@@ -194,7 +287,9 @@ export function createBuzzStore(): BuzzStore {
   const roomConvos = new Map<string, RoomConvo>();
   const identiconCache = new Map<string, Promise<string>>();
 
-  const bump = (s: Signal<number>) => s.set(s.get() + 1);
+  const bump = (s: Signal<number>) => {
+    s.set(s.get() + 1);
+  };
   const me = current;
 
   function roster(): RosterRec[] {
@@ -277,8 +372,7 @@ export function createBuzzStore(): BuzzStore {
     // Local IRC/OSCAR guest — deliver in-process (no Trystero peer).
     if (typeof opts.peerId === "string" && isProxyPeerId(opts.peerId)) {
       const id = current();
-      const text = opts.body?.text || "";
-      const action = !!opts.body?.action;
+      const { text, action } = localGuestBody(opts);
       const delivered = deliverLocalImToGuest(
         opts.toPubkey,
         id?.pubkey || "",
@@ -294,7 +388,10 @@ export function createBuzzStore(): BuzzStore {
       return;
     }
     const sig = await signAsMe(payload);
-    const proof = await refreshedImProof(opts.proof, payload, current()!.pubkey);
+    const signingIdentity = current();
+    if (!signingIdentity)
+      throw new TypeError("Buzz identity disappeared before refreshing the IM proof");
+    const proof = await refreshedImProof(opts.proof, payload, signingIdentity.pubkey);
     if (proof !== opts.proof) {
       await updateMessage(imScope(opts.toPubkey), opts.ts, { proof });
       const convo = imConvos.get(opts.toPubkey);
@@ -306,7 +403,7 @@ export function createBuzzStore(): BuzzStore {
     const actions = getLobbyActions();
     if (!actions) return;
     try {
-      await actions.sendIm?.({ ...payload, sig, proof }, opts.peerId);
+      await actions.sendIm({ ...payload, sig, proof }, opts.peerId);
     } catch (e) {
       console.warn("[Buzz] im send failed", e);
     }
@@ -373,7 +470,7 @@ export function createBuzzStore(): BuzzStore {
     },
 
     identiconUri(pubkey, size) {
-      const key = `${pubkey}|${size}`;
+      const key = `${pubkey}|${String(size)}`;
       let p = identiconCache.get(key);
       if (!p) {
         p = identiconSvg(pubkey, size).then(
@@ -588,7 +685,7 @@ export function createBuzzStore(): BuzzStore {
       const actions = getLobbyActions();
       if (!actions) return;
       try {
-        await actions.sendTyping?.({ ...payload, sig }, peerId);
+        await actions.sendTyping({ ...payload, sig }, peerId);
       } catch (e) {
         console.warn("[Buzz] typing send failed", e);
       }
@@ -599,7 +696,9 @@ export function createBuzzStore(): BuzzStore {
       if (!convo) return;
       convo.typing.set((screenName || convo.screenName.get() || "Someone") + " is typing…");
       if (convo.typingHideTimer) clearTimeout(convo.typingHideTimer);
-      convo.typingHideTimer = setTimeout(() => convo.typing.set(null), TYPING_VISIBLE_MS);
+      convo.typingHideTimer = setTimeout(() => {
+        convo.typing.set(null);
+      }, TYPING_VISIBLE_MS);
     },
 
     async emitReadReceipts(pubkey) {
@@ -617,7 +716,7 @@ export function createBuzzStore(): BuzzStore {
       const actions = getLobbyActions();
       if (!actions) return;
       try {
-        await actions.sendRead?.({ ...payload, sig }, peerId);
+        await actions.sendRead({ ...payload, sig }, peerId);
       } catch (e) {
         console.warn("[Buzz] read receipt failed", e);
       }
@@ -631,7 +730,7 @@ export function createBuzzStore(): BuzzStore {
         if (rec && rec.screenName && rec.screenName !== convo.screenName.get()) {
           convo.screenName.set(rec.screenName);
         }
-        if (prev !== undefined && prev !== next) {
+        if (prev !== next) {
           const text = `${convo.screenName.get()} ${statusPhrase(next)}.`;
           convo.messages.set([
             ...convo.messages.get(),
@@ -662,84 +761,104 @@ export function createBuzzStore(): BuzzStore {
           room: null,
         };
         roomConvos.set(slug, c);
+        conversationLifetimes.set(c, startLifetime());
       }
       return c;
     },
     hasRoom: (slug) => roomConvos.has(slug),
 
-    async openRoom(slug, password) {
+    openRoom(slug, password) {
+      const lifetime = startLifetime();
       const convo = store.roomConvo(slug);
-      const joined = await joinChatRoom(slug, password ? { password } : {});
-      if (convo.room) {
-        await joined.leave();
-        return convo;
-      }
-      const room = joined;
-      const loadHistory = async () => {
-        const msgs = await room.history(200);
-        convo.messages.set(
-          msgs.map((m) => ({
-            key: m.ts,
-            msgId: m.msgId,
-            fromPubkey: m.from,
-            screenName: m.screenName,
-            body: {
-              text: m.text,
-              ...(m.action ? { action: true } : {}),
-              ...(m.style ? { style: m.style } : {}),
-            },
-            ts: m.ts,
-            fromSelf: m.fromSelf,
-            proof: m.proof,
-          })),
-        );
-      };
-      convo.room = room;
-      const system = (text: string) =>
-        convo.messages.set([
-          ...convo.messages.get(),
-          {
-            key: Date.now() + Math.random(),
-            body: {},
-            ts: Date.now(),
-            fromSelf: false,
-            system: text,
-          },
-        ]);
-      room.onMessage((line) => {
-        convo.messages.set([
-          ...convo.messages.get(),
-          {
-            key: line.ts + Math.random() * 0.001,
-            msgId: line.msgId,
-            fromPubkey: line.from,
-            screenName: line.screenName,
-            body: {
-              text: line.text,
-              ...(line.action ? { action: true } : {}),
-              ...(line.style ? { style: line.style } : {}),
-            },
-            ts: line.ts,
-            fromSelf: line.fromSelf,
-            proof: line.proof,
-          },
-        ]);
-      });
-      room.onJoin((m) => {
-        system(`${m.screenName || "Someone"} has entered the room.`);
-        store.refreshRoom(slug);
-      });
-      room.onLeave((m) => {
-        system(`${m.screenName || "Someone"} has left the room.`);
-        store.refreshRoom(slug);
-      });
-      room.onMembersChange(() => store.refreshRoom(slug));
-      room.onTopic((t) => convo.topic.set(t.text));
-      room.onHistory(() => void loadHistory());
-      room.onKicked(() => void store.closeRoom(slug));
-      await loadHistory();
-      store.refreshRoom(slug);
-      return convo;
+      return retain(
+        lifetime,
+        (async () => {
+          const joined = await joinRoom(slug, password ? { password } : {});
+          if (!activeRoom(lifetime, convo) || convo.room) {
+            await leave(joined);
+            return convo;
+          }
+          const room = joined;
+          const loadHistory = async () => {
+            const msgs = await room.history(200);
+            if (!activeRoom(lifetime, convo, room)) return;
+            convo.messages.set(
+              msgs.map((m) => ({
+                key: m.ts,
+                msgId: m.msgId,
+                fromPubkey: m.from,
+                screenName: m.screenName,
+                body: {
+                  text: m.text,
+                  ...(m.action ? { action: true } : {}),
+                  ...(m.style ? { style: m.style } : {}),
+                },
+                ts: m.ts,
+                fromSelf: m.fromSelf,
+                proof: m.proof,
+              })),
+            );
+          };
+          convo.room = room;
+          const system = (text: string) => {
+            convo.messages.set([
+              ...convo.messages.get(),
+              {
+                key: Date.now() + Math.random(),
+                body: {},
+                ts: Date.now(),
+                fromSelf: false,
+                system: text,
+              },
+            ]);
+          };
+          room.onMessage((line) => {
+            if (!activeRoom(lifetime, convo, room)) return;
+            convo.messages.set([
+              ...convo.messages.get(),
+              {
+                key: line.ts + Math.random() * 0.001,
+                msgId: line.msgId,
+                fromPubkey: line.from,
+                screenName: line.screenName,
+                body: {
+                  text: line.text,
+                  ...(line.action ? { action: true } : {}),
+                  ...(line.style ? { style: line.style } : {}),
+                },
+                ts: line.ts,
+                fromSelf: line.fromSelf,
+                proof: line.proof,
+              },
+            ]);
+          });
+          room.onJoin((m) => {
+            if (!activeRoom(lifetime, convo, room)) return;
+            system(`${m.screenName || "Someone"} has entered the room.`);
+            store.refreshRoom(slug);
+          });
+          room.onLeave((m) => {
+            if (!activeRoom(lifetime, convo, room)) return;
+            system(`${m.screenName || "Someone"} has left the room.`);
+            store.refreshRoom(slug);
+          });
+          room.onMembersChange(() => {
+            if (activeRoom(lifetime, convo, room)) store.refreshRoom(slug);
+          });
+          room.onTopic((t) => {
+            if (activeRoom(lifetime, convo, room)) convo.topic.set(t.text);
+          });
+          room.onHistory(() => {
+            if (activeRoom(lifetime, convo, room)) background(lifetime, loadHistory());
+          });
+          room.onKicked(() => {
+            if (activeRoom(lifetime, convo, room)) background(lifetime, closeConversation(convo));
+          });
+          await loadHistory();
+          if (activeRoom(lifetime, convo, room)) store.refreshRoom(slug);
+          return convo;
+        })(),
+      );
     },
 
     refreshRoom(slug) {
@@ -778,18 +897,48 @@ export function createBuzzStore(): BuzzStore {
       await room.send(finalText, style ? { style } : {});
     },
 
-    async closeRoom(slug) {
-      const convo = roomConvos.get(slug);
-      if (!convo) return;
-      roomConvos.delete(slug);
-      await convo.room?.leave();
+    closeRoom(slug, ...expected) {
+      const currentConvo = roomConvos.get(slug);
+      if (expected.length && expected[0] !== currentConvo) return Promise.resolve();
+      return currentConvo ? closeConversation(currentConvo) : Promise.resolve();
     },
 
     revokeAll() {
-      for (const c of imConvos.values()) if (c.typingHideTimer) clearTimeout(c.typingHideTimer);
-      imConvos.clear();
-      for (const c of roomConvos.values()) void c.room?.leave();
-      roomConvos.clear();
+      const lifetime = roomLifetime;
+      if (lifetime.receipt) return lifetime.receipt;
+      lifetime.revoked = true;
+      // Publish before eager leave callbacks can reenter this endpoint. The
+      // drain begins after that original synchronous leave/clear sequence.
+      lifetime.receipt = Promise.resolve().then(async () => {
+        let failure: { reason: unknown } | undefined;
+        try {
+          do {
+            while (lifetime.pending.size) await Promise.allSettled(lifetime.pending);
+            try {
+              await lifetime.background.settled();
+            } catch (reason) {
+              failure = { reason };
+            }
+          } while (lifetime.pending.size);
+          if (failure) throw failure.reason;
+        } finally {
+          lifetime.finished = true;
+        }
+      });
+      try {
+        for (const c of imConvos.values()) if (c.typingHideTimer) clearTimeout(c.typingHideTimer);
+        imConvos.clear();
+        for (const c of roomConvos.values()) if (c.room) background(lifetime, leave(c.room));
+        roomConvos.clear();
+      } catch (error) {
+        background(
+          lifetime,
+          promiseFrom(() => {
+            throw error;
+          }),
+        );
+      }
+      return lifetime.receipt;
     },
   };
 

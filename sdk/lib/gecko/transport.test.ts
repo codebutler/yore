@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
 import { createTcpTransport, type TcpTransportHandlers } from "./transport.ts";
 import type { HostSocket } from "../../system/vnet/internal/host-socket.ts";
@@ -6,7 +7,10 @@ function mockConnect(sock: HostSocket, delayMs = 0) {
   return (_host: string, _port: number) =>
     new Promise<HostSocket>((resolve) => {
       if (delayMs <= 0) resolve(sock);
-      else setTimeout(() => resolve(sock), delayMs);
+      else
+        setTimeout(() => {
+          resolve(sock);
+        }, delayMs);
     });
 }
 
@@ -80,8 +84,10 @@ describe("createTcpTransport", () => {
 
   test("onError when connect rejects", async () => {
     const h = handlers();
-    const factory = createTcpTransport(async () => {
-      throw new Error("down");
+    const factory = createTcpTransport(() => {
+      return fixturePromise(() => {
+        throw new Error("down");
+      });
     });
     factory("x", 80, h);
     await new Promise((r) => setTimeout(r, 0));

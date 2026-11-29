@@ -1,3 +1,6 @@
+import { requiredProperty as requiredFixtureProperty } from "../../../std/testing/required.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { createFakes, type Fakes } from "./fakes.ts";
 import { fileSharing, sharedFolders } from "../../../system/sharing.ts";
@@ -6,11 +9,13 @@ import { fileSharing, sharedFolders } from "../../../system/sharing.ts";
 function attachTrivial(f: Fakes) {
   const host = {
     currentForm: () => null,
-    fire: async (t: { fn: ((a: Record<string, never>) => void) | null }) => {
-      t.fn?.({});
-      return { result: 0, error: "" };
+    fire: (t: { fn: ((a: Record<string, never>) => void) | null }) => {
+      return fixturePromise(() => {
+        t.fn?.({});
+        return { result: 0, error: "" };
+      });
     },
-    settled: async () => ({ result: 0, error: "" }),
+    settled: () => fixturePromise(() => ({ result: 0, error: "" })),
   };
   f.timers.attach(host);
   return host;
@@ -51,7 +56,11 @@ describe("fakes", () => {
     };
     f.timers.make("after", 0, rearm);
     const settled = f.clock.advance(100).then(() => "done");
-    const timeout = new Promise((r) => setTimeout(() => r("hung"), 2000));
+    const timeout = new Promise((r) =>
+      setTimeout(() => {
+        r("hung");
+      }, 2000),
+    );
     expect(await Promise.race([settled, timeout])).toBe("done");
     expect(f.clock.now() - start).toBe(100);
     // A 0 ms timer never fires twice at one instant: at most once per ms.
@@ -65,9 +74,11 @@ describe("fakes", () => {
     const fired: number[] = [];
     f.timers.attach({
       currentForm: () => null,
-      fire: async () => {
-        fired.push(f.clock.now() - start);
-        return { result: 0, error: "" };
+      fire: () => {
+        return fixturePromise(() => {
+          fired.push(f.clock.now() - start);
+          return { result: 0, error: "" };
+        });
       },
     });
     const timer = f.timers.make("timer", 100, null) as unknown as {
@@ -85,10 +96,13 @@ describe("fakes", () => {
     const start = f.clock.now();
     f.timers.attach({
       currentForm: () => null,
-      fire: async () => ({ result: 1, error: "kaboom" }),
+      fire: () => fixturePromise(() => ({ result: 1, error: "kaboom" })),
     });
     f.timers.make("after", 10, null);
-    await expect(f.clock.advance(50)).rejects.toThrow("advance 50 failed: kaboom");
+    {
+      expect(f.clock.advance(50)).rejects.toThrow("advance 50 failed: kaboom");
+      await Promise.resolve();
+    }
     expect(f.clock.now() - start).toBe(10);
   });
 
@@ -150,14 +164,28 @@ describe("fakes", () => {
       const f = createFakes();
       const impl = f.hubs.sharing.binding.impl;
       const cx = {} as never;
-      expect(impl.props!.sharedFolders!.get!()).toEqual(["/Shared"]);
-      void impl.shareFolder!({ path: "/Home/Pictures" }, cx);
-      void impl.setFileSharing!({ on: true }, cx);
-      expect(impl.props!.sharedFolders!.get!()).toEqual(["/Shared", "/Home/Pictures"]);
+      expect(
+        requireFixture(impl.props, "fakes.test.ts:153: expected impl.props").sharedFolders.get(),
+      ).toEqual(["/Shared"]);
+      void requiredFixtureProperty(
+        impl,
+        "shareFolder",
+        "Missing test capability: shareFolder",
+      ).shareFolder({ path: "/Home/Pictures" }, cx);
+      void requiredFixtureProperty(
+        impl,
+        "setFileSharing",
+        "Missing test capability: setFileSharing",
+      ).setFileSharing({ on: true }, cx);
+      expect(
+        requireFixture(impl.props, "fakes.test.ts:156: expected impl.props").sharedFolders.get(),
+      ).toEqual(["/Shared", "/Home/Pictures"]);
       expect(sharedFolders.get()).toEqual(["/Home/Mine"]);
       expect(fileSharing.get()).toBe(false);
       f.reset();
-      expect(impl.props!.sharedFolders!.get!()).toEqual(["/Shared"]);
+      expect(
+        requireFixture(impl.props, "fakes.test.ts:160: expected impl.props").sharedFolders.get(),
+      ).toEqual(["/Shared"]);
     } finally {
       sharedFolders.set(before.folders);
       fileSharing.set(before.on);
@@ -175,7 +203,12 @@ describe("fakes", () => {
     mine.receive({ subject: "kept" });
     const g = createFakes({ mailbox: mine });
     g.reset();
-    expect(mine.folders.get("Inbox")!.map((m) => m.envelope.subject)).toEqual(["kept"]);
+    expect(
+      requireFixture(
+        mine.folders.get("Inbox"),
+        'fakes.test.ts:178: expected mine.folders.get("Inbox")',
+      ).map((m) => m.envelope.subject),
+    ).toEqual(["kept"]);
   });
 
   test("reset clears state but keeps the binding objects", () => {

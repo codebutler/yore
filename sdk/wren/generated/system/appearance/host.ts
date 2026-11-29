@@ -36,6 +36,10 @@ export const bindings: readonly ServiceBinding[] = [
     setFxEnabled: (a, _c) => M.setFxEnabled(a.name, a.on),
     accentId: (_a, _c) => M.accentId(),
     setAccent: (a, _c) => M.setAccent(a.id),
+    textCaretStyle: (_a, _c) => M.textCaretStyle(),
+    setTextCaretStyle: (a, _c) => {
+      M.setTextCaretStyle(a.style);
+    },
     colorSchemeChoice: (_a, _c) => M.colorSchemeChoice(),
     setColorSchemeChoice: (a, _c) => {
       M.setColorSchemeChoice(a.choice);

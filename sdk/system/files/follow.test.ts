@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { vfsWatch } from "./internal/file-watch.ts";
 import { expect, test } from "bun:test";
 
@@ -57,14 +58,18 @@ test("move callback unsubscribe prevents the follow-up stat from starting", asyn
         listener = null;
       });
     },
-    async statById() {
-      statCalls++;
-      return null;
+    statById() {
+      return fixturePromise(() => {
+        statCalls++;
+        return null;
+      });
     },
   } as unknown as FollowVfs;
 
   unsubscribe = followById(vfs, "record", {
-    onPath: () => unsubscribe(),
+    onPath: () => {
+      unsubscribe();
+    },
     onChange: () => {
       throw new Error("inactive move must not deliver onChange");
     },

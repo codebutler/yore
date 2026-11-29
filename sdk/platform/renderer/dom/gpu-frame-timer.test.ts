@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { GpuFrameTimer, type GpuTimerGl } from "./gpu-frame-timer.ts";
 
@@ -30,7 +31,10 @@ function fakeGl() {
       active = null;
     },
     getQueryParameter(query: WebGLQuery, pname: number) {
-      const q = queries.get(query)!;
+      const q = requireFixture(
+        queries.get(query),
+        "gpu-frame-timer.test.ts:33: expected queries.get(query)",
+      );
       return pname === 2 ? q.available : q.ns;
     },
     getParameter() {

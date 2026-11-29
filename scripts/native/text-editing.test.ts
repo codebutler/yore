@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test, spyOn } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { createNativeRenderer } from "./desktop.ts";
@@ -12,7 +13,10 @@ gpuTest(
   "Metal editor realizes shared selection, composition and undo without leaked resources",
   async () => {
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: required(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "scripts/native/text-editing.test.ts:15",
+      ),
       repository: fileURLToPath(new URL("../../", import.meta.url)),
       preferences: {
         read: () => ({
@@ -89,7 +93,10 @@ gpuTest(
       });
       input.type("text");
       await tick();
-      const originalAccessibility = host.host.renderer.editingAccessibility()!;
+      const originalAccessibility = required(
+        host.host.renderer.editingAccessibility(),
+        "scripts/native/text-editing.test.ts:92",
+      );
       expect(
         host.host.renderer.editingAccessibilityAction(originalAccessibility, {
           type: "select",
@@ -103,7 +110,10 @@ gpuTest(
           text: "stale",
         }),
       ).toBe(false);
-      const selectedAccessibility = host.host.renderer.editingAccessibility()!;
+      const selectedAccessibility = required(
+        host.host.renderer.editingAccessibility(),
+        "scripts/native/text-editing.test.ts:106",
+      );
       expect(
         host.host.renderer.editingAccessibilityAction(selectedAccessibility, {
           type: "replace-selected-text",
@@ -390,7 +400,7 @@ gpuTest(
       await tick();
       await capture();
       const editorBox = editor.measure();
-      const caret = editor.caretBounds()!;
+      const caret = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:393");
       const root = host.host.inputRoots.snapshot().roots[0];
       const click = (x: number) => {
         const y = (caret.top + caret.bottom) / 2;
@@ -422,7 +432,7 @@ gpuTest(
         .onDataTipLink((at) => tipLinks.push(at.line));
       editor.setSelection({ line: 3, col: 5 });
       await tick();
-      const hoverCaret = editor.caretBounds()!;
+      const hoverCaret = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:425");
       root.pointer({
         type: "move",
         x: hoverCaret.left + 2,
@@ -469,7 +479,7 @@ gpuTest(
       expect(hovered).toEqual(["value", null]);
       editor.doc("one two three\nnext line\nlast").setSelection({ line: 1, col: 6 });
       await tick();
-      const wordCaret = editor.caretBounds()!;
+      const wordCaret = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:472");
       const wordX = wordCaret.left + 1,
         wordY = (wordCaret.top + wordCaret.bottom) / 2;
       const clickWord = () => {
@@ -549,10 +559,16 @@ gpuTest(
       expect(editor.getValue()).toBe("Console.print([1, 2])\n([)]");
       editor.doc("abcdef\nx\nuvwxyz").setSelection({ line: 1, col: 3 });
       await tick();
-      const rectangleStart = editor.caretBounds()!;
+      const rectangleStart = required(
+        editor.caretBounds(),
+        "scripts/native/text-editing.test.ts:552",
+      );
       editor.setSelection({ line: 3, col: 5 });
       await tick();
-      const rectangleEnd = editor.caretBounds()!;
+      const rectangleEnd = required(
+        editor.caretBounds(),
+        "scripts/native/text-editing.test.ts:555",
+      );
       const rectangleModifiers = {
         shift: false,
         ctrl: false,
@@ -594,10 +610,10 @@ gpuTest(
       });
       expect(editor.getValue()).toBe("abcdef\nx\nuvwxyz");
       editor
-        .doc(Array.from({ length: 100 }, (_, i) => `Line ${i + 1}`).join("\n"))
+        .doc(Array.from({ length: 100 }, (_, i) => `Line ${String(i + 1)}`).join("\n"))
         .setSelection({ line: 1, col: 1 });
       await tick();
-      const dragStart = editor.caretBounds()!;
+      const dragStart = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:600");
       const dragBox = editor.measure();
       const dragX = dragStart.left + 1,
         dragY = dragBox.bottom + 60;
@@ -638,7 +654,10 @@ gpuTest(
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.autoscroll.png`, await capture());
       editor.setSelection({ line: 1, col: 1 });
       await tick();
-      const composeStart = editor.caretBounds()!;
+      const composeStart = required(
+        editor.caretBounds(),
+        "scripts/native/text-editing.test.ts:641",
+      );
       root.pointer({
         type: "down",
         x: composeStart.left + 10,
@@ -834,7 +853,7 @@ gpuTest(
       editor.doc(wrappedCursorSource).lineWrap().setSelection({ line: 1, col: 5 });
       await tick();
       const wrappedSurface = activeTree.editor(editor.id);
-      const firstRow = editor.caretBounds()!;
+      const firstRow = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:837");
       let wrapOffset = 0;
       let wrapLow = 1,
         wrapHigh = wrappedCursorSource.indexOf("\n") - 1;
@@ -846,7 +865,10 @@ gpuTest(
           primary: 0,
         });
         await tick();
-        if (editor.caretBounds()!.top > firstRow.top + 1) {
+        if (
+          required(editor.caretBounds(), "scripts/native/text-editing.test.ts:849").top >
+          firstRow.top + 1
+        ) {
           wrapOffset = offset;
           wrapHigh = offset - 1;
         } else wrapLow = offset + 1;
@@ -858,7 +880,7 @@ gpuTest(
         primary: 0,
       });
       await tick();
-      const wrapEnd = editor.caretBounds()!;
+      const wrapEnd = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:861");
       expect(wrapEnd.top).toBeCloseTo(firstRow.top, 3);
       for (const type of ["down", "up"] as const)
         root.pointer({
@@ -870,7 +892,9 @@ gpuTest(
         });
       await tick();
       expect(editor.getSelection()).toEqual({ line: 1, col: wrapOffset + 1 });
-      expect(editor.caretBounds()!.top).toBeCloseTo(firstRow.top, 3);
+      expect(
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:873").top,
+      ).toBeCloseTo(firstRow.top, 3);
       editor.setSelection({ line: 1, col: 5 });
       lineKey("ArrowDown", addCursor);
       expect(editor.getSelection()).toEqual({ line: 2, col: 5 });
@@ -915,10 +939,14 @@ gpuTest(
       await tick();
       await capture();
       expect(editor.getSelection()).toEqual({ line: 1, col: 4 });
-      expect(editor.caretBounds()!.bottom).toBeLessThan(editor.measure().top);
+      expect(
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:918").bottom,
+      ).toBeLessThan(editor.measure().top);
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.occurrences.png`, await capture());
-      expect(editor.caretBounds()!.bottom).toBeLessThan(editor.measure().top);
+      expect(
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:921").bottom,
+      ).toBeLessThan(editor.measure().top);
       editor.doc("abc\r\ndef").setSelection({ line: 2, col: 2 });
       await tick();
       const control = { ...modifiers, ctrl: true };
@@ -983,7 +1011,10 @@ gpuTest(
       lineKey("\\", { ...modifiers, meta: true, shift: true });
       expect(editor.getSelection()).toEqual({ line: 3, col: 2 });
       await tick();
-      const bracketCaret = editor.caretBounds()!;
+      const bracketCaret = required(
+        editor.caretBounds(),
+        "scripts/native/text-editing.test.ts:986",
+      );
       // commandLine() adds a frame on main; caret geometry starts at the
       // editor content box, inside that border.
       expect(bracketCaret.top).toBeCloseTo(
@@ -1061,7 +1092,7 @@ gpuTest(
         );
       editor.doc("short").setSelection({ line: 1, col: 6 });
       await tick();
-      const shortCaret = editor.caretBounds()!;
+      const shortCaret = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1064");
       editor.doc("W".repeat(300)).setSelection({ line: 1, col: 301 });
       await tick();
       editor.doc("short").setSelection({ line: 1, col: 6 });
@@ -1071,7 +1102,10 @@ gpuTest(
       await tick();
       win.setGeometry({ height: 600 });
       await tick();
-      const resizedCaret = editor.caretBounds()!;
+      const resizedCaret = required(
+        editor.caretBounds(),
+        "scripts/native/text-editing.test.ts:1074",
+      );
       expect(resizedCaret.top).toBeCloseTo(
         editor.measure().top + 1 + 4 + 19 * resizedCaret.height,
         3,
@@ -1135,7 +1169,10 @@ gpuTest(
       expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.worker-syntax.png`, await capture());
-      const resolveColor = syntaxSurface.colorFor!;
+      const resolveColor = required(
+        syntaxSurface.colorFor,
+        "scripts/native/text-editing.test.ts:1138",
+      );
       let syntaxColorLookups = 0;
       syntaxSurface.colorFor = (color) => {
         syntaxColorLookups++;
@@ -1286,7 +1323,10 @@ gpuTest(
         ]);
       editor.setSelection({ line: 1, col: 15 });
       await tick();
-      const diagnosticCaret = editor.caretBounds()!;
+      const diagnosticCaret = required(
+        editor.caretBounds(),
+        "scripts/native/text-editing.test.ts:1289",
+      );
       root.pointer({
         type: "move",
         x: diagnosticCaret.left + 2,
@@ -1324,20 +1364,29 @@ gpuTest(
         .diagnostics([])
         .lineWrap(false)
         .doc(
-          Array.from({ length: 100 }, (_, i) => `debugger line ${i + 1} ${"x".repeat(200)}`).join(
-            "\n",
-          ),
+          Array.from(
+            { length: 100 },
+            (_, i) => `debugger line ${String(i + 1)} ${"x".repeat(200)}`,
+          ).join("\n"),
         );
       editor.setSelection({ line: 1, col: 180 });
       await tick();
-      expect(editor.caretBounds()!.right).toBeLessThan(editor.measure().right);
+      expect(
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1334").right,
+      ).toBeLessThan(editor.measure().right);
       editor.executionLine(60);
       await tick();
       expect(editor.getSelection()).toEqual({ line: 1, col: 180 });
-      expect(editor.caretBounds()!.bottom).toBeLessThan(editor.measure().top);
-      expect(editor.caretBounds()!.left).toBeGreaterThan(editor.measure().right);
+      expect(
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1338").bottom,
+      ).toBeLessThan(editor.measure().top);
+      expect(
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1339").left,
+      ).toBeGreaterThan(editor.measure().right);
       await tick();
-      expect(editor.caretBounds()!.bottom).toBeLessThan(editor.measure().top);
+      expect(
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1341").bottom,
+      ).toBeLessThan(editor.measure().top);
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.execution.png`, await capture());
       // Window activation is presentation; shared focus owns text and preedit.
@@ -1424,8 +1473,16 @@ gpuTest(
             primary: 0,
           });
           await tick();
-          const bounds = editor.caretBounds()!;
-          expect(host.host.renderer.editingAccessibility()!.caret!.left).toBe(bounds.left);
+          const bounds = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1428");
+          expect(
+            required(
+              required(
+                host.host.renderer.editingAccessibility(),
+                "scripts/native/text-editing.test.ts:1429",
+              ).caret,
+              "scripts/native/text-editing.test.ts:1429",
+            ).left,
+          ).toBe(bounds.left);
           positions.push(bounds.left);
           expect(editor.getValue()).toBe("abc אבג xyz");
         }
@@ -1438,7 +1495,7 @@ gpuTest(
         primary: 0,
       });
       await tick();
-      const rightEdge = editor.caretBounds()!;
+      const rightEdge = required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1442");
       for (const type of ["down", "up"] as const)
         root.pointer({
           type,
@@ -1449,7 +1506,9 @@ gpuTest(
         });
       await tick();
       expect(editor.getSelection()).toEqual({ line: 1, col: 5 });
-      expect(editor.caretBounds()!.left).toBeCloseTo(rightEdge.left, 3);
+      expect(
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1453").left,
+      ).toBeCloseTo(rightEdge.left, 3);
       host.host.renderer.textInput({ type: "text", text: "!" });
       await tick();
       expect(editor.getValue()).toBe("abc !אב\nג xyz");
@@ -1487,7 +1546,10 @@ gpuTest(
       const hintSurface = activeTree.editor(editor.id);
       const hintX =
         hintSurface.box.left + 6 + hintSurface.text.measure("n", hintSurface.style).width + 4;
-      const hintY = hintSurface.box.top + 4 + editor.caretBounds()!.height / 2;
+      const hintY =
+        hintSurface.box.top +
+        4 +
+        required(editor.caretBounds(), "scripts/native/text-editing.test.ts:1491").height / 2;
       for (let click = 0; click < 2; click++) {
         hintSurface.pointer("down", hintX, hintY, false);
         hintSurface.pointer("up", hintX, hintY, false);

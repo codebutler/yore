@@ -43,7 +43,7 @@ export function webControlCss(
 ): string {
   const palette = themePalette(mode, accent);
   const color = (name: keyof typeof palette, opacity = 1) =>
-    `rgba(${palette[name].rgb.join(",")},${opacity})`;
+    `rgba(${palette[name].rgb.join(",")},${String(opacity)})`;
   const a = color("accent");
   const fg = color("foreground");
   const input = color("input");

@@ -267,8 +267,8 @@ describe("migrate-toolkit-class-imports", () => {
       ["rWarning", "warningColor"],
       ["rWindow", "windowColor"],
     ];
-    const before = `import { ${names.map(([name]) => `${name} as local${name.slice(1)}`).join(", ")} } from "../sdk/gui/toolkit.ts";`;
-    const after = `import { ${names.map(([name, replacement]) => `${replacement} as local${name.slice(1)}`).join(", ")} } from "../sdk/gui/toolkit.ts";`;
+    const before = `import { ${names.map(([name]) => `${String(name)} as local${name.slice(1)}`).join(", ")} } from "../sdk/gui/toolkit.ts";`;
+    const after = `import { ${names.map(([name, replacement]) => `${String(replacement)} as local${name.slice(1)}`).join(", ")} } from "../sdk/gui/toolkit.ts";`;
     expect(migrateSource("fixture.ts", before, { typedColorsOnly: true }).text).toBe(after);
   });
 

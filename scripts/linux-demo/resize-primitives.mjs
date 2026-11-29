@@ -16,6 +16,7 @@ process.on("exit", () => {
     server.kill();
   } catch {}
 });
+/** @param {number} ms @returns {Promise<void>} */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await sleep(900);
 const CHROME =
@@ -26,13 +27,15 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--disable-dev-shm-usage"],
 });
 const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
-page.on("pageerror", (e) => console.log("[pageerror]", e.message.split("\n")[0]));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message.split("\n")[0]);
+});
 await page.addInitScript(() => {
   try {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
-await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${String(port)}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[resize] desktop up");
 
@@ -46,7 +49,15 @@ const r = await page.evaluate(async () => {
     width: 320,
     height: 220,
     noTitlebar: true,
+    /** @param {unknown} win @param {unknown} [root] */
     setup(win, root) {
+      if (
+        !(win instanceof HTMLElement) ||
+        (!(root instanceof Element) && !(root instanceof DocumentFragment))
+      )
+        throw new Error(
+          "Historical Wayland DOM probe requires DOM setup arguments; mountWindow now supplies a semantic Window",
+        );
       win.classList.add("wl-csd");
       const c = document.createElement("canvas");
       c.width = 320;
@@ -55,9 +66,15 @@ const r = await page.evaluate(async () => {
       c.style.height = "100%";
       c.setAttribute("data-no-drag", "");
       root.appendChild(c);
-      c.getContext("2d").fillRect(0, 0, 320, 220);
+      const ctx = c.getContext("2d");
+      if (!ctx) throw new Error("Probe canvas has no 2D context");
+      ctx.fillRect(0, 0, 320, 220);
     },
   });
+  if (!(win instanceof HTMLElement))
+    throw new Error(
+      "Historical Wayland DOM probe requires a DOM window; mountWindow now returns a semantic Window",
+    );
   win.style.left = "300px";
   win.style.top = "240px";
   win.style.width = "320px";
@@ -66,11 +83,12 @@ const r = await page.evaluate(async () => {
   win.style.opacity = "1";
 
   // Apply a computed geometry the way surfaceResizeRequested's pointermove does.
+  /** @param {ReturnType<typeof computeResizeGeometry>} g */
   const apply = (g) => {
-    win.style.left = g.left + "px";
-    win.style.top = g.top + "px";
-    win.style.width = g.w + "px";
-    win.style.height = g.h + "px";
+    win.style.left = String(g.left) + "px";
+    win.style.top = String(g.top) + "px";
+    win.style.width = String(g.w) + "px";
+    win.style.height = String(g.h) + "px";
   };
   const rect = () => ({
     left: win.offsetLeft,
@@ -92,6 +110,7 @@ const r = await page.evaluate(async () => {
   return { start, right, bottom, topleft };
 });
 
+/** @param {number} a @param {number} b */
 const near = (a, b) => Math.abs(a - b) <= 1;
 const rightOk = near(r.right.w, r.start.w + 60) && near(r.right.left, r.start.left);
 const bottomOk = near(r.bottom.h, r.right.h + 40) && near(r.bottom.top, r.right.top);

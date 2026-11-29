@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { parseCalendar, serializeCalendar } from "./ics.ts";
 
@@ -38,7 +39,10 @@ test("calendar round trips timed, all-day and recurring fields", () => {
     notes: true,
     horizon,
   });
-  const parsed = parseCalendar(text)!;
+  const parsed = requiredFixtureValue(
+    parseCalendar(text),
+    "calendar round trips timed, all-day and recurring fields requires parseCalendar(text)",
+  );
   expect(parsed.events).toHaveLength(2);
   expect(parsed.events[0].title).toBe(base.title);
   expect(parsed.events[0].recur).toEqual(weekly.recur);
@@ -115,4 +119,46 @@ test("hostile and unsupported input does not throw or create a recurrence", () =
   const badRule =
     "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20260501T100000Z\r\nRRULE:FREQ=SECONDLY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
   expect(parseCalendar(badRule)?.events[0].recur).toBeNull();
+});
+
+test("sparse VEVENT properties keep missing-start rejection and default fields", () => {
+  const calendar = (body: string) =>
+    `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n${body}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  expect(parseCalendar(calendar("UID:missing"))?.events).toEqual([]);
+  const parsed = parseCalendar(calendar("UID:sparse\r\nDTSTART:20260501T140000Z"));
+  expect(parsed?.events).toHaveLength(1);
+  expect(parsed?.events[0]).toMatchObject({
+    title: "",
+    location: "",
+    notes: "",
+    recur: null,
+    exdates: [],
+    overrides: {},
+  });
+});
+
+test("foreign override text keeps String coercion and busy-mode lazy access", () => {
+  let reads = 0;
+  const text = {
+    toString() {
+      reads++;
+      return "legacy override";
+    },
+  };
+  const events = [{ ...base, overrides: { [base.dtStart]: { title: text, location: 12 } } }];
+  const full = serializeCalendar({ name: "test", color: "share" }, events, {
+    detail: "full",
+    notes: true,
+    horizon,
+  });
+  expect(full).toContain("SUMMARY:legacy override");
+  expect(full).toContain("LOCATION:12");
+  expect(reads).toBe(1);
+  const busy = serializeCalendar({ name: "test", color: "share" }, events, {
+    detail: "busy",
+    notes: true,
+    horizon,
+  });
+  expect(busy).not.toContain("legacy override");
+  expect(reads).toBe(1);
 });

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { TextEditingSession } from "../../gui/internal/text-editing.ts";
 import { editingAccessibility, editingAccessibilityInput } from "./editing-accessibility.ts";
@@ -69,7 +70,10 @@ test("queued text service actions reject changed owners, revisions and compositi
     ).toBeNull();
     expect(editingAccessibilityInput(selected, selected, { ...select, focus: 99 })).toBeNull();
     expect(editingAccessibilityInput(selected, selected, { ...select, focus: 1.5 })).toBeNull();
-    const accepted = editingAccessibilityInput(selected, selected, replace)!;
+    const accepted = requireFixture(
+      editingAccessibilityInput(selected, selected, replace),
+      "editing-accessibility.test.ts:72: expected editingAccessibilityInput(selected, selected, replace)",
+    );
     expect(session.apply({ input: accepted }).document).toBe("one three");
     const undone = session.apply({ input: { type: "command", action: { type: "undo" } } });
     expect(undone.document).toBe("one two");
@@ -90,11 +94,14 @@ test("accessibility selection sets retain primary identity and share multicursor
       { anchor: 0, focus: 3 },
       { anchor: 8, focus: 13 },
     ];
-    const input = editingAccessibilityInput(before, before, {
-      type: "select-ranges",
-      ranges,
-      primary: 1,
-    })!;
+    const input = requireFixture(
+      editingAccessibilityInput(before, before, {
+        type: "select-ranges",
+        ranges,
+        primary: 1,
+      }),
+      'editing-accessibility.test.ts:93: expected editingAccessibilityInput(before, before, { type: "select-ranges", ranges, primary: 1, })',
+    );
     session.apply({ input });
     const selected = snapshot();
     expect(selected.primarySelection).toBe(1);
@@ -118,10 +125,13 @@ test("accessibility selection sets retain primary identity and share multicursor
       }),
     ).toBeNull();
     session.apply({
-      input: editingAccessibilityInput(selected, selected, {
-        type: "replace-selected-text",
-        text: "X",
-      })!,
+      input: requireFixture(
+        editingAccessibilityInput(selected, selected, {
+          type: "replace-selected-text",
+          text: "X",
+        }),
+        'editing-accessibility.test.ts:121: expected editingAccessibilityInput(selected, selected, { type: "replace-selected-text", text: "X", })',
+      ),
     });
     expect(snapshot().text).toBe("X two X");
     session.apply({ input: { type: "command", action: { type: "undo" } } });

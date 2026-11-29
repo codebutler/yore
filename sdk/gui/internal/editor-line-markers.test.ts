@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { CodeEditor } from "./widgets/code-editor.ts";
 import { EditorLineMarkers } from "./editor-line-markers.ts";
@@ -6,11 +8,16 @@ import { TextEditingSession } from "./text-editing.ts";
 
 test("breakpoint offsets survive document echoes and map through typing, undo and line deletion", () => {
   const editor = new CodeEditor().doc("one\ntwo\nthree").breakpoints([2]);
-  const state = editor.state.content.codeEditor!;
+  const state = requiredFixtureValue(
+    widgetKernel(editor).state.content.codeEditor,
+    "breakpoint offsets survive document echoes and map through typing, undo and line deletion requires widgetKernel(editor).state.content.codeEditor",
+  );
   const markers = new EditorLineMarkers();
   const buffer = new EditingBuffer(state.document);
   markers.update(buffer.document, state);
-  buffer.onMap = (map) => markers.map(map);
+  buffer.onMap = (map) => {
+    markers.map(map);
+  };
   buffer.edit([{ from: 0, to: 0, text: "intro\n" }], "Edit");
   markers.update(buffer.document, { ...state, document: buffer.document });
   expect(markers.breakpointLines(buffer.document)).toEqual([3]);
@@ -21,8 +28,11 @@ test("breakpoint offsets survive document echoes and map through typing, undo an
 });
 
 test("gutter intents use mapped lines and require authored capabilities", () => {
-  const codeState = new CodeEditor().doc("one\ntwo\nthree").breakpoints([2]).codeActions([2]).state
-    .content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().doc("one\ntwo\nthree").breakpoints([2]).codeActions([2])).state
+      .content.codeEditor,
+    'gutter intents use mapped lines and require authored capabilities requires widgetKernel(new CodeEditor().doc("one\\ntwo\\nthree").breakpoints([2]).codeActions([2])).state .conte',
+  );
   const session = new TextEditingSession(codeState.document);
   const constraints = { code: true, codeState };
   const moved = session.apply({ input: { type: "text", text: "intro\n" } }, false, constraints);
@@ -58,10 +68,15 @@ function edit(
   change: { from: number; to?: number; insert?: string },
 ) {
   const markers = new EditorLineMarkers();
-  const state = new CodeEditor().doc(doc).breakpoints(lines).state.content.codeEditor!;
+  const state = requiredFixtureValue(
+    widgetKernel(new CodeEditor().doc(doc).breakpoints(lines)).state.content.codeEditor,
+    "sdk/gui/internal/editor-line-markers.test.ts requires widgetKernel(new CodeEditor().doc(doc).breakpoints(lines)).state.content.codeEditor",
+  );
   const buffer = new EditingBuffer(doc);
   markers.update(doc, state);
-  buffer.onMap = (map) => markers.map(map);
+  buffer.onMap = (map) => {
+    markers.map(map);
+  };
   buffer.edit(
     [{ from: change.from, to: change.to ?? change.from, text: change.insert ?? "" }],
     "Edit",
@@ -85,8 +100,11 @@ test("breakpoints follow inserted and deleted lines", () => {
 });
 
 test("a test-mark gutter press is an intent only on a marked line", () => {
-  const codeState = new CodeEditor().doc("one\ntwo\nthree").testMarks([{ line: 2, status: "fail" }])
-    .state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().doc("one\ntwo\nthree").testMarks([{ line: 2, status: "fail" }]))
+      .state.content.codeEditor,
+    'a test-mark gutter press is an intent only on a marked line requires widgetKernel(new CodeEditor().doc("one\\ntwo\\nthree").testMarks([{ line: 2, status: "fail" }])) .stat',
+  );
   const session = new TextEditingSession(codeState.document);
   const constraints = { code: true, codeState };
   const bounds = { left: 1, top: 2, right: 17, bottom: 22 };
@@ -105,7 +123,10 @@ test("a test-mark gutter press is an intent only on a marked line", () => {
     ).intent,
   ).toBeNull();
   // No column: nothing is a test press.
-  const plain = new CodeEditor().doc("one\ntwo").state.content.codeEditor!;
+  const plain = requiredFixtureValue(
+    widgetKernel(new CodeEditor().doc("one\ntwo")).state.content.codeEditor,
+    'a test-mark gutter press is an intent only on a marked line requires widgetKernel(new CodeEditor().doc("one\\ntwo")).state.content.codeEditor',
+  );
   expect(
     session.apply({ input: { type: "gutter", kind: "test", offset: 5, bounds } }, false, {
       code: true,

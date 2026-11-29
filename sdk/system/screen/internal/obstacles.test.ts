@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WidgetId } from "../../../platform/renderer/types.ts";
@@ -20,7 +21,7 @@ test("each obstacle says what it is, which one, and for an app's window the wind
     ],
     {
       windowOf: (f) => (f === frame(7) ? calc : f === frame(8) ? dialog : null),
-      appWindowOf: async (win) => (win === calc ? calcWindow : null),
+      appWindowOf: (win) => fixturePromise(() => (win === calc ? calcWindow : null)),
     },
   );
   expect(rects.map((r) => [r.id, r.kind, r.window])).toEqual([

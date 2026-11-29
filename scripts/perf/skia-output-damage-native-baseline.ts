@@ -1,3 +1,5 @@
+import { valueText } from "../../sdk/std/value-text.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Native Metal baseline for the Skia output-damage work (docs/perf/2026-11-skia-output-damage.md).
 //
 // Boots the real native desktop in this process (a real SDL window), opens the
@@ -76,7 +78,7 @@ const arg = (name: string, fallback?: string) => {
 /** Every value of a repeatable option (`--local a=1 --local b=2`). */
 const args = (name: string) =>
   process.argv.flatMap((value, i) =>
-    value === name && i + 1 < process.argv.length ? [process.argv[i + 1]!] : [],
+    value === name && i + 1 < process.argv.length ? [process.argv[i + 1]] : [],
   );
 const library = arg("--library");
 if (!library) throw new Error("usage: --library <libyore-skia.dylib> [--skip a,b] [--out f]");
@@ -121,7 +123,10 @@ if (damageVerify) {
     const line = typeof args[0] === "string" ? args[0] : "";
     if (line.startsWith("[skia-damage] ")) {
       damage.checks++;
-      const kind = line.split(" ")[1]!;
+      const kind = requiredFixtureValue(
+        line.split(" ")[1],
+        'Expected fixture value: line.split(" ")[1]',
+      );
       const tally = (damage.kinds[kind] ??= { checks: 0, differs: 0 });
       tally.checks++;
       if (line.includes("DIFFERS")) {
@@ -161,7 +166,14 @@ const movingWindows = (trace: PaintTraceGlobal) => {
       }
   const moving: Record<number, Record<string, number>> = {};
   for (const [root, rows] of byRoot) {
-    if (!rows.some((r) => r.left !== rows[0]!.left || r.top !== rows[0]!.top)) continue;
+    if (
+      !rows.some(
+        (r) =>
+          r.left !== requiredFixtureValue(rows[0], "Expected fixture value: rows[0]").left ||
+          r.top !== requiredFixtureValue(rows[0], "Expected fixture value: rows[0]").top,
+      )
+    )
+      continue;
     const tally: Record<string, number> = {};
     for (const row of rows) tally[row.key] = (tally[row.key] ?? 0) + 1;
     moving[root] = tally;
@@ -236,7 +248,9 @@ const within = async <T>(promise: Promise<T>, ms: number, what: string): Promise
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms: ${what}`)), ms);
+        timer = setTimeout(() => {
+          reject(new Error(`timed out after ${String(ms)} ms: ${what}`));
+        }, ms);
       }),
     ]);
   } finally {
@@ -258,7 +272,7 @@ const waitFor = async (what: string, ready: () => boolean, ms = 60000): Promise<
       throw new Error(
         `timed out waiting for ${what}${
           lastError
-            ? ` (last error: ${lastError instanceof Error ? lastError.message : String(lastError)})`
+            ? ` (last error: ${lastError instanceof Error ? lastError.message : valueText(lastError)})`
             : ""
         }`,
       );
@@ -283,6 +297,7 @@ try {
   // The native GPU-time instrument is opt-in; read when the window is made.
   process.env.YORE_SKIA_GPU_TIME = "1";
   desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
+  const sessionDesktop = desktop;
   await within(desktop.ready, 60000, "the native desktop");
   // Readiness, not timers: the taskbar is laid out.
   const { controlBounds } = await import("../../sdk/platform/display.ts");
@@ -297,11 +312,11 @@ try {
   const poll = window.poll.bind(window);
   (window as { poll: typeof window.poll }).poll = () => {
     const status = poll();
-    const last = gpu[gpu.length - 1];
+    const last = gpu.at(-1);
     if (status.gpuLatencyMs !== undefined && (!last || last.completed !== status.completed))
       gpu.push({
         completed: status.completed,
-        gpuLatencyMs: status.gpuLatencyMs ?? 0,
+        gpuLatencyMs: status.gpuLatencyMs,
       });
     if (status.gpuFrames) gpuFrames.push(...status.gpuFrames);
     return status;
@@ -319,6 +334,8 @@ try {
   // The surface of the last acquired frame: with the output texture on, the
   // texture itself, which holds what the screen shows between frames.
   let lastSurface: ReturnType<typeof window.acquireFrame>["surface"] | null = null;
+  const readLastSurface = (): ReturnType<typeof window.acquireFrame>["surface"] | null =>
+    lastSurface;
   const acquire = window.acquireFrame.bind(window);
   (window as { acquireFrame: typeof window.acquireFrame }).acquireFrame = (geometry) => {
     const frame = acquire(geometry);
@@ -405,7 +422,10 @@ try {
     );
   }
   const filerWindows = apps.appWindows("filer");
-  const filer = filerWindows[filerWindows.length - 1]!.rect();
+  const filer = requiredFixtureValue(
+    filerWindows[filerWindows.length - 1],
+    "Expected fixture value: filerWindows[filerWindows.length - 1]",
+  ).rect();
 
   const frames: {
     start: number;
@@ -437,7 +457,12 @@ try {
     const v = values
       .filter((x): x is number => typeof x === "number" && Number.isFinite(x))
       .sort((a, b) => a - b);
-    return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))]! : null;
+    return v.length
+      ? requiredFixtureValue(
+          v[Math.min(v.length - 1, Math.floor(q * v.length))],
+          "Expected fixture value: v[Math.min(v.length - 1, Math.floor(q * v.length))]",
+        )
+      : null;
   };
   const round = (x: number | null) => (x === null ? null : Math.round(x * 100) / 100);
   const stat = (values: (number | undefined)[]) => ({
@@ -458,6 +483,8 @@ try {
   {
     const { SkiaWindowEffects } =
       await import("../../sdk/platform/renderer/skia-window-effects.ts");
+    // This benchmark hook forwards the exact original receiver for its process lifetime.
+    // oxlint-disable-next-line typescript/unbound-method
     const read = SkiaWindowEffects.prototype.outputDamage;
     SkiaWindowEffects.prototype.outputDamage = function (
       this: InstanceType<typeof SkiaWindowEffects>,
@@ -514,11 +541,21 @@ try {
       // What each frame presented (the profiler's damage note).
       damage: {
         noted: noted.length,
-        age1: noted.filter((f) => f.damage!.bufferAge === 1).length,
-        full: noted.filter((f) => f.damage!.fraction >= 1).length,
-        empty: noted.filter((f) => f.damage!.rects === 0).length,
+        age1: noted.filter(
+          (f) => requiredFixtureValue(f.damage, "Expected fixture value: f.damage").bufferAge === 1,
+        ).length,
+        full: noted.filter(
+          (f) => requiredFixtureValue(f.damage, "Expected fixture value: f.damage").fraction >= 1,
+        ).length,
+        empty: noted.filter(
+          (f) => requiredFixtureValue(f.damage, "Expected fixture value: f.damage").rects === 0,
+        ).length,
         meanFraction: round(
-          noted.reduce((n, f) => n + f.damage!.fraction, 0) / Math.max(1, noted.length),
+          noted.reduce(
+            (n, f) =>
+              n + requiredFixtureValue(f.damage, "Expected fixture value: f.damage").fraction,
+            0,
+          ) / Math.max(1, noted.length),
         ),
       },
       skippedPresents: (window.poll().skippedPresents ?? 0) - skippedBefore,
@@ -620,7 +657,11 @@ try {
     results.push(
       await record("idle", async () => {
         const timer =
-          flashMs > 0 ? setInterval(() => bus.emit("yore.network.activity", "rx"), flashMs) : 0;
+          flashMs > 0
+            ? setInterval(() => {
+                bus.emit("yore.network.activity", "rx");
+              }, flashMs)
+            : 0;
         await sleep(idleMs);
         if (timer) clearInterval(timer);
       }),
@@ -643,7 +684,10 @@ try {
       await record("genie minimize filer", async () => {
         const began = performance.now();
         while (performance.now() - began < loadMs) {
-          const win = apps.appWindows("filer").at(-1)!;
+          const win = requiredFixtureValue(
+            apps.appWindows("filer").at(-1),
+            'Expected fixture value: apps.appWindows("filer").at(-1)',
+          );
           windowsApi.minimizeWindow(win);
           await sleep(900);
           windowsApi.restoreWindow(win);
@@ -656,9 +700,19 @@ try {
       await record("maximize and restore filer", async () => {
         const began = performance.now();
         while (performance.now() - began < loadMs) {
-          windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+          windowsApi.toggleMaximize(
+            requiredFixtureValue(
+              apps.appWindows("filer").at(-1),
+              'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+            ),
+          );
           await sleep(900);
-          windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+          windowsApi.toggleMaximize(
+            requiredFixtureValue(
+              apps.appWindows("filer").at(-1),
+              'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+            ),
+          );
           await sleep(900);
         }
       }),
@@ -671,7 +725,10 @@ try {
         while (performance.now() - began < loadMs) {
           const control = new AbortController();
           void alertDialog("A sheet", {
-            parent: apps.appWindows("filer").at(-1)!,
+            parent: requiredFixtureValue(
+              apps.appWindows("filer").at(-1),
+              'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+            ),
             signal: control.signal,
           });
           await sleep(1200);
@@ -751,7 +808,10 @@ try {
       await record("occlude: focus, maximize over the clock, close the top", async () => {
         const mail = apps.appWindows("mail").at(-1);
         const clock = apps.appWindows("clock").at(-1);
-        const f = apps.appWindows("filer").at(-1)!;
+        const f = requiredFixtureValue(
+          apps.appWindows("filer").at(-1),
+          'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+        );
         for (let i = 0; i < 3; i++) {
           mail?.activate();
           await sleep(700);
@@ -769,17 +829,30 @@ try {
         const calc = apps.appWindows("calc").at(-1);
         calc?.activate();
         await sleep(600);
-        if (calc) windowsApi.closeWindow(calc);
-        await sleep(1500);
+        if (calc) await Promise.all([windowsApi.closeWindow(calc), sleep(1500)]);
+        else await sleep(1500);
       }),
     );
   if (loads.has("covered")) {
-    apps.appWindows("filer").at(-1)!.activate();
+    requiredFixtureValue(
+      apps.appWindows("filer").at(-1),
+      'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+    ).activate();
     await sleep(600);
-    windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+    windowsApi.toggleMaximize(
+      requiredFixtureValue(
+        apps.appWindows("filer").at(-1),
+        'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+      ),
+    );
     await sleep(2000);
     results.push(await record("filer maximized over the rest", () => sleep(loadMs)));
-    windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+    windowsApi.toggleMaximize(
+      requiredFixtureValue(
+        apps.appWindows("filer").at(-1),
+        'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+      ),
+    );
     await sleep(1500);
   }
   if (loads.has("close"))
@@ -787,12 +860,15 @@ try {
       await record("close calc, then tasks", async () => {
         for (const id of ["calc", "tasks"]) {
           const win = apps.appWindows(id).at(-1);
-          if (win) windowsApi.closeWindow(win);
+          if (win) await windowsApi.closeWindow(win);
           await sleep(1500);
         }
       }),
     );
-  const after = apps.appWindows("filer").at(-1)!.rect();
+  const after = requiredFixtureValue(
+    apps.appWindows("filer").at(-1),
+    'Expected fixture value: apps.appWindows("filer").at(-1)',
+  ).rect();
   if (screenshotPath) {
     pointer("move", vw - 40, vh - 140);
     await sleep(1500);
@@ -805,7 +881,7 @@ try {
     if (!pictures) throw new Error("--pixel-check needs yoreSkiaPictures (yore.skia.pictureDebug)");
     pointer("move", vw - 40, vh - 140);
     await sleep(1500);
-    const shot = () => desktop!.renderer.screenshotPixels();
+    const shot = () => sessionDesktop.renderer.screenshotPixels();
     // Window frames (desktop coordinates, grown by a shadow margin): a
     // difference outside all of them is a display-list root's (desktop,
     // icon surface, taskbar, vignette); inside, it may be a window raster's.
@@ -833,7 +909,13 @@ try {
       for (let i = 0; i < a.data.length; i += 4) {
         let delta = 0;
         for (let c = 0; c < 4; c++)
-          delta = Math.max(delta, Math.abs(a.data[i + c]! - b.data[i + c]!));
+          delta = Math.max(
+            delta,
+            Math.abs(
+              requiredFixtureValue(a.data[i + c], "Expected fixture value: a.data[i + c]") -
+                requiredFixtureValue(b.data[i + c], "Expected fixture value: b.data[i + c]"),
+            ),
+          );
         if (!delta) continue;
         const x = (i / 4) % a.width,
           y = Math.floor(i / 4 / a.width);
@@ -875,10 +957,12 @@ try {
       const data = surface.getCanvas().readPixels(0, 0, {
         width,
         height,
-        colorType: desktop!.renderer.native.kit.ColorType.RGBA_8888,
-        alphaType: desktop!.renderer.native.kit.AlphaType.Unpremul,
-        colorSpace: desktop!.renderer.native.kit.ColorSpace.SRGB,
-      }) as Uint8Array;
+        colorType: sessionDesktop.renderer.native.kit.ColorType.RGBA_8888,
+        alphaType: sessionDesktop.renderer.native.kit.AlphaType.Unpremul,
+        colorSpace: sessionDesktop.renderer.native.kit.ColorSpace.SRGB,
+      });
+      if (!(data instanceof Uint8Array))
+        throw new TypeError("Native output readback is not RGBA bytes");
       return { width, height, data };
     };
     const fullShot = () => {
@@ -894,11 +978,13 @@ try {
     if (shown) {
       const full = fullShot();
       const partialAgain = shot();
-      const kit = desktop!.renderer.native.kit;
+      const kit = sessionDesktop.renderer.native.kit;
       const paint = new kit.Paint();
       paint.setColor(kit.Color(255, 0, 255));
-      lastSurface!.getCanvas().drawRect(kit.XYWHRect(4, 4, 6, 6), paint);
-      lastSurface!.flush();
+      requiredFixtureValue(readLastSurface(), "Native output surface missing")
+        .getCanvas()
+        .drawRect(kit.XYWHRect(4, 4, 6, 6), paint);
+      requiredFixtureValue(readLastSurface(), "Native output surface missing").flush();
       paint.delete();
       const marked = shot();
       const cleared = fullShot();

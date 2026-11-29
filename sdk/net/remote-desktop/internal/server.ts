@@ -128,10 +128,11 @@ let unsubs: Array<() => void> = [];
 
 /** A short-lived deep link pins the advertised host key; it never skips consent. */
 export async function createRemoteDesktopInvite(): Promise<string> {
-  if (!enabled.get() || isPageHidden() || !lobby?.joined || !desktopCapture()?.available())
+  const joined = () => lobby?.joined;
+  if (!enabled.get() || isPageHidden() || !joined() || !desktopCapture()?.available())
     throw new Error("Enable Remote Desktop and wait for YoreNet before making an invite");
   const identity = await loadOrCreate();
-  if (!enabled.get() || isPageHidden() || !lobby?.joined)
+  if (!enabled.get() || isPageHidden() || !joined())
     throw new Error("Remote Desktop is no longer available");
   const token = invites.issue();
   return `porthole:join?key=${identity.nostrPubkey}&invite=${token}`;
@@ -207,7 +208,7 @@ function scheduleFrame(current: HostedSession): void {
   current.timer = setTimeout(
     () => {
       current.timer = null;
-      void sendFrame(current).catch((error) => {
+      void sendFrame(current).catch((error: unknown) => {
         console.warn("[remote-desktop] frame failed", error);
         closeSession(current);
       });
@@ -217,6 +218,8 @@ function scheduleFrame(current: HostedSession): void {
 }
 
 async function sendFrame(current: HostedSession): Promise<void> {
+  // Session shutdown can happen during every asynchronous capture/encode/send.
+  const isClosed = () => current.closed;
   if (
     current.closed ||
     !current.peerJoined ||
@@ -226,7 +229,10 @@ async function sendFrame(current: HostedSession): Promise<void> {
   )
     return;
   const capture = desktopCapture();
-  if (!capture?.available()) return closeSession(current);
+  if (!capture?.available()) {
+    closeSession(current);
+    return;
+  }
   current.busy = true;
   current.dirty = false;
   const started = performance.now();
@@ -239,7 +245,7 @@ async function sendFrame(current: HostedSession): Promise<void> {
       preferPixels: current.preferPixels,
     });
     const capturedAt = performance.now();
-    if (current.closed) return;
+    if (isClosed()) return;
     const preencoded = image?.png;
     const rawPixels = image?.pixels;
     const bitmap = image?.bitmap;
@@ -294,19 +300,24 @@ async function sendFrame(current: HostedSession): Promise<void> {
       previous.every((byte, index) => byte === preencoded[index])
     )
       return;
-    const pixels = bitmap
-      ? null
-      : (rawPixels ?? (await desktopImageDecoder().decode(preencoded!, image.width, image.height)));
-    if (current.closed) return;
-    const tiles = bitmap
-      ? await current.tileEncoder.encodeBitmap(bitmap, current.deflateTiles)
-      : await current.tileEncoder.encode(pixels!, current.deflateTiles);
+    let pixels = bitmap ? null : rawPixels;
+    if (!bitmap && !pixels) {
+      if (!preencoded) throw new Error("Desktop frame has no pixel source");
+      pixels = await desktopImageDecoder().decode(preencoded, image.width, image.height);
+    }
+    if (isClosed()) return;
+    let tiles: Uint8Array | null;
+    if (bitmap) tiles = await current.tileEncoder.encodeBitmap(bitmap, current.deflateTiles);
+    else {
+      if (!pixels) throw new Error("Desktop frame has no pixel source");
+      tiles = await current.tileEncoder.encode(pixels, current.deflateTiles);
+    }
     const comparedAt = performance.now();
     if (bitmap) {
       current.slowBitmapFrames = comparedAt - capturedAt > 150 ? current.slowBitmapFrames + 1 : 0;
       if (current.slowBitmapFrames >= 2) current.preferPixels = true;
     }
-    if (current.closed) return;
+    if (isClosed()) return;
     if (tiles?.length === 0 && !current.keyframeRequired) {
       const processingMs = updateCapturePressure(current, capture.supportsScale === true, started);
       remoteDesktopFramesDebug("host-idle", {
@@ -324,21 +335,22 @@ async function sendFrame(current: HostedSession): Promise<void> {
     // changes still compare against a PNG so full-window redraws stay compact.
     let png = preencoded;
     let pngSource = preencoded ? "capture" : "none";
-    if (!png && (!canUseTiles || tilePayload!.length > 64 * 1024)) {
+    if (!png && (!canUseTiles || tilePayload.length > 64 * 1024)) {
       png = (await current.tileEncoder.encodePng()) ?? undefined;
-      if (current.closed) return;
+      if (isClosed()) return;
       if (png) pngSource = "worker";
       else {
-        png = await image.encodePng!();
+        if (!image.encodePng) throw new Error("Desktop frame has no PNG encoder");
+        png = await image.encodePng();
         pngSource = "capture-fallback";
       }
-      if (current.closed) return;
+      if (isClosed()) return;
     }
     if (png && (!png.length || png.length > MAX_IMAGE_BYTES))
       throw new Error("Desktop frame unavailable or too large");
     const encodedAt = performance.now();
-    const useTiles = canUseTiles && (!png || tilePayload!.length < png.length);
-    const payload = useTiles ? tilePayload! : png;
+    const useTiles = canUseTiles && (!png || tilePayload.length < png.length);
+    const payload = useTiles ? tilePayload : png;
     if (!payload) throw new Error("Desktop frame has no keyframe payload");
     const base = useTiles ? current.frame : 0;
     const processingMs = updateCapturePressure(current, capture.supportsScale === true, started);
@@ -348,7 +360,9 @@ async function sendFrame(current: HostedSession): Promise<void> {
     const parts = Math.ceil(payload.length / CHUNK_BYTES);
     current.awaitingAck = frame;
     current.awaitingAckAt = performance.now();
-    current.ackTimer = setTimeout(() => closeSession(current), 30_000);
+    current.ackTimer = setTimeout(() => {
+      closeSession(current);
+    }, 30_000);
     remoteDesktopFramesDebug("host-frame", {
       frame,
       encoding: useTiles ? (payload === compressed ? "tiles-deflate" : "tiles") : "png",
@@ -375,7 +389,7 @@ async function sendFrame(current: HostedSession): Promise<void> {
     const sendStarted = performance.now();
     const chunks = current.room.byteChannel("pixels");
     for (let part = 0; part < parts; part++) {
-      if (current.closed) return;
+      if (isClosed()) return;
       const bytes = payload.subarray(part * CHUNK_BYTES, (part + 1) * CHUNK_BYTES);
       await chunks.sendAwait(bytes, current.peer, {
         v: VERSION,
@@ -458,11 +472,17 @@ async function accept(value: unknown, from: string, room: Room, started: number)
   if (cancelledRequests.get(`${from}:${request.id}`)?.nonce === request.nonce) return;
   if (requestReplay.has(`${from}:${request.id}`)) return;
   requestReplay.set(`${from}:${request.id}`, now + 120_000);
-  if (requestReplay.size > 256) requestReplay.delete(requestReplay.keys().next().value!);
+  if (requestReplay.size > 256) {
+    const oldest = requestReplay.keys().next();
+    if (!oldest.done) requestReplay.delete(oldest.value);
+  }
   for (const [peer, last] of peerRequestAt) if (now - last > 120_000) peerRequestAt.delete(peer);
   if (now - (peerRequestAt.get(from) ?? 0) < 5000) return;
   peerRequestAt.set(from, now);
-  if (peerRequestAt.size > 256) peerRequestAt.delete(peerRequestAt.keys().next().value!);
+  if (peerRequestAt.size > 256) {
+    const oldest = peerRequestAt.keys().next();
+    if (!oldest.done) peerRequestAt.delete(oldest.value);
+  }
   // A blocked requester hears the same "denied" a person's Deny gives.
   if (access.decide(request.pubkey, "view") === "blocked") {
     await reply(room, request, false, "", "", "denied");
@@ -485,15 +505,23 @@ async function accept(value: unknown, from: string, room: Room, started: number)
     nonce: request.nonce,
     abort: new AbortController(),
   };
+  const isCancelled = () => approval.abort.signal.aborted;
   pendingApproval = approval;
   let approved = false;
   try {
     let stopWaiting = () => {};
     const cancelled = new Promise<null>((resolve) => {
-      if (approval.abort.signal.aborted) return resolve(null);
-      const listener = () => resolve(null);
+      if (approval.abort.signal.aborted) {
+        resolve(null);
+        return;
+      }
+      const listener = () => {
+        resolve(null);
+      };
       approval.abort.signal.addEventListener("abort", listener, { once: true });
-      stopWaiting = () => approval.abort.signal.removeEventListener("abort", listener);
+      stopWaiting = () => {
+        approval.abort.signal.removeEventListener("abort", listener);
+      };
     });
     try {
       approved =
@@ -511,8 +539,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
     } finally {
       stopWaiting();
     }
-    if (approval.abort.signal.aborted || generation !== started || !enabled.get() || !room.joined)
-      return;
+    if (isCancelled() || generation !== started || !enabled.get() || !room.joined) return;
     if (!approved || !desktopCapture()?.available()) {
       await reply(room, request, false, "", "", approved ? "unavailable" : "denied");
       return;
@@ -524,7 +551,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       privateRoom.leave();
       throw new Error("Remote Desktop peer identity changed during private-room join");
     }
-    if (approval.abort.signal.aborted || generation !== started || !enabled.get()) {
+    if (isCancelled() || generation !== started || !enabled.get()) {
       privateRoom.leave();
       return;
     }
@@ -602,7 +629,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       if (current.ackTimer) clearTimeout(current.ackTimer);
       current.ackTimer = null;
       current.awaitingAck = 0;
-      current.presentedFrame = payload.frame as number;
+      current.presentedFrame = payload.frame;
       scheduleFrame(current);
     });
     privateRoom.channel("resync").onMessage(({ from: sender, data }) => {
@@ -674,7 +701,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
             .send({ sid, control: current.control, lease: current.controlLease }, from);
           notifyServicesChanged();
         })
-        .catch((error) => {
+        .catch((error: unknown) => {
           console.warn("[remote-desktop] control request failed", error);
         })
         .finally(() => {
@@ -745,7 +772,10 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         return;
       }
       const remote = desktopRemoteInput();
-      if (!remote) return revokeRemoteDesktopControl();
+      if (!remote) {
+        revokeRemoteDesktopControl();
+        return;
+      }
       try {
         if (input.type === "pointer") remote.pointer(input.sample);
         else if (input.type === "wheel") remote.wheel(input.sample);
@@ -814,7 +844,9 @@ async function accept(value: unknown, from: string, room: Room, started: number)
             current.deflateTiles = current.deflateRequested;
           }
         })
-        .catch((error) => console.warn("[remote-desktop] binding failed", error))
+        .catch((error: unknown) => {
+          console.warn("[remote-desktop] binding failed", error);
+        })
         .finally(() => {
           current.bindingPending = false;
         });
@@ -840,7 +872,9 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       else if (current.control && Date.now() - current.lastHeartbeat > 3500)
         revokeRemoteDesktopControl();
     }, 1000);
-    current.joinTimer = setTimeout(() => closeSession(current), 30_000);
+    current.joinTimer = setTimeout(() => {
+      closeSession(current);
+    }, 30_000);
     await reply(room, request, true, sid, secret);
   } catch (error) {
     console.warn("[remote-desktop] request failed", error);
@@ -880,20 +914,22 @@ async function startLobby(): Promise<void> {
       return;
     }
     lobby = room;
-    releaseLobby = lease.release;
+    releaseLobby = lease.release.bind(lease);
     lobbyCleanups.push(
       room.channel("request").onMessage(({ from, data }) => {
-        void accept(data, from, room, started).catch((error) =>
-          console.warn("[remote-desktop] invalid request", error),
-        );
+        void accept(data, from, room, started).catch((error: unknown) => {
+          console.warn("[remote-desktop] invalid request", error);
+        });
       }),
       room.channel("cancel").onMessage(({ from, data }) => {
         const cancel = parseRequestCancel(data);
         if (!cancel) return;
         const key = `${from}:${cancel.id}`;
         cancelledRequests.set(key, { nonce: cancel.nonce, expires: Date.now() + 120_000 });
-        if (cancelledRequests.size > 256)
-          cancelledRequests.delete(cancelledRequests.keys().next().value!);
+        if (cancelledRequests.size > 256) {
+          const oldest = cancelledRequests.keys().next();
+          if (!oldest.done) cancelledRequests.delete(oldest.value);
+        }
         if (
           pendingApproval?.peer === from &&
           pendingApproval.id === cancel.id &&
@@ -926,11 +962,16 @@ async function startLobby(): Promise<void> {
       if (started !== generation || lobby !== room || !enabled.get()) return;
       room.channel("hello").send({ ...next, sig });
     };
-    const sendHello = () =>
-      void announce().catch((error) => console.warn("[remote-desktop] hello failed", error));
+    const sendHello = () => {
+      announce().catch((error: unknown) => {
+        console.warn("[remote-desktop] hello failed", error);
+      });
+    };
     sendHello();
     const timer = setInterval(sendHello, 15_000);
-    lobbyCleanups.push(() => clearInterval(timer), room.onJoin(sendHello));
+    lobbyCleanups.push(() => {
+      clearInterval(timer);
+    }, room.onJoin(sendHello));
   } catch (error) {
     if (started === generation) stopLobby();
     throw error;
@@ -944,7 +985,9 @@ async function startLobby(): Promise<void> {
 }
 
 function tryStartLobby(): void {
-  void startLobby().catch((error) => console.warn("[remote-desktop] lobby failed", error));
+  void startLobby().catch((error: unknown) => {
+    console.warn("[remote-desktop] lobby failed", error);
+  });
 }
 
 function stopLobby(): void {
@@ -968,7 +1011,9 @@ export async function start(): Promise<void> {
   registerService("remote-desktop", {
     label: "Remote Desktop",
     isActive: () => enabled.get() && !!session,
-    quit: () => stopRemoteDesktopSession(),
+    quit: () => {
+      stopRemoteDesktopSession();
+    },
   });
   unsubs = [
     enabled.on(() => {
@@ -1020,7 +1065,9 @@ export async function start(): Promise<void> {
     )
       tryStartLobby();
   }, 3000);
-  unsubs.push(() => clearInterval(availabilityTimer));
+  unsubs.push(() => {
+    clearInterval(availabilityTimer);
+  });
   if (enabled.get()) await startLobby();
 }
 

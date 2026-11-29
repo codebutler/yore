@@ -42,7 +42,10 @@ export function clearMusic() {
 
 /** Tell presence that this user is busy until a desktop-clock time. */
 export function setMeeting(meeting: ActivityMeeting | null): void {
-  if (meeting === null) return clearMeeting();
+  if (meeting === null) {
+    clearMeeting();
+    return;
+  }
   if (!Number.isFinite(meeting.until)) throw new RangeError("Meeting end must be finite");
   const label =
     typeof meeting.label === "string" ? meeting.label.trim().slice(0, 80) || null : null;

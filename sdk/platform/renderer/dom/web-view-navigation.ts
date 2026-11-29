@@ -35,8 +35,8 @@ export function wireIframeNav(
     if (!doc) return;
     if (onLink) {
       doc.addEventListener("click", (e) => {
-        const t = e.target as HTMLElement;
-        const a = t && t.closest ? t.closest("a[href]") : null;
+        const t = e.target;
+        const a = t instanceof Element ? t.closest("a[href]") : null;
         if (!a) return;
         e.preventDefault();
         const href = a.getAttribute("href");
@@ -45,16 +45,13 @@ export function wireIframeNav(
     }
     if (onPost || onGet) {
       doc.addEventListener("submit", (e) => {
-        const t = e.target as HTMLElement;
-        const form: HTMLFormElement | null = t && t.closest ? t.closest("form") : null;
+        const t = e.target;
+        const form = t instanceof Element ? t.closest("form") : null;
         if (!form) return;
         e.preventDefault();
         /** @type {Record<string, string>} */
         const fields: Record<string, string> = {};
-        const submitter = (e as SubmitEvent).submitter as
-          | HTMLButtonElement
-          | HTMLInputElement
-          | null;
+        const submitter = e.submitter as HTMLButtonElement | HTMLInputElement | null;
         for (const [k, v] of new FormData(form, submitter)) {
           fields[k] = typeof v === "string" ? v : "";
         }

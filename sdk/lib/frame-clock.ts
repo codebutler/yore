@@ -22,10 +22,16 @@ export function requestFrame(callback: (time: number) => void): number {
   };
   if (hasAnimationFrames(scope)) {
     const id = scope.requestAnimationFrame(run);
-    pending.set(token, () => scope.cancelAnimationFrame(id));
+    pending.set(token, () => {
+      scope.cancelAnimationFrame(id);
+    });
   } else {
-    const id = setTimeout(() => run(performance.now()), 16);
-    pending.set(token, () => clearTimeout(id));
+    const id = setTimeout(() => {
+      run(performance.now());
+    }, 16);
+    pending.set(token, () => {
+      clearTimeout(id);
+    });
   }
   return token;
 }

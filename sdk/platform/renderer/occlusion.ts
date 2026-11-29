@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Window occlusion — which windows of a back-to-front stack cannot be seen.
 //
 // Pure geometry, no DOM (bun-tested). The compositor feeds it what it drew.
@@ -59,7 +60,7 @@ export function occludedFlags(entries: readonly OcclusionEntry[]): boolean[] {
     if (!(entry.rect.width > 0) || !(entry.rect.height > 0)) return false;
     let visible: OcclusionRect[] = [entry.rect];
     for (let above = index + 1; above < entries.length && visible.length > 0; above++) {
-      const cover = entries[above];
+      const cover = itemAt(entries, above);
       if (!cover?.opaque) continue;
       visible = visible.flatMap((part) => subtract(part, cover.rect));
       if (visible.length > MAX_FRAGMENTS) return false;

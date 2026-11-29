@@ -49,7 +49,8 @@ export function armTurnPump(
   ctrl: Int32Array,
   turnIdx: number,
   idleValue: number,
-  service: () => boolean | void | Promise<boolean | void>,
+  // Completion is adopted; only the literal false means another owner holds the turn.
+  service: () => unknown,
   isClosed: () => boolean,
 ): boolean {
   if (!waitAsyncFn) {
@@ -77,10 +78,15 @@ export function armTurnPump(
     const wake = (): void => {
       if (isClosed()) return;
       wakes++;
-      if (wakes <= 3 || wakes % 2000 === 0) console.log(`[sab-pump] wake #${wakes}`);
+      if (wakes <= 3 || wakes % 2000 === 0) console.log(`[sab-pump] wake #${String(wakes)}`);
       void Promise.resolve()
         .then(() => service()) // turn-guarded — spurious wakes no-op
-        .catch((err) => console.error("[sab-pump] service error", err))
+        .catch((err: unknown) => {
+          // This completion feeds the next turn decision. Preserve a host logger's
+          // incidental return, receiver and call-time method lookup.
+          const logger: { error(...args: unknown[]): unknown } = console;
+          return logger.error("[sab-pump] service error", err);
+        })
         .then((served) => {
           if (isClosed()) return;
           // The fallback postMessage path may have claimed an async round

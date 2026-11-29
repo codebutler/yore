@@ -7,7 +7,6 @@ test("session debug records a pthread error even without detailed thread tracing
   const sent: unknown[] = [];
   class FakeWorker {
     readonly listeners = new Map<string, ((event: unknown) => void)[]>();
-    constructor(_url: string | URL, _options?: WorkerOptions) {}
     addEventListener(type: string, listener: (event: unknown) => void) {
       this.listeners.set(type, [...(this.listeners.get(type) || []), listener]);
     }
@@ -47,7 +46,6 @@ test("a thread death line reports memBytes only when the thread sent it", () => 
   const sent: { type?: string; text?: string }[] = [];
   class FakeWorker {
     readonly listeners = new Map<string, ((event: unknown) => void)[]>();
-    constructor(_url: string | URL, _options?: WorkerOptions) {}
     addEventListener(type: string, listener: (event: unknown) => void) {
       this.listeners.set(type, [...(this.listeners.get(type) || []), listener]);
     }
@@ -56,7 +54,7 @@ test("a thread death line reports memBytes only when the thread sent it", () => 
       for (const listener of this.listeners.get(type) || []) listener(event);
     }
   }
-  const death = (worker: FakeWorker, extra: Record<string, unknown>) =>
+  const death = (worker: FakeWorker, extra: Record<string, unknown>) => {
     worker.emit("message", {
       data: {
         geckoThread: "death",
@@ -67,6 +65,7 @@ test("a thread death line reports memBytes only when the thread sent it", () => 
       },
       stopImmediatePropagation() {},
     });
+  };
   try {
     self.Worker = FakeWorker as unknown as typeof Worker;
     self.postMessage = ((message: { type?: string; text?: string }) =>

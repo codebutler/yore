@@ -1,3 +1,5 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { acquireResourceLock, createMemoryLockManager, resourceLocksSupported } from "./locks.ts";
 
@@ -15,17 +17,19 @@ describe("acquireResourceLock (no LockManager)", () => {
   test("fail-open: returns a no-op held lock", async () => {
     const lock = await acquireResourceLock("yore.test.a");
     expect(lock).not.toBeNull();
-    expect(lock!.name).toBe("yore.test.a");
-    expect(lock!.held).toBe(true);
-    await lock!.release();
-    expect(lock!.held).toBe(false);
+    expect(requireFixture(lock, "locks.test.ts:18: expected lock").name).toBe("yore.test.a");
+    expect(requireFixture(lock, "locks.test.ts:19: expected lock").held).toBe(true);
+    await requireFixture(lock, "locks.test.ts:20: expected lock").release();
+    expect(requireFixture(lock, "locks.test.ts:21: expected lock").held).toBe(false);
     // second release is fine
-    await lock!.release();
-    expect(lock!.held).toBe(false);
+    await requireFixture(lock, "locks.test.ts:23: expected lock").release();
+    expect(requireFixture(lock, "locks.test.ts:24: expected lock").held).toBe(false);
   });
 
-  test("rejects an empty name", async () => {
-    expect(acquireResourceLock("")).rejects.toThrow(/name is required/);
+  test("rejects an empty name", () => {
+    return fixturePromise(() => {
+      expect(acquireResourceLock("")).rejects.toThrow(/name is required/);
+    });
   });
 });
 
@@ -38,10 +42,10 @@ describe("acquireResourceLock (memory LockManager)", () => {
     const b = await acquireResourceLock("yore.machines.vm:1", { locks });
     expect(b).toBeNull();
 
-    await a!.release();
+    await requireFixture(a, "locks.test.ts:41: expected a").release();
     const c = await acquireResourceLock("yore.machines.vm:1", { locks });
     expect(c?.held).toBe(true);
-    await c!.release();
+    await requireFixture(c, "locks.test.ts:44: expected c").release();
   });
 
   test("different names do not contend", async () => {
@@ -50,18 +54,18 @@ describe("acquireResourceLock (memory LockManager)", () => {
     const b = await acquireResourceLock("yore.machines.vm:b", { locks });
     expect(a?.held).toBe(true);
     expect(b?.held).toBe(true);
-    await a!.release();
-    await b!.release();
+    await requireFixture(a, "locks.test.ts:53: expected a").release();
+    await requireFixture(b, "locks.test.ts:54: expected b").release();
   });
 
   test("release is idempotent and frees the name for the next acquirer", async () => {
     const locks = createMemoryLockManager();
     const a = await acquireResourceLock("yore.test.idem", { locks });
-    await a!.release();
-    await a!.release();
+    await requireFixture(a, "locks.test.ts:60: expected a").release();
+    await requireFixture(a, "locks.test.ts:61: expected a").release();
     const b = await acquireResourceLock("yore.test.idem", { locks });
     expect(b?.held).toBe(true);
-    await b!.release();
+    await requireFixture(b, "locks.test.ts:64: expected b").release();
   });
 
   test("ifAvailable:false waits until the holder releases", async () => {
@@ -81,10 +85,10 @@ describe("acquireResourceLock (memory LockManager)", () => {
     await Promise.resolve();
     expect(got).toBeUndefined();
 
-    await a!.release();
+    await requireFixture(a, "locks.test.ts:84: expected a").release();
     const b = await pending;
     expect(b?.held).toBe(true);
     expect(b?.name).toBe("yore.test.wait");
-    await b!.release();
+    await requireFixture(b, "locks.test.ts:88: expected b").release();
   });
 });

@@ -37,6 +37,7 @@ import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Widget, buttonColor, ch, foregroundColor, INHERIT_PAINT, inputColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with
  *  a changed record for the same id (a shell's OSC title, an editor's dirty
@@ -146,7 +147,7 @@ export class DocumentTabs extends Widget {
         return this.#tabs.get().findIndex((tab) => tab.id === id);
       },
       activate: (index) => {
-        const tab = this.#tabs.get()[index];
+        const tab = itemAt(this.#tabs.get(), index);
         if (tab) this.#activate(tab.id);
       },
     });
@@ -178,7 +179,9 @@ export class DocumentTabs extends Widget {
           this.#applyPaneVisibility();
           this.#empty?.hidden(tabs.length > 0);
         });
-        this.afterMount(() => this.#overflow.reflow("tabs"));
+        this.afterMount(() => {
+          this.#overflow.reflow("tabs");
+        });
       }),
     );
     this.own(
@@ -189,7 +192,9 @@ export class DocumentTabs extends Widget {
           this.#applyPaneVisibility();
         });
         // An active tab past the strip's edge (a new tab, a Ctrl+Tab) scrolls in.
-        this.afterMount(() => this.#overflow.reflow("active"));
+        this.afterMount(() => {
+          this.#overflow.reflow("active");
+        });
       }),
     );
   }
@@ -418,7 +423,9 @@ export class DocumentTabs extends Widget {
         .hover(new Style().foreground(foregroundColor(0.85)).background(foregroundColor(0.05)))
         .bindSelected(active)
         .selectedStyle(new Style().foreground(foregroundColor(1)).background(inputColor()))
-        .onClick(() => this.#activate(tab.id)),
+        .onClick(() => {
+          this.#activate(tab.id);
+        }),
     )
       .onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
@@ -442,7 +449,9 @@ export class DocumentTabs extends Widget {
         title.get();
         // A live title (an OSC rename) changes the row's width without
         // resizing the strip — and a hidden row reports no resize at all.
-        this.afterMount(() => this.#overflow.reflow("title"));
+        this.afterMount(() => {
+          this.#overflow.reflow("title");
+        });
       }),
     );
     return row;

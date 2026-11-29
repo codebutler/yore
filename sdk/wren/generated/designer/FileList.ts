@@ -104,7 +104,7 @@ export const FileListDesign: DesignerControl = {
       kind: "path",
       setter: "folder",
       reader: "getFolder",
-      default: "/Home/Documents",
+      default: "documents",
     },
     {
       key: "font",
@@ -244,4 +244,5 @@ export const FileListDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  order: 150,
 };

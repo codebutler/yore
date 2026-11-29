@@ -16,32 +16,33 @@ import {
   type LinuxStateBaseSource,
   type LinuxStateBaseline,
 } from "../../../lib/linux/internal/state-baseline.ts";
+import { discPath } from "./discs.ts";
 
 const CHANNEL_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux/latest.json";
-const DISCS_DIR = "/Home/Library/Discs";
+// `sidecar` is a file name in the discs folder (`discPath`).
 type LinuxImageFiles = { isoName: string; sidecar: string; pkgId: string };
 const LEGACY_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
   // Preserve the original filenames for MMU so existing installs keep working.
   mmu: {
     isoName: "linux.iso",
-    sidecar: `${DISCS_DIR}/linux.channel.json`,
+    sidecar: "linux.channel.json",
     pkgId: "linux",
   },
   nommu: {
     isoName: "linux-nommu.iso",
-    sidecar: `${DISCS_DIR}/linux-nommu.channel.json`,
+    sidecar: "linux-nommu.channel.json",
     pkgId: "linux-nommu",
   },
 };
 const PRESEEDED_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
   mmu: {
     isoName: "linux-installed.iso",
-    sidecar: `${DISCS_DIR}/linux-installed.channel.json`,
+    sidecar: "linux-installed.channel.json",
     pkgId: "linux-installed",
   },
   nommu: {
     isoName: "linux-installed-nommu.iso",
-    sidecar: `${DISCS_DIR}/linux-installed-nommu.channel.json`,
+    sidecar: "linux-installed-nommu.channel.json",
     pkgId: "linux-installed-nommu",
   },
 };
@@ -52,7 +53,7 @@ function filesForIsoName(mode: LinuxMode, isoName: string): LinuxImageFiles {
   }
   return {
     isoName,
-    sidecar: `${DISCS_DIR}/${isoName}.channel.json`,
+    sidecar: `${isoName}.channel.json`,
     pkgId: mode === "mmu" ? "linux-installed" : "linux-installed-nommu",
   };
 }
@@ -81,6 +82,42 @@ interface LinuxLatestPointer extends LinuxVariantPointer {
   defaultVariant?: LinuxMode;
   variants?: Partial<Record<LinuxMode, LinuxVariantPointer>>;
   installedVariants?: Partial<Record<LinuxMode, LinuxVariantPointer>>;
+}
+
+interface LinuxChannelSidecar {
+  minEngine?: number;
+  nixCacheBaseUrl?: string | null;
+  source?: LinuxStateBaseSource;
+}
+
+function isStateBaseSource(value: unknown): value is LinuxStateBaseSource {
+  if (!value || typeof value !== "object") return false;
+  const source: Partial<Record<keyof LinuxStateBaseSource, unknown>> = value;
+  return (
+    typeof source.id === "string" &&
+    typeof source.pkgId === "string" &&
+    typeof source.isoName === "string" &&
+    (typeof source.version === "string" || typeof source.version === "number") &&
+    typeof source.url === "string" &&
+    typeof source.bytes === "number" &&
+    typeof source.sha256 === "string" &&
+    typeof source.minEngine === "number" &&
+    (source.nixCacheBaseUrl === null || typeof source.nixCacheBaseUrl === "string")
+  );
+}
+
+function isChannelSidecar(value: unknown): value is LinuxChannelSidecar {
+  if (!value || typeof value !== "object") return false;
+  const fields: { minEngine?: unknown; nixCacheBaseUrl?: unknown; source?: unknown } = value;
+  if (
+    (fields.minEngine !== undefined && typeof fields.minEngine !== "number") ||
+    (fields.nixCacheBaseUrl !== undefined &&
+      fields.nixCacheBaseUrl !== null &&
+      typeof fields.nixCacheBaseUrl !== "string") ||
+    (fields.source !== undefined && !isStateBaseSource(fields.source))
+  )
+    return false;
+  return true;
 }
 
 type ResolvedLinuxChannel = {
@@ -138,7 +175,7 @@ export class EngineTooOldError extends Error {
   constructor(have: number, need: number) {
     super(
       `A newer Linux system is available — reload YoreOS to update. ` +
-        `(engine ABI ${have}, image needs ${need})`,
+        `(engine ABI ${String(have)}, image needs ${String(need)})`,
     );
     this.name = "EngineTooOldError";
     this.have = have;
@@ -154,7 +191,7 @@ export class ImageTooOldError extends Error {
   constructor(have: number, imageAbi: number) {
     super(
       `The Linux system image is out of date for this version of pc and needs to ` +
-        `be rebuilt — please try again later. (engine ABI ${have}, image ABI ${imageAbi})`,
+        `be rebuilt — please try again later. (engine ABI ${String(have)}, image ABI ${String(imageAbi)})`,
     );
     this.name = "ImageTooOldError";
     this.have = have;
@@ -196,7 +233,7 @@ export async function resolveLinuxChannel({
 } = {}): Promise<ResolvedLinuxChannel> {
   try {
     const resp = await fetchImpl(CHANNEL_URL, { cache: "no-store" });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
     const m = (await resp.json()) as LinuxLatestPointer;
     // Schema 3 publishes browser-ready installed baselines beside the legacy
     // variants. Old clients ignore installedVariants and keep receiving their
@@ -225,10 +262,10 @@ export async function resolveLinuxChannel({
     };
   } catch (err) {
     let files = PRESEEDED_MODE_FILES[mode];
-    let existing = stat ? await stat(`${DISCS_DIR}/${files.isoName}`) : null;
+    let existing = stat ? await stat(discPath(files.isoName)) : null;
     if (!existing) {
       files = LEGACY_MODE_FILES[mode];
-      existing = stat ? await stat(`${DISCS_DIR}/${files.isoName}`) : null;
+      existing = stat ? await stat(discPath(files.isoName)) : null;
     }
     if (!existing) throw err;
     // Offline: the installed image already passed the ABI guard when installed,
@@ -321,14 +358,13 @@ export async function ensureLinuxImage(
   // returns the sentinel 0, so read the ABI persisted in the sidecar at install;
   // a legacy sidecar predates it → unknown → skip the check (best-effort, boots).
   let imageAbi: number | null = ch.minEngine;
-  let sidecar: {
-    minEngine?: number;
-    nixCacheBaseUrl?: string | null;
-    source?: LinuxStateBaseSource;
-  } | null = null;
+  let sidecar: LinuxChannelSidecar | null = null;
   if (ch.offline) {
     try {
-      sidecar = JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+      const parsed: unknown = JSON.parse(
+        await (await vfs.readBlob(discPath(files.sidecar))).text(),
+      );
+      sidecar = isChannelSidecar(parsed) ? parsed : null;
       imageAbi = sidecar?.minEngine ?? null;
     } catch {
       imageAbi = null;
@@ -380,6 +416,8 @@ export async function ensureLinuxImage(
 
   // Persist / read the channel sidecar for offline boots.
   let nixCacheBaseUrl = ch.nixCacheBaseUrl;
+  // Retain the legacy fallback for sparse injected/older channel descriptors.
+  const sourceEntry: { bytes?: number } = ch.entry;
   if (!ch.offline) {
     const source: LinuxStateBaseSource = {
       id: String(ch.entry.version),
@@ -387,12 +425,12 @@ export async function ensureLinuxImage(
       isoName: files.isoName,
       version: ch.entry.version,
       url: ch.entry.url ?? "",
-      bytes: ch.entry.bytes ?? 0,
+      bytes: sourceEntry.bytes ?? 0,
       sha256: ch.entry.sha256 ?? "",
       minEngine: ch.minEngine,
       nixCacheBaseUrl,
     };
-    await vfs.write(files.sidecar, {
+    await vfs.write(discPath(files.sidecar), {
       type: "file",
       blob: new Blob(
         [
@@ -410,7 +448,12 @@ export async function ensureLinuxImage(
     });
   } else {
     try {
-      sidecar ??= JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+      if (sidecar === null) {
+        const parsed: unknown = JSON.parse(
+          await (await vfs.readBlob(discPath(files.sidecar))).text(),
+        );
+        sidecar = isChannelSidecar(parsed) ? parsed : null;
+      }
       nixCacheBaseUrl = sidecar?.nixCacheBaseUrl ?? null;
     } catch {
       nixCacheBaseUrl = null;
@@ -420,11 +463,15 @@ export async function ensureLinuxImage(
   const read = async (name: string) => vfs.readBlob(`${mountPath}/${name}`);
   const vmlinux = await read("vmlinux.wasm");
   const initramfs = await read("initramfs.cpio.gz");
-  const manifest = JSON.parse(await (await read("manifest.json")).text()) as {
-    minEngine?: number;
-    [key: string]: unknown;
-  };
-  if (manifest.minEngine != null) checkImageAbi(manifest.minEngine);
+  const manifest: unknown = JSON.parse(await (await read("manifest.json")).text());
+  if (!manifest || typeof manifest !== "object")
+    throw new Error("Linux image manifest is invalid.");
+  const imageFields: { minEngine?: unknown } = manifest;
+  const manifestAbi = imageFields.minEngine;
+  if (manifestAbi != null) {
+    if (typeof manifestAbi !== "number") throw new Error("Linux image ABI is invalid.");
+    checkImageAbi(manifestAbi);
+  }
   const baselineManifest = parseStateBaselineManifest(manifest, mode);
   if (!baselineManifest) {
     const squashfs = await (await read("base.squashfs")).arrayBuffer();
@@ -437,9 +484,9 @@ export async function ensureLinuxImage(
       isoName: files.isoName,
       version: ch.entry.version,
       url: ch.entry.url ?? "",
-      bytes: ch.entry.bytes ?? 0,
+      bytes: sourceEntry.bytes ?? 0,
       sha256: ch.entry.sha256 ?? "",
-      minEngine: manifest.minEngine ?? ch.minEngine,
+      minEngine: manifestAbi ?? ch.minEngine,
       nixCacheBaseUrl,
     };
   return {

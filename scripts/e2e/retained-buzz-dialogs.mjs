@@ -1,3 +1,7 @@
+/** @import {Locator} from "playwright" */
+/** @import {Window as ToolkitWindow} from "../../sdk/gui/toolkit.ts" */
+/** @import {mountToolkitWindow} from "../../sdk/system/windows/toolkit-app.ts" */
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Controls, callbacks, lifecycle, and visual proof for Buzz's utility dialogs.
 
 import assert from "node:assert/strict";
@@ -7,12 +11,15 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 780 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
+/** @param {Locator} control */
 const activate = async (control) => {
   await control.focus();
   await page.keyboard.press("Enter");
@@ -29,9 +36,14 @@ try {
       await import("/sdk/system/windows/toolkit-app.ts");
     const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
     const dialogs = await import("/apps/buzz/dialogs.ts");
-    const proof = (window.__buzzDialogsProof = { calls: [], entries: {} });
+    /** @type {NonNullable<Window["__buzzDialogsProof"]>} */
+    const proof = { calls: [], entries: {} };
+    window.__buzzDialogsProof = proof;
 
+    /** @param {string} name @param {string} title @param {{left:number,top:number}} frame
+     * @param {(window:ToolkitWindow,close:()=>void)=>{root:ToolkitWindow,dispose:()=>void}} build */
     async function mount(name, title, frame, build) {
+      /** @type {Awaited<ReturnType<typeof mountToolkitWindow<{root:ToolkitWindow,dispose:()=>void}>>>|undefined} */
       let result;
       result = await mountToolkitWindow(
         {
@@ -44,11 +56,19 @@ try {
           noTaskButton: true,
           noResize: true,
         },
-        (chrome) => build(chrome, () => void closeWindow(result.win)),
+        (chrome) =>
+          build(chrome, () => {
+            if (!result) throw new Error("Dialog is not initialized");
+            void closeWindow(result.win);
+          }),
       );
-      proof.entries[name] = { win: result.win, view: result.value };
-      onWindowClose(result.win, () => result.value.dispose());
-      result.win.setFrame?.(frame);
+      const view = result.value;
+      if (!view) throw new Error("Dialog view is missing");
+      proof.entries[name] = { win: result.win, view };
+      onWindowClose(result.win, () => {
+        view.dispose();
+      });
+      result.win.move(frame.left, frame.top);
       showWindowGroup(result.win);
       return result;
     }
@@ -59,13 +79,16 @@ try {
         : dialogs.buildPrefsView(chrome, {
             read: () => ({
               screenName: "Buzz Proof",
+              autoConnect: false,
+              shareMeetings: false,
+              awayDuringMeetings: false,
               profile: "Retained profile proof",
               soundsEnabled: true,
               sendReadReceipts: true,
               shareActivity: true,
             }),
             onSave: (next) => {
-              proof.calls.push(`save:${next.screenName}:${next.soundsEnabled}`);
+              proof.calls.push(`save:${next.screenName}:${String(next.soundsEnabled)}`);
               close();
             },
             onClose: close,
@@ -99,13 +122,14 @@ try {
         fromName: "Alyx",
         roomSlug: "retained-lounge",
         password: "secret",
-        onAccept: ({ roomSlug, password }) => proof.calls.push(`accept:${roomSlug}:${password}`),
+        onAccept: ({ roomSlug, password }) =>
+          proof.calls.push(`accept:${roomSlug}:${String(password)}`),
         onClose: close,
       }),
     );
     await mount("join", "Join a Chat", { left: 755, top: 385 }, (chrome, close) =>
       dialogs.buildJoinChatView(chrome, {
-        onJoin: (slug, password) => proof.calls.push(`join:${slug}:${password}`),
+        onJoin: (slug, password) => proof.calls.push(`join:${slug}:${String(password)}`),
         onClose: close,
       }),
     );
@@ -126,19 +150,22 @@ try {
   const phase = referenceOnly ? "before" : "after";
   const shots = Object.fromEntries(
     await Promise.all(
-      [
+      /** @type {[string,Locator][]} */ ([
         ["preferences", prefs],
         ["away", away],
         ["get-info", getinfo],
         ["invitation", invite],
         ["join", join],
-      ].map(async ([name, dialog]) => {
+      ]).map(async ([name, dialog]) => {
         const path = `${out}/pc-950-buzz-${name}-${phase}.png`;
         await dialog.screenshot({ path });
-        return [name, path];
+        /** @type {[string,string]} */
+        const entry = [name, path];
+        return entry;
       }),
     ),
   );
+  /** @type {Partial<Record<string,[number,number]>>} */
   const expectedSizes = {
     preferences: [302, 300],
     away: [382, 259],
@@ -157,12 +184,7 @@ try {
     for (const path of Object.values(shots)) console.log(`SHOT ${path}`);
   } else {
     for (const dialog of [prefs, away, getinfo, invite, join]) {
-      assert.equal(
-        await dialog.evaluate((win) =>
-          Boolean(win.$root.querySelector('[data-yore-recipe="window"]')),
-        ),
-        true,
-      );
+      assert.equal(await dialog.evaluate((win) => Boolean(window.__pcE2E?.root(win))), true);
     }
 
     assert.equal(await prefs.getByRole("textbox").count(), 2);
@@ -196,7 +218,7 @@ try {
     await activate(join.getByRole("button", { name: "Go Chat", exact: true }));
     await join.waitFor({ state: "detached", timeout: 5_000 });
 
-    assert.deepEqual(await page.evaluate(() => window.__buzzDialogsProof.calls), [
+    assert.deepEqual(await page.evaluate(() => window.__buzzDialogsProof?.calls), [
       "save:Buzz Proof Saved:false",
       "away:At lunch",
       "accept:retained-lounge:secret",
@@ -205,9 +227,9 @@ try {
     assert.deepEqual(
       await page.evaluate(() =>
         Object.fromEntries(
-          Object.entries(window.__buzzDialogsProof.entries).map(([name, entry]) => [
+          Object.entries(window.__buzzDialogsProof?.entries ?? {}).map(([name, entry]) => [
             name,
-            entry.view.root.lifecycle,
+            entry?.view.root.lifecycle,
           ]),
         ),
       ),

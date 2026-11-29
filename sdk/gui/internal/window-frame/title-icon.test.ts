@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
@@ -32,8 +33,14 @@ function fixture() {
     frame: { name: "notes.txt", document: true, documentIcon: "px-file-text" },
   });
   const frame = windowFrameNode(win);
-  const title = find(frame, (node) => node.kind === "window-title")!;
-  const icon = find(frame, (node) => node instanceof WindowTitleIcon)!;
+  const title = requiredFixtureValue(
+    find(frame, (node) => node.kind === "window-title"),
+    'sdk/gui/internal/window-frame/title-icon.test.ts requires find(frame, (node) => node.kind === "window-title")',
+  );
+  const icon = requiredFixtureValue(
+    find(frame, (node) => node instanceof WindowTitleIcon),
+    "sdk/gui/internal/window-frame/title-icon.test.ts requires find(frame, (node) => node instanceof WindowTitleIcon)",
+  );
   host.renderer.command = (tree, request) => {
     // The pill measures as the title box (the icon's press reports its own).
     if (request.type === "measure") return { type: "rect", rect: titleBox };
@@ -46,7 +53,7 @@ function fixture() {
   win.addCommand(new Command("window.close", "Close").group("Window"));
   host.environment.mount(win);
   win.setVisibility(true).activate();
-  const tree = host.renderer.mounts[0]!;
+  const tree = host.renderer.mounts[0];
   const emit = (event: WidgetEvent) => host.renderer.emit(event, tree);
   const pressIcon = (clickCount: number, modifiers = plain) =>
     emit({
@@ -94,7 +101,7 @@ test("the document icon is a drag-blocking frame part the renderers can find", (
   }
 });
 
-test("a click on the icon opens the palette under the title; double-click is the title's", () =>
+test("a click on the icon opens the palette under the title; double-click is the title's", () => {
   withRoom(() => {
     const { host, win, title, pressIcon } = fixture();
     const titlePresses: number[] = [];
@@ -104,7 +111,12 @@ test("a click on the icon opens the palette under the title; double-click is the
       const palette = windowSystem(win).commandPalette();
       expect(palette).not.toBeNull();
       // Hung under the title pill, not under the icon.
-      const top = widgetKernel(palette!).snapshot().state.layout.top;
+      const top = widgetKernel(
+        requiredFixtureValue(
+          palette,
+          "a click on the icon opens the palette under the title; double-click is the title's requires palette",
+        ),
+      ).snapshot().state.layout.top;
       expect(top).toEqual({ unit: "px", value: titleBox.bottom + 2 });
       pressIcon(2);
       // The double-click's second press closes it; the title's own handlers
@@ -114,7 +126,8 @@ test("a click on the icon opens the palette under the title; double-click is the
     } finally {
       host.environment.dispose();
     }
-  }));
+  });
+});
 
 test("⌘-click on the icon opens its menu, not the palette", () => {
   const { host, win, pressIcon, menus } = fixture();

@@ -1,6 +1,7 @@
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // wine-worker-shell.ts — the MAIN-THREAD side of Wine's worker runner (issue
-// #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
+// #594). The whole vendored berrry-wine interpreter stack — wasm run loop,
 // renderer, managed compositor, guest-coordinate input mapping, guest VFS —
 // lives in ONE dedicated Worker (./worker/guest-worker.js); this driver is a
 // thin shell implementing the WineDriver surface (wine-common.ts) that:
@@ -59,7 +60,7 @@ import {
   openFolderDialog,
 } from "../../sdk/system/dialog.ts";
 import { createWineAudioBridge } from "../../sdk/platform/audio-bridge.ts";
-import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import type { CanvasWorkerTransfer } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { readBlob, write as vfsWrite } from "../../sdk/system/files.ts";
 import * as vfs from "../../sdk/system/files.ts";
@@ -161,9 +162,9 @@ export function debugHangGuests(): number {
 
 function ensureApiTable(): Promise<unknown> {
   if (!apiTablePromise) {
-    const p = fetch(new URL("../../vendor/wine-assembly/src/api_table.json", import.meta.url)).then(
+    const p = fetch(new URL("../../vendor/berrry-wine/src/api_table.json", import.meta.url)).then(
       (r) => {
-        if (!r.ok) throw new Error("api_table.json: HTTP " + r.status);
+        if (!r.ok) throw new Error("api_table.json: HTTP " + String(r.status));
         return r.json();
       },
     );
@@ -225,6 +226,7 @@ export function createWineWorkerDriver(
   group = "wine",
 ): WineDriver {
   const host = hostWidget;
+  const retirement = environmentOf(hostWidget).retirement;
   const native = mode === "native";
   const focusDebug = wineFocusDebug();
 
@@ -249,7 +251,7 @@ export function createWineWorkerDriver(
   // each one a connection through Yore's shared vnet / Wisp seam.
   const uplinkStreams = new Map<number, SocketModule.Connection | null>();
   // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
-  const trayPrefix = `wine:${nextTrayDriver++}:`;
+  const trayPrefix = `wine:${String(nextTrayDriver++)}:`;
   const trayIds = new Set<string>();
 
   function onTrayIcons(icons: readonly TrayIconState[]): void {
@@ -257,8 +259,9 @@ export function createWineWorkerDriver(
     for (const icon of icons) {
       const id = trayPrefix + icon.key;
       live.add(id);
-      const sendMouse = (msg: number, x: number, y: number): void =>
+      const sendMouse = (msg: number, x: number, y: number): void => {
         post({ type: "tray-mouse", key: icon.key, msg, x, y });
+      };
       tray.add({ id, label: icon.tip || exeName, icon: icon.rgba ? null : "px-wine" });
       tray.setPixels(
         id,
@@ -341,7 +344,9 @@ export function createWineWorkerDriver(
   };
 
   // TEST-ONLY freeze injection (see debugHangGuests above).
-  const hangHook = (): void => post({ type: "debug-hang" });
+  const hangHook = (): void => {
+    post({ type: "debug-hang" });
+  };
 
   function settleBootResolve(): void {
     const s = bootSettle;
@@ -376,7 +381,7 @@ export function createWineWorkerDriver(
       cdbg(`cursor ${name} (already applied)`);
       return;
     }
-    cdbg(`cursor ${guestCursor} → ${name}, styling ${views.size} view canvas(es)`);
+    cdbg(`cursor ${guestCursor} → ${name}, styling ${String(views.size)} view canvas(es)`);
     guestCursor = name;
     for (const v of views.values()) {
       if (v.canvas) v.canvas.cursor(name as Parameters<Canvas["cursor"]>[0]);
@@ -445,15 +450,17 @@ export function createWineWorkerDriver(
     hostFocused = focused;
     if (focusDebug) {
       console.log(
-        `[wine-focus] hostFocus ${prev}→${focused}` +
+        `[wine-focus] hostFocus ${String(prev)}→${String(focused)}` +
           (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
-          ` activeGroup=${activeGroup}`,
+          ` activeGroup=${String(activeGroup)}`,
       );
     }
     if (prev === null) return; // initial sample — don't suspend a fresh boot
     post({ type: "host-focus", focused });
   }
-  const unsubFocus = busOn(TOPIC_WINDOWS_CHANGED, () => syncHostFocus());
+  const unsubFocus = busOn(TOPIC_WINDOWS_CHANGED, () => {
+    syncHostFocus();
+  });
 
   function adoptPrimary(view: ShellView): void {
     primaryAssigned = true;
@@ -498,7 +505,11 @@ export function createWineWorkerDriver(
         // and its own × posts WM_CLOSE. Managed: Yore's × asks the guest to close.
         ...(native
           ? { noTitlebar: true }
-          : { onClose: () => post({ type: "close-request", hwnd }) }),
+          : {
+              onClose: () => {
+                post({ type: "close-request", hwnd });
+              },
+            }),
       },
       (window) => {
         view.window = window;
@@ -528,7 +539,7 @@ export function createWineWorkerDriver(
       // primary onto the same hwnd, which would re-pass a has() check and
       // leave a second Yore window on screen.
       if (tornDown || views.get(hwnd) !== view) {
-        closeWindow(el);
+        retirement.own(closeWindow(el));
         return;
       }
       // Native: strip Yore's own frame so only the guest's Win98 decoration
@@ -634,7 +645,7 @@ export function createWineWorkerDriver(
     if (view.primary) {
       // The primary frame belongs to index.ts's instance window: closing it
       // ends the app session (registry maybeQuit runs teardown).
-      if (view.window && exited) closeWindow(view.window);
+      if (view.window && exited) retirement.own(closeWindow(view.window));
     } else if (view.window) {
       // Guest hwnd is already gone — remove THIS host only. closeWindow would
       // hideSingleWindow (secondaries lack group-lead): ghost panel, no
@@ -643,9 +654,7 @@ export function createWineWorkerDriver(
       // owner regains host focus (and guest NC paint follows via host-focus /
       // front-hwnd invalidate).
       const window = view.window;
-      if (window) {
-        window.detach();
-      }
+      window.detach();
     }
     views.delete(view.hwnd);
     const survivor = [...views.values()].find(
@@ -689,7 +698,8 @@ export function createWineWorkerDriver(
   // modal blocking, and z-raise live worker-side.
 
   function wireViewInput(view: ShellView): () => void {
-    const cv = view.canvas!;
+    const cv = view.canvas;
+    if (!cv) throw new Error("Wine view has no input canvas");
     if (readLocalStorage("yore.wine.inputDebug") === "1")
       console.log("[wine-input] wire", view.hwnd, cv.measure());
     const hwnd = view.hwnd;
@@ -818,7 +828,8 @@ export function createWineWorkerDriver(
 
     const local = (p: GuestPointer): { x: number; y: number } => {
       const rect = canvas.measure();
-      const d = dropdown!;
+      const d = dropdown;
+      if (!d) throw new Error("Wine dropdown has no surface");
       return {
         x: Math.round(((p.clientX - rect.left) * d.w) / Math.max(1, rect.width)),
         y: Math.round(((p.clientY - rect.top) * d.h) / Math.max(1, rect.height)),
@@ -1028,8 +1039,12 @@ export function createWineWorkerDriver(
 
   // Web Audio is renderer-owned; the app sends only the closed worker protocol.
   const audio = createWineAudioBridge({
-    onTime: ({ ctxTime, state }) => post({ type: "audio-time", ctxTime, state }),
-    onEnded: (node) => post({ type: "audio-ended", node }),
+    onTime: ({ ctxTime, state }) => {
+      post({ type: "audio-time", ctxTime, state });
+    },
+    onEnded: (node) => {
+      post({ type: "audio-ended", node });
+    },
   });
 
   async function handleAudioDecode(id: number, bytes: Uint8Array): Promise<void> {
@@ -1043,9 +1058,9 @@ export function createWineWorkerDriver(
     let name: string | null = null;
     let bytes: Uint8Array | null = null;
     try {
-      const p = await openFileDialog({ title: "Open File", folder: "/Home" });
+      const p = await openFileDialog({ title: "Open File", folder: vfs.folder("home") });
       if (p && !tornDown) {
-        const blob = (await readBlob(p)) as Blob;
+        const blob = await readBlob(p);
         bytes = new Uint8Array(await blob.arrayBuffer());
         name = p.split("/").pop() || "file";
       }
@@ -1065,7 +1080,7 @@ export function createWineWorkerDriver(
     try {
       const dir = await openFolderDialog({
         title: `Save ${safe} to…`,
-        folder: "/Home",
+        folder: vfs.folder("home"),
         okLabel: "Save",
       });
       if (!dir) return;
@@ -1275,7 +1290,9 @@ export function createWineWorkerDriver(
 
       const w = new Worker(new URL("./worker/guest-worker.ts", import.meta.url));
       worker = w;
-      w.onmessage = (e: MessageEvent<WorkerToMain>) => dispatch(e.data);
+      w.onmessage = (e: MessageEvent<WorkerToMain>) => {
+        dispatch(e.data);
+      };
       // A worker-script error that escapes the guest-main harness is a crash.
       w.onerror = (e: ErrorEvent) => {
         onFatal(e.message ? `Worker error: ${e.message}` : "The Wine worker crashed.");
@@ -1309,8 +1326,8 @@ export function createWineWorkerDriver(
       // The Z:\ drive is a live window onto Yore's WHOLE VFS (like real Wine's
       // Z: → the unix root) — always available, even from a read-only exe
       // location, so a guest can Open/Save anywhere a native Yore app could.
-      // No keyhole: write policy is the VFS's own (EROFS outside /Home + its
-      // carve-outs), which the backing forwards as real errnos.
+      // No keyhole: write policy is the VFS's own, which the backing forwards
+      // as real errnos.
       const hostSab = createSab();
       const hostBacking = vfsSyncBacking(vfs, "/");
       hostServicer = createServicer(hostSab, hostBacking);
@@ -1322,7 +1339,9 @@ export function createWineWorkerDriver(
       // across viewport resizes (future maximizes fill the new size).
       const screen = native ? desktopSize() : { w: GUEST_W, h: GUEST_H };
       if (native) {
-        onResize = () => post({ type: "screen-resize", ...desktopSize() });
+        onResize = () => {
+          post({ type: "screen-resize", ...desktopSize() });
+        };
         disposeResize = onWindowResize(onResize);
       }
 
@@ -1338,6 +1357,7 @@ export function createWineWorkerDriver(
         args: input.args,
         winver: input.winver,
         dlls: input.dlls,
+        setup: input.setup,
         mirror: !!input.mirrorDir,
         sab,
         hostSab,
@@ -1350,7 +1370,7 @@ export function createWineWorkerDriver(
         wasmModule: cachedWasmModule,
         apiTable,
         storageSeed,
-        vendorBase: new URL("../../vendor/wine-assembly/", import.meta.url).href,
+        vendorBase: new URL("../../vendor/berrry-wine/", import.meta.url).href,
         runtimeDllBase: new URL("../../vendor/wine-runtime/", import.meta.url).href,
         dropdownDisplayPaced: dropdownTransfer.displayPaced,
         // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"
@@ -1428,7 +1448,9 @@ export function createWineWorkerDriver(
                 return;
               }
               uplinkStreams.set(m.id, stream);
-              stream.onData(({ bytes }) => reply("data", bytes.slice()));
+              stream.onData(({ bytes }) => {
+                reply("data", bytes.slice());
+              });
               stream.onClose(({ error }) => {
                 // A close of our own (uplink-close, teardown) is not news to the guest.
                 if (tornDown || !uplinkStreams.delete(m.id)) return;
@@ -1438,7 +1460,7 @@ export function createWineWorkerDriver(
             },
             (err: unknown) => {
               if (!uplinkStreams.delete(m.id)) return;
-              console.warn(`[wine] connect ${m.host}:${m.port} failed:`, err);
+              console.warn(`[wine] connect ${m.host}:${String(m.port)} failed:`, err);
               reply("error");
             },
           );
@@ -1493,7 +1515,7 @@ export function createWineWorkerDriver(
       stopRestoreWatch(view);
       view.unwire?.();
       view.unwire = null;
-      if (!view.primary && view.window) closeWindow(view.window);
+      if (!view.primary && view.window) retirement.own(closeWindow(view.window));
       views.delete(view.hwnd);
     }
     running = false;

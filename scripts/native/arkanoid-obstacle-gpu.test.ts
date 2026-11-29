@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // Arkanoid runs on a pass-through wallpaper canvas. An SDL click on the bare
 // desktop must reach Screen.onPointer as overChrome=false; the ball can then
 // hit a real app window and ask for permission to collapse/nudge it. This is
@@ -12,10 +13,14 @@ import { startPageJourney } from "./page-journey.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 
 if (import.meta.main && process.argv[2] === "child") {
-  const j = await startPageJourney(library!, "arkanoid-obstacle", {
-    profile: process.argv[3]!,
-    disableNetworkAutoConnect: true,
-  });
+  const j = await startPageJourney(
+    required(library, "scripts/native/arkanoid-obstacle-gpu.test.ts:15"),
+    "arkanoid-obstacle",
+    {
+      profile: required(process.argv[3], "scripts/native/arkanoid-obstacle-gpu.test.ts:16"),
+      disableNetworkAutoConnect: true,
+    },
+  );
   try {
     const { appWindows, openApp, currentVisualId } = await import("../../sdk/system/apps.ts");
     const { windowSystem } = await import("../../sdk/gui/internal/window-system.ts");
@@ -23,7 +28,7 @@ if (import.meta.main && process.argv[2] === "child") {
       await import("../../sdk/platform/renderer/skia-desktop-queries.ts");
     await openApp("calc");
     await j.until("Calculator window", () => appWindows("calc").length > 0);
-    const calc = appWindows("calc")[0]!;
+    const calc = required(appWindows("calc")[0], "scripts/native/arkanoid-obstacle-gpu.test.ts:26");
     calc.setGeometry({ left: 370, top: 400, width: 300, height: 130 });
     await openApp("arkanoid");
     await j.until("Arkanoid wallpaper canvas", () => {
@@ -36,7 +41,8 @@ if (import.meta.main && process.argv[2] === "child") {
           const rect = tree.visualRect(node.id);
           if (rect.width > 0 && rect.height > 0) mounted = true;
         });
-        if (mounted) return true;
+        const isMounted = (): boolean => mounted;
+        if (isMounted()) return true;
       }
       return false;
     });
@@ -53,7 +59,10 @@ if (import.meta.main && process.argv[2] === "child") {
     };
     click(512, 200); // centres the paddle below Calculator
     await j.until("script permission for Calc", () => !!j.find((c) => c.text === "Once"), 20_000);
-    const once = j.find((c) => c.text === "Once")!;
+    const once = required(
+      j.find((c) => c.text === "Once"),
+      "scripts/native/arkanoid-obstacle-gpu.test.ts:56",
+    );
     let id = once.id;
     let rect = once.rect;
     for (let i = 0; i < 5 && (rect.width < 40 || rect.height < 16); i++) {

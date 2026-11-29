@@ -5,7 +5,7 @@
 // that picture back. The no-signal overlay is view.ts's; this file only ever
 // reports a message.
 
-import { write as vfsWrite, stat as vfsStat } from "../../sdk/system/files.ts";
+import { write as vfsWrite, stat as vfsStat, folder } from "../../sdk/system/files.ts";
 import { encodePixels } from "../../sdk/lib/images.ts";
 import { openCamera, type Camera } from "../../sdk/system/camera.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
@@ -15,7 +15,6 @@ import { DEFAULT_FILTER_ID, FILTERS, OUTPUT_HEIGHT, OUTPUT_WIDTH, paintNoBg } fr
 
 type CamFilter = (typeof FILTERS)[number];
 
-const SNAP_DIR = "/Home/Desktop";
 const FRAME_INTERVAL_MS = 1000 / 18;
 
 export interface CamCallbacks {
@@ -60,7 +59,10 @@ export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
   };
 
   function currentFilter(): CamFilter {
-    return FILTERS[state.filterIdx]!;
+    const filter = FILTERS[state.filterIdx];
+    if (filter === undefined)
+      throw new RangeError(`Invalid camera filter index: ${String(state.filterIdx)}`);
+    return filter;
   }
   function setStatus(msg: string): void {
     cb.onStatus(msg);
@@ -161,7 +163,7 @@ export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
     });
     canvasPicture(output, picture);
     updateFps();
-    state.frameSize = `${frame.width}×${frame.height}`;
+    state.frameSize = `${String(frame.width)}×${String(frame.height)}`;
     const tag = state.noBg
       ? mask
         ? "NO BG · "
@@ -169,7 +171,7 @@ export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
           ? "NO BG LOADING · "
           : "NO BG UNAVAILABLE · "
       : "";
-    setStatus(`${tag}${state.frameSize} · ${state.fps}fps`);
+    setStatus(`${tag}${state.frameSize} · ${String(state.fps)}fps`);
   }
 
   function updateFps(): void {
@@ -215,7 +217,7 @@ export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
     }
     const pixels = await readCanvasPicture(output);
     const stamp = timestampName();
-    const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
+    const filePath = await uniquePath(`${folder("desktop")}/Snap-${stamp}`);
     const blob = await encodePixels(
       {
         width: pixels.width,
@@ -241,7 +243,7 @@ export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
     const base = dot > 0 ? path.slice(0, dot) : path;
     const ext = dot > 0 ? path.slice(dot) : "";
     for (let i = 2; i < 1000; i++) {
-      const candidate = `${base}-${i}${ext}`;
+      const candidate = `${base}-${String(i)}${ext}`;
       const hit = await vfsStat(candidate).catch(() => null);
       if (!hit) return candidate;
     }
@@ -279,5 +281,5 @@ function pathBase(path: string): string {
 function timestampName(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  return `${String(d.getFullYear())}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }

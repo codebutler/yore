@@ -32,16 +32,16 @@ const chunk = (pid = 1) => ({
 
 test("trace CPU attribution joins sampler threads and clips sorted sample intervals", () => {
   const [result] = traceCpuProfiles([chunk(), profile()], 9, 18);
-  expect(result!.tid).toBe(10);
-  expect(result!.samples).toEqual([3, 2, 2]);
-  expect(result!.timeDeltas).toEqual([1, 5, 3]);
-  expect(result!.nodes[0]!.children).toEqual([2, 3]);
+  expect(result.tid).toBe(10);
+  expect(result.samples).toEqual([3, 2, 2]);
+  expect(result.timeDeltas).toEqual([1, 5, 3]);
+  expect(result.nodes[0].children).toEqual([2, 3]);
 });
 
 test("trace CPU identities remain separate across processes", () => {
   const results = traceCpuProfiles([profile(), profile(2), chunk(), chunk(2)], 0, 20);
   expect(results.map((p) => p.pid)).toEqual([1, 2]);
-  expect(results[0]!.timeDeltas).toEqual(results[1]!.timeDeltas);
+  expect(results[0].timeDeltas).toEqual(results[1].timeDeltas);
 });
 
 test("trace CPU attribution rejects missing metadata and malformed samples", () => {

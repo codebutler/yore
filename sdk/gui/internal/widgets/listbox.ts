@@ -6,6 +6,7 @@ import {
   SLIDE_MS,
   Z_BANDS,
   computePlacement,
+  floatingArea,
   slideFrom,
   type Placement,
   type ZBand,
@@ -13,6 +14,8 @@ import {
 import { signal, type Signal } from "../../../std/signal.ts";
 import { Widget, accentColor, px } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
 
 /** A press outside an open listbox, where it would dismiss it. */
 export interface ListboxDismissRequest {
@@ -100,6 +103,7 @@ export class Listbox extends Widget {
     if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
     this.onOutsidePressEvent((event) => {
       let kept = false;
+      const wasKept = () => kept;
       this.#dismissRequest?.({
         x: event.clientX,
         y: event.clientY,
@@ -107,7 +111,7 @@ export class Listbox extends Widget {
           kept = true;
         },
       });
-      if (kept) return;
+      if (wasKept()) return;
       this.#dismiss?.();
       this.close();
     });
@@ -119,7 +123,9 @@ export class Listbox extends Widget {
       throw new Error("only a detached root listbox can open as an overlay");
     }
     const mounted = environment.mount(this);
-    this.#unmountOverlay = () => mounted.dispose();
+    this.#unmountOverlay = () => {
+      mounted.dispose();
+    };
     return this;
   }
 
@@ -195,8 +201,10 @@ export class Listbox extends Widget {
   #applyHighlight(): void {
     this.#cancelHighlight?.();
     this.#cancelHighlight = null;
-    this.#highlights.forEach((value, index) => value.set(index === this.#highlightIndex));
-    const row = this.#rows[this.#highlightIndex];
+    this.#highlights.forEach((value, index) => {
+      value.set(index === this.#highlightIndex);
+    });
+    const row = itemAt(this.#rows, this.#highlightIndex);
     if (!row) return;
     if (!this.environment) return;
     this.#cancelHighlight = this.environment.services.scheduler.microtask(() => {
@@ -220,12 +228,26 @@ export class Listbox extends Widget {
     if (this.#options.matchWidth) this.minW(raw.right - raw.left);
     this.flush();
     const size = this.measure();
-    const placed = computePlacement(
-      anchor,
+    // Inside the area it may lie in, in its own coordinates (`floatingArea`).
+    const viewport = floatingArea(this, this.requireEnvironment());
+    const inArea = computePlacement(
+      {
+        left: anchor.left - viewport.left,
+        right: anchor.right - viewport.left,
+        top: anchor.top - viewport.top,
+        bottom: anchor.bottom - viewport.top,
+      },
       size.width,
       size.height,
       this.#options.placement ?? "bottom-start",
-      this.requireEnvironment().services.geometry.read(),
+      viewport,
+    );
+    const placed = { left: inArea.left + viewport.left, top: inArea.top + viewport.top };
+    flagLog(
+      "yore.gui.listboxDebug",
+      "listbox",
+      "position",
+      JSON.stringify({ anchor, size, viewport, placed }),
     );
     this.left(placed.left).top(placed.top).pointerEvents("auto");
 

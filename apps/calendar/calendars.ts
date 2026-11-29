@@ -1,6 +1,10 @@
 import { Color } from "../../sdk/std/color.ts";
+import { appDataFolder } from "../../sdk/system/files.ts";
 
-export const CALENDAR_ROOT = "/Home/Library/Calendar";
+/** Where the calendars live: Calendar's data folder. */
+export function calendarRoot(): string {
+  return appDataFolder("calendar");
+}
 export const MINE = "mine";
 
 /** Free/busy may publish only My Calendar: a shared folder has every member's events. */
@@ -120,9 +124,10 @@ export function serializeEvent(event: Record<string, unknown>): string {
   );
 }
 
-export function fileNameFor(title: string | undefined, id: string, shared: boolean): string {
+export function fileNameFor(title: unknown, id: string, shared: boolean): string {
+  const importedTitle: unknown = title || "event";
   const safe =
-    String(title || "event")
+    String(importedTitle)
       .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
       .trim() || "event";
   return shared ? `${safe} ${id.slice(0, 8)}` : safe;

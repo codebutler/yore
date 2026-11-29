@@ -34,7 +34,7 @@ export function terminalLinks(
     for (const [open, close] of delimiters)
       while (uri.endsWith(close) && uri.split(close).length > uri.split(open).length)
         uri = uri.slice(0, -1);
-    const start = match.index!,
+    const start = match.index,
       end = start + uri.length;
     for (const p of positions) {
       if (p.end <= start || p.start >= end) continue;

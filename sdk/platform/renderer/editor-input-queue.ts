@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 /** A geometry-dependent attempt must suspend before changing document state. */
 export class EditorInputPending {
   constructor(readonly ready: Promise<void>) {}
@@ -28,6 +29,7 @@ export class EditorInputQueue {
       return { pending: true };
     }
     this.#executing = true;
+    const hasActive = () => this.#active !== null;
     try {
       return { pending: false, value: attempt() };
     } catch (error) {
@@ -40,7 +42,7 @@ export class EditorInputQueue {
       return { pending: true };
     } finally {
       this.#executing = false;
-      if (!this.#active && this.#waiting.length) this.#start(Promise.resolve());
+      if (!hasActive() && this.#waiting.length) this.#start(Promise.resolve());
     }
   }
 
@@ -50,6 +52,8 @@ export class EditorInputQueue {
     return new Promise((resolve, reject) => {
       const fail = (error: unknown) => {
         this.#results.delete(fail);
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(error);
       };
       this.#results.add(fail);
@@ -75,7 +79,7 @@ export class EditorInputQueue {
       try {
         await ready;
         while (!this.#disposed && this.#waiting.length) {
-          const attempt = this.#waiting[0]!;
+          const attempt = checkedInvariant(this.#waiting[0], "required this.#waiting[0]");
           try {
             attempt();
             this.#waiting.shift();

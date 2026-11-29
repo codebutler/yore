@@ -1,0 +1,68 @@
+// Concrete browser/Bun renderer transfer bridge. Image operations and shared
+// drawing protocols never import native surface or transferable objects.
+import type { CanvasWorkerTransfer } from "./renderer/canvas-values-contract.ts";
+import { WORKER_FRAME_PORTS } from "../std/worker-frame-protocol.ts";
+
+interface WorkerBinding {
+  readonly surface: unknown;
+  readonly transferables: readonly Transferable[];
+  readonly framePort?: MessagePort;
+}
+const workerTransfers = new WeakMap<object, WorkerBinding>();
+
+export interface CanvasWorkerTarget {
+  postMessage(message: object, transfer?: Transferable[]): void;
+}
+
+/** Register an opaque renderer-owned worker surface. The browser adapter
+ * transfers its OffscreenCanvas; the native adapter clones its descriptor. */
+export function registerCanvasWorkerBinding(
+  transfer: CanvasWorkerTransfer,
+  binding: WorkerBinding,
+): void {
+  workerTransfers.set(transfer, binding);
+}
+
+/** Post a semantic worker payload while the platform bridge attaches the
+ * renderer-owned transferable canvas. */
+export function postCanvasToWorker(
+  worker: CanvasWorkerTarget,
+  transfer: CanvasWorkerTransfer,
+  payload: object,
+  extraTransfer: Transferable[] = [],
+  additional: Record<string, CanvasWorkerTransfer> = {},
+): void {
+  postCanvasBindingsToWorker(worker, payload, { canvas: transfer, ...additional }, extraTransfer);
+}
+
+/** Post a payload with named renderer-owned canvas bindings. The names are
+ * protocol fields, while the native transferables remain private to this
+ * platform bridge. This variant is used by protocols with no primary canvas
+ * field (for example Wine's dropdown surface). */
+export function postCanvasBindingsToWorker(
+  worker: CanvasWorkerTarget,
+  payload: object,
+  bindings: Record<string, CanvasWorkerTransfer>,
+  extraTransfer: Transferable[] = [],
+): void {
+  const attached = { ...payload };
+  const nativeFields = attached as unknown as Record<string, unknown>;
+  const transferables = [...extraTransfer];
+  const framePorts: Record<string, MessagePort> = {};
+  for (const [key, token] of Object.entries(bindings)) {
+    const binding = workerTransfers.get(token);
+    if (!binding) throw new Error(`Canvas worker transfer is no longer available: ${key}`);
+    nativeFields[key] = binding.surface;
+    transferables.push(...binding.transferables);
+    if (binding.framePort) {
+      framePorts[key] = binding.framePort;
+      transferables.push(binding.framePort);
+    }
+  }
+  if (Object.keys(framePorts).length) {
+    if (WORKER_FRAME_PORTS in nativeFields)
+      throw new Error("Canvas frame ports conflict with a worker payload field");
+    (attached as Record<string, unknown>)[WORKER_FRAME_PORTS] = framePorts;
+  }
+  worker.postMessage(attached, transferables);
+}

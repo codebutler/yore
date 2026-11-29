@@ -23,12 +23,12 @@ async function boundedBlob(response: Response, mime: string): Promise<Blob> {
   const parts: ArrayBuffer[] = [];
   let size = 0;
   try {
-    while (true) {
+    for (;;) {
       const next = await reader.read();
       if (next.done) break;
       size += next.value.byteLength;
       if (size > MAX_LOCAL_MEDIA_BYTES) throw new TypeError("Local media response is too large");
-      parts.push(next.value.slice().buffer as ArrayBuffer);
+      parts.push(next.value.slice().buffer);
     }
   } catch (error) {
     await reader.cancel().catch(() => {});
@@ -44,7 +44,7 @@ async function* localMedia(): AsyncGenerator<LocalMediaEntry> {
     throw new Error("Cache Storage is unavailable");
   if (!(await caches.keys()).includes("yore-media-local-v1")) return;
   const cache = await caches.open("yore-media-local-v1");
-  const requests = (await cache.keys()).sort((a, b) =>
+  const requests = (await cache.keys()).toSorted((a, b) =>
     a.url < b.url ? -1 : a.url > b.url ? 1 : 0,
   );
   for (const request of requests) {

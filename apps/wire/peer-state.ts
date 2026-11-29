@@ -22,7 +22,7 @@ const subs = new Set<() => void>();
 
 export function upsert(
   peerId: string,
-  payload: { pubkey: string; screenName?: string; libCount?: number },
+  payload: { pubkey: string; screenName?: string; libCount?: number } | null | undefined,
 ) {
   if (!peerId || !payload?.pubkey) return;
   const existing = byPeer.get(peerId) || ({} as Partial<PeerEntry>);

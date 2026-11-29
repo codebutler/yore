@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { ROOM_KDF_ITERATIONS, deriveRoomSecrets, legacyRoomKey } from "./room-key.ts";
 import { loadSealedRoomMeta, openRoomPayload, sealRoomPayload } from "./room-records.ts";
@@ -83,8 +84,10 @@ test("legacy sealed metadata migrates once and corrupt metadata stays unreadable
   );
   expect(await decryptWithKey(old, key)).toEqual(meta);
   let stored: { rv: 2; kv?: number; sealed: unknown } = { rv: 2, sealed: old };
-  const write = async (sealed: unknown) => {
-    stored = { rv: 2, kv: 3, sealed };
+  const write = (sealed: unknown) => {
+    return fixturePromise(() => {
+      stored = { rv: 2, kv: 3, sealed };
+    });
   };
   expect((await loadSealedRoomMeta(stored, "migration", "old-room", write)).migrated).toBe(true);
   expect(stored.kv).toBe(3);

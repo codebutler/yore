@@ -38,9 +38,17 @@
 // If a workflow legitimately names a path that isn't tracked, add it to
 // ALLOWED below WITH a reason. Do not delete the check.
 
+import { z } from "zod";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+
+const yamlObject = z.record(z.string(), z.unknown());
+/** @param {unknown} value */
+function objectFields(value) {
+  const parsed = yamlObject.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 
 const WORKFLOW_DIR = ".github/workflows";
 
@@ -58,6 +66,7 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { maxBuffer: 1 << 28 })
   .filter(Boolean);
 
 /** Flatten a filter value, which may nest arrays via YAML aliases. */
+/** @param {unknown} value @param {string[]} out @returns {string[]} */
 function flatten(value, out = []) {
   if (Array.isArray(value)) {
     for (const v of value) flatten(v, out);
@@ -68,6 +77,7 @@ function flatten(value, out = []) {
 }
 
 /** Does `pattern` match any tracked path? Short-circuits on the first hit. */
+/** @param {string} pattern */
 function matchesAny(pattern) {
   let glob;
   try {
@@ -94,23 +104,24 @@ function checkPatterns(file, where, patterns) {
   }
 }
 
-for (const name of readdirSync(WORKFLOW_DIR).sort()) {
+for (const name of readdirSync(WORKFLOW_DIR).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
   if (!name.endsWith(".yml") && !name.endsWith(".yaml")) continue;
   const file = join(WORKFLOW_DIR, name);
   let doc;
   try {
-    doc = Bun.YAML.parse(readFileSync(file, "utf8"));
+    doc = objectFields(Bun.YAML.parse(readFileSync(file, "utf8")));
   } catch (err) {
     findings.push({ file, where: "parse", pattern: String(err) });
     continue;
   }
-  if (!doc || typeof doc !== "object") continue;
+  if (!doc) continue;
 
   // 1. on.<event>.paths / paths-ignore
   const on = doc.on ?? doc.true; // YAML 1.1 parsers can read `on:` as boolean
   if (on && typeof on === "object") {
-    for (const [event, cfg] of Object.entries(on)) {
-      if (!cfg || typeof cfg !== "object") continue;
+    for (const [event, value] of Object.entries(on)) {
+      const cfg = objectFields(value);
+      if (!cfg) continue;
       for (const key of ["paths", "paths-ignore"]) {
         if (Array.isArray(cfg[key])) {
           checkPatterns(file, `on.${event}.${key}`, flatten(cfg[key]));
@@ -120,14 +131,18 @@ for (const name of readdirSync(WORKFLOW_DIR).sort()) {
   }
 
   // 2. dorny/paths-filter `with.filters`
-  for (const [jobId, job] of Object.entries(doc.jobs ?? {})) {
-    for (const step of job?.steps ?? []) {
-      if (!String(step?.uses ?? "").includes("dorny/paths-filter")) continue;
-      const filters = step?.with?.filters;
+  for (const [jobId, value] of Object.entries(objectFields(doc.jobs) ?? {})) {
+    const job = objectFields(value);
+    if (!job || !Array.isArray(job.steps)) continue;
+    for (const value of job.steps) {
+      const step = objectFields(value);
+      if (!step || typeof step.uses !== "string" || !step.uses.includes("dorny/paths-filter"))
+        continue;
+      const filters = objectFields(step.with)?.filters;
       if (typeof filters !== "string") continue;
       let parsed;
       try {
-        parsed = Bun.YAML.parse(filters);
+        parsed = objectFields(Bun.YAML.parse(filters));
       } catch (err) {
         findings.push({ file, where: `jobs.${jobId} paths-filter`, pattern: String(err) });
         continue;
@@ -152,4 +167,4 @@ if (findings.length) {
   process.exit(1);
 }
 
-console.log(`✓ workflow path filters all match tracked files (${tracked.length} tracked)`);
+console.log(`✓ workflow path filters all match tracked files (${String(tracked.length)} tracked)`);

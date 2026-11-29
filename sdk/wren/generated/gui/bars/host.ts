@@ -18,14 +18,7 @@ export const membersStatusToggle = (o: M.StatusToggle): ClassImpl<typeof D.Statu
       ...base.events,
       Toggle: (fire) => {
         o.onToggle((p0) => {
-          fire({
-            e: {
-              on: ((value) => {
-                if (value === undefined) throw new Error("Missing on in onToggle event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { on: p0 } });
         });
       },
     },
@@ -73,14 +66,7 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
     },
@@ -118,7 +104,7 @@ export const bindings: readonly ServiceBinding[] = [
             : a.options.map((x) =>
                 ((r) => ({
                   ...compact(r),
-                  trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
+                  trailing: r.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
                 }))(x),
               ),
           ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),

@@ -1,5 +1,6 @@
 // Pure operations on copy-owned straight RGBA pixels.
 import { Color } from "./color.ts";
+import { requiredItem } from "./array.ts";
 
 export interface PixelBuffer {
   readonly width: number;
@@ -137,8 +138,10 @@ export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: 
 
   const stack = [x, y];
   while (stack.length) {
-    const py = stack.pop()!;
-    const px = stack.pop()!;
+    const py = requiredItem(stack, stack.length - 1);
+    stack.pop();
+    const px = requiredItem(stack, stack.length - 1);
+    stack.pop();
     let lx = px;
     while (lx >= 0 && matches(at(lx, py))) lx--;
     lx++;

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { test, expect } from "bun:test";
 import { signal } from "../../sdk/std/signal.ts";
 import { createTerminalStore, type TerminalTab } from "./store.ts";
@@ -18,7 +19,12 @@ test("an adopted tab appends once — the document layout places it", () => {
   s.adoptTab(tab(9, "adopted"));
   expect(s.ids()).toEqual(["w1t1", "adopted"]);
   // An id already present is not duplicated.
-  s.adoptTab(s.getTab("adopted")!);
+  s.adoptTab(
+    requiredFixtureValue(
+      s.getTab("adopted"),
+      'an adopted tab appends once — the document layout places it requires s.getTab("adopted")',
+    ),
+  );
   expect(s.ids()).toEqual(["w1t1", "adopted"]);
 });
 

@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { tmpdir } from "node:os";
 import { APP_TABLE } from "../../shell/app-table.ts";
 import { expect, test } from "bun:test";
@@ -41,7 +42,9 @@ async function runChild(
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${mode} Brush CPU child timed out`)), 30_000);
+      timer = setTimeout(() => {
+        reject(new Error(`${mode} Brush CPU child timed out`));
+      }, 30_000);
     });
     const [exitCode, stdout, stderr] = await Promise.race([
       Promise.all([
@@ -55,7 +58,9 @@ async function runChild(
     expect(stderr).toBe("");
     const lines = stdout.trim().split("\n");
     expect(lines).toHaveLength(1);
-    const result = JSON.parse(lines[0]!) as BrushCpuResult;
+    const result = JSON.parse(
+      required(lines[0], "scripts/native/native-desktop-brush-cpu.test.ts:58"),
+    ) as BrushCpuResult;
     expect(result.type).toBe("brush-cpu-result");
     expect(result.pid).toBe(processHandle.pid);
     expect(result.mode).toBe(mode);
@@ -66,7 +71,9 @@ async function runChild(
     await processHandle.exited.catch(() => {});
     throw error;
   } finally {
-    if (timer) clearTimeout(timer);
+    const readTimer = (): typeof timer => timer;
+    const currentTimer = readTimer();
+    if (currentTimer) clearTimeout(currentTimer);
   }
 }
 

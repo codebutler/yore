@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -12,28 +14,36 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-const fonts = await loadCoreFontAssets(
-  async (path) => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+const fonts = await loadCoreFontAssets((path) =>
+  fixturePromise(
+    () => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+  ),
 );
 
 /** Dark pixels drawing `value` in the ui stack, black on white. */
 function ink(text: SkiaText, value: string, skia: SkiaApi = kit): number {
-  const surface = skia.MakeSurface(200, 40)!;
+  const surface = requireFixture(
+    skia.MakeSurface(200, 40),
+    "skia-missing-glyph.test.ts:21: expected skia.MakeSurface(200, 40)",
+  );
   const paint = new skia.Paint();
   paint.setColor(skia.BLACK);
   try {
     const canvas = surface.getCanvas();
     canvas.clear(skia.WHITE);
     text.draw(canvas, value, { family: "ui", size: 20 }, 0, 0, 200, paint);
-    const pixels = canvas.readPixels(0, 0, {
-      width: 200,
-      height: 40,
-      colorType: skia.ColorType.RGBA_8888,
-      alphaType: skia.AlphaType.Unpremul,
-      colorSpace: skia.ColorSpace.SRGB,
-    })!;
+    const pixels = requireFixture(
+      canvas.readPixels(0, 0, {
+        width: 200,
+        height: 40,
+        colorType: skia.ColorType.RGBA_8888,
+        alphaType: skia.AlphaType.Unpremul,
+        colorSpace: skia.ColorSpace.SRGB,
+      }),
+      "skia-missing-glyph.test.ts:28: expected canvas.readPixels(0, 0, { width: 200, height: 40, colorType: skia.ColorType.RGBA_8888, alphaType: skia.AlphaType.Unpremul, colorSpace: skia.ColorSpace",
+    );
     let dark = 0;
-    for (let i = 0; i < pixels.length; i += 4) if (pixels[i]! < 128) dark++;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 128) dark++;
     return dark;
   } finally {
     paint.delete();
@@ -51,7 +61,12 @@ const hosts: [string, () => { skia: SkiaApi; dispose(): void }][] = [
           "the native binding",
           () => {
             const owner = createNativeSkia(library);
-            return { skia: owner.kit, dispose: () => owner.dispose() };
+            return {
+              skia: owner.kit,
+              dispose: () => {
+                owner.dispose();
+              },
+            };
           },
         ] as [string, () => { skia: SkiaApi; dispose(): void }],
       ]
@@ -65,7 +80,9 @@ test.each(hosts)(
   "an emoji and a CJK character lay out and paint as missing-glyph boxes on %s",
   (_, host) => {
     const reported: MissingGlyph[] = [];
-    const { skia, dispose } = host();
+    const owner = host();
+    const { skia } = owner;
+    const dispose = owner.dispose.bind(owner);
     const text = new SkiaText(skia, fonts, { missingGlyphs: (missing) => reported.push(missing) });
     try {
       const plain = text.measure("ab", { family: "ui", size: 20 });
@@ -80,7 +97,7 @@ test.each(hosts)(
         { codePoint: 0x4eee, family: "ui" },
         { codePoint: 0x1f600, family: "ui" },
       ]);
-      expect(formatMissingGlyph(reported[1]!)).toBe(
+      expect(formatMissingGlyph(reported[1])).toBe(
         "[skia-text] U+1F600 (😀) has no glyph in font ui: drawn as a missing-glyph box. " +
           "Reported once per character.",
       );

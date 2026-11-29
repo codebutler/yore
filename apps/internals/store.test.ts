@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Bun tests for Internals' pure store helpers. Only the DOM-free pieces —
 // formatting, registry tree shaping, log filters — are covered here; the
 // registry/bus/vfs-backed row builders (listProcessRows, catalogAppRows, …)
@@ -20,6 +21,8 @@ import {
   toTreeViewNodes,
   displayLeafLabel,
   ancestorPathIds,
+  regCrumbs,
+  regKeySuggestions,
   tryParseJson,
   registryValuePreview,
   registryValueLanguage,
@@ -50,6 +53,29 @@ describe("previewPayload / formatPayload", () => {
     const out = previewPayload(long);
     expect(out.length).toBeLessThanOrEqual(120);
     expect(out.endsWith("…")).toBe(true);
+  });
+  test("formatPayload retains native non-JSON fallbacks and conversion hooks", () => {
+    const calls: unknown[] = [];
+    const fn = Object.assign(() => {}, {
+      [Symbol.toPrimitive](hint: string) {
+        calls.push(this, hint);
+        return "function payload";
+      },
+    });
+    expect(previewPayload(fn)).toBe("");
+    expect(previewPayload(Symbol("event"))).toBe("");
+    expect(formatPayload(fn)).toBe("function payload");
+    expect(calls).toEqual([fn, "string"]);
+    expect(formatPayload(Symbol("event"))).toBe("Symbol(event)");
+    const cyclic: { self?: unknown; [Symbol.toPrimitive](hint: string): string } = {
+      [Symbol.toPrimitive](hint) {
+        calls.push(this, hint);
+        return "cyclic payload";
+      },
+    };
+    cyclic.self = cyclic;
+    expect(formatPayload(cyclic)).toBe("cyclic payload");
+    expect(calls.slice(-2)).toEqual([cyclic, "string"]);
   });
   test("formatPayload pretty-prints", () => {
     expect(formatPayload({ a: 1 })).toBe('{\n  "a": 1\n}');
@@ -110,10 +136,16 @@ describe("registry key tree", () => {
     const tree = buildRegTree(["yore.foo.bar", "yore.foo.baz", "yore.top", "flat"]);
     expect(tree.leaves).toEqual(["flat"]);
     expect([...tree.branches.keys()]).toEqual(["yore"]);
-    const yore = tree.branches.get("yore")!;
+    const yore = requiredFixtureValue(
+      tree.branches.get("yore"),
+      'builds a nested tree from dotted keys requires tree.branches.get("yore")',
+    );
     expect(yore.leaves).toEqual(["yore.top"]);
     expect([...yore.branches.keys()]).toEqual(["foo"]);
-    const foo = yore.branches.get("foo")!;
+    const foo = requiredFixtureValue(
+      yore.branches.get("foo"),
+      'builds a nested tree from dotted keys requires yore.branches.get("foo")',
+    );
     expect(foo.leaves).toEqual(["yore.foo.bar", "yore.foo.baz"]);
   });
 
@@ -132,10 +164,16 @@ describe("registry key tree", () => {
   test("toTreeViewNodes matches the toolkit TreeNode shape", () => {
     const tree = buildRegTree(["a.x", "a.y", "b"]);
     const nodes = toTreeViewNodes(tree, "");
-    const branch = nodes.find((n) => n.id === "a")!;
+    const branch = requiredFixtureValue(
+      nodes.find((n) => n.id === "a"),
+      'toTreeViewNodes matches the toolkit TreeNode shape requires nodes.find((n) => n.id === "a")',
+    );
     expect(branch.count).toBe(2);
     expect(branch.children?.map((c) => c.id)).toEqual(["a.x", "a.y"]);
-    const leaf = nodes.find((n) => n.id === "b")!;
+    const leaf = requiredFixtureValue(
+      nodes.find((n) => n.id === "b"),
+      'toTreeViewNodes matches the toolkit TreeNode shape requires nodes.find((n) => n.id === "b")',
+    );
     expect(leaf.label).toBe("b");
   });
 
@@ -262,4 +300,27 @@ test("JSON folds every multi-line object and array, ignoring braces in strings",
     { from: 6, to: 8 },
   ]);
   expect(jsonFoldRanges('{"a": 1}')).toEqual([]);
+});
+
+describe("the registry's address field", () => {
+  test("a key's crumbs are its branches, each selectable, then the key", () => {
+    expect(regCrumbs({ kind: "leaf", key: "yore.files.versionsDebug" })).toEqual([
+      { label: "yore", address: "yore" },
+      { label: "files", address: "yore|files" },
+      { label: "versionsDebug" },
+    ]);
+  });
+  test("a branch's crumbs end on the branch itself", () => {
+    expect(regCrumbs({ kind: "branch", path: "yore|files" })).toEqual([
+      { label: "yore", address: "yore" },
+      { label: "files" },
+    ]);
+    expect(regCrumbs({ kind: "leaf", key: "flat" })).toEqual([{ label: "flat" }]);
+  });
+  test("suggestions put keys that start with the text first", () => {
+    const keys = ["a.files", "yore.files.x", "yore.saver"];
+    expect(regKeySuggestions(keys, "yore")).toEqual(["yore.files.x", "yore.saver"]);
+    expect(regKeySuggestions(keys, "files")).toEqual(["a.files", "yore.files.x"]);
+    expect(regKeySuggestions(keys, "")).toEqual([]);
+  });
 });

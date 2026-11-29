@@ -9,5 +9,7 @@ export function onAbort(signal: AbortSignal, fn: () => void): () => void {
     return () => {};
   }
   signal.addEventListener("abort", fn, { once: true });
-  return () => signal.removeEventListener("abort", fn);
+  return () => {
+    signal.removeEventListener("abort", fn);
+  };
 }

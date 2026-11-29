@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, spyOn, test } from "bun:test";
 import type { CodeEditorAction } from "../../platform/renderer/code-editor-contract.ts";
 import { TextEditingSession } from "./text-editing.ts";
@@ -35,7 +37,10 @@ test("affinity-only selection changes publish a new revision and retain selectio
 test("comment shortcuts preserve CRLF, multiple selections and atomic undo", () => {
   const source = "  one\r\n    two\r\nthree";
   const session = new TextEditingSession(source);
-  const codeState = new CodeEditor().language("wren").state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().language("wren")).state.content.codeEditor,
+    'comment shortcuts preserve CRLF, multiple selections and atomic undo requires widgetKernel(new CodeEditor().language("wren")).state.content.codeEditor',
+  );
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   const selected = [
     { anchor: 0, focus: 14 },
@@ -71,7 +76,10 @@ test("block comment commands use HTML, Markdown and nested script/style delimite
     ],
   ] as const) {
     const session = new TextEditingSession(source);
-    const codeState = new CodeEditor().language(language).state.content.codeEditor!;
+    const codeState = requiredFixtureValue(
+      widgetKernel(new CodeEditor().language(language)).state.content.codeEditor,
+      "block comment commands use HTML, Markdown and nested script/style delimiters requires widgetKernel(new CodeEditor().language(language)).state.content.codeEditor",
+    );
     const apply = (input: EditingInput) =>
       session.apply({ input }, false, { code: true, codeState });
     apply({ type: "select", anchor: from, focus: to });
@@ -91,7 +99,10 @@ test("block comment commands use HTML, Markdown and nested script/style delimite
 
 test("selected block comments round trip and unsupported/read-only sources stay unchanged", () => {
   const session = new TextEditingSession("hello world");
-  const codeState = new CodeEditor().language("wren").state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().language("wren")).state.content.codeEditor,
+    'selected block comments round trip and unsupported/read-only sources stay unchanged requires widgetKernel(new CodeEditor().language("wren")).state.content.codeEditor',
+  );
   const apply = (input: EditingInput, readOnly = false) =>
     session.apply({ input }, readOnly, { code: true, codeState });
   apply({ type: "select", anchor: 5, focus: 0 });
@@ -108,7 +119,10 @@ test("selected block comments round trip and unsupported/read-only sources stay 
     const plain = new TextEditingSession("{}");
     const result = plain.apply({ input: block }, false, {
       code: true,
-      codeState: new CodeEditor().language(language).state.content.codeEditor!,
+      codeState: requiredFixtureValue(
+        widgetKernel(new CodeEditor().language(language)).state.content.codeEditor,
+        "selected block comments round trip and unsupported/read-only sources stay unchanged requires widgetKernel(new CodeEditor().language(language)).state.content.codeEditor",
+      ),
     });
     expect(result.handled).toBe(false);
     expect(result.document).toBe("{}");
@@ -118,11 +132,17 @@ test("selected block comments round trip and unsupported/read-only sources stay 
 
 test("diagnostics and debugger details coexist without redirecting the debugger link", () => {
   const session = new TextEditingSession("value");
-  const codeState = new CodeEditor()
-    .dataTips(true)
-    .dataTip({ line: 1, col: 1, text: "42", detail: "A number", link: "Inspect" })
-    .diagnostics([{ line: 1, col: 1, endCol: 6, severity: "warning", message: "Deprecated name" }])
-    .state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(
+      new CodeEditor()
+        .dataTips(true)
+        .dataTip({ line: 1, col: 1, text: "42", detail: "A number", link: "Inspect" })
+        .diagnostics([
+          { line: 1, col: 1, endCol: 6, severity: "warning", message: "Deprecated name" },
+        ]),
+    ).state.content.codeEditor,
+    'diagnostics and debugger details coexist without redirecting the debugger link requires widgetKernel(new CodeEditor() .dataTips(true) .dataTip({ line: 1, col: 1, text: "42", detail: "A num',
+  );
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   const view = apply({ type: "hover", offset: 2 });
   expect(view.diagnostics).toEqual([
@@ -154,10 +174,15 @@ test("diagnostics and debugger details coexist without redirecting the debugger 
 
 test("diagnostic hover reports overlapping messages without debugger tips and tracks committed edits", () => {
   const session = new TextEditingSession("head\r\nvalue\r\n");
-  const codeState = new CodeEditor().diagnostics([
-    { line: 2, col: 1, endCol: 6, severity: "error", message: "Unknown value" },
-    { line: 2, col: 2, endCol: 4, severity: "warning", message: "Check spelling" },
-  ]).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(
+      new CodeEditor().diagnostics([
+        { line: 2, col: 1, endCol: 6, severity: "error", message: "Unknown value" },
+        { line: 2, col: 2, endCol: 4, severity: "warning", message: "Check spelling" },
+      ]),
+    ).state.content.codeEditor,
+    'diagnostic hover reports overlapping messages without debugger tips and tracks committed edits requires widgetKernel(new CodeEditor().diagnostics([ { line: 2, col: 1, endCol: 6, severity: "error", message',
+  );
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   expect(apply({ type: "hover", offset: 7 }).dataTip).toMatchObject({
     offset: 6,
@@ -177,7 +202,10 @@ test("diagnostic hover reports overlapping messages without debugger tips and tr
 
 test("execution navigation is retained once per authored change without moving selection or history", () => {
   const session = new TextEditingSession("one\r\ntwo\r\nthree");
-  let codeState = new CodeEditor().state.content.codeEditor!;
+  let codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor()).state.content.codeEditor,
+    "execution navigation is retained once per authored change without moving selection or history requires widgetKernel(new CodeEditor()).state.content.codeEditor",
+  );
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "select", anchor: 1, focus: 2 });
   codeState = { ...codeState, executionLine: 3 };
@@ -198,7 +226,10 @@ test("execution navigation is retained once per authored change without moving s
 });
 
 test("command line emits one submit or boundary-history intent without changing document history", () => {
-  const codeState = new CodeEditor().commandLine().state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().commandLine()).state.content.codeEditor,
+    "command line emits one submit or boundary-history intent without changing document history requires widgetKernel(new CodeEditor().commandLine()).state.content.codeEditor",
+  );
   const session = new TextEditingSession("first\nlast");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   const submitted = apply({ type: "key", key: "Enter", modifiers });
@@ -1028,6 +1059,7 @@ test("Unicode navigation shares segmentation across carets and retires it on eve
   const source = "e\u0301 👨‍👩‍👧‍👦 word\r\n".repeat(20);
   const session = new TextEditingSession(source);
   const oracle = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  // oxlint-disable-next-line typescript/unbound-method -- Capture before spying; every invocation below uses originalSegment.call(oracle, text).
   const originalSegment = Intl.Segmenter.prototype.segment;
   const segment = spyOn(Intl.Segmenter.prototype, "segment");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true });
@@ -1046,7 +1078,10 @@ test("Unicode navigation shares segmentation across carets and retires it on eve
       const before = apply({ type: "read" });
       const boundaries = originalSegment.call(oracle, before.document);
       const expected = before.selections.map(({ focus }) => {
-        const next = boundaries.containing(focus)!;
+        const next = requiredFixtureValue(
+          boundaries.containing(focus),
+          "Unicode navigation shares segmentation across carets and retires it on every document change requires boundaries.containing(focus)",
+        );
         return {
           anchor: next.index + next.segment.length,
           focus: next.index + next.segment.length,
@@ -1060,7 +1095,10 @@ test("Unicode navigation shares segmentation across carets and retires it on eve
       const changed = apply(input);
       apply({ type: "select", anchor: 0, focus: 0 });
       const count = segment.mock.calls.length;
-      const expected = originalSegment.call(oracle, changed.document).containing(0)!;
+      const expected = requiredFixtureValue(
+        originalSegment.call(oracle, changed.document).containing(0),
+        "Unicode navigation shares segmentation across carets and retires it on every document change requires originalSegment.call(oracle, changed.document).containing(0)",
+      );
       expect(move().state.selection.focus).toBe(expected.segment.length);
       expect(segment.mock.calls.length).toBe(count + 1);
       move();

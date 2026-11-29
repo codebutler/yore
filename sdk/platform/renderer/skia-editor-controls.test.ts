@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Control characters inside a line of code on the Skia renderer. The editing
 // session's lines end only at "\n" (a lone "\r" is projected to one), and the
 // DOM's `white-space: pre` draws vertical tab, form feed and the Unicode line
@@ -33,7 +34,10 @@ const WIDTH = 480;
 const HEIGHT = 240;
 
 function mount(document: string, wrap: boolean) {
-  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const surface = requireFixture(
+    kit.MakeSurface(WIDTH, HEIGHT),
+    "skia-editor-controls.test.ts:36: expected kit.MakeSurface(WIDTH, HEIGHT)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont, code: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const editor = new CodeEditor().doc(document).grow().lineWrap(wrap);
@@ -109,7 +113,10 @@ test("editor chrome anchors follow placement while its window raster is reused",
     host.draw();
     await Bun.sleep(0);
     host.draw();
-    const before = chrome.at(-1)!;
+    const before = requireFixture(
+      chrome.at(-1),
+      "skia-editor-controls.test.ts:112: expected chrome.at(-1)",
+    );
     expect(before).toBeDefined();
     const beforeSibling = chrome.length;
     host.sibling.w(30);
@@ -123,7 +130,10 @@ test("editor chrome anchors follow placement while its window raster is reused",
     host.tree.flush();
     host.draw();
     await Bun.sleep(0);
-    const after = chrome.at(-1)!;
+    const after = requireFixture(
+      chrome.at(-1),
+      "skia-editor-controls.test.ts:126: expected chrome.at(-1)",
+    );
     expect(after.space.left).toBe(before.space.left + 20);
     expect(after.space.top).toBe(before.space.top + 30);
     expect(after.caret.left).toBe(before.caret.left + 20);
@@ -135,11 +145,17 @@ test("editor chrome anchors follow placement while its window raster is reused",
     host.tree.flush();
     await Bun.sleep(0);
     expect(chrome).toHaveLength(count + 2);
-    expect(chrome.at(-1)!.space.left).toBe(before.space.left + 40);
+    expect(
+      requireFixture(chrome.at(-1), "skia-editor-controls.test.ts:138: expected chrome.at(-1)")
+        .space.left,
+    ).toBe(before.space.left + 40);
     host.root.setGeometry({ left: 0, top: 0 });
     host.tree.flush();
     await Bun.sleep(0);
-    expect(chrome.at(-1)!.space).toEqual(before.space);
+    expect(
+      requireFixture(chrome.at(-1), "skia-editor-controls.test.ts:142: expected chrome.at(-1)")
+        .space,
+    ).toEqual(before.space);
     const returned = chrome.length;
     host.draw();
     await Bun.sleep(0);

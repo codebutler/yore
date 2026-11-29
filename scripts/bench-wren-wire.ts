@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../sdk/std/testing/required.ts";
 // What one generated host call costs a Wren program, split into its parts,
 // on both VM threads. Each variant runs N iterations of one statement in a
 // Wren loop, timed from the page around `interpret` (so a worker VM's
@@ -18,7 +19,10 @@ import { createTestVM } from "../sdk/wren/test-vm.ts";
 
 const N = Number(process.argv[2] ?? 5000);
 const RUNS = Number(process.argv[3] ?? 5);
-const THREADS = (process.argv[4] ?? "both") === "both" ? ["main", "worker"] : [process.argv[4]!];
+const THREADS =
+  (process.argv[4] ?? "both") === "both"
+    ? ["main", "worker"]
+    : [requirePresent(process.argv[4], "expected process.argv[4]")];
 
 const VARIANTS: Record<string, string> = {
   floor: "Bench_.noop(b, true)",
@@ -67,14 +71,14 @@ for (const thread of THREADS) {
   for (let r = 0; r < RUNS; r++)
     for (const [name, stmt] of Object.entries(VARIANTS)) {
       const t0 = performance.now();
-      const rc = await vm.interpret(`for (i in 1..${N}) ${stmt}`);
+      const rc = await vm.interpret(`for (i in 1..${String(N)}) ${stmt}`);
       const ms = performance.now() - t0;
       if (rc !== 0) throw new Error(`${name} failed: ${JSON.stringify(vm.errors())}`);
       best[name] = Math.min(best[name] ?? Infinity, ms);
     }
-  console.log(`\n[${thread} VM] N=${N}, fastest of ${RUNS}: µs per iteration`);
+  console.log(`\n[${thread} VM] N=${String(N)}, fastest of ${String(RUNS)}: µs per iteration`);
   for (const [name, ms] of Object.entries(best))
     console.log(`  ${name.padEnd(10)} ${((ms * 1000) / N).toFixed(2).padStart(8)}`);
-  vm.dispose();
+  await vm.dispose();
 }
 process.exit(0);

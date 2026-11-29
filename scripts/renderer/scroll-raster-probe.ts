@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 // Experiment only, for the fixed wheel fixture. This is NOT a production
 // eligibility check: the known-hazard fallback is deliberately conservative,
 // and does not prove all paint effects, cache lifetime or budget semantics.
@@ -56,11 +57,17 @@ export function installScrollRasterProbe(
       if (cache.atlasVersion(variant) !== version) return true;
     return false;
   };
-  const originalPrepare = tree.prepare,
-    originalBlit = tree.blit,
-    originalScroll = tree.scrollTo,
-    originalInvalidate = tree.invalidate,
-    originalInvalidateNode = tree.invalidateNode;
+  // Stop restores these exact methods; wrappers forward each original receiver.
+  // oxlint-disable-next-line typescript/unbound-method
+  const originalPrepare = tree.prepare;
+  // oxlint-disable-next-line typescript/unbound-method
+  const originalBlit = tree.blit;
+  // oxlint-disable-next-line typescript/unbound-method
+  const originalScroll = tree.scrollTo;
+  // oxlint-disable-next-line typescript/unbound-method
+  const originalInvalidate = tree.invalidate;
+  // oxlint-disable-next-line typescript/unbound-method
+  const originalInvalidateNode = tree.invalidateNode;
   const ownMethods = new Set(
     ["prepare", "blit", "scrollTo", "invalidate", "invalidateNode"].filter((key) =>
       Object.hasOwn(tree, key),
@@ -123,7 +130,8 @@ export function installScrollRasterProbe(
   tree.scrollTo = function (...args) {
     depth++;
     try {
-      return originalScroll.apply(this, args);
+      originalScroll.apply(this, args);
+      return;
     } finally {
       depth--;
     }
@@ -133,12 +141,12 @@ export function installScrollRasterProbe(
       invalidations++;
       globalInvalidations++;
     }
-    return originalInvalidate.call(this);
+    originalInvalidate.call(this);
   };
   tree.invalidateNode = function (id) {
     if (!depth) invalidations++;
     invalidatedNodes.add(id);
-    return originalInvalidateNode.call(this, id);
+    originalInvalidateNode.call(this, id);
   };
   // The experiment's raster is made where the frame draws the window: the
   // production prepare would record a second raster, so it reports only
@@ -221,8 +229,10 @@ export function installScrollRasterProbe(
     if (sampled) eligibility[8] = 0; // Check the raster's sampled variants instead.
     const eligibilityKey = JSON.stringify(eligibility);
     if (previousKey && key !== previousKey) {
-      const before = JSON.parse(previousKey),
-        after = JSON.parse(key);
+      const before: unknown = JSON.parse(previousKey),
+        after: unknown = JSON.parse(key);
+      if (!Array.isArray(before) || !Array.isArray(after))
+        throw new Error("Invalid internal scroll probe signature");
       const names = [
         "scene",
         "invalidations",
@@ -246,9 +256,13 @@ export function installScrollRasterProbe(
         "reducedMotion",
         "horizontal",
       ];
-      for (let i = 0; i < names.length; i++)
-        if (JSON.stringify(before[i]) !== JSON.stringify(after[i]))
-          stats.inputsChanged[names[i]] = (stats.inputsChanged[names[i]] ?? 0) + 1;
+      for (let i = 0; i < names.length; i++) {
+        const name = requirePresent(names[i], "expected input name");
+        const previous: unknown = before[i];
+        const current: unknown = after[i];
+        if (JSON.stringify(previous) !== JSON.stringify(current))
+          stats.inputsChanged[name] = (stats.inputsChanged[name] ?? 0) + 1;
+      }
     }
     const setupEnd = measure ? performance.now() : 0;
     const extents = paintExtents(tree.scene, tree.layout);
@@ -263,7 +277,7 @@ export function installScrollRasterProbe(
       ? scrollRasterRepairs(client, stationary, dy / scale, scale, origin)
       : null;
     if (hazard) {
-      const key = hazard.reason + (hazard.id === undefined ? "" : ` #${hazard.id}`);
+      const key = hazard.reason + (hazard.id === undefined ? "" : ` #${String(hazard.id)}`);
       if (!stats.hazards[key] && stats.hazardDetails.length < 32)
         stats.hazardDetails.push({
           ...hazard,
@@ -274,7 +288,7 @@ export function installScrollRasterProbe(
                 rect: { ...tree.layout.get(hazard.id).rect },
                 extent: extents.get(hazard.id),
               }),
-          client: { ...client! },
+          client: { ...requirePresent(client, "client") },
         });
       stats.hazards[key] = (stats.hazards[key] ?? 0) + 1;
     }
@@ -297,16 +311,16 @@ export function installScrollRasterProbe(
                     : null;
     if (!reason && regional) {
       const overlap = box(
-        client!.left,
-        client!.top + Math.max(0, -dy / scale) + top,
-        client!.right,
-        client!.bottom - Math.max(0, dy / scale) + top,
+        requirePresent(client, "client").left,
+        requirePresent(client, "client").top + Math.max(0, -dy / scale) + top,
+        requirePresent(client, "client").right,
+        requirePresent(client, "client").bottom - Math.max(0, dy / scale) + top,
       );
       const result = scrollRasterChange(previousState, state, overlap, invalidatedNodes);
       stats.regionChecks++;
       stats.ignoredChanges += result.ignored;
       if (result.reason) {
-        const key = result.reason + (result.id === undefined ? "" : ` #${result.id}`);
+        const key = result.reason + (result.id === undefined ? "" : ` #${String(result.id)}`);
         stats.regionRejections[key] = (stats.regionRejections[key] ?? 0) + 1;
         reason = "region";
       }
@@ -356,34 +370,42 @@ export function installScrollRasterProbe(
           image = null;
           draw(target);
         } else {
-          const [left, upper, right, lower] = pixels!;
-          const destTop = upper + Math.max(0, -dy),
+          const [left, upper, right, lower] = requirePresent(pixels, "pixels");
+          const destTop = requirePresent(upper, "expected pixel top") + Math.max(0, -dy),
             destBottom = lower - Math.max(0, dy);
           // Read from the previous surface, never from this destination's own
           // snapshot. Clearing permits the ordinary SrcOver image program even
           // when the copied pixels have alpha. Preserve stationary chrome too.
           target.clear(kit.TRANSPARENT);
-          target.drawImage(image!, 0, 0);
+          target.drawImage(requirePresent(image, "image"), 0, 0);
           target.save();
           try {
             target.clipRect([left, destTop, right, destBottom], kit.ClipOp.Intersect, false);
             target.clear(kit.TRANSPARENT);
-            target.drawImage(image!, 0, -dy);
+            target.drawImage(requirePresent(image, "image"), 0, -dy);
           } finally {
             target.restore();
           }
-          image!.delete();
+          requirePresent(image, "image").delete();
           image = null;
-          for (const repair of repairs!) draw(target, repair);
+          for (const repair of requirePresent(repairs, "repairs")) draw(target, repair);
           // The scrollbar belongs to the viewport and must not move with content.
           draw(
             target,
-            box(client!.right, item!.rect.top, item!.rect.right + 2, item!.rect.bottom + 2),
+            box(
+              requirePresent(client, "client").right,
+              requirePresent(item, "item").rect.top,
+              requirePresent(item, "item").rect.right + 2,
+              requirePresent(item, "item").rect.bottom + 2,
+            ),
           );
           stats.copied++;
           if (stationary.length) stats.repairedCopies++;
-          stats.repaintRects += repairs!.length;
-          stats.repaintArea += repairs!.reduce((sum, r) => sum + r.width * r.height, 0);
+          stats.repaintRects += requirePresent(repairs, "repairs").length;
+          stats.repaintArea += requirePresent(repairs, "repairs").reduce(
+            (sum, r) => sum + r.width * r.height,
+            0,
+          );
         }
         // A draw can evict or replace a sampled atlas entry. As in production's
         // damage path, never retain pixels from two generations in one image.
@@ -407,13 +429,15 @@ export function installScrollRasterProbe(
       if (reason) atlasVersions.clear();
       for (const [variant, version] of drawnVariants) atlasVersions.set(variant, version);
       stats.sampledVariants = atlasVersions.size;
-      if (!reuse || reason) image = surface!.makeImageSnapshot();
+      if (!reuse || reason) image = requirePresent(surface, "surface").makeImageSnapshot();
       if (!image) throw new Error("Scroll probe snapshot failed");
       if (!reason && verify) {
         const reference = canvas.makeSurface(info);
         if (!reference) throw new Error("Scroll probe reference allocation failed");
         try {
           draw(reference.getCanvas());
+          if (!image.readPixels)
+            throw new Error("Scroll probe snapshot does not support pixel readback");
           const a = image.readPixels(0, 0, info);
           const b = reference.getCanvas().readPixels(0, 0, info);
           if (!a || !b || a.length !== width * height * 4 || b.length !== a.length)
@@ -455,7 +479,7 @@ export function installScrollRasterProbe(
       }
     });
     const rasterEnd = measure ? performance.now() : 0;
-    if (!reuse || reason) [surface, spare] = [spare!, surface];
+    if (!reuse || reason) [surface, spare] = [requirePresent(spare, "spare"), surface];
     previousKey = key;
     previousEligibilityKey = eligibilityKey;
     previousState = state;
@@ -469,7 +493,7 @@ export function installScrollRasterProbe(
       composite?.setAlphaf(opacity);
       canvas.translate(origin.left, origin.top);
       canvas.scale(1 / scale, 1 / scale);
-      canvas.drawImage(image!, 0, 0, composite);
+      canvas.drawImage(requirePresent(image, "image"), 0, 0, composite);
     } finally {
       composite?.delete();
       canvas.restore();

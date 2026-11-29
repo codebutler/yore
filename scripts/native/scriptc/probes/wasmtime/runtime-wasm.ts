@@ -42,7 +42,7 @@ const onImport = (index: number, arg: number): number => {
 check(
   "export -> import -> re-entrant export",
   wtCall(handle, name("run"), 5, onImport) === 106,
-  `run(5) = ${wtCall(handle, name("run"), 5, onImport)}`,
+  `run(5) = ${String(wtCall(handle, name("run"), 5, onImport))}`,
 );
 
 // 2. A borrowed view over the instance's memory: TypeScript writes, wasm reads, and back.
@@ -54,7 +54,7 @@ wtCall(handle, name("store8"), 12, onImport);
 check(
   "memory aliasing",
   loaded === 77 && view()[12] === 42,
-  `wasm read ${loaded}, TS read ${view()[12]}`,
+  `wasm read ${String(loaded)}, TS read ${String(view()[12])}`,
 );
 
 // 3. Grow, then a fresh view reaches the new page.
@@ -65,14 +65,14 @@ view()[after - 1] = 9;
 check(
   "memory.grow + re-view",
   after === before + 65536 && wtCall(handle, name("load8"), after - 1, onImport) === 9,
-  `${before} -> ${after} bytes`,
+  `${String(before)} -> ${String(after)} bytes`,
 );
 
 // 4. SIMD runs (bytes supplied at runtime, so scriptc never translated them).
 check(
   "simd",
   wtCall(handle, name("simd"), 3, onImport) === 12,
-  `simd(3) = ${wtCall(handle, name("simd"), 3, onImport)}`,
+  `simd(3) = ${String(wtCall(handle, name("simd"), 3, onImport))}`,
 );
 
 // 5. Throughput of wasm -> TypeScript -> wasm round trips.
@@ -83,10 +83,12 @@ let acc = 0;
 for (let i = 0; i < N; i++) acc += wtCall(handle, name("run"), i, onImport);
 let ms = performance.now() - t;
 console.log(
-  `RATE export->import->export: ${Math.round(N / (ms / 1000))} round trips/s (${imports} imports, acc ${acc})`,
+  `RATE export->import->export: ${String(Math.round(N / (ms / 1000)))} round trips/s (${String(imports)} imports, acc ${String(acc)})`,
 );
 // Many imports inside one export call: the cost a syscall-heavy guest pays.
 t = performance.now();
 const inner = wtCall(handle, name("loop_import"), N, (_i, a) => a + 1);
 ms = performance.now() - t;
-console.log(`RATE wasm->TS import calls: ${Math.round(N / (ms / 1000))} calls/s (result ${inner})`);
+console.log(
+  `RATE wasm->TS import calls: ${String(Math.round(N / (ms / 1000)))} calls/s (result ${String(inner)})`,
+);

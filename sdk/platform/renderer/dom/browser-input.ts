@@ -18,7 +18,10 @@ export function bindBrowserInput(
     for (const callback of Array.from(observers)) if (observers.has(callback)) callback(input);
   };
   const listeners: Array<[string, EventListener]> = [];
-  const listen = <E extends Event>(type: string, callback: (event: E) => void) => {
+  const listen = <K extends keyof WindowEventMap>(
+    type: K,
+    callback: (event: WindowEventMap[K]) => void,
+  ) => {
     const listener = callback as EventListener;
     view.addEventListener(type, listener, { capture: true });
     listeners.push([type, listener]);
@@ -48,12 +51,14 @@ export function bindBrowserInput(
     ["pointerup", "up"],
     ["pointercancel", "cancel"],
   ] as const)
-    listen(type, (event: PointerEvent) =>
+    listen(type, (event: PointerEvent) => {
       emit({
         type: "pointer",
         movementX: event.movementX || 0,
         movementY: event.movementY || 0,
-        preventDefault: () => event.preventDefault(),
+        preventDefault: () => {
+          event.preventDefault();
+        },
         consume: () => {
           event.preventDefault();
           event.stopImmediatePropagation();
@@ -78,8 +83,8 @@ export function bindBrowserInput(
           alt: event.altKey,
           meta: event.metaKey,
         },
-      }),
-    );
+      });
+    });
   // Some wallpaper gestures rely on mouse compatibility events: canceling a
   // pointer transition must not silently remove their matching mouseup.
   for (const [type, phase] of [
@@ -87,12 +92,14 @@ export function bindBrowserInput(
     ["mousemove", "move"],
     ["mouseup", "up"],
   ] as const)
-    listen(type, (event: MouseEvent) =>
+    listen(type, (event: MouseEvent) => {
       emit({
         type: "mouse-pointer",
         movementX: event.movementX || 0,
         movementY: event.movementY || 0,
-        preventDefault: () => event.preventDefault(),
+        preventDefault: () => {
+          event.preventDefault();
+        },
         consume: () => {
           event.preventDefault();
           event.stopImmediatePropagation();
@@ -112,17 +119,19 @@ export function bindBrowserInput(
           alt: event.altKey,
           meta: event.metaKey,
         },
-      }),
-    );
+      });
+    });
   // A click is its own browser event. Deriving it from pointerup would also
   // report drag releases as clicks and would lose the exact event that a
   // desktop game may consume before its target receives it.
-  listen("click", (event: MouseEvent) =>
+  listen("click", (event: MouseEvent) => {
     emit({
       type: "pointer",
       movementX: 0,
       movementY: 0,
-      preventDefault: () => event.preventDefault(),
+      preventDefault: () => {
+        event.preventDefault();
+      },
       consume: () => {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -142,9 +151,9 @@ export function bindBrowserInput(
         alt: event.altKey,
         meta: event.metaKey,
       },
-    }),
-  );
-  const leave = (event: MouseEvent) =>
+    });
+  });
+  const leave = (event: MouseEvent) => {
     emit({
       type: "pointer",
       movementX: 0,
@@ -165,11 +174,16 @@ export function bindBrowserInput(
         meta: event.metaKey,
       },
     });
+  };
   document.addEventListener("mouseleave", leave, true);
   // Touch contact is a distinct host observation. Keep it even where a browser
   // also sends pointerdown: legacy idle, awareness and saver all observed both.
-  listen("touchstart", () => emit({ type: "touch-start" }));
-  listen("wheel", () => emit({ type: "wheel" }));
+  listen("touchstart", () => {
+    emit({ type: "touch-start" });
+  });
+  listen("wheel", () => {
+    emit({ type: "wheel" });
+  });
   for (const [type, kind] of [
     ["keydown", "down"],
     ["keyup", "up"],
@@ -181,7 +195,7 @@ export function bindBrowserInput(
   listen("blur", (event) => {
     if (event.target === view) emit({ type: "blur" });
   });
-  listen("contextmenu", (event: MouseEvent) =>
+  listen("contextmenu", (event: MouseEvent) => {
     emit({
       type: "contextmenu",
       background: background(event),
@@ -197,8 +211,8 @@ export function bindBrowserInput(
         event.preventDefault();
         event.stopImmediatePropagation();
       },
-    }),
-  );
+    });
+  });
   return () => {
     document.removeEventListener("mouseleave", leave, true);
     for (const [type, listener] of listeners) view.removeEventListener(type, listener, true);

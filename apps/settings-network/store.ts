@@ -52,8 +52,19 @@ export interface NetFormFields {
   routerAdvertisementsEnabled: boolean;
 }
 
-/** Assemble a VnetConfig from raw form-field strings. */
-export function fieldsToConfig(f: NetFormFields): VnetConfig {
+// These three inputs already normalize legacy values; keep that boundary
+// separate from the panel's fully typed text/checkbox state.
+type NetFormInput = Omit<
+  NetFormFields,
+  "prefix6" | "dhcpServerEnabled" | "routerAdvertisementsEnabled"
+> & {
+  prefix6: unknown;
+  dhcpServerEnabled: unknown;
+  routerAdvertisementsEnabled: unknown;
+};
+
+/** Assemble a VnetConfig from raw form fields, retaining legacy normalization. */
+export function fieldsToConfig(f: NetFormInput): VnetConfig {
   const prefix = maskToPrefix(f.mask);
   const p6 = Number(String(f.prefix6).trim()) || 64;
   // The TCP/IP panel's IPv6 boxes are live read-outs of the identity-derived
@@ -61,8 +72,9 @@ export function fieldsToConfig(f: NetFormFields): VnetConfig {
   // accepted here as a manual override (tests / older saved configs).
   const ip6 = f.ip6.trim().toLowerCase();
   return {
-    gatewayCidr: `${f.ip}/${prefix}`,
-    gatewayCidr6: !ip6 || ip6 === GATEWAY_CIDR6_AUTO ? GATEWAY_CIDR6_AUTO : `${f.ip6.trim()}/${p6}`,
+    gatewayCidr: `${f.ip}/${String(prefix)}`,
+    gatewayCidr6:
+      !ip6 || ip6 === GATEWAY_CIDR6_AUTO ? GATEWAY_CIDR6_AUTO : `${f.ip6.trim()}/${String(p6)}`,
     dhcpServerEnabled: !!f.dhcpServerEnabled,
     routerAdvertisementsEnabled: !!f.routerAdvertisementsEnabled,
     dhcpStart: f.dhcpStart,
@@ -70,17 +82,19 @@ export function fieldsToConfig(f: NetFormFields): VnetConfig {
     dnsServers: [f.preferredDns, f.alternateDns]
       .map((s) => s.trim())
       .filter((s) => s && s !== "0.0.0.0"),
-    dnsRecords: parseDnsRecords(f.dnsRecordsText) as DnsRecord[],
+    dnsRecords: parseDnsRecords(f.dnsRecordsText),
   };
 }
 
 /** Decompose a stored VnetConfig back into display-ready form-field strings.
  *  A malformed gatewayCidr falls back to the "0.0.0.0" defaults. */
-export function configToFields(cfg: VnetConfig): NetFormFields {
+export function configToFields(
+  cfg: Partial<VnetConfig> & Pick<VnetConfig, "gatewayCidr">,
+): NetFormFields {
   let ip = "0.0.0.0";
   let mask = "0.0.0.0";
   try {
-    const parsed = parseCidr(cfg.gatewayCidr) as { ip: string; netmask: string };
+    const parsed = parseCidr(cfg.gatewayCidr);
     ip = parsed.ip;
     mask = parsed.netmask;
   } catch {
@@ -115,14 +129,14 @@ export function configToFields(cfg: VnetConfig): NetFormFields {
 
 /** Load the persisted config as display-ready form fields. */
 export function loadFields(): NetFormFields {
-  return configToFields(getConfig() as VnetConfig);
+  return configToFields(getConfig());
 }
 
 /** Validate + persist a form. Returns the validation/persist error string on
  *  failure, or null on success. */
 export async function saveFields(f: NetFormFields): Promise<string | null> {
   const cfg = fieldsToConfig(f);
-  const v = validateConfig(cfg) as { ok: boolean; error?: string };
+  const v = validateConfig(cfg);
   if (!v.ok) return v.error || "Invalid configuration.";
   try {
     await setConfig(cfg);
@@ -219,7 +233,7 @@ export function yoreAddressFor(
   if (b.protocol === "http") return url;
   const host = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const scheme = URL_SCHEMES[b.protocol];
-  return scheme ? `${scheme}://${host}:${b.port}` : `${host}:${b.port}`;
+  return scheme ? `${scheme}://${host}:${String(b.port)}` : `${host}:${String(b.port)}`;
 }
 
 /** Build one dual-stack display row per listener. */
@@ -232,8 +246,8 @@ export function buildServiceRows(input: {
     id: svc.port,
     label: svc.label,
     port: svc.port,
-    ipv4: `${input.gateway}:${svc.port}`,
-    ipv6: input.gateway6 ? `[${input.gateway6}]:${svc.port}` : "",
+    ipv4: `${input.gateway}:${String(svc.port)}`,
+    ipv6: input.gateway6 ? `[${input.gateway6}]:${String(svc.port)}` : "",
     listening: svc.listening,
   }));
 }

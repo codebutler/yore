@@ -52,10 +52,7 @@ export const CTL_PORT = 1024;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-function concat(
-  a: Uint8Array<ArrayBufferLike>,
-  b: Uint8Array<ArrayBufferLike>,
-): Uint8Array<ArrayBufferLike> {
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   if (a.length === 0) return b;
   if (b.length === 0) return a;
   const out = new Uint8Array(a.length + b.length);
@@ -67,7 +64,7 @@ function concat(
 /** Frame a response: "<status> <len>\n" + payload bytes. */
 function frameResponse(status: string, payloadStr: string) {
   const payload = enc.encode(payloadStr || "");
-  return concat(enc.encode(`${status} ${payload.length}\n`), payload);
+  return concat(enc.encode(`${status} ${String(payload.length)}\n`), payload);
 }
 
 /**
@@ -99,6 +96,8 @@ async function dispatch(verb: string, text: string, seams: CtlSeams) {
       }
       case "CLIPGET": {
         const v = await seams.getClipboard();
+        // /Ctl defines clipboard payloads by native string coercion, including foreign values.
+        // oxlint-disable-next-line typescript/no-base-to-string
         return frameResponse("OK", v == null ? "" : String(v));
       }
       case "CLIPSET": {
@@ -133,9 +132,10 @@ export function handleCtlConnection(conn: CtlConnection, seams: CtlSeams) {
       console.debug("[guest-ctl]", traceId, stage, JSON.stringify(facts));
   };
   trace("connected");
-  let buf: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
+  let buf: Uint8Array = new Uint8Array(0);
   let draining = false;
   let closed = false;
+  const isClosed = (): boolean => closed;
 
   conn.onClose?.(() => {
     closed = true;
@@ -145,7 +145,9 @@ export function handleCtlConnection(conn: CtlConnection, seams: CtlSeams) {
   conn.onData((chunk) => {
     trace("received", { bytes: chunk.length });
     buf = concat(buf, chunk);
-    drain();
+    drain().catch((error: unknown) => {
+      console.error("[guest-ctl] reply failed", error);
+    });
   });
 
   // Pull the next complete frame out of `buf`, or null if more bytes are needed.
@@ -196,7 +198,7 @@ export function handleCtlConnection(conn: CtlConnection, seams: CtlSeams) {
           elapsed: performance.now() - started,
           closed,
         });
-        if (closed) return;
+        if (isClosed()) return;
         conn.write(reply);
       }
     } finally {

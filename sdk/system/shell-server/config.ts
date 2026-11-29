@@ -29,8 +29,8 @@ export function setServingEnabled(on: boolean) {
   } catch {
     /* private mode */
   }
-  servingEnabledProp.set(!!on);
-  return !!on;
+  servingEnabledProp.set(on);
+  return on;
 }
 
 /** Default winsize for headless / telnet sessions before NAWS arrives. */

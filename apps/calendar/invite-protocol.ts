@@ -126,7 +126,17 @@ const time = (v: unknown): v is number => typeof v === "number" && Number.isFini
 const identity = (v: unknown): v is { pubkey: string; name?: string } =>
   object(v) && text(v.pubkey) && (v.name === undefined || typeof v.name === "string");
 const positive = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
-export function isRecurRule(v: unknown): boolean {
+export interface RecurRule {
+  // Legacy recurrence admission compares String(freq), preserving custom
+  // coercible input while the remaining validated fields have concrete types.
+  freq: unknown;
+  interval?: number;
+  count?: number;
+  until?: number;
+  bymonthday?: number;
+  byday?: string[];
+}
+export function isRecurRule(v: unknown): v is RecurRule | null | undefined {
   if (v == null) return true;
   if (!object(v) || !["WEEKLY", "MONTHLY", "YEARLY"].includes(String(v.freq))) return false;
   if (v.interval !== undefined && !positive(v.interval)) return false;
@@ -136,7 +146,10 @@ export function isRecurRule(v: unknown): boolean {
   if (
     v.byday !== undefined &&
     (!Array.isArray(v.byday) ||
-      !v.byday.every((day) => ["SU", "MO", "TU", "WE", "TH", "FR", "SA"].includes(day)))
+      !v.byday.every(
+        (day: unknown) =>
+          typeof day === "string" && ["SU", "MO", "TU", "WE", "TH", "FR", "SA"].includes(day),
+      ))
   )
     return false;
   return Object.keys(v).every((key) =>
@@ -144,6 +157,10 @@ export function isRecurRule(v: unknown): boolean {
   );
 }
 const recurrence = isRecurRule;
+// Legacy invitation discriminants were compared after String normalization.
+function discriminatorText(value: unknown): string {
+  return String(value);
+}
 function overrides(v: unknown): boolean {
   if (!object(v)) return false;
   return Object.entries(v).every(
@@ -192,7 +209,9 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
       return null;
     if (
       raw.change !== undefined &&
-      !["time", "location", "title", "recurrence", "details"].includes(String(raw.change))
+      !["time", "location", "title", "recurrence", "details"].includes(
+        discriminatorText(raw.change),
+      )
     )
       return null;
     for (const key of ["title", "location", "notes", "category"] as const) {
@@ -203,16 +222,16 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
       kind,
       payload: {
         eventId: raw.eventId,
-        sequence: (raw.sequence as number | undefined) ?? 0,
+        sequence: raw.sequence ?? 0,
         title: raw.title as string | undefined,
         location: raw.location as string | undefined,
         notes: raw.notes as string | undefined,
         category: raw.category as string | undefined,
-        allDay: raw.allDay as boolean | undefined,
+        allDay: raw.allDay,
         dtStart: raw.dtStart,
         dtEnd: raw.dtEnd,
         recur: raw.recur,
-        exdates: raw.exdates as number[] | undefined,
+        exdates: raw.exdates,
         overrides: raw.overrides as Record<string, unknown> | undefined,
         meeting: raw.meeting ? parseMeeting(raw.meeting) : null,
         organizer: raw.organizer
@@ -258,7 +277,7 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
       kind,
       payload: {
         eventId: raw.eventId,
-        sequence: (raw.sequence as number | undefined) ?? 0,
+        sequence: raw.sequence ?? 0,
         status: raw.status,
         respondent: {
           pubkey: (raw.respondent as { pubkey: string }).pubkey,

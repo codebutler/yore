@@ -3,7 +3,7 @@
 // @ts-expect-error -- supplied by the native Bun runtime.
 import { dlopen, JSCallback, ptr, toArrayBuffer } from "bun:ffi";
 
-const fourcc = (value: string) => [...value].reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
+const fourcc = (value: string) => Array.from(value).reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
 export function openAudioDecoder(bytes: Uint8Array<ArrayBuffer>) {
   const library = dlopen("/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox", {
     AudioFileOpenWithCallbacks: {
@@ -23,7 +23,7 @@ export function openAudioDecoder(bytes: Uint8Array<ArrayBuffer>) {
     extended = 0,
     closed = false;
   const check = (status: number, operation: string) => {
-    if (status !== 0) throw new Error(`${operation}: AudioToolbox OSStatus ${status}`);
+    if (status !== 0) throw new Error(`${operation}: AudioToolbox OSStatus ${String(status)}`);
   };
   let read: InstanceType<typeof JSCallback> | null = null;
   let size: InstanceType<typeof JSCallback> | null = null;
@@ -63,7 +63,9 @@ export function openAudioDecoder(bytes: Uint8Array<ArrayBuffer>) {
       },
       () => read?.close(),
       () => size?.close(),
-      () => library.close(),
+      () => {
+        library.close();
+      },
     ]) {
       try {
         release();

@@ -18,9 +18,6 @@ const HIJACK_SET = new Set(OSCAR_HIJACK_HOSTS);
 
 /** True if `name` should answer with the gateway IP (A/AAAA). */
 export function isOscarHijackName(name: string): boolean {
-  const n = String(name || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, "");
+  const n = (name || "").trim().toLowerCase().replace(/\.$/, "");
   return HIJACK_SET.has(n);
 }

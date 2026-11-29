@@ -3,6 +3,7 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { AddressCrumb } from "../address-field/AddressCrumb.ts";
 import { Color } from "../../std/color/Color.ts";
 import { Length } from "./Length.ts";
 import { Listbox } from "./Listbox.ts";
@@ -76,6 +77,11 @@ export const Toolkit = defineService("Toolkit", {
       { color: t.value(Color) },
       t.string,
       "The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.",
+    ),
+    slashCrumbs: method(
+      { path: t.string, rootLabel: t.optional(t.string) },
+      t.list(t.value(AddressCrumb)),
+      "A slash path's crumbs: the root, then each part down to the last.",
     ),
     openListbox: method(
       {

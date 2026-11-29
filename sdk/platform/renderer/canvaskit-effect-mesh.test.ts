@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -53,7 +54,10 @@ test("buffers need a GPU target, and draws refuse foreign resources", () => {
   let gpu = false;
   const backend = canvasKitEffectMeshBackend(kit, () => gpu);
   expect(backend.available?.()).toBe(false);
-  const surface = kit.MakeSurface(8, 8)!;
+  const surface = requireFixture(
+    kit.MakeSurface(8, 8),
+    "canvaskit-effect-mesh.test.ts:56: expected kit.MakeSurface(8, 8)",
+  );
   try {
     const canvas = surface.getCanvas();
     const vertices = effectParticleVertices(new Float32Array(4));
@@ -62,9 +66,9 @@ test("buffers need a GPU target, and draws refuse foreign resources", () => {
     expect(() => backend.buffer(canvas, new Float32Array(5))).toThrow("invalid effect vertex span");
     const buffer = backend.buffer(canvas, vertices);
     const foreign = { delete() {} };
-    expect(() =>
-      backend.draw(canvas, foreign, buffer, new Float32Array(32), null, null, false),
-    ).toThrow("foreign effect program");
+    expect(() => {
+      backend.draw(canvas, foreign, buffer, new Float32Array(32), null, null, false);
+    }).toThrow("foreign effect program");
     buffer.delete();
   } finally {
     surface.dispose();

@@ -1,3 +1,4 @@
+import { requiredValue } from "./invariant.ts";
 /** Bounded serialization and rollback for shared checkbox/radio transactions.
  * Widget lookup, semantic mutation, and renderer preparation are supplied as
  * closed callbacks by the mounted GUI root in the integration slice. */
@@ -64,7 +65,10 @@ export class CheckTransactionCoordinator {
           this.#queue = [];
           throw new Error("Check transaction exceeded 100 reentrant generations");
         }
-        const queued = this.#queue.shift()!;
+        const queued = requiredValue(
+          this.#queue.shift(),
+          "check-transaction.ts: expected this.#queue.shift()",
+        );
         queued.result = this.#execute(queued.plan);
       }
     } catch (error) {

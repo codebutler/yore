@@ -1,3 +1,5 @@
+import { requiredProperty } from "../../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
@@ -32,7 +34,10 @@ class RowRenderer extends RecordingRenderer {
     return super.command(tree, command);
   }
   #rect(id: number): { left: number; width: number } | null {
-    const bar = this.toolbar!;
+    const bar = requiredFixtureValue(
+      this.toolbar,
+      "sdk/gui/internal/widgets/toolbar.test.ts requires this.toolbar",
+    );
     if (id === bar.id) return { left: 0, width: this.width };
     let x = 6;
     for (const node of bar.childNodes as Widget[]) {
@@ -74,11 +79,11 @@ function setup(width: number) {
   const renderer = new RowRenderer();
   renderer.width = width;
   renderer.toolbar = toolbar;
-  toolbar.mount(renderer, "root");
+  widgetKernel(toolbar).mount(renderer, "root");
   // The » button exists once the toolbar has overflowed.
   const moreOf = () =>
     (toolbar.childNodes as Widget[]).find(
-      (n) => n instanceof Button && n.state.semantics.label === "More",
+      (n) => n instanceof Button && widgetKernel(n).state.semantics.label === "More",
     ) as Button | undefined;
   const resize = (w: number) => {
     renderer.width = w;
@@ -87,10 +92,18 @@ function setup(width: number) {
   const shown = () =>
     (toolbar.childNodes as Widget[])
       .filter((n) => n instanceof Button && n !== moreOf() && !n.isHidden())
-      .map((n) => n.state.content.tooltip);
+      .map((n) => widgetKernel(n).state.content.tooltip);
   const overflow = async () => {
-    const row = toolButtonMenuRow(moreOf()!);
-    const items = () => sourceRows(row.items!);
+    const row = toolButtonMenuRow(
+      requiredFixtureValue(moreOf(), "sdk/gui/internal/widgets/toolbar.test.ts requires moreOf()"),
+    );
+    const items = () =>
+      sourceRows(
+        requiredFixtureValue(
+          row.items,
+          "sdk/gui/internal/widgets/toolbar.test.ts requires row.items",
+        ),
+      );
     return (await items()).map((item) => (item.separator ? "—" : item.label));
   };
   return { log, running, toolbar, renderer, moreOf, resize, shown, overflow, buttons, debug };
@@ -110,10 +123,22 @@ test("a narrow toolbar moves its trailing buttons into the » menu, and back", a
   // a b | c d | e f ends at 180. At 160 the » (24, a 4px gap, the 6px inset)
   // leaves room up to 125: d (ending at 119) still fits, e does not.
   s.resize(160);
-  expect(s.moreOf()!.isHidden()).toBe(false);
+  expect(
+    requiredFixtureValue(
+      s.moreOf(),
+      "a narrow toolbar moves its trailing buttons into the » menu, and back requires s.moreOf()",
+    ).isHidden(),
+  ).toBe(false);
   expect(s.shown()).toEqual(["a", "b", "c", "d"]);
   expect(await s.overflow()).toEqual(["e", "f"]);
-  expect(s.moreOf()!.state.semantics.hasPopup).toBe("menu");
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        s.moreOf(),
+        "a narrow toolbar moves its trailing buttons into the » menu, and back requires s.moreOf()",
+      ),
+    ).state.semantics.hasPopup,
+  ).toBe("menu");
 
   s.resize(100);
   expect(s.shown()).toEqual(["a", "b"]);
@@ -123,7 +148,12 @@ test("a narrow toolbar moves its trailing buttons into the » menu, and back", a
 
   s.resize(400);
   expect(s.shown()).toEqual(["a", "b", "c", "d", "e", "f"]);
-  expect(s.moreOf()!.isHidden()).toBe(true);
+  expect(
+    requiredFixtureValue(
+      s.moreOf(),
+      "a narrow toolbar moves its trailing buttons into the » menu, and back requires s.moreOf()",
+    ).isHidden(),
+  ).toBe(true);
 });
 
 test("an overflow row runs its button; an app's own visibility still rules", async () => {
@@ -137,13 +167,32 @@ test("an overflow row runs its button; an app's own visibility still rules", asy
   s.running.set(false);
   expect(await s.overflow()).toEqual(["c", "d", "—", "e", "f"]);
   // Choosing a row presses the (held) button itself.
-  const rows = await sourceRows(toolButtonMenuRow(s.moreOf()!).items!);
-  rows.find((row) => row.label === "e")!.action!();
+  const rows = await sourceRows(
+    requiredFixtureValue(
+      toolButtonMenuRow(
+        requiredFixtureValue(
+          s.moreOf(),
+          "an overflow row runs its button; an app's own visibility still rules requires s.moreOf()",
+        ),
+      ).items,
+      "an overflow row runs its button; an app's own visibility still rules requires toolButtonMenuRow(s.moreOf()!).items",
+    ),
+  );
+  const actionCompletion = requiredProperty(
+    requiredFixtureValue(
+      rows.find((row) => row.label === "e"),
+      'an overflow row runs its button; an app\'s own visibility still rules requires rows.find((row) => row.label === "e")',
+    ),
+    "action",
+    "an overflow row runs its button; an app's own visibility still rules requires stable method action",
+  ).action();
   expect(s.log).toEqual(["e"]);
   expect(s.shown()).toEqual(["a", "b"]);
   s.resize(400);
   expect(s.debug.isHidden()).toBe(true);
   expect(s.shown()).toEqual(["a", "b", "c", "d", "e", "f"]);
+
+  await actionCompletion;
 });
 
 test("overflow stops at a child with no menu form", () => {
@@ -157,12 +206,12 @@ test("overflow stops at a child with no menu form", () => {
   ]);
   renderer.toolbar = toolbar;
   renderer.width = 40;
-  toolbar.mount(renderer, "root");
+  widgetKernel(toolbar).mount(renderer, "root");
   renderer.emit({ type: "resize", id: toolbar.id, width: 40, height: 30 });
   // The select is last and cannot become a row: nothing overflows.
   expect(toolbar.childNodes.slice(0, 3)).toEqual([a, toolbar.childNodes[1], select]);
   const more = toolbar.childNodes.at(-1) as Button;
-  expect(more.state.semantics.label).toBe("More");
+  expect(widgetKernel(more).state.semantics.label).toBe("More");
   expect(more.isHidden()).toBe(true);
 });
 
@@ -171,19 +220,24 @@ test("a field after the last spacer stays pinned; the buttons before it overflow
   const field = new Select();
   const tool = (name: string) => new Button().look("tool").icon(name).tooltip(name);
   const [a, b, c] = ["a", "b", "c"].map(tool);
-  const toolbar = new Toolbar().children([a!, b!, c!, new Spacer(), field]);
+  const toolbar = new Toolbar().children([a, b, c, new Spacer(), field]);
   renderer.toolbar = toolbar;
   renderer.width = 100;
-  toolbar.mount(renderer, "root");
+  widgetKernel(toolbar).mount(renderer, "root");
   renderer.emit({ type: "resize", id: toolbar.id, width: 100, height: 30 });
   // a b c end at 86 and the field at 118. Keeping the field (24 + a 4px gap)
   // and the » (24 + 4) inside the 6px inset leaves room up to 37: only a.
   const shown = (toolbar.childNodes as Widget[]).filter((n) => !n.isHidden());
   expect(shown.includes(field)).toBe(true);
-  expect(shown.filter((n) => n === a || n === b || n === c)).toEqual([a!]);
+  expect(shown.filter((n) => n === a || n === b || n === c)).toEqual([a]);
   const more = toolbar.childNodes.at(-1) as Button;
   expect(more.isHidden()).toBe(false);
-  const rows = await sourceRows(toolButtonMenuRow(more).items!);
+  const rows = await sourceRows(
+    requiredFixtureValue(
+      toolButtonMenuRow(more).items,
+      "a field after the last spacer stays pinned; the buttons before it overflow requires toolButtonMenuRow(more).items",
+    ),
+  );
   expect(rows.map((row) => row.label)).toEqual(["b", "c"]);
 });
 
@@ -194,12 +248,12 @@ test("a shortcut hint follows the tooltip; the accessible name stays bare", () =
     .tooltip("Start")
     .ariaLabel("Start")
     .shortcut("F5");
-  expect(start.state.content.tooltip).toBe("Start (F5)");
-  expect(start.state.semantics.label).toBe("Start");
+  expect(widgetKernel(start).state.content.tooltip).toBe("Start (F5)");
+  expect(widgetKernel(start).state.semantics.label).toBe("Start");
   start.tooltip("Continue");
-  expect(start.state.content.tooltip).toBe("Continue (F5)");
+  expect(widgetKernel(start).state.content.tooltip).toBe("Continue (F5)");
   start.shortcut(null);
-  expect(start.state.content.tooltip).toBe("Continue");
+  expect(widgetKernel(start).state.content.tooltip).toBe("Continue");
   expect(toolButtonMenuRow(start.shortcut("F5"))).toMatchObject({
     label: "Continue",
     iconName: "play",
@@ -214,14 +268,21 @@ test("a menu makes a tool button a popup button; its row is a submenu", async ()
     .icon("stop")
     .tooltip("End")
     .menu(new Menu().replaceItems([new Menu("End"), new Menu("Restart")]));
-  expect(end.state.semantics.hasPopup).toBe("menu");
-  expect(end.state.semantics.expanded).toBe(false);
+  expect(widgetKernel(end).state.semantics.hasPopup).toBe("menu");
+  expect(widgetKernel(end).state.semantics.expanded).toBe(false);
   const row = toolButtonMenuRow(end);
   expect(row.action).toBeUndefined();
-  const items = await sourceRows(row.items!);
+  const items = await sourceRows(
+    requiredFixtureValue(
+      row.items,
+      "a menu makes a tool button a popup button; its row is a submenu requires row.items",
+    ),
+  );
   expect(items.map((item) => item.label)).toEqual(["End", "Restart"]);
   // A plain button is not one.
-  expect(new Button().look("tool").icon("play").state.semantics.hasPopup).toBeUndefined();
+  expect(
+    widgetKernel(new Button().look("tool").icon("play")).state.semantics.hasPopup,
+  ).toBeUndefined();
 });
 
 test("a child resize that changes nothing the app shows does not reflow", () => {
@@ -245,8 +306,8 @@ test("a toolbar's buttons keep the focus where it was when pressed", () => {
   const tool = new Button().look("tool").icon("pause").tooltip("Pause");
   const form = new Button("OK");
   const bar = new Toolbar().child(tool);
-  const mounted = bar.mount(renderer, "desktop");
-  const formMount = form.mount(renderer, "desktop");
+  const mounted = widgetKernel(bar).mount(renderer, "desktop");
+  const formMount = widgetKernel(form).mount(renderer, "desktop");
   const press = (id: number, operation: number) => ({
     type: "button-pointer" as const,
     id,
@@ -266,10 +327,10 @@ test("a toolbar's buttons keep the focus where it was when pressed", () => {
     },
   });
   expect(widgetKernel(tool).state.control.pressFocus).toBe("keep");
-  renderer.mounts[0]!.inputs.button(press(tool.id, 1));
+  renderer.mounts[0].inputs.button(press(tool.id, 1));
   expect(renderer.focusRequests.map((r) => r.id)).not.toContain(tool.id);
   // An ordinary button still takes the focus when pressed.
-  renderer.mounts[1]!.inputs.button(press(form.id, 2));
+  renderer.mounts[1].inputs.button(press(form.id, 2));
   expect(renderer.focusRequests.map((r) => r.id)).toContain(form.id);
   mounted.dispose();
   formMount.dispose();

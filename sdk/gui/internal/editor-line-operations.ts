@@ -1,4 +1,5 @@
 import type { EditingSelection } from "./editing-session-contract.ts";
+import { itemAt } from "../../std/array.ts";
 
 interface Line {
   start: number;
@@ -8,7 +9,7 @@ interface Line {
 
 function requiredAt<T>(items: readonly T[], index: number, label: string): T {
   const item = items[index];
-  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
   return item;
 }
 
@@ -85,7 +86,7 @@ export function editorLineOperation(
     };
     const ranges = selections.map((range, index) => {
       const row = lineAt(range.focus);
-      const next = lines[row + 1];
+      const next = itemAt(lines, row + 1);
       const supplied = nextRow?.[index];
       const target =
         supplied === null

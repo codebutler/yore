@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type * as Vnet from "../../vnet.ts";
+import { required } from "../../../std/testing/required.ts";
 // #434 — tap-pool exhaustion: a port added past POOL_SIZE must queue (waiting)
 // instead of silently getting no network, surface that in getStatus().ports,
 // and attach automatically when a slot frees. Drives the REAL vnet service
@@ -8,14 +9,14 @@
 // itself must still come up.
 import { test, expect, beforeAll, afterEach } from "bun:test";
 
-let vnet;
+let loadedVnet: typeof Vnet | undefined;
 beforeAll(async () => {
-  vnet = await import("../../vnet.ts");
+  loadedVnet = await import("../../vnet.ts");
 });
 
 afterEach(async () => {
   try {
-    await vnet?.disable?.({ persist: false });
+    await loadedVnet?.disable({ persist: false });
   } catch {
     /* ignore */
   }
@@ -30,15 +31,16 @@ afterEach(async () => {
 /** Minimal guest frame stream (never sends; just a valid stream pair). */
 function makeStream() {
   return {
-    readable: new ReadableStream({ start() {} }),
-    writable: new WritableStream({ write() {} }),
+    readable: new ReadableStream<Uint8Array>({ start() {} }),
+    writable: new WritableStream<Uint8Array>({ write() {} }),
   };
 }
 
 test("9th port waits for a slot and attaches when one frees", async () => {
+  const vnet = required(loadedVnet, "beforeAll loads virtual networking");
   await vnet.enable({ persist: false });
 
-  const handles = [];
+  const handles: ReturnType<typeof vnet.addPort>[] = [];
   for (let i = 0; i < 9; i++) handles.push(vnet.addPort(makeStream()));
 
   let ports = vnet.getStatus().ports;
@@ -55,7 +57,10 @@ test("9th port waits for a slot and attaches when one frees", async () => {
   handles[0].detach();
   ports = vnet.getStatus().ports;
   expect(ports.length).toBe(8);
-  const nowNinth = ports.find((p) => p.id === handles[8].id);
+  const nowNinth = required(
+    ports.find((p) => p.id === handles[8].id),
+    "Ninth port remains listed after a slot opens",
+  );
   expect(nowNinth.attached).toBe(true);
   expect(nowNinth.waiting).toBe(false);
 

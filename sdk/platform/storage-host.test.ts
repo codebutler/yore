@@ -25,7 +25,9 @@ function store(): KeyValueStorage {
     delete: (key) => {
       values.delete(key);
     },
-    clear: () => values.clear(),
+    clear: () => {
+      values.clear();
+    },
   };
 }
 function fixture() {

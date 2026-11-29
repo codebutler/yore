@@ -1,3 +1,6 @@
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
+import { optionalTestKernel } from "./internal/test-widget-node.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { describe, expect, test } from "bun:test";
 import { documentText, documentInlines, markdownDocument, type Block } from "./styled-document.ts";
 import { Text } from "./internal/widgets/text.ts";
@@ -23,7 +26,12 @@ describe("markdownDocument", () => {
       "rule",
       "table",
     ]);
-    const [heading, paragraph, list, code, quote, , table] = doc.blocks;
+    const heading = requiredFixtureValue(doc.blocks[0], "heading block");
+    const paragraph = requiredFixtureValue(doc.blocks[1], "paragraph block");
+    const list = requiredFixtureValue(doc.blocks[2], "list block");
+    const code = requiredFixtureValue(doc.blocks[3], "code block");
+    const quote = requiredFixtureValue(doc.blocks[4], "quote block");
+    const table = requiredFixtureValue(doc.blocks[6], "table block");
     expect(heading.kind === "heading" && heading.level).toBe(1);
     expect(paragraph.kind === "paragraph" && paragraph.text.text).toBe("Some bold text.");
     expect(
@@ -40,9 +48,15 @@ describe("markdownDocument", () => {
     expect(ordered.kind === "list" && [ordered.ordered, ordered.start]).toEqual([true, 3]);
     const [loose] = markdownDocument("- a\n\n- b\n").blocks;
     expect(loose.kind === "list" && loose.loose).toBe(true);
-    const [tasks] = markdownDocument("- [x] done\n- [ ] open\n").blocks;
+    const tasks = requiredFixtureValue(
+      markdownDocument("- [x] done\n- [ ] open\n").blocks[0],
+      "task list block",
+    );
     expect(tasks.kind === "list" && tasks.items.map((item) => item.checked)).toEqual([true, false]);
-    expect(tasks.kind === "list" && documentText({ blocks: tasks.items[0].blocks })).toBe("done");
+    expect(
+      tasks.kind === "list" &&
+        documentText({ blocks: requiredFixtureValue(tasks.items[0], "first task item").blocks }),
+    ).toBe("done");
   });
 
   test("standalone images stay figures and relative resources use the source URL", () => {
@@ -56,7 +70,7 @@ describe("markdownDocument", () => {
       alt: "Diagram",
     });
     const view = new MarkdownView(doc);
-    expect(view.childNodes[1].state.content.styledText?.links?.[0]?.href).toBe(
+    expect(widgetKernel(view.childNodes[1]).state.content.styledText?.links.at(0)?.href).toBe(
       "https://example.test/next.md",
     );
     view.dispose();
@@ -72,13 +86,17 @@ describe("markdownDocument", () => {
 
 describe("MarkdownView", () => {
   const texts = (node: WidgetNode): string[] => [
-    ...(node.state.content.text !== undefined ? [node.state.content.text] : []),
+    ...(widgetKernel(node).state.content.text !== undefined
+      ? [widgetKernel(node).state.content.text]
+      : []),
     ...node.childNodes.flatMap(texts),
   ];
 
   test("renders blocks as widgets, and rebuilds on a new document", () => {
     const view = new MarkdownView(markdownDocument("# Hi\n\nOne *two*.\n\n1. a\n2. b\n"));
-    expect(view.childNodes.map((child) => [child.kind, child.state.content.textStyle])).toEqual([
+    expect(
+      view.childNodes.map((child) => [child.kind, widgetKernel(child).state.content.textStyle]),
+    ).toEqual([
       ["text", "heading1"],
       ["text", "body"],
       ["box", undefined],
@@ -92,7 +110,7 @@ describe("MarkdownView", () => {
   test("realizes only top-level blocks near a scroll viewport", () => {
     const source = Array.from(
       { length: 1000 },
-      (_, index) => `## Section ${index}\n\nBody ${index}.`,
+      (_, index) => `## Section ${String(index)}\n\nBody ${String(index)}.`,
     ).join("\n\n");
     const view = new MarkdownView();
     const scroller = new Box().scrollY();
@@ -134,7 +152,7 @@ describe("MarkdownView", () => {
   test("measured blocks keep an overlapping heading at the same document position while scrolling both ways", async () => {
     const source = Array.from(
       { length: 200 },
-      (_, i) => `## Section ${i}\n\nBody ${i} ${"word ".repeat((i % 7) * 15)}`,
+      (_, i) => `## Section ${String(i)}\n\nBody ${String(i)} ${"word ".repeat((i % 7) * 15)}`,
     ).join("\n\n");
     const view = new MarkdownView();
     const scroller = new Box().scrollY().w(400).h(220);
@@ -145,11 +163,11 @@ describe("MarkdownView", () => {
     environment.mount(scroller);
     renderer.emit({ type: "resize", id: scroller.id, width: 400, height: 220 });
     const extent = (child: WidgetNode) => {
-      const label = child.state.content.text ?? "";
+      const label = widgetKernel(child).state.content.text ?? "";
       const match = /^(?:Section|Body) (\d+)/.exec(label);
       const index = Number(match?.[1] ?? 0);
       const height = label.startsWith("Section") ? 30 + (index % 4) * 21 : 24 + (index % 6) * 33;
-      const margin = child.state.layout.margin;
+      const margin = widgetKernel(child).state.layout.margin;
       return { height, total: height + (margin?.top ?? 0) + (margin?.bottom ?? 0) };
     };
     const measure = async () => {
@@ -160,11 +178,11 @@ describe("MarkdownView", () => {
       await Promise.resolve();
     };
     const positions = () => {
-      const before = view.childNodes[0]!.state.layout.height;
+      const before = widgetKernel(view.childNodes[0]).state.layout.height;
       let y = before?.unit === "px" ? before.value : 0;
       const result = new Map<string, number>();
       for (const child of view.childNodes.slice(1, -1)) {
-        const label = child.state.content.text ?? "";
+        const label = widgetKernel(child).state.content.text ?? "";
         result.set(label, y);
         y += extent(child).total;
       }
@@ -183,7 +201,18 @@ describe("MarkdownView", () => {
         (label) => label.startsWith("Section") && previous.has(label),
       );
       if (overlap) {
-        expect(next.get(overlap)!).toBeCloseTo(previous.get(overlap)!, 0);
+        expect(
+          requiredFixtureValue(
+            next.get(overlap),
+            "measured blocks keep an overlapping heading at the same document position while scrolling both ways requires next.get(overlap)",
+          ),
+        ).toBeCloseTo(
+          requiredFixtureValue(
+            previous.get(overlap),
+            "measured blocks keep an overlapping heading at the same document position while scrolling both ways requires previous.get(overlap)",
+          ),
+          0,
+        );
         shifted++;
       }
       previous = next;
@@ -213,14 +242,17 @@ describe("MarkdownView", () => {
         height: 100_000,
       });
       const blocks = view.childNodes.slice(1, -1);
-      const first = blocks[0]!;
-      const last = blocks.at(-1)!;
-      if (last.state.content.text === "paragraph") {
-        expect(last.state.layout.margin?.bottom).toBe(20);
+      const first = blocks[0];
+      const last = requiredFixtureValue(
+        blocks.at(-1),
+        "a windowed rule keeps its collapsed gap at a slice edge requires blocks.at(-1)",
+      );
+      if (widgetKernel(last).state.content.text === "paragraph") {
+        expect(widgetKernel(last).state.layout.margin?.bottom).toBe(20);
         foundEnd = true;
       }
       if (first.kind === "box" && top > 0) {
-        expect(first.state.layout.margin?.top ?? 0).toBe(0);
+        expect(widgetKernel(first).state.layout.margin?.top ?? 0).toBe(0);
         foundStart = true;
       }
     }
@@ -235,7 +267,7 @@ describe("MarkdownView", () => {
     const scroller = new Box().scrollY();
     view.virtualizeIn(scroller);
     scroller.child(view);
-    view.markdown(Array.from({ length: 90 }, (_, i) => `Paragraph ${i}`).join("\n\n"));
+    view.markdown(Array.from({ length: 90 }, (_, i) => `Paragraph ${String(i)}`).join("\n\n"));
     expect(view.childNodes.length).toBeLessThan(90);
     view.virtualizeIn(null);
     expect(view.childNodes.length).toBe(90);
@@ -246,8 +278,8 @@ describe("MarkdownView", () => {
     const view = new MarkdownView(markdownDocument("para\n\n---\n\nnext"));
     const [paragraph, rule] = view.childNodes;
     // One margin per gap: the rule's 20 above raises the paragraph's 14.
-    expect(paragraph.state.layout.margin?.bottom).toBe(20);
-    expect(rule.state.layout.margin?.top ?? 0).toBe(0);
+    expect(widgetKernel(paragraph).state.layout.margin?.bottom).toBe(20);
+    expect(widgetKernel(rule).state.layout.margin?.top ?? 0).toBe(0);
     view.dispose();
   });
 
@@ -268,30 +300,30 @@ describe("MarkdownView", () => {
       ],
     });
     const [title, flow] = view.childNodes;
-    expect([title.kind, title.state.content.textStyle]).toEqual(["text", "body"]);
-    expect(flow.state.layout.mode).toBe("flow");
+    expect([title.kind, widgetKernel(title).state.content.textStyle]).toEqual(["text", "body"]);
+    expect(widgetKernel(flow).state.layout.mode).toBe("flow");
     const [side, beside, rule, below, later, after] = flow.childNodes;
     // A run of floats is one column, floated right, in the flow's order.
-    expect(side.state.layout.float).toBe("right");
-    expect(side.state.layout.clear).toBeUndefined();
+    expect(widgetKernel(side).state.layout.float).toBe("right");
+    expect(widgetKernel(side).state.layout.clear).toBeUndefined();
     expect(side.childNodes).toHaveLength(2);
     expect(texts(beside)).toEqual(["Beside"]);
     // The rule is its own column, so it stops short of a float beside it.
-    expect(rule.state.layout.mode).toBe("column");
+    expect(widgetKernel(rule).state.layout.mode).toBe("column");
     expect(texts(below)).toEqual(["Below"]);
     // A later run stacks under the earlier one instead of beside it.
-    expect(later.state.layout.float).toBe("right");
-    expect(later.state.layout.clear).toBe("right");
+    expect(widgetKernel(later).state.layout.float).toBe("right");
+    expect(widgetKernel(later).state.layout.clear).toBe("right");
     expect(texts(after)).toEqual(["Later"]);
     // Spacing skips the floats: the text before a float gap carries it.
-    expect(below.state.layout.margin?.bottom).toBe(14);
-    expect(beside.state.layout.margin?.bottom).toBe(20);
+    expect(widgetKernel(below).state.layout.margin?.bottom).toBe(14);
+    expect(widgetKernel(beside).state.layout.margin?.bottom).toBe(20);
     view.dispose();
   });
 
   test("a document without floats has no flow box", () => {
     const view = new MarkdownView(markdownDocument("# Hi\n\nOne.\n\n---\n\nTwo."));
-    expect(view.childNodes.map((child) => child.state.layout.mode ?? null)).toEqual([
+    expect(view.childNodes.map((child) => widgetKernel(child).state.layout.mode ?? null)).toEqual([
       null,
       null,
       "column",
@@ -322,12 +354,12 @@ describe("MarkdownView", () => {
     const image = frame.childNodes[0];
     const missing = frame.childNodes[1];
     view.resources([{ key: "figure:0", state: "loading" }]);
-    expect(image.state.layout.hidden).toBe(true);
+    expect(widgetKernel(image).state.layout.hidden).toBe(true);
     view.resources([{ key: "figure:0", state: "ready", source: "blob:x" }]);
-    expect(image.state.layout.hidden).toBe(false);
-    expect(image.state.content.imageSource).toBe("blob:x");
+    expect(widgetKernel(image).state.layout.hidden).toBe(false);
+    expect(widgetKernel(image).state.content.imageSource).toBe("blob:x");
     view.resources([{ key: "figure:0", state: "missing" }]);
-    expect(missing.state.layout.hidden).toBe(false);
+    expect(widgetKernel(missing).state.layout.hidden).toBe(false);
     view.dispose();
   });
 
@@ -356,7 +388,7 @@ test("inline images survive prose, nested links, headings, lists and table cells
   const source =
     "# Heading ![title](title.png)\n\nBefore **bold [![linked](pic.png)](next.md) after** end.\n\n- List ![list](list.png)\n\n| ![header](head.png) | Other |\n|---|---|\n| before ![cell](cell.png) after | [![linked cell](link.png)](next.md) |";
   const doc = markdownDocument(source, "https://example.test/posts/article.md");
-  const paragraph = doc.blocks[1];
+  const paragraph = requiredFixtureValue(doc.blocks[1], "inline image paragraph");
   if (paragraph.kind !== "paragraph") throw new Error("expected paragraph");
   expect(documentInlines(paragraph.text).map((part) => part.kind)).toEqual([
     "text",
@@ -374,22 +406,28 @@ test("inline images survive prose, nested links, headings, lists and table cells
   const nodes = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(nodes)];
   const all = nodes(view);
   const images = all.filter((node) => node.kind === "image");
-  expect(images.map((node) => node.state.content.imageSource)).toEqual(
+  expect(images.map((node) => widgetKernel(node).state.content.imageSource)).toEqual(
     ["title", "pic", "list", "head", "cell", "link"].map(
       (name) => `https://example.test/posts/${name}.png`,
     ),
   );
   expect(
-    all.filter((node) => node.kind === "link").map((node) => node.state.content.linkHref),
+    all
+      .filter((node) => node.kind === "link")
+      .map((node) => widgetKernel(node).state.content.linkHref),
   ).toEqual(["https://example.test/posts/next.md", "https://example.test/posts/next.md"]);
-  const bold = all.find((node) => node.state.content.text === "Before bold ");
+  const bold = all.find((node) => widgetKernel(node).state.content.text === "Before bold ");
   expect(
-    bold?.state.content.styledText?.ranges.some((range) => range.format.weight === "bold"),
+    optionalTestKernel(bold)?.state.content.styledText?.ranges.some(
+      (range) => range.format.weight === "bold",
+    ),
   ).toBe(true);
   view.resources([
     { key: "https://example.test/posts/cell.png", state: "ready", source: "blob:cell" },
   ]);
-  expect(images[4].state.content.imageSource).toBe("blob:cell");
+  expect(
+    widgetKernel(requiredFixtureValue(images[4], "cell image widget")).state.content.imageSource,
+  ).toBe("blob:cell");
   view.document(markdownDocument("Replacement"));
   expect(images.every((image) => image.lifecycle === "disposed")).toBe(true);
   view.dispose();
@@ -414,13 +452,35 @@ test("document inline formatting keeps the same child precedence as text runs", 
   const source = "[**bold** and *italic*](https://example.test)";
   const view = new MarkdownView(markdownDocument(source));
   const text = new Text(markdown(source));
-  const actual = view.childNodes[0].state.content.styledText!;
-  const expected = text.state.content.styledText!;
+  const actual = requiredFixtureValue(
+    widgetKernel(view.childNodes[0]).state.content.styledText,
+    "document inline formatting keeps the same child precedence as text runs requires widgetKernel(view.childNodes[0]).state.content.styledText",
+  );
+  const expected = requiredFixtureValue(
+    widgetKernel(text).state.content.styledText,
+    "document inline formatting keeps the same child precedence as text runs requires widgetKernel(text).state.content.styledText",
+  );
   expect(actual.text).toBe(expected.text);
   expect(
-    actual.ranges.map((range) => ({ ...range, link: actual.links[range.link!]?.href })),
+    actual.ranges.map((range) => ({
+      ...range,
+      link: actual.links[
+        requiredFixtureValue(
+          range.link,
+          "document inline formatting keeps the same child precedence as text runs requires range.link",
+        )
+      ]?.href,
+    })),
   ).toEqual(
-    expected.ranges.map((range) => ({ ...range, link: expected.links[range.link!]?.href })),
+    expected.ranges.map((range) => ({
+      ...range,
+      link: expected.links[
+        requiredFixtureValue(
+          range.link,
+          "document inline formatting keeps the same child precedence as text runs requires range.link",
+        )
+      ]?.href,
+    })),
   );
   view.dispose();
   text.dispose();

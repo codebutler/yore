@@ -28,11 +28,12 @@ const REPORT = /https:\/\/bun\.report\/\S+/g;
  */
 export function parseWorkerCrashes(output) {
   const crashed = [];
+  /** @type {string[]} */
   const aborted = [];
   for (const raw of output.split("\n")) {
     const m = FILE_LINE.exec(plain(raw));
     if (!m) continue;
-    if (m[3]) crashed.push({ file: m[1], signal: m[3] });
+    if (m.at(3)) crashed.push({ file: m[1], signal: m[3] });
     else if (!aborted.includes(m[1])) aborted.push(m[1]);
   }
   const reports = [...new Set(output.replace(ANSI, "").match(REPORT) ?? [])];
@@ -61,7 +62,7 @@ const FILE_HEADER = /^(\S+\.[cm]?[jt]sx?):$/;
 const WORKFLOW_COMMAND = /^(?:::[a-z-]+(?:\s.*?)?::|##\[[a-z-]+\])/;
 
 /** One output line without colour, surrounding space or a workflow command. */
-function plain(raw) {
+/** @param {string} raw */ function plain(raw) {
   return raw.replace(ANSI, "").trim().replace(WORKFLOW_COMMAND, "").trim();
 }
 const FAIL_LINE = /^\(fail\) (.*?)(?: \[([\d.]+)ms\])?$/;
@@ -118,7 +119,7 @@ export function parseTestFailures(output) {
     const fail = FAIL_LINE.exec(line);
     // The summary only repeats what the file sections already said.
     if (!fail || inSummary) continue;
-    const next = lines[i + 1] ?? "";
+    const next = lines.at(i + 1) ?? "";
     const testTimeout = TEST_TIMED_OUT.exec(next);
     const workerTimeout = WREN_CHECK_TIMED_OUT.test(lastError ?? "");
     const syntaxTimeout = SYNTAX_WORKER_TIMED_OUT.test(lastError ?? "");
@@ -140,6 +141,12 @@ export function parseTestFailures(output) {
   return { failures, failCount, errorCount };
 }
 
+/** @param {ReturnType<typeof parseTestFailures>["failures"][number]} failure
+ * @returns {failure is ReturnType<typeof parseTestFailures>["failures"][number] & {file:string}} */
+function isLocatedFailure(failure) {
+  return typeof failure.file === "string" && failure.file.length > 0;
+}
+
 /**
  * Splits a run's failures into those a serial rerun may excuse (timeouts,
  * in a known file) and those it may not.
@@ -153,30 +160,33 @@ export function classifyFailures(result, { crashed }) {
   const timedOut = [];
   const hard = [];
   for (const f of result.failures) {
-    if (f.timedOut && f.file) timedOut.push(f);
+    if (f.timedOut && isLocatedFailure(f)) timedOut.push(f);
     else if (f.timedOut) hard.push(`${f.title} (timed out, but its file is unknown)`);
     else hard.push(f.file ? `${f.file}: ${f.title}` : f.title);
   }
   if (result.errorCount > 0) {
-    hard.push(`${result.errorCount} error(s) outside any test`);
+    hard.push(`${String(result.errorCount)} error(s) outside any test`);
   }
   // Every failure Bun counted must be one this parser read, or an
   // unrecognised failure could pass the run.
   if (!crashed && result.failCount !== null && result.failCount !== result.failures.length) {
     hard.push(
-      `Bun counted ${result.failCount} failing test(s) but ${result.failures.length} were read from its output`,
+      `Bun counted ${String(result.failCount)} failing test(s) but ${String(result.failures.length)} were read from its output`,
     );
   }
   return { timedOut, hard };
 }
 
 /** The distinct files of some failures, in order. */
+/** @param {{file:string}[]} failures */
 export function filesOf(failures) {
   return [...new Set(failures.map((f) => f.file))];
 }
 
 /** The files to run again after a crash: the crashed ones, then the aborted. */
+/** @param {ReturnType<typeof parseWorkerCrashes>} result */
 export function filesToRerun({ crashed, aborted }) {
+  /** @type {string[]} */
   const files = [];
   for (const f of [...crashed.map((c) => c.file), ...aborted]) {
     if (!files.includes(f)) files.push(f);

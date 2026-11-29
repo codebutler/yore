@@ -4,6 +4,7 @@
 
 const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 
+/** @param {string} kind */
 export function appCapturePlan(kind) {
   if (kind === "app") {
     return { mode: "window", launch: "openApp", cleanup: "killApp" };
@@ -14,6 +15,7 @@ export function appCapturePlan(kind) {
   return { mode: "unsupported", launch: null, cleanup: null };
 }
 
+/** @param {string} kind */
 export function isVisualAppKind(kind) {
   return VISUAL_KINDS.has(kind);
 }

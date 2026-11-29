@@ -2,6 +2,8 @@
 // them, they go to whatever has the focus (the nearest declaring widget, else
 // the window), and a text field keeps its own editing keys.
 
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { afterEach, expect, test } from "bun:test";
 import { recordingEnvironment } from "../test-environment.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
@@ -31,14 +33,16 @@ function bindClipboard(): void {
   clipboard.text = null;
   clipboard.writes = 0;
   unbind = bindClipboardHost({
-    readText: async () => clipboard.text,
-    writeText: async (text) => {
-      clipboard.writes++;
-      clipboard.text = text;
-      return true;
+    readText: () => fixturePromise(() => clipboard.text),
+    writeText: (text) => {
+      return fixturePromise(() => {
+        clipboard.writes++;
+        clipboard.text = text;
+        return true;
+      });
     },
-    readImage: async () => null,
-    writeImage: async () => false,
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
   });
 }
 
@@ -57,16 +61,25 @@ function setup(...children: Widget[]) {
   host.environment.mount(win);
   win.setVisibility(true).activate();
   const remove = addEditCommands(win);
-  const inputs = host.renderer.mounts.at(-1)!.inputs;
-  const focus = (widget: Widget) => inputs.observeFocus({ id: widget.id, focused: true });
-  const enabled = (operation: string) => win.command(`edit.${operation}`)!.isEnabled();
+  const inputs = requiredFixtureValue(
+    host.renderer.mounts.at(-1),
+    "sdk/gui/internal/edit-commands.test.ts requires host.renderer.mounts.at(-1)",
+  ).inputs;
+  const focus = (widget: Widget) => {
+    inputs.observeFocus({ id: widget.id, focused: true });
+  };
+  const enabled = (operation: string) =>
+    requiredFixtureValue(
+      win.command(`edit.${operation}`),
+      "sdk/gui/internal/edit-commands.test.ts requires win.command(`edit.${operation}`)",
+    ).isEnabled();
   return {
     host,
     win,
     inputs,
     focus,
     enabled,
-    dispose() {
+    dispose(this: void) {
       remove();
       host.environment.dispose();
     },
@@ -94,7 +107,12 @@ test("every operation is a command in group Edit with the standard chord", () =>
       "Select All",
     ]);
     expect(edit.every((command) => command.getGroup() === "Edit")).toBe(true);
-    expect(win.command("edit.copy")!.getShortcut()).toBe("mod+c");
+    expect(
+      requiredFixtureValue(
+        win.command("edit.copy"),
+        'every operation is a command in group Edit with the standard chord requires win.command("edit.copy")',
+      ).getShortcut(),
+    ).toBe("mod+c");
   } finally {
     dispose();
   }
@@ -107,7 +125,10 @@ test("redo runs on both Ctrl+Shift+Z and Ctrl+Y, whatever the platform", () => {
   try {
     win.editOperations(["redo"]).onEditCommand((operation) => void log.push(operation));
     expect(enabled("redo")).toBe(true);
-    const chords = win.command("edit.redo")!.getShortcuts();
+    const chords = requiredFixtureValue(
+      win.command("edit.redo"),
+      'redo runs on both Ctrl+Shift+Z and Ctrl+Y, whatever the platform requires win.command("edit.redo")',
+    ).getShortcuts();
     expect(chords).toContain("mod+shift+z");
     expect(chords).toContain("mod+y");
     expect(chords[0]).toBe(standardChord("redo"));
@@ -140,7 +161,12 @@ test("copy goes to the nearest ancestor that declares it", () => {
   try {
     win.editOperations(["copy"]).onEditCommand((operation) => void log.push(`win ${operation}`));
     focus(inner);
-    expect(win.command("edit.copy")!.run()).toBe(true);
+    expect(
+      requiredFixtureValue(
+        win.command("edit.copy"),
+        'copy goes to the nearest ancestor that declares it requires win.command("edit.copy")',
+      ).run(),
+    ).toBe(true);
     expect(log).toEqual(["outer copy"]);
   } finally {
     dispose();
@@ -153,7 +179,12 @@ test("with no declaring widget the command is disabled", () => {
   try {
     focus(button);
     expect(enabled("copy")).toBe(false);
-    expect(win.command("edit.copy")!.run()).toBe(false);
+    expect(
+      requiredFixtureValue(
+        win.command("edit.copy"),
+        'with no declaring widget the command is disabled requires win.command("edit.copy")',
+      ).run(),
+    ).toBe(false);
   } finally {
     dispose();
   }
@@ -170,7 +201,10 @@ test("the window is the fallback", () => {
     expect(enabled("undo")).toBe(true);
     focus(button);
     expect(enabled("undo")).toBe(true);
-    win.command("edit.undo")!.run();
+    requiredFixtureValue(
+      win.command("edit.undo"),
+      'the window is the fallback requires win.command("edit.undo")',
+    ).run();
     expect(log).toEqual(["undo"]);
   } finally {
     dispose();
@@ -211,19 +245,34 @@ test("an Input with a selection offers cut and copy, and copies through the clip
     inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
     expect(enabled("cut")).toBe(true);
     expect(enabled("copy")).toBe(true);
-    win.command("edit.copy")!.run();
+    requiredFixtureValue(
+      win.command("edit.copy"),
+      'an Input with a selection offers cut and copy, and copies through the clipboard requires win.command("edit.copy")',
+    ).run();
     await settle();
     expect(clipboard.text).toBe("hello");
     // Cut removes the text once the clipboard took it, as one undo step.
-    win.command("edit.cut")!.run();
+    requiredFixtureValue(
+      win.command("edit.cut"),
+      'an Input with a selection offers cut and copy, and copies through the clipboard requires win.command("edit.cut")',
+    ).run();
     await settle();
     expect(input.getValue()).toBe("");
-    win.command("edit.undo")!.run();
+    requiredFixtureValue(
+      win.command("edit.undo"),
+      'an Input with a selection offers cut and copy, and copies through the clipboard requires win.command("edit.undo")',
+    ).run();
     expect(input.getValue()).toBe("hello");
     // Paste inserts what the clipboard holds.
     clipboard.text = "XY";
-    win.command("edit.select-all")!.run();
-    win.command("edit.paste")!.run();
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      'an Input with a selection offers cut and copy, and copies through the clipboard requires win.command("edit.select-all")',
+    ).run();
+    requiredFixtureValue(
+      win.command("edit.paste"),
+      'an Input with a selection offers cut and copy, and copies through the clipboard requires win.command("edit.paste")',
+    ).run();
     await settle();
     expect(input.getValue()).toBe("XY");
   } finally {
@@ -299,7 +348,10 @@ test("⌘C in a focused Input runs once, in the field, not the window's Copy", (
     inputs.editing(input.id, { input: { type: "text", text: "hello" } });
     inputs.editing(input.id, { input: { type: "select", anchor: 0, focus: 5 } });
     let runs = 0;
-    win.command("edit.copy")!.onRun(() => void runs++);
+    requiredFixtureValue(
+      win.command("edit.copy"),
+      '⌘C in a focused Input runs once, in the field, not the window\'s Copy requires win.command("edit.copy")',
+    ).onRun(() => void runs++);
     const pressed = routeKey(inputs, "c");
     expect(runs).toBe(0);
     // Nothing stopped or cancelled the key: a DOM editor's own listeners
@@ -325,7 +377,10 @@ test("a command's tool button leaves the focus on the Input it acts on", () => {
   const holder = new Box();
   const { host, inputs, focus, win, enabled, dispose } = setup(input, holder);
   try {
-    const button = win.command("edit.copy")!.toolButton();
+    const button = requiredFixtureValue(
+      win.command("edit.copy"),
+      'a command\'s tool button leaves the focus on the Input it acts on requires win.command("edit.copy")',
+    ).toolButton();
     holder.child(button);
     expect(widgetKernel(button).state.control.pressFocus).toBe("keep");
     focus(input);
@@ -375,7 +430,10 @@ test("the focus moving to another window (the palette's field) leaves the comman
     const second = new Window({ frame: { name: "edit-commands-other" } }).child(other);
     host.environment.mount(second);
     second.setVisibility(true).activate();
-    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: other.id, focused: true });
+    requiredFixtureValue(
+      host.renderer.mounts.at(-1),
+      "the focus moving to another window (the palette's field) leaves the commands on the Input requires host.renderer.mounts.at(-1)",
+    ).inputs.observeFocus({ id: other.id, focused: true });
     expect(inputRoutingScopeFor(host.environment).focus.current()?.id).toBe(other.id);
     expect(enabled("copy")).toBe(true);
   } finally {
@@ -482,7 +540,7 @@ test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All
       },
       scheduler,
       keyboard,
-      assets: { read: async () => new Uint8Array() },
+      assets: { read: () => fixturePromise(() => new Uint8Array()) },
       fonts: { ready: async () => {} },
     },
     (root, owner, options) => widgetKernel(root).mount(renderer, "recording", owner, options),
@@ -496,10 +554,17 @@ test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All
   environment.mount(win);
   win.setVisibility(true).activate();
   const remove = addEditCommands(win);
-  const enabled = (operation: string) => win.command(`edit.${operation}`)!.isEnabled();
+  const enabled = (operation: string) =>
+    requiredFixtureValue(
+      win.command(`edit.${operation}`),
+      "a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All, but not Undo requires win.command(`edit.${operation}`)",
+    ).isEnabled();
   try {
     selection = { start: 0, end: 5 };
-    renderer.mounts.at(-1)!.inputs.observeFocus({ id: input.id, focused: true });
+    requiredFixtureValue(
+      renderer.mounts.at(-1),
+      "a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All, but not Undo requires renderer.mounts.at(-1)",
+    ).inputs.observeFocus({ id: input.id, focused: true });
     expect(enabled("copy")).toBe(true);
     expect(enabled("cut")).toBe(true);
     expect(enabled("paste")).toBe(true);
@@ -509,20 +574,32 @@ test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All
     win.editOperations(["undo", "redo"]);
     expect(enabled("undo")).toBe(false);
     expect(enabled("redo")).toBe(false);
-    win.command("edit.copy")!.run();
+    requiredFixtureValue(
+      win.command("edit.copy"),
+      'a natively edited field (the DOM\'s) offers Copy, Cut, Paste and Select All, but not Undo requires win.command("edit.copy")',
+    ).run();
     await settle();
     expect(clipboard.text).toBe("hello");
     selection = { start: 1, end: 3 };
-    win.command("edit.cut")!.run();
+    requiredFixtureValue(
+      win.command("edit.cut"),
+      'a natively edited field (the DOM\'s) offers Copy, Cut, Paste and Select All, but not Undo requires win.command("edit.cut")',
+    ).run();
     await settle();
     expect(clipboard.text).toBe("el");
     expect(input.getValue()).toBe("hlo");
     clipboard.text = "XY";
     selection = { start: 3, end: 3 };
-    win.command("edit.paste")!.run();
+    requiredFixtureValue(
+      win.command("edit.paste"),
+      'a natively edited field (the DOM\'s) offers Copy, Cut, Paste and Select All, but not Undo requires win.command("edit.paste")',
+    ).run();
     await settle();
     expect(input.getValue()).toBe("hloXY");
-    win.command("edit.select-all")!.run();
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      'a natively edited field (the DOM\'s) offers Copy, Cut, Paste and Select All, but not Undo requires win.command("edit.select-all")',
+    ).run();
     expect(selection).toEqual({ start: 0, end: 5 });
     // An empty field has nothing to copy.
     input.value("");
@@ -546,12 +623,18 @@ test("a focused field's history owns Undo: the window's Undo waits until the foc
     expect(enabled("undo")).toBe(false);
     inputs.editing(input.id, { input: { type: "text", text: "hello" } });
     expect(enabled("undo")).toBe(true);
-    win.command("edit.undo")!.run();
+    requiredFixtureValue(
+      win.command("edit.undo"),
+      "a focused field's history owns Undo: the window's Undo waits until the focus leaves it requires win.command(\"edit.undo\")",
+    ).run();
     expect(input.getValue()).toBe("");
     expect(log).toEqual([]);
     focus(button);
     expect(enabled("undo")).toBe(true);
-    win.command("edit.undo")!.run();
+    requiredFixtureValue(
+      win.command("edit.undo"),
+      "a focused field's history owns Undo: the window's Undo waits until the focus leaves it requires win.command(\"edit.undo\")",
+    ).run();
     expect(log).toEqual(["win undo"]);
   } finally {
     dispose();
@@ -571,14 +654,23 @@ test("Undo and Redo fall back to the window's UndoHistory, beside the window's o
     expect(enabled("undo")).toBe(false);
     win.undoHistory(history);
     expect([enabled("undo"), enabled("redo"), enabled("select-all")]).toEqual([true, false, true]);
-    win.command("edit.undo")!.run();
-    win.command("edit.select-all")!.run();
+    requiredFixtureValue(
+      win.command("edit.undo"),
+      "Undo and Redo fall back to the window's UndoHistory, beside the window's own edit operations requires win.command(\"edit.undo\")",
+    ).run();
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      "Undo and Redo fall back to the window's UndoHistory, beside the window's own edit operations requires win.command(\"edit.select-all\")",
+    ).run();
     expect(asked).toEqual(["undo", "own select-all"]);
     history.timeline({ steps: [{ id: 1, label: "Add" }], position: 0 });
     expect([enabled("undo"), enabled("redo")]).toEqual([false, true]);
     // A window that takes Undo itself keeps it.
     win.editOperations(["undo"]);
-    win.command("edit.undo")!.run();
+    requiredFixtureValue(
+      win.command("edit.undo"),
+      "Undo and Redo fall back to the window's UndoHistory, beside the window's own edit operations requires win.command(\"edit.undo\")",
+    ).run();
     expect(asked.at(-1)).toBe("own undo");
     // A history whose steps cannot be used takes nothing.
     win.editOperations([]);

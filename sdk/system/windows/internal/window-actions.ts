@@ -1,3 +1,4 @@
+import { environmentOf } from "../../../gui/environment.ts";
 import { hasWindowPresentation } from "./window-presentation-state.ts";
 import { noteWindowDeparture } from "./window-departures.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
@@ -108,7 +109,14 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const shown = windowSystem.show(lead, { bringToFront: shouldBringToFront });
     playRevealEffect(shown);
     const group = frameSystem(lead).group();
-    if (group) import("./cluster.ts").then((module) => module.reflowCluster(group));
+    if (group) {
+      const retirement = environmentOf(lead).retirement;
+      retirement.own(
+        import("./cluster.ts").then((module) => {
+          module.reflowCluster(group);
+        }),
+      );
+    }
   }
 
   /**
@@ -175,7 +183,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       title: "Unsaved changes",
       okLabel: "Close",
       cancelLabel: "Cancel",
-    }).then((value) => value === true);
+    });
   }
 
   function hideWindowGroup(value: Window, opts: { skipDirtyCheck?: boolean } = {}): void {
@@ -319,11 +327,15 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const group = frameSystem(win).group();
     if (group) {
       saveClusterOpenState(group);
-      if (isClusterDetached(win))
-        import("./cluster.ts").then((module) => {
-          if (windowSystem.registration(win)?.current() && frameSystem(win).group() === group)
-            module.reflowCluster(group);
-        });
+      if (isClusterDetached(win)) {
+        const retirement = environmentOf(win).retirement;
+        retirement.own(
+          import("./cluster.ts").then((module) => {
+            if (windowSystem.registration(win)?.current() && frameSystem(win).group() === group)
+              module.reflowCluster(group);
+          }),
+        );
+      }
     }
   }
 
@@ -462,7 +474,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           setAnimating(win, false);
           if (front) bringToFront(win, windowSystem);
         },
-        (error) => {
+        (error: unknown) => {
           if (current()) setAnimating(win, false);
           console.error("Window geometry animation failed", error);
         },
@@ -568,12 +580,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     // Undo, Redo, Cut, Copy, Paste and Select All, which act on the focus.
     const removeEditCommands = bindEditCommands(win);
     const removeToolbarCommands = addToolbarCommands(win);
-    const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) =>
-      openMenuAt(windowFrameMenu(win), x, y),
-    );
-    const stopToolbarMenu = frameSystem(win).onToolbarMenu(({ x, y }) =>
-      openMenuAt(windowToolbarMenu(win), x, y),
-    );
+    const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) => {
+      openMenuAt(windowFrameMenu(win), x, y);
+    });
+    const stopToolbarMenu = frameSystem(win).onToolbarMenu(({ x, y }) => {
+      openMenuAt(windowToolbarMenu(win), x, y);
+    });
     return () => {
       stopMenu();
       stopToolbarMenu();

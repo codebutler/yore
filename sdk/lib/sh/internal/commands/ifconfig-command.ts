@@ -101,21 +101,21 @@ export function buildInterfaces(snap: IfconfigSnapshot): Iface[] {
     const cidr = splitCidr(v.cidr);
     const lines: string[] = [];
     if (cidr) lines.push(`inet ${cidr.ip} netmask ${netmaskFromPrefix(cidr.prefix)}`);
-    if (v.gateway6) lines.push(`inet6 ${v.gateway6} prefixlen ${lanPrefix6}`);
-    const port = `${v.ports} port${v.ports === 1 ? "" : "s"}`;
-    const lease = `${v.leases} lease${v.leases === 1 ? "" : "s"}`;
+    if (v.gateway6) lines.push(`inet6 ${v.gateway6} prefixlen ${String(lanPrefix6)}`);
+    const port = `${String(v.ports)} port${v.ports === 1 ? "" : "s"}`;
+    const lease = `${String(v.leases)} lease${v.leases === 1 ? "" : "s"}`;
     lines.push(`status: active (${port}, ${lease})`);
     ifaces.push({ name: "lan0", flags: ["UP", "BROADCAST", "RUNNING"], mtu: 1500, lines });
 
     // The wan0 TUN only exists while the stack is up.
-    const wanLines = [`inet6 ${v.wan6} prefixlen ${lanPrefix6}`];
+    const wanLines = [`inet6 ${v.wan6} prefixlen ${String(lanPrefix6)}`];
     let wanFlags: string[];
     if (v.wan) {
       wanFlags = ["UP", "POINTOPOINT", ...(v.wan.connected ? ["RUNNING"] : [])];
       wanLines.push(`wisp ${v.wan.endpoint}`);
       wanLines.push(
         v.wan.connected
-          ? `status: connected (${v.wan.tcpFlows} tcp / ${v.wan.udpFlows} udp flows)`
+          ? `status: connected (${String(v.wan.tcpFlows)} tcp / ${String(v.wan.udpFlows)} udp flows)`
           : "status: connecting",
       );
     } else if (v.wanError) {
@@ -150,7 +150,7 @@ export function buildInterfaces(snap: IfconfigSnapshot): Iface[] {
     if (snap.p2p.started) {
       yore.flags = ["UP", "POINTOPOINT", "RUNNING"];
       const n = snap.p2p.peers;
-      yore.lines.push(`status: active (${n} peer${n === 1 ? "" : "s"} online)`);
+      yore.lines.push(`status: active (${String(n)} peer${n === 1 ? "" : "s"} online)`);
     } else {
       yore.lines.push("status: inactive (YoreNet bridge is down)");
     }
@@ -186,7 +186,7 @@ export function renderIfconfig(
   }
   const stdout = ifaces
     .map((i) => {
-      const mtu = i.mtu === null ? "" : ` mtu ${i.mtu}`;
+      const mtu = i.mtu === null ? "" : ` mtu ${String(i.mtu)}`;
       const head = `${i.name}: flags=<${i.flags.join(",")}>${mtu}`;
       return [head, ...i.lines.map((l) => "        " + l)].join("\n");
     })
@@ -234,7 +234,7 @@ async function gatherSnapshot(): Promise<IfconfigSnapshot> {
     // Sync read first; fall back to the (local, IDB-backed) load so ifconfig
     // shows the machine's addresses even before anything else touched net-fs.
     const me = identity.getIdentitySync() ?? (await identity.getIdentity());
-    if (me) snap.identity = { pubkey: me.pubkey, hostname: me.hostname };
+    snap.identity = { pubkey: me.pubkey, hostname: me.hostname };
     const lobby = await import("../../../../system/neighbors/internal/lobby.ts");
     if (lobby.isStarted()) {
       snap.p2p = { started: true, peers: lobby.getRoster().length };

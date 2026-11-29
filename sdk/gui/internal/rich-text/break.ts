@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richCaretPoint, richTreePoint } from "./selection.ts";
 import { exitRichListItem } from "./list-exit.ts";
@@ -10,6 +11,7 @@ import {
   type RichDocumentState,
 } from "./document.ts";
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
+import { itemAt } from "../../../std/array.ts";
 
 const namespace = "http://www.w3.org/1999/xhtml";
 const lineBreak = (): RichHtmlNode => ({
@@ -25,7 +27,7 @@ const splitBlocks = new Set(["P", "DIV", "LI", "H1", "H2", "H3", "H4", "H5", "H6
  * selected range. Splitting copies inline ancestry, never flattened HTML. */
 export function breakRichDocument(
   state: RichDocumentState,
-  kind: "paragraph" | "line",
+  kind: string,
   options: RichDocumentOptions,
 ): RichDocumentState {
   if (kind !== "paragraph" && kind !== "line") throw new Error("Invalid rich break kind");
@@ -49,7 +51,7 @@ export function breakRichDocument(
   const parents = new Map<RichHtmlNode, { parent: RichHtmlNode; index: number }>();
   const stack = [root];
   while (stack.length) {
-    const node = stack.pop()!;
+    const node = requiredValue(stack.pop(), "break.ts: expected stack.pop()");
     if (options.offsets?.isEmbed?.(node)) continue;
     node.childNodes.forEach((child, index) => {
       parents.set(child, { parent: node, index });
@@ -64,7 +66,7 @@ export function breakRichDocument(
     block = entry.parent;
   }
   if (block === root && point.node === root) {
-    const child = root.childNodes[point.offset];
+    const child = itemAt(root.childNodes, point.offset);
     if (
       child &&
       splitBlocks.has(child.tagName ?? "") &&
@@ -109,7 +111,12 @@ export function breakRichDocument(
     caret = result.inserted.start + 1;
   } else if (
     block.tagName === "LI" &&
-    map.text.slice(map.spanOf(block)!.start, contentEnd).replace(/\n/g, "") === ""
+    map.text
+      .slice(
+        requiredValue(map.spanOf(block), "break.ts: expected map.spanOf(block)").start,
+        contentEnd,
+      )
+      .replace(/\n/g, "") === ""
   ) {
     const exited = exitRichListItem(root, block, options.offsets);
     nextRoot = exited.root;
@@ -198,7 +205,7 @@ export function breakRichDocument(
         nextRoot = { ...root, childNodes: [...before, right] };
       }
     } else {
-      const entry = parents.get(block)!;
+      const entry = requiredValue(parents.get(block), "break.ts: expected parents.get(block)");
       const replace = (node: RichHtmlNode): RichHtmlNode =>
         node === entry.parent
           ? {

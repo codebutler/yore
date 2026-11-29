@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../commands.ts";
 import { Menu, menuRows } from "./menu-tree.ts";
@@ -179,16 +180,24 @@ test("search flattens submenus and keeps disabled rows", () => {
   const commands = [...windowCommands(), card, cmd("edit.copy", "Copy", "Edit")];
   const win = windowOf(commands);
   const hits = searchRows("card", "everything", win);
-  expect(hits[0]!.label).toBe("Card");
+  expect(hits[0].label).toBe("Card");
   expect(hits.map((hit) => hit.label).sort()).toEqual([
     "Card",
     "Card ▸ Delete Card",
     "Card ▸ New Card",
   ]);
-  const disabled = hits.find((hit) => hit.label === "Card ▸ Delete Card")!;
+  const disabled = requiredFixtureValue(
+    hits.find((hit) => hit.label === "Card ▸ Delete Card"),
+    'search flattens submenus and keeps disabled rows requires hits.find((hit) => hit.label === "Card ▸ Delete Card")',
+  );
   expect(disabled.row.kind === "command" && disabled.row.command.isEnabled()).toBe(false);
   // Marks point into the shown label.
-  expect(hits.find((hit) => hit.label === "Card ▸ New Card")!.marks).toHaveLength(4);
+  expect(
+    requiredFixtureValue(
+      hits.find((hit) => hit.label === "Card ▸ New Card"),
+      'search flattens submenus and keeps disabled rows requires hits.find((hit) => hit.label === "Card ▸ New Card")',
+    ).marks,
+  ).toHaveLength(4);
   // Commands outside every section are found by search.
   expect(searchRows("copy", "everything", win).map((hit) => hit.label)).toEqual(["Copy"]);
   // The palette does not list itself.

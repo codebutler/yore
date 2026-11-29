@@ -12,6 +12,8 @@ import {
   type UserControlSlot,
 } from "./form-model.ts";
 import { controlShape } from "./controls/registry.ts";
+import { containerNames } from "./controls/catalog.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { flowOfControl } from "./form-model.ts";
 import { formatParams, parseParams } from "./params.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
@@ -52,6 +54,13 @@ export function formatSlots(doc: FormDoc): string {
     .join("\n");
 }
 
+/** Two of the containers that take placed controls themselves (marked
+ *  `@wren-container`, no slots, no flow), as a slot's error suggests them. */
+const SLOT_CONTAINERS = containerNames(DESIGNER_CONTROLS, { placedItself: true })
+  .slice(0, 2)
+  .map((name) => `a ${name}`)
+  .join(" or ");
+
 /** The Slots list `text` says, or why it cannot be: each line names one of
  *  the UserControl's own containers that takes placed controls itself (not
  *  one with panes of its own, nor one laid out in a row or column). */
@@ -69,7 +78,7 @@ export function parseSlots(doc: FormDoc, text: string): UserControlSlot[] | stri
     if (!control) return `${doc.form.name} has no control named ${controlName}.`;
     const shape = controlShape(control.type);
     if (!shape.container || shape.slots.length || shape.slotList || flowOfControl(control))
-      return `${controlName} (a ${control.type}) cannot be a slot: use a container that takes placed controls itself, like a Box or a Frame.`;
+      return `${controlName} (a ${control.type}) cannot be a slot: use a container that takes placed controls itself, like ${SLOT_CONTAINERS}.`;
     if (out.some((x) => x.control === control.id)) return `${controlName} is a slot twice.`;
     out.push({ name, control: control.id });
   }

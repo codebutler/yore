@@ -69,6 +69,12 @@ class Appearance {
   // is blue.
   static setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"
 
+  // The insertion caret in text fields and editors. Defaults to a block.
+  static textCaretStyle() as "block" or "bar" or "underline"
+
+  // Change the insertion caret everywhere and remember the choice.
+  static setTextCaretStyle(style as "block" or "bar" or "underline")
+
   // Automatic follows the host's light/dark preference.
   static colorSchemeChoice() as "automatic" or "light" or "dark"
 

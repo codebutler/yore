@@ -58,7 +58,7 @@ export async function localOriginUpload(
     body: blob,
   });
   if (!finalRes.ok) {
-    throw new Error(`local media-upload failed: ${finalRes.status}`);
+    throw new Error(`local media-upload failed: ${String(finalRes.status)}`);
   }
   const j = (await finalRes.json()) as { sha256?: string; url?: string };
   const outSha = j.sha256 || sha256;

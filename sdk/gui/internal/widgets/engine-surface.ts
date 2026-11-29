@@ -163,7 +163,9 @@ export class EngineSurface extends Widget {
     this.#showOverlay(`Loading ${factory.label}…`);
     this.#status("Loading…");
     const events = {
-      status: (message: string) => this.#status(message),
+      status: (message: string) => {
+        this.#status(message);
+      },
       stopped: () => {
         this.#starting?.abort();
         this.#starting = null;
@@ -178,7 +180,9 @@ export class EngineSurface extends Widget {
       title: (title: string) => {
         for (const handler of this.#titleHandlers) handler(title);
       },
-      overlay: (message: string | null) => this.#showOverlay(message),
+      overlay: (message: string | null) => {
+        this.#showOverlay(message);
+      },
       location: (location: EngineSurfaceLocation, change: EngineSurfaceLocationChange) => {
         for (const handler of this.#locationHandlers) handler({ location, change });
       },

@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Wrench's printouts — widgets only. Each builder returns a fresh subtree for
 // its window's `printContent` (it never shows on screen); what goes on the pages is
 // decided in print-model.ts and by the caller.
@@ -75,7 +76,9 @@ export function surfaceImageParts(
     instance.setStates(stateLooksOf(control));
 
     instances.set(control.id, instance);
-    form.own(() => instance.dispose());
+    form.own(() => {
+      instance.dispose();
+    });
     const parent = parents.get(control.id) ?? null;
     const container = parent === null ? undefined : doc.controls.find((c) => c.id === parent);
     const flow = parent === null ? null : flowOfControl(container);
@@ -112,9 +115,12 @@ export function surfaceImageParts(
     const container = parent === null ? undefined : doc.controls.find((c) => c.id === parent);
     const slot = slotOf(container, control.slot);
     const slotBox = parent === null || slot === null ? null : instances.get(parent)?.slot?.(slot);
-    (parent ? (slotBox ?? layers.get(parent) ?? boxes.get(parent)!) : form).child(
-      boxes.get(control.id)!,
-    );
+    (parent
+      ? (slotBox ??
+        layers.get(parent) ??
+        defined(boxes.get(parent), "boxes.get(parent) must exist"))
+      : form
+    ).child(defined(boxes.get(control.id), "boxes.get(control.id) must exist"));
   }
   return { box: form, instances };
 }

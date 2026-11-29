@@ -13,7 +13,7 @@ export type AwarenessFocus = {
 
 export type AwarenessDocument = {
   appId: string;
-  path: string | null;
+  path: string | null | undefined;
   title: string;
   dirty: boolean;
   text: string;

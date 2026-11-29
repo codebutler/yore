@@ -9,7 +9,9 @@ const expectedSha256 = "7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad
 const upstream =
   "https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz";
 
+/** @type {string|undefined} */
 let sourceTar;
+/** @type {string|undefined} */
 let outputDirectory;
 for (let index = 2; index < process.argv.length; index++) {
   const argument = process.argv[index];
@@ -17,7 +19,7 @@ for (let index = 2; index < process.argv.length; index++) {
     sourceTar = resolve(process.argv[++index]);
   else if (argument === "--output" && index + 1 < process.argv.length)
     outputDirectory = resolve(process.argv[++index]);
-  else throw new Error(`Unknown or incomplete option: ${argument}`);
+  else throw new Error(`Unknown or incomplete option: ${String(argument)}`);
 }
 assert.ok(sourceTar, "--source-tar is required (the script performs no network access)");
 assert.ok(outputDirectory, "--output is required");
@@ -25,10 +27,12 @@ assert.equal(process.platform, "darwin");
 assert.equal(process.arch, "arm64");
 await mkdir(outputDirectory, { recursive: false });
 
+/** @param {Uint8Array} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sourceHash = sha256(await readFile(sourceTar));
 assert.equal(sourceHash, expectedSha256, "SDL source tarball hash mismatch");
 
+/** @param {string[]} command */
 function run(command) {
   const result = Bun.spawnSync(command, {
     stdout: "pipe",
@@ -78,13 +82,13 @@ const library = resolve(install, "lib/libSDL3.0.dylib");
 const installNames = run(["/usr/bin/otool", "-L", library])
   .split("\n")
   .slice(1)
-  .map((line) => line.trim().split(" (")[0])
+  .map(/** @param {string} line */ (line) => line.trim().split(" (")[0])
   .filter(Boolean);
 assert.equal(installNames[0], "@rpath/libSDL3.0.dylib");
 for (const dependency of installNames.slice(1)) {
   assert.ok(
     dependency.startsWith("/System/Library/") || dependency.startsWith("/usr/lib/"),
-    `SDL has a non-system dependency: ${dependency}`,
+    `SDL has a non-system dependency: ${String(dependency)}`,
   );
 }
 const buildVersion = run(["/usr/bin/vtool", "-show-build", library]);

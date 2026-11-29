@@ -1,14 +1,15 @@
 // Formula units (F16 § 11.1): every Properties formula — a control's bound
-// row, a tray Computed's Formula, a tray Signal's Value — is a unit of the
+// row or a command's, a tray Computed's Formula, a tray Signal's Value — is a unit of the
 // language service, `scratch` (it sees the program; the program does not
 // see it) and `formula` (indexed for references and rename, listed in
 // Problems). Its id names the form, the object and the row, so the view can
 // put a diagnostic or a reference back on the row it came from.
 
+import { specFormulas, specsOf } from "../../sdk/wren/runtime/spec-model.ts";
 import type { SourceUnit } from "../../sdk/wren/language/types.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 import type { ControlSpec, FormDoc } from "../../sdk/wren/runtime/form-model.ts";
-import type { TrayItemSpec } from "../../sdk/wren/runtime/tray-model.ts";
+import { isTrayFieldKey, trayKind, trayRowValue } from "../../sdk/wren/runtime/tray-model.ts";
 
 export const FORMULA_PREFIX = "formula:";
 
@@ -32,15 +33,19 @@ export function parseFormulaUnit(id: string): FormulaUnitRef | null {
 }
 
 /** The label a hover says a formula is declared in: `Form1 ▸ status.Text`. */
-function unitLabel(form: FormDoc, object: ControlSpec | TrayItemSpec, key: string): string {
-  const row =
-    key === "formula" || key === "value" ? "" : `.${key[0]!.toUpperCase()}${key.slice(1)}`;
+function unitLabel(form: FormDoc, object: ControlSpec, key: string): string {
+  // A tray item's own value or formula is the item itself; any other key is
+  // one of its rows.
+  const row = isTrayFieldKey(key) ? "" : `.${key.charAt(0).toUpperCase()}${key.slice(1)}`;
   return `${form.form.name} ▸ ${object.name}${row}`;
 }
 
 /** Every formula of one form as units. */
-export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
-  const out: SourceUnit[] = [];
+export function formFormulaUnits(
+  formId: string,
+  doc: FormDoc,
+): Array<SourceUnit & { label: string }> {
+  const out: Array<SourceUnit & { label: string }> = [];
   for (const c of doc.controls) {
     for (const [key, bind] of Object.entries(c.binds ?? {}))
       out.push({
@@ -50,39 +55,46 @@ export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
         scratch: true,
         formula: true,
       });
-    if (c.type === "DataTable" && c.table?.source === "items")
-      for (const column of c.table.columns)
-        for (const [kind, source] of [
-          ["cell", column.cell],
-          ["sort", column.sort ?? ""],
-        ] as const)
-          if (source.trim())
-            out.push({
-              id: formulaUnitId({ formId, objectId: c.id, key: `column:${column.id}:${kind}` }),
-              source,
-              label: `${doc.form.name} ▸ ${c.name}.${column.header} ${kind}`,
-              scratch: true,
-              formula: true,
-            });
+    // The formulas a structured design property holds (`@wren-formula`: a
+    // table's column cells), one unit each.
+    for (const spec of specsOf(c.type)) {
+      const value = c.specs?.[spec.key];
+      if (value === undefined) continue;
+      for (const f of specFormulas(spec, value))
+        if (f.text.trim())
+          out.push({
+            id: formulaUnitId({ formId, objectId: c.id, key: f.key }),
+            source: f.text,
+            label: `${doc.form.name} ▸ ${c.name}.${f.entry} ${f.formula.field}`,
+            scratch: true,
+            formula: true,
+          });
+    }
   }
-  for (const t of doc.tray ?? []) {
-    if (t.kind === "Computed")
+  for (const c of doc.commands)
+    for (const [key, bind] of Object.entries(c.binds ?? {}))
       out.push({
-        id: formulaUnitId({ formId, objectId: t.id, key: "formula" }),
-        source: t.formula ?? "",
-        label: unitLabel(doc, t, "formula"),
+        id: formulaUnitId({ formId, objectId: c.id, key }),
+        source: bind.formula,
+        label: `${doc.form.name} ▸ ${c.name}.${key.charAt(0).toUpperCase()}${key.slice(1)}`,
         scratch: true,
         formula: true,
       });
-    else if (t.kind === "Signal" && t.value)
+  // A tray item's formula rows (a Computed's Formula) and its expression
+  // rows when written (a Signal's Value), by their kind's declared roles.
+  for (const t of doc.tray ?? [])
+    for (const row of trayKind(t.kind)?.rows ?? []) {
+      if (row.role !== "formula" && row.role !== "expression") continue;
+      const text = String(trayRowValue(t, row.key) ?? "");
+      if (row.role === "expression" && !text) continue;
       out.push({
-        id: formulaUnitId({ formId, objectId: t.id, key: "value" }),
-        source: t.value,
-        label: unitLabel(doc, t, "value"),
+        id: formulaUnitId({ formId, objectId: t.id, key: row.key }),
+        source: text,
+        label: `${doc.form.name} ▸ ${t.name}`,
         scratch: true,
         formula: true,
       });
-  }
+    }
   return out;
 }
 
@@ -149,14 +161,15 @@ export function bindingCycles(formId: string, doc: FormDoc): BindingCycle[] {
     byName.set(node.name, [...(byName.get(node.name) ?? []), node.id]);
   };
   for (const t of doc.tray ?? []) {
-    const key = t.kind === "Computed" ? "formula" : t.kind === "Signal" ? "value" : null;
-    const text = key === "formula" ? t.formula : key === "value" ? t.value : undefined;
+    const row = trayKind(t.kind)?.rows.find((r) => r.role === "formula" || r.role === "expression");
+    const text = row ? String(trayRowValue(t, row.key) ?? "") : "";
     add({
       id: t.id,
       name: t.name,
-      unit: key && text ? formulaUnitId({ formId, objectId: t.id, key }) : null,
-      // A Signal's Value runs once: it does not depend on anything live.
-      names: key === "formula" ? headNames(text ?? "") : [],
+      unit: row && text ? formulaUnitId({ formId, objectId: t.id, key: row.key }) : null,
+      // An expression row (a Signal's Value) runs once: it does not depend
+      // on anything live.
+      names: row?.role === "formula" ? headNames(text) : [],
     });
   }
   for (const c of doc.controls)
@@ -178,42 +191,52 @@ export function bindingCycles(formId: string, doc: FormDoc): BindingCycle[] {
     (nodes.get(id)?.names ?? []).flatMap((name) => byName.get(name) ?? []).filter((x) => x !== id);
   // Tarjan.
   let index = 0;
-  const at = new Map<string, number>();
-  const low = new Map<string, number>();
-  const stack: string[] = [];
+  interface Visit {
+    readonly node: Node;
+    readonly at: number;
+    low: number;
+  }
+  const visits = new Map<string, Visit>();
+  const stack: Visit[] = [];
   const on = new Set<string>();
   const cycles: BindingCycle[] = [];
-  const visit = (v: string): void => {
-    at.set(v, index);
-    low.set(v, index);
+  const visit = (v: string): Visit => {
+    const node = nodes.get(v);
+    if (!node) throw new Error(`Binding graph refers to missing node ${v}`);
+    const current: Visit = { node, at: index, low: index };
+    visits.set(v, current);
     index++;
-    stack.push(v);
+    stack.push(current);
     on.add(v);
     for (const w of edges(v)) {
-      if (!at.has(w)) {
-        visit(w);
-        low.set(v, Math.min(low.get(v)!, low.get(w)!));
-      } else if (on.has(w)) low.set(v, Math.min(low.get(v)!, at.get(w)!));
+      const seen = visits.get(w);
+      if (!seen) {
+        const child = visit(w);
+        current.low = Math.min(current.low, child.low);
+      } else if (on.has(w)) current.low = Math.min(current.low, seen.at);
     }
-    if (low.get(v) === at.get(v)) {
-      const component: string[] = [];
-      let w: string;
+    if (current.low === current.at) {
+      const component: Node[] = [];
+      let popped: Visit;
       do {
-        w = stack.pop()!;
-        on.delete(w);
-        component.push(w);
-      } while (w !== v);
+        const top = stack.pop();
+        if (!top) throw new Error("Binding graph cycle stack ended before its root");
+        popped = top;
+        on.delete(popped.node.id);
+        component.push(popped.node);
+      } while (popped !== current);
       const self = component.length === 1 && edges(v).includes(v);
       if (component.length > 1 || self) {
         const ordered = component.reverse();
-        const names = ordered.map((id) => nodes.get(id)!.name);
+        const names = ordered.map((node) => node.name);
         cycles.push({
-          units: ordered.map((id) => nodes.get(id)!.unit).filter((u): u is string => u !== null),
-          path: [...names, names[0]!].join(" → "),
+          units: ordered.map((node) => node.unit).filter((u): u is string => u !== null),
+          path: [...names, names[0]].join(" → "),
         });
       }
     }
+    return current;
   };
-  for (const id of nodes.keys()) if (!at.has(id)) visit(id);
+  for (const id of nodes.keys()) if (!visits.has(id)) visit(id);
   return cycles;
 }

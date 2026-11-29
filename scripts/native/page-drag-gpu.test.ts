@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // Text drag and drop in Page on the native Skia desktop, from SDL mouse
 // events: a press on the selection that moves drags it, the release drops it
 // where a caret would go, as one undo step; Option copies instead. The rules
@@ -12,7 +13,10 @@ const shots = process.env.YORE_NATIVE_PAGE_SCREENSHOTS;
 gpu(
   "Page drags selected text to a new place on the Skia renderer",
   async () => {
-    const j = await startPageJourney(library!, "page-drag-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-drag-gpu.test.ts:15"),
+      "page-drag-gpu",
+    );
     const { mouse, key, command, read, settle, capture, pointAt } = j;
     const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
       await Bun.sleep(600); // past the double-click interval

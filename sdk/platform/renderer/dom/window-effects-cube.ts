@@ -48,7 +48,7 @@ function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLSha
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-    throw new Error("cube shader: " + gl.getShaderInfoLog(sh));
+    throw new Error("cube shader: " + String(gl.getShaderInfoLog(sh)));
   }
   return sh;
 }
@@ -79,7 +79,9 @@ function stage(): CubeStage | null {
   });
   if (!base) return null;
   const { canvas, gl } = base;
-  const prog = gl.createProgram();
+  const resources: { createProgram(): WebGLProgram | null; createBuffer(): WebGLBuffer | null } =
+    gl;
+  const prog = resources.createProgram();
   if (!prog) throw new Error("cube stage: createProgram failed");
   gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT_SRC));
   gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC));
@@ -92,8 +94,8 @@ function stage(): CubeStage | null {
     uv: gl.getAttribLocation(prog, "a_uv"),
     shade: shadeLoc,
   };
-  const clipBuf = gl.createBuffer();
-  const uvBuf = gl.createBuffer();
+  const clipBuf = resources.createBuffer();
+  const uvBuf = resources.createBuffer();
   if (!clipBuf || !uvBuf) throw new Error("cube stage: createBuffer failed");
   // Two triangles, UVs fixed (top-left origin to match canvas textures).
   const uv = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
@@ -104,7 +106,8 @@ function stage(): CubeStage | null {
 }
 
 function texFromCanvas(gl: WebGLRenderingContext, src: TexImageSource): WebGLTexture {
-  const tex = gl.createTexture();
+  const resources: { createTexture(): WebGLTexture | null } = gl;
+  const tex = resources.createTexture();
   if (!tex) throw new Error("cube stage: createTexture failed");
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -229,7 +232,7 @@ export function runCube(
 
   // Keep the angular speed constant: a 2-turn sweep takes ~twice as long.
   const duration =
-    (opts.duration ?? windowEffectsCompositor.animationDuration(BASE_DURATION) ?? BASE_DURATION) *
+    (opts.duration ?? windowEffectsCompositor.animationDuration(BASE_DURATION)) *
     Math.max(1, Math.abs(steps));
   const start = performance.now();
 

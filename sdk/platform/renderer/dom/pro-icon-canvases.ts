@@ -20,7 +20,7 @@ function loadIcon(path: string, document: Document) {
   let pending = artwork.get(path);
   if (!pending) {
     pending = fetch(new URL(path, document.baseURI)).then(async (response) => {
-      if (!response.ok) throw new Error(`Icon ${path}: HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`Icon ${path}: HTTP ${String(response.status)}`);
       return decodeIconCommands(await response.text());
     });
     artwork.set(path, pending);
@@ -33,11 +33,12 @@ function watchTheme(document: Document, refresh: () => void): void {
   if (!listeners) {
     listeners = new Set();
     themeRefreshers.set(document, listeners);
+    const registered = listeners;
     const observer = new MutationObserver(() => {
-      for (const reference of listeners!) {
+      for (const reference of registered) {
         const repaint = reference.deref();
         if (repaint) repaint();
-        else listeners!.delete(reference);
+        else registered.delete(reference);
       }
     });
     observer.observe(document.documentElement, {
@@ -52,9 +53,12 @@ function watchTheme(document: Document, refresh: () => void): void {
 export function observeProIconCanvases(root: Document | ShadowRoot): void {
   if (observed.has(root) || typeof MutationObserver === "undefined") return;
   observed.add(root);
-  const document: Document = root.nodeType === 9 ? (root as Document) : root.ownerDocument!;
+  const owningDocument = root.nodeType === 9 ? (root as Document) : root.ownerDocument;
+  if (!owningDocument) throw new Error("Icon root has no owning document");
+  const document = owningDocument;
   const view = document.defaultView;
   if (!view) return;
+  const windowView = view;
   const icons = new Map<HTMLElement, { canvas: HTMLCanvasElement; path: string; last: string }>();
   const resize =
     typeof ResizeObserver === "undefined"
@@ -68,11 +72,11 @@ export function observeProIconCanvases(root: Document | ShadowRoot): void {
     if (!icon || !element.isConnected) return;
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const color = view!.getComputedStyle(element).color;
-    const scale = view!.devicePixelRatio || 1;
+    const color = windowView.getComputedStyle(element).color;
+    const scale = windowView.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(rect.width * scale));
     const height = Math.max(1, Math.round(rect.height * scale));
-    const state = `${width}x${height}:${color}`;
+    const state = `${String(width)}x${String(height)}:${color}`;
     if (icon.last === state) return;
     icon.last = state;
     icon.canvas.width = width;
@@ -101,7 +105,9 @@ export function observeProIconCanvases(root: Document | ShadowRoot): void {
         );
         invalidateHostedDescendant(icon.canvas);
       },
-      (error: unknown) => console.error(`[pro-icons] Unable to load ${icon.path}`, error),
+      (error: unknown) => {
+        console.error(`[pro-icons] Unable to load ${icon.path}`, error);
+      },
     );
   }
 

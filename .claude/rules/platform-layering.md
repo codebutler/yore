@@ -267,6 +267,70 @@ today. Epic #1491 tracks the fixes.
    implicit submission. Tab stops (B1) are the same shape: derive them in
    the kernel from semantics, and delete the DOM's `tabIndex` reading.
 
+## Platforms
+
+Yore runs as one of two platform roots, in `shell/platforms/`. A root is the
+one place that decides what fills every host seam for that platform.
+
+- **`yoreos`** (`yoreos.ts`, `createDesktopRuntime`): YoreOS, the desktop in a
+  browser or in the Bun native desktop. It binds the shared seams (apps,
+  window system, window mounts, portable link base, file panels). The browser
+  bootstraps (`shell/bootstrap-*.ts`) and the Bun desktop
+  (`scripts/native/desktop.ts`) are its host adapters and bind the rest.
+- **`macos-app`** (`macos-app/`): a standalone macOS app. A native
+  TypeScript app runs its own composition, `createSingleAppRuntime`
+  (`macos-app/runtime.ts`): the window system, its one app record, real
+  files and the services its code imports — the build picks those bindings
+  from the app's import graph
+  (`scripts/native/scriptc/standalone/service-bindings.ts`). A Wrench
+  package runs the YoreOS root for the full bindings
+  (`macos-app/wrench-runtime.ts`). Both bind their own storage and files,
+  the appearance preferences and the identity every standalone app shares
+  (`macos-app/shared-store.ts`), and `unavailable()` for what they do not
+  provide (`macos-app/bindings.ts`).
+
+**The registry.** `shell/platforms/seams.ts` lists every seam: each `bind*`
+function exported from `sdk/platform/` or `sdk/system/`, its module, and for
+each platform its owner: `shared` (the implementation every platform uses),
+`platform` (that platform's own) or `unavailable`. Optional fields: `adapters`
+names the host adapters that bind the seam when the YoreOS root itself does
+not (binding it in both places throws "already bound"); `unbound` gives the
+reason a macOS seam is registered `unavailable` but left unbound. A root binds
+through `bindSeam("<seam>", () => bindX(...))`, which also lets
+`seams.test.ts` boot each root with fakes and hold what it bound to the
+`owner` column. `scripts/check-platform-seams.mjs` (run by `bun run
+typecheck`) fails when a `bind*` export has no entry, an entry names a
+function that is gone, an adapter's calls and the `adapters` column disagree,
+or a root binds a seam without `bindSeam`. A `bind*` that is not a host seam
+(a worker binds it in its own realm, a subsystem binds it for itself) goes in
+the gate's `EXCLUDED` list with a reason.
+
+**`unavailable`.** A platform never leaves a seam for a caller to fall back
+from (rule 3 above). It binds the seam to a function that calls
+`unavailable(feature, platform)` (`shell/platforms/unavailable.ts`), which
+throws `"<feature> is not available in <where>"` with code `ENOTSUP`. Today the
+macOS app binds eleven seams this way. The other 42 it registers `unavailable` are
+left unbound, each with its `unbound` reason: a probe or nullable accessor
+(`clipboardHostBound` gating Copy) reads them, or their unbound path is quiet,
+so a stub would change how the app behaves now. They wait for the plan that
+decides what a standalone app has. Do not stub one to make the table look
+finished.
+
+**Where native code goes.** macOS-only native code (AppKit, Metal, helpers the
+app launches) goes in `sdk/platform/native/macos/`. Native code that more than
+one platform can use goes in `sdk/platform/native/`. Neither imports upward
+(`sdk/system` and above, `apps/`, `shell/`); a root or adapter reaches it. The
+macOS root itself is checked by
+`scripts/native/scriptc/standalone/tsconfig.json`, not the root `tsconfig.json`,
+since it imports `node:*` and `scripts/native/*`.
+
+**Adding a seam.** Export the `bind*` from its module, add the `SEAMS` entry
+(owner per platform, plus `adapters` or `unbound` if they apply), bind it
+through `bindSeam` in each root that owns it, and run `bun run typecheck`.
+File panels are the model: `sdk/platform/file-panels.ts` exports
+`bindFilePanelHost`, every root binds one, and a dialog asked for with nothing
+bound throws.
+
 ## Enforcement
 
 `bun run typecheck` runs the architecture gates. In particular:

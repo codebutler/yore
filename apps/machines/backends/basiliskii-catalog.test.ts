@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 

@@ -1,5 +1,3 @@
-import { provideMeshHost } from "../sdk/gui/internal/mesh-host.ts";
-import { createMeshHost } from "../sdk/platform/renderer/mesh-host.ts";
 import { installCursorTracker } from "../sdk/system/appearance/internal/cursor.ts";
 import { installMetaTracker } from "./meta-tracker.ts";
 import { init as initWindows } from "../sdk/system/windows/internal/index.ts";
@@ -23,22 +21,25 @@ import {
   installScriptingBridges,
   _uninstallScriptingBridges,
 } from "../sdk/system/scripting/internal/system-events.ts";
-import { initNetwork } from "./tray/yorenet.ts";
-import { initInternetToast } from "./internet-toast.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
-import { installAwareness } from "./awareness.ts";
-import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { canPickHostDirectory } from "../sdk/platform/files.ts";
-import type * as VirtualNetwork from "../sdk/system/vnet.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
-import type { DesktopHostPlatform } from "./desktop-runtime-composition.ts";
+import type { DesktopHostPlatform } from "./platforms/yoreos.ts";
+import type { DesktopBootService, DesktopBootServices } from "./boot-services.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
 
 /** One actual desktop feature sequence. Host bootstrap supplies the initialized
  * renderer, storage, and application/window owners; it never assembles features. */
 export interface DesktopBootOptions {
+  readonly bootServices?: DesktopBootServices;
   readonly backgroundServices?: DesktopBackgroundServices;
   environment: UiEnvironment;
   runtime: AppRuntime;
@@ -48,7 +49,7 @@ export interface DesktopBootOptions {
 }
 
 export interface DesktopBoot {
-  dispose(): Promise<void>;
+  dispose(this: void): Promise<void>;
 }
 
 export async function startDesktop(
@@ -57,8 +58,7 @@ export async function startDesktop(
 ): Promise<DesktopBoot> {
   const stops: Array<() => void | Promise<void>> = [];
   let active = true;
-  let virtualNetwork: typeof VirtualNetwork | null = null;
-  let networkRestore: Promise<void> = Promise.resolve();
+  const services: DesktopBootService[] = [];
   let hostRemount: Promise<void> = Promise.resolve();
   let disposal: Promise<void> | null = null;
   const own = (stop: () => void | Promise<void>) => {
@@ -67,16 +67,8 @@ export async function startDesktop(
   const dispose = (): Promise<void> => {
     if (disposal) return disposal;
     active = false;
-    // Cancel pending publication synchronously when the module is already here.
-    // A desktop that booted with TCP/IP off may have enabled it later in Settings;
-    // load it on teardown in that case without changing the lazy boot policy.
-    const networkShutdown = virtualNetwork
-      ? virtualNetwork.disable({ persist: false })
-      : import("../sdk/system/vnet.ts").then((vnet) => vnet.disable({ persist: false }));
     const failures: unknown[] = [];
-    const networkStopped = networkShutdown.catch((error: unknown) => {
-      failures.push(error);
-    });
+    const servicesStopped: Promise<void>[] = [];
     disposal = Promise.resolve().then(async () => {
       for (const stop of stops.splice(0).reverse()) {
         try {
@@ -87,21 +79,33 @@ export async function startDesktop(
       }
       // The filesystem binding stays owned until started remount work settles.
       await hostRemount;
-      await networkRestore;
-      await networkStopped;
+      await Promise.all(servicesStopped);
       if (failures.length) throw new AggregateError(failures, "Desktop startup cleanup failed");
     });
+    for (const service of services) {
+      try {
+        const stopped = service.beginShutdown?.();
+        if (stopped !== undefined)
+          servicesStopped.push(
+            stopped.catch((error: unknown) => {
+              failures.push(error);
+            }),
+          );
+      } catch (error) {
+        failures.push(error);
+      }
+    }
     return disposal;
   };
   try {
+    for (const createService of options.bootServices ?? []) services.push(createService());
     own(installMetaTracker());
     own(installCursorTracker());
 
-    // Canvas.painterWorker(url): a TypeScript app's drawing worker.
-    provideMeshHost(createMeshHost);
-    own(() => provideMeshHost(null));
     providePainterWorkers(spawnPainterWorker);
-    own(() => providePainterWorkers(null));
+    own(() => {
+      providePainterWorkers(null);
+    });
     // The file picker (a system dialog) shows the file manager's browse view,
     // which is shell chrome; hand it over here instead of the picker importing
     // it. Loaded the first time a picker opens.
@@ -115,7 +119,7 @@ export async function startDesktop(
     // defaults create shortcuts and the desktop begins listing apps.
     progress("Discovering applications…", 0.35);
     const stopProviders = await startAppProviders();
-    if (stopProviders) own(stopProviders);
+    own(stopProviders);
 
     // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
     // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
@@ -136,27 +140,7 @@ export async function startDesktop(
     // its html-in-canvas hosts here when the flag is on).
     options.platform.desktop.shellMounted();
 
-    // Network service: registers its own (always-present) tray icon so the
-    // dial-up status is visible from boot. Must run after initTaskbar() so
-    // the tray container exists.
-    own(initNetwork());
-    // The Internet uplink's dial toast. Subscribed whether or not TCP/IP is on
-    // at boot, so turning it on later in Settings still narrates the dial.
-    own(initInternetToast());
-
-    // Virtual network (vnet): enabled by default, unless the user explicitly
-    // turned it off in the TCP/IP control panel. Gate on the persisted flag here
-    // so a boot where the user turned it off doesn't pull in the tcpip stack at
-    // all. (Key mirrors ENABLED_KEY in sdk/system/vnet.js.) Fire-and-forget.
-    if (readLocalStorage("yore.vnet.enabled") !== "0") {
-      networkRestore = import("../sdk/system/vnet.ts")
-        .then((vnet) => {
-          virtualNetwork = vnet;
-          if (active) return vnet.restore();
-          return undefined;
-        })
-        .catch((error) => console.error("[desktop] virtual network restore failed:", error));
-    }
+    for (const service of services) service.afterShellMounted?.(own);
 
     // Host-folder mounts (File System Access API): re-mount every
     // remembered directory handle so the volumes reappear at the computer
@@ -169,7 +153,9 @@ export async function startDesktop(
           if (active) return m.remountRemembered();
           return undefined;
         })
-        .catch((error) => console.error("[desktop] remembered host mounts failed:", error));
+        .catch((error: unknown) => {
+          console.error("[desktop] remembered host mounts failed:", error);
+        });
     }
 
     // Tray icons are now registered by each app the first time it boots
@@ -189,7 +175,7 @@ export async function startDesktop(
     own(
       initScreensaver({
         run: (id, options) =>
-          void runSaver(id, { keyboard: pushHandler, ...options }).catch((error) => {
+          void runSaver(id, { keyboard: pushHandler, ...options }).catch((error: unknown) => {
             console.error("[screensaver] takeover failed", error);
           }),
         isActive: isSaverActive,
@@ -199,13 +185,15 @@ export async function startDesktop(
     own(initClipboard());
     installScriptingBridges();
     own(_uninstallScriptingBridges);
-    own(installAwareness());
+    for (const service of services) service.beforeStartupItems?.(own);
 
     // Startup applications can now rely on a complete desktop and services.
     progress("Preparing Quick Launch…", 0.75);
     await desktopSession.quickLaunch.ready();
     progress("Opening startup items…", 0.85);
-    await runStartupItems((name) => progress(`Opening ${name}…`, 0.85));
+    await runStartupItems((name) => {
+      progress(`Opening ${name}…`, 0.85);
+    });
     desktopSession.finishBootstrap();
     progress("Finishing the desktop…", 0.95);
 

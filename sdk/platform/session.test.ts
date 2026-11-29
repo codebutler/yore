@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { bindSessionHost, createSessionHost, endSession } from "./session.ts";
 
@@ -12,8 +13,10 @@ test("shutdown settles before reset and restart; reentry joins the first action"
       calls.push("stop");
       await pending;
     },
-    async reset() {
-      calls.push("reset");
+    reset() {
+      return fixturePromise(() => {
+        calls.push("reset");
+      });
     },
     restart(action) {
       calls.push(action);
@@ -32,13 +35,21 @@ test("failed shutdown or reset preserves even undefined failure and prevents res
   for (const phase of ["stop", "reset"]) {
     const calls: string[] = [];
     const host = createSessionHost({
-      async stop() {
-        calls.push("stop");
-        if (phase === "stop") throw undefined;
+      stop() {
+        return fixturePromise(() => {
+          calls.push("stop");
+          // Retain the original failure value in this propagation/cleanup regression.
+          // oxlint-disable-next-line typescript/only-throw-error
+          if (phase === "stop") throw undefined;
+        });
       },
-      async reset() {
-        calls.push("reset");
-        if (phase === "reset") throw undefined;
+      reset() {
+        return fixturePromise(() => {
+          calls.push("reset");
+          // Retain the original failure value in this propagation/cleanup regression.
+          // oxlint-disable-next-line typescript/only-throw-error
+          if (phase === "reset") throw undefined;
+        });
       },
       restart() {
         calls.push("restart");
@@ -46,7 +57,7 @@ test("failed shutdown or reset preserves even undefined failure and prevents res
     });
     const result = await host.endSession("reset").then(
       () => "success",
-      (error) => error,
+      (error: unknown) => error,
     );
     expect(result).toBeUndefined();
     expect(calls).toEqual(phase === "stop" ? ["stop"] : ["stop", "reset"]);
@@ -56,14 +67,18 @@ test("failed shutdown or reset preserves even undefined failure and prevents res
 test("a retired binding cannot retire its replacement; unsupported transitions reject", async () => {
   const actions: string[] = [];
   const old = bindSessionHost({
-    async endSession(action) {
-      actions.push(action);
+    endSession(action) {
+      return fixturePromise(() => {
+        actions.push(action);
+      });
     },
   });
   old();
   const release = bindSessionHost({
-    async endSession(action) {
-      actions.push(`new:${action}`);
+    endSession(action) {
+      return fixturePromise(() => {
+        actions.push(`new:${action}`);
+      });
     },
   });
   try {
@@ -73,5 +88,8 @@ test("a retired binding cannot retire its replacement; unsupported transitions r
   } finally {
     release();
   }
-  await expect(endSession("restart")).rejects.toThrow("not available");
+  {
+    expect(endSession("restart")).rejects.toThrow("not available");
+    await Promise.resolve();
+  }
 });

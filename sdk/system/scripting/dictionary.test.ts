@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
 import { t } from "../../wren/bindings/types.ts";
 import {
@@ -10,6 +9,7 @@ import {
   listEventTopics,
   listDictionaries,
   validateArgs,
+  typeMatches,
   pascalCaseLabel,
   scriptClassFor,
   assertNoClassCollisions,
@@ -204,7 +204,9 @@ test("assertNoClassCollisions ignores apps without verbs", () => {
     one: { label: "Mail" }, // no verbs — not synthesized → no collision
     two: { label: "Mail", verbs: { x: {} } },
   };
-  expect(() => assertNoClassCollisions(apps)).not.toThrow();
+  expect(() => {
+    assertNoClassCollisions(apps);
+  }).not.toThrow();
 });
 
 test("scriptClass override resolves an otherwise-colliding pair", () => {
@@ -212,7 +214,9 @@ test("scriptClass override resolves an otherwise-colliding pair", () => {
     one: { label: "Settings", verbs: { x: {} }, scriptClass: "SettingsA" },
     two: { label: "Settings", verbs: { y: {} } },
   };
-  expect(() => assertNoClassCollisions(apps)).not.toThrow();
+  expect(() => {
+    assertNoClassCollisions(apps);
+  }).not.toThrow();
 });
 
 // ── Synthesis ───────────────────────────────────────────────────────────
@@ -384,4 +388,44 @@ test("a made app whose class name is taken gets no class; a shipped collision st
       other: { label: "notes", verbs: { add: {} } },
     }),
   ).toThrow("collision");
+});
+
+test("typeMatches answers what validateArgs checks of one argument, without throwing", () => {
+  const specs = [
+    t.string,
+    t.num,
+    t.int,
+    t.bool,
+    t.optional(t.string),
+    t.oneOf(t.string, t.num),
+    t.list(t.oneOf(t.string, t.num)),
+    t.enum(["a", "b"]),
+    t.record({ name: t.string }),
+    t.text,
+    t.any,
+  ];
+  const values = [
+    null,
+    undefined,
+    "a",
+    "z",
+    1,
+    1.5,
+    true,
+    [],
+    [1, "x"],
+    [true],
+    { name: "Ada" },
+    {},
+  ];
+  for (const spec of specs)
+    for (const value of values) {
+      let passes = true;
+      try {
+        validateArgs({ args: { v: spec } }, { v: value });
+      } catch {
+        passes = false;
+      }
+      expect([spec, value, typeMatches(spec, value)]).toEqual([spec, value, passes]);
+    }
 });

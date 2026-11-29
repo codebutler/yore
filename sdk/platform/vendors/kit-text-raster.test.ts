@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { installSoftwareTextRaster, SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { loadKitTextRaster, parseCssFont } from "./kit-text-raster.ts";
@@ -13,7 +14,10 @@ test("software canvases draw and measure text through the installed raster", asy
   installSoftwareTextRaster(raster);
   try {
     const canvas = new SoftwareCanvas(80, 30);
-    const context = canvas.getContext("2d")!;
+    const context = requireFixture(
+      canvas.getContext("2d"),
+      'kit-text-raster.test.ts:16: expected canvas.getContext("2d")',
+    );
     context.font = "20px arial";
     context.textBaseline = "top";
     context.fillStyle = "#ff0000";
@@ -26,7 +30,7 @@ test("software canvases draw and measure text through the installed raster", asy
     for (let y = 0; y < 30; y++)
       for (let x = 0; x < 80; x++) {
         const at = (y * 80 + x) * 4;
-        if (pixels[at + 3]! > 128) {
+        if (pixels[at + 3] > 128) {
           inked++;
           lowest = y;
           expect(pixels[at]).toBe(255);

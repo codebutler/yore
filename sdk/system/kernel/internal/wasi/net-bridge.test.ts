@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
 // net-bridge.test.ts — the servicer-side socket table (createNetBridge) driven
 // by a fake NetBackend. Covers the connect/send/recv/poll/close/resolve state
 // machine end-to-end without any SAB or worker (that layer is the futex codec,
@@ -40,17 +41,23 @@ function makeFakeBackend(
     }
   }
   const backend: NetBackend = {
-    async connect(host, port) {
-      if (opts.failConnect) throw new Error("refused");
-      const s = new FakeStream(host, port);
-      streams.push(s);
-      return s;
+    connect(host, port) {
+      return fixturePromise(() => {
+        if (opts.failConnect) throw new Error("refused");
+        const s = new FakeStream(host, port);
+        streams.push(s);
+        return s;
+      });
     },
-    async resolve(_host) {
-      return opts.resolveTo === undefined ? `93.184.216.34` : opts.resolveTo;
+    resolve(_host) {
+      return fixturePromise(() => {
+        return opts.resolveTo === undefined ? `93.184.216.34` : opts.resolveTo;
+      });
     },
-    async localAddr() {
-      return opts.localAddr === undefined ? "10.0.2.1" : opts.localAddr;
+    localAddr() {
+      return fixturePromise(() => {
+        return opts.localAddr === undefined ? "10.0.2.1" : opts.localAddr;
+      });
     },
   };
   return { backend, streams };
@@ -112,11 +119,14 @@ describe("createNetBridge", () => {
     const pending = net.recv(fd, 100, false);
     // Deliver on a later tick — the recv must be waiting, not resolved.
     let settled = false;
-    void pending.then(() => (settled = true));
+    const observed = pending.then(() => {
+      settled = true;
+    });
     await Promise.resolve();
     expect(settled).toBe(false);
     streams[0].deliver(enc("world"));
     const r = await pending;
+    await observed;
     expect(dec(r.bytes)).toBe("world");
   });
 
@@ -170,7 +180,9 @@ describe("createNetBridge", () => {
     const fd = 9;
     await net.connect(fd, "h", 80);
     const p = net.poll(fd, 1000);
-    setTimeout(() => streams[0].deliver(enc("z")), 5);
+    setTimeout(() => {
+      streams[0].deliver(enc("z"));
+    }, 5);
     expect(await p).toBe(POLL_READABLE);
   });
 
@@ -179,7 +191,7 @@ describe("createNetBridge", () => {
     const net = createNetBridge(backend);
     const fd = 10;
     await net.connect(fd, "h", 80);
-    net.close(fd);
+    await net.close(fd);
     expect(streams[0].closed).toBe(true);
     // A send after close is ENOTCONN (fd gone).
     expect(await net.send(fd, enc("x"))).toBe(-NET_ERR.ENOTCONN);
@@ -196,9 +208,10 @@ describe("createNetBridge", () => {
     const ok = createNetBridge(makeFakeBackend({ localAddr: "10.0.2.1" }).backend);
     expect(await ok.localAddr()).toBe("10.0.2.1");
     // A backend without localAddr (older shape) reports null, not a throw.
+    const backend = makeFakeBackend().backend;
     const bare = createNetBridge({
-      connect: makeFakeBackend().backend.connect,
-      resolve: async () => null,
+      connect: (host, port) => backend.connect(host, port),
+      resolve: () => fixturePromise(() => null),
     });
     expect(await bare.localAddr()).toBe(null);
   });

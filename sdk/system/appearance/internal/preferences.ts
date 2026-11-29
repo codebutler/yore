@@ -2,6 +2,8 @@ import type { StorageHost } from "../../../platform/storage-host.ts";
 import { themeAccent, themePreferences } from "../../../platform/theme-palette.ts";
 import { ACCENT_KEY } from "./accent-prefs.ts";
 import { COLOR_SCHEME_KEY, parseColorSchemeChoice } from "./color-scheme-prefs.ts";
+import { TEXT_CARET_STYLE_KEY } from "./text-caret-prefs.ts";
+import { parseTextCaretStyle } from "../../../platform/renderer/text-caret.ts";
 
 export interface OsPreferences {
   readonly dark: boolean;
@@ -20,11 +22,14 @@ export function createAppearancePreferences(
   let reducedMotion = initial.reducedMotion;
   const readAccent = () => themeAccent(storage.local.get(ACCENT_KEY));
   const readChoice = () => parseColorSchemeChoice(storage.local.get(COLOR_SCHEME_KEY));
+  const readCaret = () => parseTextCaretStyle(storage.local.get(TEXT_CARET_STYLE_KEY));
   let accent = readAccent();
   let choice = readChoice();
+  let textCaretStyle = readCaret();
   const snapshot = () => ({
     ...themePreferences(choice === "automatic" ? osDark : choice === "dark", reducedMotion, accent),
     accent,
+    textCaretStyle,
   });
   let current = snapshot();
   const publish = () => {
@@ -37,12 +42,21 @@ export function createAppearancePreferences(
     }
   };
   const stop = storage.onLocalChange(({ key }) => {
-    if (disposed || (key !== null && key !== ACCENT_KEY && key !== COLOR_SCHEME_KEY)) return;
+    if (
+      disposed ||
+      (key !== null &&
+        key !== ACCENT_KEY &&
+        key !== COLOR_SCHEME_KEY &&
+        key !== TEXT_CARET_STYLE_KEY)
+    )
+      return;
     const nextAccent = key === null || key === ACCENT_KEY ? readAccent() : accent;
     const nextChoice = key === null || key === COLOR_SCHEME_KEY ? readChoice() : choice;
-    if (nextAccent === accent && nextChoice === choice) return;
+    const nextCaret = key === null || key === TEXT_CARET_STYLE_KEY ? readCaret() : textCaretStyle;
+    if (nextAccent === accent && nextChoice === choice && nextCaret === textCaretStyle) return;
     accent = nextAccent;
     choice = nextChoice;
+    textCaretStyle = nextCaret;
     publish();
   });
   return {

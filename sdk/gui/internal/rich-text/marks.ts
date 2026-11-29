@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import {
   richDecorationSegmentAttributes,
   richOwnDecoration,
@@ -66,7 +67,7 @@ export function setRichInlineMark(
   const atomic = (node: RichHtmlNode) => node.nodeType === 1 && !!options.isEmbed?.(node);
   const textPieces = (node: RichHtmlNode): Piece[] => {
     const text = node.data ?? "",
-      span = map.spanOf(node)!;
+      span = requiredValue(map.spanOf(node), "marks.ts: expected map.spanOf(node)");
     const a = Math.max(0, Math.min(text.length, from - span.start));
     const b = Math.max(a, Math.min(text.length, to - span.start));
     return [

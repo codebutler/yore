@@ -1,0 +1,13 @@
+{
+  "extends": "../../../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2025", "esnext.disposable", "esnext.array", "esnext.error"],
+    "types": [],
+    "target": "esnext",
+    "module": "esnext",
+    "moduleDetection": "force"
+  },
+  "include": [],
+  "exclude": [],
+  "files": ["main.ts"]
+}

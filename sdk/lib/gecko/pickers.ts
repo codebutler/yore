@@ -26,7 +26,8 @@ export async function handlePicker(
   parent: Window | null,
   signal: AbortSignal,
 ): Promise<GeckoPickerReply> {
-  if (signal.aborted) return null;
+  const isAborted = () => signal.aborted;
+  if (isAborted()) return null;
   try {
     if (request.kind === "folder-confirm") {
       const confirmed = await confirmDialog(
@@ -38,7 +39,7 @@ export async function handlePicker(
           signal,
         },
       );
-      return confirmed && !signal.aborted ? { confirmed: true } : null;
+      return confirmed && !isAborted() ? { confirmed: true } : null;
     }
     if (request.kind === "color") {
       const color = await colorDialog(Color.parse(request.value), {
@@ -47,7 +48,7 @@ export async function handlePicker(
         parent,
         signal,
       });
-      return color && !signal.aborted
+      return color && !isAborted()
         ? {
             value: resolveColorHex(
               color,
@@ -58,9 +59,9 @@ export async function handlePicker(
     }
     if (request.kind === "date") {
       const value = await dateTimeDialog({ ...request, parent, signal });
-      return value == null || signal.aborted ? null : { value };
+      return value == null || isAborted() ? null : { value };
     }
-    if (request.kind !== "file") return null;
+
     if (request.directory) {
       const path = await openFolderDialog({
         title: request.title || "Choose Folder",
@@ -68,17 +69,20 @@ export async function handlePicker(
         parent,
         signal,
       });
-      if (!path || signal.aborted) return null;
+      if (!path || isAborted()) return null;
       const entry = await stat(path);
       if (!entry || entry.type !== "folder" || !entry.name)
         throw new Error("The selected folder is unavailable.");
       const files = await collectDirectoryUpload(
         path,
         list,
-        async (file) => openReadSource(file.path!),
+        async (file) => {
+          if (!file.path) throw new Error("The selected file has no path.");
+          return openReadSource(file.path);
+        },
         signal,
       );
-      if (signal.aborted) {
+      if (isAborted()) {
         await closePickerSources(files.map((file) => file.source));
         return null;
       }
@@ -95,12 +99,12 @@ export async function handlePicker(
     const selection = request.multiple
       ? await openFilesDialog(options)
       : await openFileDialog(options).then((path) => (path ? [path] : null));
-    if (!selection || signal.aborted) return null;
+    if (!selection || isAborted()) return null;
     const files = [];
     let handedOff = false;
     try {
       for (const path of selection) {
-        if (signal.aborted) return null;
+        if (isAborted()) return null;
         const entry = await stat(path);
         const source = await openReadSource(path);
         files.push({
@@ -110,14 +114,14 @@ export async function handlePicker(
           source,
         });
       }
-      if (signal.aborted) return null;
+      if (isAborted()) return null;
       handedOff = true;
       return { files };
     } finally {
       if (!handedOff) await closePickerSources(files.map((file) => file.source));
     }
   } catch (error) {
-    if (!signal.aborted)
+    if (!isAborted())
       await alertDialog(
         error instanceof Error ? error.message : "The selection could not be opened.",
         {

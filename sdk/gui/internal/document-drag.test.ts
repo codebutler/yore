@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { afterEach, expect, test } from "bun:test";
 import { installWindowStack } from "../../platform/window-stack.ts";
 import { documentDrag, type LayoutPeer, type PaneHandoff } from "./document-drag.ts";
@@ -92,7 +93,12 @@ test("an unclaimed parked pane is disposed after a microtask", async () => {
   await Promise.resolve();
   await Promise.resolve();
   expect(handoff.host.lifecycle).toBe("disposed");
-  expect(handoff.content!.lifecycle).toBe("disposed");
+  expect(
+    requiredFixtureValue(
+      handoff.content,
+      "an unclaimed parked pane is disposed after a microtask requires handoff.content",
+    ).lifecycle,
+  ).toBe("disposed");
   expect(disposedRoot).toBe(1);
 });
 

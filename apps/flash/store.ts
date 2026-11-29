@@ -65,8 +65,8 @@ export function parseSearchResults(json: unknown): CatalogGame[] {
     const row = d as { identifier?: unknown; title?: unknown; year?: unknown };
     if (typeof row.identifier !== "string") continue;
     // IA occasionally returns an array for title/year — normalize to a scalar.
-    const title = Array.isArray(row.title) ? row.title[0] : row.title;
-    const year = Array.isArray(row.year) ? row.year[0] : row.year;
+    const title: unknown = Array.isArray(row.title) ? row.title[0] : row.title;
+    const year: unknown = Array.isArray(row.year) ? row.year[0] : row.year;
     out.push({
       id: row.identifier,
       title: typeof title === "string" ? title : row.identifier,
@@ -108,8 +108,8 @@ export async function searchGames(
   opts?: { rows?: number; start?: number; signal?: AbortSignal },
 ): Promise<SearchPage> {
   const res = await fetch(buildSearchUrl(query, opts?.rows, opts?.start), { signal: opts?.signal });
-  if (!res.ok) throw new Error(`search failed: HTTP ${res.status}`);
-  const json = await res.json();
+  if (!res.ok) throw new Error(`search failed: HTTP ${String(res.status)}`);
+  const json: unknown = await res.json();
   return { games: parseSearchResults(json), total: parseNumFound(json) };
 }
 
@@ -121,7 +121,7 @@ export async function resolveSwf(
   signal?: AbortSignal,
 ): Promise<{ url: string; name: string }> {
   const res = await fetch(`${METADATA_BASE}/${encodeURIComponent(id)}/files`, { signal });
-  if (!res.ok) throw new Error(`metadata failed: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`metadata failed: HTTP ${String(res.status)}`);
   const json = (await res.json()) as { result?: IaFile[]; files?: IaFile[] };
   const files = json.result ?? json.files ?? [];
   const swf = pickSwfFile(files);
@@ -151,6 +151,11 @@ export function createFlashStore(
   let movieRequest: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
+  // Async responses must consult the current lifetime, which may have ended
+  // while the request was pending.
+  function isDisposed(): boolean {
+    return disposed;
+  }
   async function page(reset: boolean): Promise<void> {
     if (disposed || (!reset && (pageRequest || nextStart >= total))) return;
     pageRequest?.abort();
@@ -168,7 +173,7 @@ export function createFlashStore(
         start: nextStart,
         signal: request.signal,
       });
-      if (request.signal.aborted || disposed) return;
+      if (request.signal.aborted || isDisposed()) return;
       const seen = new Set(games.get().map((game) => game.id));
       const additions = result.games.filter((game) => {
         if (seen.has(game.id)) return false;
@@ -183,12 +188,12 @@ export function createFlashStore(
       status.set(
         total
           ? games.get().length < total
-            ? `${games.get().length} of ${count} Flash games`
+            ? `${String(games.get().length)} of ${count} Flash games`
             : `${count} Flash games`
           : "No games found",
       );
     } catch {
-      if (!request.signal.aborted && !disposed)
+      if (!request.signal.aborted && !isDisposed())
         catalogMessage.set("Couldn’t reach the Internet Archive.");
     } finally {
       if (pageRequest === request) pageRequest = null;
@@ -205,7 +210,7 @@ export function createFlashStore(
     catalogMessage,
     mode,
     status,
-    search(value: string): void {
+    search(this: void, value: string): void {
       query.set(value);
       pageRequest?.abort();
       if (timer) clearTimeout(timer);
@@ -225,7 +230,7 @@ export function createFlashStore(
       try {
         const resolved = await deps.resolve(game.id, request.signal);
         const response = await fetcher(resolved.url, { signal: request.signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
         const bytes = new Uint8Array(await response.arrayBuffer());
         if (disposed || request.signal.aborted) return null;
         return { bytes, name: game.title || resolved.name };
@@ -239,7 +244,7 @@ export function createFlashStore(
         return null;
       }
     },
-    playerState(state: { name: string | null; error?: string }): void {
+    playerState(this: void, state: { name: string | null; error?: string }): void {
       cancelMovie();
       if (state.error) {
         mode.set("error");

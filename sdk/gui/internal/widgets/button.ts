@@ -111,8 +111,9 @@ const same = (a: unknown, b: unknown): boolean =>
  * run.onClick {|e| System.print("run") }
  * ```
  *
- * @wren-control icon=wrench-button size=100x30 min=20x20 heightSizing=hug rows=text,look:Look,iconName:Icon,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,selected:Selected,focusOnPress:Focus_On_Press event=Click
+ * @wren-control icon=wrench-button size=100x30 min=20x20 heightSizing=hug rows=text,look:Look,iconName:Icon,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,selected:Selected,focusOnPress:Focus_On_Press event=Click order=60
  * @wren-category Common
+ * @wren-placed minW=0 minH=0 overflow=hidden nowrap
  */
 export class Button extends Widget {
   override _keyDefault(sample: KeyInput): "replay" | "none" {
@@ -356,7 +357,7 @@ export class Button extends Widget {
    * borderless icon face; `icon` and `iconLabel` are the glyph's own looks;
    * a `standard` button shows it before its caption.
    *
-   * @wren-design label=Icon
+   * @wren-design label=Icon format=icon
    */
   iconName(name: string): this {
     this.#iconName = name || null;
@@ -372,7 +373,10 @@ export class Button extends Widget {
     this.#iconWidget = new Icon(name);
     // A glyph given after the look: its face is the tool look's, recorded
     // with it so a later look change takes it back too.
-    if (this.#look === "tool") this.#record(() => this.#toolIconFace());
+    if (this.#look === "tool")
+      this.#record(() => {
+        this.#toolIconFace();
+      });
     this.#syncChildren();
     return this;
   }
@@ -493,7 +497,9 @@ export class Button extends Widget {
       void this.#toggle(this.measure());
       return { type: "consume" };
     });
-    this.own(() => this.#close());
+    this.own(() => {
+      this.#close();
+    });
   }
 
   /** The menu the button opens, or null. */
@@ -537,6 +543,10 @@ export class Button extends Widget {
     handle?.close();
   }
 
+  #menuIsOpen(): boolean {
+    return this.#open;
+  }
+
   async #toggle(anchor: Bounds): Promise<void> {
     if (this.#open) {
       this.#close();
@@ -548,7 +558,7 @@ export class Button extends Widget {
     const request = ++this.#request;
     this.#setOpen(true);
     const { openMenu } = await import("../menu-engine.ts");
-    if (request !== this.#request || !this.#open) return;
+    if (request !== this.#request || !this.#menuIsOpen()) return;
     this.#handle = openMenu(
       {
         anchor,

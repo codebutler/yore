@@ -14,7 +14,7 @@ export function radioFixture(multipleChecked = false) {
   radios.forEach((radio, index) =>
     radio
       .group(index === 3 ? "fixture-radio-other" : "fixture-radio-group")
-      .controlId(`radio-fixture-${index}`),
+      .controlId(`radio-fixture-${String(index)}`),
   );
   root.children(radios);
   return { root, radios };

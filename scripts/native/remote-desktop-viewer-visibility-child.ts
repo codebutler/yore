@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 /** One peer in the native viewer window minimize/restore acceptance journey. */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -41,13 +42,29 @@ try {
       () => !!journey.find((content) => content.text === "Allow viewing")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Allow viewing")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow viewing"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow viewing")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow viewing")!.rect',
+      ),
+    );
     await journey.until(
       "native viewer's first control request",
       () => !!journey.find((content) => content.text === "Allow control")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Allow control")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow control"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow control")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow control")!.rect',
+      ),
+    );
     await journey.until(
       "host grants first control",
       () => activeRemoteDesktopSession()?.control === true,
@@ -64,7 +81,15 @@ try {
       () => !!journey.find((content) => content.text === "Allow control")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Allow control")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow control"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow control")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow control")!.rect',
+      ),
+    );
     await journey.until(
       "host grants fresh control",
       () => activeRemoteDesktopSession()?.control === true,
@@ -83,7 +108,15 @@ try {
       () => !!journey.find((content) => content.text === "Viewer Visibility Host")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Viewer Visibility Host")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Viewer Visibility Host"),
+          'Expected fixture value: journey.find((content) => content.text === "Viewer Visibility Host")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Viewer Visibility Host")!.rect',
+      ),
+    );
     await journey.until(
       "native viewer receives first host frame",
       () =>
@@ -97,7 +130,12 @@ try {
       () => !!action("Request control"),
       10_000,
     );
-    click(action("Request control")!);
+    click(
+      requiredFixtureValue(
+        action("Request control"),
+        'Expected fixture value: action("Request control")',
+      ),
+    );
     await journey.until(
       "native viewer receives control",
       () => !!action("Release control"),
@@ -130,7 +168,12 @@ try {
     await journey.until("resume accepted", async () => (await marker("resume")) === "1", 30_000);
     // A host accepts another control request from the same peer after five seconds.
     await Bun.sleep(5_100);
-    click(action("Request control")!);
+    click(
+      requiredFixtureValue(
+        action("Request control"),
+        'Expected fixture value: action("Request control")',
+      ),
+    );
     await journey.until(
       "native viewer receives fresh control",
       () => !!action("Release control"),

@@ -68,7 +68,7 @@ export function isEditingChord(sample: ChordSample): boolean {
   });
 }
 
-const claimants = new WeakSet<object>();
+const claimants = new WeakSet();
 
 /** Marks `widget` as answering the editing chords itself (a text field, a
  *  code or rich-text editor): while it has the focus, its window's commands

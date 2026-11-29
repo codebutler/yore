@@ -1,5 +1,7 @@
+import { TestWidgetNode } from "../gui/internal/test-widget-node.ts";
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
-import { WidgetNode, RecordingRenderer } from "../gui/widget-kernel.ts";
+import { RecordingRenderer } from "../gui/widget-kernel.ts";
 import { UiEnvironment } from "./ui-environment.ts";
 import { ManualUiScheduler } from "./ui-scheduler.ts";
 import { UiKeyboard } from "./ui-keyboard.ts";
@@ -9,7 +11,7 @@ import { themePalette } from "./theme-palette.ts";
 function host(width: number) {
   const scheduler = new ManualUiScheduler(),
     keyboard = new UiKeyboard();
-  const renderer = new RecordingRenderer<string>();
+  const renderer = new RecordingRenderer();
   const environment = new UiEnvironment(
     {
       geometry: { read: () => ({ width, height: 200, scale: 1 }), subscribe: () => () => {} },
@@ -20,14 +22,16 @@ function host(width: number) {
       scheduler,
       keyboard,
       assets: {
-        read: async () => {
-          throw new Error("No test assets");
+        read: () => {
+          return fixturePromise(() => {
+            throw new Error("No test assets");
+          });
         },
       },
       fonts: { ready: async () => {} },
       links: { open: () => {} },
     },
-    (root, owner, options) => root.mount(renderer, `target-${width}`, owner, options),
+    (root, owner, options) => root.mount(renderer, `target-${String(width)}`, owner, options),
     () => {
       scheduler.dispose();
       keyboard.dispose();
@@ -39,9 +43,9 @@ function host(width: number) {
 test("mounted trees inherit independent environments and schedule only on their owner", () => {
   const a = host(100),
     b = host(300);
-  const child = new WidgetNode("label"),
-    root = new WidgetNode("box").append(child);
-  const other = new WidgetNode("box");
+  const child = new TestWidgetNode("text"),
+    root = new TestWidgetNode("box").append(child);
+  const other = new TestWidgetNode("box");
   const mount = a.environment.mount(root);
   b.environment.mount(other);
   try {
@@ -73,7 +77,7 @@ test("mounted trees inherit independent environments and schedule only on their 
   expect(a.scheduler.pending).toBe(0);
   expect(b.scheduler.pending).toBe(0);
   expect(other.lifecycle).toBe("disposed");
-  expect(() => a.environment.mount(new WidgetNode("box"))).toThrow("disposed");
+  expect(() => a.environment.mount(new TestWidgetNode("box"))).toThrow("disposed");
 });
 
 test("manual scheduler orders work and honors cancellation during a frame", () => {
@@ -86,14 +90,16 @@ test("manual scheduler orders work and honors cancellation during a frame", () =
   const cancel = scheduler.frame(() => log.push("cancelled"));
   cancel();
   scheduler.frame((time) => {
-    log.push(`frame-${time}`);
+    log.push(`frame-${String(time)}`);
     scheduler.frame(() => log.push("next-frame"));
   });
   scheduler.advance(10);
   expect(log).toEqual(["timer", "microtask", "frame-10"]);
   scheduler.advance(1);
   expect(log.at(-1)).toBe("next-frame");
-  scheduler.frame(() => scheduler.dispose());
+  scheduler.frame(() => {
+    scheduler.dispose();
+  });
   scheduler.frame(() => log.push("late"));
   scheduler.advance(1);
   expect(log.includes("late")).toBe(false);
@@ -288,11 +294,11 @@ test("keyboard tier snapshot honors removal and defers reentrant registration", 
 
 test("environment rejects a host that omits ownership and releases all roots after teardown errors", () => {
   const owner = host(100),
-    renderer = new RecordingRenderer<string>();
+    renderer = new RecordingRenderer();
   const invalid = new UiEnvironment(owner.environment.services, (root) =>
     root.mount(renderer, "invalid"),
   );
-  const rejected = new WidgetNode("box");
+  const rejected = new TestWidgetNode("box");
   expect(() => invalid.mount(rejected)).toThrow("owning UI environment");
   expect(rejected.lifecycle).toBe("disposed");
   expect(renderer.unmounts).toHaveLength(1);
@@ -303,8 +309,12 @@ test("environment rejects a host that omits ownership and releases all roots aft
     (root, context) => {
       const mounted = root.mount(renderer, "owned", context);
       return {
-        flush: () => mounted.flush(),
-        unmount: () => mounted.unmount(),
+        flush: () => {
+          mounted.flush();
+        },
+        unmount: () => {
+          mounted.unmount();
+        },
         dispose: () => {
           mounted.dispose();
           throw new Error("teardown error");
@@ -315,11 +325,13 @@ test("environment rejects a host that omits ownership and releases all roots aft
       released = true;
     },
   );
-  const first = new WidgetNode("box"),
-    second = new WidgetNode("box");
+  const first = new TestWidgetNode("box"),
+    second = new TestWidgetNode("box");
   environment.mount(first);
   environment.mount(second);
-  expect(() => environment.dispose()).toThrow(AggregateError);
+  expect(() => {
+    environment.dispose();
+  }).toThrow(AggregateError);
   expect(first.lifecycle).toBe("disposed");
   expect(second.lifecycle).toBe("disposed");
   expect(environment.mountedRoots).toBe(0);

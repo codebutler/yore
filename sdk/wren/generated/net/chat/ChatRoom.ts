@@ -80,7 +80,7 @@ export const ChatRoom = defineClass("ChatRoom", {
       "Shows `text` in the room on this desktop only (Buzz's /echo): remembered, never sent.",
     ),
     setTopic: method(
-      { text: t.string },
+      { text: t.optional(t.string) },
       t.bool,
       "Sets the room's topic; false when the user is not its founder or an op.",
     ),

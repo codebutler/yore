@@ -56,7 +56,9 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal },
       );
-      wrapNostrSubscription.after(r, "cancel", () => a.fn.release());
+      wrapNostrSubscription.after(r, "cancel", () => {
+        a.fn.release();
+      });
       return wrapNostrSubscription.wrap(r);
     },
     sendDm: async (a, c) => await M.sendDm(a.to, a.text, { program: c.program }),
@@ -71,7 +73,9 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal, program: c.program },
       );
-      wrapNostrSubscription.after(r, "cancel", () => a.fn.release());
+      wrapNostrSubscription.after(r, "cancel", () => {
+        a.fn.release();
+      });
       return wrapNostrSubscription.wrap(r);
     },
     blossomUpload: async (a, c) =>

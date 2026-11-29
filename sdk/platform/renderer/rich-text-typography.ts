@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { RICH_TEXT_PAGE_BLOCKS } from "./rich-text-profiles.ts";
 import {
   parseRichFontFamilies,
@@ -46,7 +47,7 @@ export function resolveRichElementTypography(
   const heading = tag
     ? ({ H1: 2, H2: 1.5, H3: 1.17, H4: 1, H5: 0.83, H6: 0.67 } as Record<string, number>)[tag]
     : undefined;
-  if (heading !== undefined) ua.push(`font-size:${heading}em`);
+  if (heading !== undefined) ua.push(`font-size:${String(heading)}em`);
   if (tag === "BIG") ua.push("font-size:larger");
   if (tag && ["SMALL", "SUB", "SUP"].includes(tag)) ua.push("font-size:smaller");
   if (tag && ["PRE", "CODE", "KBD", "SAMP", "TT"].includes(tag)) ua.push("font-family:monospace");
@@ -75,19 +76,21 @@ export function resolveRichElementTypography(
   const reverted = resolve(ua.join(";"), parent);
   let defaults = reverted;
   if (tag === "FONT") {
-    if (node.attributes.face)
-      defaults = { ...defaults, families: parseRichFontFamilies(node.attributes.face) };
-    const size = node.attributes.size?.trim().match(/^([+-]?)(\d+)/);
+    const face = propertyAt(node.attributes, "face");
+    if (face) defaults = { ...defaults, families: parseRichFontFamilies(face) };
+    const size = propertyAt(node.attributes, "size")
+      ?.trim()
+      .match(/^([+-]?)(\d+)/);
     if (size) {
       const value = Number(size[2]) * (size[1] === "-" ? -1 : 1) + (size[1] ? 3 : 0);
       defaults = resolve(
-        `font-size:${richFontSizeKeywords[Math.min(7, Math.max(1, value)) - 1]}`,
+        `font-size:${String(richFontSizeKeywords[Math.min(7, Math.max(1, value)) - 1])}`,
         defaults,
       );
     }
   }
   if (tag === "PRE")
-    defaults = resolve(`font-size:${RICH_TEXT_PAGE_BLOCKS.code.size}px`, {
+    defaults = resolve(`font-size:${String(RICH_TEXT_PAGE_BLOCKS.code.size)}px`, {
       ...defaults,
       families: host.monoFamilies,
     });
@@ -95,6 +98,7 @@ export function resolveRichElementTypography(
   const profileHeading = tag
     ? (RICH_TEXT_PAGE_BLOCKS.heading.sizes as Record<string, number>)[tag]
     : undefined;
-  if (profileHeading !== undefined) defaults = resolve(`font-size:${profileHeading}em`, defaults);
-  return resolve(node.attributes.style ?? "", defaults, reverted);
+  if (profileHeading !== undefined)
+    defaults = resolve(`font-size:${String(profileHeading)}em`, defaults);
+  return resolve(propertyAt(node.attributes, "style") ?? "", defaults, reverted);
 }

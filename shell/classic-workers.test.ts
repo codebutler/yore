@@ -45,7 +45,7 @@ function classicWorkerSources(source: string): string[] {
   const moduleText = calls.filter(isModule).join("\n");
   const targets = new Set<string>();
   for (const match of source.matchAll(WORKER_URL)) {
-    const target = match[1] ?? "";
+    const target = match[1];
     if (!moduleText.includes(target)) targets.add(target);
   }
   return [...targets];
@@ -76,7 +76,8 @@ test("no classic worker contains a runtime import declaration", async () => {
         if (!(await Bun.file(workerPath).exists())) continue;
         classicWorkers++;
         const imports = runtimeImports(await Bun.file(workerPath).text());
-        if (imports.length) offenders.push(`${workerPath.slice(ROOT.length + 1)}: ${imports[0]}`);
+        if (imports.length)
+          offenders.push(`${workerPath.slice(ROOT.length + 1)}: ${String(imports[0])}`);
       }
     }
   }

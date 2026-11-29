@@ -43,10 +43,13 @@ const HTML_ELEMENT_RE = /^HTML\w*Element$/;
 
 // The measured shared-js DOM surface at gate-landing time, reduced by each
 // completed migration. DELETE-ONLY — see the ratchet contract above.
+/** @type {Set<string>} */
 const SHARED_DOM_DEBT_FILES = new Set();
 
 const root = process.cwd();
+/** @type {string[]} */
 const files = [];
+/** @param {string} p */
 const walk = (p) => {
   for (const e of readdirSync(p)) {
     const full = join(p, e);
@@ -64,7 +67,9 @@ const APP_CODE = ["apps", "sdk/wren/runtime"];
 for (const r of PROGRAM_ROOTS)
   if (!APP_CODE.includes(r) && existsSync(join(root, r))) walk(join(root, r));
 
+/** @type {string[]} */
 const newDomFindings = []; // hits in files NOT on the list → new DOM, rejected
+/** @type {string[]} */
 const nowClean = []; // listed files with zero hits → ratchet: delete the entry
 const seen = new Set();
 
@@ -72,7 +77,9 @@ for (const file of files) {
   const rel = relative(root, file);
   seen.add(rel);
   const src = ts.createSourceFile(rel, readFileSync(file, "utf8"), ts.ScriptTarget.ES2022, true);
+  /** @type {string[]} */
   const fileHits = [];
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (ts.isIdentifier(node)) {
       const name = node.text;
@@ -92,7 +99,7 @@ for (const file of files) {
         const isBindingKey = ts.isBindingElement(parent) && parent.propertyName === node;
         if (!isPropertyKey && !isAccessName && !isBindingKey) {
           const { line } = src.getLineAndCharacterOfPosition(node.getStart());
-          fileHits.push(`${rel}:${line + 1}: free reference to \`${name}\``);
+          fileHits.push(`${rel}:${String(line + 1)}: free reference to \`${name}\``);
         }
       }
     }
@@ -111,7 +118,7 @@ if (newDomFindings.length) {
   console.error("✗ sharedjs-DOM ratchet: NEW DOM use in shared js/ (#627/#874).\n");
   for (const f of newDomFindings) console.error("  " + f);
   console.error(
-    `\n${newDomFindings.length} DOM reference(s) outside SHARED_DOM_DEBT_FILES ` +
+    `\n${String(newDomFindings.length)} DOM reference(s) outside SHARED_DOM_DEBT_FILES ` +
       "set. Shared js/ is being ratcheted DOWN to DOM-free program code — route the DOM " +
       "reach through sdk/platform/ (add a primitive if one is missing), or justify a new " +
       "SHARED_DOM_DEBT_FILES entry in review (the list is delete-only by contract; growing it is the " +
@@ -131,6 +138,6 @@ if (stale.length || nowClean.length) {
 if (failed) process.exit(1);
 
 console.log(
-  `✓ sharedjs-DOM ratchet: ${files.length} shared js/ files checked; ` +
-    `${SHARED_DOM_DEBT_FILES.size} enumerated DOM files remain, no new DOM outside the ledger.`,
+  `✓ sharedjs-DOM ratchet: ${String(files.length)} shared js/ files checked; ` +
+    `${String(SHARED_DOM_DEBT_FILES.size)} enumerated DOM files remain, no new DOM outside the ledger.`,
 );

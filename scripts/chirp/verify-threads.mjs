@@ -6,9 +6,12 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 
+/** @type {Error[]} */
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
-page.on("console", (m) => console.log("[page]", m.text()));
+page.on("console", (m) => {
+  console.log("[page]", m.text());
+});
 
 function checkErrors() {
   if (pageErrors.length) {
@@ -59,7 +62,7 @@ if (checkErrors() || (await checkBsod())) {
 const replyCount = firstPost.locator(".chirp-action-reply .chirp-action-count");
 const initialReplyText = await replyCount.textContent({ timeout: 3000 });
 if (initialReplyText !== "0") {
-  console.error("FAIL — initial reply count not '0', got: " + initialReplyText);
+  console.error("FAIL — initial reply count not '0', got: " + String(initialReplyText));
   await browser.close();
   process.exit(1);
 }
@@ -81,8 +84,8 @@ if (checkErrors() || (await checkBsod())) {
 const parentEl = threadView.locator(".chirp-thread-parent .chirp-post");
 await parentEl.waitFor({ timeout: 3000 });
 const parentText = await parentEl.locator(".chirp-post-text").textContent();
-if (!parentText.includes("parent post for thread test")) {
-  console.error("FAIL — parent post text not shown in thread, got: " + parentText);
+if (parentText === null || !parentText.includes("parent post for thread test")) {
+  console.error("FAIL — parent post text not shown in thread, got: " + String(parentText));
   await browser.close();
   process.exit(1);
 }
@@ -93,7 +96,10 @@ await threadView.locator(".chirp-reply-text").fill("this is a reply");
 const replyBtn = threadView.locator(".chirp-reply-btn");
 
 // Verify the reply button is now enabled
-const isDisabled = await replyBtn.evaluate((el) => el.disabled);
+const isDisabled = await replyBtn.evaluate((el) => {
+  if (!(el instanceof HTMLButtonElement)) throw new TypeError("Reply control is not a button");
+  return el.disabled;
+});
 if (isDisabled) {
   console.error("FAIL — reply button still disabled after typing");
   await browser.close();
@@ -107,8 +113,8 @@ const threadFeed = threadView.locator('.chirp-feed[data-feed="thread"] .chirp-po
 await threadFeed.waitFor({ timeout: 5000 });
 
 const replyText = await threadFeed.locator(".chirp-post-text").textContent();
-if (!replyText.includes("this is a reply")) {
-  console.error("FAIL — reply text not in thread feed, got: " + replyText);
+if (replyText === null || !replyText.includes("this is a reply")) {
+  console.error("FAIL — reply text not in thread feed, got: " + String(replyText));
   await browser.close();
   process.exit(1);
 }
@@ -124,7 +130,20 @@ await page.waitForFunction(
   () => {
     const w = document.querySelector('.yore-window[app="chirp"]');
     if (!w) return false;
-    const root = w.$root || w.shadowRoot;
+    /** @type {unknown} */
+    const legacyRoot_root = Reflect.get(w, "$root");
+    if (
+      legacyRoot_root &&
+      !(legacyRoot_root instanceof Element) &&
+      !(legacyRoot_root instanceof DocumentFragment)
+    )
+      throw new TypeError("Diagnostic requires a DOM window root");
+    const root =
+      legacyRoot_root instanceof Element || legacyRoot_root instanceof DocumentFragment
+        ? legacyRoot_root
+        : w instanceof Element
+          ? w.shadowRoot
+          : null;
     if (!root) return false;
     const post = root.querySelector('.chirp-feed[data-feed="firehose"] .chirp-post');
     if (!post) return false;
@@ -142,7 +161,7 @@ const firehoseReplyCount = await firehosePost
   .locator(".chirp-action-reply .chirp-action-count")
   .textContent({ timeout: 3000 });
 if (firehoseReplyCount !== "1") {
-  console.error("FAIL — firehose reply count not '1', got: " + firehoseReplyCount);
+  console.error("FAIL — firehose reply count not '1', got: " + String(firehoseReplyCount));
   await browser.close();
   process.exit(1);
 }
@@ -178,13 +197,26 @@ console.log("Back button returns to Firehose ✓");
 // Confirm the active tab has reverted to firehose. Toolkit tabs are
 // role="tab" divs; the active one carries aria-selected="true" + data-value.
 const tabValue = await win.evaluate((w) => {
-  const root = w.$root || w.shadowRoot;
+  /** @type {unknown} */
+  const legacyRoot_root = Reflect.get(w, "$root");
+  if (
+    legacyRoot_root &&
+    !(legacyRoot_root instanceof Element) &&
+    !(legacyRoot_root instanceof DocumentFragment)
+  )
+    throw new TypeError("Diagnostic requires a DOM window root");
+  const root =
+    legacyRoot_root instanceof Element || legacyRoot_root instanceof DocumentFragment
+      ? legacyRoot_root
+      : w instanceof Element
+        ? w.shadowRoot
+        : null;
   if (!root) return null;
   const active = root.querySelector('[role="tab"][aria-selected="true"]');
   return active ? active.getAttribute("data-value") : null;
 });
 if (tabValue !== "firehose") {
-  console.error("FAIL — active tab not 'firehose' after Back, got: " + tabValue);
+  console.error("FAIL — active tab not 'firehose' after Back, got: " + String(tabValue));
   await browser.close();
   process.exit(1);
 }

@@ -9,9 +9,12 @@ export class CanvasBackingCommittedError extends Error {
     readonly height: number,
     cause: unknown,
   ) {
-    super(`Canvas backing ${width}x${height} committed, but previous-generation cleanup failed`, {
-      cause,
-    });
+    super(
+      `Canvas backing ${String(width)}x${String(height)} committed, but previous-generation cleanup failed`,
+      {
+        cause,
+      },
+    );
     this.name = "CanvasBackingCommittedError";
   }
 }
@@ -48,8 +51,9 @@ function positiveInteger(value: number | undefined): value is number {
 }
 
 export function validateCanvasSurfaceState(state: CanvasSurfaceState): void {
+  const profile: unknown = state.profile;
   if (!Object.prototype.hasOwnProperty.call(PROFILE_ACTIONS, state.profile))
-    throw new Error(`Canvas: unsupported surface profile ${String(state.profile)}`);
+    throw new Error(`Canvas: unsupported surface profile ${String(profile)}`);
   if (state.fixed) {
     if (!positiveInteger(state.width) || !positiveInteger(state.height))
       throw new Error("Canvas: fixed surfaces require positive integer dimensions");

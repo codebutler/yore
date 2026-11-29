@@ -1,3 +1,4 @@
+import { itemAt, requiredItem } from "../../std/array.ts";
 // The MilkDrop preset pack: thousands of `.milk` files (and, optionally, the
 // textures they sample) in ONE buffer, so a visualizer fetches a single file
 // instead of ten thousand. Pure and headless: it imports nothing, so a worker
@@ -41,6 +42,25 @@ interface IndexRow {
   readonly length: number;
 }
 
+function isIndexRow(value: unknown): value is IndexRow {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "path" in value &&
+    typeof value.path === "string" &&
+    "kind" in value &&
+    (value.kind === "preset" || value.kind === "texture") &&
+    "offset" in value &&
+    typeof value.offset === "number" &&
+    Number.isSafeInteger(value.offset) &&
+    value.offset >= 0 &&
+    "length" in value &&
+    typeof value.length === "number" &&
+    Number.isSafeInteger(value.length) &&
+    value.length >= 0
+  );
+}
+
 /** Code-point order, so a pack is byte-identical on every machine and locale. */
 function byPath(a: PackEntry, b: PackEntry): number {
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
@@ -66,7 +86,9 @@ export function encodePresetPack(entries: readonly PackEntry[]): Uint8Array {
   view.setUint32(8, index.length, true);
   out.set(index, HEADER);
   const base = HEADER + index.length;
-  ordered.forEach((e, i) => out.set(e.bytes, base + rows[i]!.offset));
+  ordered.forEach((e, i) => {
+    out.set(e.bytes, base + requiredItem(rows, i).offset);
+  });
   return out;
 }
 
@@ -77,11 +99,12 @@ export function decodePresetPack(bytes: Uint8Array): PresetPack {
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const version = view.getUint32(4, true);
-  if (version !== VERSION) throw new Error(`unsupported preset pack version ${version}`);
+  if (version !== VERSION) throw new Error(`unsupported preset pack version ${String(version)}`);
   const indexLength = view.getUint32(8, true);
   const base = HEADER + indexLength;
   if (base > bytes.length) throw new Error("preset pack index runs past the end");
-  const rows: IndexRow[] = JSON.parse(new TextDecoder().decode(bytes.subarray(HEADER, base)));
+  const rows: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(HEADER, base)));
+  if (!Array.isArray(rows) || !rows.every(isIndexRow)) throw new Error("invalid preset pack index");
   const slice = (row: IndexRow): Uint8Array => {
     const start = base + row.offset;
     if (start + row.length > bytes.length) {
@@ -103,8 +126,8 @@ export function decodePresetPack(bytes: Uint8Array): PresetPack {
       };
     }),
     presetText(index) {
-      const row = presetRows[index];
-      if (!row) throw new Error(`no preset at index ${index}`);
+      const row = itemAt(presetRows, index);
+      if (!row) throw new Error(`no preset at index ${String(index)}`);
       return decoder.decode(slice(row));
     },
     textures: rows

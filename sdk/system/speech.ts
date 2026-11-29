@@ -170,7 +170,7 @@ export const RATE_MAX = 2;
  * ```
  */
 export function clampRate(rate: number): number {
-  const n = Number(rate);
+  const n = rate;
   if (!Number.isFinite(n)) return 1;
   return Math.min(RATE_MAX, Math.max(RATE_MIN, n));
 }
@@ -214,7 +214,7 @@ export class Voice {
   // the utterance and its audio graph; the desktop session owns the voice's
   // disposal (speech/internal/lifetime.ts).
   readonly #playback = createSpeechPlayback(createSpeechAudio(), createSynthesis());
-  readonly #dispose = ownVoice(this.#playback.dispose);
+  readonly #dispose = ownVoice(this.#playback.dispose.bind(this.#playback));
   #engineId = DEFAULT_ENGINE;
   // Playback rate for the NEXT utterance (an in-flight one keeps the rate
   // it started with).
@@ -229,7 +229,14 @@ export class Voice {
 
   private constructor(signal?: AbortSignal) {
     if (signal?.aborted) this.dispose();
-    else signal?.addEventListener("abort", () => this.dispose(), { once: true });
+    else
+      signal?.addEventListener(
+        "abort",
+        () => {
+          this.dispose();
+        },
+        { once: true },
+      );
   }
 
   /** The voice it speaks in (an id from `Speech.voices`). Changing it loads the new one on the next `speak`. */
@@ -322,7 +329,9 @@ export class Voice {
 
   /** Stops it and lets its sound go; it cannot speak after. */
   dispose(): void {
-    this.#dispose().catch((error) => console.error("[speech] voice disposal failed", error));
+    this.#dispose().catch((error: unknown) => {
+      console.error("[speech] voice disposal failed", error);
+    });
   }
 }
 

@@ -1,5 +1,27 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { z } from "zod";
+const recordSchema = z.record(z.string(), z.unknown());
+/** @typedef {Record<string,unknown>} Evidence */
+/** @typedef {{elapsedMilliseconds:number,observedPids:number[]}} DeathObservation */
+/** @typedef {{status:string,startedWithHelperExited:boolean,helperPid:number,validatedChildPids:number[],discoveredChildPids:number[],helperExitCode:number|null,childDeathObservation:DeathObservation|null,naturalPipeEof:boolean,readerCancellation:string,elapsedMilliseconds:number,errors:Array<{stage:string,message:string}>}} CleanupReport */
+/** @typedef {{name:string,evidencePath:string|null,processHandle:Bun.Subprocess<"ignore","pipe","pipe">,stdout:ReturnType<typeof collectLines>,stderr:ReturnType<typeof collectLines>,stageDeadline:number,lifetimeDeadline:number,helperExited:boolean,cleaned:boolean,accepted:boolean,resolution:string,cleanupFailure:CleanupReport|null,cleanupReport:CleanupReport|null,cleanupPromise:Promise<CleanupReport>|null,reportedReady:Evidence|null,ready:Evidence|null,ownedChildPid:number|null,exitPromise:Promise<number>}} Scenario */
+/** @param {unknown} error */
+function errorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+}
+/** @param {number|null} pid
+ * @returns {pid is number} */
+function trackablePid(pid) {
+  return typeof pid === "number" && Number.isSafeInteger(pid) && pid > 1;
+}
+/** @param {unknown} error */
+function errorMessage(error) {
+  const message =
+    typeof error === "object" && error !== null && "message" in error ? error.message : undefined;
+  return String(message ?? error);
+}
+
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,40 +35,46 @@ const faultFixture = resolve(repository, "scripts/native/helper-phase1-fault-fix
 const scenarioLifetimeMilliseconds = 10_000;
 const stageBudgetMilliseconds = 8_500;
 const malformedReadyStressIterations = 8;
+/** @type {Set<Scenario>} */
 const activeScenarios = new Set();
 
+/** @param {number} pid */
 function processAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (error.code === "ESRCH") return false;
+    if (errorCode(error) === "ESRCH") return false;
     throw error;
   }
 }
 
+/** @param {number|null} pid */
 function terminateValidatedPid(pid) {
   if (!pid || !processAlive(pid)) return;
   try {
     process.kill(pid, "SIGKILL");
   } catch (error) {
-    if (error.code !== "ESRCH") throw error;
+    if (errorCode(error) !== "ESRCH") throw error;
   }
 }
 
+/** @param {ReadableStream<Uint8Array>} stream */
 function collectLines(stream) {
+  /** @type {string[]} */
   const lines = [];
   let remainder = "";
+  /** @type {ReadableStreamDefaultReader<Uint8Array> | undefined} */
   let reader;
   const completed = (async () => {
     reader = stream.getReader();
     const decoder = new TextDecoder();
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       remainder += decoder.decode(value, { stream: true });
       const parts = remainder.split("\n");
-      remainder = parts.pop();
+      remainder = parts.pop() ?? "";
       lines.push(...parts);
     }
     remainder += decoder.decode();
@@ -61,16 +89,25 @@ function collectLines(stream) {
   };
 }
 
+/** @param {readonly string[]} lines
+ * @param {string} tag */
 function parseTagged(lines, tag) {
-  const line = lines.find((candidate) => candidate.startsWith(`${tag} `));
-  return line ? JSON.parse(line.slice(tag.length + 1)) : null;
+  const line = lines.find(
+    /** @param {string} candidate */ (candidate) => candidate.startsWith(`${tag} `),
+  );
+  return line ? recordSchema.parse(JSON.parse(line.slice(tag.length + 1))) : null;
 }
 
+/** @param {Scenario} scenario */
 function remainingMilliseconds(scenario, cleanup = false) {
   const deadline = cleanup ? scenario.lifetimeDeadline : scenario.stageDeadline;
   return Math.max(0, deadline - performance.now());
 }
 
+/** @template T
+ * @param {Scenario} scenario
+ * @param {T|PromiseLike<T>} promise
+ * @param {string} stage */
 async function bounded(scenario, promise, stage, { cleanup = false } = {}) {
   const remaining = remainingMilliseconds(scenario, cleanup);
   if (remaining <= 0) throw new Error(`${scenario.name}: scenario lifetime expired at ${stage}`);
@@ -78,11 +115,15 @@ async function bounded(scenario, promise, stage, { cleanup = false } = {}) {
     Promise.resolve(promise).then((value) => ({ kind: "value", value })),
     Bun.sleep(remaining).then(() => ({ kind: "timeout" })),
   ]);
-  if (outcome.kind === "timeout")
+  if (!("value" in outcome))
     throw new Error(`${scenario.name}: scenario lifetime expired at ${stage}`);
   return outcome.value;
 }
 
+/** @template T
+ * @param {Scenario} scenario
+ * @param {()=>T|PromiseLike<T>} predicate
+ * @param {string} stage */
 async function pollWithin(scenario, predicate, stage) {
   while (remainingMilliseconds(scenario) > 0) {
     const value = await bounded(scenario, Promise.resolve().then(predicate), `${stage} predicate`);
@@ -96,8 +137,11 @@ async function pollWithin(scenario, predicate, stage) {
   throw new Error(`${scenario.name}: scenario lifetime expired at ${stage}`);
 }
 
+/** @param {Scenario} scenario
+ * @param {readonly (number|null)[]} pids
+ * @param {string} stage */
 async function observePidsGone(scenario, pids, stage, { cleanup = false } = {}) {
-  const tracked = [...new Set(pids.filter((pid) => Number.isSafeInteger(pid) && pid > 1))];
+  const tracked = [...new Set(pids.filter(trackablePid))];
   const startedAt = performance.now();
   while (remainingMilliseconds(scenario, cleanup) > 0) {
     const alive = tracked.filter(processAlive);
@@ -114,6 +158,8 @@ async function observePidsGone(scenario, pids, stage, { cleanup = false } = {}) 
   throw new Error(`${scenario.name}: ${stage} left live PIDs ${alive.join(",")}`);
 }
 
+/** @param {Scenario} scenario
+ * @param {number} helperPid */
 async function listDirectChildren(scenario, helperPid, { cleanup = false } = {}) {
   const query = Bun.spawn(["/usr/bin/pgrep", "-P", String(helperPid)], {
     stdin: "ignore",
@@ -133,7 +179,7 @@ async function listDirectChildren(scenario, helperPid, { cleanup = false } = {})
       { cleanup },
     );
     if (exitCode === 1) return [];
-    assert.equal(exitCode, 0, `pgrep failed for ${helperPid}: ${stderr}`);
+    assert.equal(exitCode, 0, `pgrep failed for ${String(helperPid)}: ${stderr}`);
     return stdout
       .trim()
       .split(/\s+/)
@@ -146,12 +192,14 @@ async function listDirectChildren(scenario, helperPid, { cleanup = false } = {})
   }
 }
 
+/** @param {Scenario|undefined} scenario */
 async function cleanupScenario(scenario) {
   if (!scenario) return null;
   if (scenario.cleaned) return scenario.cleanupReport;
   if (scenario.cleanupPromise) return scenario.cleanupPromise;
   scenario.cleanupPromise = (async () => {
     const startedAt = performance.now();
+    /** @type {CleanupReport} */
     const report = {
       status: "cleanup-failed",
       startedWithHelperExited: scenario.helperExited,
@@ -165,8 +213,10 @@ async function cleanupScenario(scenario) {
       elapsedMilliseconds: 0,
       errors: [],
     };
+    /** @param {string} stage
+     * @param {unknown} error */
     const recordError = (stage, error) => {
-      report.errors.push({ stage, message: String(error?.message ?? error) });
+      report.errors.push({ stage, message: errorMessage(error) });
     };
     const children = new Set(report.validatedChildPids);
     try {
@@ -182,7 +232,7 @@ async function cleanupScenario(scenario) {
       try {
         terminateValidatedPid(pid);
       } catch (error) {
-        recordError(`signal-child-${pid}`, error);
+        recordError(`signal-child-${String(pid)}`, error);
       }
     }
     try {
@@ -201,7 +251,7 @@ async function cleanupScenario(scenario) {
       try {
         terminateValidatedPid(pid);
       } catch (error) {
-        recordError(`resignal-child-${pid}`, error);
+        recordError(`resignal-child-${String(pid)}`, error);
       }
     }
     try {
@@ -262,6 +312,10 @@ async function cleanupScenario(scenario) {
   }
 }
 
+/** @param {string} name
+ * @param {string[]} command
+ * @param {string|null} [evidencePath]
+ * @returns {Scenario} */
 function startScenario(name, command, evidencePath = null) {
   const processHandle = Bun.spawn(command, {
     cwd: bundle,
@@ -271,6 +325,7 @@ function startScenario(name, command, evidencePath = null) {
     stderr: "pipe",
   });
   const startedAt = performance.now();
+  /** @type {Scenario} */
   const scenario = {
     name,
     evidencePath,
@@ -289,6 +344,7 @@ function startScenario(name, command, evidencePath = null) {
     reportedReady: null,
     ready: null,
     ownedChildPid: null,
+    exitPromise: processHandle.exited,
   };
   scenario.exitPromise = processHandle.exited.then((exitCode) => {
     scenario.helperExited = true;
@@ -298,6 +354,7 @@ function startScenario(name, command, evidencePath = null) {
   return scenario;
 }
 
+/** @param {Scenario} scenario */
 async function validateReady(scenario) {
   const reported = await pollWithin(
     scenario,
@@ -305,9 +362,11 @@ async function validateReady(scenario) {
     "READY",
   );
   scenario.reportedReady = reported;
-  assert.ok(reported && typeof reported === "object", `${scenario.name}: READY is not an object`);
+
   assert.ok(
-    Number.isSafeInteger(reported.helperPid) && reported.helperPid > 1,
+    typeof reported.helperPid === "number" &&
+      Number.isSafeInteger(reported.helperPid) &&
+      reported.helperPid > 1,
     `${scenario.name}: READY helper PID is invalid`,
   );
   assert.equal(
@@ -316,7 +375,9 @@ async function validateReady(scenario) {
     `${scenario.name}: READY helper PID did not match spawned process`,
   );
   assert.ok(
-    Number.isSafeInteger(reported.childPid) && reported.childPid > 1,
+    typeof reported.childPid === "number" &&
+      Number.isSafeInteger(reported.childPid) &&
+      reported.childPid > 1,
     `${scenario.name}: READY child PID is invalid`,
   );
   const directChildren = await listDirectChildren(scenario, scenario.processHandle.pid);
@@ -329,6 +390,8 @@ async function validateReady(scenario) {
   return reported;
 }
 
+/** @param {string} name
+ * @param {string[]} helperArguments */
 async function launchScenario(name, helperArguments, { closeStdin = false } = {}) {
   const evidencePath = resolve(outputDirectory, `${name}-child.json`);
   await rm(evidencePath, { force: true });
@@ -359,6 +422,8 @@ async function launchScenario(name, helperArguments, { closeStdin = false } = {}
   }
 }
 
+/** @param {Scenario} scenario
+ * @param {number} expectedExitCode */
 async function finishScenario(scenario, expectedExitCode) {
   const exitCode = await bounded(scenario, scenario.exitPromise, "helper exit");
   await bounded(
@@ -369,39 +434,49 @@ async function finishScenario(scenario, expectedExitCode) {
   assert.equal(
     exitCode,
     expectedExitCode,
-    `${scenario.name}: unexpected exit ${exitCode}: ${scenario.stderr.lines.join("\n")}\n${scenario.stdout.lines.join("\n")}`,
+    `${scenario.name}: unexpected exit ${String(exitCode)}: ${scenario.stderr.lines.join("\n")}\n${scenario.stdout.lines.join("\n")}`,
   );
+  const result = parseTagged(scenario.stdout.lines, "PHASE1_RESULT");
+  assert.ok(result, "Phase 1 helper result is absent");
   return {
     exitCode,
     stderr: scenario.stderr.lines,
     stdout: scenario.stdout.lines,
-    result: parseTagged(scenario.stdout.lines, "PHASE1_RESULT"),
+    result,
   };
 }
 
+/** @param {Scenario} scenario
+ * @param {string} stage */
 async function readEvidence(scenario, stage) {
+  assert.ok(scenario.evidencePath, "Scenario evidence path is absent");
   const text = await bounded(
     scenario,
     readFile(scenario.evidencePath, "utf8"),
     `${stage} evidence read`,
   );
-  return JSON.parse(text);
+  return recordSchema.parse(JSON.parse(text));
 }
 
+/** @param {Scenario} scenario
+ * @param {string} classification
+ * @param {string} stage */
 async function waitForEvidenceClassification(scenario, classification, stage) {
+  const evidencePath = scenario.evidencePath;
+  assert.ok(evidencePath, "Scenario evidence path is absent");
   return pollWithin(
     scenario,
     async () => {
       try {
         const value = await bounded(
           scenario,
-          readFile(scenario.evidencePath, "utf8"),
+          readFile(evidencePath, "utf8"),
           `${stage} evidence read`,
         );
-        const parsed = JSON.parse(value);
+        const parsed = recordSchema.parse(JSON.parse(value));
         return parsed.classification === classification ? parsed : null;
       } catch (error) {
-        if (error.code === "ENOENT" || error instanceof SyntaxError) return null;
+        if (errorCode(error) === "ENOENT" || error instanceof SyntaxError) return null;
         throw error;
       }
     },
@@ -409,12 +484,15 @@ async function waitForEvidenceClassification(scenario, classification, stage) {
   );
 }
 
+/** @param {Scenario} scenario
+ * @param {string} stage */
 async function observeOwnedProcessesDead(scenario, stage) {
   const pids = [scenario.processHandle.pid];
   if (scenario.ownedChildPid) pids.push(scenario.ownedChildPid);
   return observePidsGone(scenario, pids, stage);
 }
 
+/** @param {Scenario} scenario */
 function acceptScenario(scenario) {
   assert.ok(activeScenarios.has(scenario), `${scenario.name}: scenario ownership ended too early`);
   scenario.accepted = true;
@@ -422,14 +500,23 @@ function acceptScenario(scenario) {
   activeScenarios.delete(scenario);
 }
 
+/** @param {Evidence} result */
 function assertIdleBound(result) {
-  const cpuRatio = result.helperProcessCpuMicroseconds / (result.elapsedMilliseconds * 1000);
-  const supervisorTicksPerSecond = result.supervisorTicks / (result.elapsedMilliseconds / 1000);
-  assert.ok(cpuRatio < 0.25, `helper process CPU ratio was ${cpuRatio}`);
-  assert.ok(supervisorTicksPerSecond < 250, `supervisor tick rate was ${supervisorTicksPerSecond}`);
+  const cpuRatio =
+    z.number().parse(result.helperProcessCpuMicroseconds) /
+    (z.number().parse(result.elapsedMilliseconds) * 1000);
+  const supervisorTicksPerSecond =
+    z.number().parse(result.supervisorTicks) /
+    (z.number().parse(result.elapsedMilliseconds) / 1000);
+  assert.ok(cpuRatio < 0.25, `helper process CPU ratio was ${String(cpuRatio)}`);
+  assert.ok(
+    supervisorTicksPerSecond < 250,
+    `supervisor tick rate was ${String(supervisorTicksPerSecond)}`,
+  );
   return { cpuRatio, supervisorTicksPerSecond };
 }
 
+/** @type {Bun.Subprocess<"ignore","ignore","ignore">|undefined} */
 let sentinel;
 try {
   sentinel = Bun.spawn(["/bin/sleep", "30"], {
@@ -440,7 +527,7 @@ try {
 
   const malformedReadyCases = [];
   for (let iteration = 0; iteration < malformedReadyStressIterations; iteration++) {
-    const malformedReady = startScenario(`malformed-ready-${iteration + 1}`, [
+    const malformedReady = startScenario(`malformed-ready-${String(iteration + 1)}`, [
       bundledBun,
       faultFixture,
       "--reported-pid",
@@ -451,6 +538,7 @@ try {
       () => parseTagged(malformedReady.stdout.lines, "PHASE1_FIXTURE"),
       "fault fixture ownership evidence",
     );
+    /** @type {unknown} */
     let malformedReadyError;
     try {
       await validateReady(malformedReady);
@@ -459,11 +547,13 @@ try {
       malformedReadyError = error;
     }
     const cleanup = await cleanupScenario(malformedReady);
+    assert.ok(malformedReadyError instanceof Error, "Malformed READY did not throw an Error");
+    assert.ok(cleanup, "Malformed READY cleanup report is absent");
     assert.match(malformedReadyError.message, /READY child PID was not a direct child/);
     assert.equal(cleanup.status, "cleaned-after-failure");
     assert.equal(cleanup.naturalPipeEof, true);
     assert.equal(processAlive(malformedReady.processHandle.pid), false);
-    assert.equal(processAlive(fixture.ownedChildPid), false);
+    assert.equal(processAlive(z.number().parse(fixture.ownedChildPid)), false);
     assert.equal(processAlive(sentinel.pid), true, "Malformed READY cleanup signaled the sentinel");
     malformedReadyCases.push({
       iteration: iteration + 1,
@@ -491,13 +581,22 @@ try {
   const normalChild = await readEvidence(normal, "normal child");
   assert.equal(normalChild.classification, "graceful-shutdown");
   assert.equal(normalChild.cleanupMode, "napi-env-cleanup");
-  assert.equal(normalChild.ownership.reusedDescriptor, 3);
-  assert.equal(normalChild.ownership.reusedDescriptorPreserved, true);
-  assert.equal(normalChild.ownership.repeatedOpenCode, "ERR_NATIVE_HELPER_CLAIMED");
-  assert.equal(normalChild.ownership.workerOpenResult.code, "ERR_NATIVE_HELPER_THREAD");
-  assert.equal(normalChild.ownership.closeOnExec, true);
-  assert.equal(normalChild.ordering.preAckHeartbeatCode, "ERR_NATIVE_HELPER_STATE");
-  assert.equal(normalChild.ordering.repeatedAckCode, "ERR_NATIVE_HELPER_STATE");
+  assert.equal(recordSchema.parse(normalChild.ownership).reusedDescriptor, 3);
+  assert.equal(recordSchema.parse(normalChild.ownership).reusedDescriptorPreserved, true);
+  assert.equal(
+    recordSchema.parse(normalChild.ownership).repeatedOpenCode,
+    "ERR_NATIVE_HELPER_CLAIMED",
+  );
+  assert.equal(
+    recordSchema.parse(recordSchema.parse(normalChild.ownership).workerOpenResult).code,
+    "ERR_NATIVE_HELPER_THREAD",
+  );
+  assert.equal(recordSchema.parse(normalChild.ownership).closeOnExec, true);
+  assert.equal(
+    recordSchema.parse(normalChild.ordering).preAckHeartbeatCode,
+    "ERR_NATIVE_HELPER_STATE",
+  );
+  assert.equal(recordSchema.parse(normalChild.ordering).repeatedAckCode, "ERR_NATIVE_HELPER_STATE");
   await observeOwnedProcessesDead(normal, "normal owned process death");
   const normalIdle = assertIdleBound(normalOutcome.result);
   acceptScenario(normal);
@@ -511,7 +610,7 @@ try {
   const terminalHoldOutcome = await finishScenario(terminalHold, 0);
   assert.equal(terminalHoldOutcome.result.classification, "graceful-shutdown");
   assert.equal(terminalHoldOutcome.result.eofBeforeChildExit, true);
-  assert.ok(terminalHoldOutcome.result.eofToChildExitMilliseconds >= 400);
+  assert.ok(z.number().parse(terminalHoldOutcome.result.eofToChildExitMilliseconds) >= 400);
   const terminalHoldChild = await readEvidence(terminalHold, "terminal-hold child");
   assert.equal(terminalHoldChild.cleanupMode, "explicit-dispose-before-terminal-hold");
   await observeOwnedProcessesDead(terminalHold, "terminal-hold owned process death");
@@ -545,11 +644,9 @@ try {
     "parent-eof",
     "child parent-EOF",
   );
-  await pollWithin(
-    parentCrash,
-    () => !processAlive(parentCrash.ownedChildPid),
-    "orphan child exit",
-  );
+  const orphanChildPid = parentCrash.ownedChildPid;
+  assert.ok(orphanChildPid, "Validated orphan child PID is absent");
+  await pollWithin(parentCrash, () => !processAlive(orphanChildPid), "orphan child exit");
   await bounded(
     parentCrash,
     Promise.all([parentCrash.stdout.completed, parentCrash.stderr.completed]),
@@ -569,6 +666,7 @@ try {
     activeScenarios.has(postExitAcceptance),
     "Post-exit scenario ownership ended before acceptance checks",
   );
+  /** @type {unknown} */
   let postExitAcceptanceError;
   let postExitCleanup;
   try {
@@ -577,6 +675,11 @@ try {
     postExitAcceptanceError = error;
     postExitCleanup = await cleanupScenario(postExitAcceptance);
   }
+  assert.ok(
+    postExitAcceptanceError instanceof Error,
+    "Injected acceptance failure was not an Error",
+  );
+  assert.ok(postExitCleanup, "Post-exit cleanup report is absent");
   assert.match(postExitAcceptanceError.message, /injected-post-exit-acceptance-failure/);
   assert.equal(activeScenarios.has(postExitAcceptance), false);
   assert.equal(postExitCleanup.status, "cleaned-after-failure");
@@ -613,8 +716,9 @@ try {
     launchMode: "direct-bundled-app-main-executable",
     scenarioLifetimeMilliseconds,
     stageBudgetMilliseconds,
-    protocol: JSON.parse(await readFile(resolve(outputDirectory, "build.json"), "utf8"))
-      .protocolResult,
+    protocol: recordSchema.parse(
+      JSON.parse(await readFile(resolve(outputDirectory, "build.json"), "utf8")),
+    ).protocolResult,
     faultInjection: {
       malformedReady: malformedReadyEvidence,
       postExitAcceptance: postExitAcceptanceEvidence,
@@ -669,7 +773,7 @@ try {
   );
   const cleanupFailures = cleanupResults
     .filter((result) => result.status === "rejected")
-    .map((result) => result.reason);
+    .map(/** @returns {unknown} */ (result) => result.reason);
   if (cleanupFailures.length > 0)
     throw new AggregateError(
       [error, ...cleanupFailures],

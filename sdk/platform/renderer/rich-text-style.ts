@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import type { RichFontChoice, RichTypingFont } from "./rich-editing-contract.ts";
 export type { RichFontChoice, RichTypingFont } from "./rich-editing-contract.ts";
 import { richTextColorAttribute, richTextColorValue } from "./rich-text-color-value.ts";
@@ -58,9 +59,10 @@ export function parseRichStyle(source: string): readonly RichStyleDeclaration[] 
       if (value.type === "Dimension" && value.unit)
         value.unit = encodeIdentifier(decodeIdentifier(value.unit));
       if ((property === "font-style" || property === "font") && value.type === "Dimension") {
-        const factor = (
-          { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 } as Record<string, number>
-        )[value.unit?.toLowerCase() ?? ""];
+        const factor = propertyAt(
+          { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 } as Record<string, number>,
+          value.unit?.toLowerCase() ?? "",
+        );
         if (factor !== undefined && Math.abs(Number(value.value) * factor) > 90)
           invalidAngle = true;
       }
@@ -72,9 +74,11 @@ export function parseRichStyle(source: string): readonly RichStyleDeclaration[] 
       )
         deferred = true;
     });
+    const hasInvalidAngle = () => invalidAngle;
+    const isDeferred = () => deferred;
     const invalidPriority = !!node.important && !important;
     const validity =
-      invalidPriority || (invalidAngle && !deferred)
+      invalidPriority || (hasInvalidAngle() && !isDeferred())
         ? "invalid"
         : deferred
           ? "deferred"
@@ -314,17 +318,22 @@ const generics = new Set([
 export function isRichGenericFontFamily(value: string): boolean {
   return generics.has(value.toLowerCase());
 }
-export function richFontChoiceValue(choice: RichFontChoice): {
+export function richFontChoiceValue(choice: unknown): {
   property: "family" | "size";
   value: string;
 } {
-  if (!choice || Object.keys(choice).length !== 1 || !("family" in choice || "size" in choice))
+  if (
+    !choice ||
+    typeof choice !== "object" ||
+    Object.keys(choice).length !== 1 ||
+    !("family" in choice || "size" in choice)
+  )
     throw new Error("Invalid rich font choice");
   if ("family" in choice) {
     if (
       typeof choice.family !== "string" ||
       !choice.family.trim() ||
-      [...choice.family].some(
+      Array.from(choice.family).some(
         (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
       )
     )
@@ -335,7 +344,13 @@ export function richFontChoiceValue(choice: RichFontChoice): {
       value: isRichGenericFontFamily(name) ? name.toLowerCase() : JSON.stringify(name),
     };
   }
-  if (!Number.isInteger(choice.size) || choice.size < 1 || choice.size > 7)
+  if (
+    !("size" in choice) ||
+    typeof choice.size !== "number" ||
+    !Number.isInteger(choice.size) ||
+    choice.size < 1 ||
+    choice.size > 7
+  )
     throw new Error("Invalid rich font size");
   const value = richFontSizeKeywords[choice.size - 1];
   if (value === undefined) throw new Error("Invalid rich font size");
@@ -380,7 +395,7 @@ export function richParagraphAlignmentAttributes(
   attributes: Readonly<Record<string, string>>,
   alignment: "left" | "center" | "right" | "justify",
 ): Readonly<Record<string, string>> {
-  const source = attributes.style ?? "";
+  const source = propertyAt(attributes, "style") ?? "";
   const winner = richSpecifiedValue(parseRichStyle(source), "text-align");
   if (winner.kind === "value" && winner.declaration.value.toLowerCase() === alignment)
     return attributes;
@@ -420,7 +435,7 @@ export function resolveRichParagraphAttributes(
   parent: RichParagraphContext,
   attributes: Readonly<Record<string, string>>,
 ): RichParagraphContext {
-  const declarations = parseRichStyle(attributes.style ?? "");
+  const declarations = parseRichStyle(propertyAt(attributes, "style") ?? "");
   const property = (
     name: "text-align" | "direction",
     inherited: string | null,
@@ -436,8 +451,8 @@ export function resolveRichParagraphAttributes(
       return null;
     return value;
   };
-  const dir = attributes.dir?.toLowerCase();
-  const align = attributes.align?.toLowerCase();
+  const dir = propertyAt(attributes, "dir")?.toLowerCase();
+  const align = propertyAt(attributes, "align")?.toLowerCase();
   const context = {
     direction: property(
       "direction",
@@ -479,7 +494,9 @@ export function richEmbedLayoutAttributes(
 ): Readonly<Record<string, string>> {
   if (!["left", "right", "inline"].includes(layout)) throw new Error("Invalid rich object layout");
   type Item = object;
-  const ast = parse(attributes.style ?? "", { context: "declarationList" }) as SyntaxNode & {
+  const ast = parse(propertyAt(attributes, "style") ?? "", {
+    context: "declarationList",
+  }) as SyntaxNode & {
     children: {
       forEach(callback: (node: SyntaxNode, item: Item) => void): void;
       remove(item: Item): void;

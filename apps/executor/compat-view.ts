@@ -160,17 +160,23 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     { value: "", label: "All Categories" },
     ...categoriesOf(entries).map((c) => ({ value: c, label: c })),
   ];
-  const catSelect = new Select(catEntries).value("").onChange((v) => category.set(v));
+  const catSelect = new Select(catEntries).value("").onChange((v) => {
+    category.set(v);
+  });
   const ratingSeg = new Segmented<CompatRating | "">(
     [{ value: "" as const, label: "All" }, ...RATINGS.map((r) => ({ value: r, label: r }))],
     { variant: "pill" },
   )
     .bindValue(rating)
-    .onChange((value) => rating.set(value))
+    .onChange((value) => {
+      rating.set(value);
+    })
     .w(300);
   const search = new SearchField({ placeholder: "Find application" })
     .bindValue(query)
-    .onInput((value) => query.set(value))
+    .onInput((value) => {
+      query.set(value);
+    })
     .grow()
     .border(fg(0.15));
   const bar = new Box()
@@ -188,7 +194,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     const current = selected.get();
     byId.clear();
     return filtered.get().map((r, i) => {
-      const id = `r${i}`;
+      const id = `r${String(i)}`;
       byId.set(id, r);
       return {
         id,

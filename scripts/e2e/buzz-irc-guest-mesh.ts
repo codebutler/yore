@@ -20,7 +20,7 @@ export async function probeGuestMesh(room = "meshprobe") {
   const off = on(
     "yore.buzz.proxy.room-chat",
     (p: { screenName?: string; body?: { text?: string } }) =>
-      buzzSeen.push(`${p.screenName}:${p.body?.text}`),
+      buzzSeen.push(`${String(p.screenName)}:${String(p.body?.text)}`),
   );
   const enc = new TextEncoder();
   const dec = new TextDecoder();
@@ -35,10 +35,19 @@ export async function probeGuestMesh(room = "meshprobe") {
         for (let i; (i = buf.indexOf("\r\n")) >= 0; buf = buf.slice(i + 2))
           lines.push(buf.slice(0, i));
       };
-      const send = (l: string) => s.send(enc.encode(l + "\r\n"));
+      const send = (l: string) => {
+        s.send(enc.encode(l + "\r\n"));
+      };
       send(`NICK ${nick}`);
       send(`USER ${nick} 0 * :${nick}`);
-      return { nick, lines, send, close: () => s.close() };
+      return {
+        nick,
+        lines,
+        send,
+        close: () => {
+          s.close();
+        },
+      };
     }),
   );
   try {
@@ -83,10 +92,19 @@ export async function probeRoomMembership(room = "membershipprobe") {
           lines.push(buffer.slice(0, end));
         }
       };
-      const send = (line: string) => socket.send(enc.encode(line + "\r\n"));
+      const send = (line: string) => {
+        socket.send(enc.encode(line + "\r\n"));
+      };
       send(`NICK ${nick}`);
       send(`USER ${nick} 0 * :${nick}`);
-      return { nick, lines, send, close: () => socket.close() };
+      return {
+        nick,
+        lines,
+        send,
+        close: () => {
+          socket.close();
+        },
+      };
     }),
   );
   const waitFor = async (client: (typeof clients)[number], match: (line: string) => boolean) => {
@@ -104,7 +122,7 @@ export async function probeRoomMembership(room = "membershipprobe") {
       if (replies.some((reply) => reply.command === "366" && reply.params[1] === channel)) {
         return replies
           .filter((reply) => reply.command === "353" && reply.params[2] === channel)
-          .flatMap((reply) => reply.params[3]?.split(" ") || [])
+          .flatMap((reply) => reply.params.at(3)?.split(" ") || [])
           .filter((name) => nicks.includes(name));
       }
       await sleep(100);

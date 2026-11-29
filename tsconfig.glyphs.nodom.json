@@ -1,0 +1,14 @@
+{
+  "//": "Real Glyphs factory compile graph, without DOM or webworker libraries. Use scripts/native/scriptc/glyphs-types.mjs to supply the cached compiler's actual host declarations.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2025", "esnext.disposable", "esnext.array", "esnext.error"],
+    "types": [],
+    "target": "esnext",
+    "module": "esnext",
+    "moduleDetection": "force"
+  },
+  "include": [],
+  "exclude": [],
+  "files": ["apps/glyphs/index.ts", "sdk/gui/button.ts", "sdk/gui/input.ts"]
+}

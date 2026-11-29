@@ -116,7 +116,7 @@ export async function openStuffit(blob: Blob): Promise<SitHandle> {
       return new Uint8Array(ab);
     },
     close() {
-      call({ op: "close", handleId }).catch(() => {});
+      void call({ op: "close", handleId }).catch(() => {});
     },
   };
 }

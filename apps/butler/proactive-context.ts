@@ -36,24 +36,24 @@ export function buildProactiveSystemPrompt(): string {
 
 export function buildProactiveUserContent(ctx: AwarenessSnapshot): string {
   const lines: string[] = [];
-  lines.push(`idleMs: ${ctx.idleMs}`);
+  lines.push(`idleMs: ${String(ctx.idleMs)}`);
   lines.push(`network: ${ctx.network}`);
   if (ctx.focus) lines.push(`focus: ${ctx.focus.appId} — ${ctx.focus.title}`);
   else lines.push("focus: (none)");
   if (ctx.activity.game) lines.push(`game: ${ctx.activity.game.label}`);
   if (ctx.activity.music) lines.push(`music: ${ctx.activity.music.title}`);
-  if (ctx.mail.unread) lines.push(`mailUnread: ${ctx.mail.unread}`);
-  if (ctx.tasks.dueToday) lines.push(`tasksDueToday: ${ctx.tasks.dueToday}`);
+  if (ctx.mail.unread) lines.push(`mailUnread: ${String(ctx.mail.unread)}`);
+  if (ctx.tasks.dueToday) lines.push(`tasksDueToday: ${String(ctx.tasks.dueToday)}`);
   if (ctx.calendar.nextEvent) {
     const mins = minutesUntilEra(ctx.calendar.nextEvent.dtStart);
-    lines.push(`nextEvent: "${ctx.calendar.nextEvent.title}" in ${mins} min`);
+    lines.push(`nextEvent: "${ctx.calendar.nextEvent.title}" in ${String(mins)} min`);
   }
   const doc = ctx.document;
   if (doc && ctx.focus?.appId === doc.appId) {
     lines.push(`documentApp: ${doc.appId}`);
     lines.push(`documentPath: ${doc.path || "(untitled)"}`);
     lines.push(`documentTitle: ${doc.title}`);
-    lines.push(`documentDirty: ${doc.dirty}`);
+    lines.push(`documentDirty: ${String(doc.dirty)}`);
     if (doc.selection) lines.push(`selection:\n${doc.selection}`);
     lines.push(`documentText:\n${doc.text || "(empty)"}`);
   } else {

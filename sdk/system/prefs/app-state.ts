@@ -1,7 +1,8 @@
 // Type-safe wrapper around localStorage. Replaces the scatter of raw
 // localStorage.getItem / parseInt / try-catch / default-value boilerplate
 // across every app. Each accessor takes a defaultValue, returns the
-// correct type, and silently no-ops on quota / private-mode failures.
+// correct type, and silently no-ops on quota / private-mode failures. A
+// read with no storage bound at all throws.
 //
 //   storage.getBool('yore-muted');                 // false if absent
 //   storage.getNumber('yore-volume', 0.8);         // 0.8 if absent
@@ -13,13 +14,14 @@
 // user's saved state for no clear win.
 
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
+import { storageHost, storageHostBound } from "../../platform/storage-host.ts";
 
+/** A read with no storage bound throws (storageHost's "not bound"): a host
+ *  that gives an app no storage must not hand it every default silently.
+ *  Bound storage that fails a read still reads as absent. */
 function safeGet(k: string) {
-  try {
-    return readLocalStorage(k);
-  } catch {
-    return null;
-  }
+  if (!storageHostBound()) storageHost();
+  return readLocalStorage(k);
 }
 function safeSet(k: string, v: string) {
   try {
@@ -44,7 +46,7 @@ export const storage = {
     return v === null ? defaultValue : v;
   },
   set(key: string, value: string) {
-    safeSet(key, String(value));
+    safeSet(key, value);
   },
   remove(key: string) {
     safeRemove(key);
@@ -73,11 +75,12 @@ export const storage = {
   },
 
   // JSON — defaults if absent or malformed.
-  getJson(key: string, defaultValue = null) {
+  getJson(key: string, defaultValue: unknown = null): unknown {
     const v = safeGet(key);
     if (v === null) return defaultValue;
     try {
-      return JSON.parse(v);
+      const parsed: unknown = JSON.parse(v);
+      return parsed;
     } catch {
       return defaultValue;
     }

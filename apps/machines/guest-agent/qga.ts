@@ -125,7 +125,7 @@ export function createQgaClient(
       const line = textBuf.slice(0, nl).trim();
       textBuf = textBuf.slice(nl + 1);
       if (!line) continue;
-      let msg;
+      let msg: unknown;
       try {
         msg = JSON.parse(line);
       } catch {
@@ -183,7 +183,10 @@ export function createQgaClient(
   ): Promise<T> {
     const run = () =>
       new Promise<T>((resolve, reject) => {
-        if (disposed) return reject(new Error("qemu-ga client disposed"));
+        if (disposed) {
+          reject(new Error("qemu-ga client disposed"));
+          return;
+        }
         const req = { execute: cmd, ...(args ? { arguments: args } : {}) };
         const payload = encoder.encode(JSON.stringify(req) + "\n");
         if (!expectResponse) {
@@ -240,11 +243,11 @@ export function createQgaClient(
       );
     },
     /** guest-ping → resolves undefined when the agent answers. */
-    ping(opts: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number }) {
+    ping(opts?: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number }) {
       return execute<undefined>("guest-ping", undefined, opts);
     },
     /** guest-info → { version, supported_commands: [...] } */
-    info(opts: { timeoutMs: number; expectResponse?: boolean; syncToken?: number }) {
+    info(opts?: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number }) {
       return execute<QgaGuestInfo>("guest-info", undefined, opts);
     },
     /**
@@ -336,7 +339,7 @@ export function createQgaClient(
      * useful after a restored snapshot whose in-guest clock is stale.
      * @param {number} [timeNs] ns since the epoch
      */
-    setTime(timeNs: number) {
+    setTime(timeNs?: number) {
       return execute("guest-set-time", timeNs !== undefined ? { time: timeNs } : undefined);
     },
     /** Raw escape hatch for verbs without a wrapper. */

@@ -159,6 +159,21 @@ class DesignChange(of T as DesignSurface) {
   source as T or Null
 }
 
+// A rectangle, in pixels, in its parent's frame.
+class DesignRect {
+  // The left edge.
+  x as Num
+
+  // The top edge.
+  y as Num
+
+  // The width, in pixels.
+  width as Num
+
+  // The height, in pixels.
+  height as Num
+}
+
 // A flow container's layout — the toolkit's row/column box, closed.
 class DesignFlow {
   // Children side by side (`row`), stacked (`column`) or in `columns` equal

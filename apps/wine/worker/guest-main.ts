@@ -1,5 +1,5 @@
 // guest-main.ts — the engine half of the Wine worker split (issue #594): the
-// whole vendored wine-assembly stack — wasm run loop, Win98Renderer, managed
+// whole vendored berrry-wine stack — wasm run loop, Win98Renderer, managed
 // compositor, input mapping, guest C:\ — runs HERE, in one dedicated worker,
 // so a busy (or wedged) guest can never jank the Yore desktop. The main-thread
 // shell (wine-worker-shell.ts) owns the Yore windows and talks to us only
@@ -51,6 +51,12 @@ import { loadClassicWorkerScripts } from "../../../sdk/lib/classic-worker-script
 import { SoftwareCanvas } from "../../../sdk/std/software-canvas2d.ts";
 import { createUplink, ROOM_LOCAL_IP, type Uplink } from "./uplink.ts";
 import { installWorkerShim } from "./shim.ts";
+import {
+  applyInstallerState,
+  mountRequest,
+  type InstallerStore,
+  type MountItem,
+} from "./launch-setup.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
   HEARTBEAT_MS,
@@ -62,12 +68,14 @@ import {
   type WorkerToMain,
   type WineRunMode,
 } from "./protocol.ts";
+import { itemAt } from "../../../sdk/std/array.ts";
+import { propertyAt } from "../../../sdk/std/record.ts";
 
 // The slice of the dedicated-worker global this module drives. Never use the
 // bare globals: this file is ALSO compiled under the root tsconfig's dom lib,
 // where importScripts doesn't exist.
 interface WorkerScope {
-  postMessage(msg: WorkerToMain, transfer?: Transferable[]): void;
+  postMessage(msg: WorkerToMain, transfer?: Transferable[]): unknown;
   importScripts(...urls: string[]): void;
   location: { href: string };
 }
@@ -211,7 +219,19 @@ interface WineInstance {
   readString(ptr: number): string;
   logToUI(msg: string): void;
   init(canvas?: unknown): Promise<void>;
-  loadExe(url: string, opts: { bytes: Uint8Array; args?: string }): Promise<number>;
+  loadExe(
+    url: string,
+    opts: { bytes: Uint8Array; args?: string; win16Modules?: string[] },
+  ): Promise<number>;
+  /** Mount files at their guest paths (aliases, decoded images, fonts). */
+  loadFiles(
+    items: MountItem[],
+    options: { transfer: { retained: Map<string, Uint8Array> } },
+  ): Promise<unknown>;
+  /** The process ANSI code page, read by init(). */
+  ansiCodePage?: number;
+  /** The desktop's colour depth (8 or 32), read by init(). */
+  desktopColorDepth?: number;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
   stop(options?: unknown): void;
@@ -252,6 +272,19 @@ interface DllLoaderApi {
 // referenced inside functions that run after bootGuest's importScripts).
 declare const WineAssembly: WineAssemblyCtor;
 declare const DllLoader: DllLoaderApi;
+declare const dllRegistry: {
+  isBuiltinOnlyDll(name: string): boolean;
+  isLoadableDll(name: string): boolean;
+};
+declare const StorageImports: InstallerStore;
+declare const processBoot: {
+  setEnvironmentVariable(
+    exports: WineExports,
+    memory: ArrayBufferLike,
+    name: string,
+    value: string,
+  ): boolean;
+};
 declare const Win98Renderer: new (canvas: OffscreenCanvas) => Renderer;
 declare const surfaceLib: { CanvasSurface: new (canvas: OffscreenCanvas) => CanvasSurface };
 // One transferred Yore-window canvas presenting one guest top-level window.
@@ -281,7 +314,7 @@ const SHELL_ICON_PX = 16;
 
 export function createGuestMain(scope: unknown): (data: unknown) => void {
   const ws = scope as WorkerScope;
-  const post = (msg: WorkerToMain, transfer?: Transferable[]): void =>
+  const post = (msg: WorkerToMain, transfer?: Transferable[]): unknown =>
     ws.postMessage(msg, transfer);
 
   // Audio bridge: the shim installs this proxy as the worker's AudioContext;
@@ -350,7 +383,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   };
 
   // #660 live filesystem: guest C:\ mutations to the exe's folder land in Yore's
-  // VFS synchronously (over msg.sab), and the Z:\ drive browses Yore's /Home live
+  // VFS synchronously (over msg.sab), and the Z:\ drive browses Yore's whole VFS live
   // (over msg.hostSab) — each a SyncVfsClient blocked on Atomics.wait while the
   // shell's matching servicer runs the op. `flush()` drains still-open files on
   // exit/shutdown. See live-fs.ts.
@@ -455,7 +488,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     post({ type: "cursor", name });
   }
 
-  const applyEffectiveCursor = (): void => postCursor(overrideCursor ?? baseCursor);
+  const applyEffectiveCursor = (): void => {
+    postCursor(overrideCursor ?? baseCursor);
+  };
 
   // A guest SetCursor (app custom cursor, hourglass — or a WM_SETCURSOR echo
   // from defwndproc). Host-side hover already owns the frame/class cursors,
@@ -463,7 +498,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // until the pointer reaches a region with a different one.
   function onGuestSetCursor(hcur: number): void {
     const name = cursorTokenForHandle(hcur);
-    cdbg(`guest set_cursor(0x${(hcur >>> 0).toString(16)}) → ${name} q=${qDepth()}`);
+    cdbg(`guest set_cursor(0x${(hcur >>> 0).toString(16)}) → ${name} q=${String(qDepth())}`);
     if (lastHit !== HTCLIENT) {
       cdbg("  ignored (pointer on frame — host owns frame cursors)");
       return;
@@ -505,7 +540,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     }
     if (hit !== lastHit) {
       cdbg(
-        `hit ${lastHit} → ${hit} hwnd=0x${hitHwnd.toString(16)} ctrlClass=${ctrlClass} at (${gx},${gy}) q=${qDepth()}`,
+        `hit ${String(lastHit)} → ${String(hit)} hwnd=0x${hitHwnd.toString(16)} ctrlClass=${String(ctrlClass)} at (${String(gx)},${String(gy)}) q=${String(qDepth())}`,
       );
     }
     lastHit = hit;
@@ -536,8 +571,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     let best = 0;
     let bestZ = -1;
     for (const k of Object.keys(r.windows)) {
-      const w = r.windows[k];
-      if (!w || w.isChild || w.visible === false || w._minimized) continue;
+      const w = propertyAt(r.windows, k);
+      if (!w || w.isChild || !w.visible || w._minimized) continue;
       const z = w.zOrder || 0;
       if (z > bestZ) {
         bestZ = z;
@@ -552,8 +587,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     const r = renderer;
     if (!r) return;
     for (const k of Object.keys(r.windows)) {
-      const w = r.windows[k];
-      if (!w || w.isChild || w.visible === false) continue;
+      const w = propertyAt(r.windows, k);
+      if (!w || w.isChild || !w.visible) continue;
       r.invalidate(w.hwnd);
     }
   }
@@ -582,7 +617,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // ── Live filesystem (#660) ──────────────────────────────────────────────────
 
   /** Wire the guest's two live drives to YoreFS. `exeSab` (when the exe folder
-   *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → /Home live
+   *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → VFS-root live
    *  drive. Each client blocks the worker on Atomics.wait and posts its `drive`
    *  tag so the shell services the matching servicer's SAB. */
   function setupLiveDrives(
@@ -631,7 +666,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // that we'd immediately close. Avoids a mount race where the
         // secondary's async toolkit window survives the close/rebind.
         const zombiePrimary = [...views.values()].find(
-          (v) => v.primary && !live.has(v.hwnd) && !r.windows[v.hwnd]?._minimized,
+          (v) =>
+            v.primary && !live.has(v.hwnd) && !propertyAt(r.windows, String(v.hwnd))?._minimized,
         );
         if (zombiePrimary) {
           const from = zombiePrimary.hwnd;
@@ -737,7 +773,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         );
       }
 
-      paintView(r, win, view, crop);
+      paintView(r, win, view, crop, view.ctx, view.canvas);
     }
 
     // Views whose guest window dropped out of the visible set. A MINIMIZED
@@ -750,7 +786,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // the boot panel shows the new window instead of a stale config corpse.
     for (const view of Array.from(views.values())) {
       if (live.has(view.hwnd)) continue;
-      const gwin = r.windows[view.hwnd];
+      const gwin = propertyAt(r.windows, String(view.hwnd));
       if (gwin?._minimized) {
         if (!view.minimized) {
           view.minimized = true;
@@ -759,7 +795,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         continue;
       }
       if (view.primary && !exited) {
-        const successor = wins[wins.length - 1];
+        const successor = itemAt(wins, wins.length - 1);
         if (successor) {
           const other = views.get(successor.hwnd);
           if (other && other !== view) {
@@ -791,8 +827,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (front !== lastFrontHwnd) {
       const prev = lastFrontHwnd;
       lastFrontHwnd = front;
-      if (prev && r.windows[prev]) r.invalidate(prev);
-      if (front && r.windows[front]) r.invalidate(front);
+      if (prev && propertyAt(r.windows, String(prev))) r.invalidate(prev);
+      if (front && propertyAt(r.windows, String(front))) r.invalidate(front);
     }
 
     composeDropdown(r);
@@ -810,10 +846,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // back-canvas. compose() replaces _repaintOnce wholesale, so leaving out any
   // of these silently drops that whole class from the screen (PR #802: a PuTTY
   // config dialog with labels and edits but no tree, radios or buttons).
-  function paintView(r: Renderer, win: GuestWin, view: View, crop: View["crop"]): void {
-    const ctx = view.ctx!;
+  function paintView(
+    r: Renderer,
+    win: GuestWin,
+    view: View,
+    crop: View["crop"],
+    ctx: OffscreenCanvasRenderingContext2D,
+    canvas: OffscreenCanvas,
+  ): void {
     if (!view.surface || view.surface.canvas !== view.canvas) {
-      view.surface = new surfaceLib.CanvasSurface(view.canvas!);
+      view.surface = new surfaceLib.CanvasSurface(canvas);
     }
     const surface = view.surface;
     const ox = win.x + crop.x;
@@ -894,11 +936,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // float translated by the menu's bounding box.
   function composeDropdown(r: Renderer): void {
     const geom = r._openMenuGeometry();
-    if (!geom || !geom.rects.length || !dropdownCanvas || !dropdownCtx) return hideDropdown();
+    if (!geom || !geom.rects.length || !dropdownCanvas || !dropdownCtx) {
+      hideDropdown();
+      return;
+    }
     const ownerHwnd = topLevelOf(geom.win.hwnd);
     const view = views.get(ownerHwnd);
-    const owner = view ? r.windows[ownerHwnd] : undefined;
-    if (!view?.canvas || !owner) return hideDropdown();
+    const owner = view ? propertyAt(r.windows, String(ownerHwnd)) : undefined;
+    if (!view?.canvas || !owner) {
+      hideDropdown();
+      return;
+    }
 
     let x0 = Infinity;
     let y0 = Infinity;
@@ -990,7 +1038,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     } else if (isPointer && !msg.abs) {
       const view = views.get(msg.hwnd);
       if (!view) return;
-      const owner = r.windows[msg.hwnd];
+      const owner = propertyAt(r.windows, String(msg.hwnd));
       gx = (owner?.x ?? 0) + view.crop.x + (msg.x ?? 0);
       gy = (owner?.y ?? 0) + view.crop.y + (msg.y ?? 0);
     }
@@ -1009,13 +1057,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // guest z-order so coordinate hit-testing resolves to it. Caption
         // colors follow z-order via is_window_active — invalidate so the
         // previous front window's titlebar goes grey.
-        const owner = r.windows[msg.hwnd];
+        const owner = propertyAt(r.windows, String(msg.hwnd));
         const prevFront = frontTopLevelHwnd();
         if (owner) owner.zOrder = ++r._nextZ;
         const nextFront = frontTopLevelHwnd();
         if (prevFront && prevFront !== nextFront) {
-          if (r.windows[prevFront]) r.invalidate(prevFront);
-          if (nextFront && r.windows[nextFront]) r.invalidate(nextFront);
+          if (propertyAt(r.windows, String(prevFront))) r.invalidate(prevFront);
+          if (nextFront && propertyAt(r.windows, String(nextFront))) r.invalidate(nextFront);
         }
         r.handleMouseDown(gx, gy, msg.button ?? 0, { doubleClick: msg.dbl });
         break;
@@ -1101,7 +1149,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     r.updateNotificationArea = () => {
       if (trayScheduled) return;
       trayScheduled = true;
-      setTimeout(() => postTrayIcons(r), 0);
+      setTimeout(() => {
+        postTrayIcons(r);
+      }, 0);
     };
   }
 
@@ -1153,6 +1203,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const baseFetch = g.fetch.bind(globalThis);
       g.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
         baseFetch(typeof input === "string" ? new URL(input, msg.vendorBase).href : input, init);
+      // Same for the Workers it spawns (the GPU stream's shared render Worker,
+      // lib/d3d-render-worker.js): a relative script URL is the runtime's.
+      const BaseWorker = globalThis.Worker;
+      (globalThis as unknown as { Worker: typeof Worker }).Worker = class extends BaseWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(typeof url === "string" ? new URL(url, msg.vendorBase).href : url, options);
+        }
+      };
       await loadClassicWorkerScripts(WORKER_RUNTIME_SCRIPTS.map((f) => msg.vendorBase + f));
 
       const W = WineAssembly;
@@ -1184,7 +1242,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const screen = new OffscreenCanvas(msg.screen.w, msg.screen.h);
       const r = new Win98Renderer(screen);
       r.transparentDesktop = true;
-      r._repaintOnce = () => compose(r);
+      r._repaintOnce = () => {
+        compose(r);
+      };
       renderer = r;
       installTrayBridge(r);
       screenSurface = r.surface;
@@ -1196,6 +1256,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // replacements round-trip through the shell's Yore file picker / VFS.
       // Runtime override of vendored behavior — same spirit as the
       // _repaintOnce/logToUI replacements; the vendored file is untouched.
+      // oxlint-disable-next-line typescript/unbound-method -- Capture before replacing; invoked with origGetImports.call(this, opts) below.
       const origGetImports = W.prototype.getImports;
       W.prototype.getImports = function (this: unknown, opts?: unknown): HostImports {
         const im = origGetImports.call(this, opts);
@@ -1216,7 +1277,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // IDC_SIZE* over resize borders, apps' own SetCursor) to a Yore cursor
         // theme token and let the shell style the view canvases (deduped —
         // the guest re-posts WM_SETCURSOR on every mouse move).
-        im.host.set_cursor = (hcur: number) => onGuestSetCursor(hcur);
+        im.host.set_cursor = (hcur: number) => {
+          onGuestSetCursor(hcur);
+        };
         // Foreground window: while another Yore app is frontmost, no Wine
         // window is the foreground one — its caption goes inactive and
         // GetForegroundWindow answers NULL, as on a desktop where another
@@ -1264,6 +1327,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
       const w = new W();
       wine = w;
+      const setup = msg.setup ?? {};
+      if (setup.desktopColorDepth) w.desktopColorDepth = setup.desktopColorDepth;
+      if (setup.ansiCodePage) w.ansiCodePage = setup.ansiCodePage;
       w.verbose = !!msg.verbose;
       cursorDebug = !!msg.cursorDebug;
       cdbg("cursor debug ON (worker runner)");
@@ -1283,13 +1349,20 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // localStorage["yore.wine.userTrace"] (settings.ts wineUserTrace): the
       // renderer's routing of each press, then USER's handling of it.
       if (msg.userTrace) {
-        r.onInputTrace = (what) => console.log("[wine-input]", what);
+        r.onInputTrace = (what) => {
+          console.log("[wine-input]", what);
+        };
         w.instance?.exports.set_user_trace?.(msg.userTrace);
       }
 
       post({ type: "status", text: "Loading PE…" });
       importSiblings(w, msg.siblings);
       seedExeImage(w, msg.bytes, msg.name);
+      // A catalog program's installation: what its installer wrote, and the
+      // files the engine mounts itself (aliases, decoded scene images).
+      applyInstallerState(StorageImports, setup);
+      const mounts = mountRequest(setup, msg.siblings);
+      if (mounts) await w.loadFiles(mounts.items, { transfer: { retained: mounts.retained } });
       w.computerName = hostname;
       uplink = createUplink({
         request: (req) => post(req),
@@ -1299,13 +1372,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       w.joinVlan(uplink.wire, ROOM_LOCAL_IP);
       // The exe's own folder is the guest C:\ (siblings above), so the engine
       // sees it launched from there.
-      await w.loadExe("c:\\" + msg.name.toLowerCase(), { bytes: msg.bytes, args: msg.args });
+      await w.loadExe("c:\\" + msg.name.toLowerCase(), {
+        bytes: msg.bytes,
+        args: msg.args,
+        win16Modules: setup.win16Modules,
+      });
 
       // #660: the exe's folder IS the guest C:\ (importSiblings bulk-seeds it as
       // a one-shot RO import; the fragile vendored read path — findFirstFile
       // fallbacks, MapViewOfFile — runs on identical data). Wrap the guest FS so
       // every C:\ WRITE persists straight through to YoreFS (when the folder is
-      // writable, msg.sab present), and mount the Z:\ live drive onto /Home
+      // writable, msg.sab present), and mount the Z:\ live drive onto the VFS root
       // (msg.hostSab, always present) so guests can browse the host in place.
       if (w.hostCtx?.vfs && (msg.sab || msg.hostSab)) {
         setupLiveDrives(w.hostCtx.vfs, {
@@ -1313,15 +1390,24 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           hostSab: msg.hostSab,
         });
       }
-      const ex = w.instance!.exports;
+      const instance = w.instance;
+      if (!instance)
+        throw new TypeError("Wine loaded the EXE without creating a WebAssembly instance");
+      const ex = instance.exports;
       if (msg.winver && ex.set_winver) ex.set_winver(msg.winver);
+      const memory = w.memory;
+      for (const [name, value] of Object.entries(setup.environment ?? {})) {
+        if (!memory || !processBoot.setEnvironmentVariable(ex, memory.buffer, name, value)) {
+          throw new Error(`Couldn't set the environment variable ${name}`);
+        }
+      }
 
       // DLLs: union of the import table's needs and the caller's list, from
       // sibling files + the bundled VC6/MFC4.2 runtime fallback (recursing
       // through each DLL's own imports), dependency-ordered.
       const wanted = new Set((msg.dlls ?? []).map((n) => n.toLowerCase()));
       try {
-        for (const n of DllLoader.detectRequiredDlls(msg.bytes) || []) {
+        for (const n of DllLoader.detectRequiredDlls(msg.bytes)) {
           wanted.add(n.toLowerCase());
         }
       } catch {
@@ -1333,19 +1419,25 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           s.bytes,
         ]),
       );
-      const detect = (b: Uint8Array): string[] => DllLoader.detectRequiredDlls(b) || [];
+      const detect = (b: Uint8Array): string[] => DllLoader.detectRequiredDlls(b);
       const resolved = await resolveDllSet({
         wanted,
         byBase,
         detect,
         runtimeDllBase: msg.runtimeDllBase,
+        builtinOnly: (name) => dllRegistry.isBuiltinOnlyDll(name),
+        seeds: new Set((msg.dlls ?? []).map((n) => n.toLowerCase())),
+        ...(setup.registryDlls
+          ? { loadable: (name: string) => dllRegistry.isLoadableDll(name) }
+          : {}),
       });
       const dllConfigs = orderDllsByDeps(resolved, detect);
       // Non-system DLLs the program imports but we couldn't supply — kept for
       // the exit reason (the most common startup death).
       const provided = new Set(dllConfigs.map((d) => d.name));
       missingDlls = Array.from(wanted).filter((n) => NEEDS_DLL_FILE.has(n) && !provided.has(n));
-      if (dllConfigs.length) post({ type: "status", text: `Loading ${dllConfigs.length} DLL(s)…` });
+      if (dllConfigs.length)
+        post({ type: "status", text: `Loading ${String(dllConfigs.length)} DLL(s)…` });
       await w.loadDlls(dllConfigs);
 
       w.run();
@@ -1356,7 +1448,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // interval only fires while the event loop is breathing — a wedged
       // slice (infinite guest loop, stuck wasm) stops the beats, and THAT is
       // the shell's watchdog signal. Don't try to be cleverer.
-      heartbeat = setInterval(() => post({ type: "heartbeat" }), HEARTBEAT_MS);
+      heartbeat = setInterval(() => {
+        post({ type: "heartbeat" });
+      }, HEARTBEAT_MS);
       // Clipboard bridge poll: 250ms is imperceptible for copy→paste and cheap.
       clipWatch = setInterval(syncClipboardOnce, 250);
 

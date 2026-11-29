@@ -1,6 +1,3 @@
-// @ts-nocheck — module Web Worker: the worker-global `self`/`postMessage` can't
-// be modeled by checkJs under the dom lib (it types `self` as a Window).
-//
 // Streaming SHA-256 of a (possibly multi-GB) Blob, OFF the main thread (#397).
 // The installer hashes the downloaded .iso slice-by-slice with the pure-JS
 // SHA-256 in verify.js — for a ~2.3 GB disc that's tens of seconds of work that
@@ -11,17 +8,31 @@
 // Protocol: the host posts `{ blob, sliceBytes? }`; the worker replies with
 // `{ type: "progress", done, total }` messages, then a terminal
 // `{ type: "done", hex }` or `{ type: "error", message }`.
+import type { Sha256WorkerRequest, Sha256WorkerReply } from "./sha256-protocol.ts";
 import { sha256HexOfBlob } from "./verify.ts";
 
-self.onmessage = async (e) => {
-  const { blob, sliceBytes } = e.data || {};
+const post = (message: Sha256WorkerReply) => {
+  self.postMessage(message);
+};
+
+async function hash({ blob, sliceBytes }: Sha256WorkerRequest): Promise<void> {
   try {
     const hex = await sha256HexOfBlob(blob, {
       sliceBytes,
-      onProgress: (done, total) => self.postMessage({ type: "progress", done, total }),
+      onProgress: (done, total) => {
+        post({ type: "progress", done, total });
+      },
     });
-    self.postMessage({ type: "done", hex });
+    post({ type: "done", hex });
   } catch (err) {
-    self.postMessage({ type: "error", message: String((err && err.message) || err) });
+    const message =
+      err && (typeof err === "object" || typeof err === "function") && "message" in err
+        ? err.message
+        : undefined;
+    post({ type: "error", message: String(message || err) });
   }
+}
+
+self.onmessage = (e: MessageEvent<Sha256WorkerRequest>) => {
+  void hash(e.data);
 };

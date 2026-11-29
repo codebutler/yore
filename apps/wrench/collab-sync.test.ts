@@ -1,3 +1,6 @@
+import assert from "node:assert/strict";
+import { isUnknownArray } from "../../sdk/std/array.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Two peers, two in-process Y.Docs, no network: every sync and conflict rule
 // of a Wrench YoreLink session, driven through the real stores.
 
@@ -15,7 +18,6 @@ import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
 import { readYaml } from "../../sdk/wren/runtime/project-yaml.ts";
 /** A file's YAML as plain values, loosely typed like JSON.parse's. */
-const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
 
 /** Two Y.Docs passing updates to each other; offline() queues them so two
  *  edits can be made "at once", online() delivers the backlog. */
@@ -36,7 +38,10 @@ function wire(a: Y.Doc, b: Y.Doc) {
     online() {
       online = true;
       while (backlog.length) {
-        const [target, update] = backlog.shift()!;
+        const [target, update] = requiredFixtureValue(
+          backlog.shift(),
+          "apps/wrench/collab-sync.test.ts requires backlog.shift()",
+        );
         Y.applyUpdate(target, update, "net");
       }
     },
@@ -54,12 +59,16 @@ function session(initial: ProjectDoc = blankProject()) {
   return { host, peer, hostDoc, peerDoc, hostSync, peerSync, net };
 }
 
-const form = (p: ProjectStore, id = p.forms.get()[0]!.id): WrenchStore => p.storeOf(id)!;
+const form = (p: ProjectStore, id = p.forms.get()[0].id): WrenchStore =>
+  requiredFixtureValue(p.storeOf(id), "apps/wrench/collab-sync.test.ts requires p.storeOf(id)");
 const names = (s: WrenchStore) => s.doc.get().controls.map((c) => c.name);
 const control = (s: WrenchStore, name: string) =>
-  s.doc.get().controls.find((c) => c.name === name)!;
+  requiredFixtureValue(
+    s.doc.get().controls.find((c) => c.name === name),
+    "apps/wrench/collab-sync.test.ts requires s.doc.get().controls.find((c) => c.name === name)",
+  );
 
-function place(s: WrenchStore, type: string, x = 10, y = 10, parent?: string) {
+function tryPlace(s: WrenchStore, type: string, x = 10, y = 10, parent?: string) {
   s.applyChange({
     type: "create",
     token: type,
@@ -70,7 +79,14 @@ function place(s: WrenchStore, type: string, x = 10, y = 10, parent?: string) {
     dragged: true,
     ...(parent ? { parent } : {}),
   });
-  return s.doc.get().controls.at(-1)!;
+  return s.doc.get().controls.at(-1);
+}
+
+function place(s: WrenchStore, type: string, x = 10, y = 10, parent?: string) {
+  return requiredFixtureValue(
+    tryPlace(s, type, x, y, parent),
+    "Expected a writable designer to place a control",
+  );
 }
 
 /** Both peers hold the same project. */
@@ -97,12 +113,12 @@ describe("Wrench collaboration — sync", () => {
     place(form(host), "Text", 100, 60);
     const items = form(peer).items.get();
     const label = control(form(peer), "text1");
-    const button = form(host).doc.get().controls[0]!;
+    const button = form(host).doc.get().controls[0];
     form(host).applyChange({ type: "move", ids: [button.id], dx: 20, dy: 0 });
     const after = form(peer).items.get();
-    expect(after[0]).toBe(items[0]!);
-    expect(after[1]).toBe(items[1]!);
-    expect(after[0]!.x).toBe(button.x + 20);
+    expect(after[0]).toBe(items[0]);
+    expect(after[1]).toBe(items[1]);
+    expect(after[0].x).toBe(button.x + 20);
     // The label was not touched, so it is the very same object.
     expect(control(form(peer), "text1")).toBe(label);
   });
@@ -121,7 +137,14 @@ describe("Wrench collaboration — sync", () => {
   test("a prop set back to its default leaves the Y.Doc and the file on both peers", () => {
     const { host, peer, hostDoc, peerDoc } = session();
     const button = place(form(host), "Button");
-    const key = (doc: Y.Doc, k: string) => formTypes(doc, "f_1")!.controls.get(button.id)!.has(k);
+    const key = (doc: Y.Doc, k: string) =>
+      requiredFixtureValue(
+        requiredFixtureValue(
+          formTypes(doc, "f_1"),
+          'a prop set back to its default leaves the Y.Doc and the file on both peers requires formTypes(doc, "f_1")',
+        ).controls.get(button.id),
+        'a prop set back to its default leaves the Y.Doc and the file on both peers requires formTypes(doc, "f_1")!.controls.get(button.id)',
+      ).has(k);
     // A fresh control stores no props at all.
     expect(key(hostDoc, "props:text")).toBe(false);
     form(host).selection.set([button.id]);
@@ -138,8 +161,20 @@ describe("Wrench collaboration — sync", () => {
       expect(key(doc, "props:tooltip")).toBe(true);
     }
     expect(control(form(host), "button1").props.text).toBe("button1");
-    const file = readFile(host.serialize()).forms[0].controls[0];
-    expect(file.props).toEqual({ tooltip: "Press me" });
+    const file: unknown = readYaml(host.serialize());
+    assert(
+      file !== null && typeof file === "object" && "forms" in file && isUnknownArray(file.forms),
+    );
+    const formRecord = file.forms.at(0);
+    assert(
+      formRecord !== null &&
+        typeof formRecord === "object" &&
+        "controls" in formRecord &&
+        isUnknownArray(formRecord.controls),
+    );
+    const controlRecord = formRecord.controls.at(0);
+    assert(controlRecord !== null && typeof controlRecord === "object" && "props" in controlRecord);
+    expect(controlRecord.props).toEqual({ tooltip: "Press me" });
     converged(host, peer);
   });
 
@@ -148,7 +183,23 @@ describe("Wrench collaboration — sync", () => {
     form(host).applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     expect(control(form(host), "button1").props.heightSizing).toBe("hug");
     expect(control(form(peer), "button1").props.heightSizing).toBe("hug");
-    expect(readFile(host.serialize()).forms[0].controls[0].props.heightSizing).toBe("hug");
+    const saved: unknown = readYaml(host.serialize());
+    assert(
+      saved !== null &&
+        typeof saved === "object" &&
+        "forms" in saved &&
+        isUnknownArray(saved.forms),
+    );
+    const savedForm = saved.forms.at(0);
+    assert(
+      savedForm !== null &&
+        typeof savedForm === "object" &&
+        "controls" in savedForm &&
+        isUnknownArray(savedForm.controls),
+    );
+    const savedControl = savedForm.controls.at(0);
+    assert(savedControl !== null && typeof savedControl === "object" && "props" in savedControl);
+    expect(savedControl.props).toEqual({ heightSizing: "hug" });
     converged(host, peer);
   });
 
@@ -160,10 +211,19 @@ describe("Wrench collaboration — sync", () => {
     // A Y.Doc that spells the default out (as a hand-edited file would).
     const explicit = new Y.Doc();
     writeProject(explicit, null, host.snapshot());
-    const cy = formTypes(explicit, "f_1")!.controls.get(button.id)!;
+    const cy = requiredFixtureValue(
+      requiredFixtureValue(
+        formTypes(explicit, "f_1"),
+        'an omitted prop and an explicit default read the same from the Y.Doc requires formTypes(explicit, "f_1")',
+      ).controls.get(button.id),
+      'an omitted prop and an explicit default read the same from the Y.Doc requires formTypes(explicit, "f_1")!.controls.get(button.id)',
+    );
     for (const [k, v] of Object.entries(button.props)) cy.set(`props:${k}`, v);
-    formTypes(explicit, "f_1")!.spec.set("resizable", true);
-    expect(readProject(explicit)).toEqual(readProject(sparse)!);
+    requiredFixtureValue(
+      formTypes(explicit, "f_1"),
+      'an omitted prop and an explicit default read the same from the Y.Doc requires formTypes(explicit, "f_1")',
+    ).spec.set("resizable", true);
+    expect(readProject(explicit)).toEqual(readProject(sparse));
     expect(readProject(sparse)).toEqual(host.snapshot());
   });
 
@@ -198,11 +258,19 @@ describe("Wrench collaboration — sync", () => {
   test("a bound row and a tray item sync: bind, two-way, unbind, and a component added (F16)", () => {
     const { host, peer } = session();
     const label = place(form(host), "Text");
-    const id = form(host).addTrayItem("Signal", "count")!;
+    const id = requiredFixtureValue(
+      form(host).addTrayItem("Signal", "count"),
+      'a bound row and a tray item sync: bind, two-way, unbind, and a component added (F16) requires form(host).addTrayItem("Signal", "count")',
+    );
     expect(form(peer).doc.get().tray).toMatchObject([{ id, kind: "Signal", name: "count" }]);
     form(host).selectObject(id);
     form(host).editProperty({ key: "value", value: "0", phase: "commit" });
-    expect(form(peer).doc.get().tray![0]!.value).toBe("0");
+    expect(
+      requiredFixtureValue(
+        form(peer).doc.get().tray,
+        "a bound row and a tray item sync: bind, two-way, unbind, and a component added (F16) requires form(peer).doc.get().tray",
+      )[0].value,
+    ).toBe("0");
     form(host).selection.set([label.id]);
     expect(form(host).bindFormula("text", '"%(count.value) left"', false)).toBeNull();
     expect(control(form(peer), "text1").binds).toEqual({
@@ -234,7 +302,7 @@ describe("Wrench collaboration — sync", () => {
   test("a peer with no verified host is read only, code included", () => {
     const { host, peer } = session();
     peer.readOnly.set(true);
-    place(form(peer), "Button");
+    expect(tryPlace(form(peer), "Button")).toBeUndefined();
     form(peer).setCode("nope");
     expect(peer.addModule()).toBe("");
     expect(names(form(host))).toEqual([]);
@@ -256,9 +324,14 @@ describe("Wrench collaboration — sync", () => {
     // The code editor's binding writes typing into the Y.Text from inside the
     // editor's own update; the store takes it only once that update is done.
     const { host, peer, hostDoc, hostSync } = session();
-    const text = hostSync.codeText("f_1")!;
+    const text = requiredFixtureValue(
+      hostSync.codeText("f_1"),
+      'a keystroke a code editor writes into a Y.Text reaches the store after the editor\'s turn requires hostSync.codeText("f_1")',
+    );
     const editor = {}; // stands in for y-codemirror's origin
-    hostDoc.transact(() => text.insert(text.length, "// typed\n"), editor);
+    hostDoc.transact(() => {
+      text.insert(text.length, "// typed\n");
+    }, editor);
     expect(form(host).code.get()).not.toContain("// typed");
     expect(form(peer).code.get()).toContain("// typed");
     await Promise.resolve();
@@ -307,7 +380,10 @@ describe("Wrench collaboration — undo is per peer", () => {
     const { host, hostSync } = session();
     place(form(host), "Button");
     place(form(host), "Text");
-    const history = hostSync.history("f_1")!;
+    const history = requiredFixtureValue(
+      hostSync.history("f_1"),
+      'steps carry names across undo and redo (the History panel\'s contract) requires hostSync.history("f_1")',
+    );
     const before = history.timeline().steps.map((s) => s.id);
     expect(before).toHaveLength(2);
     form(host).history.undo();
@@ -352,7 +428,7 @@ describe("Wrench collaboration — conflicts", () => {
     expect(form(host).renameObject(button.id, "ok")).toBeNull();
     expect(form(peer).renameObject(button.id, "cancel")).toBeNull();
     net.online();
-    const won = form(host).doc.get().controls[0]!.name;
+    const won = form(host).doc.get().controls[0].name;
     expect(["ok", "cancel"]).toContain(won);
     for (const side of [host, peer]) {
       expect(control(form(side), won).handlers).toEqual({
@@ -378,7 +454,10 @@ describe("Wrench collaboration — conflicts", () => {
   test("deleting a container another peer is filling: delete wins, the newcomer lands on the form where it was", () => {
     const { host, peer, net } = session();
     const box = place(form(host), "Frame", 40, 40);
-    host.storeOf("f_1")!.applyChange({
+    requiredFixtureValue(
+      host.storeOf("f_1"),
+      'deleting a container another peer is filling: delete wins, the newcomer lands on the form where it was requires host.storeOf("f_1")',
+    ).applyChange({
       type: "resize",
       id: box.id,
       handle: "se",
@@ -529,7 +608,13 @@ describe("Wrench collaboration — the model", () => {
     Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
     for (const doc of [a, b]) {
-      const fields = formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON();
+      const fields = requiredFixtureValue(
+        requiredFixtureValue(
+          formTypes(doc, "f_1"),
+          'a field this module never names syncs, a nested map one entry at a time requires formTypes(doc, "f_1")',
+        ).controls.get(button.id),
+        'a field this module never names syncs, a nested map one entry at a time requires formTypes(doc, "f_1")!.controls.get(button.id)',
+      ).toJSON();
       expect(fields["props:group"]).toBe("Digits");
       expect(fields["handlers:Click"]).toBe("Digit_Click");
       expect(fields["handlers:GotFocus"]).toBe("Digit_Focus");
@@ -557,12 +642,23 @@ describe("Wrench collaboration — the model", () => {
     Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
     for (const doc of [a, b]) {
-      expect(formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON()).toMatchObject({
+      expect(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            formTypes(doc, "f_1"),
+            "a control's state looks sync one key per field, and two peers' different states both stick requires formTypes(doc, \"f_1\")",
+          ).controls.get(button.id),
+          "a control's state looks sync one key per field, and two peers' different states both stick requires formTypes(doc, \"f_1\")!.controls.get(button.id)",
+        ).toJSON(),
+      ).toMatchObject({
         "states:hover:foreground": "accent",
         "states:hover:underline": true,
         "states:selected:background": "accent@0.28",
       });
-      const control = readProject(doc)!.forms[0]!.doc.controls[0]!;
+      const control = requiredFixtureValue(
+        readProject(doc),
+        "a control's state looks sync one key per field, and two peers' different states both stick requires readProject(doc)",
+      ).forms[0].doc.controls[0];
       expect(control.states).toEqual({
         hover: { foreground: "accent", underline: true },
         selected: { background: "accent@0.28" },
@@ -601,9 +697,18 @@ describe("Wrench collaboration — the model", () => {
     const doc = new Y.Doc();
     writeProject(doc, null, base);
     // As a peer of the previous version stored it.
-    formTypes(doc, "f_1")!.controls.get(button.id)!.set("states:hover", { foreground: "accent" });
-    const read = readProject(doc)!;
-    expect(read.forms[0]!.doc.controls[0]!.states).toEqual({ hover: { foreground: "accent" } });
+    requiredFixtureValue(
+      requiredFixtureValue(
+        formTypes(doc, "f_1"),
+        'a state look written as one blob (before leaf keys) still reads, and a later edit replaces it requires formTypes(doc, "f_1")',
+      ).controls.get(button.id),
+      'a state look written as one blob (before leaf keys) still reads, and a later edit replaces it requires formTypes(doc, "f_1")!.controls.get(button.id)',
+    ).set("states:hover", { foreground: "accent" });
+    const read = requiredFixtureValue(
+      readProject(doc),
+      "a state look written as one blob (before leaf keys) still reads, and a later edit replaces it requires readProject(doc)",
+    );
+    expect(read.forms[0].doc.controls[0].states).toEqual({ hover: { foreground: "accent" } });
     const edited = {
       ...read,
       forms: read.forms.map((f) => ({
@@ -618,13 +723,24 @@ describe("Wrench collaboration — the model", () => {
       })),
     } as ProjectDoc;
     writeProject(doc, read, edited);
-    const fields = formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON();
+    const fields = requiredFixtureValue(
+      requiredFixtureValue(
+        formTypes(doc, "f_1"),
+        'a state look written as one blob (before leaf keys) still reads, and a later edit replaces it requires formTypes(doc, "f_1")',
+      ).controls.get(button.id),
+      'a state look written as one blob (before leaf keys) still reads, and a later edit replaces it requires formTypes(doc, "f_1")!.controls.get(button.id)',
+    ).toJSON();
     expect(
       Object.keys(fields)
         .filter((k) => k.startsWith("states:"))
         .sort(),
     ).toEqual(["states:hover:foreground", "states:hover:underline"]);
-    expect(readProject(doc)!.forms[0]!.doc.controls[0]!.states).toEqual({
+    expect(
+      requiredFixtureValue(
+        readProject(doc),
+        "a state look written as one blob (before leaf keys) still reads, and a later edit replaces it requires readProject(doc)",
+      ).forms[0].doc.controls[0].states,
+    ).toEqual({
       hover: { foreground: "accent", underline: true },
     });
   });
@@ -643,8 +759,10 @@ describe("Wrench collaboration — the model", () => {
     expect(control(form(peer), "button1").states).toEqual({ hover: {} });
     converged(host, peer);
     // The shared history named the step, and undoing it reaches the peer.
-    const labels = hostSync
-      .history("f_1")!
+    const labels = requiredFixtureValue(
+      hostSync.history("f_1"),
+      'a look with no field yet reaches the peer, survives the peer\'s other edits, and is an undo step requires hostSync .history("f_1")',
+    )
       .timeline()
       .steps.map((s) => s.label);
     expect(labels).toContain("Add Hover Look");
@@ -677,35 +795,67 @@ describe("Wrench collaboration — the model", () => {
     });
     writeProject(a, base, both);
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
-    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toEqual(
-      both.forms[0]!.doc.controls[0]!.states,
-    );
+    expect(
+      requiredFixtureValue(
+        readProject(b),
+        "an adaptive state colour and the removal of a look reach the peer requires readProject(b)",
+      ).forms[0].doc.controls[0].states,
+    ).toEqual(both.forms[0].doc.controls[0].states);
     // The host removes the Selected look; the peer sees the key go.
     const without = withStates({ hover: { background: "#336699/#88aadd" } });
     writeProject(a, both, without);
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
-    const fields = formTypes(b, "f_1")!.controls.get(button.id)!.toJSON();
+    const fields = requiredFixtureValue(
+      requiredFixtureValue(
+        formTypes(b, "f_1"),
+        'an adaptive state colour and the removal of a look reach the peer requires formTypes(b, "f_1")',
+      ).controls.get(button.id),
+      'an adaptive state colour and the removal of a look reach the peer requires formTypes(b, "f_1")!.controls.get(button.id)',
+    ).toJSON();
     expect(Object.keys(fields).filter((k) => k.startsWith("states:selected"))).toEqual([]);
-    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toEqual({
+    expect(
+      requiredFixtureValue(
+        readProject(b),
+        "an adaptive state colour and the removal of a look reach the peer requires readProject(b)",
+      ).forms[0].doc.controls[0].states,
+    ).toEqual({
       hover: { background: "#336699/#88aadd" },
     });
     writeProject(a, without, base);
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
-    expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toBeUndefined();
+    expect(
+      requiredFixtureValue(
+        readProject(b),
+        "an adaptive state colour and the removal of a look reach the peer requires readProject(b)",
+      ).forms[0].doc.controls[0].states,
+    ).toBeUndefined();
   });
 });
 
 describe("Wrench collaboration — commands, toolbar, title list, popups", () => {
-  const menu = (s: WrenchStore, name: string) => s.doc.get().commands.find((m) => m.name === name)!;
+  const menu = (s: WrenchStore, name: string) =>
+    requiredFixtureValue(
+      s.doc.get().commands.find((m) => m.name === name),
+      "apps/wrench/collab-sync.test.ts requires s.doc.get().commands.find((m) => m.name === name)",
+    );
   /** File ▸ New, Open; View. */
   function fileMenu(s: WrenchStore) {
-    const file = s.addCommand(null, 0)!;
+    const file = requiredFixtureValue(
+      s.addCommand(null, 0),
+      "apps/wrench/collab-sync.test.ts requires s.addCommand(null, 0)",
+    );
     s.setCommandProp(file, "text", "File");
     for (const text of ["New", "Open"]) {
-      const id = s.addCommand(file, 9)!;
+      const id = requiredFixtureValue(
+        s.addCommand(file, 9),
+        "apps/wrench/collab-sync.test.ts requires s.addCommand(file, 9)",
+      );
       s.setCommandProp(id, "text", text);
     }
-    const view = s.addCommand(null, 1)!;
+    const view = requiredFixtureValue(
+      s.addCommand(null, 1),
+      "apps/wrench/collab-sync.test.ts requires s.addCommand(null, 1)",
+    );
     s.setCommandProp(view, "text", "View");
     return file;
   }
@@ -744,10 +894,16 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
     const file = fileMenu(form(host));
     net.offline();
     form(host).deleteCommands([file]);
-    const added = form(peer).addCommand(file, 0)!;
+    const added = requiredFixtureValue(
+      form(peer).addCommand(file, 0),
+      "a submenu deleted while the other peer adds to it: the new item survives at the top requires form(peer).addCommand(file, 0)",
+    );
     net.online();
     for (const s of [form(host), form(peer)]) {
-      const item = s.doc.get().commands.find((m) => m.id === added)!;
+      const item = requiredFixtureValue(
+        s.doc.get().commands.find((m) => m.id === added),
+        "a submenu deleted while the other peer adds to it: the new item survives at the top requires s.doc.get().commands.find((m) => m.id === added)",
+      );
       expect(item.parent).toBeUndefined();
       expect(s.doc.get().commands.some((m) => m.id === file)).toBe(false);
     }
@@ -770,9 +926,15 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
   test("two peers each adding a command at once both keep theirs", () => {
     const { host, peer, net } = session();
     net.offline();
-    const a = form(host).addCommand(null, 0)!;
+    const a = requiredFixtureValue(
+      form(host).addCommand(null, 0),
+      "two peers each adding a command at once both keep theirs requires form(host).addCommand(null, 0)",
+    );
     form(host).setCommandProp(a, "text", "Alpha");
-    const b = form(peer).addCommand(null, 0)!;
+    const b = requiredFixtureValue(
+      form(peer).addCommand(null, 0),
+      "two peers each adding a command at once both keep theirs requires form(peer).addCommand(null, 0)",
+    );
     form(peer).setCommandProp(b, "text", "Beta");
     net.online();
     for (const s of [form(host), form(peer)])
@@ -788,19 +950,33 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
   test("the title list, toolbar and popups reach the other peer and a fresh reader", () => {
     const { host, peer, hostDoc } = session();
     const f = form(host);
-    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    for (const text of ["Save", "Open"])
+      f.setCommandProp(
+        requiredFixtureValue(
+          f.addCommand(null, 9),
+          "the title list, toolbar and popups reach the other peer and a fresh reader requires f.addCommand(null, 9)",
+        ),
+        "text",
+        text,
+      );
     expect(f.setTitleCommands(["save", "separator", "open"])).toBe(true);
     expect(f.setToolbar({ entries: ["open", "space", "save"], labels: "icons-and-text" })).toBe(
       true,
     );
-    const pop = f.addPopup()!;
+    const pop = requiredFixtureValue(
+      f.addPopup(),
+      "the title list, toolbar and popups reach the other peer and a fresh reader requires f.addPopup()",
+    );
     expect(f.setPopupItems(pop, ["save", "separator", "open"])).toBe(true);
     const there = form(peer).doc.get();
     expect(there.titleCommands).toEqual(["save", "separator", "open"]);
     expect(there.toolbar).toEqual({ entries: ["open", "space", "save"], labels: "icons-and-text" });
     expect(there.popups.map((p) => p.items)).toEqual([["save", "separator", "open"]]);
     // A peer joining later reads the same from the Y.Doc alone.
-    const doc = readProject(hostDoc)!.forms[0]!.doc;
+    const doc = requiredFixtureValue(
+      readProject(hostDoc),
+      "the title list, toolbar and popups reach the other peer and a fresh reader requires readProject(hostDoc)",
+    ).forms[0].doc;
     expect(doc.toolbar).toEqual(there.toolbar);
     expect(doc.popups).toEqual(there.popups);
     expect(doc.titleCommands).toEqual(there.titleCommands);
@@ -810,10 +986,21 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
   test("a toolbar edit while the other peer renames the command converges with the new name", () => {
     const { host, peer, net } = session();
     const f = form(host);
-    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    for (const text of ["Save", "Open"])
+      f.setCommandProp(
+        requiredFixtureValue(
+          f.addCommand(null, 9),
+          "a toolbar edit while the other peer renames the command converges with the new name requires f.addCommand(null, 9)",
+        ),
+        "text",
+        text,
+      );
     f.setToolbar({ entries: ["save", "open"], labels: "icons" });
     f.setTitleCommands(["save"]);
-    const popup = f.addPopup()!;
+    const popup = requiredFixtureValue(
+      f.addPopup(),
+      "a toolbar edit while the other peer renames the command converges with the new name requires f.addPopup()",
+    );
     f.setPopupItems(popup, ["save"]);
     net.offline();
     // The peer renames Save; the host reorders the toolbar around it and
@@ -828,7 +1015,7 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
       expect(d.commands.map((m) => m.name)).toEqual(["store", "open"]);
       expect(d.toolbar.entries).toEqual(["open", "space", "store"]);
       expect(d.titleCommands).toEqual(["open", "store"]);
-      expect(d.popups[0]!.items).toEqual(["open", "store"]);
+      expect(d.popups[0].items).toEqual(["open", "store"]);
     }
     converged(host, peer);
   });
@@ -836,7 +1023,15 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
   test("a command deleted by one peer leaves no dangling reference on the other", () => {
     const { host, peer, net } = session();
     const f = form(host);
-    for (const text of ["Save", "Open"]) f.setCommandProp(f.addCommand(null, 9)!, "text", text);
+    for (const text of ["Save", "Open"])
+      f.setCommandProp(
+        requiredFixtureValue(
+          f.addCommand(null, 9),
+          "a command deleted by one peer leaves no dangling reference on the other requires f.addCommand(null, 9)",
+        ),
+        "text",
+        text,
+      );
     f.setToolbar({ entries: ["save", "open"], labels: "icons" });
     net.offline();
     form(peer).deleteCommands([menu(form(peer), "save").id]);
@@ -849,18 +1044,32 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
   test("two clashing commands keep their own toolbar entries when the host renames one", () => {
     const { host, peer, net } = session();
     net.offline();
-    const a = form(host).addCommand(null, 0)!;
+    const a = requiredFixtureValue(
+      form(host).addCommand(null, 0),
+      "two clashing commands keep their own toolbar entries when the host renames one requires form(host).addCommand(null, 0)",
+    );
     form(host).setToolbar({ entries: ["newCommand"], labels: "icons" });
-    const b = form(peer).addCommand(null, 0)!;
+    const b = requiredFixtureValue(
+      form(peer).addCommand(null, 0),
+      "two clashing commands keep their own toolbar entries when the host renames one requires form(peer).addCommand(null, 0)",
+    );
     form(peer).setToolbar({ entries: ["newCommand"], labels: "icons" });
     net.online();
     const lower = a < b ? a : b;
     for (const s of [form(host), form(peer)]) {
       const d = s.doc.get();
-      expect(d.commands.find((m) => m.id === lower)!.name).toBe("newCommand");
+      expect(
+        requiredFixtureValue(
+          d.commands.find((m) => m.id === lower),
+          "two clashing commands keep their own toolbar entries when the host renames one requires d.commands.find((m) => m.id === lower)",
+        ).name,
+      ).toBe("newCommand");
       expect(d.toolbar.entries.slice().sort()).toEqual(["newCommand", "newCommand1"]);
       // Each entry still points at the command it was added for.
-      const higher = d.commands.find((m) => m.id !== lower)!;
+      const higher = requiredFixtureValue(
+        d.commands.find((m) => m.id !== lower),
+        "two clashing commands keep their own toolbar entries when the host renames one requires d.commands.find((m) => m.id !== lower)",
+      );
       expect(higher.name).toBe("newCommand1");
     }
     converged(host, peer);
@@ -905,22 +1114,43 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
     writeProject(a, base, withCommand("m_a"));
     writeProject(b, base, withCommand("m_b"));
     Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
-    const merged = readProject(a)!;
+    const merged = requiredFixtureValue(
+      readProject(a),
+      "uniqueNames on a one-step merge renames a clashing command's references with it requires readProject(a)",
+    );
     const fixed = uniqueNames(merged, a);
-    const d = fixed.forms[0]!.doc;
-    const nameOf = (id: string) => d.commands.find((m) => m.id === id)!.name;
+    const d = fixed.forms[0].doc;
+    const nameOf = (id: string) =>
+      requiredFixtureValue(
+        d.commands.find((m) => m.id === id),
+        "uniqueNames on a one-step merge renames a clashing command's references with it requires d.commands.find((m) => m.id === id)",
+      ).name;
     expect(nameOf("m_a")).toBe("newCommand");
     expect(nameOf("m_b")).toBe("newCommand1");
     expect(d.titleCommands.slice().sort()).toEqual(["newCommand", "newCommand1"]);
     expect(d.toolbar.entries.slice().sort()).toEqual(["newCommand", "newCommand1"]);
     // Each popup lists the command that was added next to it.
-    const items = (pid: string) => d.popups.find((q) => q.id === pid)!.items;
+    const items = (pid: string) =>
+      requiredFixtureValue(
+        d.popups.find((q) => q.id === pid),
+        "uniqueNames on a one-step merge renames a clashing command's references with it requires d.popups.find((q) => q.id === pid)",
+      ).items;
     expect(items("p_m_a")).toEqual(["newCommand"]);
     expect(items("p_m_b")).toEqual(["newCommand1"]);
     // Written back, the stored references still point at the same commands.
     writeProject(a, merged, fixed);
-    expect(readProject(a)!.forms[0]!.doc.toolbar).toEqual(d.toolbar);
-    expect(readProject(a)!.forms[0]!.doc.popups).toEqual(d.popups);
+    expect(
+      requiredFixtureValue(
+        readProject(a),
+        "uniqueNames on a one-step merge renames a clashing command's references with it requires readProject(a)",
+      ).forms[0].doc.toolbar,
+    ).toEqual(d.toolbar);
+    expect(
+      requiredFixtureValue(
+        readProject(a),
+        "uniqueNames on a one-step merge renames a clashing command's references with it requires readProject(a)",
+      ).forms[0].doc.popups,
+    ).toEqual(d.popups);
   });
 
   test("a menu edit is this peer's undo step", () => {
@@ -936,10 +1166,20 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
   /** Save and Open, with a toolbar, title list and popup naming both. */
   function referenced(host: WrenchStore) {
     for (const text of ["Save", "Open"])
-      host.setCommandProp(host.addCommand(null, 9)!, "text", text);
+      host.setCommandProp(
+        requiredFixtureValue(
+          host.addCommand(null, 9),
+          "apps/wrench/collab-sync.test.ts requires host.addCommand(null, 9)",
+        ),
+        "text",
+        text,
+      );
     host.setToolbar({ entries: ["save", "open"], labels: "icons" });
     host.setTitleCommands(["save", "open"]);
-    const popup = host.addPopup()!;
+    const popup = requiredFixtureValue(
+      host.addPopup(),
+      "apps/wrench/collab-sync.test.ts requires host.addPopup()",
+    );
     host.setPopupItems(popup, ["save", "open"]);
     return popup;
   }
@@ -966,11 +1206,14 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
 
     there.setPopupItems(popup, ["open"]);
     expect(there.history.undo()).toBe(true);
-    expect(read(form(host)).popups[0]!.items).toEqual(["save", "open"]);
+    expect(read(form(host)).popups[0].items).toEqual(["save", "open"]);
     expect(there.history.redo()).toBe(true);
-    expect(read(form(host)).popups[0]!.items).toEqual(["open"]);
+    expect(read(form(host)).popups[0].items).toEqual(["open"]);
 
-    const added = there.addPopup()!;
+    const added = requiredFixtureValue(
+      there.addPopup(),
+      "a toolbar, title list or popup edit is this peer's undo step, and redoes requires there.addPopup()",
+    );
     expect(there.history.undo()).toBe(true);
     expect(read(form(host)).popups.some((p) => p.id === added)).toBe(false);
     converged(host, peer);
@@ -988,7 +1231,7 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
       expect(d.commands.map((m) => m.name)).toEqual(["save", "open"]);
       expect(d.toolbar.entries).toEqual(["save", "open"]);
       expect(d.titleCommands).toEqual(["save", "open"]);
-      expect(d.popups[0]!.items).toEqual(["save", "open"]);
+      expect(d.popups[0].items).toEqual(["save", "open"]);
     }
     converged(host, peer);
   });
@@ -1004,7 +1247,7 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
       const d = s.doc.get();
       expect(d.toolbar.entries).toEqual(["save", "open"]);
       expect(d.titleCommands).toEqual(["save", "open"]);
-      expect(d.popups[0]!.items).toEqual(["save", "open"]);
+      expect(d.popups[0].items).toEqual(["save", "open"]);
     }
     converged(host, peer);
   });
@@ -1033,7 +1276,12 @@ describe("Records in the shared document (F16 § 3, decision 12)", () => {
     const withRecord: ProjectDoc = { ...host.snapshot(), records: [todo] };
     const ydoc = new Y.Doc();
     writeProject(ydoc, null, withRecord);
-    expect(readProject(ydoc)!.records).toEqual([todo]);
+    expect(
+      requiredFixtureValue(
+        readProject(ydoc),
+        "a Record's name, fields and rules round-trip through the Y.Doc; a remove drops it requires readProject(ydoc)",
+      ).records,
+    ).toEqual([todo]);
     // A field edit rewrites only the Record's fields; the order stays.
     const edited: ProjectDoc = {
       ...withRecord,
@@ -1045,13 +1293,19 @@ describe("Records in the shared document (F16 § 3, decision 12)", () => {
       ],
     };
     writeProject(ydoc, withRecord, edited);
-    expect(readProject(ydoc)!.records[0]!.fields.map((f) => f.name)).toEqual([
-      "text",
-      "done",
-      "due",
-    ]);
+    expect(
+      requiredFixtureValue(
+        readProject(ydoc),
+        "a Record's name, fields and rules round-trip through the Y.Doc; a remove drops it requires readProject(ydoc)",
+      ).records[0].fields.map((f) => f.name),
+    ).toEqual(["text", "done", "due"]);
     writeProject(ydoc, edited, { ...edited, records: [] });
-    expect(readProject(ydoc)!.records).toEqual([]);
+    expect(
+      requiredFixtureValue(
+        readProject(ydoc),
+        "a Record's name, fields and rules round-trip through the Y.Doc; a remove drops it requires readProject(ydoc)",
+      ).records,
+    ).toEqual([]);
   });
 });
 
@@ -1063,10 +1317,10 @@ describe("Test files in the shared document", () => {
     const added = host.addTest();
     expect(peer.tests.get().map((t) => t.id)).toEqual([id, added]);
     peer.setTestCode(id, "// the peer's\n");
-    expect(host.tests.get()[0]!.code).toBe("// the peer's\n");
+    expect(host.tests.get()[0].code).toBe("// the peer's\n");
     expect(hostSync.codeText(id)?.toString()).toBe("// the peer's\n");
     expect(host.renameTest(added, "Checks")).toBeNull();
-    expect(peer.tests.get()[1]!.name).toBe("Checks");
+    expect(peer.tests.get()[1].name).toBe("Checks");
     host.removeTest(added);
     expect(peer.tests.get().map((t) => t.id)).toEqual([id]);
     converged(host, peer);

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Unit tests for the /Ctl protocol core + vsock binding (sdk/lib/emulator/internal/guest-ctl, nix-wasm#10
 // option 3). The consumer's contract is the VsockConnection surface
 // (onData/write/onClose/close) the host VsockVirtioDevice yields per connection,
@@ -6,7 +5,7 @@
 // are nix-wasm's (covered by runtime/virtio/vsock-device.test.js). One check below
 // asserts the real device exposes the listen/unlisten API the consumer assumes.
 import { test, expect, describe } from "bun:test";
-import { handleCtlConnection, CTL_PORT } from "./protocol.ts";
+import { handleCtlConnection, CTL_PORT, type CtlSeams } from "./protocol.ts";
 import { serveCtlVsock } from "./vsock.ts";
 import { VsockVirtioDevice } from "../../../../../vendor/linux-wasm/runtime/virtio/vsock-device.ts";
 
@@ -16,18 +15,18 @@ const dec = new TextDecoder();
 // A fake VsockConnection: capture writes, expose `feed` to push guest→host bytes
 // and `fireClose` to simulate teardown.
 function makeConn() {
-  let onData = null;
-  let onClose = null;
-  const writes = [];
+  let onData: ((bytes: Uint8Array) => void) | null = null;
+  let onClose: (() => void) | null = null;
+  const writes: Uint8Array[] = [];
   let closed = false;
   const conn = {
-    onData: (cb) => {
+    onData: (cb: (bytes: Uint8Array) => void) => {
       onData = cb;
     },
-    onClose: (cb) => {
+    onClose: (cb: () => void) => {
       onClose = cb;
     },
-    write: (b) => {
+    write: (b: Uint8Array | ArrayBuffer) => {
       writes.push(b instanceof Uint8Array ? b : new Uint8Array(b));
     },
     close: () => {
@@ -37,17 +36,22 @@ function makeConn() {
   return {
     conn,
     writes,
-    feed: (bytes) => onData(typeof bytes === "string" ? enc.encode(bytes) : bytes),
-    fireClose: () => onClose && onClose(),
+    feed: (bytes: string | Uint8Array) => {
+      if (!onData) throw new Error("Connection data handler is not installed");
+      onData(typeof bytes === "string" ? enc.encode(bytes) : bytes);
+    },
+    fireClose: () => {
+      onClose?.();
+    },
     isClosed: () => closed,
   };
 }
 
 // Default seams that record calls; clipboard is a mutable cell.
-function makeSeams(over = {}) {
-  const calls = [];
+function makeSeams(over: Partial<CtlSeams> = {}) {
+  const calls: [string, string][] = [];
   let clip = "initial-clip";
-  const seams = {
+  const seams: CtlSeams = {
     openApp: (id) => calls.push(["openApp", id]),
     openPath: (p) => calls.push(["openPath", p]),
     isAppId: (s) => s === "calc" || s === "notes",
@@ -66,7 +70,7 @@ function makeSeams(over = {}) {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 // Parse all framed responses out of the captured writes.
-function parseResponses(writes) {
+function parseResponses(writes: readonly Uint8Array[]) {
   let buf = new Uint8Array(0);
   for (const w of writes) {
     const out = new Uint8Array(buf.length + w.length);
@@ -88,8 +92,8 @@ function parseResponses(writes) {
   return frames;
 }
 
-function req(verb, payload = "") {
-  return enc.encode(`${verb} ${enc.encode(payload).length}\n${payload}`);
+function req(verb: string, payload = "") {
+  return enc.encode(`${verb} ${String(enc.encode(payload).length)}\n${payload}`);
 }
 
 describe("guest-ctl protocol", () => {
@@ -260,13 +264,13 @@ describe("guest-ctl protocol", () => {
 
 describe("serveCtlVsock wiring", () => {
   test("listens on CTL_PORT and binds each connection to the consumer", async () => {
-    let listenedPort = null;
-    let listener = null;
-    let unlistened = null;
-    const device = {
+    let listenedPort: number | null = null;
+    const listener: { current?: Parameters<Parameters<typeof serveCtlVsock>[0]["listen"]>[1] } = {};
+    let unlistened: number | null = null;
+    const device: Parameters<typeof serveCtlVsock>[0] = {
       listen: (port, cb) => {
         listenedPort = port;
-        listener = cb;
+        listener.current = cb;
       },
       unlisten: (port) => {
         unlistened = port;
@@ -278,7 +282,8 @@ describe("serveCtlVsock wiring", () => {
 
     // Simulate the device handing us a guest-initiated connection.
     const c = makeConn();
-    listener(c.conn);
+    if (!listener.current) throw new Error("Vsock listener was not installed");
+    listener.current(c.conn);
     c.feed(req("OPEN", "calc"));
     await flush();
     expect(calls).toEqual([["openApp", "calc"]]);
@@ -288,7 +293,7 @@ describe("serveCtlVsock wiring", () => {
   });
 
   test("honors a custom port", () => {
-    let listenedPort = null;
+    let listenedPort: number | null = null;
     serveCtlVsock({ listen: (p) => (listenedPort = p), unlisten: () => {} }, makeSeams().seams, {
       port: 9999,
     });

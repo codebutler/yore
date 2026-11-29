@@ -14,6 +14,14 @@
 // whose value starts with '#' as errors.
 
 import { cellRef, colLetter, letterCol, parseRef, SheetState } from "./sheet-model.ts";
+import { itemAt } from "../../sdk/std/array.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+
+// Imported and JavaScript-provided formula fields historically use String
+// coercion. Keep each original conversion at its parser/editing boundary.
+function normalizeFormulaSource(source: unknown): string {
+  return String(source);
+}
 
 // ── Tokenizer ──────────────────────────────────────────────────────────
 
@@ -31,23 +39,30 @@ interface Token {
 
 function tokenize(src: string): Token[] {
   const toks: Token[] = [];
-  for (const m of String(src).matchAll(TOKEN_RE)) {
+  for (const m of normalizeFormulaSource(src).matchAll(TOKEN_RE)) {
     if (m[0].trim() === "") continue;
-    if (m[1] != null) {
-      const raw = m[1].slice(1, -1).replace(/\\(.)/g, (_, c) => c);
+    const str = itemAt(m, 1);
+    const ref = itemAt(m, 2);
+    const ident = itemAt(m, 3);
+    const num = itemAt(m, 4);
+    const op = itemAt(m, 5);
+    const err = itemAt(m, 6);
+
+    if (str != null) {
+      const raw = str.slice(1, -1).replace(/\\(.)/g, (_: string, c: string) => c);
       toks.push({ kind: "str", value: raw });
-    } else if (m[2] != null) {
-      toks.push({ kind: "ref", value: m[2].toUpperCase() });
-    } else if (m[3] != null) {
-      const up = m[3].toUpperCase();
+    } else if (ref != null) {
+      toks.push({ kind: "ref", value: ref.toUpperCase() });
+    } else if (ident != null) {
+      const up = ident.toUpperCase();
       if (up === "TRUE") toks.push({ kind: "bool", value: true });
       else if (up === "FALSE") toks.push({ kind: "bool", value: false });
       else toks.push({ kind: "ident", value: up });
-    } else if (m[4] != null) {
-      toks.push({ kind: "num", value: Number(m[4]) });
-    } else if (m[5] != null) {
-      toks.push({ kind: "op", value: m[5] });
-    } else if (m[6] != null) {
+    } else if (num != null) {
+      toks.push({ kind: "num", value: Number(num) });
+    } else if (op != null) {
+      toks.push({ kind: "op", value: op });
+    } else if (err != null) {
       toks.push({ kind: "err", value: "#REF" });
     }
   }
@@ -111,13 +126,13 @@ type AstNode =
 // ── Parser ─────────────────────────────────────────────────────────────
 
 function parse(src: string): AstNode {
-  const text = String(src).startsWith("=") ? src.slice(1) : src;
+  const text = normalizeFormulaSource(src).startsWith("=") ? src.slice(1) : src;
   const toks = tokenize(text);
   let i = 0;
 
   const peek = (o = 0): Token | undefined => toks[i + o];
   const eat = (kind: TokenKind, value?: TokenValue): Token | null => {
-    const t = toks[i];
+    const t = itemAt(toks, i);
     if (!t) return null;
     if (t.kind !== kind) return null;
     if (value != null && t.value !== value) return null;
@@ -126,7 +141,7 @@ function parse(src: string): AstNode {
   };
   const expect = (kind: TokenKind, value?: TokenValue): Token => {
     const t = eat(kind, value);
-    if (!t) throw new SyntaxError("expected " + (value || kind));
+    if (!t) throw new SyntaxError("expected " + String(value || kind));
     return t;
   };
 
@@ -136,7 +151,7 @@ function parse(src: string): AstNode {
   function compare(): AstNode {
     let left = additive();
     while (peek() && peek()?.kind === "op" && /^(=|<|>|<=|>=|<>)$/.test(String(peek()?.value))) {
-      const op = String(eat("op")!.value);
+      const op = String(expect("op").value);
       const right = additive();
       left = { kind: "op", op, left, right };
     }
@@ -145,7 +160,7 @@ function parse(src: string): AstNode {
   function additive(): AstNode {
     let left = mult();
     while (peek() && peek()?.kind === "op" && (peek()?.value === "+" || peek()?.value === "-")) {
-      const op = String(eat("op")!.value);
+      const op = String(expect("op").value);
       const right = mult();
       left = { kind: "op", op, left, right };
     }
@@ -154,7 +169,7 @@ function parse(src: string): AstNode {
   function mult(): AstNode {
     let left = power();
     while (peek() && peek()?.kind === "op" && (peek()?.value === "*" || peek()?.value === "/")) {
-      const op = String(eat("op")!.value);
+      const op = String(expect("op").value);
       const right = power();
       left = { kind: "op", op, left, right };
     }
@@ -171,7 +186,7 @@ function parse(src: string): AstNode {
   }
   function unary(): AstNode {
     if (peek() && peek()?.kind === "op" && (peek()?.value === "-" || peek()?.value === "+")) {
-      const op = String(eat("op")!.value);
+      const op = String(expect("op").value);
       const child = unary();
       return { kind: "unary", op, child };
     }
@@ -212,7 +227,7 @@ function parse(src: string): AstNode {
       return e;
     }
     if (t.kind === "ident") {
-      const name = String(eat("ident")!.value);
+      const name = String(expect("ident").value);
       expect("op", "(");
       const args: AstNode[] = [];
       if (!(peek() && peek()?.kind === "op" && peek()?.value === ")")) {
@@ -226,7 +241,7 @@ function parse(src: string): AstNode {
       return { kind: "call", name, args };
     }
     if (t.kind === "ref") {
-      const start = String(eat("ref")!.value);
+      const start = String(expect("ref").value);
       if (peek() && peek()?.kind === "op" && peek()?.value === ":") {
         eat("op");
         const end = String(expect("ref").value);
@@ -248,7 +263,7 @@ function dependencies(ast: AstNode): string[] {
   const out = new Set<string>();
   walk(ast);
   return [...out];
-  function walk(n: AstNode): void {
+  function walk(n: AstNode | null | undefined): void {
     if (!n) return;
     switch (n.kind) {
       case "num":
@@ -362,7 +377,7 @@ function evalNode(n: AstNode, ctx: EvalCtx): EvalResult {
       }
       if (n.op === "+") {
         const x = toNumber(v as CellValue);
-        return isError(x) ? x : +x;
+        return x;
       }
       return "#VALUE";
     }
@@ -377,8 +392,8 @@ function evalNode(n: AstNode, ctx: EvalCtx): EvalResult {
   return "#VALUE";
 }
 
-function isRangeValue(v: EvalResult): v is RangeValue {
-  return v != null && typeof v === "object" && v.__range === true;
+function isRangeValue(v: unknown): v is RangeValue {
+  return v !== null && typeof v === "object" && "__range" in v && v.__range === true;
 }
 
 // Range values flatten to single values when used in scalar context.
@@ -442,10 +457,10 @@ const FUNCTIONS: Record<string, FormulaFn> = {
   COUNT: countNumeric,
   IF: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length < 2) return "#VALUE";
-    const cond = flatten(evalNode(args[0]!, ctx));
+    const cond = flatten(evalNode(requiredAt(args, 0, "IF condition"), ctx));
     if (isError(cond)) return cond;
     const branch = toBool(cond)
-      ? args[1]!
+      ? requiredAt(args, 1, "IF true branch")
       : (args[2] ?? ({ kind: "bool", value: false } as BoolNode));
     return flatten(evalNode(branch, ctx));
   },
@@ -461,7 +476,7 @@ const FUNCTIONS: Record<string, FormulaFn> = {
   ABS: singleNumeric(Math.abs),
   ROUND: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return "#VALUE";
-    const a = toNumber(flatten(evalNode(args[0]!, ctx)));
+    const a = toNumber(flatten(evalNode(requiredAt(args, 0, "ROUND value"), ctx)));
     if (isError(a)) return a;
     const digits = args[1] ? toNumber(flatten(evalNode(args[1], ctx))) : 0;
     if (isError(digits)) return digits;
@@ -471,23 +486,23 @@ const FUNCTIONS: Record<string, FormulaFn> = {
   NOW: () => Date.now(),
   LEN: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return 0;
-    const v = flatten(evalNode(args[0]!, ctx));
+    const v = flatten(evalNode(requiredAt(args, 0, "LEN value"), ctx));
     return isError(v) ? v : String(v ?? "").length;
   },
   UPPER: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return "";
-    const v = flatten(evalNode(args[0]!, ctx));
+    const v = flatten(evalNode(requiredAt(args, 0, "UPPER value"), ctx));
     return isError(v) ? v : String(v ?? "").toUpperCase();
   },
   LOWER: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return "";
-    const v = flatten(evalNode(args[0]!, ctx));
+    const v = flatten(evalNode(requiredAt(args, 0, "LOWER value"), ctx));
     return isError(v) ? v : String(v ?? "").toLowerCase();
   },
 };
 
 function callFn(name: string, args: AstNode[], ctx: EvalCtx): CellValue {
-  const fn = FUNCTIONS[name];
+  const fn = propertyAt(FUNCTIONS, name);
   if (!fn) return "#NAME";
   return fn(args, ctx);
 }
@@ -541,7 +556,7 @@ function countNumeric(args: AstNode[], ctx: EvalCtx): CellValue {
 function singleNumeric(fn: (x: number) => number): FormulaFn {
   return (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return "#VALUE";
-    const v = toNumber(flatten(evalNode(args[0]!, ctx)));
+    const v = toNumber(flatten(evalNode(requiredAt(args, 0, "numeric argument"), ctx)));
     return isError(v) ? v : fn(v);
   };
 }
@@ -560,7 +575,7 @@ function recalc(state: SheetState): void {
   const parseFailures = new Map<string, string>();
 
   for (const ref of Object.keys(cells)) {
-    const cell = cells[ref];
+    const cell = propertyAt(cells, ref);
     if (!cell || cell.f == null) continue;
     try {
       const ast = parse(cell.f);
@@ -592,16 +607,16 @@ function recalc(state: SheetState): void {
     }
   }
   for (const ref of remaining.keys()) {
-    const cell = cells[ref];
+    const cell = propertyAt(cells, ref);
     if (cell) cell.v = "#CIRCULAR";
   }
   for (const [ref, err] of parseFailures) {
-    const cell = cells[ref];
+    const cell = propertyAt(cells, ref);
     if (cell) cell.v = err;
   }
 
   const lookup = (ref: string): CellValue => {
-    const c = cells[ref];
+    const c = propertyAt(cells, ref);
     if (!c) return 0;
     return c.v;
   };
@@ -615,7 +630,7 @@ function recalc(state: SheetState): void {
     } catch {
       v = "#VALUE";
     }
-    const cell = cells[ref];
+    const cell = propertyAt(cells, ref);
     if (!cell) continue;
     cell.v = flatten(v);
   }
@@ -639,15 +654,9 @@ export interface RefShift {
 
 const REF_PARTS_RE = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/;
 
-function refParts(token: string): RegExpExecArray {
-  const match = REF_PARTS_RE.exec(token);
-  if (!match) throw new Error(`Invalid cell reference token: ${token}`);
-  return match;
-}
-
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -668,13 +677,19 @@ function shiftIndex(n: number, shift: RefShift): number | null {
   return null;
 }
 
+function referenceParts(token: string): RegExpExecArray {
+  const parts = REF_PARTS_RE.exec(token);
+  if (!parts) throw new SyntaxError(`invalid cell reference: ${token}`);
+  return parts;
+}
+
 function rewriteRef(token: string, axisValue: number): string {
-  const m = refParts(token);
-  return `${requiredCapture(m, 1, "column marker")}${requiredCapture(m, 2, "column")}${requiredCapture(m, 3, "row marker")}${axisValue}`;
+  const m = referenceParts(token);
+  return `${requiredCapture(m, 1, "column marker")}${requiredCapture(m, 2, "column")}${requiredCapture(m, 3, "row marker")}${String(axisValue)}`;
 }
 
 function refAxisValue(token: string, axis: RefShift["axis"]): number {
-  const m = refParts(token);
+  const m = referenceParts(token);
   return axis === "row"
     ? Number(requiredCapture(m, 4, "row"))
     : letterCol(requiredCapture(m, 2, "column").toUpperCase());
@@ -682,7 +697,7 @@ function refAxisValue(token: string, axis: RefShift["axis"]): number {
 
 function withAxisValue(token: string, axis: RefShift["axis"], value: number): string {
   if (axis === "row") return rewriteRef(token, value);
-  const m = refParts(token);
+  const m = referenceParts(token);
   return `${requiredCapture(m, 1, "column marker")}${colLetter(value)}${requiredCapture(m, 3, "row marker")}${requiredCapture(m, 4, "row")}`;
 }
 
@@ -694,10 +709,10 @@ function withAxisValue(token: string, axis: RefShift["axis"], value: number): st
  *  structural edit moves absolute references too. Everything that is not a
  *  reference (strings, names, spacing) is left byte-for-byte. */
 export function shiftFormulaRefs(src: string, shift: RefShift): string {
-  const toks = [...String(src).matchAll(TOKEN_RE)].map((m) => ({
+  const toks = [...normalizeFormulaSource(src).matchAll(TOKEN_RE)].map((m) => ({
     text: m[0],
     start: m.index,
-    ref: m[2] != null,
+    ref: itemAt(m, 2) != null,
     colon: m[5] === ":",
     blank: m[0].trim() === "",
   }));
@@ -753,7 +768,7 @@ export function shiftFormulaRefs(src: string, shift: RefShift): string {
       text: moved == null ? "#REF!" : withAxisValue(t.text, shift.axis, moved),
     });
   }
-  let out = String(src);
+  let out = normalizeFormulaSource(src);
   for (const edit of edits.reverse())
     out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
   return out;

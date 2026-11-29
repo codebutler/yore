@@ -149,7 +149,7 @@ export async function copyText(text: string): Promise<void> {
  * ```wren
  * import "system/clipboard" for Clipboard
  * import "system/files" for Files
- * Clipboard.writeImage(Files.readBlob("/Home/Pictures/dot.png"))
+ * Clipboard.writeImage(Files.readBlob(Files.folder("pictures") + "/dot.png"))
  * ```
  *
  * @example

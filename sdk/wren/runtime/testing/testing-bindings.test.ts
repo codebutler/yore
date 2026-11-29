@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 // The generated system/testing bindings over a fake runner context: what a
 // Wren test sees of TestRun, TestForm and TestApp. The real runner
 // (runner.ts) installs nothing page-wide: it binds context-bound copies of
@@ -17,17 +18,21 @@ import {
   type TestingContext,
 } from "../../../system/testing/internal/host.ts";
 
-afterEach(() => setTestingHost(null));
+afterEach(() => {
+  setTestingHost(null);
+});
 
 /** A driver that only knows its name and opens named siblings. */
 function driverNamed(name: string, forms = new Map<string, FormDriver>()): FormDriver {
   const driver = {
     name,
     isShown: () => true,
-    open: async (form: string) => {
-      let other = forms.get(form);
-      if (!other) forms.set(form, (other = driverNamed(form, forms)));
-      return other;
+    open: (form: string) => {
+      return fixturePromise(() => {
+        let other = forms.get(form);
+        if (!other) forms.set(form, (other = driverNamed(form, forms)));
+        return other;
+      });
     },
   } as unknown as FormDriver;
   forms.set(name, driver);
@@ -39,7 +44,7 @@ test("TestForm.app crosses to Wren and opens another form", async () => {
   const cx: TestingContext = {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
     snapshot: () => Promise.reject(new Error("no snapshots here")),
-    start: async () => start,
+    start: () => fixturePromise(() => start),
     open: (form) => start.open(form),
     terminal: () => Promise.reject(new Error("no terminal here")),
   };
@@ -58,7 +63,7 @@ System.print(TestRun.start() == form)
     expect(rc).toBe(0);
     expect(vm.output().trim().split("\n")).toEqual(["Form1", "true", "About", "true"]);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -85,7 +90,7 @@ test("testContextBindings: the VM's own test, NO_TEST when none, every static co
     current = {
       fakes: createFakes({ strictDialogs: false, strictHttp: false }),
       snapshot: () => Promise.reject(new Error("no snapshots here")),
-      start: async () => start,
+      start: () => fixturePromise(() => start),
       open: (form) => start.open(form),
       terminal: () => Promise.reject(new Error("no terminal here")),
     };
@@ -103,7 +108,7 @@ System.print(FakeNet.chat.lines("lounge")[0].text)
     // Nothing page-wide: TypeScript outside the VM sees no test.
     expect(() => currentTest()).toThrow("only inside a running test");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -135,14 +140,17 @@ test("TestForm.paint crosses as a TestFrame whose queries are values", async () 
     ],
     width: 40,
     height: 30,
-    pixel: async (x, y) => [x, y, 0, 255],
+    pixel: (x, y) => fixturePromise(() => [x, y, 0, 255]),
   };
-  const start = { ...driverNamed("Form1"), paint: async () => frame } as unknown as FormDriver;
+  const start = {
+    ...driverNamed("Form1"),
+    paint: () => fixturePromise(() => frame),
+  } as unknown as FormDriver;
   const cx: TestingContext = {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
     snapshot: () => Promise.reject(new Error("no snapshots here")),
-    start: async () => start,
-    open: async () => start,
+    start: () => fixturePromise(() => start),
+    open: () => fixturePromise(() => start),
     terminal: () => Promise.reject(new Error("no terminal here")),
   };
   setTestingHost(() => cx);
@@ -171,7 +179,7 @@ System.print(f.commands[0]["op"])
       "drawText",
     ]);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -179,13 +187,13 @@ test("TestForm.pointer: the four-argument form presses left, the five-argument o
   const calls: unknown[][] = [];
   const start = {
     ...driverNamed("Form1"),
-    pointer: async (...args: unknown[]) => void calls.push(args),
+    pointer: (...args: unknown[]) => fixturePromise(() => void calls.push(args)),
   } as unknown as FormDriver;
   const cx: TestingContext = {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
     snapshot: () => Promise.reject(new Error("no snapshots here")),
-    start: async () => start,
-    open: async () => start,
+    start: () => fixturePromise(() => start),
+    open: () => fixturePromise(() => start),
   };
   setTestingHost(() => cx);
   const vm = await createTestVM({ stdlib: true });
@@ -205,6 +213,6 @@ form.pointer("pad", "up", 3, 4, "middle")
       ["pad", "up", 3, 4, "middle"],
     ]);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });

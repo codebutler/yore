@@ -35,8 +35,8 @@ export function morphTrace(tree: SkiaTree, elapsed: number, layoutMs: number): v
   console.log("[skia-morph]", {
     root: tree.scene.rootId,
     elapsed: Number(elapsed.toFixed(3)),
-    asked: asked && `${Math.round(asked.width)}x${Math.round(asked.height)}`,
-    drawn: drawn && `${Math.round(drawn.width)}x${Math.round(drawn.height)}`,
+    asked: asked && `${String(Math.round(asked.width))}x${String(Math.round(asked.height))}`,
+    drawn: drawn && `${String(Math.round(drawn.width))}x${String(Math.round(drawn.height))}`,
     layoutMs: Number(layoutMs.toFixed(2)),
   });
 }

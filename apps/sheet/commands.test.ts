@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -8,7 +9,9 @@ import { buildSheetView, type SheetViewOpts } from "./view.ts";
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "sheet-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(new RecordingRenderer(), "sheet-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -47,7 +50,7 @@ const IDS = [
 
 test("Sheet declares its commands, a title list and the default toolbar", () => {
   const view = buildSheetView(recordingWindow(), opts());
-  const win = view.root;
+  const win = view.handle.root;
   const ids = win.commands().map((c) => c.id);
   for (const id of IDS) expect(ids).toContain(id);
   expect(win.getTitleCommands()).toEqual(["sheet.share"]);
@@ -94,9 +97,9 @@ test("the titlebar menu row is gone from the document config", () => {
 
 test("a style or format command is checked from the active cell", () => {
   const view = buildSheetView(recordingWindow(), opts());
-  const win = view.root;
+  const win = view.handle.root;
   expect(win.command("sheet.bold")?.isChecked()).toBe(false);
-  view.setActiveButtons(new Set(["bold", "alignCenter", "fmt:currency"]));
+  view.handle.setActiveButtons(new Set(["bold", "alignCenter", "fmt:currency"]));
   expect(win.command("sheet.bold")?.isChecked()).toBe(true);
   expect(win.command("sheet.align-center")?.isChecked()).toBe(true);
   expect(win.command("sheet.format-currency")?.isChecked()).toBe(true);
@@ -109,18 +112,21 @@ test("a style or format command is checked from the active cell", () => {
 
 test("the YoreLink command follows whether the document is shared", () => {
   const view = buildSheetView(recordingWindow(), opts());
-  const share = view.root.command("sheet.share")!;
+  const share = requiredFixtureValue(
+    view.handle.root.command("sheet.share"),
+    'the YoreLink command follows whether the document is shared requires view.root.command("sheet.share")',
+  );
   expect(share.getLabel()).toBe("YoreLink…");
-  view.setSharing(true);
+  view.handle.setSharing(true);
   expect(share.getLabel()).toBe("Stop YoreLink");
-  view.setSharing(false);
+  view.handle.setSharing(false);
   expect(share.getLabel()).toBe("YoreLink…");
   view.dispose();
 });
 
 test("a joining peer's window has the same commands but no YoreLink one, and no doc.*", () => {
   const view = buildSheetView(recordingWindow(), opts({ canShare: false }));
-  const win = view.root;
+  const win = view.handle.root;
   expect(win.command("sheet.share")).toBeNull();
   expect(win.commands().some((c) => c.id.startsWith("doc."))).toBe(false);
   expect(win.getTitleCommands()).toEqual([]);

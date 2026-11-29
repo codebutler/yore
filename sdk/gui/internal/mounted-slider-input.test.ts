@@ -21,6 +21,7 @@ const fixture = () => {
   };
   let throwInput = false;
   let inputCallback = () => {};
+  const changes = { count: 0 };
   const control: { -readonly [K in keyof ControlState]: ControlState[K] } = {
     value: "50",
     min: 0,
@@ -47,7 +48,10 @@ const fixture = () => {
       if (throwInput) throw new Error("input failed");
       return { type: "ignored" };
     },
-    dispatchChange: () => ({ type: "ignored" }),
+    dispatchChange: () => {
+      changes.count++;
+      return { type: "ignored" };
+    },
     projectActive() {},
     releaseLogicalCapture() {},
     retire() {},
@@ -69,6 +73,7 @@ const fixture = () => {
     input,
     hooks,
     controller,
+    changes,
     control,
     setTarget: (value: MountedSliderController) => {
       targetController = value;
@@ -214,4 +219,86 @@ test("a declared page step runs Page keys through shared policy even on a native
   expect(control.value).toBe("75");
   input.key(1, page("up"), { type: "ignored" }, false, hooks);
   expect(prepared).toEqual([]);
+});
+
+test("page-stop marks run Page keys through shared policy on a native peer; a scale runs every key", () => {
+  const { input, hooks, control } = fixture();
+  hooks.keyExecutor = () => "native-peer";
+  const prepared: string[] = [];
+  hooks.prepareKey = (_id, _operation, key, phase) => void prepared.push(`${key}:${phase}`);
+  const key = (name: string, kind: "down" | "up") => ({ ...arrow(), key: name, code: name, kind });
+  control.marks = [{ value: 60 }, { value: 80, pageStop: false }, { value: 90 }];
+  const down = input.key(1, key("PageUp", "down"), { type: "ignored" }, false, hooks);
+  input.key(1, key("PageUp", "up"), { type: "ignored" }, false, hooks);
+  expect(down?.nativeDefault).toBe("suppress");
+  expect(control.value).toBe("60");
+  // An arrow is still the native peer's without a scale.
+  input.key(1, key("ArrowRight", "down"), { type: "ignored" }, false, hooks);
+  input.key(1, key("ArrowRight", "up"), { type: "ignored" }, false, hooks);
+  expect(prepared).toEqual(["ArrowRight:down", "ArrowRight:up"]);
+  expect(control.value).toBe("60");
+  prepared.length = 0;
+  control.scale = [
+    { from: 0, to: 50, share: 1 },
+    { from: 50, to: 100, share: 3 },
+  ];
+  const arrowDown = input.key(1, key("ArrowRight", "down"), { type: "ignored" }, false, hooks);
+  input.key(1, key("ArrowRight", "up"), { type: "ignored" }, false, hooks);
+  expect(arrowDown?.nativeDefault).toBe("suppress");
+  expect(control.value).toBe("61");
+  input.key(1, key("End", "down"), { type: "ignored" }, false, hooks);
+  input.key(1, key("End", "up"), { type: "ignored" }, false, hooks);
+  expect(control.value).toBe("100");
+  expect(prepared).toEqual([]);
+});
+
+test("a held key's repeats run through shared policy on a native peer and settle once on release", () => {
+  const { input, hooks, control, controller, changes } = fixture();
+  hooks.keyExecutor = () => "native-peer";
+  const prepared: string[] = [];
+  hooks.prepareKey = (_id, _operation, key, phase) => void prepared.push(`${key}:${phase}`);
+  const key = (kind: "down" | "up", repeat: boolean) => ({ ...arrow(), kind, repeat });
+  // The first press is the native peer's.
+  input.key(1, key("down", false), { type: "ignored" }, false, hooks);
+  expect(prepared).toEqual(["ArrowRight:down"]);
+  // Its repeats are the shared policy's: the value moves live, no change.
+  for (let i = 0; i < 4; i++) {
+    const r = input.key(1, key("down", true), { type: "ignored" }, false, hooks);
+    expect(r?.nativeDefault).toBe("suppress");
+  }
+  expect(control.value).toBe("54");
+  expect(changes.count).toBe(0);
+  expect(input.heldKeyCount).toBe(1);
+  // The hold ended the first press's native correlation.
+  expect(prepared).toEqual(["ArrowRight:down", "ArrowRight:up"]);
+  // Release: one change, and no native key-up for the hold.
+  const up = input.key(1, key("up", false), { type: "ignored" }, false, hooks);
+  expect(up?.nativeDefault).toBe("suppress");
+  expect(changes.count).toBe(1);
+  expect(input.heldKeyCount).toBe(0);
+  expect(input.pendingKeyCount).toBe(0);
+  expect(controller.pendingRouteCount).toBe(0);
+  expect(prepared).toEqual(["ArrowRight:down", "ArrowRight:up"]);
+});
+
+test("a key-up after its hold already ended takes the ordinary path", () => {
+  const { input, hooks, controller } = fixture();
+  hooks.keyExecutor = () => "native-peer";
+  const prepared: string[] = [];
+  hooks.prepareKey = (_id, operation, key, phase) =>
+    void prepared.push(`${key}:${phase}:${String(operation)}`);
+  const key = (kind: "down" | "up", repeat: boolean) => ({ ...arrow(), kind, repeat });
+  input.key(1, key("down", false), { type: "ignored" }, false, hooks);
+  input.key(1, key("down", true), { type: "ignored" }, false, hooks);
+  // Something else ended the hold's operation (it is no longer live).
+  for (const operation of controller.liveOperations()) controller.cancelOperation(operation);
+  const held = input.heldKeyCount;
+  expect(held).toBe(1);
+  const before = prepared.length;
+  input.key(1, key("up", false), { type: "ignored" }, false, hooks);
+  expect(input.heldKeyCount).toBe(0);
+  expect(input.pendingKeyCount).toBe(0);
+  // The ordinary up path ran: the native peer hears the key-up.
+  expect(prepared.length).toBe(before + 1);
+  expect(prepared.at(-1)).toMatch(/^ArrowRight:up:/);
 });

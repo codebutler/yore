@@ -69,10 +69,10 @@ let loadPromise: Promise<CompatEntry[]> | null = null;
 export function loadCompatDb(): Promise<CompatEntry[]> {
   return (loadPromise ||= fetch(new URL("./ardi-compat.json", import.meta.url))
     .then((r) => {
-      if (!r.ok) throw new Error(`compat db fetch failed: ${r.status}`);
+      if (!r.ok) throw new Error(`compat db fetch failed: ${String(r.status)}`);
       return r.json() as Promise<CompatEntry[]>;
     })
-    .catch((err) => {
+    .catch((err: unknown) => {
       loadPromise = null;
       throw err;
     }));

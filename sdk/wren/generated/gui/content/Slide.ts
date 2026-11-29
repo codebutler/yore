@@ -221,15 +221,22 @@ export const Slide = defineClass("Slide", {
         "SlideDocument",
       ),
       "Shows a stack: its size, backgrounds and cards.",
-      { wren: { get: "return this.getDocument()", set: "this.document(value)" } },
+      {
+        wren: { get: "return this.getDocument()", set: "this.document(value)" },
+        reads: t.value(SlideDocument),
+      },
     ),
     activeCard: prop(t.num, "Shows a card (0 is the first; kept within the stack).", {
       wren: { get: "return this.getActiveCard()", set: "this.activeCard(value)" },
+      reads: t.num,
     }),
     mode: prop(
       t.enum(["author", "present"]),
       '`"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.',
-      { wren: { get: "return this.getMode()", set: "this.mode(value)" } },
+      {
+        wren: { get: "return this.getMode()", set: "this.mode(value)" },
+        reads: t.enum(["author", "present"]),
+      },
     ),
   },
   methods: {

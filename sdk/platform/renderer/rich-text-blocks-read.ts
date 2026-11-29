@@ -1,3 +1,5 @@
+import { itemAt } from "../../std/array.ts";
+import { propertyAt } from "../../std/record.ts";
 // Rich text → styled blocks: what `RichTextEditor.getDocument` reads, from the
 // shared document tree rather than a live DOM, so both renderers read a document the same
 // way. It reads the markup the editor's own commands write (b, i, u, s, sup,
@@ -31,7 +33,7 @@ export function parseColor(css: string): ThemeColor | null {
     )
       return {
         token: name as "accent",
-        opacity: token[2] === undefined ? 1 : Number(token[2]),
+        opacity: itemAt(token, 2) === undefined ? 1 : Number(token[2]),
       };
   }
   const surface = /^var\(--bg-(window|button|input)\)$/.exec(value);
@@ -79,7 +81,7 @@ const textOf = (node: RichTextTreeNode): string =>
  *  a shorthand the reader does not expand). */
 function styleValue(node: RichTextTreeNode, property: string, shorthands: string[] = []) {
   const specified = richSpecifiedValue(
-    parseRichStyle(node.attributes.style ?? ""),
+    parseRichStyle(propertyAt(node.attributes, "style") ?? ""),
     property,
     shorthands,
   );
@@ -129,8 +131,8 @@ export function readRichInline(nodes: Iterable<RichTextTreeNode>): StyledTextSta
     if (tag === "CODE") next = { ...next, family: "code" };
     // The document's own colour (`data-yore-text-color`) wins; the browser's
     // projection writes the same colour as an inline style.
-    const encoded = node.attributes[richTextColorAttribute];
-    const color = node.attributes.color ?? styleValue(node, "color");
+    const encoded = propertyAt(node.attributes, richTextColorAttribute);
+    const color = propertyAt(node.attributes, "color") ?? styleValue(node, "color");
     const foreground =
       encoded !== undefined ? decodeRichTextColor(encoded) : color ? parseColor(color) : null;
     if (foreground) next = { ...next, foreground };
@@ -152,7 +154,7 @@ export function readRichInline(nodes: Iterable<RichTextTreeNode>): StyledTextSta
     const scale = /^([\d.]+)em$/.exec(styleValue(node, "font-size", ["font"]) ?? "");
     if (scale) next = { ...next, scale: Number(scale[1]) };
     if (tag === "A") {
-      const href = node.attributes.href;
+      const href = propertyAt(node.attributes, "href");
       if (href) {
         let index = linkIndex.get(href);
         if (index === undefined) {

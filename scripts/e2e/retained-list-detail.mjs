@@ -1,3 +1,4 @@
+/** @import {Box as BoxType} from "../../sdk/gui/toolkit.ts" */
 // Semantic ListDetail parity and interaction proof (#950).
 
 import assert from "node:assert/strict";
@@ -6,13 +7,14 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const baseline = process.env.YORE_E2E_BASELINE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1180, height: 800 } });
 page.on("pageerror", (error) => {
-  const message = String(error?.stack || error?.message || error);
+  const message = String(error.stack || error.message || error);
   errors.push(message);
   console.error(`BROWSER ${message}`);
 });
@@ -29,24 +31,23 @@ try {
   });
 
   await page.evaluate(
-    async ({ baseline }) => {
+    async () => {
       const toolkit = await import("/sdk/gui/toolkit.ts");
       const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
       const { showWindowGroup } = await import("/sdk/system/windows.ts");
       localStorage.removeItem("yore-splitter.pc950.list-detail-proof");
 
-      // Fresh main predates the retained classes. Build the same recipe with
-      // each branch's native primitives so this proof isolates ListDetail.
-      const Box = baseline ? toolkit.Box : toolkit.Box;
-      const Text = toolkit.Text;
-      const Toolbar = toolkit.Toolbar;
-      const accent = baseline ? toolkit.accent : toolkit.accentColor;
-      const foreground = baseline ? toolkit.fg : toolkit.foregroundColor;
-      const asRegion = (box, label) =>
-        baseline
-          ? box.attr("role", "region").attr("aria-label", label)
-          : box.semantics({ role: "region", label });
+      // Both comparison arms use the maintained API shared with pinned HEAD.
+      // The older, unpinned attr/rowGap/color aliases have been retired.
+      const Box = toolkit.Box,
+        Text = toolkit.Text,
+        Toolbar = toolkit.Toolbar;
+      const accent = toolkit.accentColor,
+        foreground = toolkit.foregroundColor;
+      /** @param {BoxType} box @param {string} label */
+      const asRegion = (box, label) => box.semantics({ role: "region", label });
 
+      /** @param {string} name @param {string} meta */
       const item = (name, meta) => {
         const row = new Box()
           .flexRow()
@@ -55,8 +56,8 @@ try {
           .padX(8)
           .borderBottom(accent(0.12), 1, "dotted")
           .child(new Text().text(name).grow())
-          .child(new Text().text(meta).color(foreground(0.55)).size(12));
-        return baseline ? row.rowGap(0).columnGap(8) : row.gaps(0, 8);
+          .child(new Text().text(meta).foreground(foreground(0.55)).size(12));
+        return row.gaps(0, 8);
       };
       const list = asRegion(new Box().flexCol(), "Master list")
         .child(item("Alpha", "online"))
@@ -100,13 +101,19 @@ try {
     const separator = win.getByRole("separator", { name: "Resize panes" });
     await separator.focus();
     await separator.press("ArrowRight");
-    assert.equal(Math.round((await master.boundingBox()).width), 228);
+    const resized = await master.boundingBox();
+    assert.ok(resized);
+    assert.equal(Math.round(resized.width), 228);
     assert.equal(
       await page.evaluate(() => localStorage.getItem("yore-splitter.pc950.list-detail-proof")),
       "228",
     );
     await separator.press("ArrowLeft");
-    await separator.evaluate((element) => element.blur());
+    await separator.evaluate((element) => {
+      if (!(element instanceof HTMLElement))
+        throw new Error("Separator is not a native HTML element");
+      element.blur();
+    });
   }
 
   await win.screenshot({ path: `${out}/pc-950-retained-list-detail.png` });

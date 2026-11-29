@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { afterEach, expect, test } from "bun:test";
 import type { CanvasKit } from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { VideoPlayer } from "../../../gui/internal/widgets/video-player.ts";
@@ -67,15 +68,19 @@ function fixture() {
   const frame = () => {
     const next = callbacks.entries().next().value;
     expect(next).toBeDefined();
-    callbacks.delete(next![0]);
-    next![1]();
+    callbacks.delete(requireFixture(next, "browser-video-surface.test.ts:70: expected next")[0]);
+    requireFixture(next, "browser-video-surface.test.ts:71: expected next")[1]();
   };
-  const complete = () =>
-    captures.shift()!({
+  const complete = () => {
+    requireFixture(
+      captures.shift(),
+      "browser-video-surface.test.ts:75: expected captures.shift()",
+    )({
       close() {
         closed++;
       },
     } as ImageBitmap);
+  };
   return {
     surface,
     video,

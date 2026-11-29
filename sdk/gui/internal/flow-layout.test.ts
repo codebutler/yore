@@ -1,3 +1,4 @@
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { applyFlowLayout, flowRowTracks } from "./flow-layout.ts";
 import { Box } from "./widgets/box.ts";
@@ -17,7 +18,7 @@ test("a grid's Row Sizes are its first rows; the rest are implicit, content-size
     { unit: "fraction", value: 1 },
     { unit: "fraction", value: 2 },
   ]);
-  const layout = applyFlowLayout(new Box(), grid).state.layout;
+  const layout = widgetKernel(applyFlowLayout(new Box(), grid)).state.layout;
   expect(layout.mode).toBe("grid");
   expect(layout.rowTracks).toHaveLength(2);
   // No implicit-row size of its own: both renderers' `auto` default.

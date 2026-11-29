@@ -17,6 +17,7 @@ export const AssistantCharacter = defineClass("AssistantCharacter", {
     asleep: prop(t.bool, "Dozes off (true) or wakes up (false).", {
       wren: { get: "return this.isAsleep()", set: "this.asleep(value)" },
       bind: "bindAsleep",
+      reads: t.bool,
     }),
   },
   methods: {

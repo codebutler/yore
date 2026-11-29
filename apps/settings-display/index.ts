@@ -21,7 +21,9 @@ export function create(context: AppFactoryContext) {
     },
     (window) => buildDisplayView(window),
     {
-      onShow: (view) => view.refresh(),
+      onShow: (view) => {
+        view.refresh();
+      },
     },
   );
   return app;

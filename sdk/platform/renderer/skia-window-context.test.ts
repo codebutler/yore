@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,10 @@ const uiFont = new Uint8Array(
 ).buffer;
 
 function fixture(titled = false, document = false) {
-  const surface = kit.MakeSurface(titled ? 240 : 80, titled ? 160 : 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(titled ? 240 : 80, titled ? 160 : 80),
+    "skia-window-context.test.ts:22: expected kit.MakeSurface(titled ? 240 : 80, titled ? 160 : 80)",
+  );
   const text = new SkiaText(kit, titled ? { ui: uiFont, mono: uiFont } : {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
@@ -257,7 +261,7 @@ test("unmount and remount of the same frame id cannot deliver stale frame callba
     f.pointer();
     expect(calls).toEqual(["old"]);
     expect(f.renderer.tree(snapshot.id)).toBe(next);
-    f.renderer.pointer(next!, {
+    f.renderer.pointer(requireFixture(next, "skia-window-context.test.ts:260: expected next"), {
       type: "down",
       pointerId: 9,
       x: 10,
@@ -297,10 +301,16 @@ test("a titlebar right-click no frame handler took reports the frame menu", () =
   const intents: string[] = [];
   try {
     const frame = windowFrameNode(f.root);
-    const titlebar = frame.childNodes.find((node) => node.kind === "window-titlebar")!;
+    const titlebar = requireFixture(
+      frame.childNodes.find((node) => node.kind === "window-titlebar"),
+      'skia-window-context.test.ts:300: expected frame.childNodes.find((node) => node.kind === "window-titlebar")',
+    );
     const bar = f.tree.rect(titlebar.id);
     const y = (bar.top + bar.bottom) / 2;
-    const maximize = titlebar.childNodes.find((node) => node.kind === "window-maximize")!;
+    const maximize = requireFixture(
+      titlebar.childNodes.find((node) => node.kind === "window-maximize"),
+      'skia-window-context.test.ts:303: expected titlebar.childNodes.find((node) => node.kind === "window-maximize")',
+    );
     const max = f.tree.rect(maximize.id);
     windowSystem(f.root).onFrameEvent((event) => {
       if (event.type === "intent") intents.push(event.intent.type);
@@ -311,7 +321,10 @@ test("a titlebar right-click no frame handler took reports the frame menu", () =
     expect(menus).toEqual([[60, y]]);
     // The title is the titlebar's too (a press on it opens the palette; a
     // right-click is the frame's menu).
-    const title = titlebar.childNodes.find((node) => node.kind === "window-title")!;
+    const title = requireFixture(
+      titlebar.childNodes.find((node) => node.kind === "window-title"),
+      'skia-window-context.test.ts:314: expected titlebar.childNodes.find((node) => node.kind === "window-title")',
+    );
     const pill = f.tree.rect(title.id);
     const titleX = (pill.left + pill.right) / 2;
     f.pointer({ x: titleX, y: (pill.top + pill.bottom) / 2 });
@@ -347,8 +360,14 @@ test("a right-click on a document's title icon is reported as the icon's", () =>
   const samples: { titlebar: boolean; titleIcon: boolean }[] = [];
   try {
     const frame = windowFrameNode(f.root);
-    const titlebar = frame.childNodes.find((node) => node.kind === "window-titlebar")!;
-    const title = titlebar.childNodes.find((node) => node.kind === "window-title")!;
+    const titlebar = requireFixture(
+      frame.childNodes.find((node) => node.kind === "window-titlebar"),
+      'skia-window-context.test.ts:350: expected frame.childNodes.find((node) => node.kind === "window-titlebar")',
+    );
+    const title = requireFixture(
+      titlebar.childNodes.find((node) => node.kind === "window-title"),
+      'skia-window-context.test.ts:351: expected titlebar.childNodes.find((node) => node.kind === "window-title")',
+    );
     const [icon, label] = title.childNodes;
     expect(icon.kind).toBe("icon");
     // Capture the raw samples the renderer reports.
@@ -376,9 +395,18 @@ test("a hovered title arrow stays in the Skia hit path through its palette actio
   const f = fixture(true);
   try {
     const frame = windowFrameNode(f.root);
-    const titlebar = frame.childNodes.find((node) => node.kind === "window-titlebar")!;
-    const title = titlebar.childNodes.find((node) => node.kind === "window-title")!;
-    const arrow = title.childNodes.at(-1)!;
+    const titlebar = requireFixture(
+      frame.childNodes.find((node) => node.kind === "window-titlebar"),
+      'skia-window-context.test.ts:379: expected frame.childNodes.find((node) => node.kind === "window-titlebar")',
+    );
+    const title = requireFixture(
+      titlebar.childNodes.find((node) => node.kind === "window-title"),
+      'skia-window-context.test.ts:380: expected titlebar.childNodes.find((node) => node.kind === "window-title")',
+    );
+    const arrow = requireFixture(
+      title.childNodes.at(-1),
+      "skia-window-context.test.ts:381: expected title.childNodes.at(-1)",
+    );
     const center = (rect: ReturnType<typeof f.tree.rect>) => ({
       x: (rect.left + rect.right) / 2,
       y: (rect.top + rect.bottom) / 2,

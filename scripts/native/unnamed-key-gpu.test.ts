@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -14,20 +16,28 @@ const SDL_SCANCODE_LANG2 = 145; // Eisu on a JIS keyboard
 const SDLK_LANG2 = 0x4000_0000 | SDL_SCANCODE_LANG2;
 
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/unnamed-key-gpu.test.ts:17");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver", JSON.stringify({ timeoutSec: null, enabled: {} }));
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/unnamed-key-gpu.test.ts:23"),
     profile,
     bootUser: "Key Test",
     rtcLibrary: join(profile, "missing-rtc.dylib"),
   });
   await desktop.ready;
   const sdl = dlopen(
-    JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+    parseSdlBuildManifest(
+      await readFile(
+        join(
+          dirname(required(library, "scripts/native/unnamed-key-gpu.test.ts:30")),
+          "manifest.json",
+        ),
+        "utf8",
+      ),
+    ).sdl.path,
     { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
   );
   const { pushHandler } = await import("../../sdk/system/keyboard.ts");

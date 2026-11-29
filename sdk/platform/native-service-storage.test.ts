@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +24,33 @@ import {
   kvDeleteVersions,
 } from "../system/web/storage.ts";
 
+function snapshot(text: string) {
+  const value: unknown = JSON.parse(text);
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("rows" in value) ||
+    !("versions" in value) ||
+    !("value" in value) ||
+    !("serving" in value)
+  )
+    throw new Error("Expected a service-storage snapshot");
+  const records = (rows: unknown): Record<string, unknown>[] => {
+    if (!Array.isArray(rows)) throw new Error("Expected snapshot records");
+    return rows.map((row: unknown) => {
+      if (!row || typeof row !== "object" || Array.isArray(row))
+        throw new Error("Expected a snapshot record");
+      return row as Record<string, unknown>;
+    });
+  };
+  return {
+    rows: records(value.rows),
+    versions: records(value.versions),
+    value: value.value,
+    serving: value.serving,
+  };
+}
+
 const child = join(import.meta.dir, "../../scripts/native/service-storage-child.ts");
 
 test("Nostr uploads and YoreWeb values survive a fresh Bun process", async () => {
@@ -39,7 +67,7 @@ test("Nostr uploads and YoreWeb values survive a fresh Bun process", async () =>
       expect(code).toBe(0);
       expect(errors).toBe("");
       if (mode === "read") {
-        const state = JSON.parse(output);
+        const state = snapshot(output);
         expect(state.rows).toHaveLength(1);
         expect(state.rows[0].sourceApp).toBe("fixture");
         expect(state.value).toEqual({ count: 2, nested: ["a", null] });
@@ -55,7 +83,7 @@ test("Nostr uploads and YoreWeb values survive a fresh Bun process", async () =>
       new Response(resetProcess.stdout).text(),
     ]);
     expect(resetCode).toBe(0);
-    const resetState = JSON.parse(resetOutput);
+    const resetState = snapshot(resetOutput);
     expect(resetState.rows).toEqual([]);
     expect(resetState.value).toBeNull();
     expect(resetState.versions).toEqual([]);
@@ -99,23 +127,29 @@ test("service policies share SQLite transactions, preserve rollback identity, an
     await kvDeleteVersions("other");
     expect(await kvVersionedKeys()).toEqual(["counter"]);
 
-    await expect(
-      owner.transaction("nostr", ["uploads"], "readwrite", async (tx) => {
-        await tx.put("uploads", "different-key", { id: "row-id" });
-      }),
-    ).rejects.toThrow("Upload row id does not match");
+    {
+      expect(
+        owner.transaction("nostr", ["uploads"], "readwrite", async (tx) => {
+          await tx.put("uploads", "different-key", { id: "row-id" });
+        }),
+      ).rejects.toThrow("Upload row id does not match");
+      await Promise.resolve();
+    }
     await owner.transaction("nostr", ["uploads"], "readonly", async (tx) => {
       expect(await tx.entries("uploads")).toEqual([]);
     });
 
     const failure = new Error("injected transaction failure");
-    await expect(
-      owner.transaction("web", ["kv", "kv-versions"], "readwrite", async (tx) => {
-        await tx.put("kv-versions", "rolled-back", [{ ts: 1, value: "old" }]);
-        await tx.put("kv", "rolled-back", "new");
-        throw failure;
-      }),
-    ).rejects.toBe(failure);
+    {
+      expect(
+        owner.transaction("web", ["kv", "kv-versions"], "readwrite", async (tx) => {
+          await tx.put("kv-versions", "rolled-back", [{ ts: 1, value: "old" }]);
+          await tx.put("kv", "rolled-back", "new");
+          throw failure;
+        }),
+      ).rejects.toBe(failure);
+      await Promise.resolve();
+    }
     expect(await kvGet("rolled-back")).toBeNull();
     expect(await kvVersions("rolled-back")).toEqual([]);
 
@@ -132,9 +166,12 @@ test("service policies share SQLite transactions, preserve rollback identity, an
     unblock();
     await pending;
     await disposal;
-    await expect(owner.transaction("web", ["kv"], "readonly", async () => null)).rejects.toThrow(
-      "disposed",
-    );
+    {
+      expect(
+        owner.transaction("web", ["kv"], "readonly", () => fixturePromise(() => null)),
+      ).rejects.toThrow("disposed");
+      await Promise.resolve();
+    }
     release();
     const reopened = createNativeServiceStorage(profile);
     const unbind = bindServiceStorageHost(reopened);
@@ -156,13 +193,28 @@ test("retained SQLite transaction handles cannot escape commit, rollback, or own
   const profile = await mkdtemp(join(tmpdir(), "yore-services-handle-"));
   const owner = createNativeServiceStorage(profile);
   const ended = async (tx: ServiceStorageTransaction) => {
-    await expect(tx.get("kv", "after-commit")).rejects.toThrow("Service transaction has ended");
-    await expect(tx.put("kv", "after-commit", "escaped")).rejects.toThrow(
-      "Service transaction has ended",
-    );
-    await expect(tx.delete("kv", "committed")).rejects.toThrow("Service transaction has ended");
-    await expect(tx.clear("kv")).rejects.toThrow("Service transaction has ended");
-    await expect(tx.entries("kv")).rejects.toThrow("Service transaction has ended");
+    {
+      expect(tx.get("kv", "after-commit")).rejects.toThrow("Service transaction has ended");
+      await Promise.resolve();
+    }
+    {
+      expect(tx.put("kv", "after-commit", "escaped")).rejects.toThrow(
+        "Service transaction has ended",
+      );
+      await Promise.resolve();
+    }
+    {
+      expect(tx.delete("kv", "committed")).rejects.toThrow("Service transaction has ended");
+      await Promise.resolve();
+    }
+    {
+      expect(tx.clear("kv")).rejects.toThrow("Service transaction has ended");
+      await Promise.resolve();
+    }
+    {
+      expect(tx.entries("kv")).rejects.toThrow("Service transaction has ended");
+      await Promise.resolve();
+    }
   };
   try {
     let committed!: ServiceStorageTransaction;
@@ -174,28 +226,40 @@ test("retained SQLite transaction handles cannot escape commit, rollback, or own
 
     const failure = new Error("callback failed");
     let rolledBack!: ServiceStorageTransaction;
-    await expect(
-      owner.transaction("web", ["kv"], "readwrite", async (tx) => {
-        rolledBack = tx;
-        await tx.put("kv", "rolled-back", "no");
-        throw failure;
-      }),
-    ).rejects.toBe(failure);
+    {
+      expect(
+        owner.transaction("web", ["kv"], "readwrite", async (tx) => {
+          rolledBack = tx;
+          await tx.put("kv", "rolled-back", "no");
+          throw failure;
+        }),
+      ).rejects.toBe(failure);
+      await Promise.resolve();
+    }
     await ended(rolledBack);
 
     let readOnly!: ServiceStorageTransaction;
     await owner.transaction("web", ["kv"], "readonly", async (tx) => {
       readOnly = tx;
       expect(await tx.get("kv", "committed")).toBe("yes");
-      await expect(tx.put("kv", "read-only", "no")).rejects.toThrow("readonly");
+      {
+        expect(tx.put("kv", "read-only", "no")).rejects.toThrow("readonly");
+        await Promise.resolve();
+      }
     });
     await ended(readOnly);
 
     await owner.transaction("web", ["kv"], "readwrite", async (tx) => {
-      await expect(committed.put("kv", "after-commit", "escaped")).rejects.toThrow(
-        "Service transaction has ended",
-      );
-      await expect(rolledBack.clear("kv")).rejects.toThrow("Service transaction has ended");
+      {
+        expect(committed.put("kv", "after-commit", "escaped")).rejects.toThrow(
+          "Service transaction has ended",
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(rolledBack.clear("kv")).rejects.toThrow("Service transaction has ended");
+        await Promise.resolve();
+      }
       await tx.put("kv", "later", "yes");
     });
     await owner.transaction("web", ["kv"], "readonly", async (tx) => {
@@ -207,9 +271,12 @@ test("retained SQLite transaction handles cannot escape commit, rollback, or own
 
     await owner.dispose();
     await ended(committed);
-    await expect(owner.transaction("web", ["kv"], "readonly", async () => null)).rejects.toThrow(
-      "disposed",
-    );
+    {
+      expect(
+        owner.transaction("web", ["kv"], "readonly", () => fixturePromise(() => null)),
+      ).rejects.toThrow("disposed");
+      await Promise.resolve();
+    }
   } finally {
     await owner.dispose();
     await rm(profile, { recursive: true, force: true });

@@ -4,7 +4,14 @@
 // bits that must touch real elements (the adopted path-bar/folder-view
 // modules, followById, geometry).
 
-import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../sdk/system/files.ts";
+import {
+  list as vfsList,
+  stat as vfsStat,
+  pathFor,
+  statById,
+  folder,
+} from "../../sdk/system/files.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 export function normalizePath(p: string | null | undefined): string {
   if (!p) return "/";
@@ -24,6 +31,38 @@ export function pathLabel(path: string): string {
   return i < 0 ? path : path.slice(i + 1) || "/";
 }
 
+// ── Icon size ────────────────────────────────────────────────────────────
+// The icon view's picture sizes, small to large; the status bar's slider
+// steps through them. Thumbnails are drawn for the chosen one.
+
+export const ICON_SIZES = [24, 32, 48, 64, 96, 128] as const;
+export const DEFAULT_FILER_ICON_SIZE = 48;
+const ICON_SIZE_KEY = "yore.filer.iconSize";
+
+/** The step of `ICON_SIZES` nearest `px`. */
+export function iconSizeStep(px: number): number {
+  let best = 0;
+  let bestSize: number = ICON_SIZES[0];
+  ICON_SIZES.forEach((size, i) => {
+    if (Math.abs(size - px) < Math.abs(bestSize - px)) {
+      best = i;
+      bestSize = size;
+    }
+  });
+  return best;
+}
+
+/** The icon size the user last chose (every Filer window shares it). */
+export function loadIconSize(): number {
+  const size = ICON_SIZES[iconSizeStep(storage.getNumber(ICON_SIZE_KEY, DEFAULT_FILER_ICON_SIZE))];
+  if (size === undefined) throw new RangeError("Unknown Filer icon size step");
+  return size;
+}
+
+export function saveIconSize(px: number): void {
+  storage.setNumber(ICON_SIZE_KEY, px);
+}
+
 // ── Navigation (per window) ──────────────────────────────────────────────
 // History tracks inode ids (survives renames); current path is derived.
 
@@ -32,9 +71,9 @@ export interface NavController {
   goBack(): Promise<void>;
   goForward(): Promise<void>;
   goUp(): Promise<void>;
-  canGoBack(): boolean;
-  canGoForward(): boolean;
-  canGoUp(): boolean;
+  canGoBack(this: void): boolean;
+  canGoForward(this: void): boolean;
+  canGoUp(this: void): boolean;
   currentPath(): string;
   currentId(): string;
   /** Inode ids in traversal order — for pruning dead entries (recoverPath). */
@@ -60,7 +99,8 @@ export function createNav(
   const history: string[] = restored?.ids.length ? [...restored.ids] : [startId];
   const historyIdAt = (at: number): string => {
     const id = history[at];
-    if (id === undefined) throw new RangeError(`Navigation history index ${at} is out of range`);
+    if (id === undefined)
+      throw new RangeError(`Navigation history index ${String(at)} is out of range`);
     return id;
   };
   let index = restored ? Math.max(0, Math.min(restored.index, history.length - 1)) : 0;
@@ -165,10 +205,11 @@ export {
 export const FIND_MAX_RESULTS = 500;
 export const FIND_MAX_DEPTH = 16;
 
-const SKIP_PREFIXES = ["/Home/Trash", "/Neighbors"];
+/** Places a Find never walks into unless it starts there. */
+const skipPrefixes = () => [folder("trash"), "/Neighbors"];
 
 function shouldSkipChild(path: string, rootPath: string): boolean {
-  for (const p of SKIP_PREFIXES) {
+  for (const p of skipPrefixes()) {
     if (rootPath === p || rootPath.startsWith(p + "/")) continue;
     if (path === p || path.startsWith(p + "/")) return true;
   }
@@ -181,6 +222,50 @@ export interface FindEntry {
   name?: string;
   label?: string;
   [k: string]: unknown;
+}
+
+/** One match as the Find panel lists it. */
+export interface FindRow {
+  /** The match's path: the row's key. */
+  readonly id: string;
+  readonly name: string;
+  /** Where in `name` the query matched, as [start, end), or null. */
+  readonly match: readonly [number, number] | null;
+  /** The enclosing folder, relative to the searched folder (whose own name
+   *  stands for a match directly inside it). */
+  readonly location: string;
+  readonly entry: FindEntry;
+}
+
+/** The Find panel's rows for `hits` found under `root` by `query`. */
+export function findRows(hits: readonly FindEntry[], root: string, query: string): FindRow[] {
+  const needle = query.trim().toLowerCase();
+  const prefix = root === "/" ? "/" : root + "/";
+  return hits.map((entry) => {
+    const name = entry.label || entry.name || pathLabel(entry.path);
+    const at = needle ? name.toLowerCase().indexOf(needle) : -1;
+    const parent = parentOf(entry.path);
+    const inside = parent.startsWith(prefix) ? parent.slice(prefix.length) : "";
+    return {
+      id: entry.path,
+      name,
+      match: at < 0 ? null : [at, at + needle.length],
+      location: inside || pathLabel(root),
+      entry,
+    };
+  });
+}
+
+/** What the Find panel says about a tab's search, above its matches. */
+export function findStatus(
+  root: string,
+  count: number | null,
+  opts: { searching: boolean; capped: boolean },
+): string {
+  const where = pathLabel(root);
+  if (count === null || (count === 0 && opts.searching)) return `Searching ${where}…`;
+  if (count === 0) return `No matches in ${where}`;
+  return `${String(count)}${opts.capped ? "+" : ""} ${count === 1 ? "match" : "matches"} in ${where}`;
 }
 
 // Recursive walk, yielding to the event loop periodically so the UI stays

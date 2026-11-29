@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -20,7 +21,10 @@ const face = new Uint8Array(
 // designer made ~19 of them: each a full relayout of the window's 673 nodes
 // until a flush with unchanged inputs became a no-op.
 test("geometry reads relayout only when a layout input changed", () => {
-  const surface = kit.MakeSurface(400, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 200),
+    "skia-flush-skip.test.ts:23: expected kit.MakeSurface(400, 200)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const child = new Box().flow("column").w(40).h(20);

@@ -5,7 +5,7 @@
 // symlink-splice resolution that the Nix guest tree lives or dies by —
 // without a running guest.
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createNinePServer } from "../../../../../vendor/linux-wasm/runtime/ninep/server.ts";
 import { MemVfs } from "../../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.ts";
 import { createNinePClient, createGuest9pFs } from "./guest-9p.ts";
@@ -18,21 +18,42 @@ function loopbackConn(server: {
   stats?: () => { fids: number; qids: number; conns: number };
 }) {
   let onData = (_b: Uint8Array) => {};
+  let onClose = () => {};
+  const pending: Promise<void>[] = [];
+  const failures: unknown[] = [];
   return {
     onData: (cb: (_b: Uint8Array) => void) => {
       onData = cb;
     },
-    onClose: () => {},
+    onClose: (cb: () => void) => {
+      onClose = cb;
+    },
     write: (bytes: Uint8Array) => {
-      server.handle(bytes).then((reply) => {
-        const mid = Math.max(1, Math.floor(reply.length / 2));
-        onData(reply.subarray(0, mid));
-        onData(reply.subarray(mid));
-      });
+      const reply = server.handle(bytes).then(
+        (bytes) => {
+          const mid = Math.max(1, Math.floor(bytes.length / 2));
+          onData(bytes.subarray(0, mid));
+          onData(bytes.subarray(mid));
+        },
+        (error: unknown) => {
+          onClose();
+          failures.push(error);
+        },
+      );
+      pending.push(reply);
     },
     close: () => {},
+    flush: async () => {
+      while (pending.length > 0) await Promise.all(pending.splice(0));
+      if (failures.length > 0) throw failures[0];
+    },
   };
 }
+
+const pendingFlushes: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  await Promise.all(pendingFlushes.splice(0).map((flush) => flush()));
+});
 
 const DESKTOP = `[Desktop Entry]
 Type=Application
@@ -41,7 +62,7 @@ Exec=gnome-mahjongg
 Categories=Game;
 `;
 
-async function makeWorld(opts = {}) {
+async function makeWorld(opts: { msize?: number } = {}) {
   // A miniature Nix system: the interesting paths only exist through symlink
   // chains, exactly like the real guest.
   const fs = MemVfs.from({
@@ -68,7 +89,9 @@ async function makeWorld(opts = {}) {
     target: "/nix/store/gone",
   });
   const server = createNinePServer({ vfs: fs, msize: opts.msize || 65536 });
-  const client = createNinePClient(loopbackConn(server), { msize: opts.msize || 65536 });
+  const connection = loopbackConn(server);
+  pendingFlushes.push(connection.flush);
+  const client = createNinePClient(connection, { msize: opts.msize || 65536 });
   await client.start();
   const backend = createGuest9pFs({ client });
   return { fs, server, client, backend };
@@ -128,7 +151,13 @@ describe("guest9pFS over the vendored 9P server", () => {
     expect(chunks.map((chunk) => chunk.length)).toEqual([65536, 65536, 65536, 3392]);
     expect(chunks.every((chunk) => chunk.every((byte) => byte === 7))).toBe(true);
     await source.close();
-    await expect(source.read(0, 1)).rejects.toMatchObject({ code: "EIO" });
+    {
+      const error = await source.read(0, 1).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toMatchObject({ code: "EIO" });
+    }
   });
 
   test("closing one range reader leaves another guest upload active", async () => {
@@ -153,13 +182,31 @@ describe("guest9pFS over the vendored 9P server", () => {
   test("missing paths: stat → null, list → ENOENT, readBlob → ENOENT", async () => {
     const { backend } = await makeWorld();
     expect(await backend.stat("/no/such/thing")).toBe(null);
-    await expect(backend.list("/nope")).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(backend.readBlob("/nope.txt")).rejects.toMatchObject({ code: "ENOENT" });
+    {
+      const error = await backend.list("/nope").then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toMatchObject({ code: "ENOENT" });
+    }
+    {
+      const error = await backend.readBlob("/nope.txt").then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toMatchObject({ code: "ENOENT" });
+    }
   });
 
   test("readBlob on a directory → EISDIR", async () => {
     const { backend } = await makeWorld();
-    await expect(backend.readBlob("/nix")).rejects.toMatchObject({ code: "EISDIR" });
+    {
+      const error = await backend.readBlob("/nix").then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toMatchObject({ code: "EISDIR" });
+    }
   });
 
   test("ids round-trip through statById/pathFor and die with the mount", async () => {
@@ -176,7 +223,13 @@ describe("guest9pFS over the vendored 9P server", () => {
   test("connection death rejects in-flight and later requests", async () => {
     const { backend, client } = await makeWorld();
     client.close();
-    await expect(backend.list("/")).rejects.toMatchObject({ code: "EIO" });
+    {
+      const error = await backend.list("/").then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toMatchObject({ code: "EIO" });
+    }
     expect(client.isDead()).toBe(true);
   });
 

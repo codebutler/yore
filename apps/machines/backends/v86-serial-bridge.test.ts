@@ -19,7 +19,24 @@ interface PostedSerialMessage {
 
 function fakeWorker() {
   const posted: PostedSerialMessage[] = [];
-  return { posted, postMessage: (m: unknown) => posted.push(m as PostedSerialMessage) };
+  return {
+    posted,
+    postMessage: (message: unknown) => {
+      if (
+        message === null ||
+        typeof message !== "object" ||
+        !("type" in message) ||
+        message.type !== "serial-in" ||
+        !("uart" in message) ||
+        typeof message.uart !== "number" ||
+        !("data" in message) ||
+        !(message.data instanceof Uint8Array)
+      ) {
+        throw new Error("Unexpected worker serial message");
+      }
+      posted.push({ type: message.type, uart: message.uart, data: message.data });
+    },
+  };
 }
 
 test("host→guest: channel.write posts a serial-in message with the uart", () => {
@@ -34,7 +51,9 @@ test("host→guest: channel.write posts a serial-in message with the uart", () =
 
 test("guest→host: deliver() reaches the channel's onData; no-op before it's set", () => {
   const bridge = createSerialBridge(fakeWorker(), 1);
-  expect(() => bridge.deliver(new Uint8Array([1]))).not.toThrow();
+  expect(() => {
+    bridge.deliver(new Uint8Array([1]));
+  }).not.toThrow();
   const got: (Iterable<unknown> | ArrayLike<unknown>)[] = [];
   bridge.channel.onData((b) => got.push(b));
   bridge.deliver(new Uint8Array([4, 5]));
@@ -84,7 +103,9 @@ test("virtio host→guest: channel.write posts a vserial-in message with the por
 
 test("virtio guest→host: deliver() reaches onData; no-op before it's set", () => {
   const bridge = createVirtioSerialBridge(fakeVWorker(), 1);
-  expect(() => bridge.deliver(new Uint8Array([1]))).not.toThrow();
+  expect(() => {
+    bridge.deliver(new Uint8Array([1]));
+  }).not.toThrow();
   const got: (Iterable<unknown> | ArrayLike<unknown>)[] = [];
   bridge.channel.onData((b) => got.push(b));
   bridge.deliver(new Uint8Array([4, 5]));

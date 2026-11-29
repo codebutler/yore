@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   setTestingHost,
@@ -10,13 +11,18 @@ import {
 } from "./testing/internal/host.ts";
 import { Fake, Snapshot, TestRun } from "./testing.ts";
 
-afterEach(() => setTestingHost(null));
+afterEach(() => {
+  setTestingHost(null);
+});
 
 test("without a runner, TestRun and Fake abort with NO_TEST", async () => {
   setTestingHost(null);
   expect(() => currentTest()).toThrow(/only inside a running test/);
   expect(() => Fake.files).toThrow(/only inside a running test/);
-  await expect(TestRun.start()).rejects.toThrow(/only inside a running test/);
+  {
+    expect(TestRun.start()).rejects.toThrow(/only inside a running test/);
+    await Promise.resolve();
+  }
   expect(() => currentTest()).toThrow(expect.objectContaining({ code: "NO_TEST" }));
 });
 
@@ -58,14 +64,21 @@ test("Fake.http.respond takes (url, body) or (url, status, body)", () => {
     ["https://a/", "hello", undefined],
     ["https://b/", "Not found", 404],
   ]);
-  expect(() => Fake.http.respond("https://c/", "x", "y")).toThrow(/status comes before the body/);
-  expect(() => Fake.http.respond("https://c/", 500)).toThrow(/needs the body/);
+  expect(() => {
+    Fake.http.respond("https://c/", "x", "y");
+  }).toThrow(/status comes before the body/);
+  expect(() => {
+    Fake.http.respond("https://c/", 500);
+  }).toThrow(/needs the body/);
 });
 
 test("one form driver is one TestForm; TestRun.start answers it", async () => {
   const driver = { name: "Form1" } as unknown as FormDriver;
-  driver.open = async () => driver;
-  const cx = { start: async () => driver, open: async () => driver } as unknown as TestingContext;
+  driver.open = () => fixturePromise(() => driver);
+  const cx = {
+    start: () => fixturePromise(() => driver),
+    open: () => fixturePromise(() => driver),
+  } as unknown as TestingContext;
   setTestingHost(() => cx);
   const form = await TestRun.start();
   expect(await TestRun.start()).toBe(form);
@@ -76,7 +89,10 @@ test("one form driver is one TestForm; TestRun.start answers it", async () => {
 
 test("runInTest scopes the test to the call: every member reads it before its first await", async () => {
   const driver = { name: "Form1" } as unknown as FormDriver;
-  const cx = { start: async () => driver, open: async () => driver } as unknown as TestingContext;
+  const cx = {
+    start: () => fixturePromise(() => driver),
+    open: () => fixturePromise(() => driver),
+  } as unknown as TestingContext;
   setTestingHost(null);
   const started = runInTest(cx, () => TestRun.start());
   // The scope ended when the call returned, before its promise settled.
@@ -91,8 +107,8 @@ test("Snapshot.of reads the test when called; matches uses that test, and says w
   const whole = { commands: [], width: 8, height: 6 } as unknown as FrameData;
   const driver = {
     name: "Form1",
-    paint: async () => frame,
-    snapshot: async () => whole,
+    paint: () => fixturePromise(() => frame),
+    snapshot: () => fixturePromise(() => whole),
   } as unknown as FormDriver;
   const asked: [FrameData, string][] = [];
   let answer: SnapshotComparison = {
@@ -103,11 +119,13 @@ test("Snapshot.of reads the test when called; matches uses that test, and says w
     expected: null,
   };
   const cx = {
-    start: async () => driver,
-    open: async () => driver,
-    snapshot: async (f: FrameData, name: string) => {
-      asked.push([f, name]);
-      return answer;
+    start: () => fixturePromise(() => driver),
+    open: () => fixturePromise(() => driver),
+    snapshot: (f: FrameData, name: string) => {
+      return fixturePromise(() => {
+        asked.push([f, name]);
+        return answer;
+      });
     },
   } as unknown as TestingContext;
   const form = await runInTest(cx, () => TestRun.start());
@@ -130,11 +148,17 @@ test("Snapshot.of reads the test when called; matches uses that test, and says w
     height: 3,
     expected: { width: 4, height: 3 },
   };
-  await expect(ofFrame.matches("board")).rejects.toThrow(
-    'Snapshot "board" differs (1 pixel) — review it in the Tests panel.',
-  );
+  {
+    expect(ofFrame.matches("board")).rejects.toThrow(
+      'Snapshot "board" differs (1 pixel) — review it in the Tests panel.',
+    );
+    await Promise.resolve();
+  }
   answer = { ...answer, differing: 0, expected: { width: 5, height: 3 } };
-  await expect(ofFrame.matches("board")).rejects.toThrow(
-    'Snapshot "board" is 4×3, expected 5×3 — review it in the Tests panel.',
-  );
+  {
+    expect(ofFrame.matches("board")).rejects.toThrow(
+      'Snapshot "board" is 4×3, expected 5×3 — review it in the Tests panel.',
+    );
+    await Promise.resolve();
+  }
 });

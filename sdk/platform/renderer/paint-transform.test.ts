@@ -1,10 +1,15 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { inverseTransformPoint, paintTransform, type PaintTransform } from "./paint-transform.ts";
 
 const rect = { left: 10, top: 20, right: 30, bottom: 30, width: 20, height: 10 };
 const lengths = (value: { unit: string; value?: number }, axis: "x" | "y") => {
   if (value.unit !== "percent") throw new Error("Unexpected length");
-  return (value.value! * (axis === "x" ? rect.width : rect.height)) / 100;
+  return (
+    (requireFixture(value.value, "paint-transform.test.ts:7: expected value.value") *
+      (axis === "x" ? rect.width : rect.height)) /
+    100
+  );
 };
 const point = (m: PaintTransform, x: number, y: number) => ({
   x: m[0] * x + m[2] * y + m[4],
@@ -28,7 +33,10 @@ test("transform percentages use own border dimensions and scale/rotate follow CS
   const actual = point(matrix, 12, 21);
   expect(actual.x).toBeCloseTo(18);
   expect(actual.y).toBeCloseTo(36);
-  const original = inverseTransformPoint(matrix, actual)!;
+  const original = requireFixture(
+    inverseTransformPoint(matrix, actual),
+    "paint-transform.test.ts:31: expected inverseTransformPoint(matrix, actual)",
+  );
   expect(original.x).toBeCloseTo(12);
   expect(original.y).toBeCloseTo(21);
 });

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -16,13 +17,22 @@ describe("bundled Wallops package", () => {
 
   test("preserves the upstream release except for server and SIZE metadata", () => {
     const bytes = Buffer.from(wallops, "latin1");
-    const header = parseMacBinary(bytes, bytes.length)!;
+    const header = requiredFixtureValue(
+      parseMacBinary(bytes, bytes.length),
+      "preserves the upstream release except for server and SIZE metadata requires parseMacBinary(bytes, bytes.length)",
+    );
     expect(header.type).toBe("APPL");
     expect(header.creator).toBe("WLOP");
     const fork = Buffer.from(
       bytes.subarray(header.rsrcOffset, header.rsrcOffset + header.rsrcLength),
     );
-    const size = listResources(fork)!.find((r) => r.type === "SIZE" && r.id === -1)!;
+    const size = requiredFixtureValue(
+      requiredFixtureValue(
+        listResources(fork),
+        "preserves the upstream release except for server and SIZE metadata requires listResources(fork)",
+      ).find((r) => r.type === "SIZE" && r.id === -1),
+      'preserves the upstream release except for server and SIZE metadata requires listResources(fork)!.find((r) => r.type === "SIZE" && r.id === -1)',
+    );
     expect(fork.readUInt16BE(size.offset + 4)).toBe(0x5a80);
     fork.writeUInt16BE(0x5a00, size.offset + 4);
     const server = fork.indexOf(Buffer.from("10.0.2.1\0"));

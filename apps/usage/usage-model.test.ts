@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, test, expect } from "bun:test";
 import {
   formatBytes,
@@ -143,8 +144,28 @@ describe("sunburst", () => {
     const dl = arcs.find((a) => a.node.path === "/Home/Downloads");
     const iso = arcs.find((a) => a.node.path === "/Home/Downloads/big.iso");
     expect(iso?.ring).toBe(2);
-    expect(iso!.a0).toBeGreaterThanOrEqual(dl!.a0);
-    expect(iso!.a1).toBeLessThanOrEqual(dl!.a1 + 1e-9);
+    expect(
+      requiredFixtureValue(
+        iso,
+        "children nest inside the parent's span on the next ring requires iso",
+      ).a0,
+    ).toBeGreaterThanOrEqual(
+      requiredFixtureValue(
+        dl,
+        "children nest inside the parent's span on the next ring requires dl",
+      ).a0,
+    );
+    expect(
+      requiredFixtureValue(
+        iso,
+        "children nest inside the parent's span on the next ring requires iso",
+      ).a1,
+    ).toBeLessThanOrEqual(
+      requiredFixtureValue(
+        dl,
+        "children nest inside the parent's span on the next ring requires dl",
+      ).a1 + 1e-9,
+    );
   });
   test("slivers below minAngle are dropped", () => {
     const arcs = layoutSunburst(tree, { minAngle: 1 }); // 1 rad — drops small ones

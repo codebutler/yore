@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -35,10 +36,15 @@ for (const scheme of ["light", "dark"] as const) {
       { variant: "connected" },
     )
       .bindValue(current)
-      .onChange((value) => current.set(value))
+      .onChange((value) => {
+        current.set(value);
+      })
       .pane("a", new Box().h(40));
     const root = new Box().flow("column").w(W).h(H).p(8).background(Color.window).children([tabs]);
-    const surface = kit.MakeSurface(W, H)!;
+    const surface = requireFixture(
+      kit.MakeSurface(W, H),
+      "skia-connected-tabs.test.ts:41: expected kit.MakeSurface(W, H)",
+    );
     const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
     const renderer = new SkiaWidgetRenderer();
     const mounted = root.mount(renderer, {
@@ -64,7 +70,7 @@ for (const scheme of ["light", "dark"] as const) {
       const tree = renderer.tree(root.id);
       tree.flush();
       renderer.draw(tree);
-      const rect = (id: string) => tree.layout.get(id)!.rect;
+      const rect = (id: string) => tree.layout.get(id).rect;
       const [first, second] = tabs.strip.childNodes;
       const strip = rect(tabs.strip.id);
       const selected = rect(first.id);
@@ -75,15 +81,21 @@ for (const scheme of ["light", "dark"] as const) {
       expect(other.top + other.height).toBe(strip.top + strip.height - 1);
 
       const image = surface.makeImageSnapshot();
-      const pixels = image.readPixels(0, 0, {
-        width: W,
-        height: H,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: W,
+          height: H,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-connected-tabs.test.ts:78: expected image.readPixels(0, 0, { width: W, height: H, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+      );
       if (process.env.YORE_SKIA_TABS_PNG) {
-        const png = image.encodeToBytes()!;
+        const png = requireFixture(
+          image.encodeToBytes(),
+          "skia-connected-tabs.test.ts:86: expected image.encodeToBytes()",
+        );
         writeFileSync(`${process.env.YORE_SKIA_TABS_PNG}-${scheme}.png`, png);
       }
       image.delete();

@@ -3,14 +3,18 @@
 // opaque canvas capability and input values rather than manufacturing host
 // objects itself.
 
-/* eslint-disable */
-// @ts-nocheck — the vendored Emscripten runtime asks for browser globals in a
-// Worker. Keep this implementation isolated here, below the app boundary.
-
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
-import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
+import {
+  createLegacyWorkerInputEvent,
+  type LegacyWorkerInputValues,
+} from "./legacy-worker-input-event.ts";
 import { createLegacyScriptProcessor } from "./legacy-worker-script-processor.ts";
+
+// Worker-only transport, independent of the DOM Window.postMessage overloads.
+const worker = globalThis as unknown as {
+  postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
+};
 
 const noop = () => {};
 
@@ -25,7 +29,7 @@ function styleStub() {
   };
 }
 
-function eventSurface(extra) {
+function eventSurface<T extends object>(extra: T) {
   const events = new EventTarget();
   return Object.assign(events, {
     addEventListener: events.addEventListener.bind(events),
@@ -35,18 +39,21 @@ function eventSurface(extra) {
   });
 }
 
-function wrapCanvas(surface) {
-  surface.id ||= "canvas";
-  surface.style = styleStub();
-  surface.getBoundingClientRect = () => ({
-    left: 0,
-    top: 0,
-    x: 0,
-    y: 0,
-    width: surface.width,
-    height: surface.height,
-    right: surface.width,
-    bottom: surface.height,
+function wrapCanvas(surface: OffscreenCanvas | SoftwareCanvas) {
+  const oldId: unknown = Reflect.get(surface, "id");
+  const wrapped = Object.assign(surface, {
+    id: oldId || "canvas",
+    style: styleStub(),
+    getBoundingClientRect: () => ({
+      left: 0,
+      top: 0,
+      x: 0,
+      y: 0,
+      width: surface.width,
+      height: surface.height,
+      right: surface.width,
+      bottom: surface.height,
+    }),
   });
   Object.defineProperty(surface, "clientWidth", {
     get: () => surface.width,
@@ -56,19 +63,34 @@ function wrapCanvas(surface) {
     get: () => surface.height,
     configurable: true,
   });
-  surface.setAttribute = noop;
-  surface.getAttribute = () => null;
-  surface.focus = noop;
-  surface.blur = noop;
-  surface.parentNode = null;
-  surface.ownerDocument = self.document;
-  surface.requestPointerLock = noop;
-  surface.requestFullscreen = () => Promise.resolve();
-  surface.toDataURL = () => "data:,";
-  return surface;
+  const ownerDocument: unknown = Reflect.get(globalThis, "document");
+  return Object.assign(wrapped, {
+    setAttribute: noop,
+    getAttribute: () => null,
+    focus: noop,
+    blur: noop,
+    parentNode: null,
+    ownerDocument,
+    requestPointerLock: noop,
+    requestFullscreen: () => Promise.resolve(),
+    toDataURL: () => "data:,",
+  });
 }
 
-let audioDriver = null;
+let audioDriver: ReturnType<typeof createLegacyScriptProcessor> | null = null;
+
+function audioError(error: unknown): string {
+  const message = (error as { message?: unknown } | null)?.message;
+  // The legacy worker error protocol uses JavaScript string coercion, including guest objects.
+  // oxlint-disable-next-line typescript/restrict-plus-operands
+  return "audio onaudioprocess: " + (message || error);
+}
+
+function legacyFaultSuffix(value: unknown): string {
+  // Match the guest error envelope's legacy concatenation (including a throwing Symbol).
+  // oxlint-disable-next-line typescript/restrict-plus-operands
+  return "" + value;
+}
 
 function fakeAudioContext(dropSilent = true) {
   const sampleRate = 44100;
@@ -81,33 +103,35 @@ function fakeAudioContext(dropSilent = true) {
     },
     destination: {},
     listener: {},
-    createScriptProcessor(bufferSize, _inputChannels, outputChannels) {
+    createScriptProcessor(bufferSize: number, _inputChannels: number, outputChannels: number) {
       const driver = createLegacyScriptProcessor({
         sampleRate,
         bufferSize,
         outputChannels,
         dropSilent,
-        onError: (error) =>
-          self.postMessage({
+        onError: (error) => {
+          worker.postMessage({
             type: "err",
-            text: "audio onaudioprocess: " + (error?.message || error),
-          }),
-        onFrame: (planar) =>
-          self.postMessage(
+            text: audioError(error),
+          });
+        },
+        onFrame: (planar) => {
+          worker.postMessage(
             { type: "audio", sampleRate, bufferSize, channels: planar },
             planar.map((samples) => samples.buffer),
-          ),
+          );
+        },
       });
       audioDriver = driver;
       return driver.node;
     },
-    createBuffer(channels, length, rate) {
+    createBuffer(channels: number, length: number, rate: number) {
       const planar = Array.from({ length: channels }, () => new Float32Array(length));
       return {
         numberOfChannels: channels,
         length,
         sampleRate: rate,
-        getChannelData: (channel) => planar[channel],
+        getChannelData: (channel: number) => planar[channel],
       };
     },
     createBufferSource: () => ({ connect: noop, start: noop, stop: noop, buffer: null }),
@@ -122,12 +146,12 @@ function fakeAudioContext(dropSilent = true) {
   };
 }
 
-function inputEvent(kind, data, charCode) {
+function inputEvent(kind: string, data: LegacyWorkerInputValues, charCode?: number) {
   return createLegacyWorkerInputEvent(
     kind,
     data,
     {
-      view: self.window,
+      view: globalThis,
       detail: "reported",
       offsets: true,
       wheel: "delta",
@@ -140,6 +164,7 @@ declare const sdlCanvasCapability: unique symbol;
 export interface SdlCanvasTransfer {
   readonly width: number;
   readonly height: number;
+  readonly type?: "native-pixel-surface";
 }
 
 export interface SdlCanvasCapability {
@@ -150,18 +175,27 @@ export interface SdlWorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
    *  commit a display-paced host needs (the engine cannot be asked to post it). */
   canvas(value: SdlCanvasTransfer | null | undefined, onCommit?: () => void): SdlCanvasCapability;
-  dispatchInput(data: { readonly ev: "mouse" | "key"; readonly kind: string }): void;
+  dispatchInput(
+    data: LegacyWorkerInputValues & {
+      readonly ev: "mouse" | "key";
+      readonly kind: string;
+      readonly fx?: number;
+      readonly fy?: number;
+    },
+  ): void;
   stopAudio(): void;
 }
 
 export function installSdlWorkerHost(
   options: { keyboardTarget?: "canvas" | "window"; dropSilent?: boolean } = {},
 ): SdlWorkerHost {
-  const surfaces = new Map();
-  if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
+  const surfaces = new Map<ReturnType<typeof wrapCanvas>, ReturnType<typeof wrapCanvas>>();
+  if (typeof OffscreenCanvas === "undefined")
+    Object.assign(globalThis, { OffscreenCanvas: SoftwareCanvas });
   self.addEventListener("error", (event) => {
     try {
-      self.postMessage({
+      const fault = event.error as { stack?: unknown } | null;
+      worker.postMessage({
         type: "err",
         text:
           "UNCAUGHT: " +
@@ -169,20 +203,23 @@ export function installSdlWorkerHost(
           " @ " +
           (event.filename || "") +
           ":" +
-          (event.lineno || "") +
+          String(event.lineno || "") +
           "\n" +
-          ((event.error && event.error.stack) || ""),
+          legacyFaultSuffix((fault && fault.stack) || ""),
       });
     } catch {}
   });
-  self.window = self;
-  self.scrollX = self.scrollY = 0;
-  self.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
-  self.document = eventSurface({
+  Object.assign(globalThis, {
+    window: globalThis,
+    scrollX: 0,
+    scrollY: 0,
+    screen: { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 },
+  });
+  const document = eventSurface({
     getElementById: () => null,
     querySelector: () => null,
     querySelectorAll: () => [],
-    createElement: (tag) =>
+    createElement: (tag: unknown) =>
       String(tag).toLowerCase() === "canvas"
         ? wrapCanvas(new OffscreenCanvas(1, 1))
         : { style: styleStub(), addEventListener: noop, getContext: () => null },
@@ -197,19 +234,27 @@ export function installSdlWorkerHost(
     pointerLockElement: null,
   });
   Object.assign(self, {
+    document,
     innerWidth: 1920,
     innerHeight: 1080,
     devicePixelRatio: 1,
     matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
   });
-  self.AudioContext = function () {
+  const AudioContext = function () {
     return fakeAudioContext(options.dropSilent ?? true);
   };
-  self.webkitAudioContext = self.AudioContext;
+  Object.assign(self, { AudioContext, webkitAudioContext: AudioContext });
   if (typeof self.requestAnimationFrame !== "function") {
-    self.requestAnimationFrame = (callback) => setTimeout(() => callback(performance.now()), 16);
-    self.cancelAnimationFrame = (id) => clearTimeout(id);
+    Object.assign(self, {
+      requestAnimationFrame: (callback: (timestamp: number) => void) =>
+        setTimeout(() => {
+          callback(performance.now());
+        }, 16),
+      cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
+        clearTimeout(id);
+      },
+    });
   }
 
   return {
@@ -217,23 +262,24 @@ export function installSdlWorkerHost(
       const surface = wrapCanvas(
         value?.type === "native-pixel-surface"
           ? new SoftwareCanvas(value.width, value.height)
-          : value || new OffscreenCanvas(640, 480),
+          : (value as OffscreenCanvas | null | undefined) || new OffscreenCanvas(640, 480),
       );
       if (value && onCommit) watchCanvasCommits(surface, onCommit);
       surfaces.set(surface, surface);
-      return surface;
+      // The capability is deliberately opaque outside this worker adapter.
+      return surface as unknown as SdlCanvasCapability;
     },
     dispatchInput(data) {
-      const surface = [...surfaces.values()][0];
+      const surface = surfaces.values().next().value;
       if (!surface) return;
       const x = data.fx != null ? Math.round(data.fx * surface.width) : data.x || 0;
       const y = data.fy != null ? Math.round(data.fy * surface.height) : data.y || 0;
       const event = inputEvent(data.kind, { ...data, x, y });
       const target =
         data.ev === "key" && options.keyboardTarget === "window"
-          ? self.window
+          ? self
           : data.kind === "mouseup"
-            ? self.document
+            ? document
             : surface;
       target.dispatchEvent(event);
       if (

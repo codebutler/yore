@@ -12,6 +12,7 @@
 //
 // Pure (node:fs reads the map only): no git, no TypeScript, headless.
 
+import { z } from "zod";
 import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 
@@ -23,13 +24,26 @@ export const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$|\.fixture\.[cm]?[jt]sx?$/
 export const SOURCE_FILE = /\.([cm]?[jt]sx?)$/;
 
 /**
- * @typedef {{ id: string, title: string, moves: Record<string, string> }} Area
+ * @typedef {{ id: string, title: string, moves: Record<string, string>, applied?: boolean, review?: string[] }} Area
  * @typedef {{ areas: Area[] }} TreeMap
  */
 
+// Keep extra metadata when the codemod writes the map back to disk.
+const treeMapSchema = z.looseObject({
+  areas: z.array(
+    z.looseObject({
+      id: z.string(),
+      title: z.string(),
+      moves: z.record(z.string(), z.string()),
+      applied: z.boolean().optional(),
+      review: z.array(z.string()).optional(),
+    }),
+  ),
+});
+
 /** @param {string} root @param {string} [mapPath] @returns {TreeMap} */
 export function loadTreeMap(root, mapPath = DEFAULT_MAP) {
-  const map = JSON.parse(readFileSync(join(root, mapPath), "utf8"));
+  const map = treeMapSchema.parse(JSON.parse(readFileSync(join(root, mapPath), "utf8")));
   validateMapShape(map);
   return map;
 }
@@ -37,6 +51,7 @@ export function loadTreeMap(root, mapPath = DEFAULT_MAP) {
 /** Shape errors that no tree state can excuse. @param {TreeMap} map */
 export function validateMapShape(map) {
   const errors = [];
+  /** @type {Map<string, string>} */
   const seenOld = new Map();
   for (const area of map.areas) {
     for (const [from, to] of Object.entries(area.moves)) {
@@ -45,14 +60,15 @@ export function validateMapShape(map) {
       if (from.startsWith("/") || to.startsWith("/") || from.includes(".."))
         errors.push(`area ${area.id}: ${from} → ${to}: paths are repo-relative`);
       if (seenOld.has(from))
-        errors.push(`area ${area.id}: ${from} is also mapped by area ${seenOld.get(from)}`);
+        errors.push(`area ${area.id}: ${from} is also mapped by area ${String(seenOld.get(from))}`);
       seenOld.set(from, area.id);
     }
   }
   if (errors.length) throw new Error(`tree map:\n  ${errors.join("\n  ")}`);
 }
 
-const baseOf = (/** @type {string} */ name) => name.replace(SOURCE_FILE, "");
+const baseOf = /** @param {string} name */ (/** @type {string} */ name) =>
+  name.replace(SOURCE_FILE, "");
 
 /**
  * The module a test file belongs to among `siblings` (file names in its
@@ -75,6 +91,7 @@ export function testOwner(name, siblings) {
 }
 
 /** The new name of test `name` whose owner `owner` moved to `ownerNew`. */
+/** @param {string} name @param {string} owner @param {string} ownerNew */
 export function followTest(name, owner, ownerNew) {
   const base = baseOf(owner);
   return posix.join(
@@ -160,6 +177,7 @@ export function createPathMapper(map) {
  * step with js/wren/gen/module-path.ts (the generator's own copy): the path,
  * extension dropped, a leading js/ or sdk/ dropped, a trailing /index dropped.
  */
+/** @param {string} tsPath */
 export function wrenModulePath(tsPath) {
   const path = tsPath.replace(/\.(ts|tsx|js|mjs)$/, "").replace(/^(js|sdk)\//, "");
   return path.replace(/\/index$/, "");

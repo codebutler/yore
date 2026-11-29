@@ -77,14 +77,15 @@ export class PictureBudget {
         : this.#protectedBytes + bytes <= this.ceiling
           ? this.ceiling
           : null;
-    for (const candidate of target === null ? [] : this.#entries.keys()) {
-      if (this.#bytes + bytes <= target!) break;
-      if (protectFrame && this.#used.get(candidate) === this.#generation) continue;
-      this.forget(candidate);
-      this.#evictions++;
-      for (const listener of this.#evictionListeners) listener();
-      candidate.releasePicture("evicted");
-    }
+    if (target !== null)
+      for (const candidate of this.#entries.keys()) {
+        if (this.#bytes + bytes <= target) break;
+        if (protectFrame && this.#used.get(candidate) === this.#generation) continue;
+        this.forget(candidate);
+        this.#evictions++;
+        for (const listener of this.#evictionListeners) listener();
+        candidate.releasePicture("evicted");
+      }
     if (this.#bytes + bytes > this.limit && (!protectFrame || this.#bytes + bytes > this.ceiling))
       return false;
     this.#entries.set(owner, bytes);

@@ -25,7 +25,6 @@
 // NHD is public domain (US Geological Survey). Staged state GDBs live at
 // prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/State/GDB/.
 
-// @ts-nocheck — build-time Node script (ogr2ogr + tippecanoe + xorriso; not SDK).
 import { execFile } from "node:child_process";
 import {
   mkdtempSync,
@@ -45,7 +44,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { buildIso } from "../../sdk/system/files/internal/iso-builder.ts";
+import { buildIso } from "../lib/iso-builder.ts";
 import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 
 const execFileP = promisify(execFile);
@@ -112,17 +111,21 @@ export const STATES = [
 
 // NHD layer → our tile layer + geometry. Waterbody + Area are polygon water;
 // Flowline is the stream/river network.
+/** @type {Array<{nhd:string,out:"water"|"rivers",type:string}>} */
 const LAYER_MAP = [
   { nhd: "NHDWaterbody", out: "water", type: "polygon" },
   { nhd: "NHDArea", out: "water", type: "polygon" },
   { nhd: "NHDFlowline", out: "rivers", type: "line" },
 ];
 
+/** @param {string} url
+ * @param {string} dest */
 async function download(url, dest) {
   // curl handles the S3 redirect + large files better than fetch buffering.
   await execFileP("curl", ["-fsSL", "-o", dest, url], { maxBuffer: 1 << 28 });
 }
 
+/** @param {string} dir */
 function findGdb(dir) {
   for (const name of readdirSync(dir)) if (name.endsWith(".gdb")) return join(dir, name);
   throw new Error(`no .gdb found in ${dir}`);
@@ -131,6 +134,9 @@ function findGdb(dir) {
 // ogr2ogr one NHD layer → LF-delimited GeoJSON features appended to `outPath`
 // (reprojected to WGS84, flattened to 2D, only the fields we keep). Returns true
 // if the layer existed. Some states lack NHDArea; tolerate a missing layer.
+/** @param {string} gdb
+ * @param {string} nhdLayer
+ * @param {string} outPath */
 async function ogrLayer(gdb, nhdLayer, outPath) {
   try {
     await execFileP(
@@ -163,12 +169,16 @@ async function ogrLayer(gdb, nhdLayer, outPath) {
 }
 
 // The size of a file, 0 when absent.
+/** @param {string} p */
 const sizeOf = (p) => (existsSync(p) ? statSync(p).size : 0);
 
 // tippecanoe → PMTiles. NHD is DENSE, so unlike the roads/terrain discs we let
 // tippecanoe drop by density at low zoom (default drop-rate + drop/coalesce-
 // densest-as-needed) so low-zoom tiles stay small; every feature survives at
 // maxZoom (the "zoom to the creek" level).
+/** @param {string} work
+ * @param {string[]} layerArgs
+ * @param {number} maxZoom */
 async function tileHydro(work, layerArgs, maxZoom) {
   const pmtiles = join(work, "terrain.pmtiles");
   await execFileP(
@@ -192,6 +202,9 @@ async function tileHydro(work, layerArgs, maxZoom) {
   return readFileSync(pmtiles);
 }
 
+/** @param {Uint8Array} pmtilesBytes
+ * @param {readonly number[]} bbox
+ * @param {string} builtFrom */
 export function packHydroIso(pmtilesBytes, bbox, builtFrom) {
   const meta = {
     version: 1,
@@ -213,6 +226,9 @@ export function packHydroIso(pmtilesBytes, bbox, builtFrom) {
 // — Alaska's flowlines OOM-aborted the national CI build when buffered whole.
 // The state's zip/GDB are dropped once converted so 51 states don't accumulate
 // on the runner disk.
+/** @param {string} state
+ * @param {string} cacheDir
+ * @param {{water:string,rivers:string}} ndjson */
 async function ingestState(state, cacheDir, ndjson) {
   const zip = join(cacheDir, `${state}.zip`);
   const gdbDir = join(cacheDir, state);
@@ -234,6 +250,7 @@ async function ingestState(state, cacheDir, ndjson) {
   rmSync(gdbDir, { recursive: true, force: true });
 }
 
+/** @param {{states:readonly string[],cacheDir:string}} options */
 export async function buildHydroIso({ states, cacheDir }) {
   const work = mkdtempSync(join(tmpdir(), "atlas-hydro-work-"));
   const ndjson = { water: join(work, "water.ndjson"), rivers: join(work, "rivers.ndjson") };
@@ -249,7 +266,11 @@ export async function buildHydroIso({ states, cacheDir }) {
     if (sizeOf(path) > 0) layerArgs.push("-L", `${out}:${path}`);
   const maxZoom = states.length <= 1 ? 10 : 12;
   const pmtiles = await tileHydro(work, layerArgs, maxZoom);
-  const iso = packHydroIso(pmtiles, [-125, 24, -66.5, 49.5], `NHD (${states.length} states)`);
+  const iso = packHydroIso(
+    pmtiles,
+    [-125, 24, -66.5, 49.5],
+    `NHD (${String(states.length)} states)`,
+  );
   rmSync(work, { recursive: true, force: true });
   return iso;
 }
@@ -266,7 +287,7 @@ async function main() {
     : statesArg === "all"
       ? STATES
       : statesArg
-        ? statesArg.split(",").map((s) => s.trim())
+        ? statesArg.split(",").map(/** @param {string} s */ (s) => s.trim())
         : null;
   if (!states) {
     console.error(
@@ -278,6 +299,7 @@ async function main() {
     const i = argv.indexOf("--cache");
     return i >= 0 ? argv[i + 1] : mkdtempSync(join(tmpdir(), "atlas-hydro-src-"));
   })();
+  if (!cacheDir) throw new Error("--cache requires a directory");
   mkdirSync(cacheDir, { recursive: true });
   const outArg = argv.indexOf("--out");
   const out =
@@ -286,9 +308,12 @@ async function main() {
       : sample
         ? join(HERE, "../../test-fixtures/atlas-hydro-sample.iso")
         : join(HERE, "../../data/atlas/_dist/atlas-hydro.iso");
+  if (!out) throw new Error("--out requires a file path");
   mkdirSync(dirname(out), { recursive: true });
 
-  console.log(`states: ${states.length}${sample ? " (DC sample)" : ""}  cache: ${cacheDir}`);
+  console.log(
+    `states: ${String(states.length)}${sample ? " (DC sample)" : ""}  cache: ${cacheDir}`,
+  );
   const iso = await buildHydroIso({ states, cacheDir });
   writeFileSync(out, iso);
   const sha256 = await sha256Hex(iso);
@@ -300,8 +325,10 @@ async function main() {
 }
 
 if (import.meta.main) {
-  main().catch((e) => {
-    console.error(e);
-    process.exit(1);
-  });
+  main().catch(
+    /** @param {unknown} e */ (e) => {
+      console.error(e);
+      process.exit(1);
+    },
+  );
 }

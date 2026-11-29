@@ -1,3 +1,5 @@
+import type { MethodDesc, PropDesc } from "../bindings/define.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { t, type WrenType } from "../bindings/types.ts";
 import { GENERATED_MODULES } from "../generated/index.ts";
@@ -131,7 +133,9 @@ describe("parse and print", () => {
       named: (n) => (n === "Contact" ? contact : null),
     });
     expect(type).toEqual(cls("List", [contact]));
-    expect(printType(type!)).toBe("List(of Contact)");
+    expect(printType(requireFixture(type, "typing.test.ts:134: expected type"))).toBe(
+      "List(of Contact)",
+    );
   });
 
   test("an unnamed record prints its keys", () => {
@@ -244,7 +248,9 @@ describe("assignable", () => {
     ["Fn", "Fn(Button)"],
   ];
   for (const [from, to] of YES) {
-    test(`${from} → ${to}`, () => expect(ok(from, to)).toBe(true));
+    test(`${from} → ${to}`, () => {
+      expect(ok(from, to)).toBe(true);
+    });
   }
 
   const NO: [string, string][] = [
@@ -268,7 +274,9 @@ describe("assignable", () => {
     ["Button", "Fn(Button)"],
   ];
   for (const [from, to] of NO) {
-    test(`${from} ↛ ${to}`, () => expect(ok(from, to)).toBe(false));
+    test(`${from} ↛ ${to}`, () => {
+      expect(ok(from, to)).toBe(false);
+    });
   }
 
   test("class objects are not instances", () => {
@@ -326,7 +334,9 @@ describe("fromWrenType (§ 4.1)", () => {
     [t.optional(t.enum(["a", "b"])), '"a" or "b" or Null'],
   ];
   for (const [w, printed] of CASES) {
-    test(`${printed}`, () => expect(printType(fromWrenType(w))).toBe(printed));
+    test(printed, () => {
+      expect(printType(fromWrenType(w))).toBe(printed);
+    });
   }
 
   test("a record keeps its fields and their optionality", () => {
@@ -398,18 +408,19 @@ describe("fromWrenType (§ 4.1)", () => {
     };
     for (const mod of GENERATED_MODULES) {
       for (const desc of mod.descriptors) {
-        const groups = [
+        const groups: Readonly<Record<string, MethodDesc | PropDesc>>[] = [
           "methods" in desc ? desc.methods : {},
           "props" in desc ? desc.props : {},
           "statics" in desc ? desc.statics : {},
         ];
         for (const group of groups) {
-          for (const member of Object.values(group ?? {})) {
+          for (const member of Object.values(group)) {
             // A generic method's own parameters are in scope (`each(of T)`).
-            const own = "typeParams" in member ? member.typeParams?.map((p) => p.name) : undefined;
-            if ("returns" in member) check(member.returns, own);
-            if ("params" in member) for (const p of Object.values(member.params)) check(p, own);
-            if ("type" in member) check(member.type);
+            if (member.kind === "method") {
+              const own = member.typeParams?.map((p) => p.name);
+              check(member.returns, own);
+              for (const p of Object.values(member.params)) check(p, own);
+            } else check(member.type);
           }
         }
       }

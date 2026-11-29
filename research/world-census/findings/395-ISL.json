@@ -1,0 +1,655 @@
+{
+  "schema": 1,
+  "entity": "395-ISL",
+  "status": "complete",
+  "researchedBy": ["nc-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "is"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["dcw-original", "egm-old", "iscgm", "natural-earth"],
+      "note": "seeded sources"
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["is50v"],
+      "searches": ["is-nma"]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["r2-web-is-hagstofa"]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": ["nsi-sogugrunnur-sveitarfelagamarka"],
+      "searches": ["en-hgis-nordic", "r2-web-is-hgis"]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["ia-en-commercial", "ia-is-commercial"]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["ia-en-archive", "ia-is-archive"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["b2find", "dataverse", "zenodo"],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 10,694 km in 816 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 0%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "id": "is50v",
+      "name": "IS 50V (digital 1:50,000 base map of Iceland), versions 1.0 onward",
+      "publisher": "Landmælingar Íslands",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: the lmi.is report PDFs found in search listings returned 404 on HEAD (2026-11-24)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://inspire-geoportal.ec.europa.eu/srv/api/records/AED93950-4043-4D42-B8F8-C118611F33C9",
+          "note": "INSPIRE record for the place-name layer of IS 50V (search listing)"
+        }
+      ],
+      "languages": ["is"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Version 1.0 report dated January 2004; an LMÍ document implies the first version dates to roughly 2001–2002. Version 2.0 revised place names in 2007. Archived 2000s releases not located."
+    },
+    {
+      "id": "nsi-sogugrunnur-sveitarfelagamarka",
+      "name": "Mörk: Sögugrunnur sveitarfélagamarka (municipal boundary history database)",
+      "publisher": "Náttúrufræðistofnun Íslands (with Landmælingar Íslands)",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown (GeoNetwork record)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "search-result summary only; record not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://gatt.natt.is/geonetwork/srv/api/records/%7BC544E41F-CDEF-4BA0-AE14-294152F2E91A%7D",
+          "note": "GeoNetwork record titled 'Mörk - Sögugrunnur sveitarfélagamarka'"
+        }
+      ],
+      "languages": ["is"],
+      "verified": false,
+      "caveats": "Boundary history of Iceland's municipalities (63 in 2024); the dated range and format were not read.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmis10 / gmis20 or any ISCGM Global Map release for Iceland",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Iceland digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Iceland GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Iceland road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 1 datasets matched 'road map'; top titles are surveys and climate data (e.g. International Energy Agency World Energy). No map or road data for this entity."
+    },
+    {
+      "id": "is-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Landmælingar Íslands IS 50V saga fyrsta stafræna kortagrunn 1990 örnefni",
+      "language": "is",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": ["is50v"],
+      "note": "IS 50V first version c. 2001–02 (report v1.0 dated 2004); nothing from 1990."
+    },
+    {
+      "id": "en-hgis-nordic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS Sweden Norway Denmark Finland Iceland administrative boundaries 1980-2007 historical dataset municipality boundaries Nordic Historical GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "No Icelandic result."
+    },
+    {
+      "id": "ia-is-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Ísland\" AND (\"geisladiskur\" OR \"stafrænt kort\" OR \"leiðarskipuleggjandi\") AND mediatype:(software OR cdrom OR data)",
+      "language": "is",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 2 full-text matches). None is a map-data or map-software product for this entity (top matches: win98se-icelandic-upgrade-x05-2903 (Microsoft Windows 98 Second Edition (Ice, 1999); win98se-icelandic-oem-x05-29253 (Microsoft Windows 98 Second Edition (Ice, 1999))."
+    },
+    {
+      "id": "ia-is-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Ísland\" AND (\"vegaatlas\" OR \"götukort\" OR \"borgarkort\") AND (\"geisladiskur\" OR \"stafrænt kort\")",
+      "language": "is",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Iceland\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Iceland\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 152 full-text matches). None is a map-data or map-software product for this entity (top matches: github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2023); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
+    },
+    {
+      "id": "r2-web-is-hagstofa",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Hagstofa Íslands stafrænt kort sveitarfélög mörk landfræðileg gögn Landmælingar Íslands",
+      "language": "is",
+      "category": "statistics",
+      "result": "none",
+      "note": "Hagstofa's geodata found is the 2021 Minor Statistical Output Areas (INSPIRE, GeoPackage, ISN2016) and regional codes, all after 2007; nothing for 1980-2007.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-is-hgis",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Hagstofa Íslands stafrænt kort sveitarfélög mörk ... Landmælingar Íslands IS 50V saga (same result page as r2-web-is-hagstofa)",
+      "language": "is",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": ["nsi-sogugrunnur-sveitarfelagamarka"],
+      "note": "A municipal boundary history database at Náttúrufræðistofnun turned up.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    }
+  ],
+  "manual": [],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Iceland digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Iceland GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "is",
+      "host": "leitir.is (National and University Library of Iceland)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "robots.txt Disallow: /discovery/search, /primaws; not queried",
+      "attempts": ["2026-11-25T00:55Z robots.txt HTTP 200"]
+    }
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "is"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "is-simaskra-internet-1998",
+        "name": "Símaskrá Landssímans á Internetinu (online telephone directory)",
+        "publisher": "Landssími Íslands hf.",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": 1998,
+        "years": [
+          {
+            "from": 1998,
+            "to": 1998,
+            "basis": "release"
+          }
+        ],
+        "vintage": "free online access opened 24 June 1998; described as updated daily (decision of 1999)",
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://www.samkeppni.is/media/samkeppnisrad/akvardanir/1999/akv0599.pdf",
+            "note": "Samkeppnisráð decision 5/1999: Landssíminn opened free Internet access to its phone directory on 24 June 1998; directory database records were also sold per name (price list of 8 April 1998)"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Ísland\" OR \"Iceland\") OR subject:(\"Ísland\" OR \"Iceland\") OR description:(\"Ísland\" OR \"Iceland\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR símaskrá) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR símaskrá)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 20, all unrelated"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "is",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "is-ia-1",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(\"símaskrá\" OR \"símaskráin\" OR simaskra) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "is",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "is-web-1",
+        "where": "WebSearch (shared budget)",
+        "query": "Símaskráin geisladiskur OR \"á geisladiski\" Landssíminn 1997 OR 1999 OR 2001",
+        "result": "hit",
+        "sources": [
+          "is-simaskra-internet-1998"
+        ],
+        "note": "no CD-ROM edition found"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Landssíminn's online directory (1998) confirmed by a competition-authority decision; no CD-ROM found."
+  }
+}

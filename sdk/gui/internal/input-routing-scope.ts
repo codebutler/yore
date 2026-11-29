@@ -1,3 +1,4 @@
+import { requiredValue } from "./invariant.ts";
 import type {
   KeyInput,
   KeySequenceRoute,
@@ -44,7 +45,7 @@ export interface RootKeyRoute {
   readonly shortcut: (input: KeyInput) => WidgetEventResponse;
   readonly keyDefault: (id: WidgetId, input: KeyInput) => ControlKeyDefault;
   readonly keyAlive: (id: WidgetId) => boolean;
-  readonly replayKeyDefault: (id: WidgetId | null, input: KeyInput) => string | void;
+  readonly replayKeyDefault: (id: WidgetId | null, input: KeyInput) => string | undefined;
   readonly runDeferredCommands: (input: KeyInput, id: WidgetId | null) => boolean;
   readonly rendererDefault: (
     id: FocusOwner<RootKeyRoute>["id"],
@@ -210,8 +211,12 @@ export class InputRoutingScope {
     this.#routes.add(record);
 
     return {
-      deliver: (input) => this.#deliver(record, input),
-      cancel: () => this.#cancel(record),
+      deliver: (input) => {
+        this.#deliver(record, input);
+      },
+      cancel: () => {
+        this.#cancel(record);
+      },
     };
   }
 
@@ -305,7 +310,7 @@ export class InputRoutingScope {
     );
   }
 
-  #deliver(record: SequenceRoute, input: KeyInput): boolean | void {
+  #deliver(record: SequenceRoute, input: KeyInput): void {
     if (record.completed) return;
     record.deliveryDepth++;
     let failed = false;
@@ -347,7 +352,8 @@ export class InputRoutingScope {
     }
 
     const cleanup: unknown[] = [];
-    if (record.completed) {
+    const isCompleted = () => record.completed;
+    if (isCompleted()) {
       cleanup.push(...this.#cancelOperations(record));
     } else if (record.retirementPending) {
       try {
@@ -358,7 +364,7 @@ export class InputRoutingScope {
       // A nested terminal sample may already have completed the broker route,
       // making its lease inert while this outer delivery still owns newly
       // admitted operations. Finalize that local ownership synchronously.
-      if (!record.completed) cleanup.push(...this.#completeRecord(record));
+      if (!isCompleted()) cleanup.push(...this.#completeRecord(record));
     } else if (record.terminalPending) {
       cleanup.push(...this.#completeRecord(record));
     }
@@ -498,7 +504,11 @@ export class InputRoutingScope {
         );
       if (replayResponse.type === "ignored" && route.fallback)
         replayResponse = withKeyHold(shortcut, () =>
-          this.#leadShortcut(route.fallback!, owner?.root ?? lead, sample),
+          this.#leadShortcut(
+            requiredValue(route.fallback, "Keyboard fallback route is unavailable"),
+            owner?.root ?? lead,
+            sample,
+          ),
         );
       const answer = shortcut.commit(suppressesDefault(replayResponse));
       if (answer.held || answer.prevented || suppressesDefault(replayResponse)) return "shortcut";
@@ -519,7 +529,10 @@ export class InputRoutingScope {
     });
     if (owner)
       response = withKeyHold(publicHold, () => owner.root.publicKey(owner.id, routedInput));
-    else if (lead?.rootKey) response = withKeyHold(publicHold, () => lead.rootKey!(routedInput));
+    else if (lead?.rootKey) {
+      const key = lead.rootKey;
+      response = withKeyHold(publicHold, () => key.call(lead, routedInput));
+    }
     if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
     const publicAnswer = publicHold.commit(suppressesDefault(response));
     if (publicAnswer.prevented) response = mergeResponse(response, { type: "prevent-default" });
@@ -562,7 +575,11 @@ export class InputRoutingScope {
     const fallbackResponse =
       response.type === "ignored" && routedInput.kind === "down" && route.fallback
         ? withKeyHold(shortcutHold, () =>
-            this.#leadShortcut(route.fallback!, owner?.root ?? lead, routedInput),
+            this.#leadShortcut(
+              requiredValue(route.fallback, "Keyboard fallback route is unavailable"),
+              owner?.root ?? lead,
+              routedInput,
+            ),
           )
         : ({ type: "ignored" } as const);
     response = mergeResponse(response, fallbackResponse);
@@ -647,7 +664,7 @@ function sequenceTrace(route: CapturedRoute): Record<string, unknown> {
 }
 
 const environmentScopes = new WeakMap<object, InputRoutingScope>();
-const installedScopes = new WeakSet<object>();
+const installedScopes = new WeakSet();
 
 /** GUI-owned environment scope without adding a GUI runtime dependency to
  * UiEnvironment. */

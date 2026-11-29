@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { domInputOwner } from "./input-owner.ts";
 import type { WindowHandle } from "./window.ts";
@@ -102,7 +103,7 @@ function withModalDom(
   } finally {
     for (const name of names) {
       const value = previous.get(name);
-      if (value === undefined) delete globals[name];
+      if (value === undefined) Reflect.deleteProperty(globals, name);
       else globals[name] = value;
     }
   }
@@ -114,14 +115,17 @@ const frame = { _platformElement: () => nativeFrame } as unknown as WindowHandle
 test("hostModal blocks the page, reports a backdrop press, and gives everything back on close", () => {
   withModalDom(({ body, prior, cancelledFrames, closeTimers }) => {
     const capability = createModalHost();
-    const host = body.children.at(-1)!;
+    const host = requireFixture(
+      body.children.at(-1),
+      "dialog-host.test.ts:117: expected body.children.at(-1)",
+    );
     let dismissals = 0;
     const backdrop = hostModal(frame, capability, { onDismiss: () => dismissals++ });
     expect(domInputOwner(host as unknown as Element)).toBe(nativeFrame);
     expect(prior.inert).toBe(true);
     expect(host.inert).toBe(false);
     backdrop.place({ left: 0, top: 0, width: 800, height: 600, zIndex: 801 });
-    expect(host.children[0]!.style).toMatchObject({ width: "800px", height: "600px" });
+    expect(host.children[0].style).toMatchObject({ width: "800px", height: "600px" });
     host.dispatchEvent(new Event("mousedown"));
     expect(dismissals).toBe(1);
 
@@ -132,19 +136,24 @@ test("hostModal blocks the page, reports a backdrop press, and gives everything 
     expect(prior.focusCount).toBe(0);
     expect(cancelledFrames).toEqual([1]);
     // The backdrop fades out inline before the host is removed.
-    expect(host.children[0]!.style.opacity).toBe("0");
+    expect(host.children[0].style.opacity).toBe("0");
     host.dispatchEvent(new Event("mousedown"));
     expect(dismissals).toBe(1);
-    closeTimers[0]!();
+    closeTimers[0]();
     expect(host.removed).toBe(true);
-    expect(() => backdrop.close()).not.toThrow();
+    expect(() => {
+      backdrop.close();
+    }).not.toThrow();
   });
 });
 
 test("hostModal disposal removes the host at once", () => {
   withModalDom(({ body, prior }) => {
     const capability = createModalHost();
-    const host = body.children.at(-1)!;
+    const host = requireFixture(
+      body.children.at(-1),
+      "dialog-host.test.ts:147: expected body.children.at(-1)",
+    );
     const backdrop = hostModal(frame, capability, {});
     backdrop.dispose();
     expect(prior.inert).toBe(false);
@@ -185,8 +194,8 @@ test("the sheet genie steps the shared motion on the mesh clock", async () => {
   );
   const dismiss = source.slice(source.indexOf("const performDismiss"));
   for (const part of [appear, dismiss]) {
-    expect(part).toContain("onFrame: (raw) => motion.step(raw)");
-    expect(part).toContain("onBeforeFinish: () => motion.step(1)");
+    expect(part).toMatch(/onFrame:\s*\(raw\)\s*=>\s*\{\s*motion\.step\(raw\);\s*\}/);
+    expect(part).toMatch(/onBeforeFinish:\s*\(\)\s*=>\s*\{\s*motion\.step\(1\);\s*\}/);
     expect(part).toContain("motion.slide()");
   }
 });

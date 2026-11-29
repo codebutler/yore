@@ -12,6 +12,7 @@ const root = resolve(import.meta.dir, "..");
 const output = join(root, "apps/executor/icons");
 await mkdir(output, { recursive: true });
 
+/** @param {string} name @param {NonNullable<ReturnType<typeof decodeIconFamily>>} icon */
 function writeIcon(name, icon) {
   const png = new PNG({ width: icon.size, height: icon.size });
   png.data.set(icon.rgba);
@@ -36,7 +37,7 @@ if (!browserFork) throw new Error("Browser resource fork is missing");
 const browserIcon = decodeIconFamily(browserFork, 100);
 if (!browserIcon) throw new Error("Browser filing cabinet icon is missing");
 await writeIcon("Browser", browserIcon);
-console.log(`Browser: ${browserIcon.size}×${browserIcon.size}`);
+console.log(`Browser: ${String(browserIcon.size)}×${String(browserIcon.size)}`);
 
 for (const name of ["TeachText", "Flynn", "MacPaint", "Geomys", "Wallops"]) {
   const bytes = await readFile(join(root, "vendor/executor/apps", `${name}.bin`));
@@ -49,5 +50,5 @@ for (const name of ["TeachText", "Flynn", "MacPaint", "Geomys", "Wallops"]) {
   });
   if (!icon) throw new Error(`${name}: no original icon`);
   await writeIcon(name, icon);
-  console.log(`${name}: ${icon.size}×${icon.size}`);
+  console.log(`${name}: ${String(icon.size)}×${String(icon.size)}`);
 }

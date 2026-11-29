@@ -1,3 +1,6 @@
+import { required as strictFixture } from "../../sdk/std/testing/required.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -32,13 +35,13 @@ test("a startup failure arriving during shutdown still rejects closed with its e
   expect(
     await closing.then(
       () => "success",
-      (error) => error,
+      (error: unknown) => error,
     ),
   ).toBeUndefined();
   expect(
     await lifetime.closed.then(
       () => "success",
-      (error) => error,
+      (error: unknown) => error,
     ),
   ).toBeUndefined();
 });
@@ -103,10 +106,13 @@ test("native identity roundtrip preserves key byte view, nested preferences and 
     };
     await owner.writeNeighborIdentity(neighbors);
     owner.dispose();
-    await expect(owner.getIdentity()).rejects.toThrow("disposed");
+    {
+      expect(owner.getIdentity()).rejects.toThrow("disposed");
+      await Promise.resolve();
+    }
     const reopened = createNativeIdentity(directory);
     try {
-      const restored = (await reopened.getIdentity())!;
+      const restored = required(await reopened.getIdentity(), "scripts/native/desktop.test.ts:109");
       expect(restored).toEqual(original);
       expect(restored.nostrPrivKey).toBeInstanceOf(Uint8Array);
       expect(restored.nostrPrivKey.byteLength).toBe(32);
@@ -127,21 +133,32 @@ test("native checkout asset reads honor containment and cancellation", async () 
   try {
     await writeFile(join(directory, "asset.txt"), "direct checkout");
     const requests: string[] = [];
-    const assets = checkoutAssets(directory, async (url) => {
-      requests.push(url);
-      return url.endsWith("/thumb.png")
-        ? new Response(new Uint8Array([7, 8, 9]))
-        : new Response("missing", { status: 404 });
+    const assets = checkoutAssets(directory, (url) => {
+      return promiseFrom(() => {
+        requests.push(url);
+        return url.endsWith("/thumb.png")
+          ? new Response(new Uint8Array([7, 8, 9]))
+          : new Response("missing", { status: 404 });
+      });
     });
     expect(new TextDecoder().decode(await assets.read("/asset.txt"))).toBe("direct checkout");
     expect(
       new TextDecoder().decode(await assets.read(pathToFileURL(join(directory, "asset.txt")).href)),
     ).toBe("direct checkout");
-    await expect(assets.read(pathToFileURL(join(tmpdir(), "outside.txt")).href)).rejects.toThrow(
-      "outside checkout",
-    );
-    await expect(assets.read("../escape")).rejects.toThrow("outside checkout");
-    await expect(assets.read("ftp://example.com/file")).rejects.toThrow("outside checkout");
+    {
+      expect(assets.read(pathToFileURL(join(tmpdir(), "outside.txt")).href)).rejects.toThrow(
+        "outside checkout",
+      );
+      await Promise.resolve();
+    }
+    {
+      expect(assets.read("../escape")).rejects.toThrow("outside checkout");
+      await Promise.resolve();
+    }
+    {
+      expect(assets.read("ftp://example.com/file")).rejects.toThrow("outside checkout");
+      await Promise.resolve();
+    }
     // A data: URL carries its bytes, percent-encoded or base64.
     expect(
       new TextDecoder().decode(await assets.read("data:image/svg+xml;utf8,%3Csvg%2F%3E")),
@@ -151,11 +168,17 @@ test("native checkout asset reads honor containment and cancellation", async () 
     ]);
     // A remote image is fetched, as a browser's <img> loads it.
     expect([...(await assets.read("https://example.test/thumb.png"))]).toEqual([7, 8, 9]);
-    await expect(assets.read("https://example.test/gone.png")).rejects.toThrow("404");
+    {
+      expect(assets.read("https://example.test/gone.png")).rejects.toThrow("404");
+      await Promise.resolve();
+    }
     expect(requests).toEqual(["https://example.test/thumb.png", "https://example.test/gone.png"]);
     const cancellation = new AbortController();
     cancellation.abort(new Error("test cancelled"));
-    await expect(assets.read("asset.txt", cancellation.signal)).rejects.toThrow("test cancelled");
+    {
+      expect(assets.read("asset.txt", cancellation.signal)).rejects.toThrow("test cancelled");
+      await Promise.resolve();
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -172,8 +195,8 @@ gpuTest(
     const { Box } = await import("../../sdk/gui/internal/widgets/box.ts");
     const { Button } = await import("../../sdk/gui/internal/widgets/button.ts");
     const { fileURLToPath } = await import("node:url");
-    const options: Parameters<typeof createNativeRenderer>[0] = {
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+    const options = {
+      library: required(process.env.YORE_SKIA_FFI_LIBRARY, "scripts/native/desktop.test.ts:176"),
       repository: fileURLToPath(new URL("../../", import.meta.url)),
       preferences: {
         read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
@@ -184,19 +207,22 @@ gpuTest(
           throw new Error("No link opener in renderer test");
         },
       },
-    };
+    } satisfies Parameters<typeof createNativeRenderer>[0];
     for (const step of ["read", "subscribe"] as const) {
-      await expect(
-        createNativeRenderer({
-          ...options,
-          preferences: {
-            ...options.preferences,
-            [step]: () => {
-              throw new Error(`injected preferences ${step}`);
+      {
+        expect(
+          createNativeRenderer({
+            ...options,
+            preferences: {
+              ...options.preferences,
+              [step]: () => {
+                throw new Error(`injected preferences ${step}`);
+              },
             },
-          },
-        }),
-      ).rejects.toThrow(`injected preferences ${step}`);
+          }),
+        ).rejects.toThrow(`injected preferences ${step}`);
+        await Promise.resolve();
+      }
     }
     const host = await createNativeRenderer(options);
     try {
@@ -276,7 +302,7 @@ test("native pump failure rejects closed only after awaited shutdown and preserv
   );
   let ticks = 0;
   let settled = false;
-  const result = lifetime.closed.catch((error) => {
+  const result = lifetime.closed.catch((error: unknown) => {
     settled = true;
     return error;
   });
@@ -296,8 +322,13 @@ test("native pump failure rejects closed only after awaited shutdown and preserv
   }
   expect(await result).toBe(failure);
   expect(order).toEqual(["suspend", "app saving", "app saved", "host released"]);
-  await expect(lifetime.dispose()).rejects.toBe(failure);
-  expect(() => lifetime.startPump(() => {})).toThrow("cannot start");
+  {
+    expect(lifetime.dispose()).rejects.toBe(failure);
+    await Promise.resolve();
+  }
+  expect(() => {
+    lifetime.startPump(() => {});
+  }).toThrow("cannot start");
 });
 
 test("native pump and cleanup failures both survive shutdown while later cleanup still runs", async () => {
@@ -317,12 +348,13 @@ test("native pump and cleanup failures both survive shutdown while later cleanup
     ],
     new Set(),
   );
-  const result = lifetime.closed.catch((error) => error);
+  const result = lifetime.closed.catch((error: unknown) => error);
   lifetime.startPump(() => {
     throw pumpError;
   });
   const failure = await result;
   expect(failure).toBeInstanceOf(AggregateError);
+  if (!(failure instanceof AggregateError)) throw new Error("Expected aggregated cleanup failure");
   expect(failure.errors).toEqual([pumpError, cleanupError]);
   expect(order).toEqual(["host released"]);
   expect(lifetime.active).toBe(false);
@@ -358,7 +390,7 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
   const directory = await mkdtemp(join(tmpdir(), "yore-native-preferences-"));
   const storage = createNativeStorage(directory);
   let reads = 0;
-  const getItem = storage.local.get;
+  const getItem = storage.local.get.bind(storage.local);
   storage.local.get = (key) => {
     reads++;
     return getItem(key);
@@ -371,27 +403,29 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
       palette: themePalette("light", "blue"),
       colorScheme: "light",
       reducedMotion: false,
+      textCaretStyle: "block",
     });
     expect(
       Array.from({ length: 1000 }, () => preferences.read()).every((value) => value === initial),
     ).toBe(true);
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     const changes: unknown[] = [];
     const stop = preferences.subscribe(() => changes.push(preferences.read()));
     preferences.updateOs({ dark: false, reducedMotion: false });
     storage.local.set("unrelated", "ignored");
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     expect(changes).toHaveLength(0);
     preferences.updateOs({ dark: true, reducedMotion: true });
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     expect(preferences.read()).toEqual({
       accent: "blue",
       palette: themePalette("dark", "blue"),
       colorScheme: "dark",
       reducedMotion: true,
+      textCaretStyle: "block",
     });
     storage.local.set("yore.accent", "purple");
-    expect(reads).toBe(3);
+    expect(reads).toBe(4);
     expect(preferences.read().palette).toEqual(themePalette("dark", "purple"));
     storage.local.set("yore.accent", "purple");
     expect(changes).toHaveLength(2);
@@ -478,7 +512,9 @@ test("native preference notification snapshots survive subscriber reentry and di
     expect(calls).toEqual(["first", "later", "later", "dispose"]);
     storage.local.set("yore.accent", "purple");
     expect(calls).toHaveLength(4);
-    expect(() => preferences.updateOs({ dark: false, reducedMotion: false })).toThrow("disposed");
+    expect(() => {
+      preferences.updateOs({ dark: false, reducedMotion: false });
+    }).toThrow("disposed");
   } finally {
     preferences.dispose();
     storage.dispose();
@@ -495,7 +531,10 @@ gpuTest(
     const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
     const { Box } = await import("../../sdk/gui/internal/widgets/box.ts");
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: strictFixture(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "expected process.env.YORE_SKIA_FFI_LIBRARY",
+      ),
       preferences: {
         read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
         subscribe: () => () => {},
@@ -529,13 +568,19 @@ gpuTest(
         };
       };
       root.w(110);
-      expect(() => host.scheduler.advance(16)).not.toThrow();
+      expect(() => {
+        host.scheduler.advance(16);
+      }).not.toThrow();
       expect(acquires).toBe(1);
       // Every later acquire fails too: the frame is unavailable, not an error.
       lostAtAcquire = true;
       root.w(100);
-      expect(() => host.scheduler.advance(16)).not.toThrow();
-      expect(() => host.host.drawNow()).not.toThrow();
+      expect(() => {
+        host.scheduler.advance(16);
+      }).not.toThrow();
+      expect(() => {
+        host.host.drawNow();
+      }).not.toThrow();
       expect(acquires).toBe(3);
       // Said once, for both.
       expect(logged.filter((line) => line.startsWith("[native-gpu]"))).toHaveLength(1);
@@ -562,7 +607,7 @@ gpuTest(
     const { fileURLToPath } = await import("node:url");
     const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: required(process.env.YORE_SKIA_FFI_LIBRARY, "scripts/native/desktop.test.ts:496"),
       preferences: {
         read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
         subscribe: () => () => {},
@@ -575,7 +620,9 @@ gpuTest(
       host.window.resize(900, 650);
       // The desktop still has the old geometry, as when an OS event is pumped
       // inside acquisition after the outer desktop pump's size check.
-      expect(() => host.host.drawNow()).not.toThrow();
+      expect(() => {
+        host.host.drawNow();
+      }).not.toThrow();
       expect(host.window.poll().submitted).toBe(initial.submitted);
       host.host.updateGeometry(host.window.poll().geometry);
       host.retryFrame();
@@ -590,7 +637,7 @@ gpuTest(
           ...frame,
           present() {
             host.window.resize(950, 680);
-            frame.present();
+            return frame.present();
           },
           release() {
             frame.release();
@@ -599,7 +646,9 @@ gpuTest(
         };
       };
       const before = host.window.poll().submitted;
-      expect(() => host.host.drawNow()).not.toThrow();
+      expect(() => {
+        host.host.drawNow();
+      }).not.toThrow();
       expect(released).toBe(1);
       expect(host.window.poll().submitted).toBe(before);
       host.window.acquireFrame = acquire;
@@ -611,9 +660,53 @@ gpuTest(
       host.window.acquireFrame = () => {
         throw new Error("injected GPU failure");
       };
-      expect(() => host.host.drawNow()).toThrow("injected GPU failure");
+      expect(() => {
+        host.host.drawNow();
+      }).toThrow("injected GPU failure");
     } finally {
       await host.dispose();
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!process.env.YORE_SKIA_FFI_LIBRARY)(
+  "a native session preserves the test realm's prebound typed worker hosts",
+  async () => {
+    const { startNativeDesktop } = await import("./desktop.ts");
+    const { hasDesktopWorkerFactories } = await import("../../shell/desktop-worker-factories.ts");
+    const { wrenWorkers } = await import("../../sdk/wren/worker-factory.ts");
+    const profile = await mkdtemp(join(tmpdir(), "yore-prebound-workers-"));
+    const storage = createNativeStorage(profile);
+    storage.local.set("yore.welcome.disabled", "1");
+    storage.local.set("yore.saver.disabled", "1");
+    storage.dispose();
+    expect(hasDesktopWorkerFactories()).toBe(true);
+    try {
+      const desktop = await startNativeDesktop({
+        library: strictFixture(
+          process.env.YORE_SKIA_FFI_LIBRARY,
+          "expected process.env.YORE_SKIA_FFI_LIBRARY",
+        ),
+        profile,
+        bootUser: "Worker Test",
+        headless: {},
+        width: 800,
+        height: 600,
+      });
+      try {
+        await desktop.ready;
+        await desktop.owner.runtime.openApp("calc");
+        const { appWindows } = await import("../../sdk/system/apps.ts");
+        for (let i = 0; i < 100 && appWindows("calc").length === 0; i++) await Bun.sleep(50);
+        expect(appWindows("calc").length).toBe(1);
+      } finally {
+        await desktop.dispose();
+      }
+      expect(hasDesktopWorkerFactories()).toBe(true);
+      await wrenWorkers.create().dispose();
+    } finally {
+      await rm(profile, { recursive: true, force: true });
     }
   },
   30_000,

@@ -1,4 +1,6 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
+import type { TextCaretStyle } from "./text-caret.ts";
 import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
@@ -7,7 +9,16 @@ import type { SkiaTerminal } from "./skia-terminal.ts";
 import type { SkiaEditorSurface } from "./skia-editor.ts";
 import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
-import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
+import { SLIDER_DEFAULTS, sliderGeometry, type SliderOrientation } from "./slider-defaults.ts";
+import {
+  placeSliderLabels,
+  sliderHatchLine,
+  sliderMarkBox,
+  sliderMarkGeometry,
+  sliderMarksLabelled,
+  sliderTrackBand,
+  sliderTrackPieces,
+} from "./slider-scale.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import { motionEase } from "./motion-easing.ts";
 import { backgroundTiles, linearGeometry } from "./linear-gradient.ts";
@@ -23,6 +34,7 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+import { CHECKERBOARD_SURFACE } from "./checkerboard-surface.ts";
 import { codeEditorInsets, codeEditorType } from "./code-editor-presentation.ts";
 import {
   drawsMenuCaret,
@@ -56,7 +68,10 @@ import type {
   Rect,
   RgbColor,
   ShadowState,
+  SliderMark,
+  SliderSegment,
   ThemeColor,
+  TypographyState,
   WidgetId,
   PaintState,
 } from "./types.ts";
@@ -155,8 +170,8 @@ export function glyphFilterBoundsSupported(canvas: Canvas): boolean {
   const m = canvas.getTotalMatrix?.();
   return (
     m !== undefined &&
-    m[0]! > 0 &&
-    m[4]! > 0 &&
+    checkedInvariant(m[0], "required m[0]") > 0 &&
+    checkedInvariant(m[4], "required m[4]") > 0 &&
     m[1] === 0 &&
     m[3] === 0 &&
     m[6] === 0 &&
@@ -170,6 +185,7 @@ export class SkiaPainter {
   readonly #icons: SkiaIcons;
   #progressTile: Image | null = null;
   #progressTilePixels = 0;
+  #checkerTile: Image | null = null;
   readonly #spins = new Map<WidgetId, number>();
   #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
@@ -195,10 +211,12 @@ export class SkiaPainter {
   hoveredLink: (id: WidgetId) => number | null = () => null;
   /** A VectorCanvas text the shaper refused; the renderer routes it to its
    *  degradation sink. */
-  vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) =>
-    console.warn(`[skia] VectorCanvas ${id} left out a text it could not lay out`, error);
-  textShadowFailed: (id: WidgetId, error: SkiaTextShadowError) => void = (id, error) =>
-    console.error(`[skia-text-shadow] Widget ${id} refused textShadow`, error);
+  vectorTextFailed: (id: WidgetId, error: unknown) => void = (id, error) => {
+    console.warn(`[skia] VectorCanvas ${String(id)} left out a text it could not lay out`, error);
+  };
+  textShadowFailed: (id: WidgetId, error: SkiaTextShadowError) => void = (id, error) => {
+    console.error(`[skia-text-shadow] Widget ${String(id)} refused textShadow`, error);
+  };
 
   #paintTextShadow(id: WidgetId, draw: () => void): void {
     try {
@@ -213,6 +231,7 @@ export class SkiaPainter {
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
+  textCaretStyle: () => TextCaretStyle = () => "block";
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
   scrollbarHover: (id: WidgetId) => SkiaScrollbarHover | null = () => null;
   /** Paint a source-shared mask after the widget's own box/background. */
@@ -419,8 +438,67 @@ export class SkiaPainter {
     this.#progressTile?.delete();
     this.#progressTile = null;
     this.#progressTilePixels = 0;
+    this.#checkerTile?.delete();
+    this.#checkerTile = null;
     this.#spins.clear();
     this.#progressAnimating = false;
+  }
+
+  /** `checkerboardSurface()`: a 2×2-pixel tile (one pixel per square),
+   *  scaled up with nearest sampling and repeated from the padding box. */
+  #checkerboard(
+    canvas: Canvas,
+    fill: Rect,
+    origin: Rect,
+    style: PaintState,
+    foreground: RgbColor,
+  ): void {
+    if (fill.width <= 0 || fill.height <= 0) return;
+    let tile = this.#checkerTile;
+    if (!tile) {
+      const transparent = [0, 0, 0, 0],
+        white = [255, 255, 255, 255];
+      tile = this.kit.MakeImage(
+        {
+          width: 2,
+          height: 2,
+          alphaType: this.kit.AlphaType.Unpremul,
+          colorType: this.kit.ColorType.RGBA_8888,
+          colorSpace: this.kit.ColorSpace.SRGB,
+        },
+        new Uint8Array([...transparent, ...white, ...white, ...transparent]),
+        8,
+      );
+      if (!tile) throw new Error("Could not allocate Skia checkerboard tile");
+      this.#checkerTile = tile;
+    }
+    const square = CHECKERBOARD_SURFACE.square;
+    const paint = new this.kit.Paint();
+    let shader: ReturnType<Image["makeShaderOptions"]> | null = null;
+    let tint: ReturnType<CanvasKit["ColorFilter"]["MakeBlend"]> | null = null;
+    try {
+      shader = tile.makeShaderOptions(
+        this.kit.TileMode.Repeat,
+        this.kit.TileMode.Repeat,
+        this.kit.FilterMode.Nearest,
+        this.kit.MipmapMode.None,
+        [square, 0, origin.left, 0, square, origin.top, 0, 0, 1],
+      );
+      tint = this.kit.ColorFilter.MakeBlend(
+        this.#color({ token: "accent", opacity: 1 }, foreground),
+        this.kit.BlendMode.SrcIn,
+      );
+      paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+      paint.setColor(this.kit.WHITE);
+      paint.setAlphaf(CHECKERBOARD_SURFACE.opacity);
+      paint.setColorFilter(tint);
+      paint.setShader(shader);
+      this.#fillBox(canvas, fill, style, paint);
+    } finally {
+      tint?.delete();
+      shader?.delete();
+      paint.delete();
+    }
   }
 
   #progressHatch(
@@ -489,8 +567,9 @@ export class SkiaPainter {
       const secondStripeStart = size * 2 * PROGRESS_INDETERMINATE_RECIPE.stops[2];
       const secondStripeEnd = size * 2;
       const slope = Math.tan((-PROGRESS_INDETERMINATE_RECIPE.angleDegrees * Math.PI) / 180);
+      const bandBuilder = builder;
       const appendBand = (start: number, end: number) => {
-        builder!
+        bandBuilder
           .moveTo(-size, start + slope * size)
           .lineTo((start + size) / slope, -size)
           .lineTo((end + size) / slope, -size)
@@ -584,6 +663,84 @@ export class SkiaPainter {
       : null;
   }
 
+  /** A slider's marks (solid bar, 1px outline, or a gap's 1px diagonal) and,
+   *  on a horizontal track, its labels centred under it in the UI face; a
+   *  label crowding the one drawn before it is skipped. Geometry is
+   *  `slider-scale.ts`'s, shared with the DOM renderer. */
+  #paintSliderMarks(
+    canvas: Canvas,
+    rect: Rect,
+    range: { readonly min: number; readonly max: number },
+    scale: readonly SliderSegment[],
+    marks: readonly SliderMark[],
+    orientation: SliderOrientation,
+    foreground: RgbColor,
+  ): void {
+    const placed = sliderMarkGeometry(rect, range, scale, marks, orientation);
+    const labelled = orientation === "horizontal" && sliderMarksLabelled(marks);
+    const band = sliderTrackBand(rect, labelled);
+    const paint = new this.kit.Paint();
+    try {
+      paint.setAntiAlias(false);
+      for (const mark of placed) {
+        const box = sliderMarkBox(band, mark, orientation);
+        if (!box) continue;
+        if (mark.tone === "solid") {
+          paint.setStyle(this.kit.PaintStyle.Fill);
+          paint.setColor(
+            this.#color({ token: "foreground", opacity: SLIDER_DEFAULTS.markOpacity }, foreground),
+          );
+          canvas.drawRect(this.#rect(box), paint);
+        } else if (mark.tone === "hollow") {
+          this.#border(
+            canvas,
+            box,
+            {
+              width: 1,
+              pattern: "solid",
+              color: { token: "foreground", opacity: SLIDER_DEFAULTS.hollowOpacity },
+            },
+            foreground,
+          );
+        } else {
+          paint.setStyle(this.kit.PaintStyle.Stroke);
+          paint.setStrokeWidth(1);
+          paint.setColor(
+            this.#color({ token: "foreground", opacity: SLIDER_DEFAULTS.hatchOpacity }, foreground),
+          );
+          // One diagonal across the gap the mark breaks in the track.
+          const line = sliderHatchLine(box);
+          canvas.drawLine(line.x1, line.y1, line.x2, line.y2, paint);
+        }
+      }
+      if (!labelled) return;
+      const style: TypographyState = { family: "ui", size: SLIDER_DEFAULTS.labelSize };
+      const labels = placeSliderLabels(
+        rect,
+        placed,
+        orientation,
+        (text) => this.text.measure(text, style).width,
+      );
+      paint.setStyle(this.kit.PaintStyle.Fill);
+      paint.setAntiAlias(true);
+      paint.setColor(
+        this.#color({ token: "foreground", opacity: SLIDER_DEFAULTS.markOpacity }, foreground),
+      );
+      for (const label of labels)
+        this.text.draw(
+          canvas,
+          label.text,
+          style,
+          label.left,
+          label.top,
+          Math.ceil(label.width) + 1,
+          paint,
+        );
+    } finally {
+      paint.delete();
+    }
+  }
+
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
     const result = resolveThemeColor(value, this.#themePalette(), inherited, this.colorScheme());
     return this.kit.Color(...result.rgb, result.opacity);
@@ -614,7 +771,7 @@ export class SkiaPainter {
     rect: Rect,
     border: BorderState,
     inherited: RgbColor,
-    radius: PaintState["radius"] = undefined,
+    radius?: PaintState["radius"],
   ): void {
     // Skia interprets stroke width zero as a device hairline; CSS omits it.
     if (border.width <= 0) return;
@@ -690,7 +847,8 @@ export class SkiaPainter {
   /** The faint cell grid (`gridLines`): a 1px line along the left and top
    *  edge of every cell, from the padding box's corner, over the border box. */
   #gridLines(canvas: Canvas, rect: Rect, style: PaintState, foreground: RgbColor): void {
-    const lines = style.gridLines!;
+    const lines = style.gridLines;
+    if (!lines) throw new Error("Grid line style is missing");
     if (!(lines.spacing > 0)) throw new Error("grid lines need a positive spacing");
     const origin = paddingBoxRect(rect, style);
     const paint = new this.kit.Paint();
@@ -724,7 +882,8 @@ export class SkiaPainter {
     scrollTop: number,
     foreground: RgbColor,
   ): void {
-    const lines = style.ruledLines!;
+    const lines = style.ruledLines;
+    if (!lines) throw new Error("Ruled line style is missing");
     const type = style.typography;
     const pitch =
       typeof type?.lineHeight === "number" && typeof type.size === "number"
@@ -813,7 +972,7 @@ export class SkiaPainter {
           if (!border || border.width <= 0) continue;
           paint.setColor(this.#color(border.color, inherited));
           const edgeRect = edgeRects[side];
-          if (!edgeRect) throw new RangeError(`Missing border edge geometry ${side}`);
+          if (!edgeRect) throw new RangeError(`Missing border edge geometry ${String(side)}`);
           canvas.drawRect(this.#rect(edgeRect(border.width)), paint);
         }
       } finally {
@@ -887,7 +1046,7 @@ export class SkiaPainter {
         const border = borders[side];
         if (!border || border.width <= 0) continue;
         const polygon = points[side];
-        if (!polygon) throw new RangeError(`Missing border polygon ${side}`);
+        if (!polygon) throw new RangeError(`Missing border polygon ${String(side)}`);
         let builder: InstanceType<CanvasKit["PathBuilder"]> | null = new this.kit.PathBuilder();
         let path: ReturnType<InstanceType<CanvasKit["PathBuilder"]>["detachAndDelete"]> | null =
           null;
@@ -927,7 +1086,7 @@ export class SkiaPainter {
     rect: Rect,
     shadow: ShadowState,
     inherited: RgbColor,
-    radius: PaintState["radius"] = undefined,
+    radius?: PaintState["radius"],
   ): void {
     const paint = new this.kit.Paint();
     let filter: ReturnType<CanvasKit["MaskFilter"]["MakeBlur"]> | null = null;
@@ -1109,7 +1268,6 @@ export class SkiaPainter {
       const foreground = style.foreground
         ? resolveThemeColor(style.foreground, this.#themePalette(), inherited, this.colorScheme())
         : inherited;
-      if (style.texture) throw new Error(`Unsupported Skia paint feature on ${id}`);
       canvas.save();
       let layer: Paint | null = null;
       let ownOverflowClip = false;
@@ -1215,6 +1373,14 @@ export class SkiaPainter {
             paint.setColor(this.#color(style.background, foreground));
             this.#fillBox(canvas, fillRect, style, paint);
           }
+          if (style.texture === "checkerboard")
+            this.#checkerboard(
+              canvas,
+              fillRect,
+              inset ? fillRect : paddingBoxRect(rect, style),
+              style,
+              foreground,
+            );
           const gradient = style.repeatingLinearGradient ?? style.linearGradient;
           if (gradient && gradient.stops.length >= 2) {
             // CSS sizes a background gradient to the padding box and repeats
@@ -1399,7 +1565,9 @@ export class SkiaPainter {
                     );
                     filters.push(filter);
                   }
-                  layerPaint.setImageFilter(filters.at(-1)!);
+                  const activeFilter = filters.at(-1);
+                  if (!activeFilter) throw new Error("Text shadow filter is missing");
+                  layerPaint.setImageFilter(activeFilter);
                 }
                 // Bound the source of each glyph's filter. Without this a
                 // cached desktop picture replays a desktop-sized scratch
@@ -1515,11 +1683,18 @@ export class SkiaPainter {
           if (node.kind === "vector-canvas" && vectorScene)
             // The scene sits at the box's top-left, at its own size, cut at
             // the box's edge.
-            this.#paintTextShadow(id, () =>
-              this.vector.paint(canvas, vectorScene, content.left, content.top, content, (error) =>
-                this.vectorTextFailed(id, error),
-              ),
-            );
+            this.#paintTextShadow(id, () => {
+              this.vector.paint(
+                canvas,
+                vectorScene,
+                content.left,
+                content.top,
+                content,
+                (error) => {
+                  this.vectorTextFailed(id, error);
+                },
+              );
+            });
           if (node.kind === "icon" && node.state.content.glyph) {
             const badge = glyphBadge(node.state.content.glyph, content);
             if (badge) {
@@ -1564,9 +1739,10 @@ export class SkiaPainter {
               progress !== null &&
               progress !== undefined &&
               Number.isFinite(progress) &&
+              max !== undefined &&
               Number.isFinite(max) &&
-              max! > 0
-                ? Math.max(0, Math.min(1, progress / max!))
+              max > 0
+                ? Math.max(0, Math.min(1, progress / max))
                 : 0;
             const animatedFraction =
               progress === null || progress === undefined
@@ -1605,31 +1781,66 @@ export class SkiaPainter {
             }
           }
           if (node.kind === "slider" && !pendingSliders?.has(node.id)) {
+            const min = node.state.control.min,
+              max = node.state.control.max;
+            if (min === undefined || max === undefined)
+              throw new Error("Slider paint requires its numeric range");
+            const orientation = node.state.control.orientation ?? "horizontal";
+            const marks = node.state.control.marks ?? [];
+            const scale = node.state.control.scale ?? [];
             const { track, thumb } = sliderGeometry(
               item.contentRect,
               {
-                min: node.state.control.min!,
-                max: node.state.control.max!,
+                min,
+                max,
                 value: Number(node.state.control.value),
               },
-              node.state.control.orientation,
+              orientation,
+              scale,
+              marks,
             );
             paint.setAntiAlias(false);
             paint.setColor(this.#color({ token: "input" }, foreground));
-            canvas.drawRect(this.#rect(track), paint);
-            this.#border(
-              canvas,
-              track,
-              {
-                width: 1,
-                pattern: "solid",
-                color: {
-                  token: "accent",
-                  opacity: SLIDER_DEFAULTS.trackBorderOpacity,
+            // The track, broken under each hatched mark (one piece without).
+            const pieces =
+              marks.length > 0
+                ? sliderTrackPieces(
+                    track,
+                    sliderTrackBand(
+                      item.contentRect,
+                      orientation === "horizontal" && sliderMarksLabelled(marks),
+                    ),
+                    sliderMarkGeometry(item.contentRect, { min, max }, scale, marks, orientation),
+                    orientation,
+                  )
+                : [track];
+            for (const piece of pieces) {
+              canvas.drawRect(this.#rect(piece), paint);
+              this.#border(
+                canvas,
+                piece,
+                {
+                  width: 1,
+                  pattern: "solid",
+                  color: {
+                    token: "accent",
+                    opacity: SLIDER_DEFAULTS.trackBorderOpacity,
+                  },
                 },
-              },
-              foreground,
-            );
+                foreground,
+              );
+            }
+            // Marks sit under the thumb.
+            if (marks.length > 0)
+              this.#paintSliderMarks(
+                canvas,
+                item.contentRect,
+                { min, max },
+                scale,
+                marks,
+                orientation,
+                foreground,
+              );
             paint.setColor(
               this.#color(
                 {
@@ -1678,11 +1889,11 @@ export class SkiaPainter {
                   canvas.saveLayer(layerPaint);
                   dimmed = true;
                 }
-                paint.setColor(this.#color(controlStyle.background!, foreground));
+                paint.setColor(this.#color(controlStyle.background, foreground));
                 const radius = node.kind === "radio" ? checkRect.width / 2 : 0;
                 paint.setAntiAlias(radius > 0);
                 canvas.drawRRect(this.kit.RRectXY(this.#rect(checkRect), radius, radius), paint);
-                this.#border(canvas, checkRect, controlStyle.border!, foreground, radius);
+                this.#border(canvas, checkRect, controlStyle.border, foreground, radius);
               }
               if (markScale > 0 && node.kind === "radio") {
                 paint.setColor(this.#color({ token: "accent", opacity: 1 }, foreground));
@@ -1784,10 +1995,17 @@ export class SkiaPainter {
               node.state.content.codeEditor?.readOnly ?? node.state.control.readOnly ?? false;
             // An absent motion preference keeps the caret steady.
             editor.reducedMotion = this.reducedMotion() !== false;
+            editor.caretStyle = this.textCaretStyle();
+            editor.caretBackground = this.#color(
+              style.background ?? { token: transparent ? "window" : "input" },
+              foreground,
+            );
             editor.colorFor = (value) => this.#color(value, foreground);
             editor.isCodeEditor = node.kind === "code-editor";
             editor.drawFoldIcon = editor.isCodeEditor
-              ? (surface, name, rect) => this.#icons.draw(surface, name, rect, foreground)
+              ? (surface, name, rect) => {
+                  this.#icons.draw(surface, name, rect, foreground);
+                }
               : undefined;
             editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
             const fieldLeading = editor.style.lineHeight;
@@ -1798,7 +2016,7 @@ export class SkiaPainter {
                   ? fieldLeading.value
                   : size * 1.4;
             const lineTop = content.top + (content.height - line) / 2;
-            this.#paintTextShadow(id, () =>
+            this.#paintTextShadow(id, () => {
               editor.draw(
                 canvas,
                 node.kind === "text-field"
@@ -1807,20 +2025,21 @@ export class SkiaPainter {
                 this.kit.Color(...foreground.rgb, foreground.opacity),
                 this.#color({ token: "accent", opacity: 0.3 }, foreground),
                 this.editorFocused(id),
-              ),
-            );
+              );
+            });
           }
           this.terminal(id)?.draw(canvas, content);
           const richText = this.richText(id);
           if (richText) {
+            richText.caretStyle = this.textCaretStyle();
             richText.sync(content);
-            this.#paintTextShadow(id, () =>
+            this.#paintTextShadow(id, () => {
               richText.draw(
                 canvas,
                 this.kit.Color(...foreground.rgb, foreground.opacity),
                 this.richTextFocused(id),
-              ),
-            );
+              );
+            });
           }
           const inlineParagraph = item.inlineParagraph;
           if (inlineParagraph) {
@@ -1833,7 +2052,7 @@ export class SkiaPainter {
                   canvas,
                   inlineParagraph.text,
                   {
-                    ...style.typography!,
+                    ...checkedInvariant(style.typography, "required style.typography"),
                     resolvedTextShadow: style.typography?.textShadow
                       ? this.#color(style.typography.textShadow.color, foreground)
                       : undefined,
@@ -1877,7 +2096,7 @@ export class SkiaPainter {
                   canvas,
                   textValue,
                   {
-                    ...style.typography!,
+                    ...checkedInvariant(style.typography, "required style.typography"),
                     resolvedTextShadow: style.typography?.textShadow
                       ? this.#color(style.typography.textShadow.color, foreground)
                       : undefined,
@@ -2109,15 +2328,22 @@ export class SkiaPainter {
             }
             const out = style.outline,
               offset = out.offset + out.width;
+            // Inset outlines frame the client area, beside the scrollbars.
+            const gutter = out.offset < 0 ? item.scrollbarGutter : undefined;
+            const left =
+              rect.left +
+              (out.offset < 0 && node.kind === "code-editor" ? (editor?.gutterWidth ?? 0) : 0);
+            const right = rect.right - (gutter?.right ?? 0);
+            const bottom = rect.bottom - (gutter?.bottom ?? 0);
             this.#border(
               canvas,
               {
-                left: rect.left - offset,
-                right: rect.right + offset,
+                left: left - offset,
+                right: right + offset,
                 top: rect.top - offset,
-                bottom: rect.bottom + offset,
-                width: rect.width + offset * 2,
-                height: rect.height + offset * 2,
+                bottom: bottom + offset,
+                width: right - left + offset * 2,
+                height: bottom - rect.top + offset * 2,
               },
               { ...out, pattern: out.pattern ?? "solid" },
               foreground,

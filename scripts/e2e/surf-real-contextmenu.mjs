@@ -76,7 +76,7 @@ await page.goto(`${BASE}/?user=Eric&saver=0&mocknet=1`, {
   waitUntil: "networkidle",
   timeout: 120_000,
 });
-await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60_000 });
+await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 60_000 });
 await page.waitForTimeout(800);
 
 await page.evaluate(async () => {
@@ -86,6 +86,7 @@ await page.evaluate(async () => {
     /* ignore */
   }
   const vfs = await import("/sdk/system/files.ts");
+  /** @param {string} dir */
   const mkdirp = async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -115,8 +116,8 @@ await page.evaluate(async () => {
 });
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/sdk/system/apps.ts");
-  const surf = await loadAppModule("surf");
+  const { loadSurfApp } = await import("/scripts/e2e/lib/surf-app.ts");
+  const surf = await loadSurfApp();
   await surf.show();
   void surf.open({ url: "file:///Home/Documents/gecko-link.html" });
 });
@@ -143,7 +144,7 @@ while (Date.now() < deadline) {
     const win = document.querySelector('.yore-window[app="surf"]');
     const canvas = win?.querySelector(".yore-window-body")?.shadowRoot?.querySelector("canvas");
     return {
-      title: win?.querySelector(".yore-title-label")?.textContent?.trim() || "",
+      title: win?.querySelector(".yore-title-label")?.textContent.trim() || "",
       vis: canvas ? getComputedStyle(canvas).visibility : "missing",
     };
   });

@@ -21,7 +21,7 @@ export async function stageNdkCacheTransfer(
   let inTransaction = false;
   try {
     database = new Database(join(root, "yore-ndk-cache.sqlite3"), { create: true });
-    database.exec(`CREATE TABLE cache_record (
+    database.run(`CREATE TABLE cache_record (
       store TEXT NOT NULL,
       key TEXT NOT NULL,
       value TEXT NOT NULL,
@@ -30,11 +30,11 @@ export async function stageNdkCacheTransfer(
     const read = database.query<{ value: string }, [string, string]>(
       "SELECT value FROM cache_record WHERE store=? AND key=?",
     );
-    database.exec("BEGIN IMMEDIATE");
+    database.run("BEGIN IMMEDIATE");
     inTransaction = true;
     const parser = parseNdkCacheTransfer(source.stream());
     let receipt: Awaited<ReturnType<typeof parser.next>>["value"];
-    while (true) {
+    for (;;) {
       const next = await parser.next();
       if (next.done) {
         receipt = next.value;
@@ -46,7 +46,7 @@ export async function stageNdkCacheTransfer(
       if (read.get(next.value.store, key)?.value !== value)
         throw new Error("Staged NDK cache row differs from its transfer");
     }
-    database.exec("COMMIT");
+    database.run("COMMIT");
     inTransaction = false;
     database.close();
     database = null;
@@ -61,7 +61,7 @@ export async function stageNdkCacheTransfer(
     if (database) {
       if (inTransaction)
         try {
-          database.exec("ROLLBACK");
+          database.run("ROLLBACK");
         } catch (error) {
           failure = new AggregateError([failure, error], "NDK cache import and rollback failed");
         }
@@ -78,6 +78,7 @@ export async function stageNdkCacheTransfer(
     } catch (error) {
       throw new AggregateError([failure, error], "NDK cache import and cleanup failed");
     }
+    // oxlint-disable-next-line typescript/only-throw-error -- rethrow the exact captured import failure after removing the partial stage
     throw failure;
   }
 }

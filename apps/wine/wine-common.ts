@@ -7,6 +7,7 @@
 import type { GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { WineLaunchSetup } from "./worker/protocol.ts";
 
 // ── Shared driver surface (formerly in wine-window.ts) ──────────────────────
 // The runner's public types, kept DOM-free so both the worker driver
@@ -26,6 +27,8 @@ export interface WineBootInput {
   winver?: number;
   /** DLL basenames to force-load (beyond import-table detection). */
   dlls?: string[];
+  /** Installer state and mounts a catalog program needs. */
+  setup?: WineLaunchSetup;
   /** Writable YoreFS folder backing the guest C:\ — the program's own folder,
    *  when writable. Set → live write-through (guest writes/saves land here and
    *  persist, visible in Filer). Undefined → transient in-memory C:\ only
@@ -64,16 +67,16 @@ export function wineInstanceToken(key: string): string {
   return key.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "x";
 }
 
-export const VENDOR_BASE = "vendor/wine-assembly/";
+export const VENDOR_BASE = "vendor/berrry-wine/";
 
 // The classic scripts the guest worker loads, in the runtime's own dependency
 // order (upstream index.html's WINE_RUNTIME_SCRIPTS, minus everything that is
 // page chrome — the browser shell, touch/phone UI, media import, the lobby —
-// or an optional backend pc does not vendor: the D3D/GL renderers, guest
-// threads, the recorder, and lib/app-profiles.js, whose per-program byte
-// patches are exactly what pc never runs). region-map.generated.js must stay
+// or an optional backend pc does not vendor: guest threads, the recorder, and
+// lib/app-profiles.js, whose per-program byte patches are exactly what pc
+// never runs). region-map.generated.js must stay
 // first: several libraries read its global at evaluation time.
-// vendor/wine-assembly/fetch.sh's LIB_FILES vendors exactly these.
+// vendor/berrry-wine/fetch.sh's LIB_FILES vendors exactly these.
 export const WORKER_RUNTIME_SCRIPTS = [
   "lib/region-map.generated.js",
   "lib/mem-utils.js",
@@ -86,16 +89,42 @@ export const WORKER_RUNTIME_SCRIPTS = [
   "lib/renderer.js",
   "lib/dll-registry.js",
   "lib/byte-provider.js",
+  "lib/app-files.js",
   "lib/pe.js",
   "lib/process-boot.js",
+  "lib/ne-load-error.js",
+  "lib/ne-image.js",
+  "lib/ne-invoke.js",
+  "lib/ne-lifecycle.js",
+  "lib/ne-sources.js",
+  "lib/ne-guest-bridge.js",
   "lib/dll-loader.js",
   "lib/storage.js",
   "lib/filesystem.js",
   "lib/font-substitutions.js",
   "lib/host-audio.js",
   "lib/host-window.js",
+  // The GPU stream (Direct3D, OpenGL, Glide): the guest's frontend, and the
+  // shared render Worker host.js spawns from lib/d3d-render-worker.js.
+  "lib/gpu-backend.js",
+  "lib/gpu-stream.generated.js",
+  "lib/gpu-stream.js",
+  "lib/gpu-stream-doorbell.js",
+  "lib/d3d9-shader.js",
+  "lib/d3d-shader-ir.js",
+  "lib/render-clear.js",
+  "lib/d3d-command-stream.js",
+  "lib/render-worker.js",
+  "lib/d3d-geometry-batches.js",
+  "lib/d3d9-software-backend.js",
+  "lib/gpu-stream-webgl.js",
+  "lib/gpu-stream-software.js",
+  "lib/gpu-stream-host.js",
+  "lib/d3dim-host.js",
+  "lib/gl-command-stream.js",
   "lib/worker-imports.js",
   "lib/vfs-seed.js",
+  "lib/shared-heap.js",
   "lib/host-imports.js",
   "lib/thread-manager.js",
   "host.js",
@@ -190,12 +219,12 @@ export interface WineExports {
   // WM_COPY/WM_CUT/WM_PASTE the Edit menu sends; these read/replace it so Yore can
   // mirror it to sdk/system/clipboard.ts. Optional — a runtime re-vendored without the
   // patch simply disables the bridge.
-  get_clipboard_ptr?(): number;
-  get_clipboard_len?(): number;
-  set_clipboard?(ptr: number, len: number): void;
-  guest_alloc?(size: number): number;
-  get_image_base?(): number;
-  get_guest_base?(): number;
+  get_clipboard_ptr?: () => number;
+  get_clipboard_len?: () => number;
+  set_clipboard?: (ptr: number, len: number) => void;
+  guest_alloc?: (size: number) => number;
+  get_image_base?: () => number;
+  get_guest_base?: () => number;
   /** Turn USER trace categories on (1 = non-client/system commands, 2 = menus). */
   set_user_trace?(mask: number): void;
   /** The icon Win98's taskbar would show for a window (small, big, class), 0 if none drawable. */
@@ -455,14 +484,29 @@ export async function loadBundledRuntimeDll(
 export async function resolveDllSet(opts: {
   wanted: Set<string>;
   byBase: Map<string, Uint8Array>;
-  detect: (bytes: Uint8Array) => string[];
+  detect: (bytes: Uint8Array) => string[] | null | undefined;
   runtimeDllBase: string;
+  /** The engine's own policy (lib/dll-registry.js isBuiltinOnlyDll): a
+   *  system DLL it implements itself, never mapped from a file even when a
+   *  program ships one beside it (Hexen II's opengl32.dll). */
+  builtinOnly?: (name: string) => boolean;
+  /** Names the caller asked for by name (a catalog's `dlls`): always mapped. */
+  seeds?: ReadonlySet<string>;
+  /** When given, an imported DLL that is not a seed is mapped only when this
+   *  says so (lib/dll-registry.js isLoadableDll). */
+  loadable?: (name: string) => boolean;
 }): Promise<Map<string, Uint8Array>> {
   const resolved = new Map<string, Uint8Array>();
   const queue = Array.from(opts.wanted);
   while (queue.length) {
-    const name = queue.shift()!;
+    // This private dense queue is nonempty here; read its head before
+    // removing it so the existing length proof also covers the value's type.
+    const name = queue[0];
+    queue.shift();
+    if (name === undefined) throw new Error("Runtime DLL queue contains an empty slot");
     if (resolved.has(name)) continue;
+    if (opts.builtinOnly?.(name)) continue;
+    if (opts.loadable && !opts.seeds?.has(name) && !opts.loadable(name)) continue;
     const bytes =
       opts.byBase.get(name) ??
       (BUNDLED_RUNTIME_DLLS.has(name)
@@ -488,7 +532,7 @@ export async function resolveDllSet(opts: {
  *  the `visiting` guard. */
 export function orderDllsByDeps(
   resolved: Map<string, Uint8Array>,
-  detect: (bytes: Uint8Array) => string[],
+  detect: (bytes: Uint8Array) => string[] | null | undefined,
 ): Array<{ name: string; bytes: Uint8Array }> {
   const order: Array<{ name: string; bytes: Uint8Array }> = [];
   const done = new Set<string>();

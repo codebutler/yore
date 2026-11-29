@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ gpu(
     preferences.local.set("yore.welcome.disabled", "1");
     preferences.dispose();
     const desktop = await startNativeDesktop({
-      library: library!,
+      library: required(library, "scripts/native/shared-filesystem-gpu.test.ts:24"),
       profile,
       bootUser: "Files Test",
     });
@@ -34,19 +35,28 @@ gpu(
       const docs = await import("../../sdk/system/documents.ts");
       const path = "/Home/Documents/Shared History.png";
       await apps.openApp("brush", path);
-      const win = apps.appWindows("brush")[0]!;
-      const entry = getWindowInstance(win, brushWindowInstanceKey)!;
-      await entry.driver!.ready;
+      const win = required(
+        apps.appWindows("brush")[0],
+        "scripts/native/shared-filesystem-gpu.test.ts:37",
+      );
+      const entry = required(
+        getWindowInstance(win, brushWindowInstanceKey),
+        "scripts/native/shared-filesystem-gpu.test.ts:38",
+      );
+      await required(entry.driver, "scripts/native/shared-filesystem-gpu.test.ts:39").ready;
       desktop.renderer.host.drawNow();
       const tree = desktop.renderer.host.renderer.tree(win.frameId());
       const walk = (widget: (typeof win.childNodes)[number]): (typeof win.childNodes)[number][] => [
         widget,
         ...widget.childNodes.flatMap(walk),
       ];
-      const canvas = walk(entry.view.canvasHost).find(
-        (widget) =>
-          widget instanceof Canvas && widget.state.content.canvasSurface?.profile === "drawing",
-      )!;
+      const canvas = required(
+        walk(entry.view.canvasHost).find(
+          (widget) =>
+            widget instanceof Canvas && widget.state.content.canvasSurface?.profile === "drawing",
+        ),
+        "scripts/native/shared-filesystem-gpu.test.ts:46",
+      );
       const bounds = tree.visualRect(canvas.id);
       expect(bounds.width).toBeGreaterThan(100);
       const pointer = (type: "down" | "move" | "up", x: number, y: number) =>
@@ -62,36 +72,65 @@ gpu(
       pointer("move", 100, 90);
       pointer("move", 180, 40);
       pointer("up", 180, 40);
-      await entry.driver!.flushSave();
+      await required(entry.driver, "scripts/native/shared-filesystem-gpu.test.ts:65").flushSave();
       const saved = await files.read(path);
-      id = saved.id!;
+      id = required(saved.id, "scripts/native/shared-filesystem-gpu.test.ts:67");
       const blob = await files.readBlob(path);
       expect(blob.type).toBe("image/png");
       const bytes = new Uint8Array(await blob.arrayBuffer());
       expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
       body = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
       const checkpoint = await files.checkpointById(id, { label: "Saved stroke" });
-      const savingSession = (await files.listSessionsById(id)).find(
-        (s) => s.app === "brush" && !s.implicit && s.endedAt === null,
-      )!;
+      const savingSession = required(
+        (await files.listSessionsById(id)).find(
+          (s) => s.app === "brush" && !s.implicit && s.endedAt === null,
+        ),
+        "scripts/native/shared-filesystem-gpu.test.ts:74",
+      );
       expect(savingSession.writes).toBeGreaterThan(0);
       expect(checkpoint?.session).toBe(savingSession.sid);
       await apps.quitApp("brush");
       await apps.openApp("brush", path);
-      const reopened = getWindowInstance(apps.appWindows("brush")[0]!, brushWindowInstanceKey)!;
-      await reopened.driver!.ready;
-      expect(await reopened.driver!.snapshot()).toBe(body);
+      const reopened = required(
+        getWindowInstance(
+          required(apps.appWindows("brush")[0], "scripts/native/shared-filesystem-gpu.test.ts:81"),
+          brushWindowInstanceKey,
+        ),
+        "scripts/native/shared-filesystem-gpu.test.ts:81",
+      );
+      await required(reopened.driver, "scripts/native/shared-filesystem-gpu.test.ts:82").ready;
+      expect(
+        await required(
+          reopened.driver,
+          "scripts/native/shared-filesystem-gpu.test.ts:83",
+        ).snapshot(),
+      ).toBe(body);
       expect(
         (await files.listSessionsById(id)).filter((s) => s.app === "brush" && !s.implicit),
       ).toHaveLength(2);
-      docs.showDocumentHistory(apps.appWindows("brush")[0]!);
+      docs.showDocumentHistory(
+        required(apps.appWindows("brush")[0], "scripts/native/shared-filesystem-gpu.test.ts:87"),
+      );
       // The public History action lazy-loads the shared view.
       await Bun.sleep(800);
-      const owner = apps.appWindows("brush")[0]!;
-      const tool = apps.appWindows("brush").find((w) => w !== owner)!;
+      const owner = required(
+        apps.appWindows("brush")[0],
+        "scripts/native/shared-filesystem-gpu.test.ts:90",
+      );
+      const tool = required(
+        apps.appWindows("brush").find((w) => w !== owner),
+        "scripts/native/shared-filesystem-gpu.test.ts:91",
+      );
       expect(tool).toBeDefined();
       desktop.owner.windows.bringToFront(owner);
-      expect(tool.authoredGeometry().zIndex!).toBeGreaterThan(owner.authoredGeometry().zIndex!);
+      expect(
+        required(tool.authoredGeometry().zIndex, "scripts/native/shared-filesystem-gpu.test.ts:94"),
+      ).toBeGreaterThan(
+        required(
+          owner.authoredGeometry().zIndex,
+          "scripts/native/shared-filesystem-gpu.test.ts:94",
+        ),
+      );
       const windows = await import("../../sdk/system/windows.ts");
       windows.hideSingleWindow(owner);
       await Bun.sleep(600);

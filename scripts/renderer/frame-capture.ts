@@ -12,10 +12,11 @@ export function collectFrames(profiler: SkiaFrameProfiler, capacity = 5000) {
   let error: Error | null = null;
   const unsubscribe = profiler.subscribe((frame) => {
     if (error) return;
+    const previous = frames.at(-1);
     if (frames.length >= capacity) error = new Error("Frame capture exceeded its capacity");
     else if (
       !Number.isFinite(frame.start) ||
-      (frames.length && frame.start <= frames.at(-1)!.start)
+      (previous !== undefined && frame.start <= previous.start)
     )
       error = new Error("Frame capture timestamps are not strictly increasing");
     else frames.push(frame);

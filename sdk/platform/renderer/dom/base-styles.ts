@@ -84,6 +84,7 @@ html[data-html-canvas-hosts] .yore-desktop-icon {
 input, textarea, select, [contenteditable], [contenteditable=""], [contenteditable="true"] {
   -webkit-user-select: auto;
   user-select: auto;
+  caret-shape: var(--text-caret-shape, block);
 }
 #content > * { pointer-events: auto; }
 

@@ -22,7 +22,7 @@ const transport = createOverlayTransport({
   peers: () =>
     getRoster()
       .filter((peer) => findPeerByPubkey(peer.pubkey) === peer.peerId)
-      .map((peer) => ({ peerId: String(peer.peerId), pubkey: peer.pubkey })),
+      .map((peer) => ({ peerId: peer.peerId, pubkey: peer.pubkey })),
   send(packet, peerId) {
     return getActions()?.sendIp6(packet, peerId);
   },
@@ -41,7 +41,7 @@ export function start(): void {
   }
   started = true;
   dbg("start");
-  setYoreNetOutbound(transport.outbound);
+  setYoreNetOutbound(transport.outbound.bind(transport));
   actions.recvIp6((payload, peerId) => {
     const id = String(peerId);
     if (id === String(SELF)) return;

@@ -33,7 +33,7 @@ const RT_GROUP_ICON = 14;
 
 function byteAt(bytes: Uint8Array, offset: number): number {
   const byte = bytes[offset];
-  if (byte === undefined) throw new RangeError(`PE image byte ${offset} is missing`);
+  if (byte === undefined) throw new RangeError(`PE image byte ${String(offset)} is missing`);
   return byte;
 }
 

@@ -15,6 +15,9 @@ import { buildSkiaFfi } from "./build-skia-ffi.mjs";
 import { verifyNativeSource, verifyArtifacts } from "./build-skia-dependencies.mjs";
 
 /** `launch` is parseNativeDesktopManualArguments' result (cache, sdl, angle). */
+/** @import {NativeDesktopSetupOptions} from "./native-desktop-manual-launch.mjs" */
+/** @param {NativeDesktopSetupOptions} launch
+ * @param {string} repository */
 export async function prepareNativeDesktopLibrary(launch, repository) {
   const outputDirectory = resolve(launch.cache, "ffi");
   const { sdl, skiaManifest, angleCache, angleNote } = await resolveNativeDesktopSetup(

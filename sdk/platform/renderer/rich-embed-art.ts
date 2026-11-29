@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { RICH_PICTURE_SOURCE } from "./rich-text-embeds.ts";
 // A document's embedded art — a FancyText `svg` and a Clipart `img` — as a
 // host without a browser draws it: SVG source for Skia's SVG module, written
@@ -49,8 +50,11 @@ export function richFancyTextSvg(
     if (item.nodeType === 3) return escapeText(item.data ?? "");
     if (item.nodeType === 8) return "";
     if (item.namespace !== SVG)
-      throw new Error(`Native SVG art is not implemented for ${item.tagName ?? item.nodeType}`);
-    const name = item.tagName!;
+      throw new Error(
+        `Native SVG art is not implemented for ${String(item.tagName ?? item.nodeType)}`,
+      );
+    const name = item.tagName;
+    if (name === undefined) throw new Error("Native SVG element has no tag name");
     const attributes: [string, string][] = [];
     let paintOrder: string | null = null;
     for (const [key, value] of Object.entries(item.attributes)) {
@@ -73,7 +77,7 @@ export function richFancyTextSvg(
     let children = item.childNodes.map((child) => element(child, false)).join("");
     // Letter spacing: every character after the first moves by it.
     const spaced = (text: string) => {
-      const count = [...text].length;
+      const count = Array.from(text).length;
       if (!letterSpacing || count < 2) return { dx: null, text };
       return {
         dx: [0, ...Array.from({ length: count - 1 }, () => letterSpacing)].join(" "),
@@ -113,7 +117,7 @@ export function richFancyTextSvg(
 
 /** A Clipart `img`'s source: inline SVG from a `data:` URL, or a file. */
 export function richClipartSource(node: RichTextTreeNode): RichEmbedSource {
-  const src = node.attributes.src ?? "";
+  const src = propertyAt(node.attributes, "src") ?? "";
   const data = /^data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)$/.exec(src);
   if (data) {
     const payload = data[1];
@@ -140,7 +144,7 @@ export function richClipartBox(
   },
 ): { readonly width: number; readonly height: number } {
   for (const name of ["width", "height"])
-    if (node.attributes[name] !== undefined)
+    if (propertyAt(node.attributes, name) !== undefined)
       throw new Error(`Native Clipart ${name} is not implemented`);
   let width: number;
   let height: number;
@@ -158,7 +162,7 @@ export function richClipartBox(
 
 /** A picture's image bytes, from its data URL (`RICH_PICTURE_SOURCE`). */
 export function richPictureBytes(node: RichTextTreeNode): Uint8Array {
-  const src = node.attributes.src ?? "";
+  const src = propertyAt(node.attributes, "src") ?? "";
   if (!RICH_PICTURE_SOURCE.test(src)) throw new Error("Native picture source is not implemented");
   const binary = atob(src.slice(src.indexOf(",") + 1));
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
@@ -173,7 +177,7 @@ export function richPictureBox(
   room: number,
 ): { readonly width: number; readonly height: number } {
   for (const name of ["width", "height"])
-    if (node.attributes[name] !== undefined)
+    if (propertyAt(node.attributes, name) !== undefined)
       throw new Error(`Native picture ${name} is not implemented`);
   const scale = Math.min(1, Math.max(0, room) / Math.max(1, image.width));
   return { width: image.width * scale, height: image.height * scale };
@@ -195,7 +199,7 @@ export function richSvgRatio(source: string): number | null {
 /** An embed's flow from its inline style (Page writes `float` and `margin`
  * with its object layout) and the word processor's `margin: 0 2px`. */
 export function richEmbedPlacement(node: RichTextTreeNode): RichEmbedPlacement {
-  const declarations = parseRichStyle(node.attributes.style ?? "");
+  const declarations = parseRichStyle(propertyAt(node.attributes, "style") ?? "");
   const known = new Set([
     "display",
     "vertical-align",
@@ -218,13 +222,19 @@ export function richEmbedPlacement(node: RichTextTreeNode): RichEmbedPlacement {
   };
   const display = value("display");
   if (display !== null && display !== "inline-block")
-    throw new Error(`Native object display is not implemented: ${String(display)}`);
+    throw new Error(
+      `Native object display is not implemented: ${typeof display === "string" ? display : "[object Object]"}`,
+    );
   const align = value("vertical-align");
   if (align !== null && align !== "middle")
-    throw new Error(`Native object alignment is not implemented: ${String(align)}`);
+    throw new Error(
+      `Native object alignment is not implemented: ${typeof align === "string" ? align : "[object Object]"}`,
+    );
   const float = value("float");
   if (float !== null && float !== "left" && float !== "right" && float !== "none")
-    throw new Error(`Native object float is not implemented: ${String(float)}`);
+    throw new Error(
+      `Native object float is not implemented: ${typeof float === "string" ? float : "[object Object]"}`,
+    );
   const length = (text: string) => {
     const match = /^(-?(?:\d+\.?\d*|\.\d+))(px)?$/.exec(text);
     if (!match || (!match[2] && Number(match[1]) !== 0))

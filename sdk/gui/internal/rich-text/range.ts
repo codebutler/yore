@@ -22,7 +22,7 @@ interface Order {
 
 function requiredAt<T>(items: ArrayLike<T>, index: number, label: string): T {
   const item = items[index];
-  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
   return item;
 }
 
@@ -134,7 +134,7 @@ export function replaceRichRange(
   let collapsed = { ...start };
   if (!collapseAtStart && start.node !== end.node && !contains(start.node, end.node)) {
     let branch = start.node;
-    while (true) {
+    for (;;) {
       const ancestor = parents.get(branch);
       if (!ancestor || contains(ancestor, end.node)) break;
       branch = ancestor;

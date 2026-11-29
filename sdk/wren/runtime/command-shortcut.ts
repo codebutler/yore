@@ -72,7 +72,7 @@ function keyOf(part: string): string | null {
   const lower = part.toLowerCase();
   if (/^[a-z0-9]$/.test(lower)) return lower;
   const f = /^f([0-9]{1,2})$/.exec(lower);
-  if (f && Number(f[1]) >= 1 && Number(f[1]) <= 24) return `f${Number(f[1])}`;
+  if (f && Number(f[1]) >= 1 && Number(f[1]) <= 24) return `f${String(Number(f[1]))}`;
   return KEY_BY_SPELLING.get(lower) ?? null;
 }
 
@@ -144,7 +144,11 @@ export function parseShortcut(text: string): string {
     // Mac glyphs come without separators: "⇧⌘Z" is ⇧, ⌘ and Z.
     let rest = token;
     const glyphs = GLYPH_MODIFIERS.exec(rest)?.[0] ?? "";
-    for (const glyph of glyphs) mods.add(MODIFIER_BY_SPELLING.get(glyph)!);
+    for (const glyph of glyphs) {
+      const modifier = MODIFIER_BY_SPELLING.get(glyph);
+      if (!modifier) throw new Error(`Unknown shortcut modifier: ${glyph}`);
+      mods.add(modifier);
+    }
     rest = rest.slice(glyphs.length);
     if (!rest) continue;
     const mod = MODIFIER_BY_SPELLING.get(rest.toLowerCase());
@@ -171,7 +175,7 @@ export function parseShortcut(text: string): string {
  */
 export function checkShortcut(chord: string): string {
   const parts = chord.split("+");
-  const key = parts.pop()!;
+  const key = parts.pop() ?? "";
   const mods = new Set<Modifier>();
   let isChord = parts.every((p) => {
     const mod = MODIFIER_ORDER.find((m) => m === p);

@@ -11,7 +11,9 @@ import {
 const notifyChange = browserFileSystem.invalidate;
 const addChangeListener = (path: string, fn: (event: unknown) => void) => {
   const watch = browserFileSystem.watch(path, fn);
-  return () => watch.cancel();
+  return () => {
+    watch.cancel();
+  };
 };
 import { bindFileSystem } from "./files-binding.ts";
 import { applicationVfs } from "./vfs-instance.ts";
@@ -62,7 +64,9 @@ test("backend invalidation reaches only the selected real VFS and old unbind can
     expect(firstEvents).toHaveLength(1);
     expect(secondEvents).toEqual([{ path: "/Neighbors/peer", kind: "listing" }]);
     release();
-    expect(() => invalidate("/Neighbors")).toThrow("not bound");
+    expect(() => {
+      invalidate("/Neighbors");
+    }).toThrow("not bound");
   } finally {
     release();
     unlisten();
@@ -89,7 +93,14 @@ function channelFixture() {
       closed++;
     },
   };
-  return { channel, posted, receive: (data: unknown) => listener({ data }), closed: () => closed };
+  return {
+    channel,
+    posted,
+    receive: (data: unknown) => {
+      listener({ data });
+    },
+    closed: () => closed,
+  };
 }
 
 test("browser channel preserves cross-tab delivery without echoes and releases only its own lifetime", () => {

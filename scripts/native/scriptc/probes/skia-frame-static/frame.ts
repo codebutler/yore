@@ -20,7 +20,11 @@ function hex(value: number, digits: number): string {
 }
 function fnv1a(bytes: Uint8Array): number {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i++) hash = Math.imul(hash ^ bytes[i]!, 16777619) >>> 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const byte = bytes[i];
+    if (byte === undefined) throw new Error("Frame hash byte is missing");
+    hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+  }
   return hash;
 }
 
@@ -32,10 +36,10 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
   };
   const outDir = process.argv[2] ?? `${tmpdir()}/skia-frame-static/out`;
   mkdirSync(outDir, { recursive: true });
-  console.log(`abi: version ${abi.version()}, live ${abi.live()}`);
+  console.log(`abi: version ${String(abi.version())}, live ${String(abi.live())}`);
   // Exercise the error path once (in scriptc: a pointer return copied out
   // with strlen + bcopy): a canvas of a surface that was never made fails.
-  console.log(`error probe: ${abi.surfaceCanvas(0x7fffffff)} "${abi.error()}"`);
+  console.log(`error probe: ${String(abi.surfaceCanvas(0x7fffffff))} "${abi.error()}"`);
 
   const host = abi.hostCreate(WIDTH, HEIGHT, 0, 0);
   if (!host) fail("ys_host_create");
@@ -46,10 +50,14 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
     if (abi.hostPoll(host, statusBytes) !== 1) fail("ys_host_poll");
   };
   poll();
-  const width = status[0]!;
-  const height = status[1]!;
+  const width = status[0];
+  const height = status[1];
+  if (width === undefined || height === undefined)
+    throw new Error("Native frame has no dimensions");
   const scale = width / WIDTH;
-  console.log(`surface: ${width}x${height} (logical ${status[6]}x${status[7]})`);
+  console.log(
+    `surface: ${String(width)}x${String(height)} (logical ${String(status[6])}x${String(status[7])})`,
+  );
 
   const infoBytes = new Uint8Array(2 * 4);
   const info = new Int32Array(infoBytes.buffer);
@@ -84,7 +92,9 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
   while (!presented) {
     if (++attempts > 200) throw new Error("no frame presented after 200 attempts");
     poll();
-    const frame = abi.frameAcquire(host, status[2]!, infoBytes);
+    const revision = status[2];
+    if (revision === undefined) throw new Error("Native frame has no revision");
+    const frame = abi.frameAcquire(host, revision, infoBytes);
     if (!frame) {
       const error = abi.error();
       if (error.includes("backpressure") || error.includes("stale geometry")) {
@@ -110,7 +120,7 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
   }
   console.log("frame: presented");
   console.error(
-    `time ${label} first_frame ${ms()}ms (${attempts} attempt${attempts === 1 ? "" : "s"})`,
+    `time ${label} first_frame ${ms()}ms (${String(attempts)} attempt${attempts === 1 ? "" : "s"})`,
   );
 
   // Read the frame back from the output surface.
@@ -131,7 +141,7 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
     const py = Math.floor(y * scale);
     const at = (py * width + px) * 4;
     console.log(
-      `pixel ${name} ${px},${py}: ${pixels[at]},${pixels[at + 1]},${pixels[at + 2]},${pixels[at + 3]}`,
+      `pixel ${name} ${String(px)},${String(py)}: ${String(pixels[at])},${String(pixels[at + 1])},${String(pixels[at + 2])},${String(pixels[at + 3])}`,
     );
   }
   console.log(`rgba fnv1a: ${hex(fnv1a(pixels), 8)}`);
@@ -146,8 +156,8 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
   const pngHeader = new DataView(png.buffer);
   const pngWidth = pngHeader.getUint32(16);
   const pngHeight = pngHeader.getUint32(20);
-  console.log(`png: ${pngWidth}x${pngHeight}`);
-  console.error(`time ${label} png ${png.length} bytes fnv1a ${hex(fnv1a(png), 8)}`);
+  console.log(`png: ${String(pngWidth)}x${String(pngHeight)}`);
+  console.error(`time ${label} png ${String(png.length)} bytes fnv1a ${hex(fnv1a(png), 8)}`);
   writeFileSync(`${outDir}/${label}.png`, png);
   abi.release(encoded);
   abi.release(image);
@@ -165,6 +175,6 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
   abi.release(paint);
   abi.release(surface);
   if (abi.hostClose(host) !== 1) fail("ys_host_close");
-  console.log(`closed: live ${abi.live()}`);
+  console.log(`closed: live ${String(abi.live())}`);
   console.error(`time ${label} total ${ms()}ms`);
 }

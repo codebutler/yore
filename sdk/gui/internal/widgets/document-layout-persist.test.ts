@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { beforeEach, expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { installDesktopArea } from "../../../platform/desktop-area.ts";
@@ -75,7 +77,9 @@ function harness() {
     env,
     opened,
     mount,
-    flush: () => env.scheduler.flush(),
+    flush: () => {
+      env.scheduler.flush();
+    },
   };
 }
 
@@ -85,8 +89,20 @@ test("a user split is written under the persist key", async () => {
   h.flush();
   main.layout.splitTab("y", "right");
   await settle();
-  expect(shape(stored()!.main.root)).toEqual(shape(main.layout.value().root));
-  expect(stored()!.main.root.kind).toBe("split");
+  expect(
+    shape(
+      requiredFixtureValue(
+        stored(),
+        "a user split is written under the persist key requires stored()",
+      ).main.root,
+    ),
+  ).toEqual(shape(main.layout.value().root));
+  expect(
+    requiredFixtureValue(
+      stored(),
+      "a user split is written under the persist key requires stored()",
+    ).main.root.kind,
+  ).toBe("split");
 });
 
 test("restore reproduces the stored split and the focused group's active tab", async () => {
@@ -181,11 +197,14 @@ test("another keyed layout with tabs is written as a window with its frame", asy
   empty.win.setGeometry({ left: 0, top: 0, width: 300, height: 200 });
   editor.list.set([doc("e"), doc("f")]);
   await settle();
-  const value = stored()!;
+  const value = requiredFixtureValue(
+    stored(),
+    "another keyed layout with tabs is written as a window with its frame requires stored()",
+  );
   expect(tabsIn(value.main)).toEqual(["x"]);
   expect(value.windows).toHaveLength(1);
-  expect(value.windows[0]!.rect).toEqual({ x: 100, y: 50, width: 400, height: 300 });
-  expect(tabsIn(value.windows[0]!.value)).toEqual(["e", "f"]);
+  expect(value.windows[0].rect).toEqual({ x: 100, y: 50, width: 400, height: 300 });
+  expect(tabsIn(value.windows[0].value)).toEqual(["e", "f"]);
   void main;
 });
 
@@ -203,7 +222,12 @@ test("a maximized window is written at the frame it returns to", async () => {
   try {
     editor.list.set([doc("e"), doc("f")]);
     await settle();
-    expect(stored()!.windows[0]!.rect).toEqual({ x: 120, y: 80, width: 500, height: 320 });
+    expect(
+      requiredFixtureValue(
+        stored(),
+        "a maximized window is written at the frame it returns to requires stored()",
+      ).windows[0].rect,
+    ).toEqual({ x: 120, y: 80, width: 500, height: 320 });
   } finally {
     remove();
   }
@@ -269,7 +293,11 @@ test("a layout disposed while its windows reopen settles quietly", async () => {
       () => "resolved",
       (error: unknown) => `rejected: ${String(error)}`,
     ),
-    new Promise((resolve) => setTimeout(() => resolve("pending"), 50)),
+    new Promise((resolve) =>
+      setTimeout(() => {
+        resolve("pending");
+      }, 50),
+    ),
   ]);
   expect(outcome).toBe("resolved");
 });
@@ -293,22 +321,28 @@ test("a restore that never mounts settles when the layout is disposed, building 
   layout.dispose();
   const outcome = await Promise.race([
     done.then(() => "resolved"),
-    new Promise((resolve) => setTimeout(() => resolve("pending"), 50)),
+    new Promise((resolve) =>
+      setTimeout(() => {
+        resolve("pending");
+      }, 50),
+    ),
   ]);
   expect(outcome).toBe("resolved");
   expect(built.length).toBe(before);
 });
 
-test("what is stored is read where the layout is shown: nothing before that", async () => {
-  store({ version: 1, main: documentLayout(["x", "y"]), windows: [] });
-  const layout = new DocumentLayout<Doc>({ key: "k", persistKey: "p" }).bindTabs(
-    signal<readonly Doc[]>([doc("x"), doc("y")]),
-  );
-  layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
-  expect(layout.restoredTabs()).toEqual([]);
-  const h = harness();
-  h.env.environment.mount(new Window({ frame: { name: "A" } }).child(layout));
-  expect(layout.restoredTabs()).toEqual(["x", "y"]);
+test("what is stored is read where the layout is shown: nothing before that", () => {
+  return fixturePromise(() => {
+    store({ version: 1, main: documentLayout(["x", "y"]), windows: [] });
+    const layout = new DocumentLayout<Doc>({ key: "k", persistKey: "p" }).bindTabs(
+      signal<readonly Doc[]>([doc("x"), doc("y")]),
+    );
+    layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
+    expect(layout.restoredTabs()).toEqual([]);
+    const h = harness();
+    h.env.environment.mount(new Window({ frame: { name: "A" } }).child(layout));
+    expect(layout.restoredTabs()).toEqual(["x", "y"]);
+  });
 });
 
 test("a layout with no store keeps nothing and does not throw", async () => {

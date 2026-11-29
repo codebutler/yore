@@ -36,7 +36,7 @@ comments, or code there.
 
 ## Rebuild the current pins
 
-Install Bun and the pinned engine's Zig toolchain (currently **Zig 0.16.0**), then
+Install Bun and the pinned engine's Zig toolchain (currently **Zig 0.17.0**), then
 run from the pc repository root:
 
 ```sh

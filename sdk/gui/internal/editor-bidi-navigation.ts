@@ -1,5 +1,6 @@
 import type { EditorBidiRequest, EditorBidiResult } from "./editor-bidi-contract.ts";
 import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
+import { itemAt } from "../../std/array.ts";
 
 type Plan =
   | { collapsed: EditingSelection }
@@ -74,7 +75,7 @@ export function prepareBidiNavigation(
         if ("collapsed" in plan) return plan.collapsed;
         let index = plan.move;
         if (result[index] === null && plan.edge !== null) index = plan.edge;
-        const moved = result[index];
+        const moved = itemAt(result, index);
         if (moved === undefined) throw new Error("Missing bidi navigation result");
         if (moved === null) return { ...plan.selection };
         const caret = carets[index];

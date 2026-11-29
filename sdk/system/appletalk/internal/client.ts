@@ -1,0 +1,192 @@
+// The page's thin async client of the station worker (./worker.ts). It
+// spawns the module worker lazily, forwards frames and volume replies in,
+// and hands frames, volume calls and logs out. If the worker dies, every
+// request in flight is rejected, the worker is terminated, and `died` is
+// reported; the service decides whether to start a fresh one.
+
+import { workerHost } from "../../../platform/worker-host.ts";
+import { ownBuffer, type FromStation, type ToStation } from "./protocol.ts";
+import type { ServerSession } from "./records.ts";
+
+/** A thread carrying the protocol (the real worker, or a test double). */
+export interface StationTransport {
+  post(message: ToStation, transfer?: ArrayBuffer[]): void;
+  onMessage(listener: (message: FromStation) => void): void;
+  onError(listener: (error: Error) => void): void;
+  terminate(): Promise<void>;
+}
+
+/** The real module worker, through the desktop's worker host. */
+export function workerTransport(): StationTransport {
+  const owned = workerHost().createModuleWorker(new URL("./worker.ts", import.meta.url));
+  const { worker } = owned;
+  return {
+    post(message, transfer = []) {
+      worker.postMessage(message, transfer);
+    },
+    onMessage(listener) {
+      worker.addEventListener("message", (event: MessageEvent<FromStation>) => {
+        listener(event.data);
+      });
+    },
+    onError(listener) {
+      worker.addEventListener("error", (event: ErrorEvent) => {
+        event.preventDefault();
+        listener(
+          event.error instanceof Error ? event.error : new Error(event.message || "worker failed"),
+        );
+      });
+      worker.addEventListener("messageerror", () => {
+        listener(new Error("station worker message could not be decoded"));
+      });
+      owned.signal.addEventListener(
+        "abort",
+        () => {
+          listener(new Error("station worker ended"));
+        },
+        {
+          once: true,
+        },
+      );
+    },
+    terminate: () => owned.dispose(),
+  };
+}
+
+export interface StationHandlers {
+  frame(bytes: Uint8Array): void;
+  volumeCall(record: Uint8Array): void;
+  log(level: number, text: string): void;
+  turn?(stats: Extract<FromStation, { t: "turn" }>): void;
+  /** A Mac opened a session with the server. */
+  sessionOpened?(session: ServerSession): void;
+  /** A server session ended (records.ts SESSION_CLOSED). */
+  sessionClosed?(id: number, reason: number): void;
+  /** The worker died; nothing more will arrive from it. */
+  died(error: Error): void;
+}
+
+export interface StationResponse {
+  readonly status: number;
+  readonly payload: Uint8Array;
+}
+
+export interface StationClient {
+  /** Loads the module and opens the station with `mac`. */
+  open(mac: readonly number[], logLevel: number): Promise<void>;
+  sendFrame(bytes: Uint8Array): void;
+  request(op: number, payload?: Uint8Array): Promise<StationResponse>;
+  volumeReply(record: Uint8Array): void;
+  setTrace(on: boolean): void;
+  /** Terminates the worker; pending requests are rejected. Idempotent. */
+  close(): Promise<void>;
+  readonly alive: boolean;
+}
+
+export function createStationClient(
+  handlers: StationHandlers,
+  transport: () => StationTransport = workerTransport,
+): StationClient {
+  const thread = transport();
+  let alive = true;
+  let nextRid = 1;
+  const pending = new Map<
+    number,
+    { resolve: (r: StationResponse) => void; reject: (e: Error) => void }
+  >();
+  let opened: { resolve: () => void; reject: (e: Error) => void } | null = null;
+
+  function fail(error: Error): void {
+    if (!alive) return;
+    alive = false;
+    for (const p of pending.values()) p.reject(error);
+    pending.clear();
+    opened?.reject(error);
+    opened = null;
+    void thread.terminate();
+    handlers.died(error);
+  }
+
+  thread.onError(fail);
+  thread.onMessage((message) => {
+    if (!alive) return;
+    switch (message.t) {
+      case "ready":
+        opened?.resolve();
+        opened = null;
+        return;
+      case "failed":
+        fail(new Error(message.message));
+        return;
+      case "frame":
+        handlers.frame(new Uint8Array(message.bytes));
+        return;
+      case "volumeCall":
+        handlers.volumeCall(new Uint8Array(message.record));
+        return;
+      case "log":
+        handlers.log(message.level, message.text);
+        return;
+      case "turn":
+        handlers.turn?.(message);
+        return;
+      case "sessionOpened":
+        handlers.sessionOpened?.(message.session);
+        return;
+      case "sessionClosed":
+        handlers.sessionClosed?.(message.id, message.reason);
+        return;
+      case "response": {
+        const p = pending.get(message.rid);
+        pending.delete(message.rid);
+        p?.resolve({ status: message.status, payload: new Uint8Array(message.payload) });
+        return;
+      }
+    }
+  });
+
+  return {
+    get alive() {
+      return alive;
+    },
+    open(mac, logLevel) {
+      if (!alive) return Promise.reject(new Error("station worker is gone"));
+      return new Promise((resolve, reject) => {
+        opened = { resolve, reject };
+        thread.post({ t: "open", mac: [...mac], logLevel });
+      });
+    },
+    sendFrame(bytes) {
+      if (!alive) return;
+      const buffer = ownBuffer(bytes);
+      thread.post({ t: "frame", bytes: buffer }, [buffer]);
+    },
+    request(op, payload = new Uint8Array(0)) {
+      if (!alive) return Promise.reject(new Error("station worker is gone"));
+      const rid = nextRid++;
+      const buffer = ownBuffer(payload);
+      return new Promise((resolve, reject) => {
+        pending.set(rid, { resolve, reject });
+        thread.post({ t: "request", rid, op, payload: buffer }, [buffer]);
+      });
+    },
+    volumeReply(record) {
+      if (!alive) return;
+      const buffer = ownBuffer(record);
+      thread.post({ t: "volumeReply", record: buffer }, [buffer]);
+    },
+    setTrace(on) {
+      if (alive) thread.post({ t: "debug", on });
+    },
+    async close() {
+      if (!alive) return;
+      alive = false;
+      const error = new Error("station closed");
+      for (const p of pending.values()) p.reject(error);
+      pending.clear();
+      opened?.reject(error);
+      opened = null;
+      await thread.terminate();
+    },
+  };
+}

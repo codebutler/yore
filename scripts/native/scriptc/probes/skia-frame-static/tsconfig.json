@@ -1,0 +1,10 @@
+{
+  "extends": "../../../../../tsconfig.json",
+  "files": ["main.ts"],
+  "include": [],
+  "exclude": [],
+  "compilerOptions": {
+    "types": ["node"],
+    "typeRoots": ["../../../../../node_modules/@types"]
+  }
+}

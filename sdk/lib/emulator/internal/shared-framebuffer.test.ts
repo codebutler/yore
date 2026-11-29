@@ -8,10 +8,10 @@ test("shared framebuffer skips an in-progress write and accepts only a stable ne
   Atomics.store(control, 0, 1);
   source.fill(7);
   expect(copyPublishedFrame(control, 0, 0, source, destination, 8)).toBeNull();
-  expect([...destination]).toEqual(Array(8).fill(0));
+  expect([...destination]).toEqual(Array.from({ length: 8 }, () => 0));
   Atomics.store(control, 0, 2);
   expect(copyPublishedFrame(control, 0, 0, source, destination, 8)).toBe(2);
-  expect([...destination]).toEqual(Array(8).fill(7));
+  expect([...destination]).toEqual(Array.from({ length: 8 }, () => 7));
   expect(copyPublishedFrame(control, 0, 2, source, destination, 8)).toBeNull();
 });
 

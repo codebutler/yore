@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "./required-value.ts";
 // Window budget — main-thread time charged to the window that caused it (#1969).
 //
 //   localStorage["yore.windows.budgetDebug"] = "1"   // then reload
@@ -125,7 +126,15 @@ class WindowRecord {
   streak = 0;
   totalMs = 0;
   slices = 0;
-  readonly byKind = new Map<WindowBudgetKind, number>();
+  readonly byKind: Record<WindowBudgetKind, number> = {
+    layout: 0,
+    text: 0,
+    paint: 0,
+    input: 0,
+    key: 0,
+    event: 0,
+    update: 0,
+  };
   constructor(frames: number) {
     this.ring = new Float64Array(frames);
     this.sliceRing = new Float64Array(frames);
@@ -212,8 +221,9 @@ export class WindowBudgetLedger {
     if (!this.#active) return 0;
     let record = frameId === null ? this.#desktop : this.#records.get(frameId);
     if (!record) {
+      if (frameId === null) throw new Error("Desktop budget record is missing");
       record = new WindowRecord(this.#frames);
-      this.#records.set(frameId!, record);
+      this.#records.set(frameId, record);
     }
     const token = ++this.#token;
     this.#stack.push({ token, record, kind, start: this.#now(), children: 0, foreign: 0 });
@@ -238,10 +248,15 @@ export class WindowBudgetLedger {
     if (token === 0) return;
     const stack = this.#stack;
     let index = stack.length - 1;
-    while (index >= 0 && stack[index]!.token !== token) index--;
+    while (index >= 0 && checkedInvariant(stack[index], "required stack[index]").token !== token)
+      index--;
     if (index < 0) return; // reset since, or never recorded
     const now = this.#now();
-    while (stack.length > index) this.#close(stack.pop()!, now);
+    while (stack.length > index) {
+      const slice = stack.pop();
+      if (!slice) break;
+      this.#close(slice, now);
+    }
   }
 
   #close(slice: OpenSlice, now: number): void {
@@ -252,7 +267,7 @@ export class WindowBudgetLedger {
     record.frameMs += self;
     record.totalMs += self;
     record.slices++;
-    record.byKind.set(slice.kind, (record.byKind.get(slice.kind) ?? 0) + self);
+    record.byKind[slice.kind] += self;
     if (own > record.frameSliceMs) record.frameSliceMs = own;
     if (own > record.worstSliceMs) {
       record.worstSliceMs = own;
@@ -353,25 +368,29 @@ export class WindowBudgetLedger {
     let recentWorstFrameMs = 0;
     let recentWorstSliceMs = 0;
     for (let i = record.count - kept; i < record.count; i++) {
-      const ms = record.ring[i % this.#frames]!;
-      const slice = record.sliceRing[i % this.#frames]!;
+      const ms = checkedInvariant(
+        record.ring[i % this.#frames],
+        "required record.ring[i % this.#frames]",
+      );
+      const slice = checkedInvariant(
+        record.sliceRing[i % this.#frames],
+        "required record.sliceRing[i % this.#frames]",
+      );
       recentMs.push(ms);
       recentTotalMs += ms;
       if (ms > recentWorstFrameMs) recentWorstFrameMs = ms;
       if (slice > recentWorstSliceMs) recentWorstSliceMs = slice;
     }
-    const byKind = {} as Record<WindowBudgetKind, number>;
-    for (const kind of WINDOW_BUDGET_KINDS) byKind[kind] = record.byKind.get(kind) ?? 0;
     return Object.freeze({
       recentMs: Object.freeze(recentMs),
-      lastFrameMs: kept ? recentMs[kept - 1]! : 0,
+      lastFrameMs: kept ? checkedInvariant(recentMs[kept - 1], "required recentMs[kept - 1]") : 0,
       recentTotalMs,
       recentWorstFrameMs,
       recentWorstSliceMs,
       worstSliceMs: record.worstSliceMs,
       worstSliceKind: record.worstSliceKind,
       overBudgetStreak: record.streak,
-      byKind: Object.freeze(byKind),
+      byKind: Object.freeze({ ...record.byKind }),
       totalMs: record.totalMs,
       slices: record.slices,
     });
@@ -444,13 +463,18 @@ function installDebug(ledger: WindowBudgetLedger): void {
     overBudgetLogged.set(frameId, at);
     console.warn(
       `[window-budget] over budget: ${name} ` +
-        `${round(reading.lastFrameMs)}ms in one frame (budget ${ledger.budgetMs}ms), ` +
-        `worst slice ${round(reading.recentWorstSliceMs)}ms, streak ${reading.overBudgetStreak}`,
+        `${String(round(reading.lastFrameMs))}ms in one frame (budget ${String(ledger.budgetMs)}ms), ` +
+        `worst slice ${String(round(reading.recentWorstSliceMs))}ms, streak ${String(reading.overBudgetStreak)}`,
     );
   };
   const logOverBudget = (frame: WindowBudgetFrame) => {
     for (const window of frame.windows)
-      warn(frame.at, window.frameId, window, `#${window.frameId} ${labelOf(window.frameId)}`);
+      warn(
+        frame.at,
+        window.frameId,
+        window,
+        `#${String(window.frameId)} ${labelOf(window.frameId)}`,
+      );
     warn(frame.at, null, frame.desktop, DESKTOP_LABEL);
   };
   let stop: (() => void) | null = null;
@@ -495,8 +519,8 @@ function installDebug(ledger: WindowBudgetLedger): void {
     dump() {
       const table = rows();
       console.log(
-        `[window-budget] ${table.length - 1} windows + the desktop's shared work; recent = last ` +
-          `${ledger.readDesktop().recentMs.length} frames; budget ${ledger.budgetMs}ms/frame; ` +
+        `[window-budget] ${String(table.length - 1)} windows + the desktop's shared work; recent = last ` +
+          `${String(ledger.readDesktop().recentMs.length)} frames; budget ${String(ledger.budgetMs)}ms/frame; ` +
           `self time, ms`,
       );
       console.table(table);

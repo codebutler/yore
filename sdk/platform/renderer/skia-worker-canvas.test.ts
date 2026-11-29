@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -27,17 +28,20 @@ const kit = await init({
 function solid(rgba: readonly number[]): SkiaImage {
   const pixels = new Uint8Array(4 * 3 * 4);
   for (let i = 0; i < pixels.length; i += 4) pixels.set(rgba, i);
-  return kit.MakeImage(
-    {
-      width: 4,
-      height: 3,
-      alphaType: kit.AlphaType.Unpremul,
-      colorType: kit.ColorType.RGBA_8888,
-      colorSpace: kit.ColorSpace.SRGB,
-    },
-    pixels,
-    16,
-  )!;
+  return requireFixture(
+    kit.MakeImage(
+      {
+        width: 4,
+        height: 3,
+        alphaType: kit.AlphaType.Unpremul,
+        colorType: kit.ColorType.RGBA_8888,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      pixels,
+      16,
+    ),
+    "skia-worker-canvas.test.ts:30: expected kit.MakeImage( { width: 4, height: 3, alphaType: kit.AlphaType.Unpremul, colorType: kit.ColorType.RGBA_8888, colorSpace: kit.ColorSpace.SRGB, }, pixel",
+  );
 }
 
 function fixture(
@@ -48,7 +52,10 @@ function fixture(
   const due: number[] = [];
   onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
   const root = new Box().flow("column").w(4).h(3).child(canvas);
-  const surface = kit.MakeSurface(4, 3)!;
+  const surface = requireFixture(
+    kit.MakeSurface(4, 3),
+    "skia-worker-canvas.test.ts:51: expected kit.MakeSurface(4, 3)",
+  );
   const text = new SkiaText(kit, {
     ui: new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url))).buffer,
   });
@@ -89,13 +96,16 @@ function fixture(
       const image = surface.makeImageSnapshot();
       try {
         return Array.from(
-          image.readPixels(1, 1, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(1, 1, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-worker-canvas.test.ts:92: expected image.readPixels(1, 1, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+          ),
         );
       } finally {
         image.delete();
@@ -158,7 +168,7 @@ function fakeHost() {
     open(width, height, context) {
       if (context !== "webgl")
         throw new Error("Native worker surfaces cannot provide an OffscreenCanvas");
-      log.push(`open ${width}x${height}`);
+      log.push(`open ${String(width)}x${String(height)}`);
       return {
         transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
         take: () => frames.shift() ?? null,
@@ -348,7 +358,7 @@ test("a painter-capable host leases the drawing thread a surface instead of a co
   const host: SkiaWorkerSurfaces = {
     painterSurfaces: true,
     open(width, height, context, onFrame) {
-      log.push(`open ${width}x${height} ${context}`);
+      log.push(`open ${String(width)}x${String(height)} ${context}`);
       notify = onFrame;
       return {
         transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
@@ -447,17 +457,21 @@ test("RGBA blits retain untouched pixels, replace transparent pixels and scale n
   current.canvas.backing(4, 3).pixelated();
   const target = canvasBlitTarget(current.canvas);
   const imagePixel = (x: number, y: number) => {
-    const image = current.tree.canvasSurfaces.get(current.canvas.id)!.image() as ReturnType<
-      typeof kit.MakeImage
-    >;
+    const image = requireFixture(
+      current.tree.canvasSurfaces.get(current.canvas.id),
+      "skia-worker-canvas.test.ts:450: expected current.tree.canvasSurfaces.get(current.canvas.id)",
+    ).image() as ReturnType<typeof kit.MakeImage>;
     return Array.from(
-      image!.readPixels(x, y, {
-        width: 1,
-        height: 1,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!,
+      requireFixture(
+        requireFixture(image, "skia-worker-canvas.test.ts:454: expected image").readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-worker-canvas.test.ts:454: expected image!.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB,",
+      ),
     );
   };
   try {
@@ -494,7 +508,10 @@ function twoRoots(host: SkiaWorkerSurfaces) {
   });
   const surfaces: ReturnType<typeof kit.MakeSurface>[] = [];
   const mount = (root: Box) => {
-    const surface = kit.MakeSurface(4, 3)!;
+    const surface = requireFixture(
+      kit.MakeSurface(4, 3),
+      "skia-worker-canvas.test.ts:497: expected kit.MakeSurface(4, 3)",
+    );
     surfaces.push(surface);
     const mounted = root.mount(renderer, {
       kit,
@@ -525,16 +542,19 @@ function twoRoots(host: SkiaWorkerSurfaces) {
       pixel() {
         root.flush();
         renderer.draw(tree);
-        const image = surface!.makeImageSnapshot();
+        const image = surface.makeImageSnapshot();
         try {
           return Array.from(
-            image.readPixels(1, 1, {
-              width: 1,
-              height: 1,
-              colorType: kit.ColorType.RGBA_8888,
-              alphaType: kit.AlphaType.Unpremul,
-              colorSpace: kit.ColorSpace.SRGB,
-            })!,
+            requireFixture(
+              image.readPixels(1, 1, {
+                width: 1,
+                height: 1,
+                colorType: kit.ColorType.RGBA_8888,
+                alphaType: kit.AlphaType.Unpremul,
+                colorSpace: kit.ColorSpace.SRGB,
+              }),
+              "skia-worker-canvas.test.ts:531: expected image.readPixels(1, 1, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+            ),
           );
         } finally {
           image.delete();
@@ -630,13 +650,14 @@ test("a command-stream canvas moved to another root keeps streaming there", asyn
   const { host } = fakeHost();
   const current = twoRoots(host);
   const mode = canvasModes(current.canvas);
-  const picture = (color: string, frame: number) =>
+  const picture = (color: string, frame: number) => {
     mode.drawingPicture({
       frame,
       size: { width: 4, height: 3, density: 1 },
       appearance: { colorScheme: "light", palette: themePalette("light") },
       picture: [{ op: "clear", args: [color] }],
     });
+  };
   try {
     mode.beginDrawing(4, 3);
     picture("#ff3300", 1);

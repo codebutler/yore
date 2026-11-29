@@ -43,7 +43,7 @@ await page.addInitScript(() => {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
-await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${String(port)}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 const panicked = () =>
@@ -82,7 +82,7 @@ await new Promise((r) => setTimeout(r, 8000));
 const winGone = await page.evaluate(() => !document.querySelector('.yore-window[app="terminal"]'));
 const trayAlive = await page.evaluate(() => !!document.querySelector("#yore-tray > #linux"));
 console.log(
-  `[close-crash] window gone: ${winGone}, tray alive: ${trayAlive}, disposed errors: ${disposedErrors.length}`,
+  `[close-crash] window gone: ${String(winGone)}, tray alive: ${String(trayAlive)}, disposed errors: ${String(disposedErrors.length)}`,
 );
 for (const m of disposedErrors) console.log("  →", m);
 

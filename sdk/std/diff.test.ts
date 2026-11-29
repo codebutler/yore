@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, test, expect } from "bun:test";
 import { diffLines, collapseContext } from "./diff.ts";
 
@@ -59,14 +58,14 @@ describe("diffLines", () => {
   });
 
   test("changed region over maxLines returns null", () => {
-    const prev = Array.from({ length: 50 }, (_, i) => "p" + i).join("\n");
-    const next = Array.from({ length: 50 }, (_, i) => "n" + i).join("\n");
+    const prev = Array.from({ length: 50 }, (_, i) => "p" + String(i)).join("\n");
+    const next = Array.from({ length: 50 }, (_, i) => "n" + String(i)).join("\n");
     expect(diffLines(prev, next, { maxLines: 10 })).toBeNull();
     expect(diffLines(prev, next, { maxLines: 100 })).not.toBeNull();
   });
 
   test("long common prefix/suffix doesn't count against maxLines", () => {
-    const pad = Array.from({ length: 500 }, (_, i) => "line " + i).join("\n");
+    const pad = Array.from({ length: 500 }, (_, i) => "line " + String(i)).join("\n");
     const prev = pad + "\nold\n" + pad;
     const next = pad + "\nnew\n" + pad;
     const d = diffLines(prev, next, { maxLines: 5 });

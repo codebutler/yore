@@ -161,7 +161,7 @@ describe("classification", () => {
 
   test("tokens are in order, never overlap, and each spans one identifier", () => {
     for (let i = 1; i < tokens.length; i++)
-      expect(tokens[i]!.start).toBeGreaterThanOrEqual(tokens[i - 1]!.end);
+      expect(tokens[i].start).toBeGreaterThanOrEqual(tokens[i - 1].end);
     for (const t of tokens) {
       const text = SOURCE.slice(t.start, t.end);
       if (t.type === "module") expect(text).toMatch(/^"[^"]+"$/);
@@ -191,7 +191,7 @@ var o = Old.new()
 
 describe("cheap on a long module", () => {
   test("a 2000-line module: tokens after a one-line edit", () => {
-    const block = (n: number) => `class Item${n} {
+    const block = (n: number) => `class Item${String(n)} {
   construct new(name, count) {
     _name = name
     _count = count
@@ -204,8 +204,8 @@ describe("cheap on a long module", () => {
     return text
   }
 }
-var item${n} = Item${n}.new("thing${n}", ${n})
-item${n}.describe("an")
+var item${String(n)} = Item${String(n)}.new("thing${String(n)}", ${String(n)})
+item${String(n)}.describe("an")
 `;
     let source = "";
     for (let n = 0; source.split("\n").length < 2000; n++) source += block(n);
@@ -223,7 +223,7 @@ item${n}.describe("an")
     const hints: number[] = [];
     let warm = 0;
     for (let i = 0; i < 5; i++) {
-      units = [{ id: "big", source: source.replace('"an")', `"a${i}")`) }];
+      units = [{ id: "big", source: source.replace('"an")', `"a${String(i)}")`) }];
       const t1 = performance.now();
       warm = svc.semanticTokens("big").length;
       edits.push(performance.now() - t1);
@@ -231,10 +231,10 @@ item${n}.describe("an")
       svc.inlayHints("big", { parameters: true, types: true });
       hints.push(performance.now() - t2);
     }
-    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]!;
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
     expect(warm).toBe(cold);
     console.log(
-      `[perf] semantic tokens ${source.split("\n").length} lines: cold ${coldMs.toFixed(1)} ms, after an edit ${median(edits).toFixed(1)} ms (${warm} tokens); inlay hints ${median(hints).toFixed(1)} ms`,
+      `[perf] semantic tokens ${String(source.split("\n").length)} lines: cold ${coldMs.toFixed(1)} ms, after an edit ${median(edits).toFixed(1)} ms (${String(warm)} tokens); inlay hints ${median(hints).toFixed(1)} ms`,
     );
     // Timing is asserted only off CI (a shared runner's clock is not ours).
     if (!process.env.CI) expect(median(edits)).toBeLessThan(coldMs);

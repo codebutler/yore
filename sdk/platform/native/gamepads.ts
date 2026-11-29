@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import type { GamepadHost, GamepadSnapshot } from "../gamepads.ts";
 
 interface NativePad {
@@ -33,11 +34,11 @@ export function nativeGamepadEvent(
   const pad = nativePads.get(id);
   if (!pad) return;
   if (kind === "button") {
-    const standard = SDL_BUTTON_TO_STANDARD[index];
+    const standard = itemAt(SDL_BUTTON_TO_STANDARD, index);
     if (standard === undefined) return;
     if (value) pad.buttons.add(standard);
     else pad.buttons.delete(standard);
-  } else if (kind === "axis") {
+  } else {
     pad.axes.set(index, Math.max(-1, Math.min(1, value / 32767)));
   }
 }

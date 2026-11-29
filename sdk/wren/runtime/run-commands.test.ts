@@ -1,3 +1,7 @@
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import type { WidgetId } from "../../platform/renderer/types.ts";
+import { promiseFrom } from "../../std/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { addControl, blankForm, setCode, type FormDoc } from "./form-model.ts";
 import {
@@ -43,7 +47,9 @@ beforeEach(() => {
   stored = new Map();
   release = bindTestStorage(stored);
 });
-afterEach(() => release());
+afterEach(() => {
+  release();
+});
 
 /** Create, Open (Ctrl+O), Recent ▸ One, Two (one shared handler, told apart
  *  by their tags), Status Bar (a toggle, on); a toolbar, a title list and
@@ -142,18 +148,38 @@ class Form1 is Form {
           .map((c) => c.id)
           .filter((id) => !id.includes(".")),
       ).toEqual(["create", "open", "recent", "recentOne", "recentTwo", "statusBar"]);
-      const open = win.command("open")!;
+      const open = requireFixture(
+        win.command("open"),
+        'run-commands.test.ts:143: expected win.command("open")',
+      );
       expect(open.getLabel()).toBe("Open");
       // The panel's typed "Ctrl+O" is kept as its chord: Ctrl or ⌘.
       expect(open.getShortcut()).toBe("mod+o");
       expect(open.getIcon()).toBe("folder-open");
-      expect(win.command("create")!.getGroup()).toBe("File");
-      expect(win.command("statusBar")!.isChecked()).toBe(true);
-      expect(open.isChecked()).toBeNull();
-      expect(win.command("recentOne")!.getTag()).toBe("/Home/one.txt");
       expect(
-        win
-          .command("recent")!
+        requireFixture(
+          win.command("create"),
+          'run-commands.test.ts:148: expected win.command("create")',
+        ).getGroup(),
+      ).toBe("File");
+      expect(
+        requireFixture(
+          win.command("statusBar"),
+          'run-commands.test.ts:149: expected win.command("statusBar")',
+        ).isChecked(),
+      ).toBe(true);
+      expect(open.isChecked()).toBeNull();
+      expect(
+        requireFixture(
+          win.command("recentOne"),
+          'run-commands.test.ts:151: expected win.command("recentOne")',
+        ).getTag(),
+      ).toBe("/Home/one.txt");
+      expect(
+        requireFixture(
+          win.command("recent"),
+          'run-commands.test.ts:153: expected win .command("recent")',
+        )
           .getChildren()
           .map((c) => c.id),
       ).toEqual(["recentOne", "recentTwo"]);
@@ -168,21 +194,22 @@ class Form1 is Form {
       await run.vm.interpret("System.print(Forms.Form1.open.getShortcut())", { library: true });
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("mod+o");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
-  test("a popup row and a key run the command; a child's key too", () => {
+  test("a popup row and a key run the command; a child's key too", async () => {
     const renderer = new RecordingRenderer();
     const win = new Window({ frame: { name: "form" } });
     const field = new Button("x");
     win.child(field);
     const runs: string[] = [];
     const { popup } = fixtureCommands(win, runs, { recentTwo: "mod+2" });
-    const mounted = win.mount(renderer, "desktop");
-    menuRows(popup)
-      .find((r) => r.label === "Open")!
-      .action?.();
+    const mounted = widgetKernel(win).mount(renderer, "desktop");
+    await requireFixture(
+      menuRows(popup).find((r) => r.label === "Open"),
+      'run-commands.test.ts:181: expected menuRows(popup) .find((r) => r.label === "Open")',
+    ).action?.();
     const key = (k: string) =>
       renderer.emit({
         type: "key",
@@ -208,8 +235,8 @@ class Form1 is Form {
     win.child(box).child(button);
     const runs: string[] = [];
     fixtureCommands(win, runs, { create: "mod+a" });
-    const mounted = win.mount(renderer, "desktop");
-    const press = (id: number) =>
+    const mounted = widgetKernel(win).mount(renderer, "desktop");
+    const press = (id: WidgetId) =>
       renderer.emit({
         type: "key",
         id,
@@ -234,6 +261,7 @@ class Form1 is Form {
     win.child(field);
     const heard: string[] = [];
     let answer: KeyDeferral | null = null;
+    const currentAnswer = (): KeyDeferral | null => answer;
     win.onKeyStroke((sample) => {
       heard.push(`${sample.kind} ${sample.key}`);
       if (sample.kind !== "down") return;
@@ -241,13 +269,13 @@ class Form1 is Form {
     });
     const runs: string[] = [];
     fixtureCommands(win, runs);
-    const mounted = win.mount(renderer, "desktop");
+    const mounted = widgetKernel(win).mount(renderer, "desktop");
     windowSystem(win).reveal(false);
     mounted.selectInputLead(true);
     field.focus();
-    renderer.mounts[0]!.inputs.observeFocus({ id: field.id, focused: true });
+    renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
     const key = (kind: "down" | "up") =>
-      renderer.mounts[0]!.inputs.key({
+      renderer.mounts[0].inputs.key({
         kind,
         key: "o",
         code: "KeyO",
@@ -268,11 +296,11 @@ class Form1 is Form {
     key("up");
     expect(runs).toEqual([]);
     expect(heard).toEqual(["down o", "up o"]);
-    answer!.answer("prevent");
+    requireFixture(currentAnswer(), "run-commands.test.ts:269: expected answer").answer("prevent");
     expect(runs).toEqual([]);
     key("down");
     key("up");
-    answer!.answer("default");
+    requireFixture(currentAnswer(), "run-commands.test.ts:273: expected answer").answer("default");
     expect(runs).toEqual(["open"]);
     expect(heard).toEqual(["down o", "up o", "down o", "up o"]);
     mounted.dispose();
@@ -293,7 +321,7 @@ class Form1 is Form {
     // A plain chord from code.
     open.shortcut("delete");
     expect(open.getShortcut()).toBe("delete");
-    const mounted = win.mount(renderer, "desktop");
+    const mounted = widgetKernel(win).mount(renderer, "desktop");
     const press = (inLocalControl: boolean) =>
       renderer.emit({
         type: "key",
@@ -383,7 +411,7 @@ class Form1 is Form {
       );
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("proj-a:f_1");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -404,7 +432,7 @@ class Form1 is Form {
       expect(run.vm.errors()).toEqual([]);
       expect(await popupRows(run, "editPopup")).toBe("[Create, -, Open]");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
     expect(tidySeparators(["-", "-"], (e) => e === "-")).toEqual([]);
   });
@@ -501,12 +529,17 @@ class Form1 is Form {
       shift: false,
       inText: false,
     };
-    expect(win.command("save")!.getShortcut()).toBe("mod+s");
+    expect(
+      requireFixture(
+        win.command("save"),
+        'run-commands.test.ts:514: expected win.command("save")',
+      ).getShortcut(),
+    ).toBe("mod+s");
     expect(desktopVisualTakesKey(false, false, win.commands(), sample)).toBe(true);
     expect(windowSystem(win).runCommandKeys(sample)).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(run.vm.output()).toContain("saved");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("a navigation command gives Wren KeyDown time to prevent its run", async () => {
@@ -550,7 +583,7 @@ class Form1 is Form {
     expect(windowSystem(win).runCommandKeys(sample)).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(run.vm.output()).toContain("previous");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   async function start() {
@@ -584,32 +617,33 @@ class Form1 is Form {
     const win = run.formWindow();
     expect(win.lifecycle).toBe("mounted");
     try {
-      const slot = windowFrameNode(win).childNodes.find((c) => c instanceof WindowToolbar) as
-        | WindowToolbar
-        | undefined;
-      const buttons = (slot?.bar()?.childNodes ?? []).filter(
-        (c) => c instanceof Button,
-      ) as Button[];
+      const slot = windowFrameNode(win).childNodes.find((c) => c instanceof WindowToolbar);
+      const buttons = (slot?.bar()?.childNodes ?? []).filter((c) => c instanceof Button);
       expect(buttons).toHaveLength(2);
-      expect(buttons[1]!.isEnabled()).toBe(true);
+      expect(requireFixture(buttons[1], "status toolbar button").isEnabled()).toBe(true);
       await run.command("statusBar");
       expect(run.vm.errors()).toEqual([]);
-      expect(buttons[1]!.isEnabled()).toBe(false);
-      expect(win.command("open")!.isEnabled()).toBe(false);
-      expect(win.command("statusBar")!.isChecked()).toBe(false);
-      expect(win.command("open")!.getIcon()).toBe("folder");
+      expect(requireFixture(buttons[1], "status toolbar button").isEnabled()).toBe(false);
+      expect(requireFixture(win.command("open"), "command open").isEnabled()).toBe(false);
+      expect(requireFixture(win.command("statusBar"), "command statusBar").isChecked()).toBe(false);
+      expect(requireFixture(win.command("open"), "command open").getIcon()).toBe("folder");
       // Set from code as the Commands panel spells it: a chord, Ctrl or ⌘.
-      expect(win.command("open")!.getShortcut()).toBe("mod+p");
-      expect(win.command("create")!.getLabel()).toBe("Create (false)");
+      expect(requireFixture(win.command("open"), "command open").getShortcut()).toBe("mod+p");
+      expect(requireFixture(win.command("create"), "command create").getLabel()).toBe(
+        "Create (false)",
+      );
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
   test("a designed popup's row runs its command; a code-made Menu still pops up", async () => {
     const { run, log } = await start();
     await run.fire("Form", "MouseUp", { button: "right", x: 40, y: 30 });
-    const [, popup, x, y] = run.popups.at(-1)!;
+    const [, popup, x, y] = requireFixture(
+      run.popups.at(-1),
+      "run-commands.test.ts:615: expected run.popups.at(-1)",
+    );
     expect([x, y]).toEqual([40, 30]);
     expect(popup.items().map((m) => m.getText())).toEqual(["Create", "", "Open"]);
     expect(await run.menu("Open")).toBe(0);
@@ -625,7 +659,7 @@ test("a tray Store on a dialog: Undo while the dialog waits steps the Store then
   // A dialog's handler is parked in showDialog: an Undo has to reach the VM
   // through the dialog's loop, as its events do, or it waits for the close.
   let p = addForm(blankProject(), "f_2").project;
-  const one = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
+  const one = addControl(p.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
   p = replaceForm(
     p,
     "f_1",
@@ -641,7 +675,7 @@ class Form1 is Form {
 `,
     ),
   );
-  const two = addControl(p.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" }).doc;
+  const two = addControl(p.forms[1].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" }).doc;
   p = replaceForm(p, "f_2", {
     ...setCode(
       two,
@@ -676,7 +710,12 @@ class Form2 is Form {
   const run = await startTestRun(p);
   try {
     run.modal("Form2.button1", "Click");
-    run.modalDo(() => run.formWindow("Form2").getUndoHistory()!.undo());
+    run.modalDo(() => {
+      requireFixture(
+        run.formWindow("Form2").getUndoHistory(),
+        'run-commands.test.ts:682: expected run.formWindow("Form2").getUndoHistory()',
+      ).undo();
+    });
     run.modal("Form2.button1", "Click");
     run.modalClose("Form2");
     await run.fire("button1", "Click");
@@ -684,14 +723,14 @@ class Form2 is Form {
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("count 1\ncount 2\nclosed\n");
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
 test("a command of another form runs while a dialog waits, inside the wait", async () => {
   let p = addForm(blankProject(), "f_2").project;
   p = addForm(p, "f_3").project;
-  let one = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
+  let one = addControl(p.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
   p = replaceForm(
     p,
     "f_1",
@@ -708,7 +747,7 @@ class Form1 is Form {
 `,
     ),
   );
-  let three = addCommand(p.forms[2]!.doc, {
+  let three = addCommand(p.forms[2].doc, {
     parent: null,
     index: 0,
     text: "Go",
@@ -728,7 +767,12 @@ class Form3 is Form {
   );
   const run = await startTestRun(p);
   try {
-    run.modalDo(() => run.formWindow("Form3").command("go")!.run());
+    run.modalDo(() =>
+      requireFixture(
+        run.formWindow("Form3").command("go"),
+        'run-commands.test.ts:734: expected run.formWindow("Form3").command("go")',
+      ).run(),
+    );
     run.modalClose("Form2");
     await run.fire("button1", "Click");
     await run.settled();
@@ -738,7 +782,7 @@ class Form3 is Form {
     expect(await run.command("go")).toBe(0);
     expect(run.vm.output()).toBe("go\nclosed\ngo\n");
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
@@ -753,15 +797,21 @@ class Form1 is Form {
   );
   doc = { ...doc, tray: [{ id: "t_share", kind: "Share", name: "share", props: {} }] };
   const shown: (string | null)[] = [];
+  // oxlint-disable-next-line typescript/unbound-method -- Capture the original method for restoration and explicit receiver invocation below.
   const showInvite = Session.prototype.showInvite;
-  Session.prototype.showInvite = async function (owner) {
-    shown.push(owner?.getTitle() ?? null);
+  Session.prototype.showInvite = function (owner) {
+    return promiseFrom(() => {
+      shown.push(owner?.getTitle() ?? null);
+    });
   };
   const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
   try {
     expect(run.vm.errors()).toEqual([]);
     const win = run.formWindow();
-    const share = win.command("form.share")!;
+    const share = requireFixture(
+      win.command("form.share"),
+      'run-commands.test.ts:767: expected win.command("form.share")',
+    );
     expect([share.getLabel(), share.getIcon(), share.getGroup()]).toEqual([
       "Share…",
       "handshake",
@@ -780,7 +830,7 @@ class Form1 is Form {
     expect(share.isEnabled()).toBe(false);
   } finally {
     Session.prototype.showInvite = showInvite;
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
@@ -818,7 +868,11 @@ class Form1 is Form {
     // Undo and Redo lead the title list, before History (as the menu had them).
     expect(win.getTitleCommands()).toEqual(["edit.undo", "edit.redo", "edit.history"]);
     expect(windowSystem(win).toolbarDefaults()).toEqual({ entries: [], labels: "icons" });
-    const history = () => win.getUndoHistory()!;
+    const history = () =>
+      requireFixture(
+        win.getUndoHistory(),
+        "run-commands.test.ts:824: expected win.getUndoHistory()",
+      );
     expect([history().canUndo(), history().canRedo()]).toEqual([false, false]);
     await run.vm.interpret("Forms.Form1.people.remove(Forms.Form1.people.items.value[0])", {
       library: true,
@@ -833,6 +887,6 @@ class Form1 is Form {
     expect((run.storeHistory("f_1") as HistoryTimeline).position).toBe(0);
     expect([history().canUndo(), history().canRedo()]).toEqual([false, true]);
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });

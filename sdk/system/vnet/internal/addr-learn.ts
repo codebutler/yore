@@ -58,13 +58,13 @@ const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"
 
 function byteAt(bytes: Uint8Array, index: number): number {
   const byte = bytes[index];
-  if (byte === undefined) throw new RangeError(`Address frame byte ${index} is missing`);
+  if (byte === undefined) throw new RangeError(`Address frame byte ${String(index)} is missing`);
   return byte;
 }
 
 function hexAt(index: number): string {
   const value = HEX[index];
-  if (value === undefined) throw new RangeError(`MAC byte ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`MAC byte ${String(index)} is out of range`);
   return value;
 }
 
@@ -110,6 +110,8 @@ export function createAddrLearner(
     if (ethertype !== ETHERTYPE_IPV4 && ethertype !== ETHERTYPE_IPV6) return;
 
     const p = parseEthernet(frame);
+    const eth = p.eth;
+    if (!eth) return;
     const ts = now();
     if (p.ipv4) {
       const src = p.ipv4.src;

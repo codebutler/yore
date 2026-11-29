@@ -8,4 +8,6 @@
 import { WebWorkerMLCEngineHandler } from "../../vendor/web-llm/web-llm.mjs";
 
 const handler = new WebWorkerMLCEngineHandler();
-self.onmessage = (msg) => handler.onmessage(msg);
+self.onmessage = (msg) => {
+  handler.onmessage(msg);
+};

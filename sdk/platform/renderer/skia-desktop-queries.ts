@@ -3,6 +3,7 @@ import type { DesktopKeyboardIngress, DesktopKeySample } from "../desktop-input-
 import type { KeyInput } from "../keyboard.ts";
 import type { UiKeyboard } from "../ui-keyboard.ts";
 import type { SkiaDesktopEnvironment } from "./skia-desktop-environment.ts";
+import type { SkiaTree } from "./skia-renderer-core.ts";
 import { accessibleTree, type AccessibleNode } from "./accessible-tree.ts";
 import type { WidgetId } from "./types.ts";
 
@@ -21,7 +22,10 @@ export function skiaControlBounds(host: SkiaDesktopEnvironment, id: string): Con
       if (!tree.visible) continue;
       const pending = [tree.scene.rootId];
       while (pending.length) {
-        const node = tree.scene.get(pending.pop()!);
+        const pendingId = pending.pop();
+        if (pendingId === undefined)
+          throw new Error("Desktop scene traversal lost its pending node");
+        const node = tree.scene.get(pendingId);
         if (node.state.content.elementId === id) {
           const rect = tree.rect(node.id);
           if (root.current() && snapshot.current()) return rect;
@@ -55,19 +59,29 @@ export function skiaAccessibleDesktop(
   const roots: SkiaAccessibleRoot[] = [];
   for (const root of host.inputRoots.snapshot().roots) {
     if (!root.current()) continue;
-    const tree = host.renderer.tree(root.rootId);
-    if (!tree.visible || tree.stopped) continue;
-    const focus =
-      tree.focus !== null && tree.inputs.editingFocused?.(tree.focus) === true ? tree.focus : null;
-    const nodes = accessibleTree({
-      rootId: tree.scene.rootId,
-      get: (id) => (tree.scene.has(id) ? tree.scene.get(id) : null),
-      ...(options.frames ? { frame: (id: WidgetId) => tree.visualRect(id) } : {}),
-      focus,
-    });
-    if (nodes.length) roots.push({ rootId: root.rootId, role: root.role, nodes });
+    const accessible = skiaAccessibleRoot(host.renderer.tree(root.rootId), root.role, options);
+    if (accessible) roots.push(accessible);
   }
   return roots;
+}
+
+/** One root's accessibility tree, with its focused editor marked; null when
+ *  it is hidden, stopped or has nothing to tell. */
+export function skiaAccessibleRoot(
+  tree: SkiaTree,
+  role: SkiaAccessibleRoot["role"],
+  options: { readonly frames?: boolean } = {},
+): SkiaAccessibleRoot | null {
+  if (!tree.visible || tree.stopped) return null;
+  const focus =
+    tree.focus !== null && tree.inputs.editingFocused?.(tree.focus) === true ? tree.focus : null;
+  const nodes = accessibleTree({
+    rootId: tree.scene.rootId,
+    get: (id) => (tree.scene.has(id) ? tree.scene.get(id) : null),
+    ...(options.frames ? { frame: (id: WidgetId) => tree.visualRect(id) } : {}),
+    focus,
+  });
+  return nodes.length ? { rootId: tree.scene.rootId, role, nodes } : null;
 }
 
 /** A root and widget a host names by number (a native accessibility
@@ -185,10 +199,11 @@ export function skiaPointerCursorAt(
 ): ReturnType<SkiaDesktopEnvironment["renderer"]["pointerCursor"]> {
   for (const root of host.inputRoots.snapshot().roots) {
     if (!root.current()) continue;
-    const { rect, visible, hit } = root.measure();
+    const measurement = root.measure();
+    const { rect, visible } = measurement;
     if (!visible || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
     // Match input routing: a full-screen surface may draw without taking the pointer.
-    if (!hit(x, y)) continue;
+    if (!measurement.hit(x, y)) continue;
     return host.renderer.pointerCursor(host.renderer.tree(root.rootId));
   }
   return null;

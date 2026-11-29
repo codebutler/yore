@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -24,12 +25,15 @@ function heavyMarkdown(paragraphs: number): string {
   const sentence = "The quick brown fox jumps over the lazy dog, again and again. ";
   return Array.from(
     { length: paragraphs },
-    (_, i) => `## Section ${i}\n\n${sentence.repeat(20)}\n\n- one\n- two **bold** \`code\``,
+    (_, i) => `## Section ${String(i)}\n\n${sentence.repeat(20)}\n\n- one\n- two **bold** \`code\``,
   ).join("\n\n");
 }
 
 test("each Skia root's layout and painting is charged to that root, not its neighbours", () => {
-  const surface = kit.MakeSurface(640, 480)!;
+  const surface = requireFixture(
+    kit.MakeSurface(640, 480),
+    "skia-window-budget.test.ts:32: expected kit.MakeSurface(640, 480)",
+  );
   const text = new SkiaText(kit, {
     ui: face,
     prose: face,
@@ -70,7 +74,7 @@ test("each Skia root's layout and painting is charged to that root, not its neig
     for (let i = 0; i < 6; i++) {
       // A new width relays the whole article out: the heavy window's cost.
       heavy.w(600 - (i % 2) * 40);
-      light.text(`Status: frame ${i}`);
+      light.text(`Status: frame ${String(i)}`);
       heavyMount.flush();
       lightMount.flush();
       for (const root of [heavy, light]) {
@@ -80,8 +84,14 @@ test("each Skia root's layout and painting is charged to that root, not its neig
       }
       windowBudget().endFrame();
     }
-    const heavyBudget = windowBudget().read(heavy.id)!;
-    const lightBudget = windowBudget().read(light.id)!;
+    const heavyBudget = requireFixture(
+      windowBudget().read(heavy.id),
+      "skia-window-budget.test.ts:83: expected windowBudget().read(heavy.id)",
+    );
+    const lightBudget = requireFixture(
+      windowBudget().read(light.id),
+      "skia-window-budget.test.ts:84: expected windowBudget().read(light.id)",
+    );
     expect(frames).toHaveLength(6);
     expect(heavyBudget.recentMs).toHaveLength(6);
     expect(heavyBudget.byKind.layout).toBeGreaterThan(0);

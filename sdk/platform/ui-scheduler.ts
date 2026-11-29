@@ -1,3 +1,4 @@
+import { itemAt } from "../std/array.ts";
 import type { UiScheduler } from "./ui-environment.ts";
 
 /** Deterministic per-environment clock for CPU hosts and conformance tests. */
@@ -49,7 +50,9 @@ export class ManualUiScheduler implements UiScheduler {
     let iterations = 0;
     while (this.#microtasks.size) {
       if (++iterations > 10000) throw new Error("UI microtasks did not settle");
-      const [id, callback] = this.#microtasks.entries().next().value!;
+      const first = this.#microtasks.entries().next();
+      if (first.done) break;
+      const [id, callback] = first.value;
       this.#microtasks.delete(id);
       callback();
     }
@@ -61,10 +64,13 @@ export class ManualUiScheduler implements UiScheduler {
     const until = this.#time + milliseconds;
     this.flush();
     let iterations = 0;
-    while (true) {
-      const next = [...this.#timers]
-        .filter(([, timer]) => timer.time <= until)
-        .sort((a, b) => a[1].time - b[1].time || a[0] - b[0])[0];
+    for (;;) {
+      const next = itemAt(
+        [...this.#timers]
+          .filter(([, timer]) => timer.time <= until)
+          .sort((a, b) => a[1].time - b[1].time || a[0] - b[0]),
+        0,
+      );
       if (!next) break;
       if (++iterations > 10000) throw new Error("UI timers did not settle");
       this.#timers.delete(next[0]);

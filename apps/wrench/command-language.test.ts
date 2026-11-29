@@ -1,3 +1,5 @@
+import { requiredProperty } from "../../sdk/std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // A form's commands and popups in the Wren language service: each command is a
 // `Command` getter with a Run slot typed CommandRunEvent, each popup a `Menu`
 // getter. (language-provider.test.ts runs the same over every shipped sample.)
@@ -36,12 +38,23 @@ function cell(
   lineText: string,
   expr: string,
 ) {
-  const source = p.forms.find((f) => f.id === unit)!.doc.code;
+  const source = requiredFixtureValue(
+    p.forms.find((f) => f.id === unit),
+    "apps/wrench/command-language.test.ts requires p.forms.find((f) => f.id === unit)",
+  ).doc.code;
   const lines = source.split("\n");
   const line = lines.findIndex((l) => l.includes(lineText)) + 1;
   const pos = {
     line,
-    col: lines[line - 1]!.indexOf(lineText) + lineText.indexOf(expr.split(".").pop()!) + 1,
+    col:
+      lines[line - 1].indexOf(lineText) +
+      lineText.indexOf(
+        requiredFixtureValue(
+          expr.split(".").pop(),
+          'apps/wrench/command-language.test.ts requires expr.split(".").pop()',
+        ),
+      ) +
+      1,
   };
   const members = completionMembersAt(svc.completionScope(unit), expr.split("."), pos.line);
   return {
@@ -55,7 +68,7 @@ function cell(
 describe("a form's commands and popups (Plan 4)", () => {
   function commandProject(): ProjectDoc {
     const p = blankProject();
-    const form = p.forms[0]!;
+    const form = p.forms[0];
     const code = [
       'import "gui/form" for Form',
       'import "gui/commands" for CommandRunEvent',
@@ -81,7 +94,11 @@ describe("a form's commands and popups (Plan 4)", () => {
 
   test("a command is a getter typed Command; a popup, one typed Menu", () => {
     const p = commandProject();
-    const members = wrenchLanguageProvider(() => p).classMembers!("Form1");
+    const members = requiredProperty(
+      wrenchLanguageProvider(() => p),
+      "classMembers",
+      "a command is a getter typed Command; a popup, one typed Menu requires stable method classMembers",
+    ).classMembers("Form1");
     expect(members.find((m) => m.name === "save")).toMatchObject({
       kind: "getter",
       typed: "save: Command",
@@ -96,7 +113,11 @@ describe("a form's commands and popups (Plan 4)", () => {
   });
 
   test("a command's Run slot is typed CommandRunEvent and shows what it runs", () => {
-    const slots = wrenchLanguageProvider(() => commandProject()).handlers!("f_1");
+    const slots = requiredProperty(
+      wrenchLanguageProvider(() => commandProject()),
+      "handlers",
+      "a command's Run slot is typed CommandRunEvent and shows what it runs requires stable method handlers",
+    ).handlers("f_1");
     expect(slots.find((h) => h.object === "save")).toMatchObject({
       event: "Run",
       method: "saveRun",
@@ -110,7 +131,7 @@ describe("a form's commands and popups (Plan 4)", () => {
     const svc = serviceFor(p);
     expect(svc.diagnostics("f_1")).toEqual([]);
     const command = cell(svc, p, "f_1", "var tag = e.command.tag", "e.command");
-    expect(command.members).toEqual(expect.arrayContaining(["tag", "label", "run"]));
+    expect(command.members).toEqual<unknown>(expect.arrayContaining(["tag", "label", "run"]));
     const save = cell(svc, p, "f_1", 'save.label = "Saved"', "save");
     expect(save.hover?.text).toContain("Command");
     expect(save.definition).toEqual({ kind: "provider", ref: "control:f_1:k_save" });
@@ -122,9 +143,10 @@ describe("a form's commands and popups (Plan 4)", () => {
     const at = { line: 6, col: 6 };
     expect(svc.symbolAt("f_1", at)?.name).toBe("save");
     expect(svc.prepareRename("f_1", at)).toMatchObject({ symbol: { name: "save" } });
+    const popupConflict: unknown = expect.stringMatching(/already a popup named context/);
     expect(svc.rename("f_1", at, "context")).toMatchObject({
       ok: false,
-      error: expect.stringMatching(/already a popup named context/),
+      error: popupConflict,
     });
   });
 });

@@ -1,6 +1,8 @@
 // The Customize Toolbar sheet's body: adding from the well, removing into it,
 // reordering along the copy, Reset, the keys, and the window's own form.
 
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
 import { ToolbarItem, type ToolbarEntry, type ToolbarLabels } from "../../toolbar-item.ts";
@@ -22,7 +24,9 @@ let release: () => void;
 beforeEach(() => {
   release = bindTestStorage(new Map());
 });
-afterEach(() => release());
+afterEach(() => {
+  release();
+});
 
 const OFFERS: ToolbarOffer[] = [
   { id: "bold", label: "Bold", icon: "format-bold", group: "Format" },
@@ -48,7 +52,7 @@ function harness(initial: ToolbarEntry[] = ["bold", "separator", "copy"]) {
   };
   const renderer = new RecordingRenderer();
   const customizer = new ToolbarCustomizer(model);
-  const mounted = customizer.mount(renderer, "test");
+  const mounted = widgetKernel(customizer).mount(renderer, "test");
   return { renderer, customizer, entries, labels, changes, mounted };
 }
 
@@ -304,9 +308,9 @@ test("a window offers every command but the frame's and the Toolbar's, and its i
 test("the window's sheet edits, resets and shows the window's own toolbar", () => {
   const renderer = new RecordingRenderer();
   const win = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   const customizer = new ToolbarCustomizer(win);
-  const body = customizer.mount(new RecordingRenderer(), "sheet");
+  const body = widgetKernel(customizer).mount(new RecordingRenderer(), "sheet");
   customizer.add("search", 1);
   expect(win.toolbarEntries()).toEqual(["bold", "search", "separator", "copy"]);
   customizer.removeAt(0);
@@ -367,14 +371,36 @@ test("the Show: control fits Icons and Text on one line", async () => {
     // own: a browser sized a bar with no width of its own to 114px and
     // wrapped "Icons and Text". The bar has a set width that neither grows
     // nor shrinks…
-    const bar = scene.get(both!).parent!;
+    const bar = requiredFixtureValue(
+      scene.get(
+        requiredFixtureValue(
+          both,
+          "the Show: control fits Icons and Text on one line requires both",
+        ),
+      ).parent,
+      "the Show: control fits Icons and Text on one line requires scene.get(both!).parent",
+    );
     const declared = scene.get(bar).state.layout;
     expect(declared.width).toEqual({ unit: "px", value: 240 });
     expect(declared.shrink).toBe(0);
     // …and at the dialog's type size its half holds the label on one line,
     // as tall as the single-word segment beside it.
     expect(layout.get(bar).rect.width).toBe(240);
-    expect(layout.get(both!).rect.height).toBe(layout.get(icons!).rect.height);
+    expect(
+      layout.get(
+        requiredFixtureValue(
+          both,
+          "the Show: control fits Icons and Text on one line requires both",
+        ),
+      ).rect.height,
+    ).toBe(
+      layout.get(
+        requiredFixtureValue(
+          icons,
+          "the Show: control fits Icons and Text on one line requires icons",
+        ),
+      ).rect.height,
+    );
   } finally {
     layout.dispose();
     scene.dispose();

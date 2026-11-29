@@ -4,7 +4,11 @@ export class RemoteDesktopInvites {
 
   issue(now = Date.now()): string {
     for (const [token, expires] of this.#tokens) if (expires <= now) this.#tokens.delete(token);
-    while (this.#tokens.size >= 64) this.#tokens.delete(this.#tokens.keys().next().value!);
+    while (this.#tokens.size >= 64) {
+      const oldest = this.#tokens.keys().next();
+      if (oldest.done) break;
+      this.#tokens.delete(oldest.value);
+    }
     const token = crypto.randomUUID().replaceAll("-", "");
     this.#tokens.set(token, now + 10 * 60_000);
     return token;

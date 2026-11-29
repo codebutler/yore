@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,7 +37,10 @@ function sceneSnapshot(tree: ReturnType<SkiaWidgetRenderer["tree"]>, id: WidgetI
 test("indeterminate progress uses the admitted clock and exact accepted attachment lifetime", () => {
   let time = 10;
   let reducedMotion = false;
-  const surface = kit.MakeSurface(160, 18)!;
+  const surface = requireFixture(
+    kit.MakeSurface(160, 18),
+    "skia-progress.test.ts:39: expected kit.MakeSurface(160, 18)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const bar = new Progress().w(160).h(18).chunky();
@@ -77,13 +81,16 @@ test("indeterminate progress uses the admitted clock and exact accepted attachme
     const phaseQuarter = surface.makeImageSnapshot();
     try {
       const read = (image: typeof phaseZero) =>
-        image.readPixels(0, 0, {
-          width: 160,
-          height: 18,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!;
+        requireFixture(
+          image.readPixels(0, 0, {
+            width: 160,
+            height: 18,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-progress.test.ts:80: expected image.readPixels(0, 0, { width: 160, height: 18, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+        );
       const zero = read(phaseZero);
       const quarter = read(phaseQuarter);
       let changed = 0;
@@ -200,7 +207,9 @@ test("indeterminate progress uses the admitted clock and exact accepted attachme
     expect(tree.progressStarts.get(bar.id)).toBe(1_000);
   } finally {
     mounted.dispose();
-    expect(() => renderer.observeProgressMotion(tree, false)).not.toThrow();
+    expect(() => {
+      renderer.observeProgressMotion(tree, false);
+    }).not.toThrow();
     text.dispose();
     surface.dispose();
   }
@@ -208,7 +217,10 @@ test("indeterminate progress uses the admitted clock and exact accepted attachme
 
 test("window visibility projection restarts Progress and rollback restores its exact phase", () => {
   let time = 10;
-  const surface = kit.MakeSurface(180, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(180, 80),
+    "skia-progress.test.ts:211: expected kit.MakeSurface(180, 80)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const bar = new Progress().w(120);
@@ -315,7 +327,10 @@ test("window visibility projection restarts Progress and rollback restores its e
 
 test("determinate progress lays out flat and chunky bars and repaints values", async () => {
   const { root, bars } = progressFixture();
-  const surface = kit.MakeSurface(160, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(160, 80),
+    "skia-progress.test.ts:318: expected kit.MakeSurface(160, 80)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -373,17 +388,26 @@ test("determinate progress lays out flat and chunky bars and repaints values", a
     const image = capture();
     const sample = (image: ReturnType<typeof capture>, x: number, y: number) =>
       Array.from(
-        image.readPixels(x, y, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-progress.test.ts:376: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     let empty: number[];
     try {
-      await Bun.write(join(tmpdir(), "yore-progress-skia.png"), image.encodeToBytes()!);
+      await Bun.write(
+        join(tmpdir(), "yore-progress-skia.png"),
+        requireFixture(
+          image.encodeToBytes(),
+          "skia-progress.test.ts:386: expected image.encodeToBytes()",
+        ),
+      );
       empty = sample(image, 5, 3);
       expect(sample(image, 5, 17)).not.toEqual(empty);
       expect(sample(image, 100, 17)).toEqual(empty);
@@ -418,7 +442,10 @@ test("determinate progress lays out flat and chunky bars and repaints values", a
 
 test("determinate progress fill advances over its shared transition duration", () => {
   let time = 0;
-  const surface = kit.MakeSurface(100, 8)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 8),
+    "skia-progress.test.ts:421: expected kit.MakeSurface(100, 8)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const bar = new Progress(0).w(100);
@@ -449,13 +476,16 @@ test("determinate progress fill advances over its shared transition duration", (
     const image = surface.makeImageSnapshot();
     try {
       return Array.from(
-        image.readPixels(x, 4, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(x, 4, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-progress.test.ts:452: expected image.readPixels(x, 4, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     } finally {
       image.delete();

@@ -3,6 +3,7 @@
 // handled the key — presses the first control in the window that marks it,
 // or focuses the control a Label labels.
 
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
@@ -54,22 +55,22 @@ function form() {
   const plain = new Text("Tom & Jerry &Co");
   const root = new Box().flow("column").children([save, other, caption, name, wrap, plain]);
   const r = renderer();
-  const mounted = root.mount(r, "form");
-  const inputs = r.mounts[0]!.inputs;
+  const mounted = widgetKernel(root).mount(r, "form");
+  const inputs = r.mounts[0].inputs;
   inputs.observeFocus({ id: name.id, focused: true });
   return { clicks, save, other, name, caption, wrap, plain, root, r, inputs, mounted };
 }
 
 test("a caption's &x is the widget's access key; getText keeps the &", () => {
   const { save, caption, wrap, plain, mounted } = form();
-  expect(save.state.semantics.accessKey).toBe("s");
+  expect(widgetKernel(save).state.semantics.accessKey).toBe("s");
   expect(save.getText()).toBe("&Save");
-  expect(save.state.content.text).toBe("Save");
-  expect(caption.state.semantics.accessKey).toBe("n");
-  expect(wrap.state.semantics.accessKey).toBe("w");
+  expect(widgetKernel(save).state.content.text).toBe("Save");
+  expect(widgetKernel(caption).state.semantics.accessKey).toBe("n");
+  expect(widgetKernel(wrap).state.semantics.accessKey).toBe("w");
   // A Label that labels nothing shows its & as written.
-  expect(plain.state.semantics.accessKey).toBeUndefined();
-  expect(plain.state.content.text).toBe("Tom & Jerry &Co");
+  expect(widgetKernel(plain).state.semantics.accessKey).toBeUndefined();
+  expect(widgetKernel(plain).state.content.text).toBe("Tom & Jerry &Co");
   mounted.dispose();
 });
 
@@ -85,7 +86,7 @@ test("Alt+key on a Label moves the focus to its control", () => {
   inputs.observeFocus({ id: wrap.id, focused: true });
   const before = r.commands.length;
   expect(root.pressAccessKey("n")).toBe(true);
-  expect(caption.state.semantics.accessTarget).toBe(name.id);
+  expect(widgetKernel(caption).state.semantics.accessTarget).toBe(name.id);
   expect(r.commands.slice(before)).toContainEqual({
     type: "focus",
     id: name.id,
@@ -111,7 +112,9 @@ test("a disabled control is skipped for the next that marks the key", () => {
 
 test("a handler that prevents the key's default keeps the access key from acting", () => {
   const { clicks, name, inputs, mounted } = form();
-  name.onKeyDown((e) => e.preventDefault());
+  name.onKeyDown((e) => {
+    e.preventDefault();
+  });
   inputs.key(alt("KeyS"));
   expect(clicks).toEqual([]);
   mounted.dispose();

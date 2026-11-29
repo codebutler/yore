@@ -24,26 +24,31 @@ export const Command = defineClass("Command", {
     id: prop(t.string, 'The command\'s stable name ("file.save").', { readOnly: true }),
     label: prop(t.string, 'Sets the text the command shows ("Save").', {
       wren: { get: "return this.getLabel()", set: "this.label(value)" },
+      bind: "bindLabel",
+      reads: t.string,
     }),
     icon: prop(
       t.optional(t.string),
       'Sets the glyph the command shows (an icon name, "save"); null for none.',
       {
         wren: { get: "return this.getIcon()", set: "this.icon(value)" },
+        bind: "bindIcon",
         docs: '```wren\nimport "gui/commands" for Command\nvar save = Command.new("save", "Save").icon("save")\nsave.icon = null\nSystem.print(save.icon) //> null\n```',
       },
     ),
     group: prop(
       t.string,
       'Sets where a palette files the command ("View ▸ Panels"); empty for the top.',
-      { wren: { get: "return this.getGroup()", set: "this.group(value)" } },
+      { wren: { get: "return this.getGroup()", set: "this.group(value)" }, reads: t.string },
     ),
     tooltip: prop(t.optional(t.string), "Sets the text a tooltip shows; null shows the label.", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
+      reads: t.string,
     }),
     enabled: prop(t.bool, "Lets the command run, or greys it out.", {
       wren: { get: "return this.isEnabled()", set: "this.enabled(value)" },
       bind: "bindEnabled",
+      reads: t.bool,
     }),
     checked: prop(
       t.optional(t.bool),
@@ -55,19 +60,24 @@ export const Command = defineClass("Command", {
       'Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.',
       {
         wren: { get: "return this.getIndicator()", set: "this.indicator(value)" },
+        reads: t.enum(["check", "radio"]),
         docs: '```wren\nimport "gui/commands" for Command\nvar strict = Command.new("strict", "Strict").indicator("radio").checked(true)\nSystem.print(strict.indicator) //> radio\n```',
       },
     ),
     submenu: prop(
       t.optional(t.oneOf(t.handle(Menu), t.list(t.handle(self)))),
       "Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.",
-      { wren: { get: "return this.getSubmenu()", set: "this.submenu(value)" } },
+      {
+        wren: { get: "return this.getSubmenu()", set: "this.submenu(value)" },
+        reads: t.optional(t.handle(Menu)),
+      },
     ),
     tag: prop(
       t.any,
       "Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.",
       {
         wren: { get: "return this.getTag()", set: "this.tag(value)" },
+        reads: t.any,
         docs: '```wren\nimport "gui/commands" for Command\nvar open = Command.new("open", "Open").tag("a.txt")\nopen.onRun {|e| System.print(e.command.tag) }\nopen.run() //> a.txt\n```',
       },
     ),
@@ -78,6 +88,15 @@ export const Command = defineClass("Command", {
       nowait: true,
     }),
     getLabel: method({}, t.string, "The text the command shows."),
+    bindLabel: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      '`label()` that follows a signal ("Release control" while controlling); binding again replaces the earlier signal.',
+      {
+        wren: 'Signal.bind_(this, "label", signal) {|v| this.label(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     icon: method(
       { name: t.optional(t.string) },
       t.void,
@@ -89,6 +108,12 @@ export const Command = defineClass("Command", {
       },
     ),
     getIcon: method({}, t.optional(t.string), "The glyph the command shows, or null."),
+    bindIcon: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "`icon()` that follows a signal; binding again replaces the earlier signal.",
+      { wren: 'Signal.bind_(this, "icon", signal) {|v| this.icon(v) }\nreturn this', fluent: true },
+    ),
     group: method(
       { path: t.string },
       t.void,

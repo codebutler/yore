@@ -48,7 +48,9 @@ const externalChange = (event: StorageEvent) => {
 export const browserStorage: StorageHost = {
   local: browserMap(
     () => localStorage,
-    (key) => changed(key, "local"),
+    (key) => {
+      changed(key, "local");
+    },
   ),
   session: browserMap(
     () => sessionStorage,

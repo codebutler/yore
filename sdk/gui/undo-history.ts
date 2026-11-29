@@ -83,6 +83,8 @@ export class UndoHistory {
   readonly #jump: ((e: UndoHistoryJump) => void)[] = [];
 
   /** Makes an empty history. */
+  // The explicit documented constructor is part of the generated Wren factory surface.
+  // oxlint-disable-next-line no-useless-constructor
   constructor() {}
 
   /** Says what the history holds now: its steps and how many are applied. */

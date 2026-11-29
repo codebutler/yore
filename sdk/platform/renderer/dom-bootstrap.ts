@@ -23,11 +23,11 @@ export function bootstrapDomUi(): {
   capture: ReturnType<typeof createDomDesktopCapture>;
   imageDecoder: { decode: typeof decodeDesktopPng };
   loadCanvasKit: CanvasKitLoader;
-  scrollY(): number;
+  scrollY(this: void): number;
   /** The DOM window root, given the window system's side of it. */
   windowRoot(composition: DomWindowComposition): ReturnType<typeof createDomWindowRoot>;
   /** The page's font-ready batch has run: windows mounted before it appear. */
-  revealWindows(): void;
+  revealWindows(this: void): void;
   /** The DOM renderer's steps as the desktop comes up. */
   desktop: { shellMounted(): void; desktopLaidOut(): void };
   dispose(): void;
@@ -91,7 +91,9 @@ export function bootstrapDomUi(): {
         loadCanvasKit,
         revealReady: () => windowsRevealable,
       }),
-    revealWindows: () => revealWindows(),
+    revealWindows: () => {
+      revealWindows();
+    },
     desktop: {
       // Permanent html-in-canvas hosts (desktop + nested window canvases +
       // the taskbar) when the flag is on and the browser supports nesting.
@@ -120,7 +122,7 @@ export function bootstrapDomUi(): {
       }
       unregisterPreviews();
       unregisterTaskbar();
-      unbindDisplay?.();
+      unbindDisplay();
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1)
         throw new AggregateError(failures, "DOM UI bootstrap disposal failed");

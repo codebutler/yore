@@ -7,11 +7,12 @@
 // resolves to exactly `false`, did not produce a window: the app said so. Any
 // other result — `undefined` from an app whose open returns nothing — counts
 // as opened, which is what every caller assumed before.
+import { promiseFrom } from "../../../std/promise.ts";
 export async function openEach(
   paths: readonly string[],
   open: (path: string) => unknown,
 ): Promise<number> {
-  const results = await Promise.allSettled(paths.map(async (path) => open(path)));
+  const results = await Promise.allSettled(paths.map((path) => promiseFrom(() => open(path))));
   let opened = 0;
   for (const result of results) {
     if (result.status === "rejected") {

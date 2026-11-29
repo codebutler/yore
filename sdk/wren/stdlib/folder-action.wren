@@ -4,7 +4,7 @@
 // `import "wren/stdlib/folder-action" for FolderAction` (named after this
 // file's path, like every generated module), which imports the bus.
 //
-//   var fa = FolderAction.watch("/Home/Inbox", {
+//   var fa = FolderAction.watch(Files.folder("documents") + "/Inbox", {
 //     "onAdd":    Fn.new {|e| ... },   // vfs.itemAdded
 //     "onRemove": Fn.new {|e| ... },   // vfs.itemRemoved
 //     "onChange": Fn.new {|e| ... },   // vfs.itemChanged

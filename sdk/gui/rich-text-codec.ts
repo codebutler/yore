@@ -60,7 +60,7 @@ function strings(value: unknown, label: string): Readonly<Record<string, string>
  * that would otherwise be silently lost on a future write. */
 function documentTree(value: unknown): RichTextTreeNode {
   let count = 0;
-  const active = new WeakSet<object>();
+  const active = new WeakSet();
   const read = (candidate: unknown, depth: number): RichTextTreeNode => {
     if (depth > MAX_DEPTH || ++count > MAX_NODES) throw new Error("Rich-text tree is too large");
     const node = object(candidate, "node");
@@ -126,11 +126,11 @@ function documentTree(value: unknown): RichTextTreeNode {
     active.delete(node);
     return Object.freeze({
       nodeType: nodeType as number,
-      namespace: namespace as string | null,
+      namespace: namespace,
       attributes,
       childNodes: children,
       ...(data === undefined ? {} : { data: data as string }),
-      ...(tagName === undefined ? {} : { tagName: tagName as string }),
+      ...(tagName === undefined ? {} : { tagName: tagName }),
       ...(attributeNamespaces === undefined ? {} : { attributeNamespaces }),
       ...(templateContent === undefined ? {} : { templateContent }),
     });

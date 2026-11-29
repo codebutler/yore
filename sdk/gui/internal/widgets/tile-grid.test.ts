@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal, computed, effect } from "../../../std/signal.ts";
@@ -16,14 +18,14 @@ test("TileGrid realizes all visible subpixel rows and reveals the correct model 
     .onTileNeeded((id, tile) => made.set(id, tile))
     .keys(keys(1000));
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "subpixel-tiles");
+  const mounted = widgetKernel(grid).mount(renderer, "subpixel-tiles");
   try {
     renderer.emit({ type: "resize", id: grid.id, width: 32, height: 100 });
-    const spacer = grid.childNodes[0]!;
+    const spacer = grid.childNodes[0];
     expect(grid.columnCount()).toBe(1);
     expect(spacer.childNodes).toHaveLength(200);
     expect(made.get("199")?.lifecycle).toBe("mounted");
-    expect(spacer.state.layout.height).toEqual({ unit: "px", value: 500 });
+    expect(widgetKernel(spacer).state.layout.height).toEqual({ unit: "px", value: 500 });
     renderer.emit({ type: "scroll", id: grid.id, top: 50.25, left: 0, width: 32, height: 500 });
     expect(spacer.childNodes).toHaveLength(201); // Partial rows at both edges.
     expect(made.get("99")?.lifecycle).toBe("disposed");
@@ -40,11 +42,11 @@ test("TileGrid realizes all visible subpixel rows and reveals the correct model 
 test("TileGrid scroll does not repatch retained geometry, but resize and size repair do", () => {
   const grid = new TileGrid().overscan(36).keys(keys(1000));
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "tile-placement");
+  const mounted = widgetKernel(grid).mount(renderer, "tile-placement");
   renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
-  const spacer = grid.childNodes[0]!;
-  const retained = spacer.childNodes[24]!;
-  const content = retained.childNodes[0]! as Widget;
+  const spacer = grid.childNodes[0];
+  const retained = spacer.childNodes[24];
+  const content = retained.childNodes[0] as Widget;
   mounted.flush();
   renderer.batches.length = 0;
   renderer.emit({ type: "scroll", id: grid.id, top: 80, left: 0, width: 320, height: 4500 });
@@ -65,15 +67,15 @@ test("TileGrid scroll does not repatch retained geometry, but resize and size re
   renderer.emit({ type: "resize", id: grid.id, width: 156, height: 200 });
   mounted.flush();
   expect(grid.columnCount()).toBe(4);
-  expect(retained.state.layout.top).toEqual({ unit: "px", value: 224 });
+  expect(widgetKernel(retained).state.layout.top).toEqual({ unit: "px", value: 224 });
   grid.tileSize(30, 28);
   mounted.flush();
-  expect(retained.state.layout.width).toEqual({ unit: "px", value: 30 });
-  expect(content.state.layout.height).toEqual({ unit: "px", value: 28 });
+  expect(widgetKernel(retained).state.layout.width).toEqual({ unit: "px", value: 30 });
+  expect(widgetKernel(content).state.layout.height).toEqual({ unit: "px", value: 28 });
   content.wFull().h(99);
   renderer.emit({ type: "scroll", id: grid.id, top: 80, left: 0, width: 320, height: 4500 });
-  expect(content.state.layout.width).toEqual({ unit: "px", value: 30 });
-  expect(content.state.layout.height).toEqual({ unit: "px", value: 28 });
+  expect(widgetKernel(content).state.layout.width).toEqual({ unit: "px", value: 30 });
+  expect(widgetKernel(content).state.layout.height).toEqual({ unit: "px", value: 28 });
   mounted.dispose();
 });
 
@@ -84,12 +86,18 @@ test("TileGrid bounds realization, retains overlapping content and reveals model
     .onTileNeeded((id, tile) => made.set(id, tile))
     .keys(keys(100_000));
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "tile-window");
+  const mounted = widgetKernel(grid).mount(renderer, "tile-window");
   renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
   expect(grid.columnCount()).toBe(8);
   expect(made.size).toBeLessThanOrEqual(8 * 8);
-  const first = made.get("0")!;
-  const overlap = made.get("24")!;
+  const first = requiredFixtureValue(
+    made.get("0"),
+    'TileGrid bounds realization, retains overlapping content and reveals model keys requires made.get("0")',
+  );
+  const overlap = requiredFixtureValue(
+    made.get("24"),
+    'TileGrid bounds realization, retains overlapping content and reveals model keys requires made.get("24")',
+  );
   renderer.emit({ type: "scroll", id: grid.id, top: 80, left: 0, width: 320, height: 450012 });
   expect(made.get("24")).toBe(overlap);
   expect(overlap.lifecycle).toBe("mounted");
@@ -102,33 +110,33 @@ test("TileGrid bounds realization, retains overlapping content and reveals model
   expect(grid.reveal("missing")).toBe(false);
   grid.keys([]);
   expect(made.get("99999")?.lifecycle).toBe("disposed");
-  expect(grid.childNodes[0]!.childNodes).toHaveLength(0);
+  expect(grid.childNodes[0].childNodes).toHaveLength(0);
   mounted.dispose();
 });
 
 test("TileGrid fixed geometry uses client width and exact fit boundaries", () => {
   const grid = new TileGrid().overscan(0).keys(keys(100));
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "tile-geometry");
-  const spacer = grid.childNodes[0]!;
+  const mounted = widgetKernel(grid).mount(renderer, "tile-geometry");
+  const spacer = grid.childNodes[0];
   for (const [width, columns] of [
     [119, 2],
     [120, 3],
     [121, 3],
     [156, 4],
   ]) {
-    renderer.emit({ type: "resize", id: spacer.id, width: width!, height: 1000 });
-    expect(grid.columnCount()).toBe(columns!);
+    renderer.emit({ type: "resize", id: spacer.id, width: width, height: 1000 });
+    expect(grid.columnCount()).toBe(columns);
     const frames = spacer.childNodes;
-    expect(frames[0]!.state.layout.left).toEqual({ unit: "px", value: 8 });
-    expect(frames[columns!]!.state.layout.top).toEqual({ unit: "px", value: 44 });
-    expect(frames[columns! - 1]!.state.layout.left).toEqual({
+    expect(widgetKernel(frames[0]).state.layout.left).toEqual({ unit: "px", value: 8 });
+    expect(widgetKernel(frames[columns]).state.layout.top).toEqual({ unit: "px", value: 44 });
+    expect(widgetKernel(frames[columns - 1]).state.layout.left).toEqual({
       unit: "px",
-      value: 8 + (columns! - 1) * 36,
+      value: 8 + (columns - 1) * 36,
     });
-    expect(spacer.state.layout.height).toEqual({
+    expect(widgetKernel(spacer).state.layout.height).toEqual({
       unit: "px",
-      value: 12 + Math.ceil(100 / columns!) * 36,
+      value: 12 + Math.ceil(100 / columns) * 36,
     });
   }
   expect(() => grid.keys(["duplicate", "duplicate"])).toThrow("duplicate");
@@ -142,7 +150,7 @@ test("TileGrid requests viewport resources before overscan after a distant scrol
   const made: string[] = [];
   const grid = new TileGrid().onTileNeeded((id) => made.push(id)).keys(keys(100_000));
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "tile-priority");
+  const mounted = widgetKernel(grid).mount(renderer, "tile-priority");
   made.length = 0;
   renderer.emit({ type: "scroll", id: grid.id, top: 3600, left: 0, width: 320, height: 450012 });
   expect(made[0]).toBe("792");
@@ -158,8 +166,11 @@ test("TileGrid retains a partially visible row after its inset with no overscan"
     .onTileNeeded((id, tile) => made.set(id, tile))
     .keys(keys(1000));
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "tile-inset");
-  const first = made.get("0")!;
+  const mounted = widgetKernel(grid).mount(renderer, "tile-inset");
+  const first = requiredFixtureValue(
+    made.get("0"),
+    'TileGrid retains a partially visible row after its inset with no overscan requires made.get("0")',
+  );
   renderer.emit({ type: "scroll", id: grid.id, top: 37, left: 0, width: 320, height: 5000 });
   expect(first.lifecycle).toBe("mounted"); // Row zero ends at 8 + 32 = 40.
   renderer.emit({ type: "scroll", id: grid.id, top: 44, left: 0, width: 320, height: 5000 });
@@ -176,14 +187,31 @@ test("TileGrid owns reactive tile scopes across model changes and disposes old b
     made.set(id, tile);
   });
   const stop = effect(() => grid.keys(items.get()));
-  const old = made.get("a")!;
+  const old = requiredFixtureValue(
+    made.get("a"),
+    'TileGrid owns reactive tile scopes across model changes and disposes old bindings requires made.get("a")',
+  );
   items.set(["c", "d"]);
   selected.set("d");
-  expect(made.get("d")!.state.semantics.selected).toBe(true);
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        made.get("d"),
+        'TileGrid owns reactive tile scopes across model changes and disposes old bindings requires made.get("d")',
+      ),
+    ).state.semantics.selected,
+  ).toBe(true);
   expect(old.lifecycle).toBe("disposed");
   stop();
   // The caller's effect ending does not destroy content retained by the grid.
   selected.set("c");
-  expect(made.get("c")!.state.semantics.selected).toBe(true);
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        made.get("c"),
+        'TileGrid owns reactive tile scopes across model changes and disposes old bindings requires made.get("c")',
+      ),
+    ).state.semantics.selected,
+  ).toBe(true);
   grid.dispose();
 });

@@ -16,7 +16,10 @@ import type {
   WidgetId,
 } from "./types.ts";
 
-type Value = LayoutState[keyof LayoutState] | PaintState[keyof PaintState];
+type LayoutMotionProperty = Extract<MotionProperty, keyof LayoutState>;
+type Value =
+  | LayoutState[LayoutMotionProperty]
+  | PaintState[Extract<MotionProperty, keyof PaintState> | "shadows"];
 type Style = { readonly layout: LayoutState; readonly paint: PaintState };
 type Run = {
   readonly from: Value;
@@ -43,10 +46,18 @@ const LAYOUT_PROPERTIES = new Set<MotionProperty>([
  *  node moving only these paints within its still extent. */
 const PAINT_ONLY = new Set<MotionProperty>(["opacity", "brightness", "background", "foreground"]);
 
+function isLayoutMotionProperty(property: MotionProperty): property is LayoutMotionProperty {
+  return LAYOUT_PROPERTIES.has(property);
+}
+
+function isShadowList(value: Value): value is readonly ShadowState[] {
+  return Array.isArray(value);
+}
+
 function value(state: Style, property: MotionProperty): Value {
-  if (LAYOUT_PROPERTIES.has(property)) return state.layout[property as keyof LayoutState];
+  if (isLayoutMotionProperty(property)) return state.layout[property];
   if (property === "shadow") return state.paint.shadows ?? state.paint.shadow;
-  return state.paint[property as keyof PaintState];
+  return state.paint[property];
 }
 
 function ease(motion: MotionState, elapsed: number): number {
@@ -279,18 +290,23 @@ export class SkiaWidgetMotion {
         const oldValue = value(prior, property);
         const newValue = value(next, property);
         if (plainEqual(oldValue, newValue)) continue;
-        if (!runs) this.#runs.set(id, (runs = new Map()));
+        if (!runs) {
+          runs = new Map();
+          this.#runs.set(id, runs);
+        }
         const previous = runs.get(property);
-        const from = previous
-          ? (interpolate(
-              property,
-              previous.from,
-              previous.to,
-              ease(previous.motion, now - previous.start),
-              palette(),
-              mode(),
-            ) ?? oldValue)
-          : oldValue;
+        let from = oldValue;
+        if (previous) {
+          const sampled = interpolate(
+            property,
+            previous.from,
+            previous.to,
+            ease(previous.motion, now - previous.start),
+            palette(),
+            mode(),
+          );
+          if (sampled !== undefined) from = sampled;
+        }
         runs.set(property, { from, to: newValue, start: now, motion });
       }
     }
@@ -327,8 +343,8 @@ export class SkiaWidgetMotion {
         runs.delete(property);
         continue;
       }
-      if (LAYOUT_PROPERTIES.has(property)) outputLayout = { ...outputLayout, [property]: sampled };
-      else if (property === "shadow" && Array.isArray(sampled))
+      if (isLayoutMotionProperty(property)) outputLayout = { ...outputLayout, [property]: sampled };
+      else if (property === "shadow" && isShadowList(sampled))
         outputPaint = { ...outputPaint, shadows: sampled };
       else outputPaint = { ...outputPaint, [property]: sampled };
     }

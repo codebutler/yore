@@ -1,3 +1,4 @@
+/** @import * as PlaywrightTypes from "playwright" */
 // Keep the boot-seeded windows (Tip of the Day + the welcome sticky) from
 // intercepting an e2e script's clicks.
 //
@@ -18,6 +19,7 @@
 
 const BOOT_WINDOW_APPS = ["tips", "stickies"];
 
+/** @param {PlaywrightTypes.Page} page */
 export async function suppressBootWindows(page, apps = BOOT_WINDOW_APPS) {
   await page.addInitScript((ids) => {
     const sel = ids.map((id) => `.yore-window[app="${id}"]`).join(", ");
@@ -46,15 +48,19 @@ export async function suppressBootWindows(page, apps = BOOT_WINDOW_APPS) {
  * first open shadow root under the window. Product code is untouched and
  * still must not grow a `$root`.
  */
+/** @param {PlaywrightTypes.Page} page */
 export async function installWindowRootShim(page) {
   await page.addInitScript(() => {
     if (Object.getOwnPropertyDescriptor(HTMLElement.prototype, "$root")) return;
     Object.defineProperty(HTMLElement.prototype, "$root", {
       configurable: true,
       get() {
-        const queue = [...this.children];
+        const owner = /** @type {unknown} */ (this);
+        if (!(owner instanceof HTMLElement)) return null;
+        const queue = [...owner.children];
         while (queue.length) {
           const el = queue.shift();
+          if (!el) break;
           if (el.shadowRoot) return el.shadowRoot;
           queue.push(...el.children);
         }

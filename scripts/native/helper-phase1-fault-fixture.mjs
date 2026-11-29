@@ -5,7 +5,7 @@ let reportedPid = 0;
 const args = process.argv.slice(2);
 for (let index = 0; index < args.length; index++) {
   if (args[index] === "--reported-pid" && args[index + 1]) reportedPid = Number(args[++index]);
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(Number.isSafeInteger(reportedPid) && reportedPid > 1);
 

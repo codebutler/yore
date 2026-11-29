@@ -8,6 +8,7 @@
 import type { Type } from "../../sdk/wren/language/types.ts";
 import type { PropSpec } from "../../sdk/wren/runtime/controls/types.ts";
 import { fitsRow } from "./language-provider.ts";
+import { heldType as held, isCell, isListLike } from "./binding-fit.ts";
 
 /** A readable member of the source: `name` as a formula spells it after
  *  the source's name ("" for the source itself — a chip's cell), and its
@@ -25,6 +26,8 @@ export interface ConnectRow {
   readonly label: string;
   readonly kind: PropSpec["kind"];
   readonly linkable: boolean;
+  /** A formula row's expectation (its spec's `expects`). */
+  readonly expects?: "list" | "cell";
   readonly type: Type | null;
 }
 
@@ -52,30 +55,6 @@ const PRIMARY_KEYS: ReadonlySet<string> = new Set([
   "visible",
 ]);
 
-/** The source's type when it is a cell: what it holds. */
-function held(type: Type | null): Type | null {
-  if (type?.kind === "class" && (type.name === "Signal" || type.name === "Computed"))
-    return type.args?.[0] ?? null;
-  return null;
-}
-
-function isCell(type: Type | null): boolean {
-  return type?.kind === "class" && type.name === "Signal";
-}
-
-/** A list-shaped source: a List, a Store, a Query, or a cell of one. */
-function isListLike(type: Type | null): boolean {
-  if (!type) return false;
-  const inner = held(type) ?? type;
-  return (
-    inner.kind === "class" &&
-    (inner.name === "List" ||
-      inner.name === "Store" ||
-      inner.name === "Query" ||
-      inner.name === "Sequence")
-  );
-}
-
 function className(type: Type | null): string | null {
   if (!type) return null;
   if (type.kind === "class") return type.name;
@@ -89,8 +68,9 @@ function fit(member: ConnectMember, row: ConnectRow): { score: number; asText: b
   const type = member.type;
   if (row.kind === "formula") {
     // Items takes a list (or a Store, a Query, a cell of one); Selected a cell.
-    if (row.key === "items") return { score: isListLike(type) ? 3 : 0, asText: false };
-    return { score: isCell(type) ? 2 : 0, asText: false };
+    if (row.expects === "list") return { score: isListLike(type) ? 3 : 0, asText: false };
+    if (row.expects === "cell") return { score: isCell(type) ? 2 : 0, asText: false };
+    return { score: 0, asText: false };
   }
   if (!row.type) return { score: 0, asText: false };
   if (!type) return { score: 0, asText: false };

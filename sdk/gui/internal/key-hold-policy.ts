@@ -1,4 +1,4 @@
-import type { Command } from "../toolkit.ts";
+import type { Command } from "../commands.ts";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import { availableShortcuts, chordMatches, parseChord, type ChordSample } from "../shortcuts.ts";
 

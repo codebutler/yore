@@ -46,6 +46,15 @@ export interface NetChatMember {
 }
 
 /** The fake network a test drives: what `FakeNet.*` calls. */
+/** A server the test plays on the fake network (`FakeNet.sockets.listen`). */
+export interface NetSocketServer {
+  readonly port: number;
+  received(): Uint8Array;
+  connections(): number;
+  send(bytes: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+}
+
 export interface NetFakeSet {
   readonly rooms: {
     join(name: string, peer: string, app: string | null): Promise<NetRoomPeer>;
@@ -56,6 +65,9 @@ export interface NetFakeSet {
     lines(room: string): readonly ChatLine[];
     members(room: string): readonly ChatMember[];
     topic(room: string): string;
+  };
+  readonly sockets: {
+    listen(port: number): NetSocketServer;
   };
   readonly sessions: {
     join(invite: string, screenName: string): Promise<Session>;

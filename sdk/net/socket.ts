@@ -130,8 +130,12 @@ export class Connection {
       if (this.#early) this.#early.push(bytes);
       else for (const fn of this.#onData) fn({ bytes });
     };
-    socket.onClose = (error) => this.#ended(error);
-    closeWith(signal, () => this.close());
+    socket.onClose = (error) => {
+      this.#ended(error);
+    };
+    closeWith(signal, () => {
+      this.close();
+    });
   }
 
   #ended(error: boolean): void {
@@ -220,7 +224,9 @@ export class Listener {
       },
     });
     this.#unregister = unregister;
-    closeWith(options.signal, () => this.close());
+    closeWith(options.signal, () => {
+      this.close();
+    });
   }
 
   /**
@@ -281,12 +287,14 @@ export class UdpListener {
       port,
       label: options.label ?? "",
       onDatagram: (d: UdpServiceDatagram) => {
-        this.#replies.set(`${d.host}:${d.port}`, (bytes) => d.reply(bytes));
+        this.#replies.set(`${d.host}:${String(d.port)}`, (bytes) => d.reply(bytes));
         for (const fn of this.#onDatagram) fn({ host: d.host, port: d.port, bytes: d.data });
       },
     });
     this.#unregister = unregister;
-    closeWith(options.signal, () => this.close());
+    closeWith(options.signal, () => {
+      this.close();
+    });
   }
 
   /**
@@ -313,8 +321,11 @@ export class UdpListener {
    */
   async send(host: string, port: number, bytes: Uint8Array): Promise<void> {
     if (!this.#listening) return;
-    const reply = this.#replies.get(`${host}:${port}`);
-    if (!reply) throw new Error(`Socket: ${host}:${port} has not sent to port ${this.#port}.`);
+    const reply = this.#replies.get(`${host}:${String(port)}`);
+    if (!reply)
+      throw new Error(
+        `Socket: ${host}:${String(port)} has not sent to port ${String(this.#port)}.`,
+      );
     await reply(bytes);
   }
 

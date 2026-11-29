@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -7,14 +8,20 @@ import { createNativeSkia } from "./skia/ffi.ts";
 import { createNativeImageScaling } from "./image-scaling.ts";
 
 async function checkScaling(kit: SkiaApi, supportsJpeg: boolean): Promise<void> {
-  const source = kit.MakeSurface(8, 4)!;
+  const source = requireFixture(
+    kit.MakeSurface(8, 4),
+    "image-scaling.test.ts:10: expected kit.MakeSurface(8, 4)",
+  );
   let png: Uint8Array;
   try {
     source.getCanvas().clear(kit.Color(255, 0, 0));
     source.flush();
     const image = source.makeImageSnapshot();
     try {
-      png = image.encodeToBytes(kit.ImageFormat.PNG)!;
+      png = requireFixture(
+        image.encodeToBytes(kit.ImageFormat.PNG),
+        "image-scaling.test.ts:17: expected image.encodeToBytes(kit.ImageFormat.PNG)",
+      );
     } finally {
       image.delete();
     }
@@ -31,15 +38,22 @@ async function checkScaling(kit: SkiaApi, supportsJpeg: boolean): Promise<void> 
     expect([scaled.width, scaled.height, scaled.blob.type]).toEqual([4, 2, "image/png"]);
     const decoded = kit.MakeImageFromEncoded(new Uint8Array(await scaled.blob.arrayBuffer()));
     expect(decoded).not.toBeNull();
-    expect([decoded!.width(), decoded!.height()]).toEqual([4, 2]);
+    expect([
+      requireFixture(decoded, "image-scaling.test.ts:34: expected decoded").width(),
+      requireFixture(decoded, "image-scaling.test.ts:34: expected decoded").height(),
+    ]).toEqual([4, 2]);
     decoded?.delete();
 
     const unchanged = await scaleImage(input, { maxDim: 16, type: "image/png" });
     expect([unchanged.width, unchanged.height]).toEqual([8, 4]);
-    await expect(scaleImage(new Blob(["not an image"]), { maxDim: 4 })).rejects.toThrow("decode");
-    await expect(scaleImage(input, { maxDim: 4, type: "image/webp" })).rejects.toThrow(
-      "image/webp",
-    );
+    {
+      expect(scaleImage(new Blob(["not an image"]), { maxDim: 4 })).rejects.toThrow("decode");
+      await Promise.resolve();
+    }
+    {
+      expect(scaleImage(input, { maxDim: 4, type: "image/webp" })).rejects.toThrow("image/webp");
+      await Promise.resolve();
+    }
 
     if (supportsJpeg) {
       const jpeg = await scaleImage(input, { maxDim: 4, quality: 0.85 });
@@ -51,8 +65,14 @@ async function checkScaling(kit: SkiaApi, supportsJpeg: boolean): Promise<void> 
   } finally {
     release();
   }
-  await expect(scaleImage(input, { maxDim: 4 })).rejects.toThrow("not bound");
-  await expect(sampleImage(input, 4)).rejects.toThrow("not bound");
+  {
+    expect(scaleImage(input, { maxDim: 4 })).rejects.toThrow("not bound");
+    await Promise.resolve();
+  }
+  {
+    expect(sampleImage(input, 4)).rejects.toThrow("not bound");
+    await Promise.resolve();
+  }
 }
 
 test("Skia image scaling bounds dimensions without upscaling and returns a decodable image", async () => {
@@ -65,7 +85,9 @@ test("Skia image scaling bounds dimensions without upscaling and returns a decod
 
 const nativeLibrary = process.env.YORE_SKIA_FFI_LIBRARY;
 (nativeLibrary ? test : test.skip)("native image scaling also encodes Chirp's JPEG", async () => {
-  const owner = createNativeSkia(nativeLibrary!);
+  const owner = createNativeSkia(
+    requireFixture(nativeLibrary, "image-scaling.test.ts:68: expected nativeLibrary"),
+  );
   try {
     const baseline = owner.resources;
     await checkScaling(owner.kit, true);

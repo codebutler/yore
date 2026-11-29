@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   bridged,
@@ -55,9 +56,18 @@ test("a scriptless opaque-origin document cannot navigate Gecko by clicking a li
     },
   };
   const window = { __yoreBridge: null as unknown[] | null };
-  new Function("window", "document", `return ${bridgeScript(false, false)}`)(window, document);
+  // Execute the exact generated bridge against the fixture DOM, never external source.
+  // oxlint-disable-next-line typescript/no-implied-eval
+  const runBridge = new Function("window", "document", `return ${bridgeScript(false, false)}`) as (
+    host: typeof window,
+    dom: typeof document,
+  ) => unknown;
+  runBridge(window, document);
   let prevented = false;
-  click!({
+  requireFixture(
+    click,
+    "web-content-policy.test.ts:60: expected click",
+  )({
     target: { closest: () => ({ getAttribute: () => "https://example.com" }) },
     preventDefault: () => {
       prevented = true;
@@ -96,7 +106,10 @@ test("a posted message keeps its shape, binary data included", () => {
     __yoreHostSends: 0,
     postMessage: (message: unknown) => posted.push(message),
   };
-  new Function("window", `return ${script}`)(window);
+  // Execute the exact generated post bridge to verify structured payload restoration.
+  // oxlint-disable-next-line typescript/no-implied-eval
+  const runPost = new Function("window", `return ${script}`) as (host: typeof window) => unknown;
+  runPost(window);
   expect(window.__yoreHostSends).toBe(1);
   const message = posted[0] as { cmd: string; rom: ArrayBuffer; list: unknown[] };
   expect(message.cmd).toBe("load");

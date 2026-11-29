@@ -1,3 +1,5 @@
+import type { mount } from "../../../system/files/internal/mount-table.ts";
+import type { unmount } from "../../../system/files.ts";
 // guest-fs.js — mount the RUNNING Linux guest's filesystem at /Linux
 // (issue #472), the mirror image of the host→guest 9P mount at /mnt/yore.
 //
@@ -49,7 +51,7 @@ export interface GuestFsDevice {
 export function serveGuestFs(
   device: GuestFsDevice,
   opts: {
-    vfs: { mount: Function; unmount: Function };
+    vfs: { mount: typeof mount; unmount: typeof unmount };
     mountPath?: string;
     port?: number;
     onMount?: (path: string) => void;
@@ -96,7 +98,7 @@ export function serveGuestFs(
       vfs.mount(mountPath, backend, { removable: true });
       mounted = true;
       onMount?.(mountPath);
-    })().catch((e) => {
+    })().catch((e: unknown) => {
       console.warn("[linux] guest fs mount failed:", e);
     });
   });

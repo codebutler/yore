@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // Page's Print… on the native Skia desktop: the title palette's Print… row
 // (a click on the document title opens the palette, whose curated list
 // carries `page.print`) prints the document through the host's print seam
@@ -32,7 +33,11 @@ gpu(
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "yore-page-print-"));
     const destination = join(directory, "print.pdf");
-    const j = await startPageJourney(library!, "page-print-gpu", { printDestination: destination });
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-print-gpu.test.ts:35"),
+      "page-print-gpu",
+      { printDestination: destination },
+    );
     const { settle, mouse, until, find, capture } = j;
     const click = async (rect: { left: number; top: number; width: number; height: number }) => {
       const x = rect.left + rect.width / 2,

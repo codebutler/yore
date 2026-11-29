@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { recordingEnvironment } from "../test-environment.ts";
 import { Box } from "./widgets/box.ts";
@@ -26,9 +27,9 @@ describe("host services", () => {
   test("they are attached once", () => {
     const { environment } = recordingEnvironment(320, true, { host: null });
     attachHostServices(environment, {});
-    expect(() => attachHostServices(environment, { widgetState: memoryWidgetState() })).toThrow(
-      /already/,
-    );
+    expect(() => {
+      attachHostServices(environment, { widgetState: memoryWidgetState() });
+    }).toThrow(/already/);
     expect(hostServicesOf(environment).widgetState).toBeUndefined();
     environment.dispose();
   });
@@ -46,7 +47,9 @@ describe("host services", () => {
     const { environment } = recordingEnvironment(320, true, { host: null });
     environment.mount(new Box());
     expect(environment.mountedRoots).toBe(1);
-    expect(() => attachHostServices(environment, {})).toThrow(/before it mounts/);
+    expect(() => {
+      attachHostServices(environment, {});
+    }).toThrow(/before it mounts/);
     expect(hostServicesOf(environment)).toEqual({});
     environment.dispose();
   });
@@ -54,7 +57,9 @@ describe("host services", () => {
   test("a disposed environment takes none", () => {
     const { environment } = recordingEnvironment(320, true, { host: null });
     environment.dispose();
-    expect(() => attachHostServices(environment, {})).toThrow(/disposed/);
+    expect(() => {
+      attachHostServices(environment, {});
+    }).toThrow(/disposed/);
   });
 
   test("an in-memory widget state store reads back what it wrote; null deletes", () => {
@@ -71,8 +76,16 @@ describe("recordingEnvironment's sandbox services", () => {
   test("by default: in-memory widget state, recorded windows, nothing else", () => {
     const host = recordingEnvironment();
     const services = hostServicesOf(host.environment);
-    services.widgetState!.write("k", "v");
-    expect(services.widgetState!.read("k")).toBe("v");
+    requiredFixtureValue(
+      services.widgetState,
+      "by default: in-memory widget state, recorded windows, nothing else requires services.widgetState",
+    ).write("k", "v");
+    expect(
+      requiredFixtureValue(
+        services.widgetState,
+        "by default: in-memory widget state, recorded windows, nothing else requires services.widgetState",
+      ).read("k"),
+    ).toBe("v");
     expect(services.windows).toBeDefined();
     expect(services.dockFloat).toBeUndefined();
     expect(services.files).toBeUndefined();
@@ -84,8 +97,16 @@ describe("recordingEnvironment's sandbox services", () => {
   test("two recording environments do not share widget state", () => {
     const a = recordingEnvironment();
     const b = recordingEnvironment();
-    hostServicesOf(a.environment).widgetState!.write("k", "a");
-    expect(hostServicesOf(b.environment).widgetState!.read("k")).toBeNull();
+    requiredFixtureValue(
+      hostServicesOf(a.environment).widgetState,
+      "two recording environments do not share widget state requires hostServicesOf(a.environment).widgetState",
+    ).write("k", "a");
+    expect(
+      requiredFixtureValue(
+        hostServicesOf(b.environment).widgetState,
+        "two recording environments do not share widget state requires hostServicesOf(b.environment).widgetState",
+      ).read("k"),
+    ).toBeNull();
     a.environment.dispose();
     b.environment.dispose();
   });

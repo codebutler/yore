@@ -1,3 +1,5 @@
+import { objectContaining } from "../testing/matchers.test.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
@@ -32,7 +34,7 @@ class RejectingRenderer extends RecordingRenderer {
 
 test("Surface is a body-mountable semantic root with optional isolation", () => {
   const isolated = new Surface();
-  expect(isolated.snapshot()).toMatchObject({
+  expect(widgetKernel(isolated).snapshot()).toMatchObject({
     kind: "surface",
     state: {
       content: { surface: { shadow: true } },
@@ -40,7 +42,7 @@ test("Surface is a body-mountable semantic root with optional isolation", () => 
   });
 
   const open = new Surface({ shadow: false }).child(new Box());
-  expect(open.snapshot()).toMatchObject({
+  expect(widgetKernel(open).snapshot()).toMatchObject({
     kind: "surface",
     state: { content: { surface: { shadow: false } } },
     children: [{ kind: "box" }],
@@ -50,7 +52,7 @@ test("Surface is a body-mountable semantic root with optional isolation", () => 
 test("Surface preserves finite context-menu marker and typed visibility state", () => {
   const menu = new Surface({ marker: "context-menu" }).visibility("hidden");
 
-  expect(menu.snapshot()).toMatchObject({
+  expect(widgetKernel(menu).snapshot()).toMatchObject({
     kind: "surface",
     state: {
       paint: { visibility: "hidden" },
@@ -62,7 +64,7 @@ test("Surface preserves finite context-menu marker and typed visibility state", 
 test("Surface readiness is owned by the mounted renderer", async () => {
   const renderer = new DeferredRenderer();
   const surface = new Surface();
-  surface.mount(renderer, "surface");
+  widgetKernel(surface).mount(renderer, "surface");
 
   let resolved = false;
   const ready = surface.whenReady().then(() => {
@@ -79,9 +81,10 @@ test("Surface readiness is owned by the mounted renderer", async () => {
 
 test("Surface readiness propagates renderer rejection", async () => {
   const surface = new Surface();
-  surface.mount(new RejectingRenderer(), "surface");
+  widgetKernel(surface).mount(new RejectingRenderer(), "surface");
 
-  await expect(surface.whenReady()).rejects.toThrow("surface styles failed");
+  expect(surface.whenReady()).rejects.toThrow("surface styles failed");
+  await Promise.resolve();
   surface.dispose();
 });
 
@@ -91,7 +94,7 @@ test("Overlay reports backdrop presses without mistaking panel presses for backd
   const panel = new Box();
   const presses: number[] = [];
   overlay.child(panel).onBackdropPress((event) => presses.push(event.id));
-  overlay.mount(renderer, "overlay");
+  widgetKernel(overlay).mount(renderer, "overlay");
 
   const press = (id: typeof overlay.id) =>
     renderer.emit({
@@ -107,7 +110,7 @@ test("Overlay reports backdrop presses without mistaking panel presses for backd
     });
 
   press(overlay.id);
-  press(panel.id as typeof overlay.id);
+  press(panel.id);
   expect(presses).toEqual([overlay.id]);
 });
 
@@ -117,15 +120,15 @@ test("a presentation surface sits in the presentation band, over windows, taskba
     new Surface({ layer: "presentation" }),
     new Overlay({ layer: "presentation", dismissOnEscape: true }),
   ]) {
-    const snapshot = surface.snapshot();
+    const snapshot = widgetKernel(surface).snapshot();
     expect(snapshot.state.layout.zIndex).toBe(Z_LAYERS.presentation);
     // Placement only: not the desktop layer, isolation unchanged.
-    expect(snapshot.state.content.surface).toEqual(expect.objectContaining({ shadow: true }));
+    expect(snapshot.state.content.surface).toEqual(objectContaining({ shadow: true }));
     expect(snapshot.state.content.surface?.layer).toBeUndefined();
   }
   expect(Z_LAYERS.presentation).toBeGreaterThan(Z_LAYERS.vignette);
   expect(Z_LAYERS.vignette).toBeGreaterThan(Z_LAYERS.taskbar);
   expect(Z_LAYERS.taskbar).toBeGreaterThan(Z_LAYERS.alwaysOnTop);
   // An ordinary surface leaves its band to the caller.
-  expect(new Surface().snapshot().state.layout.zIndex).toBeUndefined();
+  expect(widgetKernel(new Surface()).snapshot().state.layout.zIndex).toBeUndefined();
 });

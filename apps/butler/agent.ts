@@ -1,4 +1,5 @@
 import type { AssistantGesture } from "../../sdk/gui/pictures.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 // Microsoft Agent-compatible character controller for Butler.
 //
 // This recreates the scripting surface of the classic Microsoft Agent
@@ -202,11 +203,12 @@ const ANIMATION_MAP: Record<string, AssistantGesture> = {
  * @param {string} name
  * @returns {string|null}
  */
-export function resolveAnimation(name?: string): AssistantGesture | null {
+export function resolveAnimation(name?: unknown): AssistantGesture | null {
   if (typeof name !== "string") return null;
   const key = name.trim().toLowerCase();
   if (!key) return null;
-  if (ANIMATION_MAP[key]) return ANIMATION_MAP[key];
+  const animation = propertyAt(ANIMATION_MAP, key);
+  if (animation) return animation;
   // Fall back to a trailing/embedded direction word for non-standard names
   // ("PointLeft", "glance_up", …).
   if (/left/.test(key)) return "gesture-left";
@@ -234,7 +236,7 @@ export function directionFromTo(cx: number, cy: number, x: number, y: number) {
  * The classic default is 1000; 0 (or anything non-positive) means jump
  * instantly. Pure.
  */
-export function durationForSpeed(speed?: number | null) {
+export function durationForSpeed(speed?: unknown) {
   if (speed == null) return 1000;
   const n = Number(speed);
   if (!Number.isFinite(n) || n <= 0) return 0;
@@ -272,7 +274,7 @@ export function createAgent(deps: {
   // how that state is painted (including reduced-motion behavior).
   function playGesture(category: AssistantGesture) {
     return new Promise<void>((resolve) => {
-      const dur = GESTURES[category] ?? 900;
+      const dur = GESTURES[category];
       let done = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
       const finish = () => {
@@ -300,21 +302,29 @@ export function createAgent(deps: {
   // Think — render a silent line of text into the reply area, paired with a
   // brief "Think" pose. No audio (that's what Speak is for).
   function think(text: unknown) {
+    // MS Agent accepts foreign values; keep native coercion and thrown identity.
+    // oxlint-disable-next-line typescript/no-base-to-string
     const msg = String(text ?? "");
     return enqueue(() => {
       renderThought(msg);
-      playGesture("think");
+      playGesture("think").catch((error: unknown) => {
+        console.error("[butler] gesture failed:", error);
+      });
       return Promise.resolve();
     });
   }
 
   function speakText(text: unknown) {
+    // MS Agent accepts foreign values; keep native coercion and thrown identity.
+    // oxlint-disable-next-line typescript/no-base-to-string
     const msg = String(text ?? "");
     if (!msg.trim()) return enqueue(() => Promise.resolve());
     // Play a small "announce" gesture as speech begins, then let Butler's
     // voice pipeline (TTS + mouth waveform) carry the utterance.
     return enqueue(async () => {
-      playGesture("announce");
+      playGesture("announce").catch((error: unknown) => {
+        console.error("[butler] gesture failed:", error);
+      });
       await speak(msg);
     });
   }
@@ -326,7 +336,9 @@ export function createAgent(deps: {
     return enqueue(async () => {
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      playGesture(directionFromTo(cx, cy, Number(x), Number(y)));
+      playGesture(directionFromTo(cx, cy, Number(x), Number(y))).catch((error: unknown) => {
+        console.error("[butler] gesture failed:", error);
+      });
       await moveWindow(Math.round(Number(x)), Math.round(Number(y)), dur);
     });
   }

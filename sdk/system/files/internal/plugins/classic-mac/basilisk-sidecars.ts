@@ -37,7 +37,8 @@ export function decodeFInfo(bytes: Uint8Array | null): FinderInfo | null {
   if (!bytes || bytes.length < 10) return null;
   const byteAt = (offset: number) => {
     const byte = bytes[offset];
-    if (byte === undefined) throw new RangeError(`Finder info offset ${offset} is out of range`);
+    if (byte === undefined)
+      throw new RangeError(`Finder info offset ${String(offset)} is out of range`);
     return byte;
   };
   const cc = (o: number) =>

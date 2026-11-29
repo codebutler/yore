@@ -1,3 +1,7 @@
+import { required as requireFixture } from "../std/testing/required.ts";
+import { fixturePromise } from "../std/testing/promise.ts";
+import { registerWindowSystemAdapter } from "../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../gui/internal/testing/window-system-double.ts";
 import { registerWindowEffects, windowEffects } from "../platform/renderer/window-effects.ts";
 import { windowAnimationState } from "./windows/internal/window-state.ts";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
@@ -40,6 +44,7 @@ const scheduler = new ManualUiScheduler();
 const windowSystem = createDesktopWindowSystem(scheduler);
 let unbindWindowSystem = () => {};
 const live = new Set<Window>();
+const adapterReleases: Array<() => void> = [];
 
 beforeAll(() => {
   unbindWindowSystem = bindDesktopWindowSystem(windowSystem);
@@ -50,6 +55,7 @@ beforeAll(() => {
 afterEach(() => {
   for (const win of live) win.dispose();
   live.clear();
+  for (const release of adapterReleases.splice(0).reverse()) release();
 });
 
 afterAll(() => {
@@ -93,7 +99,7 @@ function semanticWindow(options: DoubleOptions = {}): {
     pinned: false,
     unsaved: false,
   };
-  const semantic = {
+  const facade = {
     frameId: () => 1,
     frameState: () => state,
     captureFrameTransition: () => {
@@ -135,7 +141,9 @@ function semanticWindow(options: DoubleOptions = {}): {
     get lifecycle() {
       return lifecycle;
     },
-  } as unknown as Window;
+  };
+  const semantic: Window = facade as unknown as Window;
+  adapterReleases.push(registerWindowSystemAdapter(semantic, windowSystemDouble(facade)));
   const registration = windowSystem.register(semantic);
   semantic.own(() => {
     clearWindowPolicyState(semantic);
@@ -176,6 +184,64 @@ test("raising another window clears an attached sheet's shared stacking slot", (
     windowSystem.bringToFront(parent);
     expect(z(parent)).toBeGreaterThan(z(other));
     expect(z(sheet)).toBeGreaterThan(z(parent));
+  } finally {
+    release();
+  }
+});
+
+test("a sheet is active exactly while its parent is: focus inside it shows", () => {
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  windowSystem.bringToFront(parent);
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    expect(parent.frameState().active).toBe(true);
+    expect(sheet.frameState().active).toBe(true);
+    // The parent's lead stays the active window; the sheet only shares it.
+    expect(windowSystem.activeWindow()).toBe(parent);
+
+    windowSystem.bringToFront(other);
+    expect(parent.frameState().active).toBe(false);
+    expect(sheet.frameState().active).toBe(false);
+
+    // Pressing the parent (or the sheet) brings both back.
+    windowSystem.bringToFront(sheet);
+    expect(parent.frameState().active).toBe(true);
+    expect(sheet.frameState().active).toBe(true);
+    expect(other.frameState().active).toBe(false);
+  } finally {
+    release();
+  }
+});
+
+test("a sheet opened on a background window stays inactive until its parent is raised", () => {
+  const { window: parent } = semanticWindow();
+  const { window: foreground } = semanticWindow();
+  windowSystem.bringToFront(foreground);
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    expect(sheet.frameState().active).toBe(false);
+    windowSystem.bringToFront(parent);
+    expect(sheet.frameState().active).toBe(true);
+  } finally {
+    release();
+  }
+});
+
+test("a screen modal is active while it is up: focus inside it shows", () => {
+  const { window: other } = semanticWindow();
+  windowSystem.bringToFront(other);
+  const { window: modal } = semanticWindow();
+  // A window mounts inactive; admission is what activates a modal.
+  modal.applyFrameState({ active: false });
+  const release = windowSystem.presentTransient(modal, null);
+  try {
+    expect(modal.frameState().active).toBe(true);
+    // A press anywhere goes to the modal, and it stays active.
+    windowSystem.bringToFront(other);
+    expect(modal.frameState().active).toBe(true);
   } finally {
     release();
   }
@@ -276,7 +342,9 @@ test("showSingleWindow stops when activation disposes its exact registration", (
   });
   registration = created.registration;
 
-  expect(() => showSingleWindow(created.window)).not.toThrow();
+  expect(() => {
+    showSingleWindow(created.window);
+  }).not.toThrow();
   expect(windowSystem.windows()).not.toContain(created.window);
 });
 
@@ -285,12 +353,12 @@ test("close publishes its semantic close event only after the shared prompt acce
   const closing: unknown[] = [];
   const stop = on(TOPIC_BEFORE_CLOSE, (value) => closing.push(value));
   try {
-    setWindowClosePrompt(win, async () => false);
+    setWindowClosePrompt(win, () => fixturePromise(() => false));
     expect(await closeWindow(win)).toBe(false);
     expect(closing).toEqual([]);
     expect(win.lifecycle).toBe("mounted");
 
-    setWindowClosePrompt(win, async () => true);
+    setWindowClosePrompt(win, () => fixturePromise(() => true));
     expect(await closeWindow(win)).toBe(true);
     expect(closing).toEqual([win]);
     // The close effect still plays: the window leaves after it.
@@ -320,11 +388,15 @@ test("an accepted native dismissal action reuses low-level detach without prompt
   const closing: unknown[] = [];
   const stop = on(TOPIC_BEFORE_CLOSE, (value) => closing.push(value));
   try {
-    setWindowClosePrompt(win, async () => {
-      prompts++;
-      return true;
+    setWindowClosePrompt(win, () => {
+      return fixturePromise(() => {
+        prompts++;
+        return true;
+      });
     });
-    setWindowCloseAction(win, () => destroyWindowGroup(win));
+    setWindowCloseAction(win, () => {
+      destroyWindowGroup(win);
+    });
 
     expect(await closeWindow(win)).toBe(true);
     expect(prompts).toBe(1);
@@ -447,14 +519,14 @@ test("workspace changes during flip minimize release animation state without sta
     minimizeWindow(win);
     expect(windowAnimationState(win).animating).toBe(true);
     win.applyFrameState({ offDesktop: true });
-    complete!();
+    requireFixture(complete, "windows.test.ts:451: expected complete")();
     expect(windowAnimationState(win).animating).toBe(false);
     expect(win.frameState()).toMatchObject({ offDesktop: true, minimized: false });
     win.applyFrameState({ offDesktop: false });
     complete = undefined;
     minimizeWindow(win);
     expect(complete).toBeDefined();
-    complete!();
+    complete();
     expect(win.frameState().minimized).toBe(true);
     expect(windowAnimationState(win).animating).toBe(false);
   } finally {

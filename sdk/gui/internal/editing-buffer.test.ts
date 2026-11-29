@@ -33,16 +33,16 @@ test("explicit edit selections preserve multiple bidi carets and reject lossy le
   expect(buffer.selections).toEqual(ranges);
   expect(buffer.primarySelection).toBe(1);
   const source = buffer.document;
-  expect(() =>
-    buffer.select([{ anchor: 4, focus: 4, bidi: { level: 7, association: 0 } }]),
-  ).toThrow("Invalid editing bidi affinity");
-  expect(() =>
+  expect(() => {
+    buffer.select([{ anchor: 4, focus: 4, bidi: { level: 7, association: 0 } }]);
+  }).toThrow("Invalid editing bidi affinity");
+  expect(() => {
     buffer.edit([{ from: 0, to: 0, text: "bad" }], "Edit", {
       anchor: 4,
       focus: 4,
       bidi: { level: -1, association: 0 },
-    }),
-  ).toThrow("Invalid editing bidi affinity");
+    });
+  }).toThrow("Invalid editing bidi affinity");
   expect(buffer.document).toBe(source);
   expect(buffer.selections).toEqual(ranges);
   for (const [anchor, focus, association] of [
@@ -130,15 +130,15 @@ test("noncontiguous edits map every selection and reject overlap atomically", ()
     { anchor: 5, focus: 5 },
     { anchor: 11, focus: 8 },
   ]);
-  expect(() =>
+  expect(() => {
     buffer.edit(
       [
         { from: 0, to: 5, text: "" },
         { from: 3, to: 6, text: "" },
       ],
       "Invalid",
-    ),
-  ).toThrow("overlapping");
+    );
+  }).toThrow("overlapping");
   expect(buffer.document).toBe("abc def ghi");
 });
 
@@ -276,8 +276,9 @@ test("new document edits invalidate selection redo and skipped selection steps s
 test("movement history groups bounded bursts and separates selection shape and input source", () => {
   let now = 0;
   const buffer = new EditingBuffer("abcdefghij", () => now);
-  const move = (anchor: number, focus = anchor, event: "keyboard" | "pointer" = "keyboard") =>
+  const move = (anchor: number, focus = anchor, event: "keyboard" | "pointer" = "keyboard") => {
     buffer.select([{ anchor, focus }], 0, event);
+  };
   move(1);
   now = 200;
   move(2);

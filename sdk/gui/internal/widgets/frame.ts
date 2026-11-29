@@ -41,7 +41,7 @@ export type FrameLook = "group" | "panel" | "section" | "plain";
  * const storage = new Frame().look("panel").title("Storage");
  * ```
  *
- * @wren-control icon=wrench-groupbox size=160x100 min=30x30 omit=KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=wrench-groupbox size=160x100 min=30x30 omit=KeyDown,KeyUp,Focus,Blur event=Click order=50
  * @wren-category Layout
  * @wren-container
  */
@@ -49,6 +49,10 @@ export class Frame extends Widget {
   /** The group box's border and legend, behind the children. */
   readonly #face: FrameFace;
   readonly #legend: Text;
+  // Base construction can call an overridden setter before children initialize.
+  #constructionLegend(): Text | undefined {
+    return this.#legend;
+  }
   #caption: Text | null = null;
   #band: Box | null = null;
   #look: FrameLook = "group";
@@ -260,7 +264,7 @@ export class Frame extends Widget {
   /** Sets the left and right padding; a group box's legend keeps to it, as
    *  a fieldset's does (inside the 1px border). */
   override padX(value: number): this {
-    this.#legend?.left(value);
+    this.#constructionLegend()?.left(value);
     return super.padX(value);
   }
 

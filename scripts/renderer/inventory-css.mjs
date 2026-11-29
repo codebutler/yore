@@ -1,3 +1,4 @@
+/** @import * as TypescriptApiTypes from "typescript-api" */
 // Source audit for #1264. Candidates require ownership review: e.g. a chat
 // message's `style` is data, whereas an element's `style` is DOM presentation.
 import ts from "typescript-api";
@@ -11,6 +12,7 @@ import {
   productionFiles,
 } from "../check-dom-css-boundary.mjs";
 
+/** @type {Map<string,string>} */
 const MEMBERS = new Map([
   ...["style", "cssText", "setProperty", "removeProperty"].map((s) => [s, "style-property"]),
   ...["classList", "className", "classNames", "windowClass"].map((s) => [s, "class-policy"]),
@@ -48,22 +50,32 @@ const MEMBERS = new Map([
   ...["innerHTML", "outerHTML", "insertAdjacentHTML"].map((s) => [s, "markup-sink"]),
 ]);
 
-/** Syntax inventory, deliberately not a proof of DOM types or CSS validity. */
+/** Syntax inventory, deliberately not a proof of DOM types or CSS validity.
+ * @param {string} path
+ * @param {string} text
+ * @returns {Record<string, number[]>} */
 export function auditSource(path, text) {
+  /** @type {Map<string, Set<number>>} */
   const findings = new Map();
+  /** @param {string} kind
+   * @param {number} offset */
   const add = (kind, offset) => {
     const line = text.slice(0, offset).split("\n").length;
     const lines = findings.get(kind) ?? new Set();
     lines.add(line);
     findings.set(kind, lines);
   };
+  /** @param {string} value
+   * @param {number} offset */
   const strings = (value, offset) => {
-    for (const [kind, pattern] of [
+    /** @type {[string,RegExp][]} */
+    const patterns = [
       ["inline-markup-style", /<style\b|\bstyle\s*=/i],
       ["stylesheet-reference", /(?:[\w./-]+\.css\b)|<link\b[^>]*\bstylesheet\b/i],
       ["css-value", /var\(--|\b(?:calc|env)\(|@(?:media|keyframes|import|font-face)\b/],
       ["css-rule", /(?:[.#:][\w-]+|\b(?:body|html|button|input))[^{}\n]*\{[^{}]*(?:[\w-]+\s*:)/],
-    ]) {
+    ];
+    for (const [kind, pattern] of patterns) {
       if (pattern.test(value)) add(kind, offset);
     }
   };
@@ -91,6 +103,7 @@ export function auditSource(path, text) {
     }
   } else {
     const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+    /** @param {TypescriptApiTypes.Node} node */
     const visit = (node) => {
       if (ts.isPropertyAccessExpression(node)) {
         const kind = MEMBERS.get(node.name.text);
@@ -112,7 +125,7 @@ export function auditSource(path, text) {
         const name = ts.isPropertyAccessExpression(node.expression)
           ? node.expression.name.text
           : "";
-        const first = node.arguments[0];
+        const first = node.arguments.at(0);
         if (first && ts.isStringLiteralLike(first)) {
           if (name === "createElement" && first.text === "style")
             add("stylesheet", node.getStart(source));
@@ -132,10 +145,13 @@ export function auditSource(path, text) {
     visit(source);
   }
   return Object.fromEntries(
-    [...findings].sort().map(([kind, lines]) => [kind, [...lines].sort((a, b) => a - b)]),
+    [...findings]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([kind, lines]) => [kind, [...lines].sort((a, b) => a - b)]),
   );
 }
 
+/** @param {string} root */
 export function inventory(root) {
   const paths = execFileSync("git", ["ls-files", "--cached", "-z"], { cwd: root, encoding: "utf8" })
     .split("\0")
@@ -148,9 +164,11 @@ export function inventory(root) {
     )
     .sort();
   const sources = new Map(sourcePaths.map((p) => [p, readFileSync(resolve(root, p), "utf8")]));
+  /** @type {Map<string,Set<string>>} */
   const incoming = new Map();
   for (const [consumer, content] of sources) {
     if (consumer.startsWith("vendor/")) continue;
+    /** @param {string} specifier */
     const reference = (specifier) => {
       if (!specifier.startsWith(".") && !specifier.startsWith("/")) return;
       const target = posix.normalize(
@@ -164,6 +182,7 @@ export function inventory(root) {
       incoming.set(target, consumers);
     };
     const source = ts.createSourceFile(consumer, content, ts.ScriptTarget.Latest, true);
+    /** @param {TypescriptApiTypes.Node} node */
     const visit = (node) => {
       if (ts.isStringLiteralLike(node)) reference(node.text);
       ts.forEachChild(node, visit);
@@ -172,7 +191,9 @@ export function inventory(root) {
     if (/\.(?:css|html)$/.test(consumer)) {
       for (const match of content.matchAll(/(?:@import\s*|(?:src|href)=)["']([^"']+)["']/g))
         reference(
-          match[1].startsWith(".") || match[1].startsWith("/") ? match[1] : "./" + match[1],
+          (match[1] ?? "").startsWith(".") || (match[1] ?? "").startsWith("/")
+            ? match[1]
+            : "./" + (match[1] ?? ""),
         );
     }
   }
@@ -207,5 +228,7 @@ if (import.meta.main) {
     throw new Error("Usage: bun scripts/renderer/inventory-css.mjs --out <report.json>");
   const report = inventory(process.cwd());
   writeFileSync(resolve(args[1]), JSON.stringify(report, null, 2) + "\n");
-  console.log(`Inventoried ${report.rows.length} source paths; review candidates in ${args[1]}`);
+  console.log(
+    `Inventoried ${String(report.rows.length)} source paths; review candidates in ${String(args[1])}`,
+  );
 }

@@ -24,15 +24,35 @@ page.on("console", (m) => {
 const url = PREVIEW.replace(/\/?$/, "/") + "?user=Eric&saver=0&mocknet=1";
 console.log("opening", url);
 await page.goto(url, { waitUntil: "networkidle", timeout: 180_000 });
-await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
+await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {
   timeout: 90_000,
 });
 await page.waitForTimeout(2000);
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import(new URL("sdk/system/apps.ts", location.href).href);
-  const surf = await loadAppModule("surf");
-  await surf.show();
+  const registry = /** @type {unknown} */ (
+    await import(new URL("sdk/system/apps.ts", location.href).href)
+  );
+  if (
+    !registry ||
+    typeof registry !== "object" ||
+    !("loadAppModule" in registry) ||
+    typeof registry.loadAppModule !== "function"
+  )
+    throw new Error("Preview app registry is unavailable");
+  const surf = /** @type {unknown} */ (
+    await Reflect.apply(registry.loadAppModule, registry, ["surf"])
+  );
+  if (
+    !surf ||
+    typeof surf !== "object" ||
+    !("show" in surf) ||
+    typeof surf.show !== "function" ||
+    !("open" in surf) ||
+    typeof surf.open !== "function"
+  )
+    throw new Error("Preview Surf capabilities are unavailable");
+  await Reflect.apply(surf.show, surf, []);
 });
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
 
@@ -53,9 +73,29 @@ async function clickInstallerNext() {
 
 console.log("navigating", TARGET);
 await page.evaluate(async (target) => {
-  const { loadAppModule } = await import(new URL("sdk/system/apps.ts", location.href).href);
-  const surf = await loadAppModule("surf");
-  void surf.open({ url: target });
+  const registry = /** @type {unknown} */ (
+    await import(new URL("sdk/system/apps.ts", location.href).href)
+  );
+  if (
+    !registry ||
+    typeof registry !== "object" ||
+    !("loadAppModule" in registry) ||
+    typeof registry.loadAppModule !== "function"
+  )
+    throw new Error("Preview app registry is unavailable");
+  const surf = /** @type {unknown} */ (
+    await Reflect.apply(registry.loadAppModule, registry, ["surf"])
+  );
+  if (
+    !surf ||
+    typeof surf !== "object" ||
+    !("show" in surf) ||
+    typeof surf.show !== "function" ||
+    !("open" in surf) ||
+    typeof surf.open !== "function"
+  )
+    throw new Error("Preview Surf capabilities are unavailable");
+  void Reflect.apply(surf.open, surf, [{ url: target }]);
 }, TARGET);
 
 const deadline = Date.now() + 12 * 60_000;
@@ -69,7 +109,7 @@ while (Date.now() < deadline) {
   await clickInstallerNext();
   title = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    return win?.querySelector(".yore-title-label")?.textContent?.trim() || "";
+    return win?.querySelector(".yore-title-label")?.textContent.trim() || "";
   });
   console.log("title:", title, "sawExample=", sawExample);
   if (/Example Domain/i.test(title)) break;
@@ -93,7 +133,7 @@ if (!/Example Domain/i.test(title)) {
       "  title=" +
       title +
       " sawExampleLog=" +
-      sawExample +
+      String(sawExample) +
       "\n" +
       "  If this agent sandbox cannot reach WISP relays, verify manually on the\n" +
       "  PR preview with a real browser: open Surf → https://example.com",

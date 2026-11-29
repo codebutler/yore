@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { radialGeometry, radialRamp, withHardStopBias } from "./radial-gradient.ts";
 import { HARD_STOP_BIAS } from "./linear-gradient.ts";
 import type { RgbColor, ThemeColor } from "./types.ts";
@@ -78,10 +79,13 @@ test("radial hard-stop edges never tie with a device pixel centre at common scal
     const geometry = radialGeometry({ shape, center: [50, 50], stops }, rect);
     const ramp = withHardStopBias(radialRamp(stops, color), geometry);
     const hard = ramp.stops.findIndex(
-      (stop, i) => i > 0 && stop.position === ramp.stops[i - 1]!.position,
+      (stop, i) =>
+        i > 0 &&
+        stop.position === required(ramp.stops[i - 1], "expected preceding radial stop").position,
     );
     expect(hard).toBeGreaterThan(0);
-    const edge = ramp.stops[hard]!.position * ramp.extent;
+    const hardStop = required(ramp.stops[hard], "expected radial hard stop");
+    const edge = hardStop.position * ramp.extent;
     for (const scale of [1, 1.25, 1.5, 1.75, 2, 3])
       for (const [centre, radius] of [
         [geometry.x, geometry.rx],
@@ -95,7 +99,8 @@ test("radial hard-stop edges never tie with a device pixel centre at common scal
     // positive sliver no larger than that along the minor one.
     const plain = radialRamp(stops, color);
     const moved = (axis: number) =>
-      (ramp.stops[hard]!.position * ramp.extent - plain.stops[hard]!.position * plain.extent) *
+      (hardStop.position * ramp.extent -
+        required(plain.stops[hard], "expected plain radial hard stop").position * plain.extent) *
       axis;
     expect(moved(Math.max(geometry.rx, geometry.ry))).toBeCloseTo(HARD_STOP_BIAS, 9);
     expect(moved(Math.min(geometry.rx, geometry.ry))).toBeGreaterThan(0);
@@ -119,8 +124,8 @@ test("a very flat ellipse's hard stop moves a sliver along both axes, never a pi
   ];
   const plain = radialRamp(stops, color);
   const ramp = withHardStopBias(plain, geometry);
-  const before = plain.stops[2]!.position * plain.extent;
-  const after = ramp.stops[2]!.position * ramp.extent;
+  const before = required(plain.stops[2], "expected original hard stop").position * plain.extent;
+  const after = required(ramp.stops[2], "expected biased hard stop").position * ramp.extent;
   for (const [centre, radius] of [
     [geometry.x, geometry.rx],
     [geometry.y, geometry.ry],

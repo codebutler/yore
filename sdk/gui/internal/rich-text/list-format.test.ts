@@ -297,6 +297,8 @@ test("mixed list preparation preserves the owner if a later admission fails", ()
       policy: {
         ...options.policy,
         allowUrl: () => {
+          // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+          // oxlint-disable-next-line typescript/only-throw-error
           if (armed && ++calls === 2) throw failure;
           return true;
         },

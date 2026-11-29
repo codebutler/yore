@@ -1,19 +1,15 @@
-import type { Window } from "../../../gui/toolkit.ts";
+import type { Window } from "../../../gui/window.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import type { FileActionSpec } from "../../files/internal/file-handlers.ts";
 import type { ProxyManifest } from "../../vnet/internal/proxy/types.ts";
 import type { WindowManifest } from "../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
+import type { ToolkitAppContext, ToolkitAppWindowContext } from "../../windows/toolkit-context.ts";
+import type { Program } from "../../program/internal/program.ts";
 
 /** Finite window lifecycle bound to one exact process record. */
-export interface AppWindowContext {
+export interface AppWindowContext extends ToolkitAppWindowContext {
   mount(manifest: WindowManifest): Promise<Window>;
-  windows(): readonly Window[];
-  frontmost(): Window | null;
-  show(appWindow: Window): void;
-  hide(appWindow: Window): void;
-  close(appWindow: Window): Promise<boolean>;
-  onBeforeClose(appWindow: Window, callback: () => void): Dispose;
 }
 
 export interface AppCatalogVerbArgumentMetadata {
@@ -46,7 +42,7 @@ export interface AppCatalogContext {
 }
 
 export interface AppContentContext {
-  readText(path: string, signal?: AbortSignal): Promise<string>;
+  readText(this: void, path: string, signal?: AbortSignal): Promise<string>;
 }
 
 export type AppUrlIntentResult =
@@ -71,8 +67,12 @@ export interface AppLifecycleContext {
  * Concrete window, catalog, content, and URL services join this finite contract
  * when the desktop composition owns their real implementations; no ambient
  * fallback is installed here. */
-export interface AppFactoryContext {
+export interface AppFactoryContext extends ToolkitAppContext {
   readonly appId: string;
+  /** The running app as a program (`sdk/system/program.ts`): its title is the
+   * manifest's label, `app(program)` is its id and `end(program)` quits it.
+   * One per process record — every `create` of the record gets this object. */
+  readonly program: Program;
   readonly windows: AppWindowContext;
   /** Existing VFS operations scoped to this exact process record. Runtime
    * initialization and desktop-owned disposal are physically absent. */
@@ -109,7 +109,7 @@ export interface AppInstance {
   hide?(): void;
   isVisible?(): boolean;
   start?(...args: unknown[]): unknown;
-  stop?(): void;
+  stop?(): void | Promise<void>;
   isActive?(): boolean;
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
@@ -119,14 +119,20 @@ export interface AppInstance {
   development?: {
     readonly instance: object;
     owns(win: Window): boolean;
-    release(win: Window): void;
+    /** The runtime awaits any returned completion before adopting the window. */
+    release(win: Window): unknown;
     adopt(win: Window): Promise<void>;
   };
   openIm?(...args: unknown[]): unknown;
   openCompose?(...args: unknown[]): unknown;
+  addEvent?(...args: unknown[]): unknown;
   openConsole?(...args: unknown[]): unknown;
   openWith?(...args: unknown[]): unknown;
   runFileAction?(id: string, ctx: { entry: unknown }): unknown;
+  /** The app's Wren service (`apps/<id>/wren.ts`, `import "<id>" for …`):
+   *  the members that file exports. The generator checks them; the generated
+   *  bindings call them on a program's behalf, after its permission. */
+  wrenService?: object;
 }
 
 // A manifest thunk resolves to either a modern create() factory module or a
@@ -185,7 +191,7 @@ export interface AppManifest {
   schemes?: string[];
   trayIds?: string[];
   help?: string;
-  packages?: (string | { id: string; optional?: boolean })[];
+  packages?: (string | AppPackageSpec)[];
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
@@ -205,4 +211,21 @@ export interface AppContextItem {
   readonly label: string;
   readonly icon?: string;
   readonly action: () => void | Promise<void>;
+}
+
+/**
+ * One disc an app declares in its manifest `packages`. A bare string is a
+ * required one with nothing more to say.
+ */
+export interface AppPackageSpec {
+  /** The package id (a registry row). */
+  id: string;
+  /** The user may leave it out of the install. */
+  optional?: boolean;
+  /** Its row in the Setup wizard's component tree (the registry title by default). */
+  label?: string;
+  /** The folder it sits in on that tree; packages with no group sit at the top. */
+  group?: string;
+  /** What the wizard's description box says about it. */
+  description?: string;
 }

@@ -52,7 +52,15 @@ export async function applyLinuxStateBaseline(
   try {
     await new Promise<void>((resolve, reject) => {
       signal.throwIfAborted();
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      signal.addEventListener(
+        "abort",
+        () => {
+          // AbortSignal.reason may be any value; preserve the cancellation reason exactly.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          reject(signal.reason);
+        },
+        { once: true },
+      );
       worker.onmessage = (event: MessageEvent<BaselineWorkerReply>) => {
         if (event.data.type === "progress") {
           onProgress?.(event.data.written, event.data.total);
@@ -72,18 +80,6 @@ export async function applyLinuxStateBaseline(
   }
 }
 
-type ImageManifest = {
-  format?: unknown;
-  stateDisk?: {
-    member?: unknown;
-    encoding?: unknown;
-    diskBytes?: unknown;
-    system?: unknown;
-    generation?: unknown;
-    mode?: unknown;
-  };
-};
-
 export function parseStateBaselineManifest(
   value: unknown,
   expectedMode: LinuxMode,
@@ -94,32 +90,58 @@ export function parseStateBaselineManifest(
   generation: number;
   mode: LinuxMode;
 } | null {
-  const manifest = value as ImageManifest;
-  if (manifest?.format !== PRESEEDED_STATE_FORMAT) return null;
-  const state = manifest.stateDisk;
-  if (!state || state.encoding !== PRESEEDED_STATE_ENCODING) {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("format" in value) ||
+    value.format !== PRESEEDED_STATE_FORMAT
+  )
+    return null;
+  const state = "stateDisk" in value ? value.stateDisk : undefined;
+  if (
+    typeof state !== "object" ||
+    state === null ||
+    !("encoding" in state) ||
+    state.encoding !== PRESEEDED_STATE_ENCODING
+  ) {
     throw new Error("Linux image has an unsupported state baseline encoding.");
   }
-  if (state.member !== "state-baseline.cbhd.gz") {
+  if (!("member" in state) || state.member !== "state-baseline.cbhd.gz") {
     throw new Error("Linux image has an invalid state baseline member.");
   }
-  if (!Number.isSafeInteger(state.diskBytes) || Number(state.diskBytes) <= 0) {
+  if (
+    !("diskBytes" in state) ||
+    typeof state.diskBytes !== "number" ||
+    !Number.isSafeInteger(state.diskBytes) ||
+    state.diskBytes <= 0
+  ) {
     throw new Error("Linux image has an invalid state disk size.");
   }
-  if (!Number.isSafeInteger(state.generation) || Number(state.generation) < 1) {
+  if (
+    !("generation" in state) ||
+    typeof state.generation !== "number" ||
+    !Number.isSafeInteger(state.generation) ||
+    state.generation < 1
+  ) {
     throw new Error("Linux image has an invalid initial generation.");
   }
-  if (state.mode !== expectedMode) {
-    throw new Error(`Linux image mode ${String(state.mode)} does not match ${expectedMode}.`);
+  const mode = "mode" in state ? state.mode : undefined;
+  if (mode !== expectedMode) {
+    // Error diagnostics retain the original native coercion of a foreign manifest value.
+    throw new Error(`Linux image mode ${String(mode)} does not match ${expectedMode}.`);
   }
-  if (typeof state.system !== "string" || !state.system.startsWith("/nix/store/")) {
+  if (
+    !("system" in state) ||
+    typeof state.system !== "string" ||
+    !state.system.startsWith("/nix/store/")
+  ) {
     throw new Error("Linux image has an invalid initial system path.");
   }
   return {
     member: state.member,
-    diskBytes: Number(state.diskBytes),
+    diskBytes: state.diskBytes,
     systemPath: state.system,
-    generation: Number(state.generation),
+    generation: state.generation,
     mode: expectedMode,
   };
 }

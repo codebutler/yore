@@ -50,7 +50,21 @@ export const Shape = defineClass("Shape", {
         "diagonalUp",
       ]),
       "Sets the figure drawn.",
-      { wren: { get: "return this.getFigure()", set: "this.figure(value)" } },
+      {
+        wren: { get: "return this.getFigure()", set: "this.figure(value)" },
+        reads: t.enum([
+          "square",
+          "rectangle",
+          "oval",
+          "circle",
+          "roundedRectangle",
+          "roundedSquare",
+          "horizontalLine",
+          "verticalLine",
+          "diagonalDown",
+          "diagonalUp",
+        ]),
+      },
     ),
     fillColor: prop(
       t.optional(t.value(Color)),
@@ -62,6 +76,7 @@ export const Shape = defineClass("Shape", {
     }),
     strokeWidth: prop(t.num, "Sets the outline's width, in pixels (at least 1).", {
       wren: { get: "return this.getStrokeWidth()", set: "this.strokeWidth(value)" },
+      reads: t.num,
     }),
   },
   methods: {

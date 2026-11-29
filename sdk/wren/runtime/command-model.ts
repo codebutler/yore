@@ -1,3 +1,5 @@
+import { defined } from "../invariants.ts";
+import { itemAt } from "../../std/array.ts";
 // Wrench command model (Plan 4) — pure, bun-tested, no DOM/VFS at load.
 //
 // A form's commands are a FLAT list of CommandSpec (form-model.ts owns the
@@ -31,6 +33,7 @@ import {
   type FormToolbarSpec,
   type PopupSpec,
 } from "./form-model.ts";
+import { COMMAND_BIND_KEYS } from "./names.ts";
 import { formatShortcut } from "../../gui/shortcuts.ts";
 import { checkShortcut, parseShortcut } from "./command-shortcut.ts";
 import { commandChildren, commandParents } from "./command-tree.ts";
@@ -130,9 +133,9 @@ function placeAmong(
   };
   const pivot =
     at < siblings.length
-      ? rest.indexOf(siblings[at]!)
+      ? rest.indexOf(defined(siblings[at], "required siblings[at]"))
       : siblings.length
-        ? after(siblings[siblings.length - 1]!.id)
+        ? after(defined(siblings[siblings.length - 1], "required siblings[siblings.length - 1]").id)
         : parent === null
           ? rest.length
           : rest.findIndex((c) => c.id === parent) + 1;
@@ -170,7 +173,7 @@ export function textWord(text: string): string {
     .replace(/&/g, "")
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean);
-  const word = words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join("");
+  const word = words.map((w) => defined(w[0], "required w[0]").toUpperCase() + w.slice(1)).join("");
   return /^[0-9]/.test(word) ? `Item${word}` : word;
 }
 
@@ -179,7 +182,9 @@ export function textWord(text: string): string {
  *  `item`. */
 export function suggestedCommandName(text: string, parentName: string | null): string {
   const word = textWord(text) || "Item";
-  return parentName ? `${parentName}${word}` : word[0]!.toLowerCase() + word.slice(1);
+  return parentName
+    ? `${parentName}${word}`
+    : defined(word[0], "required word[0]").toLowerCase() + word.slice(1);
 }
 
 /** A readable reason the name cannot name a command or popup, or null.
@@ -194,7 +199,7 @@ export function validateCommandName(doc: FormDoc, id: string | null, name: strin
 export function freeCommandName(doc: FormDoc, base: string, self: string | null = null): string {
   const ok = (name: string) => validateCommandName(doc, self, name) === null;
   if (ok(base)) return base;
-  for (let n = 2; ; n++) if (ok(`${base}${n}`)) return `${base}${n}`;
+  for (let n = 2; ; n++) if (ok(`${base}${String(n)}`)) return `${base}${String(n)}`;
 }
 
 // ── Command edits ─────────────────────────────────────────────────────────
@@ -316,13 +321,16 @@ export function stepTarget(
         ? { parent: place.parent, index: place.index + 1 }
         : null;
     case "indent": {
-      const above = place.siblings[place.index - 1];
+      const above = itemAt(place.siblings, place.index - 1);
       if (!above) return null;
       return { parent: above.id, index: commandChildren(doc.commands, above.id).length };
     }
     case "outdent": {
       if (place.parent === null) return null;
-      const up = findCommand(doc.commands, place.parent)!;
+      const up = defined(
+        findCommand(doc.commands, place.parent),
+        "findCommand(doc.commands, place.parent) must exist",
+      );
       return { parent: up.parent, index: up.index + 1 };
     }
   }
@@ -436,6 +444,30 @@ export function setCommandProp(
   return renameReferences(edited, item.name, next.name);
 }
 
+/** Bind one of a command's rows (COMMAND_BIND_KEYS) to a formula, one way;
+ *  null unbinds it. A blank formula unbinds too. */
+export function setCommandBind(
+  doc: FormDoc,
+  id: string,
+  key: string,
+  formula: string | null,
+): FormDoc {
+  if (!COMMAND_BIND_KEYS.includes(key))
+    throw new Error(`A command binds only ${COMMAND_BIND_KEYS.join(", ")}.`);
+  const item = commandById(doc, id);
+  if (!item) return doc;
+  const text = formula?.trim() ?? "";
+  const { [key]: was, ...rest } = item.binds ?? {};
+  if ((was?.formula ?? "") === text) return doc;
+  const binds = text ? { ...rest, [key]: { formula: text } } : rest;
+  const { binds: _old, ...base } = item;
+  const next: CommandSpec = Object.keys(binds).length ? { ...base, binds } : base;
+  return withCommands(
+    doc,
+    doc.commands.map((c) => (c.id === id ? next : c)),
+  );
+}
+
 /** Every shortcut the form's commands use → the command, first one wins.
  *  Disabled commands are included: whether one may run is a run-time
  *  question. */
@@ -449,8 +481,17 @@ export function commandShortcuts(commands: readonly CommandSpec[]): Map<string, 
 
 /** Set the form's toolbar. The same document comes back when it is the
  *  toolbar already there. */
-export function setToolbar(doc: FormDoc, toolbar: FormToolbarSpec): FormDoc {
-  if (toolbar.labels !== "icons" && toolbar.labels !== "icons-and-text")
+function hasToolbarLabels(
+  toolbar: Omit<FormToolbarSpec, "labels"> & { labels: string },
+): toolbar is FormToolbarSpec {
+  return toolbar.labels === "icons" || toolbar.labels === "icons-and-text";
+}
+
+export function setToolbar(
+  doc: FormDoc,
+  toolbar: Omit<FormToolbarSpec, "labels"> & { labels: string },
+): FormDoc {
+  if (!hasToolbarLabels(toolbar))
     throw new Error(`Toolbar labels are "icons" or "icons-and-text", not "${toolbar.labels}".`);
   const same =
     doc.toolbar.labels === toolbar.labels &&

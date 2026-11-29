@@ -6,6 +6,7 @@ import {
   SLIDE_MS,
   Z_BANDS,
   computePlacement,
+  floatingArea,
   slideFrom,
   type Bounds,
   type Placement,
@@ -90,7 +91,9 @@ export class Popover extends Widget {
       throw new Error("only a detached root popover can open as an overlay");
     }
     const mounted = environment.mount(this);
-    this.#unmountOverlay = () => mounted.dispose();
+    this.#unmountOverlay = () => {
+      mounted.dispose();
+    };
     try {
       this.#wireEscape();
       this.#place();
@@ -142,7 +145,13 @@ export class Popover extends Widget {
     const { anchor } = this.#options;
     if (this.#options.matchWidth) this.minW(anchor.right - anchor.left);
     this.flush();
-    const workArea = desktopWorkArea();
+    const environment = this.requireEnvironment();
+    // The area it may lie in, in its own coordinates (`floatingArea`). A
+    // host that names one (a standalone app's popup) has already kept it
+    // off the desktop's struts; otherwise the work area does.
+    const area = floatingArea(this, environment);
+    const hosted = environment.services.geometry.floatingArea?.(this) != null;
+    const workArea = hosted ? null : desktopWorkArea();
     const pane =
       this.#options.boundary ??
       (workArea && {
@@ -151,36 +160,36 @@ export class Popover extends Widget {
         right: workArea.left + workArea.width,
         bottom: workArea.top + workArea.height,
       });
-    const viewport = this.requireEnvironment().services.geometry.read();
+    const clampX = (x: number) => Math.max(area.left, Math.min(area.left + area.width, x));
+    const clampY = (y: number) => Math.max(area.top, Math.min(area.top + area.height, y));
     const boundary = pane && {
-      left: Math.max(0, Math.min(viewport.width, pane.left)),
-      top: Math.max(0, Math.min(viewport.height, pane.top)),
-      right: Math.max(0, Math.min(viewport.width, pane.right)),
-      bottom: Math.max(0, Math.min(viewport.height, pane.bottom)),
+      left: clampX(pane.left),
+      top: clampY(pane.top),
+      right: clampX(pane.right),
+      bottom: clampY(pane.bottom),
     };
-    this.maxW(Math.max(1, boundary ? boundary.right - boundary.left - 8 : viewport.width - 16))
-      .maxH(Math.max(1, boundary ? boundary.bottom - boundary.top - 8 : viewport.height - 16))
+    this.maxW(Math.max(1, boundary ? boundary.right - boundary.left - 8 : area.width - 16))
+      .maxH(Math.max(1, boundary ? boundary.bottom - boundary.top - 8 : area.height - 16))
       .scrollY();
     const size = this.measure();
+    const corner = boundary ?? area;
     const placed = computePlacement(
-      boundary
-        ? {
-            left: anchor.left - boundary.left,
-            right: anchor.right - boundary.left,
-            top: anchor.top - boundary.top,
-            bottom: anchor.bottom - boundary.top,
-          }
-        : anchor,
+      {
+        left: anchor.left - corner.left,
+        right: anchor.right - corner.left,
+        top: anchor.top - corner.top,
+        bottom: anchor.bottom - corner.top,
+      },
       size.width,
       size.height,
       this.#options.placement ?? "bottom-start",
       boundary
         ? { width: boundary.right - boundary.left, height: boundary.bottom - boundary.top }
-        : viewport,
+        : area,
       boundary ? 4 : undefined,
     );
-    const left = placed.left + (boundary?.left ?? 0);
-    const top = placed.top + (boundary?.top ?? 0);
+    const left = placed.left + corner.left;
+    const top = placed.top + corner.top;
     this.left(left).top(top).inert(false);
     // Toward its anchor, on the side it landed (after any flip); centred, it
     // only fades.
@@ -206,8 +215,7 @@ export class Popover extends Widget {
 
   #wireEscape(): void {
     let unregister: (() => void) | null = null;
-    let cancelled = false;
-    if (!cancelled && !this.#closed && this.#options.dismissOnEscape !== false) {
+    if (!this.#closed && this.#options.dismissOnEscape !== false) {
       unregister = this.requireEnvironment().services.keyboard.push("popover", (event) => {
         if (this.#closed || event.kind !== "down" || event.key !== "Escape") return;
         this.close("escape");
@@ -215,7 +223,6 @@ export class Popover extends Widget {
       });
     }
     this.own(() => {
-      cancelled = true;
       unregister?.();
     });
   }

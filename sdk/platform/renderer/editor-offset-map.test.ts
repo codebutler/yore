@@ -60,3 +60,14 @@ test("bulk runs preserve dense mappings across single-unit and constant boundari
   expect(identity.runCount).toBe(1);
   expect(identity.at(999999)).toBe(999999);
 });
+
+test("required projection lookup admits mapped zero and rejects absent geometry", () => {
+  const map = new EditorOffsetMap();
+  map.push(0);
+  map.push(7);
+  expect(map.requiredAt(0)).toBe(0);
+  expect(map.requiredAt(1)).toBe(7);
+  for (const offset of [-1, 2, NaN, 0.5]) {
+    expect(() => map.requiredAt(offset)).toThrow(RangeError);
+  }
+});

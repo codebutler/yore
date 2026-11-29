@@ -14,7 +14,7 @@ const thenable = {
   },
 };
 const adopted = mapHostResult(thenable, text);
-console.log(`deferred ${!invoked}`);
+console.log(`deferred ${String(!invoked)}`);
 console.log(`thenable ${await adopted}`);
 const nested = {
   then(resolve: (value: Promise<string>) => void) {
@@ -32,10 +32,12 @@ let reads = 0;
 const once = {
   get then() {
     if (++reads > 1) throw new Error("then read twice");
-    return (resolve: (value: string) => void) => resolve("once");
+    return (resolve: (value: string) => void) => {
+      resolve("once");
+    };
   },
 };
-console.log(`getter ${await mapHostResult(once, text)} ${reads}`);
+console.log(`getter ${await mapHostResult(once, text)} ${String(reads)}`);
 const receiver = {
   label: "receiver",
   then(resolve: (value: string) => void) {
@@ -63,7 +65,13 @@ await rejected({
 await rejected(Promise.reject(new Error("promise")));
 const twice = {
   then(resolve: (value: unknown) => void, reject: (error: unknown) => void) {
-    resolve(new Promise<string>((answer) => queueMicrotask(() => answer("first"))));
+    resolve(
+      new Promise<string>((answer) => {
+        queueMicrotask(() => {
+          answer("first");
+        });
+      }),
+    );
     reject(new Error("second"));
     resolve("third");
     throw new Error("fourth");

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
@@ -34,7 +35,10 @@ test("Run Targets sets a linked default; General has no Startup Object selector"
   const mounted = environment.mount(root);
   const nodes = descendants(root);
   expect(nodes.some((node) => node.state.semantics.label === "Startup object")).toBe(false);
-  const setDefault = nodes.find((node) => node.state.semantics.label === "Set Default")!;
+  const setDefault = requiredFixtureValue(
+    nodes.find((node) => node.state.semantics.label === "Set Default"),
+    'Run Targets sets a linked default; General has no Startup Object selector requires nodes.find((node) => node.state.semantics.label === "Set Default")',
+  );
   expect(setDefault.state.control.enabled).not.toBe(false);
   renderer.emit({
     type: "press",

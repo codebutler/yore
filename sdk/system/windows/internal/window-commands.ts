@@ -66,18 +66,18 @@ export const TILE_REGIONS: readonly {
 
 /** What the Window commands do: the window system's own operations. */
 export interface WindowCommandActions {
-  minimize(win: Window): void;
-  toggleMaximize(win: Window): void;
-  toggleCollapse(win: Window): void;
-  snap(win: Window, region: string): void;
+  minimize(win: Window): unknown;
+  toggleMaximize(win: Window): unknown;
+  toggleCollapse(win: Window): unknown;
+  snap(win: Window, region: string): unknown;
   /** The region the window is tiled to, or null (a reactive read). */
   snapRegion(win: Window): string | null;
-  close(win: Window): void;
+  close(win: Window): unknown;
   /** The virtual desktops (a reactive read). */
   desktops(): readonly DesktopInfo[];
   /** The desktop the window is on (a reactive read). */
   windowDesktop(win: Window): number;
-  moveToDesktop(win: Window, index: number): void;
+  moveToDesktop(win: Window, index: number): unknown;
 }
 
 /**
@@ -177,7 +177,7 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
     root((stop) => {
       const desktops = untrack(() => actions.desktops());
       const rows = desktops.map(({ index, label }) => {
-        const row = new Command(`window.move-to-desktop-${index + 1}`, label)
+        const row = new Command(`window.move-to-desktop-${String(index + 1)}`, label)
           .group(WINDOW_COMMAND_GROUP)
           .onRun(() => actions.moveToDesktop(win, index));
         effect(() => void row.checked(actions.windowDesktop(win) === index));
@@ -191,7 +191,10 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
     });
     for (const command of after)
       if (win.command(command.id) === command) win.removeCommand(command.id);
-    system.addCommand(moveTo!.command);
+    const readInstalled = () => moveTo;
+    const installed = readInstalled();
+    if (!installed) throw new Error("Move-to-desktop command was not installed");
+    system.addCommand(installed.command);
     for (const command of after) system.addCommand(command);
   };
   let placed = -1;
@@ -200,7 +203,11 @@ export function addWindowCommands(win: Window, actions: WindowCommandActions): D
       const count = actions.desktops().length;
       if (count === placed) return;
       placed = count;
-      untrack(() => batch(() => placeMoveTo(count)));
+      untrack(() => {
+        batch(() => {
+          placeMoveTo(count);
+        });
+      });
     }),
   );
 
@@ -245,9 +252,9 @@ export function addToolbarCommands(win: Window): Dispose {
           );
           return;
         }
-        windows
-          .customizeToolbar(win)
-          .catch((error) => console.warn("[toolbar] the Customize Toolbar sheet failed", error));
+        windows.customizeToolbar(win).catch((error: unknown) => {
+          console.warn("[toolbar] the Customize Toolbar sheet failed", error);
+        });
       });
     // Its label follows the window's toolbar; its own root, since the watch
     // below re-runs as the declaration and the arrangement change.

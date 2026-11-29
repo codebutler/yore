@@ -1,3 +1,5 @@
+import { required as requireFixture } from "../std/testing/required.ts";
+import { fixturePromise } from "../std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
 import { makeProgram, type ProgramTerminal } from "./program/internal/program.ts";
 import { args, readLine, write } from "./terminal.ts";
@@ -27,7 +29,7 @@ function slowTerminal(lines: string[]) {
     /** Answer the read that waits now. */
     release: async () => {
       while (!waiting.length) await Promise.resolve();
-      waiting.shift()!();
+      requireFixture(waiting.shift(), "terminal.test.ts:31: expected waiting.shift()")();
     },
   };
 }
@@ -54,15 +56,20 @@ describe("Terminal", () => {
     let calls = 0;
     const program = programWith({
       args: () => [],
-      readLine: async () => {
-        if (++calls === 1) throw new Error("stdin closed");
-        return "next";
+      readLine: () => {
+        return fixturePromise(() => {
+          if (++calls === 1) throw new Error("stdin closed");
+          return "next";
+        });
       },
       write() {},
     });
     const failed = readLine(program);
     const next = readLine(program);
-    await expect(failed).rejects.toThrow("stdin closed");
+    {
+      expect(failed).rejects.toThrow("stdin closed");
+      await Promise.resolve();
+    }
     expect(await next).toBe("next");
   });
 
@@ -76,8 +83,16 @@ describe("Terminal", () => {
 
   test("a program with no terminal is told so (NO_TERMINAL)", async () => {
     const program = programWith();
-    for (const call of [() => args(program), () => write(program, "x")])
+    for (const call of [
+      () => args(program),
+      () => {
+        write(program, "x");
+      },
+    ])
       expect(call).toThrow(expect.objectContaining({ code: "NO_TERMINAL" }));
-    await expect(readLine(program)).rejects.toMatchObject({ code: "NO_TERMINAL" });
+    {
+      expect(readLine(program)).rejects.toMatchObject({ code: "NO_TERMINAL" });
+      await Promise.resolve();
+    }
   });
 });

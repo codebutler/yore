@@ -6,7 +6,7 @@
 // each script VM's stdlib Bus bridge delivers them straight to the
 // Chat.on handler closures.
 //
-// On init, ensures /Home/Library/Buzz/Scripts/ exists and seeds it
+// On init, ensures /Home/Library/buzz/Scripts/ exists and seeds it
 // with starter scripts if empty; subsequent launches keep whatever
 // the user has put there. reload() disposes every VM and re-scans —
 // triggered by the menu in step 6 or programmatically.
@@ -32,7 +32,10 @@ import { parseAlias } from "./parse-alias.ts";
 
 export { showConsole };
 
-export const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
+/** Where the chat scripts live: Buzz's data folder. */
+export function scriptsDir(): string {
+  return `${vfs.appDataFolder("buzz")}/Scripts`;
+}
 
 // The disabled-script-list persistence contract this module needs — backed
 // by localStorage in practice, but injected at init() so this module never
@@ -66,7 +69,7 @@ function saveDisabledSet(set: Set<unknown>) {
 
 /** Lists every .wren file in the scripts dir with its loaded/enabled state. */
 export async function listScripts() {
-  const entries: WrenFileEntry[] = (await vfs.list(SCRIPTS_DIR)) as WrenFileEntry[];
+  const entries: WrenFileEntry[] = (await vfs.list(scriptsDir())) as WrenFileEntry[];
   const disabled = getDisabledSet();
   return entries
     .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
@@ -88,7 +91,7 @@ export async function setEnabled(name: unknown, enabled: boolean) {
   await reload();
 }
 
-const scripts = new Map(); // filename -> ScriptInstance
+const scripts = new Map<string, Awaited<ReturnType<typeof loadScript>>>(); // filename -> ScriptInstance
 
 let initialized = false;
 
@@ -108,10 +111,11 @@ export async function init(
   }
 }
 
-export function dispose() {
+export async function dispose() {
+  const retirements: Promise<void>[] = [];
   for (const s of scripts.values()) {
     try {
-      s.dispose();
+      retirements.push(s.dispose().catch(() => {}));
       noteUnloaded();
     } catch {
       /* ignore */
@@ -122,12 +126,14 @@ export function dispose() {
   disposeConsole();
   resetForReload();
   initialized = false;
+  await Promise.all(retirements);
 }
 
 export async function reload() {
+  const retirements: Promise<void>[] = [];
   for (const s of scripts.values()) {
     try {
-      s.dispose();
+      retirements.push(s.dispose().catch(() => {}));
       noteUnloaded();
     } catch {
       /* ignore */
@@ -136,6 +142,7 @@ export async function reload() {
   scripts.clear();
   setScriptVMs(scripts);
   resetForReload();
+  await Promise.all(retirements);
   try {
     await scan();
   } catch (e) {
@@ -153,16 +160,16 @@ async function ensureDirChain(path: string) {
 }
 
 async function ensureSeedScripts() {
-  await ensureDirChain(SCRIPTS_DIR);
-  const existing = await vfs.list(SCRIPTS_DIR);
+  await ensureDirChain(scriptsDir());
+  const existing = await vfs.list(scriptsDir());
   if (existing.length > 0) return;
   for (const [filename, source] of Object.entries(SEED_SCRIPTS)) {
-    await vfs.write(`${SCRIPTS_DIR}/${filename}`, { type: "note", body: source });
+    await vfs.write(`${scriptsDir()}/${filename}`, { type: "note", body: source });
   }
 }
 
 async function scan() {
-  const entries: WrenFileEntry[] = (await vfs.list(SCRIPTS_DIR)) as WrenFileEntry[];
+  const entries: WrenFileEntry[] = (await vfs.list(scriptsDir())) as WrenFileEntry[];
   const wrenFiles = entries
     .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -199,12 +206,13 @@ export async function applyTransforms(chan: string, text: string) {
   for (const s of scripts.values()) {
     if (!s.hasTransforms) continue;
     try {
-      out = await s.applyTransform(chan, out);
+      const transformed = await s.applyTransform(chan, out);
+      if (transformed === null) return null;
+      out = transformed;
     } catch (e) {
       console.error(`[Buzz] transform in ${s.name} failed:`, e);
       continue;
     }
-    if (out == null) return null;
   }
   return out;
 }

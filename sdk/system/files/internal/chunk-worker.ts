@@ -10,15 +10,11 @@ import { streamCompressionHost } from "../../../platform/stream-compression.ts";
 
 import { encodeStream, type EncodedChunk } from "./chunk-codec.ts";
 
-interface ChunkRequest {
-  id: number;
-  streams: ArrayBuffer[];
-}
+import type { ChunkRequest, ChunkReply } from "./chunk-protocol.ts";
 bindCompressionHost(streamCompressionHost);
-
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<ChunkRequest>) => unknown) | null;
-  postMessage(message: unknown, transfer?: Transferable[]): void;
+  postMessage(message: ChunkReply, transfer?: Transferable[]): void;
 };
 
 scope.onmessage = async (e) => {

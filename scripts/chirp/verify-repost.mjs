@@ -6,9 +6,15 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 
+/** @type {Error[]} */
+/** @type {Error[]} */
 const pageErrors = [];
-page.on("pageerror", (e) => pageErrors.push(e));
-page.on("console", (m) => console.log("[page]", m.text()));
+page.on("pageerror", (e) => {
+  pageErrors.push(e);
+});
+page.on("console", (m) => {
+  console.log("[page]", m.text());
+});
 
 function checkErrors() {
   if (pageErrors.length) {
@@ -59,7 +65,7 @@ if (checkErrors() || (await checkBsod())) {
 const repostCount = firstPost.locator(".chirp-action-repost .chirp-action-count");
 const initialRepostText = await repostCount.textContent({ timeout: 3000 });
 if (initialRepostText !== "0") {
-  console.error("FAIL — initial repost count not '0', got: " + initialRepostText);
+  console.error("FAIL — initial repost count not '0', got: " + String(initialRepostText));
   await browser.close();
   process.exit(1);
 }
@@ -83,7 +89,12 @@ await page.waitForFunction(
   () => {
     const d = document.querySelector(".yore-window.yore-dialog");
     if (!d) return false;
-    const root = d.$root || d.shadowRoot;
+    /** @type {unknown} */
+    const legacyRoot = Reflect.get(d, "$root");
+    const root =
+      legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+        ? legacyRoot
+        : d.shadowRoot;
     if (!root) return false;
     return !!root.querySelector("input");
   },
@@ -91,8 +102,16 @@ await page.waitForFunction(
 );
 await page.evaluate(() => {
   const d = document.querySelector(".yore-window.yore-dialog");
-  const root = d.$root || d.shadowRoot;
+  if (!d) throw new Error("Prompt dialog is absent");
+  /** @type {unknown} */
+  const legacyRoot = Reflect.get(d, "$root");
+  const root =
+    legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+      ? legacyRoot
+      : d.shadowRoot;
+  if (!root) throw new Error("Prompt root is absent");
   const input = root.querySelector("input");
+  if (!input) throw new Error("Prompt input is absent");
   // Simulate user input
   input.focus();
   input.value = "my quote comment";
@@ -102,7 +121,14 @@ await page.evaluate(() => {
 // Click OK (the Repost button in the dialog) via evaluate since it's in shadow DOM
 await page.evaluate(() => {
   const d = document.querySelector(".yore-window.yore-dialog");
-  const root = d.$root || d.shadowRoot;
+  if (!d) throw new Error("Prompt dialog is absent");
+  /** @type {unknown} */
+  const legacyRoot = Reflect.get(d, "$root");
+  const root =
+    legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+      ? legacyRoot
+      : d.shadowRoot;
+  if (!root) throw new Error("Prompt root is absent");
   const btns = root.querySelectorAll("button");
   for (const b of btns) {
     if (b.textContent.trim() === "Repost") {
@@ -121,7 +147,12 @@ await page.waitForFunction(
   () => {
     const win = document.querySelector('.yore-window[app="chirp"]');
     if (!win) return false;
-    const root = win.$root || win.shadowRoot;
+    /** @type {unknown} */
+    const legacyRoot = Reflect.get(win, "$root");
+    const root =
+      legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+        ? legacyRoot
+        : win.shadowRoot;
     if (!root) return false;
     const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
     // Look for a post that has a .chirp-repost-head (repost card)
@@ -157,8 +188,8 @@ console.log("quote card present in repost card ✓");
 
 // Assert the comment appears
 const commentText = await repostCard.locator(".chirp-post-text").first().textContent();
-if (!commentText.includes("my quote comment")) {
-  console.error("FAIL — comment not found in repost card, got: " + commentText);
+if (!commentText?.includes("my quote comment")) {
+  console.error("FAIL — comment not found in repost card, got: " + String(commentText));
   await browser.close();
   process.exit(1);
 }
@@ -166,8 +197,8 @@ console.log("comment text in repost card: " + commentText + " ✓");
 
 // Assert the base post's text appears in the quote card
 const quoteText = await quoteCard.locator(".chirp-post-text").textContent();
-if (!quoteText.includes("base post for repost test")) {
-  console.error("FAIL — base post text not found in quote card, got: " + quoteText);
+if (!quoteText?.includes("base post for repost test")) {
+  console.error("FAIL — base post text not found in quote card, got: " + String(quoteText));
   await browser.close();
   process.exit(1);
 }
@@ -179,7 +210,12 @@ await page.waitForFunction(
   () => {
     const win = document.querySelector('.yore-window[app="chirp"]');
     if (!win) return false;
-    const root = win.$root || win.shadowRoot;
+    /** @type {unknown} */
+    const legacyRoot = Reflect.get(win, "$root");
+    const root =
+      legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+        ? legacyRoot
+        : win.shadowRoot;
     if (!root) return false;
     const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
     for (const p of posts) {
@@ -206,13 +242,18 @@ if (checkErrors() || (await checkBsod())) {
 const repostCardActionsCountFor = await page.evaluate(() => {
   const win = document.querySelector('.yore-window[app="chirp"]');
   if (!win) return null;
-  const root = win.$root || win.shadowRoot;
+  /** @type {unknown} */
+  const legacyRoot = Reflect.get(win, "$root");
+  const root =
+    legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+      ? legacyRoot
+      : win.shadowRoot;
   if (!root) return null;
   const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
   for (const p of posts) {
     if (p.querySelector(".chirp-repost-head")) {
       const actions = p.querySelector(".chirp-actions");
-      return actions ? actions.dataset.countFor : null;
+      return actions instanceof HTMLElement ? actions.dataset.countFor : null;
     }
   }
   return null;
@@ -227,7 +268,12 @@ if (!repostCardActionsCountFor) {
 const repostCardRepostCount = await page.evaluate(() => {
   const win = document.querySelector('.yore-window[app="chirp"]');
   if (!win) return null;
-  const root = win.$root || win.shadowRoot;
+  /** @type {unknown} */
+  const legacyRoot = Reflect.get(win, "$root");
+  const root =
+    legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+      ? legacyRoot
+      : win.shadowRoot;
   if (!root) return null;
   const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
   for (const p of posts) {
@@ -241,7 +287,7 @@ const repostCardRepostCount = await page.evaluate(() => {
 if (repostCardRepostCount !== "1") {
   console.error(
     "FAIL — repost card's action row repost count should be '1' (original's count), got: " +
-      repostCardRepostCount,
+      String(repostCardRepostCount),
   );
   await browser.close();
   process.exit(1);
@@ -252,7 +298,12 @@ console.log("repost card action row shows original post's repost count ('1') ✓
 const [repostCardCountFor, originalPostId] = await page.evaluate(() => {
   const win = document.querySelector('.yore-window[app="chirp"]');
   if (!win) return [null, null];
-  const root = win.$root || win.shadowRoot;
+  /** @type {unknown} */
+  const legacyRoot = Reflect.get(win, "$root");
+  const root =
+    legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+      ? legacyRoot
+      : win.shadowRoot;
   if (!root) return [null, null];
   const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
   let countFor = null;
@@ -260,8 +311,9 @@ const [repostCardCountFor, originalPostId] = await page.evaluate(() => {
   for (const p of posts) {
     if (p.querySelector(".chirp-repost-head")) {
       const actions = p.querySelector(".chirp-actions");
-      countFor = actions ? actions.dataset.countFor : null;
+      countFor = actions instanceof HTMLElement ? actions.dataset.countFor : null;
     } else {
+      if (!(p instanceof HTMLElement)) throw new Error("Post is not an HTML element");
       origId = p.dataset.id;
     }
   }
@@ -269,7 +321,7 @@ const [repostCardCountFor, originalPostId] = await page.evaluate(() => {
 });
 if (!repostCardCountFor || repostCardCountFor !== originalPostId) {
   console.error(
-    `FAIL — repost card data-count-for (${repostCardCountFor}) != original post id (${originalPostId})`,
+    `FAIL — repost card data-count-for (${String(repostCardCountFor)}) != original post id (${String(originalPostId)})`,
   );
   await browser.close();
   process.exit(1);
@@ -281,13 +333,18 @@ console.log("repost card data-count-for matches original post id ✓");
 await page.evaluate(() => {
   const win = document.querySelector('.yore-window[app="chirp"]');
   if (!win) return;
-  const root = win.$root || win.shadowRoot;
+  /** @type {unknown} */
+  const legacyRoot = Reflect.get(win, "$root");
+  const root =
+    legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+      ? legacyRoot
+      : win.shadowRoot;
   if (!root) return;
   const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
   for (const p of posts) {
     if (p.querySelector(".chirp-repost-head")) {
       const likeBtn = p.querySelector(".chirp-action-like");
-      if (likeBtn) likeBtn.click();
+      if (likeBtn instanceof HTMLElement) likeBtn.click();
       return;
     }
   }
@@ -297,7 +354,12 @@ await page.waitForFunction(
   () => {
     const win = document.querySelector('.yore-window[app="chirp"]');
     if (!win) return false;
-    const root = win.$root || win.shadowRoot;
+    /** @type {unknown} */
+    const legacyRoot = Reflect.get(win, "$root");
+    const root =
+      legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+        ? legacyRoot
+        : win.shadowRoot;
     if (!root) return false;
     const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
     let origLikeCount = null;

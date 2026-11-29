@@ -16,7 +16,7 @@ import { wireP2pRecv, hostLive, clientLive, resetP2pWireForTests } from "./p2p-w
 import type { ShellActions } from "./lobby.ts";
 
 /** What Trystero does to a NON-binary payload: JSON there and back. */
-const overJsonWire = <T>(v: T): unknown => JSON.parse(JSON.stringify(v));
+const overJsonWire = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
 
 test("a Uint8Array nested in a JSON payload does NOT survive the wire", () => {
   const bytes = new TextEncoder().encode("$ ");
@@ -54,13 +54,13 @@ function fakeDataAction() {
   let handler: ((bytes: Uint8Array, peerId: string, meta: DataMeta | undefined) => void) | null =
     null;
   return {
-    send(payload: unknown, meta: DataMeta) {
+    send: (payload: unknown, meta: DataMeta) => {
       const onWire = ArrayBuffer.isView(payload)
         ? (payload as Uint8Array) // binary framing — type preserved
         : (JSON.parse(JSON.stringify(payload)) as Uint8Array);
       handler?.(onWire, "peer-1", JSON.parse(JSON.stringify(meta)) as DataMeta);
     },
-    recv(fn: (bytes: Uint8Array, peerId: string, meta: DataMeta | undefined) => void) {
+    recv: (fn: (bytes: Uint8Array, peerId: string, meta: DataMeta | undefined) => void) => {
       handler = fn;
     },
   };

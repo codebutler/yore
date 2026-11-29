@@ -59,17 +59,19 @@ export class SingleWindowPolicy {
     return { closed: state.closed, minimized: state.minimized };
   }
 
-  #syncInputLead(transition: ReturnType<Window["applyFrameState"]>): void {
-    if (!transition.current()) return;
-    const state = transition.state;
-    windowSystem(this.window).selectInputLead(
+  /** Restore the window's keyboard routing when its last overlay closes. */
+  restoreInputLead(): void {
+    if (this.#disposed) return;
+    const system = windowSystem(this.window);
+    const state = system.frameState();
+    system.selectInputLead(
       state.active && state.visible && !state.minimized && !state.closed && !state.offDesktop,
     );
   }
 
   #applyAndSync(patch: Parameters<Window["applyFrameState"]>[0]): void {
     const transition = windowSystem(this.window).applyFrameState(patch);
-    this.#syncInputLead(transition);
+    if (transition.current()) this.restoreInputLead();
   }
 
   /** Keep host window activation and shared keyboard lead selection together. */

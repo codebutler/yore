@@ -1,3 +1,5 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
+import { z } from "zod";
 import * as pm from "./project-model.ts";
 import { formatParams, parseParams } from "./params.ts";
 import { describe, expect, test } from "bun:test";
@@ -45,12 +47,27 @@ import {
   type ProjectDoc,
 } from "./project-model.ts";
 import { readYaml, writeYaml } from "./project-yaml.ts";
-/** A file's YAML as plain values, loosely typed like JSON.parse's. */
-const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
+/** Validate the serialized fields inspected by these storage oracles. */
+const projectFile = z.looseObject({
+  project: z.record(z.string(), z.unknown()),
+  forms: z.array(
+    z.looseObject({ controls: z.array(z.looseObject({ handlers: z.unknown().optional() })) }),
+  ),
+  modules: z.array(z.record(z.string(), z.unknown())),
+});
+function validateProjectFile(value: unknown): asserts value is z.infer<typeof projectFile> {
+  projectFile.parse(value);
+}
+const readFile = (text: string) => {
+  const value: unknown = readYaml(text);
+  validateProjectFile(value);
+  // Keep the parser's exact object and key order for the serialized-order oracle.
+  return value;
+};
 
 function twoForms(): ProjectDoc {
   let p = blankProject();
-  const withButton = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_a" });
+  const withButton = addControl(p.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_a" });
   p = replaceForm(p, "f_1", withButton.doc);
   p = addForm(p, "f_2").project;
   p = addModule(p, "m_1").project;
@@ -93,7 +110,12 @@ describe("blank project / parse / serialize", () => {
     const text = serializeProject(p);
     const saved = parseProject(text);
     expect(serializeProject(saved)).toBe(text);
-    expect([...projectResource(saved, "data/catalog.json")!]).toEqual([0, 1, 2, 3]);
+    expect([
+      ...requireFixture(
+        projectResource(saved, "data/catalog.json"),
+        'project-model.test.ts:96: expected projectResource(saved, "data/catalog.json")',
+      ),
+    ]).toEqual([0, 1, 2, 3]);
     expect(projectResource(saved, "missing.json")).toBeNull();
     expect(() => parseProject(text.replace("data/catalog.json", "../catalog.json"))).toThrow(
       /relative resource path/,
@@ -110,7 +132,14 @@ describe("blank project / parse / serialize", () => {
     expect(text).toContain("name: Help.md\n    text: |\n      # Café");
     const saved = parseProject(text);
     expect(saved.resources).toEqual([{ name: "Help.md", text: help }]);
-    expect(new TextDecoder().decode(projectResource(saved, "Help.md")!)).toBe(help);
+    expect(
+      new TextDecoder().decode(
+        requireFixture(
+          projectResource(saved, "Help.md"),
+          'project-model.test.ts:113: expected projectResource(saved, "Help.md")',
+        ),
+      ),
+    ).toBe(help);
     expect(serializeProject(saved)).toBe(text);
     expect(() => parseProject(text.replace("text: |", "base64: AA==\n    text: |"))).toThrow(
       /either text or base64/,
@@ -126,7 +155,7 @@ describe("blank project / parse / serialize", () => {
     const old = JSON.stringify({ version: 6, project: {}, forms: [], modules: [] }, null, 2);
     expect(() => parseProject(old)).toThrow(WRONG_VERSION);
     // Even one claiming this version: JSON is Wrench 6's format.
-    expect(() => parseProject(`{"version": ${PROJECT_VERSION}}`)).toThrow(WRONG_VERSION);
+    expect(() => parseProject(`{"version": ${String(PROJECT_VERSION)}}`)).toThrow(WRONG_VERSION);
   });
 
   test("readable errors", () => {
@@ -134,19 +163,21 @@ describe("blank project / parse / serialize", () => {
     expect(() => parseProject("version: 7\nversion: 7\n")).toThrow(/Not a Wrench project/);
     expect(() => parseProject("- 1\n- 2\n")).toThrow(/not a mapping/);
     const v = PROJECT_VERSION;
-    expect(() => parseProject(`version: ${v}\nforms: {}\n`)).toThrow(/forms must be an array/);
-    expect(() => parseProject(`version: ${v}\nforms:\n  - id: f_1\n    form: 1\n`)).toThrow(
+    expect(() => parseProject(`version: ${String(v)}\nforms: {}\n`)).toThrow(
+      /forms must be an array/,
+    );
+    expect(() => parseProject(`version: ${String(v)}\nforms:\n  - id: f_1\n    form: 1\n`)).toThrow(
       /forms\[0\]\.form must be an object/,
     );
     const p = twoForms();
     const dupName = serializeProject(
       replaceForm(p, "f_2", {
-        ...p.forms[1]!.doc,
-        form: { ...p.forms[1]!.doc.form, name: "Form1" },
+        ...p.forms[1].doc,
+        form: { ...p.forms[1].doc.form, name: "Form1" },
       }),
     );
     expect(() => parseProject(dupName)).toThrow(/are named "Form1"/);
-    const dupId = serializeProject({ ...p, modules: [{ ...p.modules[0]!, id: "f_2" }] });
+    const dupId = serializeProject({ ...p, modules: [{ ...p.modules[0], id: "f_2" }] });
     expect(() => parseProject(dupId)).toThrow(/have the id "f_2"/);
   });
 
@@ -239,12 +270,10 @@ describe("blank project / parse / serialize", () => {
     ]);
     expect(parseParams("text: str")).toContain("is not a type");
     expect(parseParams("a, a")).toContain("named twice");
-    expect(formatParams(app.verbs[0]!.args)).toBe("text: string, due?: string");
-    expect(parseParams("text: string, due?: string")).toEqual(app.verbs[0]!.args);
-    expect(appSpecProblem({ ...app, verbs: [app.verbs[0]!, app.verbs[0]!] })).toContain(
-      "Two verbs",
-    );
-    expect(appSpecProblem({ ...app, events: [{ ...app.events[0]!, name: "Saved" }] })).toContain(
+    expect(formatParams(app.verbs[0].args)).toBe("text: string, due?: string");
+    expect(parseParams("text: string, due?: string")).toEqual(app.verbs[0].args);
+    expect(appSpecProblem({ ...app, verbs: [app.verbs[0], app.verbs[0]] })).toContain("Two verbs");
+    expect(appSpecProblem({ ...app, events: [{ ...app.events[0], name: "Saved" }] })).toContain(
       "event name",
     );
   });
@@ -252,7 +281,7 @@ describe("blank project / parse / serialize", () => {
   test("an app block that says something impossible is refused", () => {
     const bad = (app: string) =>
       [
-        `version: ${PROJECT_VERSION}`,
+        `version: ${String(PROJECT_VERSION)}`,
         "project:",
         "  name: X",
         "  app:",
@@ -294,10 +323,10 @@ describe("blank project / parse / serialize", () => {
     expect(spec.entries).toEqual(entries as unknown as typeof spec.entries);
     expect(appSpecRecord(spec)).toEqual({ entries });
     expect(DEFAULT_APP_SPEC.entries).toEqual([]);
-    expect(appSpecProblem({ ...spec, entries: [spec.entries[0]!, spec.entries[0]!] })).toBe(
+    expect(appSpecProblem({ ...spec, entries: [spec.entries[0], spec.entries[0]] })).toBe(
       'Two entries are registered as "twin".',
     );
-    expect(appSpecProblem({ ...spec, entries: [{ ...spec.entries[0]!, id: "Twin App" }] })).toBe(
+    expect(appSpecProblem({ ...spec, entries: [{ ...spec.entries[0], id: "Twin App" }] })).toBe(
       '"Twin App" is not an app id (lowercase letters, digits and -).',
     );
     expect(() => parseAppSpec({ entries: [{ ...entries[0], kind: "widget" }] })).toThrow(
@@ -319,11 +348,11 @@ describe("forms and modules", () => {
   test("add picks free names across the whole project", () => {
     let p = twoForms();
     expect(p.forms.map((f) => f.doc.form.name)).toEqual(["Form1", "Form2"]);
-    expect(p.forms[1]!.doc.code).toBe(`import "gui/form" for Form\n\nclass Form2 is Form {\n}\n`);
+    expect(p.forms[1].doc.code).toBe(`import "gui/form" for Form\n\nclass Form2 is Form {\n}\n`);
     expect(p.modules.map((m) => m.name)).toEqual(["Module1"]);
-    expect(p.modules[0]!.code).toBe("class Module1 {\n}\n");
+    expect(p.modules[0].code).toBe("class Module1 {\n}\n");
     p = renameModule(p, "m_1", "Form3");
-    expect(addForm(p, "f_4").project.forms[2]!.doc.form.name).toBe("Form4");
+    expect(addForm(p, "f_4").project.forms[2].doc.form.name).toBe("Form4");
   });
 
   test("removing the startup form moves the startup", () => {
@@ -366,7 +395,7 @@ describe("forms and modules", () => {
   test("renaming a module renames its class line; class names are project-wide", () => {
     const p = twoForms();
     const renamed = renameModule(p, "m_1", "Store");
-    expect(renamed.modules[0]!.code).toBe("class Store {\n}\n");
+    expect(renamed.modules[0].code).toBe("class Store {\n}\n");
     expect(validateModuleName(p, "m_1", "button1")).toMatch(/capital letter/);
     expect(validateModuleName(p, "m_1", "Form2")).toMatch(/the form Form2/);
     expect(validateModuleName(p, "m_1", "Dialog")).toMatch(/already a name in Wren/);
@@ -390,8 +419,8 @@ describe("forms and modules", () => {
     const p = twoForms();
     const next = setModuleCode(p, "m_1", "class Module1 { static x { 1 } }\n");
     expect(next.forms).toBe(p.forms);
-    expect(setModuleCode(p, "m_1", p.modules[0]!.code)).toBe(p);
-    expect(replaceForm(p, "f_1", p.forms[0]!.doc)).toBe(p);
+    expect(setModuleCode(p, "m_1", p.modules[0].code)).toBe(p);
+    expect(replaceForm(p, "f_1", p.forms[0].doc)).toBe(p);
     expect(setProjectInfo(p, { name: "" })).toBe(p);
   });
 
@@ -423,11 +452,11 @@ describe("one compile for the project", () => {
       ["Form2", n + 8, 4],
     ]);
     expect(source.split("\n")[n + 5]).toBe("class Form1 is Form {");
-    expect(locateLine(units, n + 2)).toEqual({ unit: units[0]!, line: 2 });
-    expect(locateLine(units, n + 5)).toEqual({ unit: units[1]!, line: 2 });
-    expect(locateLine(units, n + 8)).toEqual({ unit: units[2]!, line: 1 });
+    expect(locateLine(units, n + 2)).toEqual({ unit: units[0], line: 2 });
+    expect(locateLine(units, n + 5)).toEqual({ unit: units[1], line: 2 });
+    expect(locateLine(units, n + 8)).toEqual({ unit: units[2], line: 1 });
     // Past the end (an unterminated string): the last unit's last line.
-    expect(locateLine(units, 999)).toEqual({ unit: units[2]!, line: 4 });
+    expect(locateLine(units, 999)).toEqual({ unit: units[2], line: 4 });
     // A generated line before the first unit belongs to no unit.
     expect(locateLine(units, n)).toBeNull();
     expect(locateLine(units, 0)).toBeNull();
@@ -440,7 +469,7 @@ describe("shared handlers in the file", () => {
     const q = replaceForm(
       p,
       "f_1",
-      setHandler(BUILTIN_CONTROLS, p.forms[0]!.doc, ["c_a"], "Click", "digitClick"),
+      setHandler(BUILTIN_CONTROLS, p.forms[0].doc, ["c_a"], "Click", "digitClick"),
     );
     const text = serializeProject(q);
     expect(readFile(text).forms[0].controls[0].handlers).toEqual({ Click: "digitClick" });
@@ -520,7 +549,7 @@ describe("UserControls (F15.2)", () => {
     expect(section).not.toContain("text:");
     // A surface may be smaller than a form (FORM_MIN is 100x60).
     const small = pm.parseProject(text.replace("height: 40", "height: 20"));
-    expect(small.userControls[0]!.doc.form.height).toBe(20);
+    expect(small.userControls[0].doc.form.height).toBe(20);
     expect(pm.removeUserControl(project, id).userControls).toEqual([]);
   });
 
@@ -528,7 +557,7 @@ describe("UserControls (F15.2)", () => {
     const pm = await import("./project-model.ts");
     const { setFormProp } = await import("./form-model.ts");
     const { project, id } = pm.addUserControl(pm.blankProject());
-    const unit = project.userControls[0]!;
+    const unit = project.userControls[0];
     let doc = setFormProp(unit.doc, "exposed", [
       { name: "color", control: "c_score", prop: "foreground" },
     ]);
@@ -541,7 +570,7 @@ describe("UserControls (F15.2)", () => {
     expect(text).toContain(
       "    control:\n      name: UserControl1\n      width: 160\n      height: 40\n      exposed:\n",
     );
-    const back = pm.parseProject(text).userControls[0]!.doc.form;
+    const back = pm.parseProject(text).userControls[0].doc.form;
     expect(back.exposed).toEqual([{ name: "color", control: "c_score", prop: "foreground" }]);
     expect(back.raises).toEqual([
       { name: "Changed", params: [{ name: "value", type: "num" }] },
@@ -577,13 +606,11 @@ describe("UserControls (F15.2)", () => {
     const [nameA, nameB] = ab.userControls.map((u) => u.doc.form.name);
     expect(pm.selfPlacingUserControl(ab)).toBeNull();
     // A places B: fine; B cannot then be given A.
-    const aHoldsB = named(ab, "u_a", [place(nameB!, "c_b")]);
+    const aHoldsB = named(ab, "u_a", [place(nameB, "c_b")]);
     expect(pm.selfPlacingUserControl(aHoldsB)).toBeNull();
     expect([...pm.userControlsPlacing(aHoldsB, "u_b")].sort()).toEqual(["u_a", "u_b"]);
-    expect(pm.selfPlacingUserControl(named(aHoldsB, "u_b", [place(nameA!, "c_a")]))?.id).toBe(
-      "u_a",
-    );
-    expect(pm.selfPlacingUserControl(named(ab, "u_a", [place(nameA!, "c_self")]))?.id).toBe("u_a");
+    expect(pm.selfPlacingUserControl(named(aHoldsB, "u_b", [place(nameA, "c_a")]))?.id).toBe("u_a");
+    expect(pm.selfPlacingUserControl(named(ab, "u_a", [place(nameA, "c_self")]))?.id).toBe("u_a");
   });
 });
 
@@ -667,8 +694,8 @@ describe("tests section", () => {
     const { project, id } = addTest(p);
     expect(id.startsWith("t_")).toBe(true);
     expect(project.tests[0]).toMatchObject({ id, name: "Test1" });
-    expect(project.tests[0]!.code).toContain('import "wren-testie/testie" for Testie, Expect');
-    expect(project.tests[0]!.code).toContain('import "system/testing" for TestRun, Fake');
+    expect(project.tests[0].code).toContain('import "wren-testie/testie" for Testie, Expect');
+    expect(project.tests[0].code).toContain('import "system/testing" for TestRun, Fake');
     const text = serializeProject(project);
     expect(text).toContain("\ntests:\n  - id: " + id);
     expect(parseProject(text)).toEqual(project);
@@ -688,7 +715,7 @@ describe("tests section", () => {
   });
   test("projectSource leaves tests out: they compile only in a test VM", () => {
     const { project, id } = addTest(blankProject());
-    const code = project.tests[0]!.code;
+    const code = project.tests[0].code;
     const src = projectSource(project);
     expect(src.units.map((u) => u.id)).not.toContain(id);
     expect(src.source).not.toContain(code);

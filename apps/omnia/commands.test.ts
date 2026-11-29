@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -6,20 +8,29 @@ import {
   bindFileSystem,
   type FileSystemHost,
 } from "../../sdk/system/files/internal/files-binding.ts";
+import { vfsAppDataFolder } from "../../sdk/system/files/internal/vfs-folders.ts";
 import { buildOmniaView } from "./view.ts";
 
 // Home asks whether the corpus disc is installed (a VFS stat); an empty
 // desktop filesystem answers "no" without a real VFS.
 let unbind = () => {};
 beforeAll(() => {
-  unbind = bindFileSystem({ stat: async () => null, invalidate() {} } as unknown as FileSystemHost);
+  unbind = bindFileSystem({
+    stat: () => fixturePromise(() => null),
+    appDataFolder: vfsAppDataFolder,
+    invalidate() {},
+  } as unknown as FileSystemHost);
 });
-afterAll(() => unbind());
+afterAll(() => {
+  unbind();
+});
 
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "omnia-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(new RecordingRenderer(), "omnia-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -33,7 +44,10 @@ test("Omnia declares its navigation commands, an empty title list and the old to
     ["omnia.home", "Home", ["mod+shift+h"]],
   ];
   for (const [id, label, chords] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "Omnia declares its navigation commands, an empty title list and the old toolbar requires win.command(id)",
+    );
     expect([id, command.getLabel(), command.getShortcuts()]).toEqual([id, label, chords]);
   }
   expect(win.getTitleCommands()).toEqual([]);
@@ -58,8 +72,23 @@ test("Omnia declares its navigation commands, an empty title list and the old to
 test("Back and Forward start disabled; Home is always available", () => {
   const win = recordingWindow();
   const view = buildOmniaView(win);
-  expect(win.command("omnia.back")!.isEnabled()).toBe(false);
-  expect(win.command("omnia.forward")!.isEnabled()).toBe(false);
-  expect(win.command("omnia.home")!.isEnabled()).toBe(true);
+  expect(
+    requiredFixtureValue(
+      win.command("omnia.back"),
+      'Back and Forward start disabled; Home is always available requires win.command("omnia.back")',
+    ).isEnabled(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      win.command("omnia.forward"),
+      'Back and Forward start disabled; Home is always available requires win.command("omnia.forward")',
+    ).isEnabled(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      win.command("omnia.home"),
+      'Back and Forward start disabled; Home is always available requires win.command("omnia.home")',
+    ).isEnabled(),
+  ).toBe(true);
   view.dispose();
 });

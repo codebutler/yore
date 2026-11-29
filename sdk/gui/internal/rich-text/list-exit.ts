@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
@@ -14,7 +15,7 @@ export function exitRichListItem(
   const parents = new Map<RichHtmlNode, { parent: RichHtmlNode; index: number }>();
   const stack = [root];
   while (stack.length) {
-    const node = stack.pop()!;
+    const node = requiredValue(stack.pop(), "list-exit.ts: expected stack.pop()");
     if (offsets.isEmbed?.(node)) continue;
     node.childNodes.forEach((child, index) => {
       parents.set(child, { parent: node, index });

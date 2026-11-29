@@ -53,7 +53,7 @@ export const CANNED_TIPS: CannedTip[] = [
       if (!next) return null;
       const mins = minutesUntilEra(next.dtStart);
       if (mins < 0 || mins > 15) return null;
-      const when = mins <= 1 ? "about to start" : `in ${mins} minutes`;
+      const when = mins <= 1 ? "about to start" : `in ${String(mins)} minutes`;
       return {
         id: "meeting-soon",
         text: `It looks like "${next.title}" is ${when}. Would you like help?`,

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { Command } from "./commands.ts";
 import { Box } from "./internal/widgets/box.ts";
@@ -98,11 +99,12 @@ describe("Command", () => {
   });
 
   test("menuItem follows label, enabled and checked", async () => {
+    const pendingOperations: Promise<unknown>[] = [];
     const log: string[] = [];
     const command = new Command("go", "Go").icon("play").shortcut("mod+p");
     command.onRun(() => void log.push("ran"));
     const root = new Menu().add(command.menuItem());
-    const row = async () => (await sourceRows(root))[0]!;
+    const row = async () => (await sourceRows(root))[0];
     expect(await row()).toMatchObject({
       label: "Go",
       iconName: "play",
@@ -116,16 +118,19 @@ describe("Command", () => {
     expect((await row()).current).toBe(true);
     command.checked(null);
     expect((await row()).current).toBeFalsy();
-    (await row()).action?.();
+    pendingOperations.push(Promise.resolve((await row()).action?.()));
     expect(log).toEqual(["ran"]);
+
+    await Promise.all(pendingOperations);
   });
 
   test("menuItem({ label }) keeps its own text while the rest follows the command", async () => {
+    const pendingOperations: Promise<unknown>[] = [];
     const log: string[] = [];
     const command = new Command("page.link", "Insert Link…").icon("link");
     command.onRun(() => void log.push("ran"));
     const root = new Menu().add(command.menuItem({ label: "Edit Link…" }));
-    const row = async () => (await sourceRows(root))[0]!;
+    const row = async () => (await sourceRows(root))[0];
     expect(await row()).toMatchObject({ label: "Edit Link…", iconName: "link" });
     // A change to the command (editability flipping, a relabel) no longer
     // resets the row's wording to the command's label.
@@ -135,8 +140,10 @@ describe("Command", () => {
     command.enabled(true);
     expect(await row()).toMatchObject({ label: "Edit Link…" });
     expect((await row()).disabled).toBeFalsy();
-    (await row()).action?.();
+    pendingOperations.push(Promise.resolve((await row()).action?.()));
     expect(log).toEqual(["ran"]);
+
+    await Promise.all(pendingOperations);
   });
 
   test("a radio command's menu row draws a radio dot on or off", async () => {
@@ -148,11 +155,11 @@ describe("Command", () => {
     const rows = async () => await sourceRows(root);
     expect((await rows())[0]).toMatchObject({ indicator: "radio", current: true });
     // A check command keeps its plain check mark: no indicator, current while on.
-    expect((await rows())[1]!.indicator).toBeUndefined();
-    expect((await rows())[1]!.current).toBe(true);
+    expect((await rows())[1].indicator).toBeUndefined();
+    expect((await rows())[1].current).toBe(true);
     strict.checked(false);
     expect((await rows())[0]).toMatchObject({ indicator: "radio" });
-    expect((await rows())[0]!.current).toBeFalsy();
+    expect((await rows())[0].current).toBeFalsy();
   });
 
   test("bindEnabled is reactive", () => {
@@ -246,11 +253,21 @@ describe("Command", () => {
     expect(opened).toBe(0); // not read until asked
     const rows = await sourceRows(new Menu().add(command.menuItem()));
     expect(opened).toBe(0); // the row exists; the submenu is not filled yet
-    const inner = await sourceRows(rows[0]!.items!);
+    const inner = await sourceRows(
+      requiredFixtureValue(
+        rows[0].items,
+        "a Menu submenu is read when asked requires rows[0].items",
+      ),
+    );
     expect(opened).toBe(1);
     expect(inner.map((r) => r.label)).toEqual(["a.txt"]);
     // opened again, it is filled again (the items are lent, then returned)
-    const again = await sourceRows(rows[0]!.items!);
+    const again = await sourceRows(
+      requiredFixtureValue(
+        rows[0].items,
+        "a Menu submenu is read when asked requires rows[0].items",
+      ),
+    );
     expect(opened).toBe(2);
     expect(again.map((r) => r.label)).toEqual(["a.txt"]);
 
@@ -260,7 +277,16 @@ describe("Command", () => {
     expect(parent.getSubmenu()).toBeNull();
     expect(command.getChildren()).toEqual([]);
     const parentRows = await sourceRows(new Menu().add(parent.menuItem()));
-    expect((await sourceRows(parentRows[0]!.items!)).map((r) => r.label)).toEqual(["A", "B"]);
+    expect(
+      (
+        await sourceRows(
+          requiredFixtureValue(
+            parentRows[0].items,
+            "a Menu submenu is read when asked requires parentRows[0].items",
+          ),
+        )
+      ).map((r) => r.label),
+    ).toEqual(["A", "B"]);
     expect(
       parent
         .toolButton()
@@ -271,12 +297,15 @@ describe("Command", () => {
   });
 
   test("a disabled command's menuItem click is a no-op", async () => {
+    const pendingOperations: Promise<unknown>[] = [];
     const log: string[] = [];
     const command = new Command("go", "Go").enabled(false);
     command.onRun(() => void log.push("ran"));
     const [row] = await sourceRows(new Menu().add(command.menuItem()));
-    row!.action?.();
+    pendingOperations.push(Promise.resolve(row.action?.()));
     expect(log).toEqual([]);
+
+    await Promise.all(pendingOperations);
   });
 
   test("clicking toolButton runs the command", () => {
@@ -296,9 +325,9 @@ describe("Command", () => {
       editingExecutor: "shared",
       scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
     });
-    const mounted = new Box().child(button).mount(r, "commands");
+    const mounted = widgetKernel(new Box().child(button)).mount(r, "commands");
     // A real key press through the kernel: Alt+G is the caption's access key.
-    r.mounts[0]!.inputs.key({
+    r.mounts[0].inputs.key({
       kind: "down",
       key: "g",
       code: "KeyG",

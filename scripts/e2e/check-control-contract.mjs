@@ -1,19 +1,26 @@
+/** @import * as PlaywrightTypes from "playwright" */
 import assert from "node:assert/strict";
 
+/** @param {PlaywrightTypes.Page} page */
 export async function runNativeCheckOverlapSuite(page) {
   await page.evaluate(async () => {
     const { mountNativeCheckOverlapContract } = await import("/scripts/e2e/fixtures/radio.mjs");
     window.__nativeCheckOverlap = mountNativeCheckOverlapContract();
   });
   const read = () => page.evaluate(() => window.__nativeCheckOverlap.read());
-  const reset = () => page.evaluate(() => window.__nativeCheckOverlap.reset());
+  const reset = () =>
+    page.evaluate(() => {
+      window.__nativeCheckOverlap.reset();
+    });
   const checkbox = page.getByRole("checkbox", { name: "Overlap checkbox" });
   const radioB = page.getByRole("radio", { name: "Overlap radio B" });
   try {
     await reset();
     await checkbox.focus();
     await page.keyboard.down("Space");
-    await page.evaluate(() => window.__nativeCheckOverlap.clickCheckbox());
+    await page.evaluate(() => {
+      window.__nativeCheckOverlap.clickCheckbox();
+    });
     await page.keyboard.up("Space");
     const checkboxSpace = await read();
     assert.equal(checkboxSpace.checkbox, true, JSON.stringify(checkboxSpace));
@@ -26,7 +33,9 @@ export async function runNativeCheckOverlapSuite(page) {
     await reset();
     await radioB.focus();
     await page.keyboard.down("Space");
-    await page.evaluate(() => window.__nativeCheckOverlap.clickRadioB());
+    await page.evaluate(() => {
+      window.__nativeCheckOverlap.clickRadioB();
+    });
     await page.keyboard.up("Space");
     const radioSpace = await read();
     assert.deepEqual(
@@ -48,7 +57,9 @@ export async function runNativeCheckOverlapSuite(page) {
       checkboxBounds.y + checkboxBounds.height / 2,
     );
     await page.mouse.down();
-    await page.evaluate(() => window.__nativeCheckOverlap.clickCheckbox());
+    await page.evaluate(() => {
+      window.__nativeCheckOverlap.clickCheckbox();
+    });
     await page.mouse.up();
     const checkboxPointer = await read();
     assert.equal(checkboxPointer.checkbox, false, JSON.stringify(checkboxPointer));
@@ -66,7 +77,9 @@ export async function runNativeCheckOverlapSuite(page) {
       radioBounds.y + radioBounds.height / 2,
     );
     await page.mouse.down();
-    await page.evaluate(() => window.__nativeCheckOverlap.clickRadioB());
+    await page.evaluate(() => {
+      window.__nativeCheckOverlap.clickRadioB();
+    });
     await page.mouse.up();
     const radioPointer = await read();
     assert.deepEqual(
@@ -92,6 +105,7 @@ export async function runNativeCheckOverlapSuite(page) {
   }
 }
 
+/** @param {PlaywrightTypes.Page} page */
 export async function runMigratedDomCheckSuite(page) {
   await page.evaluate(async () => {
     const { mountDomCheckTransactionFixture } = await import("/scripts/e2e/fixtures/radio.mjs");
@@ -186,7 +200,9 @@ export async function runMigratedDomCheckSuite(page) {
 
     const overlapCheckbox = page.locator("#migrated-overlap-checkbox");
     const overlapRadioB = page.locator("#migrated-overlap-radio-b");
-    await page.evaluate(() => window.__domCheckTransaction.resetOverlap());
+    await page.evaluate(() => {
+      window.__domCheckTransaction.resetOverlap();
+    });
     await overlapCheckbox.focus();
     await page.keyboard.down("Space");
     await page.evaluate(() => window.__domCheckTransaction.activateOverlapCheckbox());
@@ -194,7 +210,9 @@ export async function runMigratedDomCheckSuite(page) {
     assert.equal((await read()).overlap.checkbox, true);
     assert.equal(await overlapCheckbox.isChecked(), true);
 
-    await page.evaluate(() => window.__domCheckTransaction.resetOverlap());
+    await page.evaluate(() => {
+      window.__domCheckTransaction.resetOverlap();
+    });
     const checkboxBounds = await overlapCheckbox.boundingBox();
     assert.ok(checkboxBounds);
     await page.mouse.move(
@@ -207,14 +225,18 @@ export async function runMigratedDomCheckSuite(page) {
     assert.equal((await read()).overlap.checkbox, false);
     assert.equal(await overlapCheckbox.isChecked(), false);
 
-    await page.evaluate(() => window.__domCheckTransaction.resetOverlap());
+    await page.evaluate(() => {
+      window.__domCheckTransaction.resetOverlap();
+    });
     await overlapRadioB.focus();
     await page.keyboard.down("Space");
     await page.evaluate(() => window.__domCheckTransaction.activateOverlapRadioB());
     await page.keyboard.up("Space");
     assert.deepEqual((await read()).overlap, { checkbox: false, radioA: false, radioB: true });
 
-    await page.evaluate(() => window.__domCheckTransaction.resetOverlap());
+    await page.evaluate(() => {
+      window.__domCheckTransaction.resetOverlap();
+    });
     const radioBounds = await overlapRadioB.boundingBox();
     assert.ok(radioBounds);
     await page.mouse.move(
@@ -237,7 +259,9 @@ export async function runMigratedDomCheckSuite(page) {
       assert.equal(responseState.nativeChangeBubbles, 0, JSON.stringify(responseState));
     }
 
-    await page.evaluate(() => window.__domCheckTransaction.mutateLifecycleOnNextPress());
+    await page.evaluate(() => {
+      window.__domCheckTransaction.mutateLifecycleOnNextPress();
+    });
     await page.locator("#lifecycle-checkbox").click();
     await page.waitForTimeout(20);
     const staleLifecycle = await read();
@@ -260,6 +284,7 @@ export async function runMigratedDomCheckSuite(page) {
   }
 }
 
+/** @param {PlaywrightTypes.Page} page @param {string[]} pageErrors */
 export async function runDomCheckFailureSuite(page, pageErrors) {
   await page.evaluate(async () => {
     const { mountDomCheckTransactionFixture } = await import("/scripts/e2e/fixtures/radio.mjs");
@@ -302,6 +327,7 @@ export async function runDomCheckFailureSuite(page, pageErrors) {
   }
 }
 
+/** @param {PlaywrightTypes.Page} page */
 export async function runShadowCheckScopeSuite(page) {
   await page.evaluate(async () => {
     const { mountShadowCheckScopeFixture } = await import("/scripts/e2e/fixtures/radio.mjs");
@@ -315,7 +341,9 @@ export async function runShadowCheckScopeSuite(page) {
     assert.deepEqual(initial.semantic, [true, false]);
     assert.deepEqual(initial.native, [true, false]);
 
-    await page.evaluate(() => window.__shadowCheckScope.resetArrow(false));
+    await page.evaluate(() => {
+      window.__shadowCheckScope.resetArrow(false);
+    });
     await page.keyboard.press("ArrowRight");
     const ordinaryArrow = await read();
     assert.equal(ordinaryArrow.active, "shadow-radio-b");
@@ -326,7 +354,9 @@ export async function runShadowCheckScopeSuite(page) {
       { stage: "change", checked: true },
     ]);
 
-    await page.evaluate(() => window.__shadowCheckScope.resetArrow(true));
+    await page.evaluate(() => {
+      window.__shadowCheckScope.resetArrow(true);
+    });
     await page.keyboard.press("ArrowRight");
     const preventedArrow = await read();
     assert.equal(preventedArrow.active, "shadow-radio-b");
@@ -334,7 +364,9 @@ export async function runShadowCheckScopeSuite(page) {
     assert.deepEqual(preventedArrow.native, [true, false]);
     assert.deepEqual(preventedArrow.arrowTrace, [{ stage: "press", checked: false }]);
 
-    await page.evaluate(() => window.__shadowCheckScope.selectB());
+    await page.evaluate(() => {
+      window.__shadowCheckScope.selectB();
+    });
     assert.deepEqual((await read()).semantic, [false, true]);
     assert.deepEqual((await read()).native, [false, true]);
 
@@ -356,6 +388,7 @@ export async function runShadowCheckScopeSuite(page) {
   }
 }
 
+/** @param {PlaywrightTypes.Page} page */
 export async function runCheckboxFormSuite(page) {
   await page.evaluate(async () => {
     const { mountCheckboxFormContract } = await import("/scripts/e2e/fixtures/radio.mjs");

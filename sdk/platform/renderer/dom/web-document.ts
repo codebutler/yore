@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { WEB_DOCUMENT_CSP, WEB_ASSET_ROOT, gatewayWebUrl } from "../web-document-policy.ts";
 /** Transport adaptation only: the publisher already compiled the document. */
 export function prepareWebDocument(html: string): string {
@@ -10,7 +11,7 @@ export function prepareWebDocument(html: string): string {
   marker.name = "yore-document";
   marker.content = "2";
   doc.head.append(marker);
-  if (!doc.title.trim()) doc.title = doc.querySelector("h1")?.textContent?.trim() || "YoreNet";
+  if (!doc.title.trim()) doc.title = doc.querySelector("h1")?.textContent.trim() || "YoreNet";
   let fontLink = doc.querySelector<HTMLLinkElement>("link[data-yore-fonts]");
   if (!fontLink) {
     fontLink = doc.createElement("link");
@@ -31,8 +32,14 @@ export function rewriteWebDocumentLinks(doc: Document): void {
     ["form[action]", "action"],
     ["button[formaction],input[formaction]", "formaction"],
   ]) {
-    for (const el of doc.querySelectorAll(selector!)) {
-      el.setAttribute(attr!, gatewayWebUrl(el.getAttribute(attr!) || "", attr !== "href"));
+    for (const el of doc.querySelectorAll(checkedInvariant(selector, "required selector"))) {
+      el.setAttribute(
+        checkedInvariant(attr, "required attr"),
+        gatewayWebUrl(
+          el.getAttribute(checkedInvariant(attr, "required attr")) || "",
+          attr !== "href",
+        ),
+      );
     }
   }
 }

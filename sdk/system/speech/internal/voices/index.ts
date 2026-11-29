@@ -110,8 +110,8 @@ export const VOICE_ENGINES = [
     ],
     ["hysterical", "Hysterical", "Please stop tickling me!"],
   ].map(([voice, name, demo]) => ({
-    id: `macintalk-${voice}`,
-    label: `MacinTalk — ${name}`,
+    id: `macintalk-${String(voice)}`,
+    label: `MacinTalk — ${String(name)}`,
     group: "MacinTalk",
     load: () => import("./macintalk.ts"),
     config: { voice },
@@ -132,8 +132,12 @@ export function engineEntry(id: string) {
 // engine gains `short` — its label minus the redundant "<Group> — " prefix —
 // for rendering under a header that already names the family.
 export function groupedEngines() {
-  const groups = [];
-  const byName = new Map();
+  type EngineGroup = {
+    group: string;
+    engines: ((typeof VOICE_ENGINES)[number] & { short: string })[];
+  };
+  const groups: EngineGroup[] = [];
+  const byName = new Map<string, EngineGroup>();
   for (const e of VOICE_ENGINES) {
     const name = e.group || "Other";
     let g = byName.get(name);

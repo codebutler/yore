@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 
@@ -6,6 +7,7 @@ import {
   validateNativeDesktopPackageRecord,
 } from "./native-desktop-package-record.mjs";
 
+/** @param {string|Uint8Array} value */
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const bundle = "/private/tmp/native-package-record-fixture/Yore.app";
 const fontNames = [
@@ -37,10 +39,12 @@ const files = new Map([
   [`${bundle}/Contents/Resources/runtime/helper-phase2-desktop-child.mjs`, Buffer.from("entry")],
   [`${bundle}/Contents/Resources/runtime/chunks/app-one.js`, Buffer.from("chunk")],
   [`${bundle}/Contents/Resources/canvaskit/canvaskit.wasm`, Buffer.from("canvaskit")],
-  ...fontNames.map((name) => [
-    `${bundle}/Contents/Resources/assets/fonts/${name}`,
-    Buffer.from(name),
-  ]),
+  ...fontNames.map(
+    /** @returns {[string,Buffer]} */ (name) => [
+      `${bundle}/Contents/Resources/assets/fonts/${name}`,
+      Buffer.from(name),
+    ],
+  ),
 ]);
 
 function packageRecord(overrides = {}) {
@@ -104,10 +108,12 @@ describe("native desktop package record", () => {
     const evidence = Buffer.from(JSON.stringify(record));
     const selected = await selectVerifiedNativeDesktopPackage({
       packageEvidencePath: "/private/tmp/package-catalog.json",
-      fileRead: async (path) =>
-        path === "/private/tmp/package-catalog.json" ? evidence : files.get(path),
-      fileLstat: async () => ({ isFile: () => true, isSymbolicLink: () => false }),
-      fileReaddir: async () => ["app-one.js"],
+      fileRead: (path) =>
+        promiseFrom(() =>
+          path === "/private/tmp/package-catalog.json" ? evidence : files.get(path),
+        ),
+      fileLstat: () => promiseFrom(() => ({ isFile: () => true, isSymbolicLink: () => false })),
+      fileReaddir: () => promiseFrom(() => ["app-one.js"]),
     });
     expect(selected.bundle).toBe(bundle);
     expect(selected.selection).toBe("package-record");
@@ -161,42 +167,58 @@ describe("native desktop package record", () => {
   test("rejects symlinks and any hash mismatch", async () => {
     const record = packageRecord();
     const evidence = Buffer.from(JSON.stringify(record));
-    await expect(
-      selectVerifiedNativeDesktopPackage({
-        packageEvidencePath: "/private/tmp/package-catalog.json",
-        fileRead: async (path) =>
-          path === "/private/tmp/package-catalog.json" ? evidence : files.get(path),
-        fileLstat: async (path) => ({
-          isFile: () => true,
-          isSymbolicLink: () => path.endsWith("YoreSDLHost"),
+    {
+      expect(
+        selectVerifiedNativeDesktopPackage({
+          packageEvidencePath: "/private/tmp/package-catalog.json",
+          fileRead: (path) =>
+            promiseFrom(() =>
+              path === "/private/tmp/package-catalog.json" ? evidence : files.get(path),
+            ),
+          fileLstat: (path) =>
+            promiseFrom(() => ({
+              isFile: () => true,
+              isSymbolicLink: () => path.endsWith("YoreSDLHost"),
+            })),
+          fileReaddir: () => promiseFrom(() => ["app-one.js"]),
         }),
-        fileReaddir: async () => ["app-one.js"],
-      }),
-    ).rejects.toThrow("must not be a symlink");
+      ).rejects.toThrow("must not be a symlink");
+      await Promise.resolve();
+    }
 
     const corrupted = new Map(files);
     corrupted.set(`${bundle}/Contents/Resources/runtime/chunks/app-one.js`, Buffer.from("bad"));
-    await expect(
-      selectVerifiedNativeDesktopPackage({
-        packageEvidencePath: "/private/tmp/package-catalog.json",
-        fileRead: async (path) =>
-          path === "/private/tmp/package-catalog.json" ? evidence : corrupted.get(path),
-        fileLstat: async () => ({ isFile: () => true, isSymbolicLink: () => false }),
-        fileReaddir: async () => ["app-one.js"],
-      }),
-    ).rejects.toThrow("app-one.js");
+    {
+      expect(
+        selectVerifiedNativeDesktopPackage({
+          packageEvidencePath: "/private/tmp/package-catalog.json",
+          fileRead: (path) =>
+            promiseFrom(() =>
+              path === "/private/tmp/package-catalog.json" ? evidence : corrupted.get(path),
+            ),
+          fileLstat: () => promiseFrom(() => ({ isFile: () => true, isSymbolicLink: () => false })),
+          fileReaddir: () => promiseFrom(() => ["app-one.js"]),
+        }),
+      ).rejects.toThrow("app-one.js");
+      await Promise.resolve();
+    }
   });
 
   test("rejects unrecorded catalog chunks", async () => {
     const evidence = Buffer.from(JSON.stringify(packageRecord()));
-    await expect(
-      selectVerifiedNativeDesktopPackage({
-        packageEvidencePath: "/private/tmp/package-catalog.json",
-        fileRead: async (path) =>
-          path === "/private/tmp/package-catalog.json" ? evidence : files.get(path),
-        fileLstat: async () => ({ isFile: () => true, isSymbolicLink: () => false }),
-        fileReaddir: async () => ["app-one.js", "unrecorded.js"],
-      }),
-    ).rejects.toThrow("chunk manifest is not exact");
+    {
+      expect(
+        selectVerifiedNativeDesktopPackage({
+          packageEvidencePath: "/private/tmp/package-catalog.json",
+          fileRead: (path) =>
+            promiseFrom(() =>
+              path === "/private/tmp/package-catalog.json" ? evidence : files.get(path),
+            ),
+          fileLstat: () => promiseFrom(() => ({ isFile: () => true, isSymbolicLink: () => false })),
+          fileReaddir: () => promiseFrom(() => ["app-one.js", "unrecorded.js"]),
+        }),
+      ).rejects.toThrow("chunk manifest is not exact");
+      await Promise.resolve();
+    }
   });
 });

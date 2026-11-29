@@ -30,7 +30,9 @@ test("truncateDocText leaves short text alone", () => {
 
 test("meeting activity validates, trims and clears without duplicate writes", () => {
   clearMeeting();
-  expect(() => setMeeting({ until: Infinity, label: null })).toThrow();
+  expect(() => {
+    setMeeting({ until: Infinity, label: null });
+  }).toThrow();
   setMeeting({ until: 1000, label: " x ".repeat(100) });
   expect(activityProp.get().meeting?.label?.length).toBe(80);
   clearMeeting();

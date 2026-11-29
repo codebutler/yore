@@ -34,6 +34,7 @@ function scriptKind(file) {
   return ts.ScriptKind.TS;
 }
 
+/** @type {string[]} */
 const failures = [];
 for (const file of await sourceFiles(ROOT)) {
   const source = ts.createSourceFile(
@@ -44,11 +45,12 @@ for (const file of await sourceFiles(ROOT)) {
     scriptKind(file),
   );
 
+  /** @param {ts.Node} node */
   function visit(node) {
     if (ts.isImportTypeNode(node)) {
       const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
       failures.push(
-        `${relative(ROOT, file)}:${line + 1}:${character + 1}: ${node.getText(source)}`,
+        `${relative(ROOT, file)}:${String(line + 1)}:${String(character + 1)}: ${node.getText(source)}`,
       );
     }
     for (const child of node.getChildren(source)) visit(child);

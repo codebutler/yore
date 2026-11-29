@@ -1,3 +1,10 @@
+import type { VfsService } from "./sync-vfs.ts";
+import {
+  workerEventDetail,
+  type WasiWorkerStart,
+  type WasiCommandImage,
+  type WasiWorkerMessage,
+} from "./worker-protocol.ts";
 // sdk/system/kernel/internal/wasi/coreutils.ts — load the vendored wasm multicall binaries and
 // expose them as a runner (§14 of docs/terminal.md): ash's spawn bridge
 // (sh-session.ts) hands it every command that is not a host command.
@@ -60,13 +67,15 @@ function loadPackage(
   return (async () => {
     const [wasmBytes, appletBytes] = await Promise.all([loadBytes(wasmUrl), loadBytes(appletsUrl)]);
     const module = await WebAssembly.compile(wasmBytes);
-    const applets = JSON.parse(new TextDecoder().decode(appletBytes));
+    const applets: unknown = JSON.parse(new TextDecoder().decode(appletBytes));
+    if (!Array.isArray(applets) || !applets.every((name: unknown) => typeof name === "string"))
+      throw new TypeError("WASI applet manifest must be an array of command names");
     return { argv0, module, applets, multicall };
   })();
 }
 
 /** argv the worker runs for an applet of `pkg` invoked as `ctx.argv`. */
-function packageArgv(pkg: { multicall: boolean; argv0: string }, argv: string[]) {
+function packageArgv(pkg: { multicall?: boolean; argv0: string }, argv: string[]) {
   return pkg.multicall === false ? argv : [pkg.argv0, ...argv];
 }
 
@@ -172,8 +181,10 @@ export function loadCaBundle(): Promise<Uint8Array> {
 }
 
 /** applet-name → package, first package wins on a clash. */
-function appletMap(packages: { argv0: string; module: WebAssembly.Module; applets: string[] }[]) {
-  const map = new Map();
+function appletMap(
+  packages: { argv0: string; module: WebAssembly.Module; applets: string[]; multicall?: boolean }[],
+) {
+  const map = new Map<string, (typeof packages)[number]>();
   for (const pkg of packages)
     for (const applet of pkg.applets) if (!map.has(applet)) map.set(applet, pkg);
   return map;
@@ -185,7 +196,7 @@ function appletMap(packages: { argv0: string; module: WebAssembly.Module; applet
  * ASYNC VFS, live + lazy, plus blocking interactive stdin, plus preemptible
  * `^C` (worker.terminate). One worker per spawn (terminated on exit / interrupt).
  * @param {{
- *   packages: { argv0: string, module: WebAssembly.Module, applets: string[] }[],
+ *   packages: { argv0: string, module: WebAssembly.Module, applets: string[]; multicall?: boolean }[],
  *   asyncVfs: object,          // async SyncVfs-shaped backing (the real VFS)
  *   workerUrl?: URL,
  * }} opts
@@ -198,17 +209,8 @@ export function makeWorkerBinRunner({
   caBundle,
   workerUrl = WORKER_URL,
 }: {
-  packages: { argv0: string; module: WebAssembly.Module; applets: string[] }[];
-  asyncVfs: {
-    stat: Function;
-    list: Function;
-    read: Function;
-    write: Function;
-    truncate: Function;
-    mkdir: Function;
-    remove: Function;
-    move?: Function;
-  }; // async SyncVfs-shaped backing (the real VFS)
+  packages: { argv0: string; module: WebAssembly.Module; applets: string[]; multicall?: boolean }[];
+  asyncVfs: VfsService; // async SyncVfs-shaped backing (the real VFS)
   // Optional net backend (the vnet WISP uplink). When present, SOCK_* / RESOLVE
   // ops are serviced so curl / wget / nslookup can reach the internet; when
   // absent those ops fail with ENOSYS (the tools report a connection failure).
@@ -221,9 +223,9 @@ export function makeWorkerBinRunner({
   const map = appletMap(packages);
   return (ctx: WasiCtx) => {
     const applet = ctx.argv[0];
-    const pkg = map.get(applet);
+    const pkg = applet === undefined ? undefined : map.get(applet);
     if (!pkg) {
-      ctx.stderr.write(enc.encode(`${applet}: command not found\n`));
+      ctx.stderr.write(enc.encode(`${String(applet)}: command not found\n`));
       return Promise.resolve(127);
     }
     const sab = createSab();
@@ -240,7 +242,9 @@ export function makeWorkerBinRunner({
       net: netBridge,
     });
     const worker = createModuleWorker(workerUrl);
-    ctx.proc?.setOnKill?.(() => worker.terminate());
+    ctx.proc?.setOnKill?.(() => {
+      void worker.terminate();
+    });
 
     return new Promise((resolve) => {
       let done = false;
@@ -249,38 +253,52 @@ export function makeWorkerBinRunner({
         done = true;
         ctx.signal?.removeEventListener?.("abort", onAbort);
         netBridge?.closeAll();
-        worker.terminate();
+        void worker.terminate();
         resolve(code);
       };
-      const onAbort = () => finish(130); // ^C / SIGINT
+      const onAbort = () => {
+        finish(130);
+      }; // ^C / SIGINT
       ctx.signal?.addEventListener?.("abort", onAbort);
-      worker.onmessage = (e) => {
+      worker.onmessage = (e: MessageEvent<WasiWorkerMessage>) => {
         const m = e.data;
-        if (m.t === "go") servicer.service();
-        else if (m.t === "out") ctx.stdout.write(m.b);
-        else if (m.t === "err") ctx.stderr.write(m.b);
-        else if (m.t === "exit") finish(m.code);
+        switch (m.t) {
+          case "go":
+            void servicer.service();
+            break;
+          case "out":
+            ctx.stdout.write(m.b);
+            break;
+          case "err":
+            ctx.stderr.write(m.b);
+            break;
+          case "exit":
+            finish(m.code);
+            break;
+        }
       };
       worker.onerror = (e) => {
         // Don't swallow worker load/runtime failures silently — surface them to
         // the terminal + console (a detail-less ErrorEvent usually means the
         // module worker was blocked by COEP or there's no SharedArrayBuffer).
-        const detail =
-          e?.message ||
-          e?.error?.message ||
-          "worker failed to load — see console (usually a module/COEP/SharedArrayBuffer issue)";
-        console.error("[wasi] applet worker error:", applet, e, "nested:", e?.error);
-        ctx.stderr.write(enc.encode(`${applet}: worker error: ${detail}\n`));
+        const detail = workerEventDetail(
+          e,
+          "worker failed to load — see console (usually a module/COEP/SharedArrayBuffer issue)",
+        );
+        console.error("[wasi] applet worker error:", applet, e, "nested:", e.error);
+        ctx.stderr.write(enc.encode(`${String(applet)}: worker error: ${detail}\n`));
         finish(1);
       };
       worker.postMessage({
         module: pkg.module,
-        commands: [...map].map(([name, image]) => ({
-          name,
-          ...image,
-          defaults: name === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm" } : {},
-          caBundle: name === "curl" ? caBundle : undefined,
-        })),
+        commands: [...map].map(
+          ([name, image]): WasiCommandImage => ({
+            name,
+            ...image,
+            defaults: name === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm" } : {},
+            caBundle: name === "curl" ? caBundle : undefined,
+          }),
+        ),
         sab,
         argv: packageArgv(pkg, ctx.argv),
         env: applet === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm", ...ctx.env } : ctx.env,
@@ -293,7 +311,7 @@ export function makeWorkerBinRunner({
         // curl reads its CA bundle from /etc/ssl/cert.pem — hand the bytes to
         // the worker to mount there (only for curl; other applets don't need it).
         caBundle: applet === "curl" ? caBundle : undefined,
-      });
+      } satisfies WasiWorkerStart);
     });
   };
 }
@@ -304,7 +322,7 @@ export function makeWorkerBinRunner({
  * the worker path blocks on the futex for live interactive input instead).
  * Used by the `bun test` host tests.
  * @param {{
- *   packages: { argv0: string, module: WebAssembly.Module, applets: string[] }[],
+ *   packages: { argv0: string, module: WebAssembly.Module, applets: string[]; multicall?: boolean }[],
  *   syncVfs: object,
  * }} opts
  * @returns {(ctx: object) => Promise<number>}
@@ -313,15 +331,15 @@ export function makeBinRunner({
   packages,
   syncVfs,
 }: {
-  packages: { argv0: string; module: WebAssembly.Module; applets: string[] }[];
+  packages: { argv0: string; module: WebAssembly.Module; applets: string[]; multicall?: boolean }[];
   syncVfs: object;
 }): (ctx: WasiCtx) => Promise<number> {
   const map = appletMap(packages);
   return async (ctx: WasiCtx) => {
     const applet = ctx.argv[0];
-    const pkg = map.get(applet);
+    const pkg = applet === undefined ? undefined : map.get(applet);
     if (!pkg) {
-      ctx.stderr.write(enc.encode(`${applet}: command not found\n`));
+      ctx.stderr.write(enc.encode(`${String(applet)}: command not found\n`));
       return 127;
     }
     const stdin = await ctx.stdin.readAll();
@@ -332,8 +350,12 @@ export function makeBinRunner({
       cwd: ctx.cwd,
       syncVfs,
       stdin,
-      onStdout: (b) => ctx.stdout.write(b),
-      onStderr: (b) => ctx.stderr.write(b),
+      onStdout: (b) => {
+        ctx.stdout.write(b);
+      },
+      onStderr: (b) => {
+        ctx.stderr.write(b);
+      },
       extraImports: {
         yore: {
           poll_stdin: () => 0,
@@ -359,16 +381,7 @@ export function makeWorkerCoreutilsRunner({
 }: {
   module: WebAssembly.Module;
   applets: string[];
-  asyncVfs: {
-    stat: Function;
-    list: Function;
-    read: Function;
-    write: Function;
-    truncate: Function;
-    mkdir: Function;
-    remove: Function;
-    move?: Function;
-  };
+  asyncVfs: VfsService;
   workerUrl?: URL;
 }) {
   return makeWorkerBinRunner({

@@ -33,8 +33,12 @@ function onNetworkChange(fn: () => void): () => void {
   const conn = (navigator as unknown as NetworkAwareNavigator).connection;
   if (!conn) {
     // No connection API, only listen to window online/offline
-    const handleOnline = () => fn();
-    const handleOffline = () => fn();
+    const handleOnline = () => {
+      fn();
+    };
+    const handleOffline = () => {
+      fn();
+    };
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
@@ -43,9 +47,15 @@ function onNetworkChange(fn: () => void): () => void {
     };
   }
   // Listen to both window events and connection.change
-  const handleOnline = () => fn();
-  const handleOffline = () => fn();
-  const handleChange = () => fn();
+  const handleOnline = () => {
+    fn();
+  };
+  const handleOffline = () => {
+    fn();
+  };
+  const handleChange = () => {
+    fn();
+  };
   window.addEventListener("online", handleOnline);
   window.addEventListener("offline", handleOffline);
   conn.addEventListener?.("change", handleChange);
@@ -56,13 +66,12 @@ function onNetworkChange(fn: () => void): () => void {
   };
 }
 
-const browserPeerConnection = (): typeof RTCPeerConnection | null =>
+export const browserPeerConnection = (): typeof RTCPeerConnection | null =>
   typeof globalThis.RTCPeerConnection === "function" ? globalThis.RTCPeerConnection : null;
 
 export const browserNetwork: NetworkHost = {
   read: networkStatus,
   subscribe: onNetworkChange,
-  peerConnection: browserPeerConnection,
   probe: (stunUrls, timeoutMs, callbacks) =>
     probeIceGathering(browserPeerConnection(), "rtcpc-unavailable", stunUrls, timeoutMs, callbacks),
 };

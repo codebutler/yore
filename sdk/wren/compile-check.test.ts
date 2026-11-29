@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { checkWren, createWrenChecker } from "./compile-check.ts";
 import { createTestVM, type TestVM } from "./test-vm.ts";
@@ -15,8 +16,8 @@ function checker(prelude = "") {
   checkers.push(value);
   return value;
 }
-afterEach(() => {
-  for (const value of vms.splice(0)) value.dispose();
+afterEach(async () => {
+  for (const value of vms.splice(0)) await value.dispose();
   for (const value of checkers.splice(0)) value.dispose();
 });
 
@@ -138,13 +139,22 @@ describe("compile-only checks in the real vendored wasm", () => {
     const checks = checker();
     const pending = checks.checkWren("System.print(1)");
     checks.cancel();
-    await expect(pending).rejects.toThrow("cancelled");
+    {
+      expect(pending).rejects.toThrow("cancelled");
+      await Promise.resolve();
+    }
     expect(await checks.checkWren("System.print(1)")).toEqual([]);
     checks.dispose();
-    await expect(checks.checkWren("")).rejects.toThrow("disposed");
+    {
+      expect(checks.checkWren("")).rejects.toThrow("disposed");
+      await Promise.resolve();
+    }
   });
   test("bad context rejects instead of silently claiming a clean source", async () => {
-    await expect(checker("var broken =").checkWren("System.print(1)")).rejects.toThrow();
+    {
+      expect(checker("var broken =").checkWren("System.print(1)")).rejects.toThrow();
+      await Promise.resolve();
+    }
   });
 });
 
@@ -169,11 +179,16 @@ test("an EOF invalid-byte sentinel hides an unfinished expression", async () => 
 
 test("lazy context can retry after a load failure", async () => {
   let calls = 0;
-  const checks = createWrenChecker(async () => {
-    if (++calls === 1) throw new Error("load failed");
-    return "var Known = 1";
+  const checks = createWrenChecker(() => {
+    return fixturePromise(() => {
+      if (++calls === 1) throw new Error("load failed");
+      return "var Known = 1";
+    });
   });
   checkers.push(checks);
-  await expect(checks.checkWren("System.print(Known)")).rejects.toThrow("load failed");
+  {
+    expect(checks.checkWren("System.print(Known)")).rejects.toThrow("load failed");
+    await Promise.resolve();
+  }
   expect(await checks.checkWren("System.print(Known)")).toEqual([]);
 });

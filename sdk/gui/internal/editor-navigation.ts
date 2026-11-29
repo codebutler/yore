@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 /** Go-to-line syntax uses a one-based line and an optional zero-based column,
  * matching the existing editor command. Relative values start at the caret's
  * line; percentages address the current document's line count. */
@@ -8,7 +9,8 @@ export function editorLineDestination(
 ): { line: number; column: number } | null {
   const parts = /^([+-]?)([0-9]*)(?::([0-9]+))?(%)?$/.exec(value);
   if (!parts) return null;
-  const [, sign, digits, column, percent] = parts;
+  const [, sign, digits, , percent] = parts;
+  const column = itemAt(parts, 3);
   let line = currentLine;
   if (digits) {
     let distance = Number(digits);

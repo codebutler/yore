@@ -8,6 +8,14 @@
 // absolute, normalized path, so one library is one module however it was
 // named, and a runtime error in it names the file. Any other name (`"std/json"`,
 // `"gui/toolkit"`) is left as it is.
+//
+// A Wren import string cannot ask the filesystem where a folder is, so a
+// library may also be named under a ROOT: `import "@libraries/Card
+// Table.wrench" for CardTable` is the file `Card Table.wrench` in the folder
+// registered as `libraries` (setImportRoots; sdk/wren/import-roots.ts
+// registers the user's library folder). Roots are per realm: a Wren worker
+// gets the page's in its init message. A name under a root nobody
+// registered is left as written, so it fails to load naming itself.
 
 /** The extension that makes an import a Wrench library. */
 export const LIBRARY_EXTENSION = ".wrench";
@@ -15,6 +23,42 @@ export const LIBRARY_EXTENSION = ".wrench";
 /** Whether an import names a Wrench library. */
 export function isLibraryImport(name: string): boolean {
   return name.toLowerCase().endsWith(LIBRARY_EXTENSION);
+}
+
+/** Where each `@<root>/` import prefix points, or a function asked each time. */
+export type ImportRoots = Readonly<Record<string, string>>;
+
+let rootSource: (() => ImportRoots) | null = null;
+
+/**
+ * Register this realm's import roots (`{ libraries: "/…/Libraries" }`), or a
+ * function that answers them when an import is resolved; null forgets them.
+ */
+export function setImportRoots(roots: ImportRoots | (() => ImportRoots) | null): void {
+  rootSource = roots === null ? null : typeof roots === "function" ? roots : () => roots;
+}
+
+/** This realm's import roots now; none when the source cannot answer. */
+export function importRoots(): ImportRoots {
+  if (!rootSource) return {};
+  try {
+    return rootSource();
+  } catch {
+    // A provider over an unbound filesystem (a headless test): no roots.
+    return {};
+  }
+}
+
+const ROOTED = /^@([A-Za-z][\w-]*)\/(.*)$/s;
+
+/** A `@<root>/rest` name as its path under that root; the name itself when
+ *  no root of that name is registered; null when it names no root. */
+function underRoot(name: string): string | null {
+  const m = ROOTED.exec(name);
+  if (!m) return null;
+  const root = importRoots()[m[1] ?? ""];
+  if (root === undefined) return name;
+  return normalizePath(`${root}/${normalizePath(m[2] ?? "")}`);
 }
 
 /** A VFS path with `.` and `..` resolved and repeated slashes folded. */
@@ -36,6 +80,8 @@ export function folderOf(path: string): string {
 
 /** `name` as written in `fromFile`, as an absolute path. */
 export function resolveLibraryPath(fromFile: string, name: string): string {
+  const rooted = underRoot(name);
+  if (rooted !== null) return rooted;
   return normalizePath(name.startsWith("/") ? name : `${folderOf(fromFile)}/${name}`);
 }
 
@@ -52,6 +98,8 @@ export function resolveModuleName(
   mainPath: string | undefined,
 ): string | null {
   if (!isLibraryImport(name)) return null;
+  const rooted = underRoot(name);
+  if (rooted !== null) return rooted === name ? null : rooted;
   if (name.startsWith("/")) return normalizePath(name);
   const from = isLibraryImport(importer) ? importer : mainPath;
   return from ? resolveLibraryPath(from, name) : null;

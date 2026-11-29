@@ -9,6 +9,9 @@ export interface SelectOption {
   readonly label: string;
   /** An icon shown after the label. */
   readonly trailingIcon?: string;
+  /** Shown dimmed: still picked like any other, but not what the list
+   *  suggests (a binding source that does not fit its row). */
+  readonly muted?: boolean;
 }
 
 export interface SelectHeader {

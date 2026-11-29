@@ -1,3 +1,4 @@
+import { itemAt } from "../../../std/array.ts";
 // The document dialog's model — pure, bun-tested. Which tabs a document app's
 // dialog has, which one it opens on, what New offers and what Recent lists.
 // document-dialog.ts draws it; documents.ts acts on the choice.
@@ -91,9 +92,9 @@ export function recentRows(stored: unknown): RecentRow[] {
 }
 
 /** Where the Existing tab starts browsing: the folder of the newest recent,
- *  else the app's start folder, else Documents. */
-export function existingStartFolder(rows: readonly RecentRow[], startFolder?: string): string {
-  return rows[0]?.folder ?? startFolder ?? "/Home/Documents";
+ *  else `fallback` (the app's start folder, or Documents). */
+export function existingStartFolder(rows: readonly RecentRow[], fallback: string): string {
+  return itemAt(rows, 0)?.folder ?? fallback;
 }
 
 /** An icon name from a DocumentCfg glyph class (`px-wrench` → `wrench`). */

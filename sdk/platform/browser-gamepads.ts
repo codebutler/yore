@@ -4,7 +4,8 @@ export const browserGamepadHost: GamepadHost = {
   snapshots() {
     let pads: readonly (Gamepad | null)[] = [];
     try {
-      pads = navigator.getGamepads?.() ?? [];
+      const browser: Partial<Navigator> = navigator;
+      pads = browser.getGamepads?.() ?? [];
     } catch {
       // A page without gamepad permission still keeps keyboard play working.
       return [];

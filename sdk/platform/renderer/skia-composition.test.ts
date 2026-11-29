@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
@@ -20,6 +21,8 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
 // Pixel tests need to exercise the permitted frame-end drain even when the
 // test host is busy. The production budget is covered separately.
 function withinFrameBudget(run: () => void) {
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const now = performance.now;
   const instant = now.call(performance);
   performance.now = () => instant;
@@ -31,7 +34,10 @@ function withinFrameBudget(run: () => void) {
 }
 
 test("a completed held-window patch is repainted before the same surface presents", () => {
-  const surface = kit.MakeSurface(260, 180)!;
+  const surface = requireFixture(
+    kit.MakeSurface(260, 180),
+    "skia-composition.test.ts:34: expected kit.MakeSurface(260, 180)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -66,13 +72,16 @@ test("a completed held-window patch is repainted before the same surface present
     const shot = surface.makeImageSnapshot();
     try {
       return Array.from(
-        shot.readPixels(5, 30, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          shot.readPixels(5, 30, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-composition.test.ts:69: expected shot.readPixels(5, 30, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     } finally {
       shot.delete();
@@ -109,8 +118,11 @@ test("a completed held-window patch is repainted before the same surface present
 });
 
 for (const scale of [1, 2])
-  test(`offset mailbox damage matches a full composition at DPR ${scale}`, () => {
-    const surface = kit.MakeSurface(400 * scale, 160 * scale)!;
+  test(`offset mailbox damage matches a full composition at DPR ${String(scale)}`, () => {
+    const surface = requireFixture(
+      kit.MakeSurface(400 * scale, 160 * scale),
+      "skia-composition.test.ts:113: expected kit.MakeSurface(400 * scale, 160 * scale)",
+    );
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
     const target = {
@@ -149,13 +161,16 @@ for (const scale of [1, 2])
       const shot = surface.makeImageSnapshot();
       try {
         return Array.from(
-          shot.readPixels(0, 0, {
-            width: 400 * scale,
-            height: 160 * scale,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            shot.readPixels(0, 0, {
+              width: 400 * scale,
+              height: 160 * scale,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-composition.test.ts:152: expected shot.readPixels(0, 0, { width: 400 * scale, height: 160 * scale, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: ki",
+          ),
         );
       } finally {
         shot.delete();
@@ -192,7 +207,7 @@ for (const scale of [1, 2])
         if (++fallbackDrains === 1) return false;
         lower.background(Color.rgb(0, 0, 255));
         lower.flush();
-        trees[0]!.invalidate(); // force the full-window fallback damage region
+        trees[0].invalidate(); // force the full-window fallback damage region
         fallbackRelease();
         return true;
       });
@@ -219,10 +234,13 @@ for (const scale of [1, 2])
 
 for (const scale of [1, 2])
   for (const change of ["move", "shrink"] as const)
-    test(`a drained window ${change} clears its old pixels at DPR ${scale}`, () => {
+    test(`a drained window ${change} clears its old pixels at DPR ${String(scale)}`, () => {
       const width = 400 * scale;
       const height = 200 * scale;
-      const surface = kit.MakeSurface(width, height)!;
+      const surface = requireFixture(
+        kit.MakeSurface(width, height),
+        "skia-composition.test.ts:225: expected kit.MakeSurface(width, height)",
+      );
       const text = new SkiaText(kit, { ui: face, mono: face, code: face });
       const renderer = new SkiaWidgetRenderer();
       const target = {
@@ -255,13 +273,16 @@ for (const scale of [1, 2])
         const shot = surface.makeImageSnapshot();
         try {
           return Array.from(
-            shot.readPixels(0, 0, {
-              width,
-              height,
-              colorType: kit.ColorType.RGBA_8888,
-              alphaType: kit.AlphaType.Unpremul,
-              colorSpace: kit.ColorSpace.SRGB,
-            })!,
+            requireFixture(
+              shot.readPixels(0, 0, {
+                width,
+                height,
+                colorType: kit.ColorType.RGBA_8888,
+                alphaType: kit.AlphaType.Unpremul,
+                colorSpace: kit.ColorSpace.SRGB,
+              }),
+              "skia-composition.test.ts:258: expected shot.readPixels(0, 0, { width, height, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, })",
+            ),
           );
         } finally {
           shot.delete();
@@ -308,7 +329,10 @@ for (const scale of [1, 2])
     });
 
 test("surface composition preserves lower roots and follows explicit stacking and visibility", () => {
-  const surface = kit.MakeSurface(12, 8)!;
+  const surface = requireFixture(
+    kit.MakeSurface(12, 8),
+    "skia-composition.test.ts:311: expected kit.MakeSurface(12, 8)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -346,13 +370,16 @@ test("surface composition preserves lower roots and follows explicit stacking an
     const shot = surface.makeImageSnapshot();
     try {
       return Array.from(
-        shot.readPixels(x, 4, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          shot.readPixels(x, 4, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-composition.test.ts:349: expected shot.readPixels(x, 4, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, }",
+        ),
       );
     } finally {
       shot.delete();
@@ -382,7 +409,10 @@ test("surface composition preserves lower roots and follows explicit stacking an
 });
 
 test("surface composition rejects a stopped member before accessing the shared surface", () => {
-  const surface = kit.MakeSurface(12, 8)!;
+  const surface = requireFixture(
+    kit.MakeSurface(12, 8),
+    "skia-composition.test.ts:385: expected kit.MakeSurface(12, 8)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -422,7 +452,10 @@ test("surface composition rejects a stopped member before accessing the shared s
 });
 
 test("print is a presentation-host command, not an unsupported fallback", () => {
-  const surface = kit.MakeSurface(4, 4)!;
+  const surface = requireFixture(
+    kit.MakeSurface(4, 4),
+    "skia-composition.test.ts:425: expected kit.MakeSurface(4, 4)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const printed: Array<{ id: string; title?: string }> = [];

@@ -24,10 +24,10 @@ interface PdfPage {
 interface PdfDoc {
   numPages: number;
   getPage(n: number): Promise<PdfPage>;
-  destroy(): void;
+  destroy(): Promise<void>;
 }
 interface PdfjsModule {
-  getDocument(o: Record<string, unknown>): { promise: Promise<PdfDoc> };
+  getDocument: (this: void, o: Record<string, unknown>) => { promise: Promise<PdfDoc> };
   GlobalWorkerOptions: { workerSrc: string };
 }
 
@@ -115,7 +115,7 @@ async function open(
 ): Promise<PdfDoc> {
   let opened = documents.get(doc);
   if (!opened) {
-    if (!bytes) throw new Error(`PDF document ${doc} is not open in the raster worker`);
+    if (!bytes) throw new Error(`PDF document ${String(doc)} is not open in the raster worker`);
     opened = pdfjs().then(
       ({ getDocument }) =>
         getDocument({
@@ -137,7 +137,7 @@ async function open(
   return opened;
 }
 
-scope.onmessage = async (event: MessageEvent<Request>) => {
+async function handleMessage(event: MessageEvent<Request>): Promise<void> {
   const request = event.data;
   if (request.type === "close") {
     const opened = documents.get(request.doc);
@@ -161,6 +161,18 @@ scope.onmessage = async (event: MessageEvent<Request>) => {
     const data = context.getImageData(0, 0, width, height).data;
     scope.postMessage({ id: request.id, width, height, data: data.buffer }, [data.buffer]);
   } catch (error) {
-    scope.postMessage({ id: request.id, error: String((error as Error)?.message ?? error) });
+    const fields = error as { message?: unknown } | null | undefined;
+    // Keep native String coercion of foreign failure messages, including thrown identity.
+    scope.postMessage({ id: request.id, error: String(fields?.message ?? error) });
   }
+}
+
+scope.onmessage = (event) => {
+  handleMessage(event).catch((error: unknown) => {
+    // A failed response post cannot report through the same port. Preserve
+    // its original failure on the worker's uncaught-error channel instead.
+    queueMicrotask(() => {
+      throw error;
+    });
+  });
 };

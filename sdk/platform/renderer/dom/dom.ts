@@ -93,6 +93,8 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     kind,
     key: e.key,
     code: e.code,
+    // Preserve the native legacy key code carried by the keyboard/IME protocol.
+    // oxlint-disable-next-line typescript/no-deprecated
     keyCode: e.keyCode,
     location: e.location,
     repeat: e.repeat,
@@ -102,7 +104,9 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     meta: e.metaKey,
     inText: eventInText(e),
     composing: e.isComposing,
-    preventDefault: () => e.preventDefault(),
+    preventDefault: () => {
+      e.preventDefault();
+    },
     consume: () => {
       e.preventDefault();
       e.stopPropagation();
@@ -126,7 +130,9 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
     rawDy: e.deltaY,
     shift: e.shiftKey,
     ctrl: e.ctrlKey,
-    preventDefault: () => e.preventDefault(),
+    preventDefault: () => {
+      e.preventDefault();
+    },
     consume: () => {
       e.preventDefault();
       e.stopPropagation();
@@ -159,7 +165,9 @@ export function pointerSampleFrom(e: MouseEvent): PointerSample {
     detail: e.detail,
     pointerType,
     overInteractiveChrome: overInteractiveChrome(e),
-    preventDefault: () => e.preventDefault(),
+    preventDefault: () => {
+      e.preventDefault();
+    },
     consume: () => {
       e.preventDefault();
       e.stopPropagation();
@@ -317,7 +325,9 @@ export function onElement(
   handler: (event: Event) => void,
 ): Dispose {
   element.addEventListener(event, handler);
-  return () => element.removeEventListener(event, handler);
+  return () => {
+    element.removeEventListener(event, handler);
+  };
 }
 
 export function onElementDelegated(
@@ -333,13 +343,19 @@ export function onElementDelegated(
       y: mouse.clientY,
       shift: mouse.shiftKey,
       alt: mouse.altKey,
-      preventDefault: () => nativeEvent.preventDefault(),
-      stopPropagation: () => nativeEvent.stopPropagation(),
+      preventDefault: () => {
+        nativeEvent.preventDefault();
+      },
+      stopPropagation: () => {
+        nativeEvent.stopPropagation();
+      },
     });
   };
   const capture = !!opts?.capture;
   element.addEventListener(event, listener, capture);
-  return () => element.removeEventListener(event, listener, capture);
+  return () => {
+    element.removeEventListener(event, listener, capture);
+  };
 }
 
 export function onElementDragDelegated(
@@ -367,14 +383,20 @@ export function onElementDragDelegated(
       y: drag.clientY,
       shift: drag.shiftKey,
       alt: drag.altKey,
-      preventDefault: () => drag.preventDefault(),
-      stopPropagation: () => drag.stopPropagation(),
+      preventDefault: () => {
+        drag.preventDefault();
+      },
+      stopPropagation: () => {
+        drag.stopPropagation();
+      },
       data,
       relatedInside: () => element.contains(drag.relatedTarget as Node | null),
     });
   };
   element.addEventListener(event, listener);
-  return () => element.removeEventListener(event, listener);
+  return () => {
+    element.removeEventListener(event, listener);
+  };
 }
 
 export function onElementDrag(element: HTMLElement, opts: DragMechanics): Dispose {
@@ -432,8 +454,12 @@ export function onElementDrag(element: HTMLElement, opts: DragMechanics): Dispos
 }
 
 export function onElementKeys(element: HTMLElement, fn: (key: KeySample) => void): Dispose {
-  const down = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "down"));
-  const up = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "up"));
+  const down = (event: Event) => {
+    fn(keySampleFrom(event as KeyboardEvent, "down"));
+  };
+  const up = (event: Event) => {
+    fn(keySampleFrom(event as KeyboardEvent, "up"));
+  };
   element.addEventListener("keydown", down);
   element.addEventListener("keyup", up);
   return () => {
@@ -443,9 +469,13 @@ export function onElementKeys(element: HTMLElement, fn: (key: KeySample) => void
 }
 
 export function onElementWheel(element: HTMLElement, fn: (wheel: WheelSample) => void): Dispose {
-  const handler = (event: Event) => fn(wheelSampleFrom(event as WheelEvent));
+  const handler = (event: Event) => {
+    fn(wheelSampleFrom(event as WheelEvent));
+  };
   element.addEventListener("wheel", handler, { passive: false });
-  return () => element.removeEventListener("wheel", handler);
+  return () => {
+    element.removeEventListener("wheel", handler);
+  };
 }
 
 export function onElementPointerStream(element: HTMLElement, opts: PointerStreamOpts): Dispose {
@@ -453,7 +483,9 @@ export function onElementPointerStream(element: HTMLElement, opts: PointerStream
     const event = nativeEvent as PointerEvent;
     if (opts.capture) element.setPointerCapture(event.pointerId);
     opts.onDown?.(pointerSampleFrom(event), {
-      capture: () => element.setPointerCapture(event.pointerId),
+      capture: () => {
+        element.setPointerCapture(event.pointerId);
+      },
     });
   };
   const onMove = (event: Event) => opts.onMove?.(pointerSampleFrom(event as PointerEvent));
@@ -489,9 +521,13 @@ export function observeElementSize(
   element: HTMLElement,
   fn: (width: number, height: number) => void,
 ): Dispose {
-  const observer = new ResizeObserver(() => fn(element.clientWidth, element.clientHeight));
+  const observer = new ResizeObserver(() => {
+    fn(element.clientWidth, element.clientHeight);
+  });
   observer.observe(element);
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+  };
 }
 
 export function observeElementAttrs(
@@ -501,7 +537,9 @@ export function observeElementAttrs(
 ): Dispose {
   const observer = new MutationObserver(fn);
   observer.observe(element, { attributes: true, attributeFilter: names });
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+  };
 }
 
 export function adoptElementWhenRooted(element: HTMLElement, css: string): Dispose {
@@ -509,7 +547,9 @@ export function adoptElementWhenRooted(element: HTMLElement, css: string): Dispo
     if (adoptMicroSheet(element, css)) observer.disconnect();
   });
   observer.observe(element);
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+  };
 }
 
 export function elementWindow(element: HTMLElement): WindowHandle | null {
@@ -620,11 +660,13 @@ export function wordAtPoint(
   x: number,
   y: number,
   shadowRoots: ShadowRoot[] = [],
-  doc: Pick<Document, "caretPositionFromPoint" | "caretRangeFromPoint"> = document,
+  doc: Partial<Pick<Document, "caretPositionFromPoint" | "caretRangeFromPoint">> = document,
 ): string {
   const caret = doc.caretPositionFromPoint?.(x, y, { shadowRoots });
   if (caret?.offsetNode.nodeType === 3)
     return wordAround(caret.offsetNode.textContent ?? "", caret.offset);
+  // Safari-compatible native caret lookup remains necessary where caretPositionFromPoint is absent.
+  // oxlint-disable-next-line typescript/no-deprecated
   const range = doc.caretRangeFromPoint?.(x, y);
   if (!range || range.startContainer.nodeType !== 3) return "";
   return wordAround(range.startContainer.textContent ?? "", range.startOffset);
@@ -672,8 +714,12 @@ export function scheduleIdle(cb: () => void, timeout = 500): void {
  *  element (or shadow root) currently holds focus. See the module note above
  *  for when to reach for this over the element-scoped `onElementKeys`. */
 export function onGlobalKeys(fn: (k: KeySample) => void): Dispose {
-  const down = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "down"));
-  const up = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "up"));
+  const down = (ev: Event) => {
+    fn(keySampleFrom(ev as KeyboardEvent, "down"));
+  };
+  const up = (ev: Event) => {
+    fn(keySampleFrom(ev as KeyboardEvent, "up"));
+  };
   window.addEventListener("keydown", down, true);
   window.addEventListener("keyup", up, true);
   return () => {
@@ -688,7 +734,9 @@ export function onGlobalKeys(fn: (k: KeySample) => void): Dispose {
  *  application had the keyboard). */
 export function onWindowBlur(fn: () => void): Dispose {
   window.addEventListener("blur", fn);
-  return () => window.removeEventListener("blur", fn);
+  return () => {
+    window.removeEventListener("blur", fn);
+  };
 }
 
 /** Fires on `pagehide` (reload, tab close, back/forward-cache navigation) —
@@ -697,7 +745,9 @@ export function onWindowBlur(fn: () => void): Dispose {
  *  overlays / RAM snapshots; a document editor's final save). */
 export function onPageHide(fn: () => void): Dispose {
   window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
+  return () => {
+    window.removeEventListener("pagehide", fn);
+  };
 }
 
 /** Fires on every browser window resize — the module-level counterpart to
@@ -706,7 +756,9 @@ export function onPageHide(fn: () => void): Dispose {
  *  size — Executor). */
 export function onWindowResize(fn: () => void): Dispose {
   window.addEventListener("resize", fn);
-  return () => window.removeEventListener("resize", fn);
+  return () => {
+    window.removeEventListener("resize", fn);
+  };
 }
 
 /** Re-grab focus into `el` on pointer activity anywhere inside its owning
@@ -719,11 +771,11 @@ export function onWindowResize(fn: () => void): Dispose {
  *  listener itself leaks harmlessly (the window is usually removed with the
  *  app). */
 export function installFocusGuard(el: HTMLElement, opts?: { isLive?(): boolean }): void {
-  const isLive = opts?.isLive ?? (() => true);
+  const isLive = opts?.isLive?.bind(opts) ?? (() => true);
   const node = el;
   const root = node.getRootNode() as ShadowRoot | Document;
   const rootHost = "host" in root ? root.host : null;
-  const win = ((rootHost as Element | null) || node).closest(TK_WINDOW_SEL);
+  const win = (rootHost || node).closest(TK_WINDOW_SEL);
   if (!win) return;
   const refocus = () => {
     if (isLive() && node.isConnected && root.activeElement !== node) {
@@ -737,7 +789,9 @@ export function installFocusGuard(el: HTMLElement, opts?: { isLive?(): boolean }
 /** Fires on any localStorage mutation (including from other tabs/windows). */
 export function onStorageChange(fn: () => void): Dispose {
   window.addEventListener("storage", fn);
-  return () => window.removeEventListener("storage", fn);
+  return () => {
+    window.removeEventListener("storage", fn);
+  };
 }
 
 /** Fires when the browser's online/offline status flips. */
@@ -756,7 +810,9 @@ export function onWindowNetworkEvents(fn: () => void): Dispose {
  *  a raw layer at its own fixed z-index). Returns a disposer that removes it. */
 export function mountToDocumentBody(el: HTMLElement): Dispose {
   document.body.appendChild(el);
-  return () => el.remove();
+  return () => {
+    el.remove();
+  };
 }
 
 /** Await a custom element's registration (`customElements.whenDefined`) —

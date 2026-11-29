@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -21,7 +22,10 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 test("window mirrors paint live minimized content and retire exact source/subtree ownership", () => {
-  const surface = kit.MakeSurface(300, 220)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300, 220),
+    "skia-window-mirror.test.ts:24: expected kit.MakeSurface(300, 220)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -99,7 +103,10 @@ test("window mirrors paint live minimized content and retire exact source/subtre
 });
 
 test("window mirrors reject feedback cycles and release removed mirror nodes", () => {
-  const surface = kit.MakeSurface(300, 220)!,
+  const surface = requireFixture(
+      kit.MakeSurface(300, 220),
+      "skia-window-mirror.test.ts:102: expected kit.MakeSurface(300, 220)",
+    ),
     text = new SkiaText(kit, { ui: face, mono: face }),
     renderer = new SkiaWidgetRenderer();
   const target = {

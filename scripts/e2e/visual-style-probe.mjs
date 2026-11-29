@@ -1,11 +1,15 @@
 // Dump computed element geometry/styles for one application window.
 // Used to compare a retained migration against a known-good server.
 
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 
+/** @param {string} name @param {string} fallback @returns {string} */
 const arg = (name, fallback) => {
   const index = process.argv.indexOf(`--${name}`);
-  return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : fallback;
+  return index >= 0 && process.argv[index + 1]
+    ? (process.argv.at(index + 1) ?? fallback)
+    : fallback;
 };
 
 const base = arg("url", "http://127.0.0.1:8000").replace(/\/$/, "");
@@ -15,6 +19,7 @@ const limit = Number(arg("limit", "100"));
 const settleMs = Number(arg("settle", "250"));
 const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+await page.addInitScript(installBrowserInspection);
 await page.goto(`${base}/?user=Style%20Probe&welcome=0&saver=0`, {
   waitUntil: "domcontentloaded",
 });
@@ -22,13 +27,10 @@ await page.evaluate(() => navigator.serviceWorker.ready);
 if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) {
   await page.reload({ waitUntil: "domcontentloaded" });
 }
-await page.waitForFunction(async () => {
-  try {
-    return (await import("/sdk/system/apps.ts")).appsByKind("app").length > 0;
-  } catch {
-    return false;
-  }
-});
+// Playwright polls synchronously; an async predicate is immediately truthy.
+// Wait for the composed shell before invoking the application registry.
+await page.waitForSelector("#yore-taskbar", { timeout: 30_000 });
+
 const freeze =
   "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}";
 await page.addStyleTag({ content: freeze });
@@ -39,8 +41,8 @@ await page.evaluate(async (id) => {
 const windowLocator = page.locator(`.yore-window[app="${app}"]`).first();
 await windowLocator.waitFor({ state: "visible" });
 await windowLocator.evaluate((win, css) => {
-  const root = win.$root;
-  if (!root) return;
+  const root = window.__pcE2E?.root(win);
+  if (!(root instanceof ShadowRoot)) return;
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
   root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
@@ -51,8 +53,9 @@ await page.waitForTimeout(settleMs);
 const result = await windowLocator.evaluate(
   (win, options) => {
     const { filter, limit: resultLimit } = options;
-    const root = win.$root;
+    const root = window.__pcE2E?.root(win);
     if (!root) throw new Error("window has no body root");
+    /** @type {(keyof CSSStyleDeclaration)[]} */
     const fields = [
       "display",
       "position",
@@ -87,7 +90,7 @@ const result = await windowLocator.evaluate(
         if (!filter) return true;
         return (
           element.matches(filter) ||
-          element.textContent?.trim().toLowerCase().includes(filter.toLowerCase())
+          element.textContent.trim().toLowerCase().includes(filter.toLowerCase())
         );
       })
       .slice(0, Number.isFinite(resultLimit) ? resultLimit : 100)
@@ -102,13 +105,13 @@ const result = await windowLocator.evaluate(
           tag: element.tagName.toLowerCase(),
           recipe: element.getAttribute("data-yore-recipe"),
           className: element.className,
-          text: element.childElementCount === 0 ? element.textContent?.trim() : undefined,
-          focused: root.activeElement === element,
+          text: element.childElementCount === 0 ? element.textContent.trim() : undefined,
+          focused: root instanceof ShadowRoot && root.activeElement === element,
           previous:
             previous && previousStyle && previousRect
               ? {
                   tag: previous.tagName.toLowerCase(),
-                  text: previous.textContent?.trim(),
+                  text: previous.textContent.trim(),
                   rect: {
                     x: Number(previousRect.x.toFixed(3)),
                     y: Number(previousRect.y.toFixed(3)),

@@ -28,7 +28,7 @@ export class EditorViewportLines {
     this.#index(text);
     const row = Math.max(0, Math.min(this.#starts.length - 1, line));
     const start = this.#starts[row];
-    if (start === undefined) throw new RangeError(`Editor row ${row} is out of range`);
+    if (start === undefined) throw new RangeError(`Editor row ${String(row)} is out of range`);
     let end = this.#starts[row + 1] ?? text.length;
     while (end > start && (text[end - 1] === "\r" || text[end - 1] === "\n")) end--;
     let offset = start;
@@ -47,7 +47,8 @@ export class EditorViewportLines {
   columnAt(text: string, offset: number, tabSize = 4): number {
     this.#index(text);
     const start = this.#starts[this.lineAt(offset)];
-    if (start === undefined) throw new RangeError(`Editor offset ${offset} has no indexed row`);
+    if (start === undefined)
+      throw new RangeError(`Editor offset ${String(offset)} has no indexed row`);
     let column = 0;
     for (const part of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
       text.slice(start, offset),
@@ -70,7 +71,7 @@ export class EditorViewportLines {
     const from = this.#starts[first];
     const logicalFirst = this.#logical[first];
     if (from === undefined || logicalFirst === undefined)
-      throw new RangeError(`Editor visible row ${first} is out of range`);
+      throw new RangeError(`Editor visible row ${String(first)} is out of range`);
     return {
       first,
       last,

@@ -26,7 +26,7 @@ for (const file of readdirSync(dir).filter((name) => name.endsWith(".wrench"))) 
       // Includes private helpers, constructors, setters and callback blocks.
       for (const param of scopes.locals) {
         if (param.kind === "param" && !param.annotation) {
-          missing.push(`${unit.id}:${param.at.line} ${param.name}`);
+          missing.push(`${unit.id}:${String(param.at.line)} ${param.name}`);
         }
       }
     }

@@ -123,7 +123,7 @@ describe("normalizeSplit", () => {
   test("drops removed children with their sizes and collapses to a lone child", () => {
     const a = leaf("a");
     const node = split("x", [a, leaf("b"), leaf("c")], [1, 2, 3]);
-    const two = normalizeSplit(node, [a, null, node.children[2]!], WEIGHTS) as SplitNode<Leaf>;
+    const two = normalizeSplit(node, [a, null, node.children[2]], WEIGHTS) as SplitNode<Leaf>;
     expect(ids(two)).toEqual({ x: ["a", "c"] });
     expect(two.sizes).toEqual([1, 3]);
     expect(normalizeSplit(node, [a, null, null], WEIGHTS)).toBe(a);

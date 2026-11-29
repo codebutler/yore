@@ -19,17 +19,19 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 
 export interface ComposeViewOpts {
-  onPickRecipient: (bounds: { left: number; bottom: number }) => void;
+  onPickRecipient: (bounds: { left: number; bottom: number }) => unknown;
   onSubjectInput: () => void;
   onBodyInput: () => void;
-  onDiscard: () => void;
-  onSend: () => void;
+  onDiscard: () => unknown;
+  onSend: () => unknown;
 }
 
-export interface ComposeViewHandle {
+export type ComposeViewHandle = MountedView<ComposeViewControls>;
+
+interface ComposeViewControls {
   root: Window;
   setRecipientLabel(text: string): void;
   getSubject(): string;
@@ -40,14 +42,13 @@ export interface ComposeViewHandle {
   /** Disable Send while a send is in flight. */
   setSending(on: boolean): void;
   focusBody(): void;
-  dispose(): void;
 }
 
 function fieldLabel(text: string): Text {
   return new Text().text(text).w(64).size(13).foreground(fg(0.7));
 }
 
-function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHandle, "dispose"> {
+function composeView(window: Window, opts: ComposeViewOpts): ComposeViewControls {
   const toLabel = new Text().text("Select recipient…").grow().ellipsis();
   // The recipient picker: a bordered button that opens a context menu anchored
   // at its own click bounds (no held element).
@@ -76,7 +77,9 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .grow()
     .minW(0)
     .ariaLabel("Subject")
-    .onInput(() => opts.onSubjectInput());
+    .onInput(() => {
+      opts.onSubjectInput();
+    });
 
   const headers = new Box()
     .flexCol()
@@ -102,7 +105,9 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .resize("none")
     .p(8)
     .ariaLabel("Message body")
-    .onInput(() => opts.onBodyInput());
+    .onInput(() => {
+      opts.onBodyInput();
+    });
 
   const status = new Text().text("").grow().ellipsis().size(12).foreground(fg(0.6));
   const discardBtn = new Button().text("Discard").onClick(() => opts.onDiscard());

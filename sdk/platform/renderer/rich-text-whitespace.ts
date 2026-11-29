@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 interface Segment {
   readonly from: number;
   readonly to: number;
@@ -52,6 +53,7 @@ export class RichTextWhitespace {
       };
       // At the line start, or after a collapsible space, a space collapses.
       let afterSpace = true;
+      const followsSpace = () => afterSpace;
       let from = start;
       const text = (to: number) => {
         if (from >= to) return;
@@ -64,7 +66,7 @@ export class RichTextWhitespace {
         const end = at + match[0].length;
         let rest = end;
         while (anchors.has(rest) || /[\t\n\f\r ]/.test(source[rest] ?? "x")) rest++;
-        const hidden = afterSpace || rest >= limit;
+        const hidden = followsSpace() || rest >= limit;
         append(at, end, hidden ? "" : " ");
         if (!hidden) afterSpace = true;
         from = end;
@@ -105,7 +107,7 @@ export class RichTextWhitespace {
       if (!segment || segment.to < offset) low = middle + 1;
       else high = middle;
     }
-    const segment = this.#segments[low];
+    const segment = itemAt(this.#segments, low);
     if (!segment) return this.text.length;
     if (offset === segment.from) return segment.start;
     if (offset === segment.to) return segment.end;
@@ -134,7 +136,7 @@ export class RichTextWhitespace {
       if (affinity < 0 ? segment.end < offset : segment.start <= offset) low = middle + 1;
       else high = middle;
     }
-    const segment = this.#segments[affinity < 0 ? low : low - 1];
+    const segment = itemAt(this.#segments, affinity < 0 ? low : low - 1);
     if (!segment) return affinity < 0 ? 0 : this.source.length;
     if (segment.start === segment.end) return affinity < 0 ? segment.from : segment.to;
     if (offset === segment.start) return segment.from;

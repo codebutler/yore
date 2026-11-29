@@ -26,6 +26,7 @@ import {
   type SyncShare,
 } from "./store.ts";
 import { parseJoinParams } from "../../sdk/system/sync/invite.ts";
+import { folder } from "../../sdk/system/files.ts";
 
 export interface SyncView {
   refresh(): Promise<void>;
@@ -37,13 +38,17 @@ interface Hooks {
 }
 
 async function copyText(text: string): Promise<boolean> {
-  const nav = (
-    globalThis as typeof globalThis & {
-      navigator: { clipboard?: { writeText(s: string): Promise<void> } };
-    }
-  ).navigator;
   try {
-    await nav.clipboard?.writeText(text);
+    const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
+    const clipboard: unknown =
+      typeof navigatorValue === "object" && navigatorValue !== null
+        ? Reflect.get(navigatorValue, "clipboard")
+        : undefined;
+    if (typeof clipboard !== "object" || clipboard === null || !("writeText" in clipboard))
+      throw new Error("Clipboard unavailable");
+    const writeText = clipboard.writeText;
+    if (typeof writeText !== "function") throw new Error("Clipboard unavailable");
+    await writeText.call(clipboard, text);
     return true;
   } catch (e) {
     console.warn("[settings-sync] clipboard:", e);
@@ -72,8 +77,12 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     .padX(6)
     .placeholder("sync:join?s=…&k=…")
     .spellcheck(false)
-    .onInput((value) => joinDraft.set(value))
-    .onEscape(() => hooks.requestHide());
+    .onInput((value) => {
+      joinDraft.set(value);
+    })
+    .onEscape(() => {
+      hooks.requestHide();
+    });
 
   async function refresh(): Promise<void> {
     shares.set(await loadShares());
@@ -89,7 +98,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     if (!name) return;
     const picked = await openFolderDialog({
       title: "Folder to sync (Cancel = /Home/Sync/<name>)",
-      folder: "/Home",
+      folder: folder("home"),
       okLabel: "Use Folder",
     });
     try {
@@ -136,7 +145,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     computed(() => (shares.get().length ? shares.get() : [null])),
     (item) => {
       if (!item) return new EmptyState("No synced folders yet.");
-      const s = item as SyncShare;
+      const s = item;
       return new Box()
         .flexCol()
         .gap(4)
@@ -219,6 +228,9 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
 }
 
 export function buildSyncView(window: Window, hooks: Hooks): SyncView {
-  const { refresh, dispose } = mountView(window, (cx) => syncView(cx, hooks));
+  const {
+    handle: { refresh },
+    dispose,
+  } = mountView(window, (cx) => syncView(cx, hooks));
   return { refresh, dispose };
 }

@@ -14,6 +14,7 @@
 // The CIA retired the live World Factbook site in Feb 2026 — this snapshot is
 // itself a small time capsule.
 
+import { parseFactbookProfile, countryName, flattenField } from "./factbook-profile.js";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 
 const SRC = "data/omnia/_sources/factbook";
@@ -34,45 +35,25 @@ if (!existsSync(SRC)) {
 
 const REGIONS = readdirSync(SRC).filter((r) => {
   try {
-    return readdirSync(`${SRC}/${r}`).some((f) => f.endsWith(".json"));
+    return readdirSync(`${SRC}/${r}`).some(/** @param {string} f */ (f) => f.endsWith(".json"));
   } catch {
     return false;
   }
 });
 
+/** @param {string} t */
 function esc(t) {
-  return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-// Flatten a Factbook field node (leaf {text} | nested object) to plain text.
-function flatten(val) {
-  if (val == null) return "";
-  if (typeof val === "string") return val;
-  if (typeof val.text === "string") return val.text;
-  if (typeof val === "object") {
-    return Object.entries(val)
-      .map(([k, v]) => {
-        const inner = flatten(v);
-        return inner ? `${k}: ${inner}` : "";
-      })
-      .filter(Boolean)
-      .join("; ");
-  }
-  return "";
-}
-
-function countryName(d) {
-  const cn = d?.Government?.["Country name"];
-  return cn?.["conventional short form"]?.text || cn?.["conventional long form"]?.text || null;
-}
-
+/** @param {Record<string,unknown>} d */
 function profileHtml(d) {
   let html = "";
   for (const [section, body] of Object.entries(d)) {
     if (!body || typeof body !== "object") continue;
     let inner = "";
     for (const [field, val] of Object.entries(body)) {
-      const text = flatten(val).trim();
+      const text = flattenField(val).trim();
       if (text)
         inner += `<p class="omnia-fb-field"><strong>${esc(field)}.</strong> ${esc(text)}</p>`;
     }
@@ -84,6 +65,7 @@ function profileHtml(d) {
 // Media header: flag + locator map, resolved off the mounted disc by the reader
 // (data-omnia-nation = path under /nations-media/). Only assets present at build
 // time are referenced.
+/** @param {string} fips @param {string} name */
 function mediaHtml(fips, name) {
   const parts = [];
   if (existsSync(`${FLAGS_DIR}/${fips}.svg`)) {
@@ -99,26 +81,30 @@ function mediaHtml(fips, name) {
   return parts.length ? `<div class="omnia-nation-media">${parts.join("")}</div>` : "";
 }
 
-function slug(t) {
+/** @param {string} t */ function slug(t) {
   return t
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 }
+/** @param {string} t */
 function bucketOf(t) {
-  const c = t[0]?.toLowerCase() ?? "_";
+  const c = t.at(0)?.toLowerCase() ?? "_";
   return c >= "a" && c <= "z" ? c : "_misc";
 }
 
+/** @type {Map<string,{id:string,title:string,html:string}[]>} */
 const buckets = new Map();
 const index = [];
 const seen = new Set();
 let n = 0;
 for (const region of REGIONS) {
-  for (const file of readdirSync(`${SRC}/${region}`).filter((f) => f.endsWith(".json"))) {
+  for (const file of readdirSync(`${SRC}/${region}`).filter(
+    /** @param {string} f */ (f) => f.endsWith(".json"),
+  )) {
     let d;
     try {
-      d = JSON.parse(readFileSync(`${SRC}/${region}/${file}`, "utf8"));
+      d = parseFactbookProfile(readFileSync(`${SRC}/${region}/${file}`, "utf8"));
     } catch {
       continue;
     }
@@ -129,14 +115,15 @@ for (const region of REGIONS) {
     if (!html) continue;
     let id = slug(title);
     if (!id || seen.has(id)) {
-      if (seen.has(id)) id = `${id}-${n}`;
+      if (seen.has(id)) id = `${id}-${String(n)}`;
       else continue;
     }
     seen.add(id);
     n++;
     const bucket = bucketOf(title);
-    if (!buckets.has(bucket)) buckets.set(bucket, []);
-    buckets.get(bucket).push({ id, title, html });
+    const articles = buckets.get(bucket) ?? [];
+    articles.push({ id, title, html });
+    buckets.set(bucket, articles);
     index.push({ id, title, bucket });
   }
 }
@@ -147,4 +134,6 @@ for (const [bucket, arr] of buckets) {
 }
 index.sort((a, b) => a.title.localeCompare(b.title));
 writeFileSync(`${OUT}/index.json`, JSON.stringify(index));
-console.log(`World Nations: ${index.length} countries across ${buckets.size} buckets → ${OUT}`);
+console.log(
+  `World Nations: ${String(index.length)} countries across ${String(buckets.size)} buckets → ${OUT}`,
+);

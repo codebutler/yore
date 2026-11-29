@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A display-list root (the taskbar, the desktop, a popover) whose painter
 // animates one small node used to repaint its whole tree every frame: the
 // taskbar repainted 1440x28 to pulse a 6x6 tray dot (frame-cost Task 2,
@@ -36,7 +37,11 @@ interface PaintTraceGlobal {
   frames(): PaintTraceFrame[];
   reset(): void;
 }
-const trace = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint!;
+const trace = () =>
+  requireFixture(
+    (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint,
+    "skia-display-list-animating.test.ts:39: expected (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint",
+  );
 
 afterEach(() => {
   if (paintTraceEnabled()) trace().reset();
@@ -45,7 +50,7 @@ afterEach(() => {
 
 /** The same engine with no recorder: every root paints direct. */
 const directKit = new Proxy(kit, {
-  get: (target, key) => (key === "PictureRecorder" ? undefined : Reflect.get(target, key)),
+  get: (target, key): unknown => (key === "PictureRecorder" ? undefined : Reflect.get(target, key)),
 });
 
 function animate(box: Box, animation: NonNullable<PaintState["animation"]>): Box {
@@ -58,7 +63,10 @@ function animate(box: Box, animation: NonNullable<PaintState["animation"]>): Box
 function harness(width: number, height: number, build: () => { root: Box }) {
   const clock = { time: 0 };
   const mount = (engine: typeof kit) => {
-    const surface = kit.MakeSurface(width, height)!;
+    const surface = requireFixture(
+      kit.MakeSurface(width, height),
+      "skia-display-list-animating.test.ts:61: expected kit.MakeSurface(width, height)",
+    );
     const text = new SkiaText(kit, { ui: face, mono: face });
     const renderer = new SkiaWidgetRenderer();
     const built = build();
@@ -96,13 +104,16 @@ function harness(width: number, height: number, build: () => { root: Box }) {
       mounted.flush();
       tree.flush();
       renderer.draw(tree);
-      return surface.getCanvas().readPixels(0, 0, {
-        width: surface.width(),
-        height: surface.height(),
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return requireFixture(
+        surface.getCanvas().readPixels(0, 0, {
+          width: surface.width(),
+          height: surface.height(),
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-display-list-animating.test.ts:99: expected surface.getCanvas().readPixels(0, 0, { width: surface.width(), height: surface.height(), colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.",
+      );
     };
     const dispose = () => {
       mounted.dispose();
@@ -118,10 +129,20 @@ function harness(width: number, height: number, build: () => { root: Box }) {
     setPaintTraceEnabled(true);
     trace().reset();
     const ours = cached.draw();
-    const paints = trace().frames().at(-1)!.paints;
+    const paints = requireFixture(
+      trace().frames().at(-1),
+      "skia-display-list-animating.test.ts:121: expected trace().frames().at(-1)",
+    ).paints;
     setPaintTraceEnabled(false);
     const theirs = direct.draw();
-    return { ours, theirs, paint: paints.find((p) => p.root === cached.root.id)! };
+    return {
+      ours,
+      theirs,
+      paint: requireFixture(
+        paints.find((p) => p.root === cached.root.id),
+        "skia-display-list-animating.test.ts:124: expected paints.find((p) => p.root === cached.root.id)",
+      ),
+    };
   };
   return {
     clock,
@@ -140,7 +161,7 @@ function difference(a: Uint8Array, b: Uint8Array): { bytes: number; max: number 
   let bytes = 0,
     max = 0;
   for (let i = 0; i < a.length; i++) {
-    const delta = Math.abs(a[i]! - b[i]!);
+    const delta = Math.abs(a[i] - b[i]);
     if (delta) bytes++;
     max = Math.max(max, delta);
   }
@@ -463,7 +484,7 @@ test("a paint-only widget motion repaints only the moving node's extent", () => 
       expect(h.cached.walks).toEqual({ full: 0, culled: 1 });
       expect(difference(next.ours, next.theirs)).toEqual(SAME);
     }
-    expect(outcomes).toEqual(Array(5).fill("reused (animating extents: 1)"));
+    expect(outcomes).toEqual(Array.from({ length: 5 }, () => "reused (animating extents: 1)"));
     // Past its end: the motion stops, and the list records the end state once.
     h.clock.time = 260;
     next = h.frame();
@@ -551,12 +572,12 @@ test("a layout motion that ends mid-fade paints direct and records once at the f
     for (const time of [0, 40, 80, 120, 160, 200, 240, 280, 340, 380, 420]) {
       h.clock.time = time;
       const next = h.frame();
-      outcomes.push(`${time} ${next.paint.outcome}`);
+      outcomes.push(`${String(time)} ${next.paint.outcome}`);
       expect({ time, ...difference(next.ours, next.theirs) }).toEqual({ time, ...SAME });
     }
     // The width settles inside the 120 ms flush; the brightness runs on.
     expect(outcomes.slice(0, 8)).toEqual(
-      [0, 40, 80, 120, 160, 200, 240, 280].map((time) => `${time} direct:motion`),
+      [0, 40, 80, 120, 160, 200, 240, 280].map((time) => `${String(time)} direct:motion`),
     );
     expect(outcomes.slice(8)).toEqual(["340 recorded", "380 reused", "420 reused"]);
   } finally {

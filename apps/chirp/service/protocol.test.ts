@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { test, expect } from "bun:test";
 import {
   makeEvent,
@@ -103,7 +104,8 @@ test("JSON round-trip preserves numeric ts and verifies", async () => {
     priv,
   );
   expect(typeof ev.ts).toBe("number");
-  const parsed = JSON.parse(JSON.stringify(ev));
+  const parsed: unknown = JSON.parse(JSON.stringify(ev));
+  assert(parsed !== null && typeof parsed === "object" && "ts" in parsed);
   expect(typeof parsed.ts).toBe("number");
   expect(await verifyEvent(parsed)).toBe(true);
 });
@@ -214,7 +216,7 @@ test("sanitizeProfile enforces the length and count caps", () => {
   const out = sanitizeProfile({
     name: "x".repeat(100),
     bio: "y".repeat(500),
-    links: Array.from({ length: 10 }, (_, i) => `https://e.com/${i}`),
+    links: Array.from({ length: 10 }, (_, i) => `https://e.com/${String(i)}`),
   });
   expect(out.name.length).toBe(PROFILE_LIMITS.name);
   expect(out.bio.length).toBe(PROFILE_LIMITS.bio);
@@ -269,4 +271,34 @@ test("a profile event signs and verifies; tampering breaks it", async () => {
   const ev = await makeEvent({ kind: EVENT_KINDS.PROFILE, author: pubHex, ts: 7, ...body }, priv);
   expect(await verifyEvent(ev)).toBe(true);
   expect(await verifyEvent({ ...ev, bio: "tampered" })).toBe(false);
+});
+
+test("search retains legacy numeric text and native query coercion", () => {
+  expect(matchesQuery({ kind: "post", text: 42 }, 4)).toBe(true);
+  expect(matchesQuery({ kind: "post", text: 42 }, "#4")).toBe(false);
+  expect(matchesQuery(null, 42)).toBe(false);
+  const hints: string[] = [];
+  const query = {
+    [Symbol.toPrimitive](hint: string) {
+      expect(this).toBe(query);
+      hints.push(hint);
+      return "  WORLD ";
+    },
+  };
+  expect(matchesQuery({ kind: "post", text: "hello world" }, query)).toBe(true);
+  expect(hints).toEqual(["string"]);
+  const failure = new Error("query coercion failed");
+  try {
+    matchesQuery(
+      { kind: "post", text: "hello" },
+      {
+        toString() {
+          throw failure;
+        },
+      },
+    );
+    throw new Error("coercion failure must escape");
+  } catch (error) {
+    expect(error).toBe(failure);
+  }
 });

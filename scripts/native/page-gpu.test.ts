@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -23,9 +25,18 @@ gpu(
     storage.local.set("yore.saver.disabled", "1");
     storage.local.set("yore.welcome.disabled", "1");
     storage.dispose();
-    const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Page Test" });
+    const desktop = await startNativeDesktop({
+      library: required(library, "scripts/native/page-gpu.test.ts:26"),
+      profile,
+      bootUser: "Page Test",
+    });
     const sdl = dlopen(
-      JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+      parseSdlBuildManifest(
+        await readFile(
+          join(dirname(required(library, "scripts/native/page-gpu.test.ts:28")), "manifest.json"),
+          "utf8",
+        ),
+      ).sdl.path,
       { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
     );
     const mouse = (type: number, x: number, y: number, held: boolean) => {
@@ -76,16 +87,17 @@ gpu(
         body: "<p>Before</p><table><tbody><tr><td><table><tbody><tr><td>Nested</td></tr></tbody></table></td></tr></tbody></table>",
       });
       const page = await (await import("../../sdk/system/apps.ts")).loadAppModule("page");
-      await page.openFile!({ path: "/Home/Documents/Native.page" });
+      if (!page.openFile) throw new Error("Page has no openFile handler");
+      await page.openFile({ path: "/Home/Documents/Native.page" });
       await until("the document to present", () => {
-        const [editor] = editors();
+        const editor = editors().at(0);
         try {
           return !!editor && !editor.refusal && editor.caret() !== null;
         } catch {
           return false; // a reflow is pending
         }
       });
-      const [editor] = editors();
+      const editor = required(editors().at(0), "Page editor did not present");
       expect(editor.command({ type: "read-html" })).toEqual({ type: "string", value: source });
       await capture("page-opened");
       // Page focuses its editor once the window shows.
@@ -101,8 +113,12 @@ gpu(
         tree.scene.walk((node) => {
           if (!bold && node.state.content.tooltip?.startsWith("Bold")) bold = tree.rect(node.id);
         });
-      expect(bold).not.toBeNull();
-      const { left, top, width, height } = bold!;
+      const readBold = (): typeof bold => bold;
+      expect(readBold()).not.toBeNull();
+      const { left, top, width, height } = required(
+        readBold(),
+        "scripts/native/page-gpu.test.ts:105",
+      );
       mouse(0x400, left + width / 2, top + height / 2, false);
       mouse(0x401, left + width / 2, top + height / 2, true);
       mouse(0x402, left + width / 2, top + height / 2, false);

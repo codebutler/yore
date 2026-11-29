@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { parse, decodeIdentifier } from "../../../vendor/css-parser/css-parser.mjs";
 import {
   expandRichFontDeclarations,
@@ -27,9 +28,12 @@ function familyKey(value: string): string | null {
       return isRichGenericFontFamily(name) ? `${quoted ? "literal" : "generic"}:${name}` : name;
     };
     ast.children?.forEach((node) => {
-      if (node.type === "Identifier") parts.push(decodeIdentifier(node.name!).toLowerCase());
-      else if (node.type === "String") {
-        parts.push(node.value!.toLowerCase());
+      if (node.type === "Identifier") {
+        if (node.name === undefined) throw new Error("CSS identifier has no name");
+        parts.push(decodeIdentifier(node.name).toLowerCase());
+      } else if (node.type === "String") {
+        if (node.value === undefined) throw new Error("CSS string has no value");
+        parts.push(node.value.toLowerCase());
         quoted = true;
       } else if (node.type === "Operator" && node.value === ",") {
         families.push(key());
@@ -38,7 +42,8 @@ function familyKey(value: string): string | null {
       } else valid = false;
     });
     families.push(key());
-    return valid && families.every(Boolean) ? JSON.stringify(families) : null;
+    const allValid = () => valid;
+    return allValid() && families.every(Boolean) ? JSON.stringify(families) : null;
   } catch {
     return null;
   }
@@ -73,7 +78,7 @@ export function resolveRichFontChoice(
   const ua = { family, size };
   if (tag === "FONT") {
     if (node.attributes.face) family = familyKey(node.attributes.face);
-    const raw = node.attributes.size?.trim();
+    const raw = propertyAt(node.attributes, "size")?.trim();
     const match = raw?.match(/^([+-]?)(\d+)/);
     if (match) {
       const value = Number(match[2]) * (match[1] === "-" ? -1 : 1) + (match[1] ? 3 : 0);
@@ -81,7 +86,9 @@ export function resolveRichFontChoice(
     }
   }
   const defaults = { family, size };
-  const declarations = expandRichFontDeclarations(parseRichStyle(node.attributes.style ?? ""));
+  const declarations = expandRichFontDeclarations(
+    parseRichStyle(propertyAt(node.attributes, "style") ?? ""),
+  );
   for (const property of ["family", "size"] as const) {
     const specified = richSpecifiedValue(declarations, `font-${property}`, ["font"]);
     if (specified.kind === "absent") continue;

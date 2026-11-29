@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { pdfFromImagePages, pdfPageSlices } from "./pdf-image-pages.ts";
 
@@ -26,14 +27,19 @@ test("the PDF holds one page per slice, each image at the top margin", () => {
   expect(text).toContain("q 540 0 0 360 36 396 cm /Im0 Do Q");
   expect(text).toContain("/Width 1440 /Height 960");
   // Every xref offset points at its object.
-  const xref = Number(/startxref\n(\d+)/.exec(text)![1]);
+  const xref = Number(
+    requireFixture(
+      /startxref\n(\d+)/.exec(text),
+      "pdf-image-pages.test.ts:29: expected /startxref\\n(\\d+)/.exec(text)",
+    )[1],
+  );
   const entries = text
     .slice(xref)
     .split("\n")
     .slice(3, 3 + 8);
-  entries.forEach((entry, index) =>
-    expect(text.slice(Number(entry.slice(0, 10)))).toStartWith(`${index + 1} 0 obj`),
-  );
+  entries.forEach((entry, index) => {
+    expect(text.slice(Number(entry.slice(0, 10)))).toStartWith(`${String(index + 1)} 0 obj`);
+  });
 });
 
 test("a print's page setup turns and narrows the pages", () => {

@@ -26,7 +26,7 @@ await page.addInitScript(() => {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
-await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${String(port)}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 await page.evaluate(async () => {

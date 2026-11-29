@@ -39,7 +39,9 @@ export function onWindowTitlePress(win: Window, handler: TitlePress): () => void
         }
         return { type: "consume" };
       });
-    win.own(() => owned.clear());
+    win.own(() => {
+      owned.clear();
+    });
   }
   callbacks.add(handler);
   return () => {

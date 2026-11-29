@@ -1,6 +1,7 @@
 // Shell-server P2P lobby — join `yore-shell`, announce serving presence, keep
 // a roster of peers offering a shell. Mirrors net-web/lobby.ts.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
@@ -180,8 +181,8 @@ export async function start() {
   staleSweepTimer = setInterval(sweepStale, STALE_MS / 2);
 }
 
-export async function broadcastHello() {
-  presence?.announce();
+export function broadcastHello() {
+  return promiseFrom(() => presence?.announce());
 }
 
 export function stop() {
@@ -226,7 +227,7 @@ async function handleHello(payload: HelloPayload, peerId: string) {
     payload.serving ? "serving" : "not serving",
   );
 
-  if (payload.serving === false) {
+  if (!payload.serving) {
     const rec = roster.get(peerId);
     if (rec) {
       roster.delete(peerId);
@@ -242,7 +243,7 @@ async function handleHello(payload: HelloPayload, peerId: string) {
   roster.set(peerId, rec);
   byPubkey.set(payload.pubkey, peerId);
   if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) {
-    dbg("roster +", rec.hostname, rec.pubkey.slice(0, 8), `(${roster.size} serving)`);
+    dbg("roster +", rec.hostname, rec.pubkey.slice(0, 8), `(${String(roster.size)} serving)`);
     notify();
   }
 }
@@ -261,7 +262,11 @@ function sweepStale() {
     if (now - rec.ts > STALE_MS) {
       roster.delete(peerId);
       if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
-      dbg("roster −", rec.hostname, `stale (${Math.round((now - rec.ts) / 1000)}s since hello)`);
+      dbg(
+        "roster −",
+        rec.hostname,
+        `stale (${String(Math.round((now - rec.ts) / 1000))}s since hello)`,
+      );
       changed = true;
     }
   }

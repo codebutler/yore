@@ -5,6 +5,7 @@ import { publicImportViolation } from "./check-public-imports.mjs";
 import { layerViolation, tierOf } from "./check-layer-direction.mjs";
 
 describe("public imports", () => {
+  /** @param {string} to */
   const v = (to) => publicImportViolation("apps/calc/view.ts", to);
   test("public areas, the app itself, vendor and the Wren tooling are fine", () => {
     for (const to of [

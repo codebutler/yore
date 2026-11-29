@@ -1,21 +1,38 @@
 // Shared Wrench libraries used by installed projects and templates.
 import type { UiEnvironment } from "../../sdk/gui/environment.ts";
-import { mkdir, stat, write } from "../../sdk/system/files.ts";
-import { SAMPLE_CONTROLS, SAMPLE_LIBRARIES, SAMPLES } from "./sample-catalog.ts";
+import { appDataFolder, mkdir, stat, write } from "../../sdk/system/files.ts";
+import { resolveLibraryPath } from "../../sdk/wren/runtime/libraries.ts";
+import { controlsFolder, libraryImportName, SAMPLES } from "./sample-catalog.ts";
+
+/** Where each shipped library goes: its path → the sample file. A sample's
+ *  `libraries` are named as its imports name them (`@libraries/…`), so the
+ *  import resolver says where they are (its roots are registered by
+ *  sdk/wren/import-roots.ts, which the shell's seeding loads). */
+export function wrenchLibraryFiles(): Map<string, string> {
+  const files = new Map<string, string>();
+  const place = (name: string) => {
+    const path = resolveLibraryPath("/", name);
+    if (!path.startsWith("/")) throw new Error(`wrench: no folder for the import ${name}`);
+    return path;
+  };
+  for (const sample of SAMPLES) {
+    for (const [name, source] of Object.entries(sample.libraries ?? {}))
+      files.set(place(name), source);
+    if (sample.category !== "libraries") continue;
+    const path =
+      sample.file === "review-controls.wrench"
+        ? `${controlsFolder()}/${sample.title}.wrench`
+        : place(libraryImportName(sample.title));
+    if (![...files.values()].includes(sample.file)) files.set(path, sample.file);
+  }
+  return files;
+}
 
 export async function seedWrenchLibraries(
   assets: UiEnvironment["services"]["assets"],
 ): Promise<void> {
-  const files = new Map<string, string>();
-  for (const sample of SAMPLES) {
-    for (const [path, source] of Object.entries(sample.libraries ?? {})) files.set(path, source);
-    if (sample.category !== "libraries") continue;
-    const folder = sample.file === "review-controls.wrench" ? SAMPLE_CONTROLS : SAMPLE_LIBRARIES;
-    if (![...files.values()].includes(sample.file))
-      files.set(`${folder}/${sample.title}.wrench`, sample.file);
-  }
-  await mkdir("/Home/Library/Wrench");
-  for (const [path, source] of files) {
+  await mkdir(appDataFolder("wrench"));
+  for (const [path, source] of wrenchLibraryFiles()) {
     await mkdir(path.slice(0, path.lastIndexOf("/")));
     if (await stat(path)) continue;
     const body = new TextDecoder().decode(await assets.read(`apps/wrench/samples/${source}`));

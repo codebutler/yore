@@ -1,3 +1,5 @@
+import { requiredProperty } from "../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   EditorState,
@@ -14,7 +16,13 @@ test("shared macOS split, transpose and line selection match the former browser 
     const offsets = [...segmenter.segment(document)].map((segment) => segment.index);
     offsets.push(document.length);
     for (const key of ["o", "t", "l"]) {
-      const command = defaultKeymap.find((binding) => binding.mac === `Ctrl-${key}`)!.run!;
+      const command = requiredFixtureValue(
+        requiredFixtureValue(
+          defaultKeymap.find((binding) => binding.mac === `Ctrl-${key}`),
+          "shared macOS split, transpose and line selection match the former browser commands requires defaultKeymap.find((binding) => binding.mac === `Ctrl-${key}`)",
+        ).run,
+        "shared macOS split, transpose and line selection match the former browser commands requires defaultKeymap.find((binding) => binding.mac === `Ctrl-${key}`)!.run",
+      );
       for (const readOnly of [false, true])
         for (const anchor of offsets)
           for (const focus of offsets) {
@@ -78,7 +86,14 @@ test("shared macOS commands preserve multiple selections and primary range like 
           positions.length - 1,
         ),
       });
-      defaultKeymap.find((binding) => binding.mac === `Ctrl-${key}`)!.run!({
+      requiredProperty(
+        requiredFixtureValue(
+          defaultKeymap.find((binding) => binding.mac === `Ctrl-${key}`),
+          "shared macOS commands preserve multiple selections and primary range like the former browser requires defaultKeymap.find((binding) => binding.mac === `Ctrl-${key}`)",
+        ),
+        "run",
+        "shared macOS commands preserve multiple selections and primary range like the former browser requires stable method run",
+      ).run({
         state,
         dispatch: (transaction: { state: typeof state }) => {
           state = transaction.state;

@@ -13,8 +13,8 @@ System.print("%(a.int(1000000)) %(b.int(1000000)) %(Random.new(5).int(1000000))"
 `;
 
 const vms: TestVM[] = [];
-afterEach(() => {
-  for (const vm of vms.splice(0)) vm.dispose();
+afterEach(async () => {
+  for (const vm of vms.splice(0)) await vm.dispose();
 });
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
@@ -80,12 +80,17 @@ System.print([r.int(1, 7), r.int(1, 7), r.int(1, 7)])`;
   });
 
   test("a seed outside 0..4294967295 is refused, at creation and later", async () => {
-    for (const seed of [-1, 1.5, 2 ** 32, Number.NaN])
-      await expect(createTestVM({ thread, randomSeed: seed })).rejects.toThrow(
-        `a random seed must be a whole number from 0 to 4294967295, not ${seed}`,
+    for (const seed of [-1, 1.5, 2 ** 32, Number.NaN]) {
+      expect(createTestVM({ thread, randomSeed: seed })).rejects.toThrow(
+        `a random seed must be a whole number from 0 to 4294967295, not ${String(seed)}`,
       );
+      await Promise.resolve();
+    }
     const vm = await createTestVM({ thread });
     vms.push(vm);
-    await expect(vm.setRandomSeed(-1)).rejects.toThrow("not -1");
+    {
+      expect(vm.setRandomSeed(-1)).rejects.toThrow("not -1");
+      await Promise.resolve();
+    }
   });
 });

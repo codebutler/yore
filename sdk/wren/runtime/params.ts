@@ -29,7 +29,10 @@ export function parseParams(text: string): AppParam[] | string {
     .split(",")
     .map((p) => p.trim())
     .filter(Boolean)) {
-    const [rawName = "", type = "any", extra] = part.split(":").map((p) => p.trim());
+    const parts = part.split(":").map((p) => p.trim());
+    const rawName = parts.at(0) ?? "",
+      type = parts.at(1) ?? "any",
+      extra = parts.at(2);
     const optional = rawName.endsWith("?");
     const name = optional ? rawName.slice(0, -1) : rawName;
     if (extra !== undefined || !PARAM_NAME_RE.test(name))

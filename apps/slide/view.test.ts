@@ -7,7 +7,9 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "slide-test", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "slide-test");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -64,7 +66,7 @@ function inertAncestor(node: WidgetNode | undefined): boolean {
 
 test("the read-only banner and authoring buttons follow the session gate", () => {
   const renderer = new RecordingRenderer();
-  const view = buildSlideView(recordingWindow(renderer), opts());
+  const { handle: view } = buildSlideView(recordingWindow(renderer), opts());
   view.setCardCount(2);
   let nodes = descendants(view.root);
   const banner = nodes.find((node) => node.state.content.text === "");

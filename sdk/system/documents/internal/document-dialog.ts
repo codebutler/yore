@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // The document dialog: how a document app starts a new document or opens one.
 // Tabs over one dialog — New (the app's templates), each of the app's sources
 // (Wrench's installed apps), Existing (the file picker's browse view, filtered
@@ -25,6 +26,7 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import { customDialog } from "../../dialog/internal/open-dialog.ts";
 import { loadPickerBrowseView } from "../../dialog/internal/file-picker-browse.ts";
 import { isTextInput, pushHandler } from "../../keyboard.ts";
+import { folder } from "../../files.ts";
 import type { DocumentCfg, DocumentSourceItem, DocumentTemplate } from "../model.ts";
 import {
   dialogTabs,
@@ -106,12 +108,14 @@ export async function showDocumentDialog(
       .flexCol()
       .grow()
       .minH(0)
-      .gap(6)
       .children([
         new Box().flexCol().grow().minH(0).child(grid),
+        // A hairline parts the scrolling grid from the description under it.
         // Two lines' room, so a longer line wraps instead of being cut.
         new Text()
-          .h(40)
+          .borderTop(fg(0.15))
+          .h(47)
+          .padT(6)
           .padX(8)
           .lineHeight(1.25)
           .foreground(fg(0.8))
@@ -125,7 +129,10 @@ export async function showDocumentDialog(
   // ── New: the app's templates ─────────────────────────────────────────
   if (templates.length) {
     const chosen = choiceSignal("new");
-    chosen.set({ kind: "template", template: templates[0]! });
+    chosen.set({
+      kind: "template",
+      template: checkedInvariant(templates[0], "required templates[0]"),
+    });
     const grid = new IconGrid()
       .tileWidth(TILE_WIDTH)
       .ariaLabel("New document templates")
@@ -166,7 +173,9 @@ export async function showDocumentDialog(
       .tileWidth(TILE_WIDTH)
       .ariaLabel(source.label)
       .onOpen(() => accept())
-      .onSelectionChange((ids) => chosen.set(ids[0] ? { kind: "file", path: ids[0] } : null));
+      .onSelectionChange((ids) => {
+        chosen.set(ids[0] ? { kind: "file", path: ids[0] } : null);
+      });
     grid.onKeyStroke((sample) => arrowKeys(grid, sample));
     for (const group of new Set(items.map((item) => item.group))) {
       if (group) grid.group(group);
@@ -194,12 +203,14 @@ export async function showDocumentDialog(
   // ── Existing: the file picker's browse view, filtered ────────────────
   const existingChoice = choiceSignal("existing");
   const browse = createBrowseView({
-    startPath: existingStartFolder(recents, cfg.startFolder),
+    startPath: existingStartFolder(recents, cfg.startFolder ?? folder("documents")),
     multi: false,
     selectableTypes: null,
     acceptFolders: false,
     fileAccept: cfg.fileAccept,
-    onNavigate: () => existingChoice.set(null),
+    onNavigate: () => {
+      existingChoice.set(null);
+    },
     onOpenFile: (entry) => {
       existingChoice.set({ kind: "file", path: entry.path });
       accept();
@@ -260,7 +271,10 @@ export async function showDocumentDialog(
         return c?.kind === "file" ? c.path : null;
       }),
     )
-    .onChange((path) => recentChoice.set({ kind: "file", path }))
+    .onChange((path) => {
+      if (typeof path !== "string") return;
+      recentChoice.set({ kind: "file", path });
+    })
     .onItemDoubleClick(() => accept())
     .empty("No recent documents yet. Documents you open appear here.")
     .grow()
@@ -273,9 +287,9 @@ export async function showDocumentDialog(
   // Connected tabs: the panes' frame is the only border around each tab's
   // content, so the grids and lists inside it carry none of their own, and
   // sit flush against it.
-  const pane = new TabbedPane<DocumentDialogTab>(tabs, { variant: "connected" })
-    .bindValue(tab)
-    .onChange((value) => tab.set(value));
+  const pane = new TabbedPane(tabs, { variant: "connected" }).bindValue(tab).onChange((value) => {
+    tab.set(value);
+  });
   for (const { value } of tabs) {
     const widget = panes.get(value);
     if (widget) pane.pane(value, widget);
@@ -296,7 +310,9 @@ export async function showDocumentDialog(
     signal: request.signal ?? null,
   });
   const opened = dialog;
-  const stopPrimary = effect(() => opened.setPrimaryEnabled(current.get() !== null));
+  const stopPrimary = effect(() => {
+    opened.setPrimaryEnabled(current.get() !== null);
+  });
   let first = true;
   const stopFocus = effect(() => {
     const value = tab.get();

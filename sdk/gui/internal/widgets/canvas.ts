@@ -3,6 +3,7 @@
 // a worker transfer, a window mirror — are private here
 // and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 
+import { explicitTrue } from "../coercion.ts";
 import type { DrawingTarget, DrawingPicture } from "../../../platform/drawing/thread.ts";
 import type {
   CanvasSurfaceAction,
@@ -25,12 +26,14 @@ import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { WidgetId } from "../../widget-kernel.ts";
 import {
   CanvasPainting,
+  fixedBacking,
   provideFixedBacking,
   type CanvasPaintEvent,
   type CanvasUpdateEvent,
 } from "./canvas-painting.ts";
 import { spawnPainterWorker } from "../painter-workers.ts";
 import { painterWorkerOf, type PainterWorker } from "./painter-worker.ts";
+import { paintSurface, type PaintSurfaceAccess } from "./paint-surface.ts";
 import { Widget } from "./widget.ts";
 
 export type { CanvasPaintEvent, CanvasUpdateEvent };
@@ -91,6 +94,13 @@ export interface CanvasModes {
     maxHeight: number,
   ): { width: number; height: number } | null;
   stopMirror(): void;
+  /** Draw the canvas's painted picture in software from its next attach: no
+   *  WebGL context of its own (DrawingSurfaceOptions.software). For content
+   *  that is only for paper, which may hold many canvases at once and must
+   *  not take the browser's few contexts from the canvases on screen. */
+  drawInSoftware(): void;
+  /** Whether `drawInSoftware` was asked for. */
+  drawsInSoftware(): boolean;
 }
 
 let modesOf: (canvas: Canvas) => CanvasModes;
@@ -138,8 +148,9 @@ export function canvasPainting(canvas: Canvas): CanvasPainting {
  * clock.animate = true
  * ```
  *
- * @wren-control icon=paint-brush size=160x120 min=10x10 event=Paint
+ * @wren-control icon=paint-brush size=160x120 min=10x10 event=Paint order=10
  * @wren-category Pictures
+ * @wren-paint-surface event=Paint painter=painter update=Update
  */
 export class Canvas extends Widget {
   #width = 300;
@@ -153,6 +164,21 @@ export class Canvas extends Widget {
   #pointerLocked = false;
   #workerTransfer: "available" | "transferring" | "transferred" | "terminal-failure" = "available";
   #painting: CanvasPainting | null = null;
+  #software = false;
+
+  [paintSurface](): PaintSurfaceAccess {
+    return {
+      picture: () => this.#paintingOf().shownPicture(),
+      backing: () => fixedBacking(this),
+      resized: (width, height) => {
+        this.#paintingOf().resized(width, height);
+      },
+      previewColorScheme: (mode) => {
+        this.#paintingOf().previewColorScheme(mode);
+      },
+      refresh: () => this.refresh(),
+    };
+  }
 
   static {
     paintingOf = (canvas) => canvas.#paintingOf();
@@ -170,17 +196,25 @@ export class Canvas extends Widget {
       },
       transferToWorker: (width, height, context) =>
         canvas.#transferToWorker(width, height, context),
-      workerFrameCommitted: () => canvas.#workerFrameCommitted(),
+      workerFrameCommitted: () => {
+        canvas.#workerFrameCommitted();
+      },
       onWorkerFrameDue: (handler) => canvas.#onWorkerFrameDue(handler),
       blitTarget: () => canvas.#blitTarget(),
-      blitPixels: (data, x, y, dirty) => canvas.#blitPixels(data, x, y, dirty),
+      blitPixels: (data, x, y, dirty) => {
+        canvas.#blitPixels(data, x, y, dirty);
+      },
       claimDrawing: () => canvas.#claim("drawing"),
       drawingAction: (action) => canvas.#write(action),
       size: () => ({ width: canvas.#width, height: canvas.#height }),
+      drawInSoftware: () => void (canvas.#software = true),
+      drawsInSoftware: () => canvas.#software,
       whenReady: () => canvas.whenReady(),
       mirrorWindow: (frameId, maxWidth, maxHeight) =>
         canvas.#mirrorWindow(frameId, maxWidth, maxHeight),
-      stopMirror: () => canvas.#stopMirror(),
+      stopMirror: () => {
+        canvas.#stopMirror();
+      },
     });
   }
 
@@ -197,7 +231,9 @@ export class Canvas extends Widget {
   /** Text committed by an input method, or its provisional composition, while
    * this canvas owns keyboard focus. Physical keys arrive through onKeyStroke. */
   onTextInput(handler: (input: CanvasTextInput) => void): this {
-    return this.onTextInputEvent((event) => handler(event.input));
+    return this.onTextInputEvent((event) => {
+      handler(event.input);
+    });
   }
 
   /**
@@ -206,7 +242,7 @@ export class Canvas extends Widget {
    * @wren-design
    */
   animate(on = true): this {
-    this.#paintingOf().animate(on === true);
+    this.#paintingOf().animate(explicitTrue(on));
     return this;
   }
 
@@ -239,7 +275,9 @@ export class Canvas extends Widget {
 
   #painterWorker(url: URL | string): PainterWorker {
     const host = spawnPainterWorker(url);
-    this.#paintingOf().remote(host.thread, () => host.terminate());
+    this.#paintingOf().remote(host.thread, () => {
+      host.terminate();
+    });
     return painterWorkerOf(host);
   }
 
@@ -249,6 +287,45 @@ export class Canvas extends Widget {
     return this;
   }
 
+  /**
+   * Resolves once the canvas is shown and has drawn the picture last asked for: every `refresh` (and resize) so far has been answered by a finished Paint, and that frame is on screen.
+   *
+   * A painter worker's message is not an ask: post, then `refresh()`. A
+   * canvas with no Paint handler resolves at once. A painting canvas that is
+   * never shown never resolves (until it is disposed), so do not wait on
+   * one you have not put in a shown window. Printing waits on it, so
+   * pictures drawn in a worker reach the paper.
+   *
+   * @example
+   * ```wren
+   * import "gui/pictures" for Canvas
+   * import "std/color" for Color
+   * var level = 0
+   * var gauge = Canvas.new()
+   * gauge.onPaint {|e| e.painter.clear(level > 50 ? Color.warning : Color.success) }
+   * // In a shown window: change what it shows, wait for it, then print it.
+   * var update = Fn.new {|value|
+   *   level = value
+   *   gauge.refresh()
+   *   gauge.whenPainted()
+   *   gauge.print()
+   * }
+   * System.print(update.arity) //> 1
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Canvas } from "../../sdk/gui/toolkit.ts";
+   * declare const canvas: Canvas;
+   * canvas.refresh();
+   * await canvas.whenPainted(); // on screen now
+   * canvas.print();
+   * ```
+   */
+  whenPainted(): Promise<void> {
+    return this.#painting?.whenPainted() ?? Promise.resolve();
+  }
+
   #paintingOf(): CanvasPainting {
     if (this.#painting) return this.#painting;
     const painting = new CanvasPainting(this);
@@ -256,8 +333,12 @@ export class Canvas extends Widget {
     this.onResize(({ id, width, height }) => {
       if (id === this.id) painting.resized(width, height);
     });
-    this.#onWorkerFrameDue(() => painting.frameDue());
-    this.own(() => painting.dispose());
+    this.#onWorkerFrameDue(() => {
+      painting.frameDue();
+    });
+    this.own(() => {
+      painting.dispose();
+    });
     return painting;
   }
 
@@ -490,12 +571,16 @@ export class Canvas extends Widget {
    *  others (measured on a busy desktop: 60 commits/s, 43 shown). No callback
    *  arrives while the page is not producing frames, so drawing stops too. */
   #onWorkerFrameDue(handler: () => void): this {
-    return this.onCanvasWorkerFrameEvent(() => handler());
+    return this.onCanvasWorkerFrameEvent(() => {
+      handler();
+    });
   }
 
   /** The canvas captured the pointer, or gave it back. */
   onPointerLockChange(handler: (locked: boolean) => void): this {
-    return this.onCanvasPointerLockEvent((event) => handler(event.locked));
+    return this.onCanvasPointerLockEvent((event) => {
+      handler(event.locked);
+    });
   }
 
   /** Claims the canvas's rendering for `mode`: once, from unset (the same

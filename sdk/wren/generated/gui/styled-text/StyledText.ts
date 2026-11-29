@@ -3,6 +3,7 @@
 
 import { constant, defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Color } from "../../std/color/Color.ts";
 import { Run } from "./Run.ts";
 
 export const StyledText = defineService("StyledText", {
@@ -12,7 +13,10 @@ export const StyledText = defineService("StyledText", {
     "Styled text: runs of text with their own weight, style, colour and size, inline icons and links — composed like widgets and shown by any text widget (`label.text = [...]`).",
   docs: 'A run is immutable: every modifier returns a new one. Runs nest, and an\ninner run\'s setting wins over its parent\'s. A plain String is an unstyled\nrun. Colours are `Color` values, so a theme colour follows the desktop\'s\naccent and mode. Markdown is explicit: `StyledText.markdown(src)`.\n\n```wren\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(Run.new(status).text) //> Saved report.txt — 3 warnings\n```',
   constants: {
-    ICON_CHARACTER: constant("￼", "The character an inline icon occupies in a run's text."),
+    ICON_CHARACTER: constant(
+      "￼",
+      "The character an inline icon (or badge) occupies in a run's text.",
+    ),
   },
   methods: {
     run: method(
@@ -35,10 +39,27 @@ export const StyledText = defineService("StyledText", {
         docs: '```wren\nimport "gui/styled-text" for StyledText\nSystem.print(StyledText.icon("warning-diamond")) //> [warning-diamond]\n```',
       },
     ),
+    badge: method(
+      {
+        icon: t.string,
+        label: t.string,
+        options: t.optional(
+          t.record(
+            { spoken: t.optional(t.string), labelColor: t.optional(t.value(Color)) },
+            "BadgeOptions",
+          ),
+        ),
+      },
+      t.handle(Run),
+      "An icon with a short label set inside it — a road shield with its number, a numbered marker — inline in the text. The icon is as tall as the line and tinted with the run's colour; the label is set in the run's font at the size that fits inside the icon (never below 8 pixels). A screen reader says `spoken`, or the label; the plain text is the label.",
+      {
+        docs: '```wren\nimport "gui/styled-text" for StyledText\nSystem.print(StyledText.badge("shield-us", "30")) //> 30\nSystem.print(StyledText.badge("shield-us", "30", {"spoken": "US Route 30"})) //> 30\n```',
+      },
+    ),
     plainText: method(
       { content: t.oneOf(t.string, t.handle(Run), t.list(t.oneOf(t.string, t.handle(Run)))) },
       t.string,
-      "The plain text of some content, icons left out.",
+      "The plain text of some content, icons left out and badges as their labels.",
       {
         docs: '```wren\nimport "gui/styled-text" for StyledText, Run\nSystem.print(StyledText.plainText(["Saved ", Run.new("x").bold()])) //> Saved x\n```',
       },

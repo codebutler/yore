@@ -41,7 +41,10 @@ export const browserSystemInfo: SystemInfoHost = {
 };
 
 export function isBrowserTabDisplay(
-  matches: (query: string) => boolean = (query) => window.matchMedia?.(query).matches ?? false,
+  matches: (query: string) => boolean = (query) => {
+    const browser: Partial<Window> = window;
+    return browser.matchMedia?.(query).matches ?? false;
+  },
 ): boolean {
   return !["standalone", "minimal-ui", "window-controls-overlay", "fullscreen"].some((mode) =>
     matches(`(display-mode: ${mode})`),

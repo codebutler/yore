@@ -1,3 +1,4 @@
+import { promiseFrom } from "../std/promise.ts";
 import { validateServiceStores, validateServiceRow } from "./service-storage-host.ts";
 // Explicit in-memory transaction host for unit tests. Never bound by production.
 import type {
@@ -24,34 +25,44 @@ export function createTestServiceStorage(): ServiceStorageHost {
           if (write && mode !== "readwrite") throw new TypeError("Service transaction is readonly");
         };
         const tx: ServiceStorageTransaction = {
-          async get(store, key) {
-            access(store);
-            return structuredClone(next.get(id(name, store, key)) ?? null);
+          get(store, key) {
+            return promiseFrom(() => {
+              access(store);
+              return structuredClone(next.get(id(name, store, key)) ?? null);
+            });
           },
-          async put(store, key, value) {
-            access(store, true);
-            validateServiceRow(store, key, value);
-            next.set(id(name, store, key), structuredClone(value));
+          put(store, key, value) {
+            return promiseFrom(() => {
+              access(store, true);
+              validateServiceRow(store, key, value);
+              next.set(id(name, store, key), structuredClone(value));
+            });
           },
-          async delete(store, key) {
-            access(store, true);
-            next.delete(id(name, store, key));
+          delete(store, key) {
+            return promiseFrom(() => {
+              access(store, true);
+              next.delete(id(name, store, key));
+            });
           },
-          async clear(store) {
-            access(store, true);
-            for (const key of next.keys())
-              if (key.startsWith(`${name}\0${store}\0`)) next.delete(key);
+          clear(store) {
+            return promiseFrom(() => {
+              access(store, true);
+              for (const key of next.keys())
+                if (key.startsWith(`${name}\0${store}\0`)) next.delete(key);
+            });
           },
-          async entries(store, keyPrefix = "") {
-            access(store);
-            const prefix = `${name}\0${store}\0`;
-            return [...next.entries()]
-              .filter(([key]) => key.startsWith(prefix + keyPrefix))
-              .map(([key, value]): [string, unknown] => [
-                key.slice(prefix.length),
-                structuredClone(value),
-              ])
-              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+          entries(store, keyPrefix = "") {
+            return promiseFrom(() => {
+              access(store);
+              const prefix = `${name}\0${store}\0`;
+              return [...next.entries()]
+                .filter(([key]) => key.startsWith(prefix + keyPrefix))
+                .map(([key, value]): [string, unknown] => [
+                  key.slice(prefix.length),
+                  structuredClone(value),
+                ])
+                .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+            });
           },
         };
         try {

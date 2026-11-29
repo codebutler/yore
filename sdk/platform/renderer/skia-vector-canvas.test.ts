@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -44,7 +45,10 @@ function scene(): VectorCanvasState {
 }
 
 function pixels(png: Uint8Array) {
-  const image = kit.MakeImageFromEncoded(png)!;
+  const image = requireFixture(
+    kit.MakeImageFromEncoded(png),
+    "skia-vector-canvas.test.ts:47: expected kit.MakeImageFromEncoded(png)",
+  );
   try {
     const width = image.width();
     const height = image.height();
@@ -168,7 +172,8 @@ test("text measures as the DOM's getBBox does", () => {
     );
     // The DOM's getBBox of the same text: x 44, width 79.2, height 18 (since
     // the stage stopped passing the desktop's letter spacing to its text).
-    expect(measured).toEqual({ x: 44, y: 161, width: expect.closeTo(79.2, 1), height: 18 });
+    const expectedWidth: unknown = expect.closeTo(79.2, 1);
+    expect(measured).toEqual({ x: 44, y: 161, width: expectedWidth, height: 18 });
   } finally {
     painter.dispose();
     text.dispose();
@@ -181,7 +186,10 @@ function mounted(
 ) {
   const canvas = new VectorCanvas(state);
   const root = new Box().flow("column").w(120).h(80).child(canvas);
-  const surface = kit.MakeSurface(120, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 80),
+    "skia-vector-canvas.test.ts:184: expected kit.MakeSurface(120, 80)",
+  );
   const text = options.text ?? new SkiaText(kit, { ui: vt323() });
   const renderer = new SkiaWidgetRenderer("direct", undefined, options.degradations);
   const app = root.mount(renderer, {
@@ -215,7 +223,10 @@ function mounted(
       renderer.draw(tree);
       const image = surface.makeImageSnapshot();
       try {
-        const bytes = image.encodeToBytes(kit.ImageFormat.PNG)!;
+        const bytes = requireFixture(
+          image.encodeToBytes(kit.ImageFormat.PNG),
+          "skia-vector-canvas.test.ts:218: expected image.encodeToBytes(kit.ImageFormat.PNG)",
+        );
         return pixels(bytes);
       } finally {
         image.delete();
@@ -434,10 +445,13 @@ test("a line-top text measures at its own x/y, so a stored box draws back in pla
   const painter = new SkiaVectorCanvasPainter(kit, text, color);
   try {
     const measure = (node: VectorCanvasState["content"][number]) =>
-      painter.measure(
-        { width: 300, height: 200, content: [{ ...node, key: "t" }], overlay: [] },
-        "t",
-      )!;
+      requireFixture(
+        painter.measure(
+          { width: 300, height: 200, content: [{ ...node, key: "t" }], overlay: [] },
+          "t",
+        ),
+        'skia-vector-canvas.test.ts:437: expected painter.measure( { width: 300, height: 200, content: [{ ...node, key: "t" }], overlay: [] }, "t", )',
+      );
     const node = {
       kind: "text" as const,
       x: 44,
@@ -559,7 +573,10 @@ test("painting never throws: a shape with nothing drawable is skipped", () => {
   const text = new SkiaText(kit, { ui: vt323() });
   const failures: unknown[] = [];
   const painter = new SkiaVectorCanvasPainter(kit, text, color);
-  const surface = kit.MakeSurface(40, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(40, 40),
+    "skia-vector-canvas.test.ts:562: expected kit.MakeSurface(40, 40)",
+  );
   try {
     painter.paint(
       surface.getCanvas(),
@@ -655,7 +672,7 @@ test("a text the shaper refuses is left out and reported once through the degrad
     // Left out, so it has no box.
     expect(app.canvas.measureNode("refused")).toBeNull();
     expect(formatSkiaDegradation(seen[0])).toStartWith(
-      `[skia-admission] widget ${app.canvas.id} (vector-canvas) uses text: Skia could not lay out`,
+      `[skia-admission] widget ${String(app.canvas.id)} (vector-canvas) uses text: Skia could not lay out`,
     );
   } finally {
     app.dispose();

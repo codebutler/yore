@@ -40,7 +40,10 @@ export const PaletteSearch = defineClass("PaletteSearch", {
         ),
       ),
       "Sets the rows the search offers; an open palette follows.",
-      { wren: { get: "return this.getItems()", set: "this.items(value)" } },
+      {
+        wren: { get: "return this.getItems()", set: "this.items(value)" },
+        reads: t.list(t.value(QuickOpenItem)),
+      },
     ),
     empty: prop(
       t.optional(t.string),

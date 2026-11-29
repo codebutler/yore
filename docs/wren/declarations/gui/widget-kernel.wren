@@ -49,10 +49,14 @@ class WidgetNode {
   // Applies pending changes to the screen now instead of at the next frame.
   flush()
 
-  // Gives the widget the keyboard focus (it must be on screen).
+  // Gives the widget the keyboard focus. A widget not mounted yet (a dialog's
+  // field asked for before its sheet is on screen) takes it once it mounts;
+  // one disposed first never does.
   focus() as WidgetNode
 
-  // Gives the widget the keyboard focus (it must be on screen).
+  // Gives the widget the keyboard focus. A widget not mounted yet (a dialog's
+  // field asked for before its sheet is on screen) takes it once it mounts;
+  // one disposed first never does.
   focus(preventScroll as Bool) as WidgetNode
 
   // Takes the keyboard focus away from the widget.

@@ -1,6 +1,7 @@
+import type { DoomEvent, DoomCommand } from "./doom/internal/protocol.ts";
 // A DOOM session on a retained Canvas: the engine runs in its own worker
 // (its game loop on that worker's pthreads), draws into the transferred
-// canvas, plays PCM, keeps saves in /Home/Library/DOOM, and reaches the
+// canvas, plays PCM, keeps saves in its data folder, and reaches the
 // network only through the socket factory its caller supplies. The same
 // session backs the DOOM app and EngineSurface("doom") on every renderer.
 import type { Canvas } from "../gui/toolkit.ts";
@@ -43,18 +44,22 @@ export async function startDoom(canvas: Canvas, launch: DoomLaunch): Promise<Doo
   signal.throwIfAborted();
   const base = new URL("../../", import.meta.url).href;
   const response = await fetch(new URL("vendor/doom/doom1.wad", base), { signal });
-  if (!response.ok) throw new Error(`DOOM WAD: ${response.status}`);
+  if (!response.ok) throw new Error(`DOOM WAD: ${String(response.status)}`);
   const content = selectWads(new Uint8Array(await response.arrayBuffer()), files);
   signal.throwIfAborted();
-  await ensureVfsDir("/Home/Library/DOOM");
+  const saves = vfs.appDataFolder("doom");
+  await ensureVfsDir(saves);
   signal.throwIfAborted();
   const transfer = transferCanvasToWorker(canvas, 640, 480);
   const worker = new Worker(new URL("./doom/internal/doom-worker.ts", import.meta.url));
+  const post = (message: DoomCommand) => {
+    worker.postMessage(message);
+  };
   const pcm = createPcmStream();
   const sab = createSab();
-  const backing = vfsSyncBacking(vfs, "/Home/Library/DOOM");
+  const backing = vfsSyncBacking(vfs, saves);
   const servicer = createServicer(sab, backing);
-  const watch = vfs.watch("/Home/Library/DOOM", (event) => {
+  const watch = vfs.watch(saves, (event) => {
     if (event.path) backing.invalidatePath(event.path);
   });
   const channel = new MessageChannel();
@@ -96,7 +101,7 @@ export async function startDoom(canvas: Canvas, launch: DoomLaunch): Promise<Doo
           clearTimeout(deadline);
           resolve();
         };
-        worker.postMessage({ type: "quit" });
+        post({ type: "quit" });
       });
       worker.terminate();
     })());
@@ -104,7 +109,7 @@ export async function startDoom(canvas: Canvas, launch: DoomLaunch): Promise<Doo
     void dispose();
   };
   signal.addEventListener("abort", abort, { once: true });
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = ({ data }: MessageEvent<DoomEvent>) => {
     if (data.type === "quit-done") {
       quitResolve?.();
       return;
@@ -131,7 +136,7 @@ export async function startDoom(canvas: Canvas, launch: DoomLaunch): Promise<Doo
         void dispose();
         break;
       case "exit": {
-        const text = `DOOM exited (${data.code})`;
+        const text = `DOOM exited (${String(data.code)})`;
         readyReject(new Error(text));
         onFailure(text);
         void dispose();
@@ -151,10 +156,9 @@ export async function startDoom(canvas: Canvas, launch: DoomLaunch): Promise<Doo
     onFailure(event.message);
     void dispose();
   };
-  timer = setTimeout(
-    () => readyReject(new Error("DOOM did not produce a frame within 60 seconds")),
-    60_000,
-  );
+  timer = setTimeout(() => {
+    readyReject(new Error("DOOM did not produce a frame within 60 seconds"));
+  }, 60_000);
   try {
     postCanvasToWorker(
       worker,

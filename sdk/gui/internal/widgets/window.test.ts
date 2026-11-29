@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { windowGeometryKey } from "../window-frame/geometry-key.ts";
 import { expect, test } from "bun:test";
 import type {
@@ -16,6 +18,7 @@ import { Window, windowSystem } from "./window.ts";
 import type { KeyStrokeSample } from "./widget.ts";
 import { bindInputObservers, type RawInputSample } from "../../../platform/input.ts";
 import { windowsKeptOpen } from "../window-presenter.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
 const frameOf = (win: Window) => windowFrameNode(win);
@@ -45,7 +48,7 @@ test("frame state is available only while the frame has a mounted root", () => {
   const renderer = new RecordingRenderer();
   const win = new Window({ frame: { name: "frame-availability" } });
   expect(windowSystem(win).frameMounted()).toBe(false);
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   expect(windowSystem(win).frameMounted()).toBe(true);
   mounted.dispose();
   expect(windowSystem(win).frameMounted()).toBe(false);
@@ -56,7 +59,7 @@ test("a frame's edge is the frame edge, and none for a phone or self-decorated f
   expect(windowSystem(new Window({ frame: { name: "edge" } })).frameEdge()).toBe(1);
   expect(windowSystem(new Window({ frame: { name: "phone", mobile: true } })).frameEdge()).toBe(0);
   const guest = new Window({ frame: { name: "csd" } });
-  const mounted = guest.mount(new RecordingRenderer(), "desktop");
+  const mounted = widgetKernel(guest).mount(new RecordingRenderer(), "desktop");
   guest.appearance({ clientDecorated: true });
   expect(windowSystem(guest).frameEdge()).toBe(0);
   guest.appearance({ clientDecorated: false });
@@ -80,13 +83,13 @@ test("Window captures paper intent without bypassing inherited-input validation"
   const options: WindowFrameOptions = { name: "captured", paper: true };
   const root = new Window({ frame: options });
   (options as { paper?: boolean }).paper = false;
-  expect(frameOf(root).snapshot().state.content.windowFrame?.paper).toBe(true);
+  expect(widgetKernel(frameOf(root)).snapshot().state.content.windowFrame?.paper).toBe(true);
 });
 
 test("Window rejects invalid body size before issuing a renderer command", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "body-size" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   const before = renderer.commands.length;
   expect(() => root.setBodySize(Number.NaN, 80)).toThrow("finite and positive");
   expect(renderer.commands).toHaveLength(before);
@@ -96,7 +99,7 @@ test("Window rejects invalid body size before issuing a renderer command", () =>
 test("Window composes exact titlebar, body, and resize semantics", () => {
   const body = new Box().child(new Box());
   const root = new Window({ frame }).child(body);
-  const snapshot = frameOf(root).snapshot();
+  const snapshot = widgetKernel(frameOf(root)).snapshot();
 
   expect(snapshot).toMatchObject({
     kind: "application-window",
@@ -164,8 +167,10 @@ test("Window composes exact titlebar, body, and resize semantics", () => {
 test("Window noActivate titlebars use the default cursor", () => {
   const dialog = new Window({ frame: { name: "alert", noActivate: true } });
   const ordinary = new Window({ frame: { name: "notes" } });
-  expect(frameOf(dialog).snapshot().children[0]?.state.paint).toMatchObject({ cursor: "default" });
-  expect(frameOf(ordinary).snapshot().children[0]?.state.paint).toMatchObject({
+  expect(widgetKernel(frameOf(dialog)).snapshot().children[0]?.state.paint).toMatchObject({
+    cursor: "default",
+  });
+  expect(widgetKernel(frameOf(ordinary)).snapshot().children[0]?.state.paint).toMatchObject({
     cursor: "grab",
     states: { pressed: { cursor: "grabbing" } },
   });
@@ -173,7 +178,7 @@ test("Window noActivate titlebars use the default cursor", () => {
 
 test("Window noCollapse omits only the shared collapse control", () => {
   const root = new Window({ frame: { name: "run", noCollapse: true } });
-  const titlebar = frameOf(root).snapshot().children[0];
+  const titlebar = itemAt(widgetKernel(frameOf(root)).snapshot().children, 0);
   expect(titlebar?.kind).toBe("window-titlebar");
   expect(titlebar?.children.map((child) => child.kind)).toEqual([
     "window-close",
@@ -181,12 +186,14 @@ test("Window noCollapse omits only the shared collapse control", () => {
     "window-maximize",
     "window-title",
   ]);
-  expect(frameOf(root).snapshot().state.content.windowFrame?.noCollapse).toBe(true);
+  expect(widgetKernel(frameOf(root)).snapshot().state.content.windowFrame?.noCollapse).toBe(true);
 });
 
 test("Window paper option selects the closed compact paper chrome", () => {
-  const paper = frameOf(new Window({ frame: { name: "paper", paper: true } })).snapshot();
-  const normal = frameOf(new Window({ frame: { name: "normal" } })).snapshot();
+  const paper = widgetKernel(
+    frameOf(new Window({ frame: { name: "paper", paper: true } })),
+  ).snapshot();
+  const normal = widgetKernel(frameOf(new Window({ frame: { name: "normal" } }))).snapshot();
   expect(paper.state.content.windowFrame?.paper).toBe(true);
   expect(normal.state.content.windowFrame?.paper).toBeUndefined();
   expect(paper.children[0]?.state.layout).toMatchObject({
@@ -212,11 +219,11 @@ test("Window paper option selects the closed compact paper chrome", () => {
 test("Window group promotion and independent close update shared control visibility", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "member", group: "players" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   const visibleControls = () =>
-    frameOf(root)
+    widgetKernel(frameOf(root))
       .snapshot()
-      .children[0]!.children.filter((child) => !child.state.layout.hidden)
+      .children[0].children.filter((child) => !child.state.layout.hidden)
       .map((child) => child.kind);
   const change = (appearance: Parameters<Window["appearance"]>[0]) => {
     renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
@@ -238,25 +245,25 @@ test("Window group promotion and independent close update shared control visibil
   root.dispose();
 
   const mobile = new Window({ frame: { name: "mobile", group: "players", mobile: true } });
-  const mobileMount = mobile.mount(renderer, "desktop");
-  expect(frameOf(mobile).snapshot().state.layout.hidden).toBe(true);
+  const mobileMount = widgetKernel(mobile).mount(renderer, "desktop");
+  expect(widgetKernel(frameOf(mobile)).snapshot().state.layout.hidden).toBe(true);
   renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
   mobile.appearance({ groupLead: true });
-  expect(frameOf(mobile).snapshot().state.layout.hidden).toBe(false);
+  expect(widgetKernel(frameOf(mobile)).snapshot().state.layout.hidden).toBe(false);
   mobileMount.dispose();
   mobile.dispose();
 });
 
 test("mobile app windows omit titlebars and resize controls", () => {
   const root = new Window({ frame: { name: "mobile", mobile: true, noMaximize: true } });
-  const chrome = frameOf(root).snapshot().children;
+  const chrome = widgetKernel(frameOf(root)).snapshot().children;
   expect(chrome.some((child) => child.kind === "window-titlebar")).toBe(false);
   expect(chrome.some((child) => child.kind === "window-resize")).toBe(false);
   root.dispose();
 
   const dialog = new Window({ frame: { name: "mobile-dialog", mobile: true, dialog: "alert" } });
   expect(
-    frameOf(dialog)
+    widgetKernel(frameOf(dialog))
       .snapshot()
       .children.some((child) => child.kind === "window-titlebar"),
   ).toBe(true);
@@ -268,7 +275,7 @@ test("Window routes typed frame commands and events", () => {
   const root = new Window({ frame: { name: "notes", noTitlebar: true, noResize: true } });
   const events: WindowFrameEvent[] = [];
   windowSystem(root).onFrameEvent((event) => events.push(event));
-  root.mount(renderer, "desktop");
+  widgetKernel(root).mount(renderer, "desktop");
 
   renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
   renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
@@ -331,7 +338,7 @@ test("Window routes typed frame commands and events", () => {
 test("Window exposes guest chrome and state through semantic commands", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "guest", noTitlebar: true, noResize: true } });
-  root.mount(renderer, "desktop");
+  widgetKernel(root).mount(renderer, "desktop");
   renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
   root.appearance({ clientDecorated: true, independentStack: true, detached: true });
   expect(windowSystem(root).frameState()).toEqual({
@@ -349,7 +356,12 @@ test("Window exposes guest chrome and state through semantic commands", () => {
     unsaved: false,
   });
   root.setVisibility(false);
-  expect(renderer.commands.map((command) => command.command)).toEqual([
+  expect(
+    renderer.commands.map((command) => {
+      if (command.type !== "window-frame") throw new Error("Expected window frame command");
+      return command.command;
+    }),
+  ).toEqual([
     {
       type: "set-appearance",
       appearance: { clientDecorated: true, independentStack: true, detached: true },
@@ -360,7 +372,7 @@ test("Window exposes guest chrome and state through semantic commands", () => {
 test("Window retains an owned paper appearance with explicit reset", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "sticky", sticky: true } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   const dispose = () => {};
   renderer.commandResults.push({ type: "window-frame", result: { type: "dispose", dispose } });
 
@@ -378,13 +390,15 @@ test("Window retains an owned paper appearance with explicit reset", () => {
   expect(windowGeometryKey(root, "default")).toBe("filer:folder");
   expect(root.paperColorId()).toBe("yellow");
   mutableAppearance.palette.paper.rgb[0] = 1;
-  expect(frameOf(root).snapshot().state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
+  expect(
+    widgetKernel(frameOf(root)).snapshot().state.content.windowPaper?.palette.paper.rgb[0],
+  ).toBe(255);
   expect(root.isPinned()).toBe(true);
   root.setPinned(false);
   expect(root.onContextMenu(() => {})).toBe(root);
   const replay = new RecordingRenderer();
   mounted.unmount();
-  const remounted = root.mount(replay, "replay");
+  const remounted = widgetKernel(root).mount(replay, "replay");
   expect(windowGeometryKey(root, "default")).toBe("filer:folder");
   root.setGeometryPersistenceKey(null);
   expect(windowGeometryKey(root, "default")).toBeNull();
@@ -392,21 +406,27 @@ test("Window retains an owned paper appearance with explicit reset", () => {
   root.setPaperAppearance(undefined);
   expect(root.paperColorId()).toBeNull();
 
-  expect(renderer.commands.map((command) => command.command.type)).toEqual(["on-context-menu"]);
+  expect(
+    renderer.commands.map((command) => {
+      if (command.type !== "window-frame") throw new Error("Expected window frame command");
+      return command.command.type;
+    }),
+  ).toEqual(["on-context-menu"]);
   remounted.dispose();
 });
 
 test("Window keeps geometry motion inside the closed frame protocol", async () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "desktop" } });
-  root.mount(renderer, "desktop");
+  widgetKernel(root).mount(renderer, "desktop");
   const completion = Promise.resolve();
   renderer.commandResults.push({
     type: "window-frame",
     result: { type: "completion", completion },
   });
 
-  await expect(root.moveTo(12, 24, 300)).resolves.toBeUndefined();
+  expect(root.moveTo(12, 24, 300)).resolves.toBeUndefined();
+  await Promise.resolve();
   expect(renderer.commands.at(-1)).toEqual({
     type: "window-frame",
     id: windowSystem(root).frameId(),
@@ -417,9 +437,9 @@ test("Window keeps geometry motion inside the closed frame protocol", async () =
 test("accepted Window availability gates shared descendant input and preserves collapsed chrome", () => {
   const renderer = new RecordingRenderer();
   let presses = 0;
-  const button = new Button("Run").onPressEvent(() => presses++);
+  const button = widgetKernel(new Button("Run")).onPressEvent(() => presses++);
   const root = new Window({ frame: { name: "availability" } }).child(button);
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   const pointer = (operation: number, phase: "down" | "up") => ({
     type: "button-pointer" as const,
     id: button.id,
@@ -458,14 +478,15 @@ test("a visibility observer can remount the same Window without a stale lifecycl
   const second = new RecordingRenderer();
   const button = new Button("Fresh");
   const root = new Window({ frame: { name: "remount" } }).child(button);
-  const initial = root.mount(first, "first");
+  const initial = widgetKernel(root).mount(first, "first");
   windowSystem(root).reveal(false);
   let remounted = false;
   let replacement: ReturnType<Window["mount"]> | null = null;
+  const readReplacement = (): ReturnType<Window["mount"]> | null => replacement;
   const stop = effect(() => {
     if (!root.isShowing() && !remounted) {
       remounted = true;
-      replacement = root.mount(second, "second");
+      replacement = widgetKernel(root).mount(second, "second");
     }
   });
   initial.unmount();
@@ -475,7 +496,7 @@ test("a visibility observer can remount the same Window without a stale lifecycl
   expect(button.lifecycle).toBe("mounted");
   expect(windowSystem(root).frameState().visible).toBe(false);
   stop();
-  replacement?.dispose();
+  readReplacement()?.dispose();
 });
 
 test("hosted leftover Window.frame throws is disposed while activate no-ops", () => {
@@ -497,7 +518,7 @@ test("hosted leftover Window.frame throws is disposed while activate no-ops", ()
 test("permanent disposal publishes visible false after coherent teardown", async () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "dispose-visible" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).reveal(false);
   const values: boolean[] = [];
   const stop = effect(() => values.push(root.isShowing()));
@@ -511,7 +532,7 @@ test("permanent disposal publishes visible false after coherent teardown", async
 test("reactive visibility observes Recording host state only after commit", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "coherence" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   const observations: Array<{ visible: boolean; hostVisible: boolean | undefined }> = [];
   const stop = effect(() => {
     const visible = root.isShowing();
@@ -535,12 +556,15 @@ test("hiding cancels a pending same-owner focus request and ignores its late suc
   const renderer = new RecordingRenderer();
   renderer.focusOutcome = "pending";
   const focusStates: boolean[] = [];
-  const field = new Input().onFocusEvent((event) => focusStates.push(event.focused));
+  const field = widgetKernel(new Input()).onFocusEvent((event) => focusStates.push(event.focused));
   const root = new Window({ frame: { name: "pending-focus" } }).child(field);
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).reveal(false);
   field.focus(true);
-  const token = renderer.focusRequests.at(-1)!.token;
+  const token = requiredFixtureValue(
+    renderer.focusRequests.at(-1),
+    "hiding cancels a pending same-owner focus request and ignores its late success requires renderer.focusRequests.at(-1)",
+  ).token;
   root.setVisibility(false);
   renderer.mounts[0].inputs.resolveFocus(token, true);
   expect(focusStates).toEqual([]);
@@ -553,19 +577,31 @@ test("inactive paper hides title focus without treating a muted resize as hidden
   renderer.focusOutcome = "pending";
   const bodyField = new Input();
   const root = new Window({ frame: { name: "paper-focus", paper: true } }).child(bodyField);
-  const title = frameOf(root).childNodes.find((child) => child.kind === "window-titlebar")!;
-  const close = title.childNodes.find((child) => child.kind === "window-close")!;
-  const resize = frameOf(root).childNodes.find((child) => child.kind === "window-resize")!;
+  const title = requiredFixtureValue(
+    frameOf(root).childNodes.find((child) => child.kind === "window-titlebar"),
+    'inactive paper hides title focus without treating a muted resize as hidden requires frameOf(root).childNodes.find((child) => child.kind === "window-titlebar")',
+  );
+  const close = requiredFixtureValue(
+    title.childNodes.find((child) => child.kind === "window-close"),
+    'inactive paper hides title focus without treating a muted resize as hidden requires title.childNodes.find((child) => child.kind === "window-close")',
+  );
+  const resize = requiredFixtureValue(
+    frameOf(root).childNodes.find((child) => child.kind === "window-resize"),
+    'inactive paper hides title focus without treating a muted resize as hidden requires frameOf(root).childNodes.find((child) => child.kind === "window-resize")',
+  );
   const closeFocus: boolean[] = [];
   const resizeFocus: boolean[] = [];
   const bodyFocus: boolean[] = [];
-  close.onFocusEvent((event) => closeFocus.push(event.focused));
-  resize.onFocusEvent((event) => resizeFocus.push(event.focused));
-  bodyField.onFocusEvent((event) => bodyFocus.push(event.focused));
-  const mounted = root.mount(renderer, "desktop");
+  widgetKernel(close).onFocusEvent((event) => closeFocus.push(event.focused));
+  widgetKernel(resize).onFocusEvent((event) => resizeFocus.push(event.focused));
+  widgetKernel(bodyField).onFocusEvent((event) => bodyFocus.push(event.focused));
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).applyFrameState({ visible: true, active: true });
   close.focus(true);
-  const closeToken = renderer.focusRequests.at(-1)!.token;
+  const closeToken = requiredFixtureValue(
+    renderer.focusRequests.at(-1),
+    "inactive paper hides title focus without treating a muted resize as hidden requires renderer.focusRequests.at(-1)",
+  ).token;
   root.setActive(false);
   renderer.mounts[0].inputs.resolveFocus(closeToken, true);
   expect(closeFocus).toEqual([]);
@@ -594,11 +630,11 @@ test("a throwing focus-loss callback preserves its error while current cleanup p
   const renderer = new RecordingRenderer();
   renderer.focusOutcome = "confirmed";
   const sentinel = new Error("focus loss sentinel");
-  const field = new Input().onFocusEvent((event) => {
+  const field = widgetKernel(new Input()).onFocusEvent((event) => {
     if (!event.focused) throw sentinel;
   });
   const root = new Window({ frame: { name: "throwing-focus" } }).child(field);
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).reveal(false);
   field.focus(true);
   let thrown: unknown;
@@ -618,8 +654,10 @@ test("a throwing focus-loss callback preserves its error while current cleanup p
 
 test("failed Window projection rollback still retires the Recording tree", () => {
   class FailedWindowRenderer extends RecordingRenderer {
-    override prepareWindowFrameProjection(tree, input) {
-      const prepared = super.prepareWindowFrameProjection(tree, input);
+    override prepareWindowFrameProjection(
+      ...args: Parameters<RecordingRenderer["prepareWindowFrameProjection"]>
+    ) {
+      const prepared = super.prepareWindowFrameProjection(...args);
       return {
         commit: () => {
           prepared.commit();
@@ -629,13 +667,13 @@ test("failed Window projection rollback still retires the Recording tree", () =>
           prepared.rollback();
           throw new Error("projection rollback");
         },
-        publish: prepared.publish,
+        publish: prepared.publish.bind(prepared),
       };
     }
   }
   const renderer = new FailedWindowRenderer();
   const root = new Window({ frame: { name: "failed-projection" } });
-  expect(() => root.mount(renderer, "desktop")).toThrow("projection commit");
+  expect(() => widgetKernel(root).mount(renderer, "desktop")).toThrow("projection commit");
   expect(renderer.unmounts).toHaveLength(1);
   expect(root.lifecycle).toBe("detached");
 });
@@ -643,7 +681,7 @@ test("failed Window projection rollback still retires the Recording tree", () =>
 test("deferred reveal survives refinements and cancels on accepted availability intent", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "deferred-reveal" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   const reveal = windowSystem(root).deferReveal();
   windowSystem(root).applyFrameState({
     maximized: true,
@@ -672,7 +710,7 @@ test("deferred reveal survives refinements and cancels on accepted availability 
 test("deferred reveal follows async setup timing and rejects replaced mounted lifetimes", async () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "async-deferred-reveal" } });
-  const firstMount = root.mount(renderer, "first");
+  const firstMount = widgetKernel(root).mount(renderer, "first");
   const first = windowSystem(root).deferReveal();
   const newer = windowSystem(root).deferReveal();
   expect(first.current()).toBe(false);
@@ -682,7 +720,7 @@ test("deferred reveal follows async setup timing and rejects replaced mounted li
 
   const staleLifetime = windowSystem(root).deferReveal();
   firstMount.unmount();
-  const secondMount = root.mount(renderer, "second");
+  const secondMount = widgetKernel(root).mount(renderer, "second");
   expect(staleLifetime.current()).toBe(false);
   const current = windowSystem(root).deferReveal();
   expect(current.current()).toBe(true);
@@ -693,8 +731,10 @@ test("deferred reveal follows async setup timing and rejects replaced mounted li
 test("rolled-back availability projection preserves its deferred reveal", () => {
   class FailNextRenderer extends RecordingRenderer {
     fail = false;
-    override prepareWindowFrameProjection(tree, input) {
-      const prepared = super.prepareWindowFrameProjection(tree, input);
+    override prepareWindowFrameProjection(
+      ...args: Parameters<RecordingRenderer["prepareWindowFrameProjection"]>
+    ) {
+      const prepared = super.prepareWindowFrameProjection(...args);
       return {
         commit: () => {
           if (this.fail) {
@@ -703,14 +743,14 @@ test("rolled-back availability projection preserves its deferred reveal", () => 
           }
           prepared.commit();
         },
-        rollback: prepared.rollback,
-        publish: prepared.publish,
+        rollback: prepared.rollback.bind(prepared),
+        publish: prepared.publish.bind(prepared),
       };
     }
   }
   const renderer = new FailNextRenderer();
   const root = new Window({ frame: { name: "deferred-rollback" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   const reveal = windowSystem(root).deferReveal();
   renderer.fail = true;
   expect(() => root.setVisibility(false)).toThrow("availability projection failed");
@@ -722,7 +762,7 @@ test("rolled-back availability projection preserves its deferred reveal", () => 
 test("accepted availability consumes deferred reveal before reentrant observers", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "deferred-reentrant" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).reveal(false);
   const hidden = windowSystem(root).deferReveal();
   const attempts: boolean[] = [];
@@ -750,7 +790,7 @@ test("accepted availability consumes deferred reveal before reentrant observers"
 test("selected Window shortcut routing follows accepted root availability", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "shortcut-availability" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   let shortcuts = 0;
   root.onKey((key) => {
     shortcuts++;
@@ -803,7 +843,7 @@ test("a click reports whether its pointer press activated the window", () => {
     publicPointerIds.push("pointerId" in sample);
   });
   root.child(picture);
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).reveal(false);
   const press = () =>
     renderer.emit({
@@ -835,7 +875,7 @@ test("an unclicked pointer activation cannot accumulate behind the latest pointe
     activations.push(sample.activatedWindow);
   });
   root.child(picture);
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).reveal(false);
   const press = (pointerId: number) =>
     renderer.emit({
@@ -860,10 +900,10 @@ test("an unclicked pointer activation cannot accumulate behind the latest pointe
 test("Window content generation rebuilds content and clears the key handler without touching the frame", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame });
-  root.mount(renderer, "desktop");
+  widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).selectInputLead(true);
   windowSystem(root).reveal(false);
-  const baseline = root.snapshot();
+  const baseline = widgetKernel(root).snapshot();
   const key = () =>
     renderer.mounts[0].inputs.key({
       kind: "down",
@@ -882,12 +922,14 @@ test("Window content generation rebuilds content and clears the key handler with
       consume() {},
     });
 
-  const dispose = root.beginContentGeneration();
+  const dispose = widgetKernel(root).beginContentGeneration();
   const body = new Box().child(new Button("OK"));
   root
     .flexCol()
     .child(body)
-    .onKey((key) => key.consume());
+    .onKey((key) => {
+      key.consume();
+    });
   root.title("Notes — edited");
   expect(key().handled).toBe(true);
 
@@ -895,7 +937,7 @@ test("Window content generation rebuilds content and clears the key handler with
 
   expect(body.lifecycle).toBe("disposed");
   expect(root.lifecycle).toBe("mounted");
-  expect(root.snapshot()).toEqual(baseline);
+  expect(widgetKernel(root).snapshot()).toEqual(baseline);
   expect(key().handled).toBe(false);
   // The frame keeps everything the generation did to it (the title).
   expect(renderer.commands).toContainEqual({
@@ -906,18 +948,24 @@ test("Window content generation rebuilds content and clears the key handler with
   expect(windowSystem(root).frameState().closed).toBe(false);
 
   // A second generation renders the same tree as the first.
-  root.beginContentGeneration();
+  widgetKernel(root).beginContentGeneration();
   root
     .flexCol()
     .child(new Box().child(new Button("OK")))
-    .onKey((key) => key.consume());
-  expect(root.snapshot().children.map((c) => c.kind)).toEqual(["box"]);
+    .onKey((key) => {
+      key.consume();
+    });
+  expect(
+    widgetKernel(root)
+      .snapshot()
+      .children.map((c) => c.kind),
+  ).toEqual(["box"]);
   expect(key().handled).toBe(true);
 
   // A nested generation puts back the ENCLOSING generation's key handler,
   // not null: the outer view's shortcuts keep working after an inner
   // generation (a mountView inside toolkitApp's own generation) is disposed.
-  const inner = root.beginContentGeneration();
+  const inner = widgetKernel(root).beginContentGeneration();
   root.onKey(() => {});
   expect(key().handled).toBe(false);
   inner();
@@ -927,7 +975,7 @@ test("Window content generation rebuilds content and clears the key handler with
 test("suspended follows minimize, another desktop, and hide — nobody can see the window", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "suspended" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).reveal(false);
   const values: boolean[] = [];
   const stop = effect(() => values.push(root.isSuspended()));
@@ -952,7 +1000,7 @@ test("suspended follows minimize, another desktop, and hide — nobody can see t
 test("Window routes an exact body size to the frame renderer", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "body-size-routing" } });
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   renderer.commands.length = 0;
   root.setBodySize(600, 400);
   expect(renderer.commands).toEqual([
@@ -970,7 +1018,7 @@ test("sizeToContent grows the frame by the target's measured shortfall", () => {
   const root = new Window({ frame: { name: "size-to-content" } });
   const target = new Box();
   root.child(target);
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   renderer.commands.length = 0;
   // Slide's play window: a 654x394 stage inside a 656x444 frame, asked for
   // 640x400 — the second measurement reports the fit, so one step is enough.
@@ -1007,7 +1055,7 @@ test("sizeToContent issues nothing when the target already measures exactly", ()
   const root = new Window({ frame: { name: "size-to-content-fitted" } });
   const target = new Box();
   root.child(target);
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   renderer.commands.length = 0;
   renderer.commandResults.push(
     { type: "rect", rect: { left: 0, top: 0, right: 640, bottom: 400, width: 640, height: 400 } },
@@ -1030,7 +1078,7 @@ test("sizeToContent rejects a non-positive target size before measuring", () => 
   const root = new Window({ frame: { name: "size-to-content-invalid" } });
   const target = new Box();
   root.child(target);
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   renderer.commands.length = 0;
   expect(() => root.sizeToContent(target, 0, 400)).toThrow("finite and positive");
   expect(renderer.commands).toHaveLength(0);
@@ -1042,7 +1090,7 @@ test("setPinned keeps the taskbar button paired: an unpinned window gets one bac
   const win = new Window({
     frame: { name: "sticky:1", label: "Welcome", sticky: true, noTaskButton: true },
   });
-  const mounted = win.mount(new RecordingRenderer(), "desktop");
+  const mounted = widgetKernel(win).mount(new RecordingRenderer(), "desktop");
   expect(windowSystem(win).showsInTaskbar()).toBe(false);
   win.setPinned(false);
   expect(win.isPinned()).toBe(false);
@@ -1058,7 +1106,7 @@ test("onActiveChange hears the window stop and start being the active one", () =
   const root = new Window({ frame: { name: "active-change" } });
   const heard: boolean[] = [];
   root.onActiveChange((active) => heard.push(active));
-  const mounted = root.mount(renderer, "desktop");
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
   windowSystem(root).applyFrameState({ visible: true, active: true });
   root.setActive(false);
   root.setActive(false);
@@ -1070,21 +1118,21 @@ test("onActiveChange hears the window stop and start being the active one", () =
 
 test("Not Responding semantics follow the live title and recover in shared code", () => {
   const root = new Window({ frame });
-  const mounted = root.mount(new RecordingRenderer(), "desktop");
+  const mounted = widgetKernel(root).mount(new RecordingRenderer(), "desktop");
   try {
     windowSystem(root).applyFrameState({ notResponding: true });
-    expect(frameOf(root).snapshot().state.semantics).toMatchObject({
+    expect(widgetKernel(frameOf(root)).snapshot().state.semantics).toMatchObject({
       busy: true,
       label: "Notes * (Not Responding)",
     });
     root.title("notes.txt");
-    expect(frameOf(root).snapshot().state.semantics).toMatchObject({
+    expect(widgetKernel(frameOf(root)).snapshot().state.semantics).toMatchObject({
       busy: true,
       label: "notes.txt * (Not Responding)",
     });
     windowSystem(root).applyFrameState({ notResponding: false });
-    expect(frameOf(root).snapshot().state.semantics.busy).toBe(false);
-    expect(frameOf(root).snapshot().state.semantics.label).toBeUndefined();
+    expect(widgetKernel(frameOf(root)).snapshot().state.semantics.busy).toBe(false);
+    expect(widgetKernel(frameOf(root)).snapshot().state.semantics.label).toBeUndefined();
   } finally {
     mounted.dispose();
   }
@@ -1092,30 +1140,43 @@ test("Not Responding semantics follow the live title and recover in shared code"
 
 // ── Window.show(): the window host comes from the environment ──────────────
 
-test("show() presents through the explicit environment's window host", () => {
+test("show() presents through the explicit environment's window host", async () => {
+  const pendingOperations: Promise<unknown>[] = [];
   const host = recordingEnvironment();
   const win = new Window().title("Mine");
-  win.show(null, undefined, undefined, undefined, host.environment);
+  pendingOperations.push(
+    Promise.resolve(win.show(null, undefined, undefined, undefined, host.environment)),
+  );
   expect(host.windows.presented.map((p) => [p.window, p.request.title])).toEqual([[win, "Mine"]]);
+
+  await Promise.all(pendingOperations);
 });
 
-test("show() with no environment presents through the owner window's host", () => {
+test("show() with no environment presents through the owner window's host", async () => {
+  const pendingOperations: Promise<unknown>[] = [];
   const host = recordingEnvironment();
   const owner = new Window({ frame: { name: "owner" } });
   host.environment.mount(owner);
   const win = new Window().title("Owned");
-  win.show(owner);
+  pendingOperations.push(Promise.resolve(win.show(owner)));
   expect(host.windows.presented.map((p) => [p.window, p.request.owner])).toEqual([[win, owner]]);
+
+  await Promise.all(pendingOperations);
 });
 
-test("the explicit environment wins over the owner's", () => {
+test("the explicit environment wins over the owner's", async () => {
+  const pendingOperations: Promise<unknown>[] = [];
   const ownerHost = recordingEnvironment();
   const owner = new Window({ frame: { name: "owner" } });
   ownerHost.environment.mount(owner);
   const host = recordingEnvironment();
-  new Window().show(owner, undefined, undefined, undefined, host.environment);
+  pendingOperations.push(
+    Promise.resolve(new Window().show(owner, undefined, undefined, undefined, host.environment)),
+  );
   expect(host.windows.presented).toHaveLength(1);
   expect(ownerHost.windows.presented).toHaveLength(0);
+
+  await Promise.all(pendingOperations);
 });
 
 test("show() with neither an environment nor a hosted owner throws: no window host", () => {

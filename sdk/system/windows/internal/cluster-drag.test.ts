@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
@@ -55,7 +56,10 @@ async function cluster(scale: number) {
   lead.setGeometry({ left: 100, top: 100 });
   reflowCluster("probe");
   const id = frameSystem(lead).frameId();
-  const tree = host.renderer.mounts.find((mounted) => mounted.root.id === id)!;
+  const tree = requiredFixtureValue(
+    host.renderer.mounts.find((mounted) => mounted.root.id === id),
+    "Expected fixture value in cluster-drag.test.ts",
+  );
   const emit = (event: Parameters<typeof tree.events>[0] extends infer E ? E : never) =>
     host.renderer.emit(event, tree);
   return {

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../../../std/testing/required.ts";
 import { describe, test, expect } from "bun:test";
 import { parseMacBinary, buildMacBinary, crc16xmodem } from "./macbinary.ts";
 import { foldIngest, inspect } from "./index.ts";
@@ -49,21 +51,26 @@ describe("parseMacBinary", () => {
     expect(bytes.length % 128).toBe(0);
     const h = parseMacBinary(bytes, bytes.length);
     expect(h).not.toBeNull();
-    expect(h!.name).toBe("TeachText");
-    expect(h!.type).toBe("APPL");
-    expect(h!.creator).toBe("ttxt");
-    expect(h!.dataLength).toBe(15);
-    expect(h!.rsrcLength).toBe(20);
-    expect(h!.crcValid).toBe(true);
+    expect(requireFixture(h, "macbinary.test.ts:52: expected h").name).toBe("TeachText");
+    expect(requireFixture(h, "macbinary.test.ts:53: expected h").type).toBe("APPL");
+    expect(requireFixture(h, "macbinary.test.ts:54: expected h").creator).toBe("ttxt");
+    expect(requireFixture(h, "macbinary.test.ts:55: expected h").dataLength).toBe(15);
+    expect(requireFixture(h, "macbinary.test.ts:56: expected h").rsrcLength).toBe(20);
+    expect(requireFixture(h, "macbinary.test.ts:57: expected h").crcValid).toBe(true);
     // Fork extents: data right after the header, rsrc on the next
     // 128-byte boundary.
-    expect(h!.dataOffset).toBe(128);
-    expect(h!.rsrcOffset).toBe(256);
+    expect(requireFixture(h, "macbinary.test.ts:60: expected h").dataOffset).toBe(128);
+    expect(requireFixture(h, "macbinary.test.ts:61: expected h").rsrcOffset).toBe(256);
   });
 
   test("finder flags recombine from high+low bytes", () => {
     const bytes = fixture({ finderFlags: 0x4400 }); // invisible + custom icon
-    expect(parseMacBinary(bytes, bytes.length)!.finderFlags).toBe(0x4400);
+    expect(
+      requireFixture(
+        parseMacBinary(bytes, bytes.length),
+        "macbinary.test.ts:66: expected parseMacBinary(bytes, bytes.length)",
+      ).finderFlags,
+    ).toBe(0x4400);
   });
 
   test("rejects a corrupted CRC", () => {
@@ -88,7 +95,10 @@ describe("parseMacBinary", () => {
 
 describe("foldIngest", () => {
   test("folds a .bin into one record with xattrs + rsrc fork", async () => {
-    const plan = foldIngest("TeachText.bin", fixture())!;
+    const plan = requireFixture(
+      foldIngest("TeachText.bin", fixture()),
+      'macbinary.test.ts:91: expected foldIngest("TeachText.bin", fixture())',
+    );
     expect(plan).not.toBeNull();
     expect(plan.nameHint).toBe("TeachText");
     const rec = plan.record as RecLike;
@@ -98,18 +108,31 @@ describe("foldIngest", () => {
     expect(rec.macCreator).toBe("ttxt");
     expect(rec.icon).toEqual({ base: "px-apple" });
     expect(plan.record).not.toHaveProperty("kind");
-    expect(await rec.blob!.text()).toBe("data-fork-bytes");
-    expect(await rec.forks!.rsrc!.text()).toBe("rsrc-fork-bytes-here");
+    expect(await requireFixture(rec.blob, "macbinary.test.ts:100: expected rec.blob").text()).toBe(
+      "data-fork-bytes",
+    );
+    expect(
+      await requireFixture(
+        requireFixture(rec.forks, "macbinary.test.ts:101: expected rec.forks").rsrc,
+        "macbinary.test.ts:101: expected rec.forks!.rsrc",
+      ).text(),
+    ).toBe("rsrc-fork-bytes-here");
   });
 
   test("empty resource fork omits the forks bag", () => {
-    const plan = foldIngest("x.bin", fixture({ rsrc: new Uint8Array(0) }))!;
+    const plan = requireFixture(
+      foldIngest("x.bin", fixture({ rsrc: new Uint8Array(0) })),
+      'macbinary.test.ts:105: expected foldIngest("x.bin", fixture({ rsrc: new Uint8Array(0) }))',
+    );
     expect((plan.record as RecLike).forks).toBeUndefined();
     expect(plan.record.icon).toEqual({ base: "px-apple" });
   });
 
   test("slashes in the Mac name can't become path segments", () => {
-    const plan = foldIngest("x.bin", fixture({ name: "Read Me 1/2" }))!;
+    const plan = requireFixture(
+      foldIngest("x.bin", fixture({ name: "Read Me 1/2" })),
+      'macbinary.test.ts:111: expected foldIngest("x.bin", fixture({ name: "Read Me 1/2" }))',
+    );
     expect(plan.nameHint).toBe("Read Me 1-2");
   });
 
@@ -120,9 +143,9 @@ describe("foldIngest", () => {
 
 describe("inspect", () => {
   const io = {
-    readBlob: async () => null,
-    readFork: async () => null,
-    readHead: async () => null,
+    readBlob: () => fixturePromise(() => null),
+    readFork: () => fixturePromise(() => null),
+    readHead: () => fixturePromise(() => null),
   };
 
   test("folded record: fields + openWith from the record alone", async () => {
@@ -139,11 +162,23 @@ describe("inspect", () => {
     expect(det.openWith).toBe("executor");
     expect(det.icon).toBe("px-apple");
     expect(det.description).toContain("application");
-    expect(det.section!.title).toBe("Classic Mac");
-    expect(det.section!.fields.Type).toBe("APPL");
-    expect(det.section!.fields["Resource Fork"]).toBe("2.0 KB");
-    expect(det.section!.fields.Invisible).toBe("Yes");
-    expect(det.section!.covers).toContain("macType");
+    expect(requireFixture(det.section, "macbinary.test.ts:141: expected det.section").title).toBe(
+      "Classic Mac",
+    );
+    expect(
+      requireFixture(det.section, "macbinary.test.ts:142: expected det.section").fields.Type,
+    ).toBe("APPL");
+    expect(
+      requireFixture(det.section, "macbinary.test.ts:143: expected det.section").fields[
+        "Resource Fork"
+      ],
+    ).toBe("2.0 KB");
+    expect(
+      requireFixture(det.section, "macbinary.test.ts:144: expected det.section").fields.Invisible,
+    ).toBe("Yes");
+    expect(
+      requireFixture(det.section, "macbinary.test.ts:145: expected det.section").covers,
+    ).toContain("macType");
   });
 
   test("raw .bin on any mount parses via io", async () => {
@@ -151,11 +186,13 @@ describe("inspect", () => {
     const blob = new Blob([bytes]);
     const det = (await inspect(
       { path: "/Discs/CD/TeachText.bin", name: "TeachText.bin" },
-      { ...io, readBlob: async () => blob },
+      { ...io, readBlob: () => fixturePromise(() => blob) },
     )) as DetLike;
     expect(det.mime).toBe("application/x-macbinary");
     expect(det.openWith).toBe("executor");
-    expect(det.section!.fields.Creator).toBe("ttxt");
+    expect(
+      requireFixture(det.section, "macbinary.test.ts:157: expected det.section").fields.Creator,
+    ).toBe("ttxt");
   });
 
   test("hfs disk image claims only with a real volume signature", async () => {
@@ -164,13 +201,13 @@ describe("inspect", () => {
     withSig[1025] = 0x44;
     const det = (await inspect(
       { path: "/Home/System.dsk", name: "System.dsk" },
-      { ...io, readHead: async () => withSig },
+      { ...io, readHead: () => fixturePromise(() => withSig) },
     )) as DetLike;
     expect(det.openWith).toBe("executor");
     expect(
       await inspect(
         { path: "/Home/random.img", name: "random.img" },
-        { ...io, readHead: async () => new Uint8Array(1536) },
+        { ...io, readHead: () => fixturePromise(() => new Uint8Array(1536)) },
       ),
     ).toBeNull();
   });

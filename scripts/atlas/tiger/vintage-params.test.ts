@@ -1,0 +1,51 @@
+import { describe, expect, test } from "bun:test";
+import { SHP_WORKFLOW_POOL, vintageParams } from "./vintage-params.ts";
+
+describe("the vintage workflow's per-year parameters", () => {
+  test("a record year keeps the source and the build's default pool", () => {
+    for (const y of [1992, 1999, 2000, 2002, 2003, 2005, 2006])
+      for (const s of ["uchicago", "census"])
+        expect(vintageParams(y, s)).toEqual({ source: s, pool: null, note: null });
+  });
+
+  test("a shapefile year runs at the lower pool", () => {
+    expect(SHP_WORKFLOW_POOL).toBe(4);
+    for (let y = 2007; y <= 2024; y++)
+      expect(vintageParams(y, "uchicago")).toEqual({ source: "uchicago", pool: 4, note: null });
+  });
+
+  test("2025, which UChicago lacks, reads Census whatever was asked", () => {
+    const p = vintageParams(2025, "uchicago");
+    expect(p.source).toBe("census");
+    expect(p.pool).toBe(4);
+    expect(p.note).toContain("no UChicago copy");
+    expect(vintageParams(2025, "census")).toEqual({ source: "census", pool: 4, note: null });
+  });
+
+  test("a year with no edition, or another source, is refused", () => {
+    expect(() => vintageParams(2004, "uchicago")).toThrow(/not a TIGER source year/);
+    expect(() => vintageParams(2010, "dir:/x")).toThrow(/not uchicago or census/);
+  });
+
+  test("the CLI prints GITHUB_OUTPUT lines", () => {
+    const r = Bun.spawnSync([
+      process.execPath,
+      `${import.meta.dir}/vintage-params.ts`,
+      "--year",
+      "2025",
+      "--source",
+      "uchicago",
+    ]);
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout.toString()).toBe("source=census\npool=4\n");
+    const rt = Bun.spawnSync([
+      process.execPath,
+      `${import.meta.dir}/vintage-params.ts`,
+      "--year",
+      "1992",
+      "--source",
+      "census",
+    ]);
+    expect(rt.stdout.toString()).toBe("source=census\npool=\n");
+  });
+});

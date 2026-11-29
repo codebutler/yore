@@ -53,6 +53,8 @@ export function keySampleWithContextFrom(
     kind,
     key: event.key,
     code: event.code,
+    // Preserve the native legacy key code carried by the keyboard/IME protocol.
+    // oxlint-disable-next-line typescript/no-deprecated
     keyCode: event.keyCode,
     location: event.location,
     repeat: event.repeat,
@@ -62,8 +64,12 @@ export function keySampleWithContextFrom(
     meta: event.metaKey,
     ...context,
     composing: event.isComposing,
-    preventDefault: () => event.preventDefault(),
-    stopPropagation: () => event.stopPropagation(),
+    preventDefault: () => {
+      event.preventDefault();
+    },
+    stopPropagation: () => {
+      event.stopPropagation();
+    },
     consume: () => {
       event.preventDefault();
       event.stopPropagation();

@@ -1,6 +1,4 @@
-// Compose every portable browser section into one new native profile. The
-// section importers authenticate/validate their sources and read back what
-// they wrote. Nothing is visible at the destination until all of them pass.
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import {
   lstat,
   mkdir,
@@ -105,8 +103,10 @@ export async function validateTransferInventory(
   const keys = owners.map((owner) => `${owner.kind}:${owner.name}`);
   if (new Set(keys).size !== keys.length) throw new TypeError("Duplicate browser storage owner");
   const expected = await inspectBrowserProfileOwners({
-    indexedDB: { databases: async () => owners.filter((o) => o.kind === "indexeddb") },
-    caches: { keys: async () => owners.filter((o) => o.kind === "cache").map((o) => o.name) },
+    indexedDB: { databases: () => promiseFrom(() => owners.filter((o) => o.kind === "indexeddb")) },
+    caches: {
+      keys: () => promiseFrom(() => owners.filter((o) => o.kind === "cache").map((o) => o.name)),
+    },
     localStorage: { length: inventory.localSettingCount as number },
   });
   if (!isDeepStrictEqual(expected, inventory))
@@ -269,10 +269,9 @@ export async function composeNativeProfileTransfer(
     await stageNdkCacheTransfer(sources.ndkCache, join(temporary, "ndk-cache"));
     const receipts = Object.fromEntries(
       await Promise.all(
-        SECTIONS.map(async (section) => [
-          section,
-          await receipt(join(temporary, section), section),
-        ]),
+        SECTIONS.map(
+          async (section) => [section, await receipt(join(temporary, section), section)] as const,
+        ),
       ),
     );
     const settings = record(receipts.storage).settings;
@@ -325,7 +324,10 @@ async function passphraseFromStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of process.stdin) {
-    const bytes = Buffer.from(chunk);
+    const value: unknown = chunk;
+    if (typeof value !== "string" && !(value instanceof Uint8Array))
+      throw new TypeError("Identity passphrase input is not text or bytes");
+    const bytes = Buffer.from(value);
     size += bytes.length;
     if (size > 4096) throw new TypeError("Identity passphrase input is too large");
     chunks.push(bytes);

@@ -1,9 +1,9 @@
-import type { PaintState } from "../../../platform/renderer/types.ts";
-import type { WidgetNode } from "../../widget-kernel.ts";
-import { tablePaint } from "./table-values.ts";
 // Retained TableRow widget (#950). A part of a Table, made only by the table
 // and its parts (toolkit consolidation PR 5), so it is not a Toolbox control.
 
+import type { PaintState } from "../../../platform/renderer/types.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
+import { tablePaint } from "./table-values.ts";
 import { Widget } from "./widget.ts";
 import { makeTableCell, type TableCell } from "./table-cell.ts";
 import { makeTableHeaderCell, type TableHeaderCell } from "./table-header-cell.ts";
@@ -35,7 +35,9 @@ export class TableRow extends Widget {
   static {
     make = () => new TableRow();
     hold = (row) => void (row.#held ??= []);
-    release = (row) => row.#release();
+    release = (row) => {
+      row.#release();
+    };
   }
 
   /** Cells made while the row is held, not yet in it. */

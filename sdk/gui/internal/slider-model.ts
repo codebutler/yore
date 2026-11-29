@@ -38,6 +38,6 @@ export function sliderState(control: Readonly<ControlState>) {
   const nearest = distance / increment + ((distance % increment) * 2n >= increment ? 1n : 0n);
   const last = (hi - lo) / increment;
   const snapped = lo + (nearest > last ? last : nearest) * increment;
-  const value = Number(`${snapped}e${exponent}`);
+  const value = Number(`${String(snapped)}e${String(exponent)}`);
   return { min, max, step, value };
 }

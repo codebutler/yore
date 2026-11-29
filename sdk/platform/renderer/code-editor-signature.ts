@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import type { CodeEditorSignatureHelp } from "./code-editor-contract.ts";
 import type { TextRangeState } from "./types.ts";
 
@@ -13,7 +14,7 @@ export function signatureText(help: CodeEditorSignatureHelp): {
   help.signatures.forEach((signature, index) => {
     lines.push(signature.label);
     if (index === help.active) {
-      const parameter = signature.parameters[help.activeParameter];
+      const parameter = itemAt(signature.parameters, help.activeParameter);
       if (parameter) {
         const start = Math.max(0, Math.min(signature.label.length, parameter.start));
         const end = Math.max(start, Math.min(signature.label.length, parameter.end));

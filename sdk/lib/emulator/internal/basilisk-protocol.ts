@@ -57,6 +57,30 @@ export function dirtyBitmapByteLength(diskBytes: number): number {
   return Math.ceil(nBlocks / 8);
 }
 
+/**
+ * Mark the dirty-bitmap bits covering blocks restored from a saved overlay.
+ *
+ * The disk the engine boots is base + overlay, and `saveDisk` packs only the
+ * blocks whose bit is set. Without this, a session's save holds just that
+ * session's writes and replaces the previous overlay, so every earlier
+ * session's changes revert to the base image.
+ */
+export function markRestoredBlocks(
+  bits: Uint8Array,
+  indices: Iterable<number>,
+  blockSize: number = DISK_BLOCK_SIZE,
+): void {
+  for (const index of indices) {
+    const first = Math.floor((index * blockSize) / DISK_BLOCK_SIZE);
+    const last = Math.floor(((index + 1) * blockSize - 1) / DISK_BLOCK_SIZE);
+    for (let b = first; b <= last; b++) {
+      const byte = b >> 3;
+      if (byte >= bits.length) break;
+      bits[byte] = (bits[byte] ?? 0) | (1 << (b & 7));
+    }
+  }
+}
+
 /** Reset per-tick input fields after the emulator has consumed them. */
 export function resetInputBuffer(i32: Int32Array): void {
   i32[INPUT.mousePositionFlag] = 0;
@@ -102,3 +126,21 @@ export function releaseUiLock(i32: Int32Array): void {
   Atomics.store(i32, INPUT.lock, LOCK.READY_FOR_EMUL_THREAD);
   Atomics.notify(i32, INPUT.lock);
 }
+
+/** Messages emitted by this worker's workerApi and media/ExtFS bridge. */
+export type BasiliskWorkerEvent =
+  | { readonly type: "video"; readonly w: number; readonly h: number }
+  | { readonly type: "exit"; readonly reason?: string; readonly failed?: boolean }
+  | { readonly type: "xpram"; readonly bytes: Uint8Array }
+  | { readonly type: "engine-log"; readonly line: string; readonly err?: boolean }
+  | { readonly type: "disk-activity"; readonly kind: "hdd" | "cdrom"; readonly id: string }
+  | { readonly type: "net-send"; readonly frame: Uint8Array }
+  | { readonly type: "ether-init"; readonly mac: string }
+  | { readonly type: "clip-out"; readonly text: string }
+  | { readonly type: "cd-ack"; readonly op: "insert" | "eject" }
+  | { readonly type: "cd-ejected" }
+  | {
+      readonly type: "extfs-flush";
+      readonly files: readonly { readonly relPath: string; readonly bytes: ArrayBuffer }[];
+      readonly dirs?: readonly string[];
+    };

@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { Canvas } from "../../sdk/gui/toolkit.ts";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { canvasDrawing, claimCanvasDrawing } from "../../sdk/gui/canvas-surface.ts";
@@ -19,14 +20,16 @@ const nativeTest = library ? test : test.skip;
 nativeTest(
   "native binding preserves actual Brush byte restore, fill, snapshot and PNG calls",
   () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(required(library, "scripts/native/skia-brush.test.ts:22"));
     const kit = owner.kit;
-    const surface = kit.MakeSurface(3, 2)!;
+    const surface = required(kit.MakeSurface(3, 2), "scripts/native/skia-brush.test.ts:24");
     const canvas = claimCanvasDrawing(new Canvas().backing(3, 2));
     const renderer = new RecordingRenderer();
     renderer.command = (_tree, command) => {
       if (command.type !== "canvas-surface") throw new Error("Unexpected command");
-      return executeCanvasDrawing(kit, surface, command.action, () => surface.flush());
+      return executeCanvasDrawing(kit, surface, command.action, () => {
+        surface.flush();
+      });
     };
     canvas.mount(renderer, "native-brush");
     const target = canvasDrawing(canvas);
@@ -71,7 +74,9 @@ nativeTest(
       const encoded = encodeBrushSurface(target);
       const image = decodeBrushImage(target, encoded);
       surface.getCanvas().clear(kit.WHITE);
-      target.paint((p) => p.drawImage(image, 0, 0));
+      target.paint((p) => {
+        p.drawImage(image, 0, 0);
+      });
       expect(readBrushPixels(target).data.slice(0, 4)).toEqual(
         Uint8ClampedArray.of(12, 34, 56, 255),
       );

@@ -10,27 +10,32 @@ import {
   move as vfsMove,
   mkdir as vfsMkdir,
   appFolderIcon,
+  appDataFolder,
   pathFor,
 } from "../../files.ts";
 
-const ROOT = "/Home/Library/Mail";
+// The mailbox lives in mail's data folder; asked at call time (the
+// filesystem binds after this module loads).
+function mailRoot(): string {
+  return appDataFolder("mail");
+}
 const ROOT_ICON = appFolderIcon("px-mail");
 export const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
 
 function folderPath(folder: string) {
-  return `${ROOT}/${folder}`;
+  return `${mailRoot()}/${folder}`;
 }
 
 async function ensureFolder(folder: string) {
   const entries: [string, { icon?: typeof ROOT_ICON } | undefined][] = [
-    [ROOT, { icon: ROOT_ICON }],
+    [mailRoot(), { icon: ROOT_ICON }],
     [folderPath(folder), undefined],
   ];
   for (const [path, opts] of entries) {
     try {
       await vfsMkdir(path, opts);
     } catch (err) {
-      const code = (err as { code?: string })?.code;
+      const code = (err as { code?: string } | null | undefined)?.code;
       if (code !== "EEXIST" && code !== "EISDIR") {
         const existing = await vfsStat(path).catch(() => null);
         if (!existing) throw err;
@@ -43,7 +48,9 @@ export async function ensureAllFolders() {
   for (const f of FOLDERS) await ensureFolder(f);
 }
 
-function sanitizeName(s: string | undefined) {
+function sanitizeName(s: unknown) {
+  // Stored legacy subjects retain native coercion, including conversion failures.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const out = String(s || "")
     .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
     .trim();
@@ -54,7 +61,7 @@ async function uniquePath(path: string) {
   const existing = await vfsStat(path).catch(() => null);
   if (!existing) return path;
   for (let i = 2; i < 1000; i++) {
-    const candidate = `${path}-${i}`;
+    const candidate = `${path}-${String(i)}`;
     const hit = await vfsStat(candidate).catch(() => null);
     if (!hit) return candidate;
   }
@@ -109,7 +116,9 @@ export async function writeMessage(folder: string, envelope: StoredEnvelope) {
   const name = sanitizeName(envelope.subject);
   const path = await uniquePath(`${folderPath(folder)}/${name}`);
   const entry = await vfsWrite(path, recordFor(envelope));
-  return { id: entry.id!, path: entry.path }; // fresh write always yields an inode id
+  const id = entry.id;
+  if (id == null) throw new Error("Mail write returned no inode id");
+  return { id, path: entry.path };
 }
 
 export async function readEnvelope(id: string) {
@@ -163,10 +172,15 @@ export async function findInboxLetters(): Promise<Map<string, StoredEnvelope>> {
 // affordance is suppressed because env.from is null.
 const SEED_FLAG_KEY = "mail.seeded";
 
-export async function seedDefaultsIfNeeded(identity: {
-  pubkey: string;
-  screenName: string | null;
-}) {
+export async function seedDefaultsIfNeeded(
+  identity:
+    | {
+        pubkey: string;
+        screenName: string | null;
+      }
+    | null
+    | undefined,
+) {
   try {
     if (readLocalStorage(SEED_FLAG_KEY)) return;
   } catch {
@@ -176,7 +190,7 @@ export async function seedDefaultsIfNeeded(identity: {
     writeLocalStorage(SEED_FLAG_KEY, String(Date.now()));
   } catch {}
   const envelope: StoredEnvelope = {
-    msgId: "yore-welcome-" + Date.now(),
+    msgId: "yore-welcome-" + String(Date.now()),
     from: undefined,
     fromName: "Yore",
     to: identity?.pubkey || undefined,
@@ -197,7 +211,7 @@ export async function seedDefaultsIfNeeded(identity: {
       "  · Click a column header to sort the message list",
       "  · Right-click your address to copy it",
       "",
-      "Your messages live in /Home/Library/Mail/ in the file system.",
+      `Your messages live in ${mailRoot()}/ in the file system.`,
       "You can drag them around in Filer just like any other file.",
       "",
       "— Yore",

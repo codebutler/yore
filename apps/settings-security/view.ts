@@ -93,7 +93,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   const summaryLine = computed(() => {
     const n = perms.get().length + programs.get().length;
     if (!n) return "No saved script decisions";
-    return n === 1 ? "1 saved script decision" : `${n} saved script decisions`;
+    return n === 1 ? "1 saved script decision" : `${String(n)} saved script decisions`;
   });
 
   const header = new Box()
@@ -236,6 +236,9 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 }
 
 export function buildSecurityView(window: Window): SecurityView {
-  const { refresh, dispose } = mountView(window, (cx) => securityView(cx));
+  const {
+    handle: { refresh },
+    dispose,
+  } = mountView(window, (cx) => securityView(cx));
   return { refresh, dispose };
 }

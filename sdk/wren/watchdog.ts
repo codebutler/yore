@@ -53,7 +53,9 @@ export function createWatchdog(opts: {
 }): Watchdog {
   const timers: WatchdogTimers = opts.timers ?? {
     setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
-    clearTimeout: (handle) => globalThis.clearTimeout(handle as number),
+    clearTimeout: (handle) => {
+      globalThis.clearTimeout(handle as number);
+    },
   };
   let busy = 0;
   let parkedCalls = 0;
@@ -64,7 +66,8 @@ export function createWatchdog(opts: {
 
   const computing = () => busy > 0 && parkedCalls === 0 && !paused;
 
-  const state = () => `busy=${busy} parked=${parkedCalls} paused=${paused} expired=${expired}`;
+  const state = () =>
+    `busy=${String(busy)} parked=${String(parkedCalls)} paused=${String(paused)} expired=${String(expired)}`;
 
   function stopClock() {
     if (timer !== null) {
@@ -78,7 +81,7 @@ export function createWatchdog(opts: {
     stopClock();
     if (disposed || expired || !computing()) return;
     const armed = wallMs();
-    wdbg(`clock armed (${opts.budgetMs} ms)`, state());
+    wdbg(`clock armed (${String(opts.budgetMs)} ms)`, state());
     timer = timers.setTimeout(() => {
       timer = null;
       if (disposed || !computing()) {

@@ -26,7 +26,9 @@ export function releaseBrowserFiles(): Promise<void> {
     const failures: unknown[] = [];
     for (const stop of [() => browserFiles.browserFileSystem.dispose(), stopBroadcast, unbind]) {
       try {
-        await stop();
+        // Keep the cleanup turn boundary even for synchronous disposers.
+        stop();
+        await Promise.resolve();
       } catch (error) {
         failures.push(error);
       }

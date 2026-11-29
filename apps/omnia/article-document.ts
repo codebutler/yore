@@ -47,7 +47,7 @@ export function xrefTitle(href: string): string | null {
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -296,12 +296,12 @@ export function articleDocument(title: string, html: string): OmniaArticle {
           const path = attrs.get("data-omnia-img");
           const nationPath = attrs.get("data-omnia-nation");
           if (path !== undefined && figure) {
-            const key = `figure:${figures.length}`;
+            const key = `figure:${String(figures.length)}`;
             figures.push({ key, path });
             figure.source = key;
             figure.alt = attrs.get("alt") ?? "";
           } else if (nationPath !== undefined) {
-            const key = `nation:${nations.length}`;
+            const key = `nation:${String(nations.length)}`;
             nations.push({ key, path: nationPath });
             blocks.push({
               kind: "image",

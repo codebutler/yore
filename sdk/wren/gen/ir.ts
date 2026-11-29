@@ -3,7 +3,7 @@
 // typed host adapters. Plain data, no compiler objects, so it can be printed
 // (`--explain`) and tested.
 
-import type { EventCoalesceTag } from "./tags.ts";
+import type { EventCoalesceTag, FormulaTag, PaintSurfaceTag } from "./tags.ts";
 
 /** A wire type: the `t.*` vocabulary (sdk/wren/bindings/types.ts). */
 export type TypeIR = {
@@ -28,6 +28,9 @@ export type TypeIR = {
       /** `any` on the wire that follows changes to this (a VM rule's
        *  `bind`/`each` argument): `t.follows`, for the editor's types. */
       readonly follows?: TypeIR;
+      /** With `follows`: the value itself is taken too (a list's
+       *  `items(source)` reads a bare List as well as a cell holding one). */
+      readonly orValue?: true;
       /** `any` on the wire that must be a std/signal Signal holding this (a
        *  `link` argument: a cell that can be written back): `t.cell`. */
       readonly cell?: TypeIR;
@@ -77,6 +80,11 @@ export interface FieldIR {
   readonly tsName: string;
   readonly type: TypeIR;
   readonly description: string;
+  /** `@wren-formula`: a spec's String field a designer evaluates per item. */
+  readonly formula?: FormulaTag;
+  /** `@wren-rows-from`: the value of this spec field under which the rows
+   *  come from Items. */
+  readonly rowsFrom?: string;
 }
 
 export interface ParamIR {
@@ -97,6 +105,15 @@ export interface ParamIR {
   readonly lifetime?:
     | { readonly kind: "once" | "held" }
     | { readonly kind: "member"; readonly member: string };
+}
+
+/** One `@wren-spec`: its stored key, the method that takes it, its editor
+ *  and its JSON default (the method's `@wren-default`). */
+export interface SpecIR {
+  readonly key: string;
+  readonly member: string;
+  readonly editor?: string;
+  readonly default?: string;
 }
 
 export interface DocIR {
@@ -132,6 +149,27 @@ export interface MethodIR extends FunctionIR {
   readonly vm?:
     | { readonly kind: "bind"; readonly setter: string; readonly negate?: boolean }
     | { readonly kind: "each" }
+    /** `items(source) {|item, index| … }`: a list with the on-request rows
+     *  API keeps one row per item of a list, kept by identity (std/signal's
+     *  `rows_`). With `default` (a class that declares the rows API and its
+     *  own `@wren-template default=<render>`) the block is optional: one
+     *  member with no block renders each item's text, as `itemsDefault`
+     *  does. */
+    | {
+        readonly kind: "items";
+        readonly default?: { readonly render: string; readonly alignment: boolean };
+        /** `@wren-rows`: the rows are values handed whole to this setter
+         *  (std/signal's `valueRows_`), not widgets built on request. */
+        readonly values?: string;
+      }
+    /** `items(source)` with no block: the rows a `@wren-template
+     *  default=<render>` class shows for an item given no row of its own
+     *  (`render(item.toString)`). With `alignment`, an ancestor's own
+     *  one-argument `items` (Widget's alignment) still takes a String. */
+    | { readonly kind: "itemsDefault"; readonly render: string; readonly alignment: boolean }
+    /** `linkSelectedItem(cell)` / `bindSelectedItem(source)`: the picked
+     *  row's item, through std/signal's `pick_`. */
+    | { readonly kind: "selectedItem"; readonly mode: "link" | "bind" }
     | {
         readonly kind: "link";
         readonly setter: string;
@@ -141,6 +179,9 @@ export interface MethodIR extends FunctionIR {
   /** The page is told, never asked: the call is a one-way post (a property
    *  setter, a `@wren-nowait` member), so the fiber does not park on it. */
   readonly nowait?: boolean;
+  /** Wren statements the VM runs after the fluent host call (the bindings'
+   *  `after`): VM state that follows it (a list's pick made in code). */
+  readonly after?: string;
   /** Its own type parameters (`each(of T)`), named by `param` in its
    *  params' types. */
   readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];
@@ -153,6 +194,9 @@ export interface PropIR extends DocIR {
   readonly readOnly: boolean;
   /** A zero-argument TypeScript method read as a Wren getter (`toString()`). */
   readonly viaMethod?: boolean;
+  /** Answered in the VM over std/signal (`selectedItem`: the item whose
+   *  row is picked, through `pick_`); nothing of the host's backs it. */
+  readonly vm?: { readonly kind: "selectedItem" };
   /** Sugar over the class's own methods, answered in the VM: the getter
    *  calls `get` (a reader: `text()`, `isDisabled()`), the setter calls the
    *  one-parameter fluent method `set` (`text(value)`). Nothing extra
@@ -169,6 +213,10 @@ export interface PropIR extends DocIR {
     readonly tag: string;
     readonly default?: string;
   };
+  /** What reading the property gives back, when narrower than what its
+   *  setter takes (`type`): a sugar property's reader's result (a Label's
+   *  text takes runs and reads back a String). */
+  readonly reads?: TypeIR;
   readonly sugar?: {
     readonly get: string;
     readonly set: string | null;
@@ -264,12 +312,58 @@ export interface ClassIR extends DocIR {
      *  the widget lays its children out itself (a Toolbar) rather than by
      *  Row/Column properties the designer edits. */
     readonly flow?: { readonly direction: "row" | "column"; readonly own: boolean };
+    /** `@wren-container flow=<row> [columns=<row>] [rowSizes=<row>]`: a
+     *  placed container its own rows can make flow (a Box). */
+    readonly flowBy?: {
+      readonly direction: string;
+      readonly columns?: string;
+      readonly rowSizes?: string;
+    };
     /** `@wren-slot`s: named child containers, in declaration order. */
     readonly slots?: readonly SlotIR[];
   };
+  /** `@wren-template` on the hook that asks for rows: a designer's row
+   *  template fills the rows (`default`: the member whose rows show with no
+   *  template; `across`: the enum setter and value that lay the rows out
+   *  across; `picks`: the boolean setter saying a row may be picked). A
+   *  subclass inherits each field it does not give itself. */
+  readonly template?: {
+    readonly default?: string;
+    readonly across?: { readonly key: string; readonly value: string };
+    readonly picks?: string;
+  };
+  /** `@wren-exclusive-group <setter>`: the fluent one-string member that
+   *  names the set of exclusive options a control is in. A subclass
+   *  inherits it. */
+  readonly exclusiveGroup?: string;
+  /** `@wren-paint-surface`: the control shows a picture, painted by a
+   *  program in `event` (drawing with the sample's `painter`) or by itself.
+   *  A subclass inherits it; a private ancestor's folds into its subclass. */
+  readonly paintSurface?: PaintSurfaceTag;
+  /** `@wren-placed`: the fluent calls a control gets in a fixed box on a
+   *  form, in order. A subclass inherits them (its own list replaces them). */
+  readonly placed?: readonly (readonly [string, ...(string | number)[]])[];
+  /** `@wren-design-outline <reader>`: falsy means the control shows nothing
+   *  of itself, and a designer outlines it. A subclass inherits it. */
+  readonly designOutline?: string;
+  /** `@wren-role container`: the designer's one plain container. Not inherited. */
+  readonly role?: "container";
+  /** `@wren-spec`s: structured design properties, each handed whole to a
+   *  fluent method of one record (the record's fields are the schema). A
+   *  subclass inherits them. */
+  readonly specs?: readonly SpecIR[];
+  /** `@wren-rows`: the fluent setter `items` hands its row values to. A
+   *  subclass inherits it. */
+  readonly rowsSetter?: string;
+  /** `@wren-rows dim=<field>`: the row's boolean a designer's sketched
+   *  copies set. */
+  readonly rowsDim?: string;
   /** `@wren-tray`: a non-visual class Wrench's component tray holds an
    *  instance of (F16 § 4); the tag's text names its glyph (`icon=clock`). */
   readonly tray?: { readonly spec: string };
+  /** `@wren-tray-dispose <member>`: the instance method, taking nothing,
+   *  that lets a tray item go when its form unloads (a Timer's `cancel`). */
+  readonly trayDispose?: string;
   /** An override the superclass generates (`Radio.checked`) whose own
    *  `@wren-design`/`@wren-default` refine that row for this class, by
    *  member name. */
@@ -322,6 +416,10 @@ export interface ServicePropIR extends DocIR {
   readonly name: string;
   readonly tsName: string;
   readonly type: TypeIR;
+  /** An app service's bus property: its topic and initial value (JSON), as
+   *  its declaration `property(topic, initial)` writes them. The adapter
+   *  reads the topic's cell itself, so reading it never loads the app. */
+  readonly bus?: { readonly topic: string; readonly initial: string };
 }
 
 /** One tagged TypeScript module and what it generates. */
@@ -334,12 +432,32 @@ export interface ModuleIR {
   readonly service: ServiceIR | null;
   /** `@wren-thread vm`: the host side runs in the VM's own thread. */
   readonly thread?: "vm";
+  /** An app's own service (`apps/<id>/wren.ts`): the app id. Its host
+   *  adapter reaches the app at run time through the app's instance
+   *  (`wrenService`), never by importing it. */
+  readonly app?: string;
   /** Classes declared in this module (exported, or reached through a type). */
   readonly classes: readonly ClassIR[];
 }
 
+/** A public declaration left out of Wren (`@wren-ts-only` /
+ *  `@wren-after-release`), and why. Help's API Reference shows the reason
+ *  on the declaration's Wren page. */
+export interface LeftOutIR {
+  /** `Name` (a module export, a class) or `Class.member` (a member, a
+   *  field of a value interface; `Class.constructor`), named where it is
+   *  declared. */
+  readonly key: string;
+  readonly kind: "ts-only" | "after-release";
+  readonly reason: string;
+  /** The repo-relative file that declares it. */
+  readonly file: string;
+}
+
 export interface ProgramIR {
   readonly modules: readonly ModuleIR[];
+  /** Every declaration the tags leave out of Wren, by key. */
+  readonly leftOut: readonly LeftOutIR[];
 }
 
 /** Every class of the program, by Wren name. */

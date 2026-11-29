@@ -11,6 +11,7 @@ import { desktopEnvironment } from "../../system/environment/internal/ui-environ
 import { fromEngineUrl } from "./url.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { readLocalStorage } from "../../platform/storage.ts";
+import { requiredItem } from "../../std/array.ts";
 
 export interface GeckoContextMenuFlags {
   link?: boolean;
@@ -27,7 +28,7 @@ export interface GeckoContextMenuInfo {
   pageUrl: string;
   canBack: boolean;
   canForward: boolean;
-  flags: GeckoContextMenuFlags;
+  flags?: GeckoContextMenuFlags;
   linkUrl?: string;
   linkText?: string;
   imageUrl?: string;
@@ -41,17 +42,18 @@ export interface GeckoContextMenuInfo {
   mediaEngineUrl?: string;
 }
 
+/** Delegated results are opaque and forwarded unchanged (including promises). */
 export interface GeckoChromeActions {
-  back: () => void;
-  forward: () => void;
-  reload: () => void;
-  selectAll: () => void;
-  copyText: (text: string) => void;
-  cut: () => void;
-  paste: () => void;
-  navigate: (displayUrl: string) => void;
-  newWindow: (displayUrl: string) => void;
-  saveUrl: (displayUrl: string, options?: { document?: boolean }) => void;
+  back: () => unknown;
+  forward: () => unknown;
+  reload: () => unknown;
+  selectAll: () => unknown;
+  copyText: (text: string) => unknown;
+  cut: () => unknown;
+  paste: () => unknown;
+  navigate: (displayUrl: string) => unknown;
+  newWindow: (displayUrl: string) => unknown;
+  saveUrl: (displayUrl: string, options?: { document?: boolean }) => unknown;
 }
 
 /** Menu row the builder emits (pure, so it is tested headless); opening
@@ -59,7 +61,7 @@ export interface GeckoChromeActions {
 export interface GeckoMenuItem {
   label?: string;
   icon?: string;
-  action?: () => void;
+  action?: () => unknown;
   disabled?: boolean;
   separator?: boolean;
 }
@@ -86,7 +88,7 @@ export function dbg(...args: unknown[]): void {
 
 /** Reverse a Necko/engine URL to the display URL (file://, yore://, http(s)). */
 export function displayUrlFromEngine(engineUrl: string, zones: string[]): string {
-  const raw = String(engineUrl || "").trim();
+  const raw = (engineUrl || "").trim();
   if (!raw) return raw;
   const r = fromEngineUrl(raw, zones);
   if (r.kind === "unknown") return raw;
@@ -129,12 +131,13 @@ export function engineToViewport(
 }
 
 function pushSep(items: GeckoMenuItem[]): void {
-  if (items.length && !items[items.length - 1]!.separator) items.push({ separator: true });
+  if (items.length && !requiredItem(items, items.length - 1).separator)
+    items.push({ separator: true });
 }
 
 function trimSeps(items: GeckoMenuItem[]): GeckoMenuItem[] {
-  while (items.length && items[0]!.separator) items.shift();
-  while (items.length && items[items.length - 1]!.separator) items.pop();
+  while (items.length && requiredItem(items, 0).separator) items.shift();
+  while (items.length && requiredItem(items, items.length - 1).separator) items.pop();
   return items;
 }
 
@@ -469,7 +472,7 @@ export function confirmExButtons(
   const labels = [t0, t1, t2].filter((x): x is string => !!x);
   return {
     okLabel: labels[0] || "OK",
-    cancelLabel: labels.length > 1 ? labels[labels.length - 1]! : null,
+    cancelLabel: labels.length > 1 ? requiredItem(labels, labels.length - 1) : null,
     extra: labels.length > 2 ? labels.slice(1, -1) : [],
   };
 }
@@ -496,7 +499,7 @@ export async function handlePrompt(
       return { ok: true };
     case "confirm": {
       const ok = await confirmDialog(message, { title, parent, signal });
-      return { ok: !!ok };
+      return { ok };
     }
     case "prompt": {
       const value = await promptDialog(message, {

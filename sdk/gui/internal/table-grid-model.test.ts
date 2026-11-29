@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { memoryWidgetState } from "./host-services.ts";
 import { TableGridModel } from "./table-grid-model.ts";
@@ -58,7 +59,14 @@ describe("TableGridModel", () => {
     first.reorderColumn("size", "name", false);
     first.resizeColumn("size", 135, true);
     expect([...values.keys()]).toEqual(["yore-table.audit-table"]);
-    expect(JSON.parse(values.get("yore-table.audit-table")!)).toEqual({
+    expect(
+      JSON.parse(
+        requiredFixtureValue(
+          values.get("yore-table.audit-table"),
+          'table sorting, order, and sizing round-trip through the store it is given requires values.get("yore-table.audit-table")',
+        ),
+      ),
+    ).toEqual({
       sorting: [{ id: "name", desc: false }],
       columnSizing: { size: 135 },
       columnOrder: ["size", "name"],

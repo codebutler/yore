@@ -136,7 +136,7 @@ jobs:
       - name: typecheck # parallel tsc projects + no-DOM / purity gates
         if: ${{ !cancelled() }}
         run: bun run typecheck
-      # The ISO builder (sdk/system/files/internal/iso-builder.ts) shells out to xorriso, so the
+      # The ISO builder (scripts/lib/iso-builder.ts) shells out to xorriso, so the
       # disc-package round-trip tests need the CLI present. Installed right
       # before the step that needs it (not up front) so an apt transient
       # can't block lint/typecheck from running and reporting.

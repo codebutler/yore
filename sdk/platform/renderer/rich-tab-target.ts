@@ -4,6 +4,7 @@
 // else Tab is left to focus traversal. The innermost of the two wins: a list
 // inside a cell indents, a table inside a list item moves between cells.
 
+import { itemAt } from "../../std/array.ts";
 import type {
   RichTextTreeNode,
   RichTextTreePoint,
@@ -34,11 +35,12 @@ function ancestors(root: RichTextTreeNode, point: RichTextTreePoint) {
 /** The cells of a table in reading order (rows across row groups). */
 function cells(table: RichTextTreeNode, path: readonly number[]) {
   const out: { node: RichTextTreeNode; path: readonly number[] }[] = [];
-  const row = (node: RichTextTreeNode, at: readonly number[]) =>
+  const row = (node: RichTextTreeNode, at: readonly number[]) => {
     node.childNodes.forEach((cell, index) => {
       if (cell.namespace === html && cellTags.has(cell.tagName ?? ""))
         out.push({ node: cell, path: [...at, index] });
     });
+  };
   table.childNodes.forEach((child, index) => {
     if (child.tagName === "TR") row(child, [...path, index]);
     else if (["THEAD", "TBODY", "TFOOT"].includes(child.tagName ?? ""))
@@ -72,7 +74,7 @@ export function richTabTarget(
     if (!table) return null;
     const all = cells(table.node, table.path);
     const at = all.findIndex((cell) => cell.node === node);
-    const next = all[at + (backward ? -1 : 1)];
+    const next = itemAt(all, at + (backward ? -1 : 1));
     if (!next) return null;
     return {
       kind: "cell",

@@ -1,7 +1,5 @@
-// @ts-nocheck
 import { describe, expect, test } from "bun:test";
 import {
-  DROPLETS_DIR,
   dropletStem,
   dropletIdForStem,
   isDropletId,
@@ -55,13 +53,17 @@ describe("isDropletEntry / dropletIdForEntry", () => {
     const entry = {
       type: "wren",
       creator: "droplet:Auto",
-      path: DROPLETS_DIR + "/Auto.wren",
+      path: "/Home/Library/scripts/Droplets/Auto.wren",
     };
     expect(isDropletEntry(entry)).toBe(true);
     expect(dropletIdForEntry(entry)).toBe("droplet:Auto");
   });
   test("plain scribe-owned wren file is not a droplet route", () => {
-    const entry = { type: "wren", creator: "scribe", path: DROPLETS_DIR + "/Auto.wren" };
+    const entry = {
+      type: "wren",
+      creator: "scribe",
+      path: "/Home/Library/scripts/Droplets/Auto.wren",
+    };
     expect(isDropletEntry(entry)).toBe(false);
     expect(dropletIdForEntry(entry)).toBe(null);
   });
@@ -156,7 +158,7 @@ describe("made apps route like droplets", () => {
     const entry = {
       type: "wrench",
       creator: "droplet:Stopwatch",
-      path: DROPLETS_DIR + "/Stopwatch.wrench",
+      path: "/Home/Library/scripts/Droplets/Stopwatch.wrench",
     };
     expect(isDropletEntry(entry)).toBe(true);
     expect(dropletIdForEntry(entry)).toBe("droplet:Stopwatch");

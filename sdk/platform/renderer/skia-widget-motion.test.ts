@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -16,7 +17,10 @@ const kit = await init({
 });
 
 test("Skia presents the Start menu's percentage slide over the declared duration", () => {
-  const surface = kit.MakeSurface(80, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 80),
+    "skia-widget-motion.test.ts:19: expected kit.MakeSurface(80, 80)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const menu = new Box().absolute().left(5).top(5).w(20).h(20);
@@ -354,7 +358,10 @@ test("a new background and shadow fade from transparency", () => {
 });
 
 test("Skia paints the brightness transition's presented value", () => {
-  const surface = kit.MakeSurface(20, 20)!;
+  const surface = requireFixture(
+    kit.MakeSurface(20, 20),
+    "skia-widget-motion.test.ts:357: expected kit.MakeSurface(20, 20)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Box().w(20).h(20).background(Color.hex("#283c50"));
@@ -403,7 +410,9 @@ test("Skia paints the brightness transition's presented value", () => {
       alphaType: kit.AlphaType.Unpremul,
       colorSpace: kit.ColorSpace.SRGB,
     });
-    expect(Array.from(pixel!)).toEqual([60, 90, 120, 255]);
+    expect(
+      Array.from(requireFixture(pixel, "skia-widget-motion.test.ts:406: expected pixel")),
+    ).toEqual([60, 90, 120, 255]);
   } finally {
     mounted.dispose();
     text.dispose();

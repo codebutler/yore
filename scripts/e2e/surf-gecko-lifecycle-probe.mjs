@@ -1,4 +1,24 @@
 #!/usr/bin/env node
+import { z } from "zod";
+import {
+  geckoPointerSchema,
+  geckoRectSchema,
+  geckoPointSchema,
+} from "./lib/gecko-report-schemas.mjs";
+const stateSchema = z.looseObject({
+  workers: z.number(),
+  aliveWorkers: z.number(),
+  lastWorkerTerminationAt: z.number(),
+  destroyStartedAt: z.number().nullable(),
+  destroyReturnedAt: z.number().nullable(),
+  module: z.boolean(),
+  startingModule: z.boolean(),
+  scriptUrl: z.boolean(),
+  sockets: z.number(),
+  queue: z.number(),
+  destroyed: z.boolean(),
+  settled: z.boolean(),
+});
 // Real-engine resource lifetime checks. All browser control uses the pinned CLI.
 // BASE POINTER OUT [baseline]. Baseline records the leak without asserting cleanup.
 import { spawnSync } from "node:child_process";
@@ -14,24 +34,31 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
   encoding: "utf8",
 });
 if (scope.status !== 0) throw Error(scope.stderr);
-const session = `${scope.stdout.trim()}-${process.pid}`;
-const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const session = `${scope.stdout.trim()}-${String(process.pid)}`;
+const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
 const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.meta.url), "utf8");
 const browserArgs = [process.env.AGENT_BROWSER_ARGS, "--js-flags=--expose-gc"]
   .filter(Boolean)
   .join(",");
+/** @type {Record<string,unknown>&{session:string,image:z.infer<typeof geckoPointerSchema>["image"],checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[]}} */
 const report = {
   session,
   image: { ...pointer.image, url: process.env.GECKO_PROBE_ISO_URL || pointer.image.url },
   checks: [],
   errors: [],
 };
+/** @param {string} name */
 function stage(name) {
-  const detail = evaluate(
-    "({url:location.href,timeOrigin:performance.timeOrigin,probe:!!globalThis.lifecycleProbe,ready:document.readyState,importEvents:globalThis.lifecycleProbe?.importEvents||[]})",
-  );
+  const detail = z
+    .record(z.string(), z.unknown())
+    .parse(
+      evaluate(
+        "({url:location.href,timeOrigin:performance.timeOrigin,probe:!!globalThis.lifecycleProbe,ready:document.readyState,importEvents:globalThis.lifecycleProbe?.importEvents||[]})",
+      ),
+    );
   console.log(JSON.stringify({ stage: name, ...detail }));
 }
+/** @param {string[]} args @param {string} [input] */
 function command(args, input) {
   const r = spawnSync(cli, ["--session", session, "--pin-tab", ...args], {
     input,
@@ -43,14 +70,34 @@ function command(args, input) {
   if (r.status !== 0) throw Error(r.stderr || r.stdout || String(r.error));
   return r.stdout.trim();
 }
+/** @param {string} source @returns {unknown} */
 function evaluate(source) {
-  const r = JSON.parse(command(["--json", "eval", "--stdin"], source));
-  if (!r.success) throw Error(r.error);
+  const r = z
+    .looseObject({
+      success: z.boolean(),
+      error: z.string().nullable().optional(),
+      data: z
+        .looseObject({
+          result: z.unknown().optional(),
+          lifecycle: z
+            .looseObject({
+              relaunchedBrowser: z.boolean().optional(),
+              restartedBackground: z.boolean().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
+    })
+    .parse(JSON.parse(command(["--json", "eval", "--stdin"], source)));
+  if (!r.success) throw Error(r.error ?? "agent-browser evaluation failed");
+  if (!r.data) throw new Error("agent-browser evaluation omitted its data envelope");
   if (r.data.lifecycle?.relaunchedBrowser || r.data.lifecycle?.restartedBackground)
     console.log(JSON.stringify({ stage: "driver restart", lifecycle: r.data.lifecycle }));
   return r.data.result;
 }
+/** @param {number} ms */
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+/** @param {string} source @param {number} [timeout] */
 async function until(source, timeout = 60000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -60,20 +107,25 @@ async function until(source, timeout = 60000) {
   }
   throw Error(`Timed out: ${source}`);
 }
+/** @param {string} name @param {unknown} ok @param {unknown} [detail] */
 function check(name, ok, detail) {
   report.checks.push({ name, ok: !!ok, detail });
   if (!ok) report.errors.push(name);
   console.log(JSON.stringify(report.checks.at(-1)));
   if (!ok) throw Error(name);
 }
-const state = (i) => evaluate(`lifecycleProbe.state(${i})`);
+/** @param {number} i */
+const state = (i) => stateSchema.parse(evaluate(`lifecycleProbe.state(${String(i)})`));
+/** @param {number} i */
 async function opened(i) {
-  await until(`lifecycleProbe.instances[${i}]?.g.cmd && lifecycleProbe.instances[${i}].ready`);
-  await until(`lifecycleProbe.instances[${i}].g.loadSettled`);
-  await until(`lifecycleProbe.instances[${i}].g.canvas.style.visibility === 'visible'`);
-  check(`instance ${i} owns live engine workers`, state(i).aliveWorkers > 0, state(i));
-  const title = evaluate(`lifecycleProbe.instances[${i}].g.evalChrome('document.title')`);
-  check(`instance ${i} renders fixture`, title === "Gecko picker probe", title);
+  await until(
+    `lifecycleProbe.instances[${String(i)}]?.g.cmd && lifecycleProbe.instances[${String(i)}].ready`,
+  );
+  await until(`lifecycleProbe.instances[${String(i)}].g.loadSettled`);
+  await until(`lifecycleProbe.instances[${String(i)}].g.canvas.style.visibility === 'visible'`);
+  check(`instance ${String(i)} owns live engine workers`, state(i).aliveWorkers > 0, state(i));
+  const title = evaluate(`lifecycleProbe.instances[${String(i)}].g.evalChrome('document.title')`);
+  check(`instance ${String(i)} renders fixture`, title === "Gecko picker probe", title);
 }
 function openSurf() {
   // Await startup within one driver request. Issuing another command while
@@ -100,41 +152,45 @@ async function closeAll() {
   evaluate("import('/sdk/system/apps.ts').then(m=>m.killApp('surf')); true");
   await until("document.querySelectorAll('.yore-window[app=surf]').length===0");
 }
+/** @param {number} i */
 async function startAudio(i) {
   evaluate(
-    `lifecycleProbe.instances[${i}].g.evalChrome('(()=>{window.cleanupTicks=0;window.setInterval(()=>window.cleanupTicks++,25);globalThis.cleanupAudio=new AudioContext();const tone=cleanupAudio.createOscillator(),gain=cleanupAudio.createGain();gain.gain.value=0;tone.connect(gain).connect(cleanupAudio.destination);tone.start();document.addEventListener("pointerdown",()=>cleanupAudio.resume(),{once:true});cleanupAudio.resume();return "started"})()')`,
+    `lifecycleProbe.instances[${String(i)}].g.evalChrome('(()=>{window.cleanupTicks=0;window.setInterval(()=>window.cleanupTicks++,25);globalThis.cleanupAudio=new AudioContext();const tone=cleanupAudio.createOscillator(),gain=cleanupAudio.createGain();gain.gain.value=0;tone.connect(gain).connect(cleanupAudio.destination);tone.start();document.addEventListener("pointerdown",()=>cleanupAudio.resume(),{once:true});cleanupAudio.resume();return "started"})()')`,
   );
-  const box = evaluate(`lifecycleProbe.instances[${i}].g.canvas.getBoundingClientRect().toJSON()`);
+  const box = geckoRectSchema.parse(
+    evaluate(`lifecycleProbe.instances[${String(i)}].g.canvas.getBoundingClientRect().toJSON()`),
+  );
   command(["mouse", "move", String(Math.round(box.x + 20)), String(Math.round(box.y + 20))]);
   command(["mouse", "down"]);
   command(["mouse", "up"]);
   await until(
-    `lifecycleProbe.instances[${i}].g.mod.geckoAudio?.ready && !!lifecycleProbe.instances[${i}].g.mod.geckoAudio?.pending`,
+    `lifecycleProbe.instances[${String(i)}].g.mod.geckoAudio?.ready && !!lifecycleProbe.instances[${String(i)}].g.mod.geckoAudio?.pending`,
   );
   evaluate(
-    `lifecycleProbe.instances[${i}].audio=lifecycleProbe.instances[${i}].g.mod.geckoAudio.ctx; true`,
+    `lifecycleProbe.instances[${String(i)}].audio=lifecycleProbe.instances[${String(i)}].g.mod.geckoAudio.ctx; true`,
   );
-  check(`instance ${i} starts its audio bridge`, true);
+  check(`instance ${String(i)} starts its audio bridge`, true);
 }
+/** @param {number} i */
 async function cleaned(i) {
-  await until(`lifecycleProbe.instances[${i}].g.destroyed`);
+  await until(`lifecycleProbe.instances[${String(i)}].g.destroyed`);
   await pause(100);
-  const errors = evaluate("lifecycleProbe.cleanupErrors");
-  check(`instance ${i} teardown reports no errors`, errors.length === 0, errors);
+  const errors = z.array(z.string()).parse(evaluate("lifecycleProbe.cleanupErrors"));
+  check(`instance ${String(i)} teardown reports no errors`, errors.length === 0, errors);
   const result = state(i);
   check(
-    `instance ${i} releases workers and module`,
+    `instance ${String(i)} releases workers and module`,
     result.aliveWorkers === 0 && !result.module && !result.startingModule,
     result,
   );
-  if (evaluate(`!!lifecycleProbe.instances[${i}].audio`)) {
-    await until(`lifecycleProbe.instances[${i}].audio.state === 'closed'`);
-    check(`instance ${i} closes its audio context`, true);
+  if (evaluate(`!!lifecycleProbe.instances[${String(i)}].audio`)) {
+    await until(`lifecycleProbe.instances[${String(i)}].audio.state === 'closed'`);
+    check(`instance ${String(i)} closes its audio context`, true);
     // Do not make the observer retain a closed worklet/context during the heap check.
-    evaluate(`lifecycleProbe.instances[${i}].audio=null; true`);
+    evaluate(`lifecycleProbe.instances[${String(i)}].audio=null; true`);
   }
   check(
-    `instance ${i} releases sockets, script URL and queue`,
+    `instance ${String(i)} releases sockets, script URL and queue`,
     result.sockets === 0 && !result.scriptUrl && result.queue === 0,
     result,
   );
@@ -145,13 +201,21 @@ async function cleaned(i) {
     const attempts = [];
     let collected = false;
     for (let attempt = 1; attempt <= 12; attempt++) {
-      const gc = evaluate(
-        "(()=>{const start=performance.now();gc();return {at:performance.now(),durationMs:performance.now()-start}})()",
-      );
+      const gc = z
+        .looseObject({ at: z.number(), durationMs: z.number() })
+        .parse(
+          evaluate(
+            "(()=>{const start=performance.now();gc();return {at:performance.now(),durationMs:performance.now()-start}})()",
+          ),
+        );
       await pause(250);
-      const observation = evaluate(
-        `({at:performance.now(),collected:lifecycleProbe.instances[${i}].heap?.deref() === undefined})`,
-      );
+      const observation = z
+        .looseObject({ at: z.number(), collected: z.boolean() })
+        .parse(
+          evaluate(
+            `({at:performance.now(),collected:lifecycleProbe.instances[${String(i)}].heap?.deref() === undefined})`,
+          ),
+        );
       collected = observation.collected;
       attempts.push({
         attempt,
@@ -162,7 +226,7 @@ async function cleaned(i) {
       });
       if (collected) break;
     }
-    check(`instance ${i} releases shared heap for collection`, collected, {
+    check(`instance ${String(i)} releases shared heap for collection`, collected, {
       attempts,
       elapsedMs: Date.now() - startedAt,
       ownerBefore,
@@ -221,8 +285,10 @@ try {
     openSurf();
     await opened(4);
     await startAudio(4);
-    const position = evaluate(
-      `(()=>{let n=lifecycleProbe.instances[4].g.canvas;while(n){const w=n.closest?.('.yore-window');if(w){const b=w.querySelector('[aria-label="Close"], .yore-close');if(!b)throw Error('No close button');const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}}n=n.getRootNode()?.host}throw Error('No window')})()`,
+    const position = geckoPointSchema.parse(
+      evaluate(
+        `(()=>{let n=lifecycleProbe.instances[4].g.canvas;while(n){const w=n.closest?.('.yore-window');if(w){const b=w.querySelector('[aria-label="Close"], .yore-close');if(!b)throw Error('No close button');const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}}n=n.getRootNode()?.host}throw Error('No window')})()`,
+      ),
     );
     command(["mouse", "move", String(Math.round(position.x)), String(Math.round(position.y))]);
     command(["mouse", "down"]);
@@ -238,7 +304,7 @@ try {
       evaluate("lifecycleProbe.instances[3].g.evalChrome('window.cleanupTicks')"),
     );
     await until(
-      `lifecycleProbe.instances[3].g.evalChrome('window.cleanupTicks').then(value=>Number(value)>${ticks})`,
+      `lifecycleProbe.instances[3].g.evalChrome('window.cleanupTicks').then(value=>Number(value)>${String(ticks)})`,
       10000,
     );
     check("closing one instance preserves the other guest timers", true);
@@ -284,13 +350,19 @@ try {
     await cleaned(7);
     openSurf();
     await opened(8);
-    const guestRect = JSON.parse(
-      evaluate(
-        `lifecycleProbe.instances[8].g.evalChrome('JSON.stringify(document.querySelector("#single").getBoundingClientRect().toJSON())')`,
+    const guestRect = geckoRectSchema.parse(
+      JSON.parse(
+        z
+          .string()
+          .parse(
+            evaluate(
+              `lifecycleProbe.instances[8].g.evalChrome('JSON.stringify(document.querySelector("#single").getBoundingClientRect().toJSON())')`,
+            ),
+          ),
       ),
     );
-    const hostRect = evaluate(
-      "lifecycleProbe.instances[8].g.canvas.getBoundingClientRect().toJSON()",
+    const hostRect = geckoRectSchema.parse(
+      evaluate("lifecycleProbe.instances[8].g.canvas.getBoundingClientRect().toJSON()"),
     );
     command([
       "mouse",
@@ -326,12 +398,12 @@ try {
     command(["screenshot", ".yore-window[app=surf]", join(out, "recovered-window.png")]);
     await closeAll();
     await cleaned(11);
-    const cleanupErrors = evaluate("lifecycleProbe.cleanupErrors");
+    const cleanupErrors = z.array(z.string()).parse(evaluate("lifecycleProbe.cleanupErrors"));
     check("runtime cleanup reports no errors", cleanupErrors.length === 0, cleanupErrors);
   }
   command(["screenshot", join(out, "closed.png")]);
 } catch (error) {
-  report.errors.push(String(error.stack || error));
+  report.errors.push(String(error instanceof Error && error.stack ? error.stack : error));
   try {
     stage("failure");
     writeFileSync(join(out, "console.txt"), command(["console"]));

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { checkboxFixture } from "../../gui/internal/fixtures/checkbox.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
@@ -15,7 +16,10 @@ const kit = await init({
 function fixture(reducedMotion = true, radio = false) {
   let time = 0;
   const root = radio ? new Radio() : new Checkbox();
-  const surface = kit.MakeSurface(40, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(40, 40),
+    "skia-checkbox.test.ts:18: expected kit.MakeSurface(40, 40)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -69,13 +73,16 @@ function fixture(reducedMotion = true, radio = false) {
       const image = surface.makeImageSnapshot();
       try {
         return Array.from(
-          image.readPixels(0, 0, {
-            width: 14,
-            height: 14,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(0, 0, {
+              width: 14,
+              height: 14,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-checkbox.test.ts:72: expected image.readPixels(0, 0, { width: 14, height: 14, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB",
+          ),
         );
       } finally {
         image.delete();
@@ -118,13 +125,17 @@ test("Checkbox pointer leave preserves its active operation through re-entry and
 test("a partial Skia mount failure releases its tree and preserves existing roots", () => {
   const host = fixture();
   const second = new Checkbox();
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const syncImages = SkiaTree.prototype.syncImages;
   try {
     SkiaTree.prototype.syncImages = function () {
       throw new Error("scripted mount failure");
     };
     expect(() => second.mount(host.renderer, host.target)).toThrow("scripted mount failure");
-    expect(() => host.renderer.tree(second.id)).toThrow(`No Skia tree mounted for ${second.id}`);
+    expect(() => host.renderer.tree(second.id)).toThrow(
+      `No Skia tree mounted for ${String(second.id)}`,
+    );
     expect(host.renderer.tree(host.root.id)).toBe(host.tree);
     expect(host.tree.stopped).toBe(false);
   } finally {
@@ -314,7 +325,10 @@ test("radio mark scales in and out on the host clock", () => {
 
 test("labeled checkbox reserves chrome and gap before the text", async () => {
   const { root, bare, label } = checkboxFixture();
-  const surface = kit.MakeSurface(120, 48)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 48),
+    "skia-checkbox.test.ts:317: expected kit.MakeSurface(120, 48)",
+  );
   const font = await Bun.file(
     fileURLToPath(new URL("../../../fonts/gf-22.woff2", import.meta.url)),
   ).arrayBuffer();

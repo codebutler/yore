@@ -70,14 +70,14 @@ export const openNativeWorkerWebGL: NativeWorkerWebGLModule["openNativeWorkerWeb
     throw error;
   }
   // A simulated loss is reported like a real one, but waits for restoreContext().
-  const buffer: NativeDrawingBuffer = Object.create(drawing, {
+  const buffer = Object.create(drawing, {
     lose: {
       value() {
         drawing.lose();
         announceLoss(false);
       },
     },
-  });
+  }) as NativeDrawingBuffer; // Same drawing-buffer prototype; only loss notification is wrapped.
   const version = surface.version ?? 1;
   const gl = createNativeWebGL(buffer, undefined, version);
   setNativeWebGLRestoreHandler(gl, () => setTimeout(restore, 0));

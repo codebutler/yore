@@ -81,7 +81,7 @@ export interface VfsPluginManifest {
 // (origName survives VFS writes; name is the fallback for read-only
 // mounts). Shared by plugin manifests so each claims() stays a one-liner.
 export function entryHasExt(entry: ClaimEntry | null | undefined, exts: string[]) {
-  const name = String(entry?.origName || entry?.name || "").toLowerCase();
+  const name = (entry?.origName || entry?.name || "").toLowerCase();
   return exts.some((e) => name.endsWith("." + e));
 }
 
@@ -101,7 +101,7 @@ const PLUGINS: VfsPluginManifest[] = [
     // Folded records carry macType; raw suspects match by extension
     // (.bin MacBinary, .sit/.hqx archives, raw HFS disk images).
     claims: (entry) =>
-      typeof entry?.macType === "string" ||
+      typeof entry.macType === "string" ||
       entryHasExt(entry, ["bin", "sit", "hqx", "img", "dsk", "hfv"]),
     foldClaims: (name) => /\.bin$/i.test(name),
     module: () => import("./plugins/classic-mac/index.ts"),
@@ -123,7 +123,7 @@ export function loadPlugin(p: VfsPluginManifest): Promise<VfsPlugin> {
   if (!hit) {
     hit = p.module();
     loaded.set(p.id, hit);
-    hit.catch(() => loaded.delete(p.id));
+    void hit.catch(() => loaded.delete(p.id));
   }
   return hit;
 }

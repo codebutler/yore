@@ -293,4 +293,6 @@ export const InputDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  placed: [["minW", 0]],
+  order: 30,
 };

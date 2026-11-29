@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -31,11 +32,11 @@ for (const hazard of [
   "group opacity",
 ] as const)
   for (const scale of [1, 2])
-    test(`scroll raster handles stationary ${hazard} at DPR ${scale}`, () => {
+    test(`scroll raster handles stationary ${hazard} at DPR ${String(scale)}`, () => {
       // Transparent gaps expose the stationary backdrop. Moving pixels from the
       // composited window would move it too, even though scene/state is unchanged.
       const rows = Array.from({ length: 20 }, (_, i) =>
-        new Text(`Row ${i}`)
+        new Text(`Row ${String(i)}`)
           .h(24)
           .flexNone()
           .background(Color.rgb(100, 160, 220).withOpacity(0.3)),
@@ -81,7 +82,10 @@ for (const hazard of [
       const root = new Window({ frame: { name: "Copy hazards", width: 250, height: 220 } }).child(
         body,
       );
-      const surface = kit.MakeSurface(400 * scale, 300 * scale)!;
+      const surface = requirePresent(
+        kit.MakeSurface(400 * scale, 300 * scale),
+        "kit.MakeSurface(400 * scale, 300 * scale)",
+      );
       const text = new SkiaText(kit, { ui: face });
       const renderer = new SkiaWidgetRenderer();
       const mount = root.mount(renderer, {
@@ -151,13 +155,16 @@ for (const hazard of [
           expect(probe.stats.full).toBe(5);
         }
         const pixels = () =>
-          surface.getCanvas().readPixels(0, 0, {
-            width: surface.width(),
-            height: surface.height(),
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Premul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!;
+          requirePresent(
+            surface.getCanvas().readPixels(0, 0, {
+              width: surface.width(),
+              height: surface.height(),
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Premul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "surface.getCanvas().readPixels(0, 0, {\n            width: surface.width(),\n            height: surface.height(),\n            colorType: kit.ColorType.RGBA_8888,\n            alphaType: kit.AlphaType.Premul,\n            colorSpace: kit.ColorSpace.SRGB,\n          })",
+          );
         const actual = pixels();
         probe.stop();
         renderer.draw(tree);
@@ -174,9 +181,9 @@ for (const hazard of [
 
 for (const policy of ["strict", "offscreen", "sampled"] as const)
   for (const scale of [1, 1.5, 2])
-    test(`scroll raster experiment preserves pixels and restores hooks at DPR ${scale} (${policy})`, () => {
+    test(`scroll raster experiment preserves pixels and restores hooks at DPR ${String(scale)} (${policy})`, () => {
       const rows = Array.from({ length: 30 }, (_, i) =>
-        new Text(`Row ${i}`)
+        new Text(`Row ${String(i)}`)
           .h(24)
           .flexNone()
           .background(Color.rgb(i % 2 ? 210 : 230, 220, 240)),
@@ -187,7 +194,10 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
       const root = new Window({ frame: { name: "Scroll copy", width: 250, height: 220 } }).child(
         scroller,
       );
-      const surface = kit.MakeSurface(400 * scale, 300 * scale)!;
+      const surface = requirePresent(
+        kit.MakeSurface(400 * scale, 300 * scale),
+        "kit.MakeSurface(400 * scale, 300 * scale)",
+      );
       const text = new SkiaText(kit, { ui: face });
       const renderer = new SkiaWidgetRenderer();
       let frameRequests = 0;
@@ -216,10 +226,20 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
       root.reveal(false);
       renderer.draw(tree);
       const methods = [
+        // Exact method identity checks verify probe stop restores the original functions.
+        // oxlint-disable-next-line typescript/unbound-method
         tree.prepare,
+        // Exact method identity checks verify probe stop restores the original functions.
+        // oxlint-disable-next-line typescript/unbound-method
         tree.blit,
+        // Exact method identity checks verify probe stop restores the original functions.
+        // oxlint-disable-next-line typescript/unbound-method
         tree.scrollTo,
+        // Exact method identity checks verify probe stop restores the original functions.
+        // oxlint-disable-next-line typescript/unbound-method
         tree.invalidate,
+        // Exact method identity checks verify probe stop restores the original functions.
+        // oxlint-disable-next-line typescript/unbound-method
         tree.invalidateNode,
       ];
       const measure = policy === "sampled";
@@ -249,7 +269,7 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
         for (const frame of probe.stats.frames) {
           if (!measure) expect(frame.timings).toBeUndefined();
           else {
-            const { totalMs, ...parts } = frame.timings!;
+            const { totalMs, ...parts } = requirePresent(frame.timings, "frame.timings");
             expect(Object.values(parts).every((ms) => Number.isFinite(ms) && ms >= 0)).toBe(true);
             expect(Object.values(parts).reduce((sum, ms) => sum + ms, 0)).toBeCloseTo(totalMs, 5);
           }
@@ -298,10 +318,12 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
           // Use the real paint collector with controlled dependency versions.
           // The WebGL oracle separately exercises actual atlas transitions.
           const cache = tree.masks.cache;
+          // Forward paint.apply(this,args) and restore the exact original in finally.
+          // oxlint-disable-next-line typescript/unbound-method
           const paint = tree.painter.paint;
           tree.painter.paint = function (...args) {
             cache.noteAtlasVariant("scroll-probe-visible");
-            return paint.apply(this, args);
+            paint.apply(this, args);
           };
           try {
             tree.invalidate();
@@ -336,7 +358,7 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
             expect(probe.stats.full).toBe(full + 3);
             tree.painter.paint = function (...args) {
               cache.noteAtlasVariant("scroll-probe-visible");
-              return paint.apply(this, args);
+              paint.apply(this, args);
             };
             tree.invalidate();
             draw(90);
@@ -348,7 +370,7 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
                 cache.atlasRevision++;
                 cache.atlasVersions.set("scroll-probe-visible", 3);
               }
-              return paint.apply(this, args);
+              paint.apply(this, args);
             };
             const copies = probe.stats.copied;
             draw(100);
@@ -381,10 +403,20 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
         probe.stop();
         probe.stop();
         expect([
+          // Exact method identity checks verify probe stop restores the original functions.
+          // oxlint-disable-next-line typescript/unbound-method
           tree.prepare,
+          // Exact method identity checks verify probe stop restores the original functions.
+          // oxlint-disable-next-line typescript/unbound-method
           tree.blit,
+          // Exact method identity checks verify probe stop restores the original functions.
+          // oxlint-disable-next-line typescript/unbound-method
           tree.scrollTo,
+          // Exact method identity checks verify probe stop restores the original functions.
+          // oxlint-disable-next-line typescript/unbound-method
           tree.invalidate,
+          // Exact method identity checks verify probe stop restores the original functions.
+          // oxlint-disable-next-line typescript/unbound-method
           tree.invalidateNode,
         ]).toEqual(methods);
         for (const key of ["prepare", "blit", "scrollTo", "invalidate", "invalidateNode"])
@@ -402,8 +434,10 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
         const control = installScrollRasterProbe(tree, () => scroller.id, "full", false, policy);
         try {
           renderer.draw(tree);
-          const actual = pixels()!;
-          expect(actual.every((value, i) => value === expected![i])).toBe(true);
+          const actual = requirePresent(pixels(), "pixels()");
+          expect(
+            actual.every((value, i) => value === requirePresent(expected, "expected")[i]),
+          ).toBe(true);
           expect(control.stats.full).toBe(1);
           expect(control.stats.copied).toBe(0);
         } finally {

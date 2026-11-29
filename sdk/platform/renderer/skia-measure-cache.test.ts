@@ -1,3 +1,5 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { SkiaMeasureCache } from "./skia-measure-cache.ts";
 import { SkiaDeferredMeasure, type TextMeasureRequest } from "./skia-deferred-measure.ts";
@@ -65,18 +67,24 @@ test("long text estimates immediately, shapes once per width, then publishes exa
   await Bun.sleep(0);
   expect(calls).toBe(1);
   const exact = { ...metrics, width: 98, height: 900 };
-  pending.shift()!(exact);
+  requireFixture(pending.shift(), "skia-measure-cache.test.ts:69: expected pending.shift()")(exact);
   await Bun.sleep(0);
   expect(changes).toBe(1);
   expect(calls).toBe(2);
   expect(cache.measure(request)).toEqual(exact);
-  pending.shift()!(metrics);
+  requireFixture(
+    pending.shift(),
+    "skia-measure-cache.test.ts:74: expected pending.shift()",
+  )(metrics);
   await Bun.sleep(0);
   cache.measure({ ...request, style: { size: 30 } });
   await Bun.sleep(0);
   expect(calls).toBe(3);
   cache.dispose();
-  pending.shift()!(metrics);
+  requireFixture(
+    pending.shift(),
+    "skia-measure-cache.test.ts:80: expected pending.shift()",
+  )(metrics);
   await Bun.sleep(0);
   expect(changes).toBe(2);
 });
@@ -124,7 +132,10 @@ test("full queue leaves the 65th waiting request estimated and permits later adm
   await Bun.sleep(0);
   for (let i = 1; i <= 65; i++) f.cache.measure({ ...request, width: i });
   for (let i = 0; i < 65; i++) {
-    f.pending.shift()!(metrics);
+    requireFixture(
+      f.pending.shift(),
+      "skia-measure-cache.test.ts:128: expected f.pending.shift()",
+    )(metrics);
     await Bun.sleep(0);
   }
   expect(f.calls).toHaveLength(65); // running + 64 waiting
@@ -133,7 +144,10 @@ test("full queue leaves the 65th waiting request estimated and permits later adm
   await Bun.sleep(0);
   expect(f.calls.at(-1)?.width).toBe(65);
   f.cache.dispose();
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:137: expected f.pending.shift()",
+  )(metrics);
 });
 
 test("evicted queued work is discarded before worker submission", async () => {
@@ -143,14 +157,23 @@ test("evicted queued work is discarded before worker submission", async () => {
   f.cache.measure({ ...request, text: "b".repeat(5000) });
   f.cache.measure({ ...request, text: "c".repeat(5000) });
   f.cache.measure({ ...request, text: "d".repeat(5000) });
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:147: expected f.pending.shift()",
+  )(metrics);
   await Bun.sleep(0);
   expect(f.calls[1].text[0]).toBe("c");
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:150: expected f.pending.shift()",
+  )(metrics);
   await Bun.sleep(0);
   expect(f.calls[2].text[0]).toBe("d");
   f.cache.dispose();
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:154: expected f.pending.shift()",
+  )(metrics);
 });
 
 test("queue bounds retained input size, including the running request", async () => {
@@ -159,16 +182,25 @@ test("queue bounds retained input size, including the running request", async ()
   await Bun.sleep(0);
   f.cache.measure({ ...request, text: "b".repeat(5000) });
   f.cache.measure({ ...request, text: "c".repeat(5000) });
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:163: expected f.pending.shift()",
+  )(metrics);
   await Bun.sleep(0);
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:165: expected f.pending.shift()",
+  )(metrics);
   await Bun.sleep(0);
   expect(f.calls).toHaveLength(2);
   f.cache.measure({ ...request, text: "c".repeat(5000) });
   await Bun.sleep(0);
   expect(f.calls).toHaveLength(3);
   f.cache.dispose();
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:172: expected f.pending.shift()",
+  )(metrics);
 });
 
 test("superseded revisions drop queued work and only dependent live windows invalidate", async () => {
@@ -183,12 +215,18 @@ test("superseded revisions drop queued work and only dependent live windows inva
   f.cache.measure({ ...request, text: "old".repeat(2000) }, owner);
   version++;
   f.cache.measure({ ...request, text: "new".repeat(2000) }, owner);
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:187: expected f.pending.shift()",
+  )(metrics);
   await Bun.sleep(0);
   expect(unrelated).toBe(1);
   expect(updates).toBe(0);
   expect(f.calls[1].text.startsWith("new")).toBe(true);
-  f.pending.shift()!(metrics);
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:192: expected f.pending.shift()",
+  )(metrics);
   await Bun.sleep(0);
   expect(updates).toBe(1);
   expect(unrelated).toBe(1);
@@ -221,7 +259,10 @@ test("styled long input clips the sample and snapshots ranges for worker measure
   await Bun.sleep(0);
   expect(samples[0].styled?.state.ranges).toEqual([{ start: 200, end: 256, format: { scale: 2 } }]);
   expect(f.calls[0].styled?.state.ranges[0].end).toBe(400);
-  f.pending.shift()!({ ...metrics, height: 987 });
+  requireFixture(
+    f.pending.shift(),
+    "skia-measure-cache.test.ts:225: expected f.pending.shift()",
+  )({ ...metrics, height: 987 });
   await Bun.sleep(0);
   cache.dispose();
   f.cache.dispose();
@@ -254,9 +295,11 @@ test("a recovered raster publishes exact size after measurement retries are exha
   let attempts = 0;
   const cache = new SkiaDeferredMeasure(
     () => metrics,
-    async () => {
-      attempts++;
-      throw new Error("load failed");
+    () => {
+      return fixturePromise(() => {
+        attempts++;
+        throw new Error("load failed");
+      });
     },
     () => {},
   );

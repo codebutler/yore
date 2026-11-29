@@ -7,7 +7,7 @@ export function minimatch(path, pattern) {
   if (!pattern.includes("*") && !pattern.includes("?")) return path === pattern;
   let re = "";
   for (let i = 0; i < pattern.length; i++) {
-    const c = pattern[i];
+    const c = pattern.charAt(i);
     if (c === "*" && pattern[i + 1] === "*") {
       // `/**` at end → empty or /rest; `**` elsewhere → anything
       re += ".*";

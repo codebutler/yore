@@ -89,7 +89,8 @@ interface PixelImage {
 
 function byteAt(bytes: ArrayLike<number>, index: number): number {
   const value = bytes[index];
-  if (value === undefined) throw new RangeError(`Pixel byte ${index} is outside the buffer`);
+  if (value === undefined)
+    throw new RangeError(`Pixel byte ${String(index)} is outside the buffer`);
   return value;
 }
 
@@ -112,7 +113,7 @@ function color(style: string): readonly [number, number, number, number] {
       Number(rgb[1]),
       Number(rgb[2]),
       Number(rgb[3]),
-      rgb[4] === undefined ? 255 : Math.round(Number(rgb[4]) * 255),
+      rgb.at(4) === undefined ? 255 : Math.round(Number(rgb[4]) * 255),
     ];
   return [0, 0, 0, 255];
 }

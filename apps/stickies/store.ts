@@ -10,6 +10,9 @@ import {
   mkdir as vfsMkdir,
   move as vfsMove,
   patchById,
+  write as vfsWrite,
+  appDataFolder,
+  folder,
   type FileIcon,
   type FileRecord,
 } from "../../sdk/system/files.ts";
@@ -25,16 +28,25 @@ export interface StickyRecord extends FileRecord {
   lastFocused?: number;
 }
 
-export const STICKIES_DIR = "/Home/Library/Stickies";
-export const LEGACY_DIR = "/Home/Documents/Notes";
+/** Where the notes live: Stickies' own data folder. */
+export function stickiesDir(): string {
+  return appDataFolder("stickies");
+}
+
+/** Where the old Notes app kept them, in the user's Documents. */
+export function legacyDir(): string {
+  return `${folder("documents")}/Notes`;
+}
 
 // ── Migration ──────────────────────────────────────────────────────────
 // Runs once on first launch (whatever the trigger — startup folder, Start
-// menu, file open). Moves every record under /Home/Documents/Notes/ to
-// /Home/Library/Stickies/ and updates the creator. Best-effort: per-record
+// menu, file open). Moves every record under Documents/Notes/ to
+// stickiesDir() and updates the creator. Best-effort: per-record
 // failures are logged but don't stop the rest. (Carried over verbatim from
 // the classic app — dropping it would strand pre-Stickies notes.)
 export async function migrateLegacyNotes(dirIcon: FileIcon): Promise<void> {
+  const LEGACY_DIR = legacyDir();
+  const STICKIES_DIR = stickiesDir();
   const legacy = await vfsStat(LEGACY_DIR).catch(() => null);
   if (!legacy || (legacy as { type?: string }).type !== "folder") return;
   const children = (await vfsList(LEGACY_DIR).catch(() => [])) as Array<{
@@ -54,7 +66,7 @@ export async function migrateLegacyNotes(dirIcon: FileIcon): Promise<void> {
   try {
     await vfsMkdir(STICKIES_DIR, { icon: dirIcon });
   } catch (err) {
-    const code = (err as { code?: string })?.code;
+    const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
     if (code !== "EEXIST" && code !== "EISDIR") {
       console.warn("[stickies] mkdir failed:", err);
     }
@@ -133,18 +145,51 @@ export function isUnloved(name: string, body: string): boolean {
   return !body.trim() && /^Sticky \d+$/.test(name);
 }
 
-// Pick a fresh name for a new sticky inside STICKIES_DIR.
-export async function nextStickyName(): Promise<string> {
-  let items: Array<{ name: string }> = [];
+/** Every note in stickiesDir(); none before the folder exists (first launch). */
+export async function listStickies(): Promise<Array<{ name: string; path: string; id: string }>> {
   try {
-    items = (await vfsList(STICKIES_DIR)) as Array<{ name: string }>;
+    return (await vfsList(stickiesDir())) as Array<{ name: string; path: string; id: string }>;
   } catch {
-    /* folder not there yet */
+    return []; // folder not there yet
   }
+}
+
+/** Makes stickiesDir() if it is missing. */
+export async function ensureStickiesFolder(dirIcon: FileIcon): Promise<void> {
+  try {
+    await vfsMkdir(stickiesDir(), { icon: dirIcon });
+  } catch (err) {
+    const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
+    if (code !== "EEXIST" && code !== "EISDIR") throw err;
+  }
+}
+
+/** Writes a new, empty sticky at `placement` and answers its path. */
+export async function createStickyFile(
+  placement: { x: number; y: number },
+  dirIcon: FileIcon,
+): Promise<string> {
+  await ensureStickiesFolder(dirIcon);
+  const path = stickiesDir() + "/" + (await nextStickyName());
+  await vfsWrite(path, {
+    type: "note",
+    creator: "stickies",
+    body: "",
+    x: placement.x,
+    y: placement.y,
+    w: DEFAULT_W,
+    h: DEFAULT_H,
+  });
+  return path;
+}
+
+// Pick a fresh name for a new sticky inside stickiesDir().
+export async function nextStickyName(): Promise<string> {
+  const items = await listStickies();
   const names = new Set(items.map((i) => i.name));
   let n = 1;
-  while (names.has("Sticky " + n)) n++;
-  return "Sticky " + n;
+  while (names.has("Sticky " + String(n))) n++;
+  return "Sticky " + String(n);
 }
 
 // Pick a cascade placement that doesn't directly overlap any already-open
@@ -154,11 +199,11 @@ export function pickPlacement(taken: ReadonlyArray<{ x: number; y: number }>): {
   x: number;
   y: number;
 } {
-  const occupied = new Set(taken.map((p) => p.x + "," + p.y));
+  const occupied = new Set(taken.map((p) => String(p.x) + "," + String(p.y)));
   for (let i = 0; i < 12; i++) {
     const x = snap(PLACEMENT_BASE_X + i * PLACEMENT_STEP);
     const y = snap(PLACEMENT_BASE_Y + i * PLACEMENT_STEP);
-    if (!occupied.has(x + "," + y)) return { x, y };
+    if (!occupied.has(String(x) + "," + String(y))) return { x, y };
   }
   return { x: snap(PLACEMENT_BASE_X), y: snap(PLACEMENT_BASE_Y) };
 }

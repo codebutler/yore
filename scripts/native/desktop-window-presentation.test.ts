@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,18 +23,23 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
   const { getWindowInstance } =
     await import("../../sdk/system/windows/internal/window-instance.ts");
   const { brushWindowInstanceKey } = await import("../../apps/brush/brush-window.ts");
-  const profile = process.argv[2]!;
-  const phase = process.argv[3]!;
+  const profile = required(
+    process.argv[2],
+    "scripts/native/desktop-window-presentation.test.ts:24",
+  );
+  const phase = required(process.argv[3], "scripts/native/desktop-window-presentation.test.ts:25");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/desktop-window-presentation.test.ts:31"),
     profile,
     bootUser: "Presentation Test",
   });
-  void desktop.closed.catch((error) => console.error("NATIVE HOST FAILURE", error));
+  desktop.closed.catch((error: unknown) => {
+    console.error("NATIVE HOST FAILURE", error);
+  });
   await desktop.ready;
   const router = new DesktopInputRouter(desktop.renderer.host.inputRoots, desktop.owner.windows, {
     captureCancellation: () => desktop.renderer.keyboard.captureCancellation(),
@@ -71,7 +78,10 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
     if (phase === "draw") {
       const initial = await files.write(path, { type: "image", creator: "brush", body: "" });
       await desktop.owner.runtime.openApp("brush", path);
-      const win = desktop.owner.windows.windows().find((w) => w.app() === "brush")!;
+      const win = required(
+        desktop.owner.windows.windows().find((w) => w.app() === "brush"),
+        "scripts/native/desktop-window-presentation.test.ts:74",
+      );
       assert.ok(win);
       const f = win.frame();
       for (const [type, dx, buttons] of [
@@ -100,7 +110,9 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
         JSON.stringify({ id: saved.id, body: saved.body }),
       );
     } else {
-      const expected = await Bun.file(join(profile, "expected.json")).json();
+      const expected = z
+        .object({ id: z.string(), body: z.string() })
+        .parse(await Bun.file(join(profile, "expected.json")).json());
       const restored = await files.read(path);
       assert.equal(restored.id, expected.id);
       assert.equal(restored.body, expected.body);
@@ -117,7 +129,10 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       for (let i = 0; i < pixels.length; i += 4)
         if (pixels[i] === 0 && pixels[i + 1] === 0 && pixels[i + 2] === 0 && pixels[i + 3] === 255)
           black++;
-      assert.ok(black >= 40, `expected the persisted pencil stroke, got ${black} black pixels`);
+      assert.ok(
+        black >= 40,
+        `expected the persisted pencil stroke, got ${String(black)} black pixels`,
+      );
       let parentClicks = 0;
       const parent = await desktop.owner.windowMounts.mountWindow(
         {
@@ -143,7 +158,10 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
         i++
       )
         await Bun.sleep(10);
-      const sheet = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
+      const sheet = required(
+        desktop.owner.windows.windows().find((w) => w.app() === "dialog"),
+        "scripts/native/desktop-window-presentation.test.ts:149",
+      );
       assert.ok(sheet);
       await sheet.whenReady();
       await draw();
@@ -164,7 +182,12 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       const tree = desktop.renderer.host.renderer.tree(sheet.frameId());
       const nodes = [tree.scene.get(tree.scene.rootId)];
       for (let i = 0; i < nodes.length; i++)
-        nodes.push(...nodes[i]!.children.map((id) => tree.scene.get(id)));
+        nodes.push(
+          ...required(
+            nodes[i],
+            "scripts/native/desktop-window-presentation.test.ts:170",
+          ).children.map((id) => tree.scene.get(id)),
+        );
       const button = nodes.find(
         (node) => node.kind === "button" && node.state.content.text === "OK",
       );
@@ -185,7 +208,10 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
         i++
       )
         await Bun.sleep(10);
-      const dimSheet = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
+      const dimSheet = required(
+        desktop.owner.windows.windows().find((w) => w.app() === "dialog"),
+        "scripts/native/desktop-window-presentation.test.ts:191",
+      );
       assert.ok(dimSheet);
       await dimSheet.whenReady();
       await draw();
@@ -202,10 +228,16 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
         i++
       )
         await Bun.sleep(10);
-      const modalWindow = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
+      const modalWindow = required(
+        desktop.owner.windows.windows().find((w) => w.app() === "dialog"),
+        "scripts/native/desktop-window-presentation.test.ts:208",
+      );
       assert.ok(modalWindow);
       await draw();
-      const brush = desktop.owner.windows.windows().find((w) => w.app() === "brush")!;
+      const brush = required(
+        desktop.owner.windows.windows().find((w) => w.app() === "brush"),
+        "scripts/native/desktop-window-presentation.test.ts:211",
+      );
       assert.equal(desktop.owner.windows.inputWindow(brush), modalWindow);
       assert.equal(desktop.owner.windows.modalityState().modalOpen, true);
       assert.equal(getAwareness().modalOpen, true);
@@ -236,11 +268,17 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       assert.equal(desktop.owner.windows.acceptsWindowInput(nestedSheet), true);
       assert.equal(
         modalSheet.authoredGeometry().zIndex,
-        modalWindow.authoredGeometry().zIndex! + 2,
+        required(
+          modalWindow.authoredGeometry().zIndex,
+          "scripts/native/desktop-window-presentation.test.ts:242",
+        ) + 2,
       );
       assert.equal(
         nestedSheet.authoredGeometry().zIndex,
-        modalSheet.authoredGeometry().zIndex! + 2,
+        required(
+          modalSheet.authoredGeometry().zIndex,
+          "scripts/native/desktop-window-presentation.test.ts:246",
+        ) + 2,
       );
       assert.deepEqual(desktop.owner.windows.modalityState(), {
         modalOpen: true,
@@ -381,8 +419,16 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       await desktop.owner.runtime.openApp("brush");
       const [scriptWindow] = await scriptedApps.windows("brush");
       assert.ok(scriptWindow);
-      const width = scriptWindow.bounds[2]!;
-      await scriptWindow.setBounds([-1000, -1000, width, scriptWindow.bounds[3]!]);
+      const width = required(
+        scriptWindow.bounds[2],
+        "scripts/native/desktop-window-presentation.test.ts:387",
+      );
+      await scriptWindow.setBounds([
+        -1000,
+        -1000,
+        width,
+        required(scriptWindow.bounds[3], "scripts/native/desktop-window-presentation.test.ts:388"),
+      ]);
       assert.equal(scriptWindow.bounds[0], -width + 50);
       assert.equal(scriptWindow.bounds[1], 0);
       await status.openStatusWindow();

@@ -13,7 +13,7 @@ test("native preference policy preserves existing rows and transaction/lifetime 
   const directory = await mkdtemp(join(tmpdir(), "yore-preferences-policy-"));
   try {
     const db = new Database(join(directory, "yore-preferences.sqlite3"), { create: true });
-    db.exec(
+    db.run(
       "CREATE TABLE preferences(key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(key)); INSERT INTO preferences VALUES('legacy','preserved'),('refused','old'); CREATE TRIGGER refuse_update BEFORE UPDATE ON preferences WHEN old.key='refused' BEGIN SELECT RAISE(ABORT,'write refused'); END;",
     );
     db.close();

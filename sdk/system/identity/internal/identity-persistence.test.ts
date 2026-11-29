@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { bindIdentityPersistence, type IdentityPersistence } from "./identity-persistence.ts";
 import { getIdentity, type IdentityRecord } from "./identity-storage.ts";
@@ -14,14 +15,18 @@ function records(initial: IdentityRecord | null = null) {
   let neighbor: NetFsIdentity | null = null;
   let writes = 0;
   const persistence: IdentityPersistence = {
-    getIdentity: async () => structuredClone(identity),
-    setIdentity: async (record) => {
-      identity = structuredClone(record);
-      writes++;
+    getIdentity: () => fixturePromise(() => structuredClone(identity)),
+    setIdentity: (record) => {
+      return fixturePromise(() => {
+        identity = structuredClone(record);
+        writes++;
+      });
     },
-    readNeighborIdentity: async () => structuredClone(neighbor),
-    writeNeighborIdentity: async (record) => {
-      neighbor = structuredClone(record);
+    readNeighborIdentity: () => fixturePromise(() => structuredClone(neighbor)),
+    writeNeighborIdentity: (record) => {
+      return fixturePromise(() => {
+        neighbor = structuredClone(record);
+      });
     },
   };
   return { persistence, identity: () => identity, neighbor: () => neighbor, writes: () => writes };
@@ -91,11 +96,34 @@ test("a retired pending load cannot seed or cache another desktop's identity", a
   const releaseReplacement = bindIdentityPersistence(replacement.persistence);
   try {
     resolve(null);
-    await expect(pending).rejects.toThrow("lifetime ended");
+    {
+      expect(pending).rejects.toThrow("lifetime ended");
+      await Promise.resolve();
+    }
     expect(old.writes()).toBe(0);
     expect(replacement.writes()).toBe(0);
     expect((await loadOrCreate()).screenName).toBe("Current");
   } finally {
     releaseReplacement();
+  }
+});
+
+test("a first launch holds the keypair another app stored at the same moment", async () => {
+  // The other app's keypair lands between this one's read and its write, and
+  // the shared store keeps the first keypair it stored.
+  const winner = { ...generateKeypair(), screenName: "First app" };
+  const stored = records(winner);
+  const store = records();
+  let reads = 0;
+  store.persistence.getIdentity = () =>
+    reads++ === 0 ? fixturePromise(() => null) : stored.persistence.getIdentity();
+  store.persistence.setIdentity = () => fixturePromise(() => undefined);
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    const identity = await loadOrCreate();
+    expect(identity.nostrPubkey).toBe(winner.nostrPubkey);
+    expect(identity.screenName).toBe("First app");
+  } finally {
+    release();
   }
 });

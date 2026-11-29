@@ -100,7 +100,7 @@ uint32_t bytesOf(const uint8_t *data, size_t size) {
 } // namespace
 
 YORE_EXPORT uint32_t ys_camera_open(int idealWidth, int idealHeight) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     // SDL only reads the authorization; ask the user outright, once, so the
     // system's dialog shows whatever process opened the camera.
     if ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo] ==
@@ -143,7 +143,7 @@ YORE_EXPORT uint32_t ys_camera_open(int idealWidth, int idealHeight) noexcept {
 // Read from the system,
 // which knows the user's answer before SDL's capture thread looks again.
 YORE_EXPORT int ys_camera_state(uint32_t h) noexcept {
-  return boundary<int>(-2, [&] {
+  return mainBoundary<int>(-2, [&] {
     get<Camera>(h);
     switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo]) {
     case AVAuthorizationStatusAuthorized:
@@ -162,7 +162,7 @@ YORE_EXPORT int ys_camera_state(uint32_t h) noexcept {
 // The newest frame as RGBA bytes (info: width, height), or 0 when none has
 // come since the last call.
 YORE_EXPORT uint32_t ys_camera_frame(uint32_t h, double *info, size_t bytes) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     require(info && bytes >= 2 * sizeof(double), "invalid camera frame record");
     auto camera = get<Camera>(h);
     Uint64 timestamp = 0;
@@ -195,7 +195,7 @@ YORE_EXPORT uint32_t ys_camera_frame(uint32_t h, double *info, size_t bytes) noe
 }
 
 YORE_EXPORT int ys_camera_segment(uint32_t h, int on) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     auto mask = get<Camera>(h)->mask;
     mask->on = on != 0;
     if (!on) {
@@ -209,7 +209,7 @@ YORE_EXPORT int ys_camera_segment(uint32_t h, int on) noexcept {
 
 // The newest mask as RGBA bytes (info: width, height), or 0 before the first.
 YORE_EXPORT uint32_t ys_camera_mask(uint32_t h, double *info, size_t bytes) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     require(info && bytes >= 2 * sizeof(double), "invalid camera mask record");
     auto mask = get<Camera>(h)->mask;
     std::lock_guard<std::mutex> hold(mask->lock);

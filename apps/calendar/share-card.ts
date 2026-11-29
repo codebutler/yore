@@ -23,7 +23,7 @@ export function renderShareCard(raw: unknown): Widget {
           return;
         }
         const app = await loadAppModule("calendar");
-        await app?.show?.();
+        await app.show?.();
         status.text(result === "added" ? "Calendar added." : "Calendar already joined.");
       })
       .catch((error: unknown) => {

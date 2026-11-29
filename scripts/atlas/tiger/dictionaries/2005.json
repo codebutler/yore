@@ -1,0 +1,1317 @@
+{
+  "year": 2005,
+  "source": {
+    "title": "2005 Second Edition TIGER/Line Files Technical Documentation",
+    "url": "https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/tiger2005se/TECHDOC/Tgr05se.pdf",
+    "sha256": "4cbf8163785b0795b2a4cbab5019488fe34ef2e9409dd604516ca3740ba12b52",
+    "released": "Issued May 2006"
+  },
+  "pagesAre": "PDF page index",
+  "pages": {
+    "cfccA": [85, 86, 87, 88, 89],
+    "imputeFlags": [79],
+    "rtcEntity": [121],
+    "rtcDataYear": [119, 120]
+  },
+  "records": {
+    "1": {
+      "length": 228,
+      "page": 197,
+      "fields": [
+        {
+          "name": "RT",
+          "begin": 1,
+          "end": 1,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "VERSION",
+          "begin": 2,
+          "end": 5,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "TLID",
+          "begin": 6,
+          "end": 15,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 197
+        },
+        {
+          "name": "SIDE1",
+          "begin": 16,
+          "end": 16,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 197
+        },
+        {
+          "name": "SOURCE",
+          "begin": 17,
+          "end": 17,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "FEDIRP",
+          "begin": 18,
+          "end": 19,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "FENAME",
+          "begin": 20,
+          "end": 49,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "FETYPE",
+          "begin": 50,
+          "end": 53,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "FEDIRS",
+          "begin": 54,
+          "end": 55,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "CFCC",
+          "begin": 56,
+          "end": 58,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "FRADDL",
+          "begin": 59,
+          "end": 69,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 197
+        },
+        {
+          "name": "TOADDL",
+          "begin": 70,
+          "end": 80,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 197
+        },
+        {
+          "name": "FRADDR",
+          "begin": 81,
+          "end": 91,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 197
+        },
+        {
+          "name": "TOADDR",
+          "begin": 92,
+          "end": 102,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 197
+        },
+        {
+          "name": "FRIADDL",
+          "begin": 103,
+          "end": 103,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "TOIADDL",
+          "begin": 104,
+          "end": 104,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "FRIADDR",
+          "begin": 105,
+          "end": 105,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "TOIADDR",
+          "begin": 106,
+          "end": 106,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "ZIPL",
+          "begin": 107,
+          "end": 111,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "ZIPR",
+          "begin": 112,
+          "end": 116,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "AIANHHFPL",
+          "begin": 117,
+          "end": 121,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "AIANHHFPR",
+          "begin": 122,
+          "end": 126,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 197
+        },
+        {
+          "name": "AIHHTLIL",
+          "begin": 127,
+          "end": 127,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "AIHHTLIR",
+          "begin": 128,
+          "end": 128,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "CENSUS1",
+          "begin": 129,
+          "end": 129,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "CENSUS2",
+          "begin": 130,
+          "end": 130,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "STATEL",
+          "begin": 131,
+          "end": 132,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "STATER",
+          "begin": 133,
+          "end": 134,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "COUNTYL",
+          "begin": 135,
+          "end": 137,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "COUNTYR",
+          "begin": 138,
+          "end": 140,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "COUSUBL",
+          "begin": 141,
+          "end": 145,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "COUSUBR",
+          "begin": 146,
+          "end": 150,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "SUBMCDL",
+          "begin": 151,
+          "end": 155,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "SUBMCDR",
+          "begin": 156,
+          "end": 160,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "PLACEL",
+          "begin": 161,
+          "end": 165,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "PLACER",
+          "begin": 166,
+          "end": 170,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "TRACTL",
+          "begin": 171,
+          "end": 176,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "TRACTR",
+          "begin": 177,
+          "end": 182,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "BLOCKL",
+          "begin": 183,
+          "end": 186,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "BLOCKR",
+          "begin": 187,
+          "end": 190,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 198
+        },
+        {
+          "name": "FRLONG",
+          "begin": 191,
+          "end": 200,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 198
+        },
+        {
+          "name": "FRLAT",
+          "begin": 201,
+          "end": 209,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 198
+        },
+        {
+          "name": "TOLONG",
+          "begin": 210,
+          "end": 219,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 198
+        },
+        {
+          "name": "TOLAT",
+          "begin": 220,
+          "end": 228,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 198
+        }
+      ]
+    },
+    "2": {
+      "length": 208,
+      "page": 199,
+      "fields": [
+        {
+          "name": "RT",
+          "begin": 1,
+          "end": 1,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 199
+        },
+        {
+          "name": "VERSION",
+          "begin": 2,
+          "end": 5,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 199
+        },
+        {
+          "name": "TLID",
+          "begin": 6,
+          "end": 15,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "RTSQ",
+          "begin": 16,
+          "end": 18,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG1",
+          "begin": 19,
+          "end": 28,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT1",
+          "begin": 29,
+          "end": 37,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG2",
+          "begin": 38,
+          "end": 47,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT2",
+          "begin": 48,
+          "end": 56,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG3",
+          "begin": 57,
+          "end": 66,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT3",
+          "begin": 67,
+          "end": 75,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG4",
+          "begin": 76,
+          "end": 85,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT4",
+          "begin": 86,
+          "end": 94,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG5",
+          "begin": 95,
+          "end": 104,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT5",
+          "begin": 105,
+          "end": 113,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG6",
+          "begin": 114,
+          "end": 123,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT6",
+          "begin": 124,
+          "end": 132,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG7",
+          "begin": 133,
+          "end": 142,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT7",
+          "begin": 143,
+          "end": 151,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG8",
+          "begin": 152,
+          "end": 161,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT8",
+          "begin": 162,
+          "end": 170,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG9",
+          "begin": 171,
+          "end": 180,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT9",
+          "begin": 181,
+          "end": 189,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LONG10",
+          "begin": 190,
+          "end": 199,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        },
+        {
+          "name": "LAT10",
+          "begin": 200,
+          "end": 208,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 199
+        }
+      ]
+    },
+    "4": {
+      "length": 58,
+      "page": 200,
+      "fields": [
+        {
+          "name": "RT",
+          "begin": 1,
+          "end": 1,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 200
+        },
+        {
+          "name": "VERSION",
+          "begin": 2,
+          "end": 5,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 200
+        },
+        {
+          "name": "TLID",
+          "begin": 6,
+          "end": 15,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 200
+        },
+        {
+          "name": "RTSQ",
+          "begin": 16,
+          "end": 18,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 200
+        },
+        {
+          "name": "FEAT1",
+          "begin": 19,
+          "end": 26,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 200
+        },
+        {
+          "name": "FEAT2",
+          "begin": 27,
+          "end": 34,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 200
+        },
+        {
+          "name": "FEAT3",
+          "begin": 35,
+          "end": 42,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 200
+        },
+        {
+          "name": "FEAT4",
+          "begin": 43,
+          "end": 50,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 200
+        },
+        {
+          "name": "FEAT5",
+          "begin": 51,
+          "end": 58,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 200
+        }
+      ]
+    },
+    "5": {
+      "length": 56,
+      "page": 201,
+      "fields": [
+        {
+          "name": "RT",
+          "begin": 1,
+          "end": 1,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 201
+        },
+        {
+          "name": "VERSION",
+          "begin": 2,
+          "end": 5,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 201
+        },
+        {
+          "name": "FILE",
+          "begin": 6,
+          "end": 10,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 201
+        },
+        {
+          "name": "FEAT",
+          "begin": 11,
+          "end": 18,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 201
+        },
+        {
+          "name": "FEDIRP",
+          "begin": 19,
+          "end": 20,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 201
+        },
+        {
+          "name": "FENAME",
+          "begin": 21,
+          "end": 50,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 201
+        },
+        {
+          "name": "FETYPE",
+          "begin": 51,
+          "end": 54,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 201
+        },
+        {
+          "name": "FEDIRS",
+          "begin": 55,
+          "end": 56,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 201
+        }
+      ]
+    },
+    "6": {
+      "length": 76,
+      "page": 202,
+      "fields": [
+        {
+          "name": "RT",
+          "begin": 1,
+          "end": 1,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 202
+        },
+        {
+          "name": "VERSION",
+          "begin": 2,
+          "end": 5,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 202
+        },
+        {
+          "name": "TLID",
+          "begin": 6,
+          "end": 15,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 202
+        },
+        {
+          "name": "RTSQ",
+          "begin": 16,
+          "end": 18,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 202
+        },
+        {
+          "name": "FRADDL",
+          "begin": 19,
+          "end": 29,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 202
+        },
+        {
+          "name": "TOADDL",
+          "begin": 30,
+          "end": 40,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 202
+        },
+        {
+          "name": "FRADDR",
+          "begin": 41,
+          "end": 51,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 202
+        },
+        {
+          "name": "TOADDR",
+          "begin": 52,
+          "end": 62,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 202
+        },
+        {
+          "name": "FRIADDL",
+          "begin": 63,
+          "end": 63,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 202
+        },
+        {
+          "name": "TOIADDL",
+          "begin": 64,
+          "end": 64,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 202
+        },
+        {
+          "name": "FRIADDR",
+          "begin": 65,
+          "end": 65,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 202
+        },
+        {
+          "name": "TOIADDR",
+          "begin": 66,
+          "end": 66,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 202
+        },
+        {
+          "name": "ZIPL",
+          "begin": 67,
+          "end": 71,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 202
+        },
+        {
+          "name": "ZIPR",
+          "begin": 72,
+          "end": 76,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 202
+        }
+      ]
+    },
+    "7": {
+      "length": 74,
+      "page": 203,
+      "fields": [
+        {
+          "name": "RT",
+          "begin": 1,
+          "end": 1,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 203
+        },
+        {
+          "name": "VERSION",
+          "begin": 2,
+          "end": 5,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 203
+        },
+        {
+          "name": "FILE",
+          "begin": 6,
+          "end": 10,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 203
+        },
+        {
+          "name": "LAND",
+          "begin": 11,
+          "end": 20,
+          "type": "N",
+          "blank": false,
+          "justify": "R",
+          "page": 203
+        },
+        {
+          "name": "SOURCE",
+          "begin": 21,
+          "end": 21,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 203
+        },
+        {
+          "name": "CFCC",
+          "begin": 22,
+          "end": 24,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 203
+        },
+        {
+          "name": "LANAME",
+          "begin": 25,
+          "end": 54,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 203
+        },
+        {
+          "name": "LALONG",
+          "begin": 55,
+          "end": 64,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 203
+        },
+        {
+          "name": "LALAT",
+          "begin": 65,
+          "end": 73,
+          "type": "N",
+          "blank": true,
+          "justify": "R",
+          "page": 203
+        },
+        {
+          "name": "FILLER",
+          "begin": 74,
+          "end": 74,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 203
+        }
+      ]
+    },
+    "C": {
+      "length": 122,
+      "page": 208,
+      "fields": [
+        {
+          "name": "RT",
+          "begin": 1,
+          "end": 1,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "VERSION",
+          "begin": 2,
+          "end": 5,
+          "type": "N",
+          "blank": false,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "STATE",
+          "begin": 6,
+          "end": 7,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "COUNTY",
+          "begin": 8,
+          "end": 10,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "DATAYR",
+          "begin": 11,
+          "end": 14,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "FIPS",
+          "begin": 15,
+          "end": 19,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "FIPSCC",
+          "begin": 20,
+          "end": 21,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "PLACEDC",
+          "begin": 22,
+          "end": 22,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "LSADC",
+          "begin": 23,
+          "end": 24,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "ENTITY",
+          "begin": 25,
+          "end": 25,
+          "type": "A",
+          "blank": false,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "MA",
+          "begin": 26,
+          "end": 29,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "SD",
+          "begin": 30,
+          "end": 34,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "AIANHH",
+          "begin": 35,
+          "end": 38,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "VTDTRACT",
+          "begin": 39,
+          "end": 44,
+          "type": "A",
+          "blank": true,
+          "justify": "R",
+          "page": 208
+        },
+        {
+          "name": "UAUGA",
+          "begin": 45,
+          "end": 49,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "AITSCE",
+          "begin": 50,
+          "end": 52,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "CSACNECTA",
+          "begin": 53,
+          "end": 55,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "CBSANECTA",
+          "begin": 56,
+          "end": 60,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "COMMREG",
+          "begin": 61,
+          "end": 61,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "RS-C2",
+          "begin": 62,
+          "end": 62,
+          "type": "N",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        },
+        {
+          "name": "NAME",
+          "begin": 63,
+          "end": 122,
+          "type": "A",
+          "blank": true,
+          "justify": "L",
+          "page": 208
+        }
+      ]
+    }
+  },
+  "cfccA": [
+    "A00",
+    "A11",
+    "A12",
+    "A13",
+    "A14",
+    "A15",
+    "A16",
+    "A17",
+    "A18",
+    "A19",
+    "A21",
+    "A22",
+    "A23",
+    "A24",
+    "A25",
+    "A26",
+    "A27",
+    "A28",
+    "A29",
+    "A31",
+    "A32",
+    "A33",
+    "A34",
+    "A35",
+    "A36",
+    "A37",
+    "A38",
+    "A39",
+    "A41",
+    "A42",
+    "A43",
+    "A44",
+    "A45",
+    "A46",
+    "A47",
+    "A48",
+    "A49",
+    "A51",
+    "A52",
+    "A53",
+    "A60",
+    "A61",
+    "A62",
+    "A63",
+    "A64",
+    "A65",
+    "A66",
+    "A67",
+    "A70",
+    "A71",
+    "A72",
+    "A73",
+    "A74",
+    "A75"
+  ],
+  "imputeFlags": {
+    " ": "No address range available",
+    "0": "Not imputed",
+    "1": "Imputed",
+    "2": "Exclude from geocoding"
+  },
+  "rtcEntity": {
+    "C": "County or Statistically Equivalent Entity",
+    "E": "Economic Census Place",
+    "F": "Economic Census Commercial Region",
+    "G": "Consolidated City",
+    "I": "American Indian Area/Alaska Native Area /Hawaiian Home Land except for Alaska Native Regional Corporation",
+    "J": "Metropolitan Area (Consolidated Metropolitan Statistical Area, Metropolitan Statistical Area, Primary Metropolitan Statistical Area), Census 2000",
+    "L": "Subbarrio",
+    "M": "County Subdivision",
+    "O": "Urban Area, Census 2000",
+    "P": "Place",
+    "R": "Urban Area, 1990 redefined based on Census 2000 urban/rural criteria",
+    "S": "State or Statistically Equivalent Entity",
+    "T": "Census Tract",
+    "U": "Urbanized Area, 1990",
+    "V": "Voting District",
+    "W": "Alaska Native Regional Corporation",
+    "X": "American Indian Tribal Subdivision",
+    "Y": "Oregon Urban Growth Area",
+    "3": "Unified School District",
+    "4": "Secondary School District",
+    "5": "Elementary School District",
+    "6": "Core Based Statistical Area (Metropolitan Statistical Area, Micropolitan Statistical Area, Metropolitan Division, Combined Statistical Area, New England City and Town Area, New England City and Town Area Division, and Combined New England City and Town Area), Current"
+  },
+  "rtcDataYear": "The FIPS Code, Name, and/or Attribute Data Applicable Year field (field name DATAYR) may have five values: 2000 for Census 2000 geographic names and codes, 200n (where 200n is the year of extraction from the Census TIGER database) for geographic names and codes valid for the current year, CQR0 for geographic names and codes valid for corrected geography, EC02 for geographic names and codes valid for the 2002 Economic Census, or blank when the geographic names and codes for Census 2000, 200n, CQR0, and EC02 are the same."
+}

@@ -17,7 +17,7 @@ ${load}
   }
 }
 `;
-  return wireByName(replaceForm(p, "f_1", setCode(p.forms[0]!.doc, code)));
+  return wireByName(replaceForm(p, "f_1", setCode(p.forms[0].doc, code)));
 }
 
 test("a tone takes a noise colour and a filter that glides", async () => {
@@ -35,7 +35,7 @@ test("a tone takes a noise colour and a filter that glides", async () => {
     },
     { type: "sawtooth", freq: 220, filter: { type: "lowpass", freq: 2000, endFreq: 300 } },
   ]);
-  run.vm.dispose();
+  await run.vm.dispose();
 });
 
 test("a filter type the desktop does not have is refused", async () => {
@@ -47,5 +47,5 @@ test("a filter type the desktop does not have is refused", async () => {
   // The binding refuses the record before anything plays.
   expect(run.vm.output()).toContain('Audio.tone: arg "options" expected record');
   expect(run.tones).toEqual([]);
-  run.vm.dispose();
+  await run.vm.dispose();
 });

@@ -23,7 +23,7 @@ const stamp = (ms: number) =>
     .replace(/\.\d{3}Z$/, "Z");
 const localDate = (ms: number) => {
   const d = new Date(ms);
-  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  return `${String(d.getFullYear())}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
 };
 const escapeText = (s: string) =>
   s
@@ -53,6 +53,12 @@ function fold(line: string): string {
   return pieces.join("\r\n");
 }
 
+// Override payloads can contain legacy foreign values; preserve their original
+// String normalization only when full details are requested.
+function overrideText(value: unknown): string {
+  return String(value);
+}
+
 function eventLines(
   event: IcsEvent,
   options: IcsOptions,
@@ -63,8 +69,10 @@ function eventLines(
   const occurrenceEnd = occurrenceStart + (event.dtEnd - event.dtStart);
   const start = typeof patch?.dtStart === "number" ? patch.dtStart : occurrenceStart;
   const end = typeof patch?.dtEnd === "number" ? patch.dtEnd : occurrenceEnd;
-  const title = options.detail === "busy" ? "Busy" : String(patch?.title ?? event.title ?? "");
-  const location = options.detail === "busy" ? "" : String(patch?.location ?? event.location ?? "");
+  const title =
+    options.detail === "busy" ? "Busy" : overrideText(patch?.title ?? event.title ?? "");
+  const location =
+    options.detail === "busy" ? "" : overrideText(patch?.location ?? event.location ?? "");
   const datePrefix = event.allDay ? ";VALUE=DATE" : "";
   const dateValue = event.allDay ? localDate : stamp;
   const modified =
@@ -83,14 +91,14 @@ function eventLines(
   if (originalStart === undefined) {
     if (options.detail === "full" && options.notes && event.notes)
       lines.push(`DESCRIPTION:${escapeText(event.notes)}`);
-    const recur = event.recur as Record<string, unknown> | null;
+    const recur = event.recur;
     if (isRecurRule(recur) && recur) {
-      const parts = [`FREQ=${recur.freq}`];
-      if (recur.interval) parts.push(`INTERVAL=${recur.interval}`);
-      if (recur.count) parts.push(`COUNT=${recur.count}`);
+      const parts = [`FREQ=${String(recur.freq)}`];
+      if (recur.interval) parts.push(`INTERVAL=${String(recur.interval)}`);
+      if (recur.count) parts.push(`COUNT=${String(recur.count)}`);
       if (typeof recur.until === "number") parts.push(`UNTIL=${stamp(recur.until)}`);
       if (Array.isArray(recur.byday)) parts.push(`BYDAY=${recur.byday.join(",")}`);
-      if (recur.bymonthday) parts.push(`BYMONTHDAY=${recur.bymonthday}`);
+      if (recur.bymonthday) parts.push(`BYMONTHDAY=${String(recur.bymonthday)}`);
       lines.push(`RRULE:${parts.join(";")}`);
     }
     if (event.exdates?.length)
@@ -193,9 +201,10 @@ export function parseCalendar(
     )
       return null;
     const lines = input.replace(/(?:\r\n|\n)[ \t]/g, "").split(/\r\n|\n/);
-    const events: IcsEvent[] = [];
-    const overrides: Array<{ uid: string; original: number; event: IcsEvent }> = [];
-    let current: Record<string, { value: string; allDay: boolean }> | null = null;
+    type ParsedEvent = IcsEvent & { overrides: Record<string, unknown> };
+    const events: ParsedEvent[] = [];
+    const overrides: Array<{ uid: string; original: number; event: ParsedEvent }> = [];
+    let current: Partial<Record<string, { value: string; allDay: boolean }>> | null = null;
     let name = "Subscribed Calendar",
       color = "share";
     for (const line of lines) {
@@ -214,7 +223,7 @@ export function parseCalendar(
           const end = current.DTEND ? parseDate(current.DTEND.value, current.DTEND.allDay) : null;
           const nextDay = new Date(start);
           nextDay.setDate(nextDay.getDate() + 1);
-          const event: IcsEvent = {
+          const event: ParsedEvent = {
             id: uid,
             dtStart: start,
             dtEnd: end ?? (allDay ? nextDay.getTime() : start + 3600000),
@@ -230,9 +239,8 @@ export function parseCalendar(
                 .filter((x): x is number => x !== null) || [],
             overrides: {},
           };
-          const original = current["RECURRENCE-ID"]
-            ? parseDate(current["RECURRENCE-ID"].value, allDay)
-            : null;
+          const recurrenceId = current["RECURRENCE-ID"];
+          const original = recurrenceId ? parseDate(recurrenceId.value, allDay) : null;
           if (original !== null) overrides.push({ uid, original, event });
           else events.push(event);
           if (events.length + overrides.length > 2000) return null;
@@ -256,7 +264,6 @@ export function parseCalendar(
     for (const override of overrides) {
       const parent = events.find((e) => e.id === override.uid);
       if (parent) {
-        parent.overrides ??= {};
         parent.overrides[String(override.original)] = {
           dtStart: override.event.dtStart,
           dtEnd: override.event.dtEnd,

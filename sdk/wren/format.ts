@@ -1,3 +1,5 @@
+import { defined } from "./invariants.ts";
+import { itemAt } from "../std/array.ts";
 // The Wren formatter — pure, headless, bun-tested (format.test.ts). Format
 // Document, Format Selection and format-on-save in every Wren editor
 // (Wrench, Scribe, Slide's button scripts) come from here.
@@ -145,7 +147,7 @@ function format(source: string): Formatted {
   let mapColon = false;
 
   const unaryAt = (k: number): boolean => {
-    const t = tokens[k]!;
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind !== "punct" || (t.text !== "-" && t.text !== "!" && t.text !== "~")) return false;
     const p = prevCode;
     if (!p) return true;
@@ -153,7 +155,7 @@ function format(source: string): Formatted {
     return p.kind === "ident" && EXPRESSION_WORDS.has(p.text);
   };
   const pendingQuestions = () => {
-    const top = stack[stack.length - 1];
+    const top = itemAt(stack, stack.length - 1);
     return top ? top.questions : questions;
   };
 
@@ -200,7 +202,7 @@ function format(source: string): Formatted {
   };
 
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k]!;
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind === "newline") {
       breaks++;
       line++;
@@ -225,7 +227,7 @@ function format(source: string): Formatted {
       // Leading closers pop before this line's level is known.
       let closers = 0;
       for (let j = k; j < tokens.length; j++) {
-        const x = tokens[j]!;
+        const x = defined(tokens[j], "required tokens[j]");
         if (x.kind === "punct" && CLOSERS.has(x.text)) closers++;
         else break;
       }
@@ -257,7 +259,7 @@ function format(source: string): Formatted {
         write(reindentBlock(t.text, indent.length - written.length));
       else write(t.kind === "comment" ? t.text.trimEnd() : t.text);
     } else {
-      out += gap(prev!, t, k);
+      out += gap(defined(prev, "prev must exist"), t, k);
       write(t.kind === "comment" ? trimLines(t.text) : t.text);
     }
     // An operator's declaration keeps its spacing up to its body.
@@ -270,7 +272,7 @@ function format(source: string): Formatted {
       if (OPENERS.has(t.text)) {
         // A bracket nests one level below its line, or below the lines that
         // continue it (the body of an `if (a &&\n b) {` is one level in).
-        const top = stack[stack.length - 1];
+        const top = itemAt(stack, stack.length - 1);
         stack.push({
           text: t.text,
           level: Math.min(lineLevel, top ? top.level + 1 : 0),
@@ -282,11 +284,11 @@ function format(source: string): Formatted {
       } else if (CLOSERS.has(t.text)) {
         stack.pop();
       } else if (t.text === "?") {
-        const top = stack[stack.length - 1];
+        const top = itemAt(stack, stack.length - 1);
         if (top) top.questions++;
         else questions++;
       } else if (t.text === ":") {
-        const top = stack[stack.length - 1];
+        const top = itemAt(stack, stack.length - 1);
         if (top && top.questions > 0) top.questions--;
         else if (!top && questions > 0) questions--;
       } else if (t.text === "|") {
@@ -294,7 +296,7 @@ function format(source: string): Formatted {
         else if (inParams) inParams = false;
       }
     }
-    openedMap = t.text === "{" && stack[stack.length - 1]?.map === true;
+    openedMap = t.text === "{" && stack.at(-1)?.map === true;
     if (t.text === "{") bodyOpened = true;
     if (t.kind !== "comment") {
       prevUnary = unary;
@@ -331,7 +333,7 @@ function reindentBlock(text: string, shift: number): string {
     .map((l, i) => {
       if (i === 0 || l.trim() === "") return l;
       if (shift > 0) return " ".repeat(shift) + l;
-      const lead = /^[ \t]*/.exec(l)![0].length;
+      const lead = defined(/^[ \t]*/.exec(l), "/^[ \\t]*/.exec(l) must exist")[0].length;
       return l.slice(Math.min(lead, -shift));
     })
     .join("\n");
@@ -348,9 +350,9 @@ function expressionAfter(p: Token | undefined): boolean {
  *  `[foreign] class Name [is Base] {`. */
 function isClassHead(tokens: readonly Token[], k: number): boolean {
   let j = k - 1;
-  while (j >= 0 && tokens[j]!.kind !== "newline") j--;
-  const first = tokens[j + 1];
-  const second = tokens[j + 2];
+  while (j >= 0 && defined(tokens[j], "required tokens[j]").kind !== "newline") j--;
+  const first = itemAt(tokens, j + 1);
+  const second = itemAt(tokens, j + 2);
   return (
     (first?.text === "class" && first.kind === "ident") ||
     (first?.text === "foreign" && second?.text === "class")
@@ -410,8 +412,8 @@ export function formatEdits(source: string, range?: LineRange): FormatEdit[] {
   // The source lines the result keeps, with their new text.
   const kept = new Map<number, string>();
   for (let i = 0; i < after.length; i++) {
-    const from = formatted.origin[i]!;
-    if (!kept.has(from)) kept.set(from, after[i]!);
+    const from = defined(formatted.origin[i], "required formatted.origin[i]");
+    if (!kept.has(from)) kept.set(from, defined(after[i], "required after[i]"));
   }
   const inRange = (l: number) => !range || (l >= range.from && l <= range.to);
   const edits: FormatEdit[] = [];
@@ -431,9 +433,9 @@ export function formatEdits(source: string, range?: LineRange): FormatEdit[] {
       else if (l > 1)
         edits.push({
           line: l - 1,
-          col: before[l - 2]!.length + 1,
+          col: defined(before[l - 2], "required before[l - 2]").length + 1,
           endLine: end,
-          endCol: before[end - 1]!.length + 1,
+          endCol: defined(before[end - 1], "required before[end - 1]").length + 1,
           text: "",
         });
       else
@@ -441,13 +443,13 @@ export function formatEdits(source: string, range?: LineRange): FormatEdit[] {
           line: 1,
           col: 1,
           endLine: end,
-          endCol: before[end - 1]!.length + 1,
+          endCol: defined(before[end - 1], "required before[end - 1]").length + 1,
           text: "",
         });
       l = end + 1;
       continue;
     }
-    const old = before[l - 1]!;
+    const old = defined(before[l - 1], "required before[l - 1]");
     if (next !== old) {
       let p = 0;
       while (p < old.length && p < next.length && old[p] === next[p]) p++;

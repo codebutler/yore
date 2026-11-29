@@ -27,7 +27,7 @@ export type DesktopObstaclesMessage = {
 /** What a visual's key handler can do. */
 export interface DesktopVisualControl {
   readonly worker: PainterWorker;
-  stop(): void;
+  stop(this: void): void;
 }
 
 export interface DesktopVisualOptions {
@@ -94,7 +94,9 @@ export function desktopVisual(options: DesktopVisualOptions): DesktopVisual {
     };
     post();
     const timer = setInterval(post, 100);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+    };
   }
 
   return {

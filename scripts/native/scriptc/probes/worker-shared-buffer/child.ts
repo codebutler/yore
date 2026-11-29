@@ -1,5 +1,8 @@
 import { parentPort, workerData } from "node:worker_threads";
 
+const port = parentPort;
+if (!port) throw new Error("Worker probe has no parent port");
+
 const shared = workerData as { pixels: SharedArrayBuffer; control: SharedArrayBuffer };
 const bytes = new Uint8Array(shared.pixels);
 const turn = new Int32Array(shared.control);
@@ -16,6 +19,6 @@ for (;;) {
   Atomics.notify(turn, 1);
 }
 
-parentPort!.on("message", (frame: Uint8Array) => {
-  parentPort!.postMessage(frame.length);
+port.on("message", (frame: Uint8Array) => {
+  port.postMessage(frame.length);
 });

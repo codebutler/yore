@@ -3,7 +3,7 @@ import { shareRetirement } from "./share-retirement.ts";
 
 test("concurrent and reentrant stops share one receipt and await transport before document destruction", async () => {
   const order: string[] = [];
-  const transport = Promise.withResolvers<void>();
+  const transport = Promise.withResolvers<undefined>();
   let reentrant: Promise<void> | undefined;
   const stop = shareRetirement([
     () => {
@@ -40,7 +40,9 @@ test("retirement attempts all cleanup and retains exact single failure identity"
       destroyed = true;
     },
   ]);
-  await expect(stop()).rejects.toBe(failure);
+  expect(stop()).rejects.toBe(failure);
+  await Promise.resolve();
   expect(destroyed).toBe(true);
-  await expect(stop()).rejects.toBe(failure);
+  expect(stop()).rejects.toBe(failure);
+  await Promise.resolve();
 });

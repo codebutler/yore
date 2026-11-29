@@ -82,7 +82,7 @@ export function bridgeScript(forms: boolean, report = true): string {
     if (!a) return;
     event.preventDefault();
     const href = a.getAttribute("href");
-    if (href && ${report}) queue.push({ type: "link", href });
+    if (href && ${String(report)}) queue.push({ type: "link", href });
   }, true);
   ${
     forms
@@ -95,7 +95,7 @@ export function bridgeScript(forms: boolean, report = true): string {
     for (const [key, value] of new FormData(form, submitter)) fields[key] = typeof value === "string" ? value : "";
     const verb = ((submitter && submitter.getAttribute("formmethod")) || form.getAttribute("method") || "GET").toUpperCase();
     const action = (submitter && submitter.getAttribute("formaction")) || form.getAttribute("action") || "";
-    if (${report}) queue.push({ type: "form", verb: verb === "POST" ? "POST" : "GET", fields, action });
+    if (${String(report)}) queue.push({ type: "form", verb: verb === "POST" ? "POST" : "GET", fields, action });
   }, true);`
       : ""
   }

@@ -19,6 +19,7 @@ export function editorPointerHit(
     vertical: number;
     horizontal: number;
   } | null = null;
+  const currentBest = (): typeof best => best;
   const measure = (offset: number, run: EditingPointerRun, association: -1 | 1) => {
     const rect = caret(offset, association);
     const vertical = Math.max(rect.top - y, y - rect.bottom, 0);
@@ -54,9 +55,8 @@ export function editorPointerHit(
     // measuring the second affinity at every binary-search step on long lines.
     if (nextRow !== null && nextRow > run.from && nextRow < run.to) measure(nextRow, run, -1);
   }
-  if (!best) throw new Error("Pointer hit requires a directional run");
-  // TypeScript cannot see assignments made by visit's closure.
-  const found = best as { offset: number; run: EditingPointerRun };
+  const found = currentBest();
+  if (!found) throw new Error("Pointer hit requires a directional run");
   best = null;
   for (const offset of snap(found.offset))
     if (offset >= found.run.from && offset <= found.run.to) {
@@ -64,8 +64,8 @@ export function editorPointerHit(
       if (rect.top > y && offset > found.run.from && offset < found.run.to)
         measure(offset, found.run, -1);
     }
-  if (!best) throw new Error("Pointer hit has no grapheme boundary");
-  const snapped = best as { offset: number; run: EditingPointerRun; association: -1 | 1 };
+  const snapped = currentBest();
+  if (!snapped) throw new Error("Pointer hit has no grapheme boundary");
   return {
     offset: snapped.offset,
     bidi: { level: snapped.run.level, association: snapped.association },

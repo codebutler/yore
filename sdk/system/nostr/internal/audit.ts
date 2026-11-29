@@ -19,7 +19,8 @@ export interface UploadAuditRow {
 }
 
 function newId(): string {
-  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  const randomUUID = Reflect.get(crypto, "randomUUID");
+  if (typeof randomUUID === "function") return Reflect.apply(randomUUID, crypto, []);
   const buf = new Uint8Array(16);
   crypto.getRandomValues(buf);
   return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");

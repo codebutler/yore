@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -47,6 +48,7 @@ test("native NDK reads transferred events, profiles, drafts and decrypted conten
     for await (const chunk of exportNdkCacheTransfer(
       true,
       180,
+      // oxlint-disable-next-line typescript/require-await -- The exporter contract requires an AsyncIterable; preserve asynchronous fixture delivery.
       (async function* () {
         yield* rows;
       })(),
@@ -128,7 +130,10 @@ test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY)
   "native desktop binds its SQLite NDK cache and a second profile gets a fresh adapter",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "yore-native-ndk-session-test-"));
-    const library = process.env.YORE_SKIA_FFI_LIBRARY!;
+    const library = required(
+      process.env.YORE_SKIA_FFI_LIBRARY,
+      "scripts/native/ndk-cache.test.ts:131",
+    );
     try {
       const adapters: unknown[] = [];
       for (const name of ["first", "second"]) {
@@ -139,6 +144,7 @@ test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY)
           for await (const part of exportNdkCacheTransfer(
             true,
             180,
+            // oxlint-disable-next-line typescript/require-await -- The exporter contract requires an AsyncIterable; preserve asynchronous fixture delivery.
             (async function* () {
               yield {
                 store: "unpublishedEvents" as const,

@@ -1,8 +1,17 @@
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
-import { Box, Button, Surface, Window } from "/sdk/gui/toolkit.ts";
-import { WindowBody } from "/sdk/gui/internal/widgets/window-body.ts";
-import { rootMechanicsSheet } from "/sdk/platform/renderer/dom/base-styles.ts";
-import { openMenu } from "/sdk/gui/menu.ts";
+/** @import {OutsidePressSample} from "../../../sdk/gui/toolkit.ts" */
+import { createFixtureDomEnvironment as createDomUiEnvironment } from "./dom-owner.ts";
+import {
+  Box,
+  Button,
+  Surface,
+  Window,
+  Menu,
+  Style,
+  accentColor,
+} from "../../../sdk/gui/toolkit.ts";
+import { rootMechanicsSheet } from "../../../sdk/platform/renderer/dom/base-styles.ts";
+import { accentId, setAccent } from "../../../sdk/system/appearance/internal/accent-prefs.ts";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 
 export async function runDomOwnedWindowBaseContract() {
   const host = document.createElement("div");
@@ -13,7 +22,7 @@ export async function runDomOwnedWindowBaseContract() {
   let recipeLessHost;
   let originalDocumentSheets;
   const root = new Window({ frame: { name: "Direct base", noTitlebar: true } }).child(
-    new Button("Direct button").hover((paint) => paint.bg({ token: "accent", opacity: 0.3 })),
+    new Button("Direct button").hover(new Style().background(accentColor(0.3))),
   );
   environment.mount(root);
   try {
@@ -28,18 +37,7 @@ export async function runDomOwnedWindowBaseContract() {
     )
       throw new Error("direct Window did not receive the universal layered base");
 
-    const replacement = new WindowBody().child(new Button("Replacement"));
-    root.remove(root.body);
-    root.append(replacement);
-    root.flush();
-    await replacement.whenReady();
-    const replacementRoot = host.querySelector(".yore-window-body")?.shadowRoot;
-    if (
-      replacementRoot === firstRoot ||
-      replacementRoot?.adoptedStyleSheets.length !== 4 ||
-      !replacementRoot.adoptedStyleSheets.includes(liveRules)
-    )
-      throw new Error("replacement WindowBody did not receive the shared live base");
+    // Window is now its own WindowBody; the former replaceable .body contract is retired.
     class RecipeLessBox extends Box {
       snapshot() {
         const snapshot = super.snapshot();
@@ -56,6 +54,7 @@ export async function runDomOwnedWindowBaseContract() {
     const recipeLessElement = [...recipeLessHost.children].find(
       (child) => child.tagName !== "STYLE",
     );
+    if (!(recipeLessElement instanceof HTMLElement)) throw new Error("Recipe-less box is missing");
     const visibleDisplay = getComputedStyle(recipeLessElement).display;
     originalDocumentSheets = [...document.adoptedStyleSheets];
     document.adoptedStyleSheets = originalDocumentSheets.filter((sheet) => sheet !== liveRules);
@@ -68,7 +67,7 @@ export async function runDomOwnedWindowBaseContract() {
       visibleDisplay === "flex" &&
       recipeLessElement.hidden &&
       getComputedStyle(recipeLessElement).display === "none";
-    return { sheets: 4, liveRules: true, replacement: true, recipeLessHidden };
+    return { sheets: 4, liveRules: true, recipeLessHidden };
   } finally {
     if (originalDocumentSheets) document.adoptedStyleSheets = originalDocumentSheets;
     recipeLessEnvironment?.dispose();
@@ -80,20 +79,23 @@ export async function runDomOwnedWindowBaseContract() {
 
 /** Native browser contract; callable by the E2E runner or agent-browser. */
 export async function runDomUiEnvironmentContract() {
+  /** @type {string[]} */
   const checks = [];
+  /** @param {boolean} condition @param {string} name */
   const check = (condition, name) => {
     if (!condition) throw new Error(`DOM environment: ${name}`);
     checks.push(name);
   };
   const targets = [180, 260].map((width, index) => {
     const target = document.createElement("div");
-    target.style.cssText = `position:fixed;left:${20 + index * 300}px;top:40px;width:${width}px;height:120px;z-index:200000`;
+    target.style.cssText = `position:fixed;left:${String(20 + index * 300)}px;top:40px;width:${String(width)}px;height:120px;z-index:200000`;
     document.body.append(target);
     return target;
   });
-  const [a, b] = targets.map(createDomUiEnvironment);
-  const oldAccent = document.documentElement.getAttribute("data-accent");
+  const [a, b] = targets.map((target) => createDomUiEnvironment(target));
+  const oldAccent = accentId();
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  /** @param {()=>boolean} condition */
   const until = async (condition) => {
     const deadline = performance.now() + 3000;
     while (!condition()) {
@@ -146,7 +148,7 @@ export async function runDomUiEnvironmentContract() {
 
     let preferenceChanges = 0;
     a.services.preferences.subscribe(() => preferenceChanges++);
-    document.documentElement.setAttribute("data-accent", oldAccent === "red" ? "green" : "red");
+    setAccent(oldAccent === "red" ? "green" : "red");
     const initialPalette = a.services.preferences.read().palette.accent.rgb.join(",");
     await Promise.resolve();
     check(
@@ -155,15 +157,17 @@ export async function runDomUiEnvironmentContract() {
       "document preferences are observed by both hosts",
     );
 
+    /** @type {string[]} */
     const keys = [];
     a.services.keyboard.push("a", (event) => {
       keys.push(`a:${event.kind}:${event.key}`);
       return true;
     });
     b.services.keyboard.push("b", (event) => {
-      keys.push(`b:${event.kind}:${event.key}`);
+      if (event.kind === "up") keys.push(`b:${event.kind}:${event.key}`);
       return true;
     });
+    /** @param {Element} target @param {string} type @param {string} key */
     const sendKey = (target, type, key) =>
       target.dispatchEvent(
         new KeyboardEvent(type, {
@@ -174,10 +178,10 @@ export async function runDomUiEnvironmentContract() {
           composed: true,
         }),
       );
-    check(
-      sendKey(targets[0], "keydown", "F13") === false,
-      "semantic consumption prevents native default",
-    );
+    check(!sendKey(targets[0], "keydown", "F13"), "semantic consumption prevents native default");
+    sendKey(targets[1], "keyup", "F14");
+    check(keys.join(",") === "a:down:F13", "stray key-up has no acquired route");
+    sendKey(targets[1], "keydown", "F14");
     sendKey(targets[1], "keyup", "F14");
     check(keys.join(",") === "a:down:F13,b:up:F14", "keyboard routing is scoped to each target");
 
@@ -197,12 +201,33 @@ export async function runDomUiEnvironmentContract() {
     );
     check(aborted, "caller asset cancellation rejects");
 
+    /** @type {string[]} */
     const activated = [];
-    openMenu({ items: [{ label: "Menu A", action: () => activated.push("a") }] }, a);
-    openMenu({ items: [{ label: "Menu B", action: () => activated.push("b") }] }, b);
+    openMenu(
+      {
+        menu: new Menu().add(
+          new Menu("Menu A").onClick(() => {
+            activated.push("a");
+          }),
+        ),
+      },
+      a,
+    );
+    openMenu(
+      {
+        menu: new Menu().add(
+          new Menu("Menu B").onClick(() => {
+            activated.push("b");
+          }),
+        ),
+      },
+      b,
+    );
     await until(() =>
       targets.every(
-        (target) => target.querySelector('[role="menu"]')?.style.visibility === "visible",
+        (target) =>
+          target.querySelector('[role="menu"]') instanceof HTMLElement &&
+          getComputedStyle(target.querySelector('[role="menu"]')).visibility === "visible",
       ),
     );
     check(
@@ -261,27 +286,32 @@ export async function runDomUiEnvironmentContract() {
   } finally {
     a.dispose();
     b.dispose();
-    targets.forEach((target) => target.remove());
-    if (oldAccent === null) document.documentElement.removeAttribute("data-accent");
-    else document.documentElement.setAttribute("data-accent", oldAccent);
+    targets.forEach((target) => {
+      target.remove();
+    });
+    setAccent(oldAccent);
   }
 }
 
 /** Cross-root native hit paths carry retained identities, not control IDs. */
 export async function runSemanticOutsidePressContract() {
+  /** @type {string[]} */
   const checks = [];
+  /** @param {boolean} condition @param {string} label */
   const check = (condition, label) => {
     if (!condition) throw new Error(`Outside press: ${label}`);
     checks.push(label);
   };
   const targets = [30, 650].map((left) => {
     const target = document.createElement("div");
-    target.style.cssText = `position:fixed;left:${left}px;top:40px;width:240px;height:240px;z-index:200000`;
+    target.style.cssText = `position:fixed;left:${String(left)}px;top:40px;width:240px;height:240px;z-index:200000`;
     document.body.append(target);
     return target;
   });
-  const [a, b] = targets.map(createDomUiEnvironment);
+  const [a, b] = targets.map((target) => createDomUiEnvironment(target));
+  /** @param {Element|null} element */
   const send = (element) => {
+    if (!element) throw new Error("Outside-press target is missing");
     const rect = element.getBoundingClientRect();
     element.dispatchEvent(
       new PointerEvent("pointerdown", {
@@ -302,6 +332,7 @@ export async function runSemanticOutsidePressContract() {
     a.mount(root);
     const other = new Box().ariaLabel("Other source").text("Independent");
     b.mount(other);
+    /** @type {OutsidePressSample[]} */
     const samples = [];
     let childCalls = 0,
       otherCalls = 0,
@@ -332,20 +363,21 @@ export async function runSemanticOutsidePressContract() {
     await Promise.all([receiver.whenReady(), otherReceiver.whenReady()]);
     const leafElement = targets[0].querySelector('[aria-label="Outside source"]');
     const receiverElement = targets[0].querySelector(".yore-surface");
+    if (!receiverElement?.shadowRoot) throw new Error("Receiver surface shadow is missing");
     const childElement = receiverElement.shadowRoot.querySelector('[aria-label="Receiver child"]');
     send(childElement);
     check(samples.length === 0 && childCalls === 0, "a surface contains its shadow-root children");
     send(leafElement);
     check(samples.length === 1, "a sibling root emits an outside press");
     check(
-      samples[0].targetWidgets.join(",") === [leaf.id, source.id, root.id].join(","),
+      samples[0].targets.join(",") === [leaf.id, source.id, root.id].join(","),
       "target paths contain nearest semantic widgets and ancestors",
     );
     check(otherCalls === 0, "another target receives no outside press");
     source.controlId("renamed-source").flush();
     send(leafElement);
     check(
-      samples[1].targetWidgets.join(",") === samples[0].targetWidgets.join(","),
+      samples[1].targets.join(",") === samples[0].targets.join(","),
       "changing native control IDs preserves semantic identity",
     );
     send(targets[1].querySelector('[aria-label="Other source"]'));
@@ -356,11 +388,12 @@ export async function runSemanticOutsidePressContract() {
     const orphan = targets[0].querySelector("#renamed-source");
     source.dispose();
     root.flush();
+    if (!orphan) throw new Error("Orphaned native target is missing");
     targets[0].append(orphan);
     orphan.id = "yore-context-menu-forged-again";
     send(orphan);
     check(
-      samples[2].targetWidgets.length === 0,
+      samples[2].targets.length === 0,
       "disposed native realizations cannot retain semantic identity",
     );
     const priorChildCalls = childCalls;
@@ -376,7 +409,9 @@ export async function runSemanticOutsidePressContract() {
   } finally {
     a.dispose();
     b.dispose();
-    targets.forEach((target) => target.remove());
+    targets.forEach((target) => {
+      target.remove();
+    });
   }
 }
 
@@ -394,6 +429,7 @@ export function runKeyboardOwnershipContract() {
     trace.push(`global:${event.key}`);
     return false;
   });
+  /** @param {string} key */
   const send = (key) =>
     target.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -406,15 +442,15 @@ export function runKeyboardOwnershipContract() {
     );
   try {
     if (send("F18") || trace.join(",") !== "local:F18")
-      throw new Error(`Local keyboard precedence: ${trace}`);
+      throw new Error(`Local keyboard precedence: ${String(trace)}`);
     trace.length = 0;
     if (!send("F19") || trace.join(",") !== "local:F19,global:F19")
-      throw new Error(`Keyboard fallback or duplicate delivery: ${trace}`);
+      throw new Error(`Keyboard fallback or duplicate delivery: ${String(trace)}`);
     trace.length = 0;
     local.dispose();
     send("F19");
     if (trace.join(",") !== "global:F19")
-      throw new Error(`Disposed keyboard owner remained registered: ${trace}`);
+      throw new Error(`Disposed keyboard owner remained registered: ${String(trace)}`);
     return 3;
   } finally {
     local.dispose();

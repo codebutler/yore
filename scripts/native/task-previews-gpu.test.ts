@@ -1,3 +1,6 @@
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -8,20 +11,28 @@ import { createNativeStorage, nativeControlBounds, startNativeDesktop } from "./
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/task-previews-gpu.test.ts:11");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.yorenet.autoConnect", "0");
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/task-previews-gpu.test.ts:18"),
     profile,
     bootUser: "Preview Test",
   });
   await desktop.ready;
   const sdl = dlopen(
-    JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+    parseSdlBuildManifest(
+      await readFile(
+        join(
+          dirname(required(library, "scripts/native/task-previews-gpu.test.ts:24")),
+          "manifest.json",
+        ),
+        "utf8",
+      ),
+    ).sdl.path,
     {
       SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool },
     },
@@ -65,17 +76,20 @@ if (import.meta.main && process.argv[2] === "child") {
   try {
     await openApp("calc");
     for (let i = 0; i < 200 && !appWindows("calc").length; i++) await Bun.sleep(25);
-    const win = appWindows("calc")[0]!;
+    const win = required(appWindows("calc")[0], "scripts/native/task-previews-gpu.test.ts:68");
     assert.ok(win);
     await Bun.sleep(650);
     const hover = async () => {
-      const btn = nativeControlBounds(desktop.renderer.host, `yore-task-button-${win.frameId()}`);
+      const btn = nativeControlBounds(
+        desktop.renderer.host,
+        `yore-task-button-${String(windowSystem(win).frameId())}`,
+      );
       assert.ok(btn);
       move(btn.left + btn.width / 2, btn.top + btn.height / 2);
       for (let i = 0; i < 100 && !mirrors().length; i++) await Bun.sleep(10);
       assert.equal(mirrors().length, 1);
       await Bun.sleep(150);
-      const preview = mirrors()[0]!;
+      const preview = required(mirrors()[0], "scripts/native/task-previews-gpu.test.ts:78");
       const rect = preview.rect(preview.scene.rootId);
       assert.ok(
         rect.left >= 0 && rect.top >= 0 && rect.right <= 1024 && rect.bottom <= 720,
@@ -86,7 +100,10 @@ if (import.meta.main && process.argv[2] === "child") {
       move(500, 350);
       await Bun.sleep(100);
       if (process.env.YORE_NATIVE_POINTER_CAPTURE_TESTS === "1" && getEdge() !== edge) {
-        const bar = nativeControlBounds(desktop.renderer.host, "yore-taskbar")!;
+        const bar = required(
+          nativeControlBounds(desktop.renderer.host, "yore-taskbar"),
+          "scripts/native/task-previews-gpu.test.ts:89",
+        );
         const x = bar.left + bar.width / 2,
           y = bar.top + bar.height / 2;
         move(x, y);
@@ -116,7 +133,10 @@ if (import.meta.main && process.argv[2] === "child") {
     }
     move(500, 350);
     await Bun.sleep(100);
-    await minimizeWindow(win);
+    {
+      minimizeWindow(win);
+      await Promise.resolve();
+    }
     await Bun.sleep(650);
     await hover();
     await capture("minimized");
@@ -138,7 +158,10 @@ if (import.meta.main && process.argv[2] === "child") {
     await hover();
     move(500, 350);
     await Bun.sleep(100);
-    await restoreWindow(win);
+    {
+      restoreWindow(win);
+      await Promise.resolve();
+    }
     await Bun.sleep(650);
     await hover();
     await capture("workspace");

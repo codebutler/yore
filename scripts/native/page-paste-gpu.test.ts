@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // A foreign paste into Page on the native Skia desktop: a spreadsheet's HTML
 // on the macOS pasteboard, Cmd+V, and the document says it in Page's own
 // vocabulary (merged cells and fills kept; classes, column groups and
@@ -21,7 +22,10 @@ export const BROWSER_PASTED =
 gpu(
   "a spreadsheet pasted into Page is normalized and laid out on the Skia renderer",
   async () => {
-    const j = await startPageJourney(library!, "page-paste-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-paste-gpu.test.ts:24"),
+      "page-paste-gpu",
+    );
     const { key, command, read, settle, capture } = j;
     try {
       await j.openPage("/Home/Documents/Pasted.page", "<p>Start</p>");

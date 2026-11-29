@@ -10,5 +10,6 @@ export const bindings: readonly ServiceBinding[] = [
   implement(D.NumberFormat, {
     significant: (a, _c) => M.significant(a.value, a.digits),
     exponential: (a, _c) => M.exponential(a.value, a.digits),
+    byteSize: (a, _c) => M.byteSize(a.bytes),
   }),
 ];

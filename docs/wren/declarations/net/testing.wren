@@ -25,6 +25,43 @@ class FakeNet {
 
   // The test's YoreLink: other members of the program's sessions.
   static sessions as FakeSessions // read-only
+
+  // The test's virtual network: servers the test plays, for the program's
+  // `Socket.connect`.
+  static sockets as FakeSockets // read-only
+}
+
+// The virtual network of a test: listen on a port as a server, for the
+// program to connect to.
+class FakeSockets {
+  // Listens on `port` as a server the test plays: the program's connections
+  // to it are its.
+  listen(port as Num) as FakeSocketServer
+}
+
+// A server the test plays: what the program sent it, and bytes to send back.
+class FakeSocketServer {
+  // The port it listens on.
+  port as Num // read-only
+
+  // How many connections the program has opened to it.
+  connections as Num // read-only
+
+  // Every byte the program has sent it, over all its connections, in order.
+  received() as Bytes
+
+  // Sends text (as UTF-8) to the program's latest connection, and waits until
+  // its `onData` blocks have run.
+  send(text as String)
+
+  // Sends these byte values (0 to 255) to the program's latest connection,
+  // and waits until its `onData` blocks have run: what a protocol's bytes are
+  // (`[255, 253, 31]`).
+  sendBytes(values as List(of Num))
+
+  // Closes its connections (the program's `onClose` blocks hear it) and stops
+  // listening.
+  close()
 }
 
 // The rooms of a test: put other peers in the program's rooms, and read what

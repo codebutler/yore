@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { verifyEvent } from "../../vendor/nostr-tools/nostr-tools.mjs";
@@ -18,13 +19,14 @@ const otherProgram = makeProgram({ title: "Reader", path: "/Home/Scripts", end()
 test("a program's signature cannot pass system and Nostr verifiers", async () => {
   const keys = generateKeypair();
   const release = bindIdentityPersistence({
-    getIdentity: async () => ({
-      ...keys,
-      screenName: "Ada",
-      prefs: { scriptAppPermissions: { "sign:/Home/Scripts/Forge": "always" } },
-    }),
+    getIdentity: () =>
+      fixturePromise(() => ({
+        ...keys,
+        screenName: "Ada",
+        prefs: { scriptAppPermissions: { "sign:/Home/Scripts/Forge": "always" } },
+      })),
     setIdentity: async () => {},
-    readNeighborIdentity: async () => null,
+    readNeighborIdentity: () => fixturePromise(() => null),
     writeNeighborIdentity: async () => {},
   });
   const programSign = (bytes: Uint8Array) => sign(bytes, { program });

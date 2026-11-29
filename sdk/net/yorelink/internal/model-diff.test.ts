@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import {
   stableStringify,
@@ -48,14 +47,32 @@ describe("diffSnapshots", () => {
 
 // Minimal fake Y.Map backed by a JS Map, with a transact-capable doc.
 function fakeYMap() {
-  const m = new Map();
-  const ymap = {
-    set: (k, v) => m.set(k, v),
-    delete: (k) => m.delete(k),
-    forEach: (fn) => m.forEach((v, k) => fn(v, k)),
-    _map: m,
+  const map = new Map<string, unknown>();
+  const ymap: {
+    set: (key: string, value: unknown) => void;
+    delete: (key: string) => void;
+    forEach: (callback: (value: unknown, key: string) => void) => void;
+    _map: Map<string, unknown>;
+    doc: { transact: (callback: () => void) => void };
+  } = {
+    set: (key, value) => {
+      map.set(key, value);
+    },
+    delete: (key) => {
+      map.delete(key);
+    },
+    forEach: (callback) => {
+      map.forEach((value, key) => {
+        callback(value, key);
+      });
+    },
+    _map: map,
+    doc: {
+      transact: (callback) => {
+        callback();
+      },
+    },
   };
-  ymap.doc = { transact: (fn) => fn() };
   return ymap;
 }
 
@@ -74,8 +91,8 @@ describe("pushUnits + readUnits", () => {
   test("pushes only changed/removed keys", () => {
     const ymap = fakeYMap();
     let snap = pushUnits(ymap, {}, { A1: { v: 1 }, A2: { v: 2 } });
-    const writes = [];
-    const dels = [];
+    const writes: string[] = [];
+    const dels: string[] = [];
     ymap.set = (k, v) => {
       writes.push(k);
       ymap._map.set(k, v);
@@ -88,7 +105,7 @@ describe("pushUnits + readUnits", () => {
     expect(writes).toEqual(["A2"]);
     expect(dels).toEqual([]);
 
-    const writes2 = [];
+    const writes2: string[] = [];
     ymap.set = (k, v) => {
       writes2.push(k);
       ymap._map.set(k, v);

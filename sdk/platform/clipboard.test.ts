@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   bindClipboardHost,
@@ -15,12 +16,14 @@ import {
 test("clipboard calls reach the actual host and stale disposal cannot release its replacement", async () => {
   let value: string | null = null;
   const host = {
-    readImage: async () => new Uint8Array([1, 2, 3]),
-    writeImage: async (png: Uint8Array) => png.length > 0,
-    readText: async () => value,
-    writeText: async (text: string) => {
-      value = text;
-      return true;
+    readImage: () => fixturePromise(() => new Uint8Array([1, 2, 3])),
+    writeImage: (png: Uint8Array) => fixturePromise(() => png.length > 0),
+    readText: () => fixturePromise(() => value),
+    writeText: (text: string) => {
+      return fixturePromise(() => {
+        value = text;
+        return true;
+      });
     },
   };
   const release = bindClipboardHost(host);
@@ -42,10 +45,10 @@ test("clipboard calls reach the actual host and stale disposal cannot release it
     release();
   }
   const failed = bindClipboardHost({
-    readText: async () => null,
-    readImage: async () => null,
-    writeImage: async () => false,
-    writeText: async () => false,
+    readText: () => fixturePromise(() => null),
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
+    writeText: () => fixturePromise(() => false),
   });
   try {
     expect(await writeClipboardText("text")).toBe(false);
@@ -57,10 +60,10 @@ test("clipboard calls reach the actual host and stale disposal cannot release it
   }
   // A text-only host gives its text and no html.
   const plain = bindClipboardHost({
-    readText: async () => "beta",
-    readImage: async () => null,
-    writeImage: async () => false,
-    writeText: async () => true,
+    readText: () => fixturePromise(() => "beta"),
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
+    writeText: () => fixturePromise(() => true),
   });
   try {
     expect(await readClipboardRich()).toEqual({ text: "beta", html: "" });
@@ -70,17 +73,21 @@ test("clipboard calls reach the actual host and stale disposal cannot release it
   // A rich host is asked ONCE for both forms, never its readText too.
   const reads: string[] = [];
   const rich = bindClipboardHost({
-    readText: async () => {
-      reads.push("text");
-      return "beta";
+    readText: () => {
+      return fixturePromise(() => {
+        reads.push("text");
+        return "beta";
+      });
     },
-    readRich: async () => {
-      reads.push("rich");
-      return { text: "beta", html: "<b>beta</b>" };
+    readRich: () => {
+      return fixturePromise(() => {
+        reads.push("rich");
+        return { text: "beta", html: "<b>beta</b>" };
+      });
     },
-    readImage: async () => null,
-    writeImage: async () => false,
-    writeText: async () => true,
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
+    writeText: () => fixturePromise(() => true),
   });
   try {
     expect(await readClipboardRich()).toEqual({ text: "beta", html: "<b>beta</b>" });
@@ -112,7 +119,7 @@ test("portable text policy is shared by explicit copies and every editor transfe
     toExternal: (text) => `https://desktop.test/#link=${encodeURIComponent(text)}`,
     fromExternal: (text) =>
       text.startsWith("https://desktop.test/#link=")
-        ? decodeURIComponent(text.split("#link=")[1]!)
+        ? decodeURIComponent(text.split("#link=")[1])
         : null,
     onCopied: (text) => copies.push(text),
   });
@@ -136,8 +143,20 @@ test("portable text policy is shared by explicit copies and every editor transfe
   }
 });
 test("clipboard is unavailable until explicitly bound, including images", async () => {
-  await expect(readClipboardText()).rejects.toThrow("not bound");
-  await expect(writeClipboardText("x")).rejects.toThrow("not bound");
-  await expect(readClipboardImage()).rejects.toThrow("not bound");
-  await expect(writeClipboardImage(new Uint8Array([1]))).rejects.toThrow("not bound");
+  {
+    expect(readClipboardText()).rejects.toThrow("not bound");
+    await Promise.resolve();
+  }
+  {
+    expect(writeClipboardText("x")).rejects.toThrow("not bound");
+    await Promise.resolve();
+  }
+  {
+    expect(readClipboardImage()).rejects.toThrow("not bound");
+    await Promise.resolve();
+  }
+  {
+    expect(writeClipboardImage(new Uint8Array([1]))).rejects.toThrow("not bound");
+    await Promise.resolve();
+  }
 });

@@ -27,7 +27,11 @@ function harness() {
       return () => {};
     },
   );
-  const frame = () => frames.splice(0).forEach((fn) => fn());
+  const frame = () => {
+    frames.splice(0).forEach((fn) => {
+      fn();
+    });
+  };
   return { heard, feed, frame };
 }
 

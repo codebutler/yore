@@ -15,7 +15,9 @@ function sourceSettings(): StorageHost {
       get: (key) => local.get(key) ?? null,
       set: (key, value) => void local.set(key, value),
       delete: (key) => void local.delete(key),
-      clear: () => local.clear(),
+      clear: () => {
+        local.clear();
+      },
       entries: () => [...local],
     },
     session: {
@@ -48,7 +50,9 @@ test("stages preferences and service rows in a new native root and verifies thei
     const snapshot = await exportProfileStorage(sourceSettings(), services);
     await stageProfileStorage(snapshot, root);
     expect((await stat(root)).mode & 0o777).toBe(0o700);
-    const receipt = JSON.parse(await readFile(join(root, "storage-import-receipt.json"), "utf8"));
+    const receipt: unknown = JSON.parse(
+      await readFile(join(root, "storage-import-receipt.json"), "utf8"),
+    );
     expect(receipt).toMatchObject({
       section: "preferences-and-services",
       sha256: snapshot.sha256,
@@ -90,7 +94,10 @@ test("refuses an existing profile and leaves its files untouched", async () => {
   await writeFile(join(root, "keep"), "original");
   try {
     const snapshot = await exportProfileStorage(sourceSettings(), createTestServiceStorage());
-    await expect(stageProfileStorage(snapshot, root)).rejects.toThrow();
+    {
+      expect(stageProfileStorage(snapshot, root)).rejects.toThrow();
+      await Promise.resolve();
+    }
     expect(await readFile(join(root, "keep"), "utf8")).toBe("original");
   } finally {
     await rm(parent, { recursive: true, force: true });

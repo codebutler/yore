@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 // PDFKit lives behind a Bun worker so parsing, text extraction and raster
 // drawing never block the desktop's event pump.
 // @ts-expect-error -- Bun FFI exists only in the native runtime.
@@ -31,13 +32,11 @@ interface Symbols {
 type Request =
   | { id: number; type: "init"; library: string }
   | { id: number; type: "open"; bytes: Uint8Array; password: string | null }
-  | {
-      id: number;
-      type: "pageText" | "outline" | "textRuns" | "rasterize" | "close";
-      document: number;
-      page?: number;
-      scale?: number;
-    };
+  | { id: number; type: "outline"; document: number }
+  | { id: number; type: "close"; document: number }
+  | { id: number; type: "pageText"; document: number; page: number }
+  | { id: number; type: "textRuns"; document: number; page: number }
+  | { id: number; type: "rasterize"; document: number; page: number; scale: number };
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<Request>) => void) | null;
@@ -64,8 +63,11 @@ function bytesOf(copy: (out: Uint8Array) => number): Uint8Array {
 function pageSize(document: number, page: number): { width: number; height: number } {
   const size = new Float64Array(2);
   if (!symbols().yp_page_size(document, page, size))
-    throw new Error(`PDF page ${page} is unavailable`);
-  return { width: size[0]!, height: size[1]! };
+    throw new Error(`PDF page ${String(page)} is unavailable`);
+  return {
+    width: checkedInvariant(size[0], "required size[0]"),
+    height: checkedInvariant(size[1], "required size[1]"),
+  };
 }
 
 scope.onmessage = (event) => {
@@ -133,7 +135,7 @@ scope.onmessage = (event) => {
       return;
     }
     if (request.type === "pageText") {
-      const bytes = bytesOf((out) => s.yp_page_text(request.document, request.page!, out, out));
+      const bytes = bytesOf((out) => s.yp_page_text(request.document, request.page, out, out));
       scope.postMessage({ id: request.id, result: decoder.decode(bytes) });
       return;
     }
@@ -141,21 +143,22 @@ scope.onmessage = (event) => {
       const bytes = bytesOf((out) =>
         request.type === "outline"
           ? s.yp_outline(request.document, out, out)
-          : s.yp_text_runs(request.document, request.page!, out, out),
+          : s.yp_text_runs(request.document, request.page, out, out),
       );
-      scope.postMessage({ id: request.id, result: JSON.parse(decoder.decode(bytes)) });
+      const result: unknown = JSON.parse(decoder.decode(bytes));
+      scope.postMessage({ id: request.id, result });
       return;
     }
-    const size = pageSize(request.document, request.page!);
-    const requested = request.scale!;
+    const size = pageSize(request.document, request.page);
+    const requested = request.scale;
     if (!Number.isFinite(requested) || requested <= 0) throw new Error("Invalid PDF raster scale");
     const pixels = size.width * size.height * requested * requested;
     const fitted = pixels > 16_000_000 ? requested * Math.sqrt(16_000_000 / pixels) : requested;
     const dimensions = new Uint32Array(2);
-    const length = s.yp_raster(request.document, request.page!, fitted, empty, empty, dimensions);
+    const length = s.yp_raster(request.document, request.page, fitted, empty, empty, dimensions);
     if (length < 0) throw new Error("PDFKit could not rasterize this page");
     const data = new Uint8Array(length);
-    if (s.yp_raster(request.document, request.page!, fitted, data, data, dimensions) !== length)
+    if (s.yp_raster(request.document, request.page, fitted, data, data, dimensions) !== length)
       throw new Error("PDFKit raster changed during draw");
     scope.postMessage(
       {

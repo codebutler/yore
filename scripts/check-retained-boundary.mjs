@@ -16,6 +16,7 @@ const guiRoot = join(root, "sdk", "gui");
 const programRoots = PROGRAM_ROOTS.map((r) => join(root, r)).filter((p) => existsSync(p));
 const contractPath = join(root, "sdk", "platform", "renderer", "types.ts");
 
+/** @param {string} dir @returns {string[]} */
 function sourceFiles(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
@@ -32,7 +33,9 @@ const legacyGuiFiles = guiFiles.filter((file) => {
   return !path.startsWith("sdk/gui/internal/widgets/");
 });
 const programFiles = programRoots.flatMap(sourceFiles);
+/** @type {Map<string,ts.SourceFile>} */
 const parsed = new Map();
+/** @param {string} file */
 function source(file) {
   let value = parsed.get(file);
   if (!value) {
@@ -43,16 +46,26 @@ function source(file) {
   return value;
 }
 
+/** @param {ts.Node} node */
 function propertyName(node) {
   return ts.isPropertyAccessExpression(node) ? node.name.text : null;
 }
 
+/** @param {ts.Node} node @param {Set<string>} names */
 function isCallNamed(node, names) {
-  return ts.isCallExpression(node) && names.has(propertyName(node.expression));
+  if (!ts.isCallExpression(node)) return false;
+  const name = propertyName(node.expression);
+  return name !== null && names.has(name);
 }
 
+/** @param {ts.Node} node @returns {ts.Node | undefined} */
+function parentOf(node) {
+  return node.parent;
+}
+
+/** @param {ts.Node} node */
 function directlyExtendsWidget(node) {
-  for (let parent = node.parent; parent; parent = parent.parent) {
+  for (let parent = parentOf(node); parent; parent = parentOf(parent)) {
     if (!ts.isClassDeclaration(parent)) continue;
     return (parent.heritageClauses ?? []).some(
       (clause) =>
@@ -66,6 +79,7 @@ function directlyExtendsWidget(node) {
 }
 
 const contract = source(contractPath);
+/** @type {Set<string>} */
 const widgetKinds = new Set();
 for (const statement of contract.statements) {
   if (!ts.isTypeAliasDeclaration(statement) || statement.name.text !== "WidgetKind") continue;
@@ -94,6 +108,7 @@ const NATIVE_TYPES = new Set([
   "ShadowRoot",
 ]);
 
+/** @type {{name:string,files:string[],hit:(node:ts.Node)=>boolean,ceilings:Record<string,number>}[]} */
 const categories = [
   {
     name: "arbitrary tag-bearing Widget construction",
@@ -171,9 +186,11 @@ const categories = [
 
 const failures = [];
 for (const category of categories) {
+  /** @type {Map<string,number>} */
   const actual = new Map();
   for (const file of category.files) {
     let count = 0;
+    /** @param {ts.Node} node */
     const visit = (node) => {
       if (category.hit(node)) count++;
       ts.forEachChild(node, visit);
@@ -183,18 +200,20 @@ for (const category of categories) {
   }
   const expected = new Map(Object.entries(category.ceilings));
   const names = new Set([...actual.keys(), ...expected.keys()]);
-  for (const file of [...names].sort()) {
+  for (const file of [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
     const got = actual.get(file) ?? 0;
     const ceiling = expected.get(file) ?? 0;
-    if (got > ceiling) failures.push(`${category.name}: ${file}: ${got} > ceiling ${ceiling}`);
+    if (got > ceiling)
+      failures.push(`${category.name}: ${file}: ${String(got)} > ceiling ${String(ceiling)}`);
     if (got < ceiling) {
       failures.push(
-        `${category.name}: ${file}: ${got} < ceiling ${ceiling}; lower the delete-only ceiling`,
+        `${category.name}: ${file}: ${String(got)} < ceiling ${String(ceiling)}; lower the delete-only ceiling`,
       );
     }
   }
 }
 
+/** @type {string[]} */
 const contractFailures = [];
 const FORBIDDEN_KEYS = new Set([
   "attribute",
@@ -207,6 +226,7 @@ const FORBIDDEN_KEYS = new Set([
   "styleName",
   "tag",
 ]);
+/** @param {ts.Node} node */
 const visitContract = (node) => {
   if (ts.isIndexSignatureDeclaration(node)) contractFailures.push("generic index signature");
   if (ts.isIdentifier(node) && NATIVE_TYPES.has(node.text)) {
@@ -230,7 +250,9 @@ const visitContract = (node) => {
 visitContract(contract);
 
 if (contractFailures.length) {
-  for (const finding of [...new Set(contractFailures)].sort()) {
+  for (const finding of [...new Set(contractFailures)].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
     failures.push(`closed renderer contract: ${finding}`);
   }
 }
@@ -248,11 +270,11 @@ for (const statement of source(toolkitPath).statements) {
 for (const file of guiFiles) {
   const path = relative(root, file);
   if (!path.startsWith("sdk/gui/internal/widgets/") || path.endsWith(".test.ts")) continue;
-  const widgetClasses = source(file).statements.filter(
-    (statement) =>
-      ts.isClassDeclaration(statement) &&
+  const widgetClasses = source(file)
+    .statements.filter(ts.isClassDeclaration)
+    .filter((statement) =>
       statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword),
-  );
+    );
   if (widgetClasses.length > 1) {
     failures.push(
       `widget modules: ${path} exports multiple widget classes (${widgetClasses
@@ -269,5 +291,5 @@ if (failures.length) {
 }
 
 console.log(
-  `✓ retained-boundary gate: closed semantic renderer contract; ${categories.length} zero-invariant inventories clean.`,
+  `✓ retained-boundary gate: closed semantic renderer contract; ${String(categories.length)} zero-invariant inventories clean.`,
 );

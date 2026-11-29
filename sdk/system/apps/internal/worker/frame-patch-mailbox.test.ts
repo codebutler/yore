@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { WorkerMessage } from "../../../../gui/internal/app-worker-protocol.ts";
 import {
@@ -35,9 +36,13 @@ const publish = (buffer: SharedArrayBuffer, messages: WorkerMessage[]): boolean 
     bundle !== null &&
     publishFramePatch(
       attachFramePatchMailbox(buffer),
-      messages[0]!.seq,
-      messages.at(-1)!.seq,
-      (messages[0] as PatchMessage).inputRound!,
+      messages[0].seq,
+      requireFixture(messages.at(-1), "frame-patch-mailbox.test.ts:39: expected messages.at(-1)")
+        .seq,
+      requireFixture(
+        (messages[0] as PatchMessage).inputRound,
+        "frame-patch-mailbox.test.ts:40: expected (messages[0] as PatchMessage).inputRound",
+      ),
       1,
       bundle,
     )
@@ -67,7 +72,15 @@ test("one worker mailbox carries independent windows without retaining a window 
   expect(publish(buffer, [patch(1)])).toBe(true);
   expect(takeFramePatch(mailbox, 1)).toEqual([patch(1)]);
   const second = { ...patch(2, 4), window: 2 };
-  const encoded = encodeFramePatchBundle([encodeFrameMessage(second)!])!;
+  const encoded = requireFixture(
+    encodeFramePatchBundle([
+      requireFixture(
+        encodeFrameMessage(second),
+        "frame-patch-mailbox.test.ts:70: expected encodeFrameMessage(second)",
+      ),
+    ]),
+    "frame-patch-mailbox.test.ts:70: expected encodeFramePatchBundle([encodeFrameMessage(second)!])",
+  );
   expect(publishFramePatch(mailbox, 2, 2, 4, 2, encoded)).toBe(true);
   expect(framePatchReady(mailbox)?.window).toBe(2);
   expect(takeFramePatch(mailbox, 2)).toEqual([second]);

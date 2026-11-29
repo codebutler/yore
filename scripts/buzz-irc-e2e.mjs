@@ -7,13 +7,14 @@ import { spawn } from "node:child_process";
 
 const PORT = 8765;
 
+/** @param {number} ms */
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
 async function ensureServer() {
   try {
-    const r = await fetch(`http://127.0.0.1:${PORT}/`);
+    const r = await fetch(`http://127.0.0.1:${String(PORT)}/`);
     if (r.ok) return null;
   } catch {
     /* */
@@ -25,7 +26,7 @@ async function ensureServer() {
   for (let i = 0; i < 40; i++) {
     await sleep(100);
     try {
-      const r = await fetch(`http://127.0.0.1:${PORT}/`);
+      const r = await fetch(`http://127.0.0.1:${String(PORT)}/`);
       if (r.ok) return child;
     } catch {
       /* */
@@ -49,28 +50,31 @@ async function main() {
     }
   });
 
-  await page.goto(`http://127.0.0.1:${PORT}/?user=XtremeHost&mocknet=1`, {
+  await page.goto(`http://127.0.0.1:${String(PORT)}/?user=XtremeHost&mocknet=1`, {
     waitUntil: "domcontentloaded",
     timeout: 60000,
   });
-  await page.waitForFunction(() => !!navigator.serviceWorker?.controller, { timeout: 45000 });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 45000 });
   await sleep(2500);
 
   const result = await page.evaluate(async () => {
     const enc = new TextEncoder();
     const dec = new TextDecoder();
+    /** @param {number} ms */
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // ── fake TcpConn ──────────────────────────────────────────────────
     function makeFakeConn() {
       /** @type {ReadableStreamDefaultController<Uint8Array> | null} */
       let readerCtrl = null;
+      /** @type {string[]} */
       const written = [];
       const readable = new ReadableStream({
         start(c) {
           readerCtrl = c;
         },
       });
+      /** @type {WritableStream<Uint8Array|ArrayBuffer>} */
       const writable = new WritableStream({
         write(chunk) {
           written.push(dec.decode(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk)));
@@ -79,7 +83,7 @@ async function main() {
       return {
         conn: { readable, writable },
         written,
-        push(s) {
+        /** @param {string} s */ push(s) {
           readerCtrl?.enqueue(enc.encode(s.endsWith("\r\n") ? s : s + "\r\n"));
         },
         close() {
@@ -92,6 +96,7 @@ async function main() {
         lines() {
           return written.join("").split(/\r?\n/).filter(Boolean);
         },
+        /** @param {(line:string)=>boolean} pred @param {number} [ms] */
         async waitFor(pred, ms = 8000) {
           const start = Date.now();
           while (Date.now() - start < ms) {
@@ -99,7 +104,9 @@ async function main() {
             if (hit) return hit;
             await sleep(40);
           }
-          throw new Error("timeout: " + pred + " in " + JSON.stringify(this.lines().slice(-20)));
+          throw new Error(
+            "timeout: " + String(pred) + " in " + JSON.stringify(this.lines().slice(-20)),
+          );
         },
       };
     }
@@ -108,8 +115,10 @@ async function main() {
     const pub = await import("/sdk/system/identity.ts");
     await id.loadOrCreate();
     if (!id.current()?.screenName) await pub.setScreenName("XtremeHost");
-    const hostPk = id.current().signingPubkey;
-    const hostName = id.current().screenName;
+    const identity = id.current();
+    if (!identity?.screenName) throw new Error("IRC host identity has no screen name");
+    const hostPk = identity.signingPubkey;
+    const hostName = identity.screenName;
 
     const svc = await import("/sdk/system/chat-proxy.ts");
     await svc.ensureBuzzService("app");
@@ -143,7 +152,7 @@ async function main() {
       );
     if (mac.pubkey === hostPk) throw new Error("mac pubkey === host");
     if (!mac.pubkey.startsWith(guestPkPrefix)) throw new Error("roster pk mismatch notice");
-    if (!String(mac.peerId).startsWith("yore-proxy:")) {
+    if (!mac.peerId.startsWith("yore-proxy:")) {
       throw new Error("expected yore-proxy peerId, got " + mac.peerId);
     }
 
@@ -157,15 +166,18 @@ async function main() {
     const members = room.members().map((m) => m.screenName);
     const storage = await import("/sdk/net/chat/store.ts");
     const msgs = await storage.messagesFor("room:cyberpals", { limit: 50 });
-    const hello = msgs.find((x) => x.body?.text === "hello-from-mac");
+    /** @param {unknown} body */
+    const messageText = (body) =>
+      body !== null && typeof body === "object" && "text" in body ? body.text : undefined;
+    const hello = msgs.find((x) => messageText(x.body) === "hello-from-mac");
     if (!hello) {
       throw new Error(
         "hello-from-mac missing; msgs=" +
-          JSON.stringify(msgs.map((x) => ({ n: x.screenName, t: x.body?.text }))),
+          JSON.stringify(msgs.map((x) => ({ n: x.screenName, t: messageText(x.body) }))),
       );
     }
     if (hello.screenName !== "mac") {
-      throw new Error("hello attributed to " + hello.screenName + " not mac");
+      throw new Error("hello attributed to " + String(hello.screenName) + " not mac");
     }
     if (hello.fromPubkey === hostPk) {
       throw new Error("hello fromPubkey is HOST");
@@ -194,7 +206,7 @@ async function main() {
 
     // Exercise store factory sendIm if we can build one
     const store = storeMod.createBuzzStore();
-    await store.sendIm(mac.pubkey, "store-im-ping");
+    await store.sendIm(mac.pubkey, "store-im-ping", undefined);
     await fake.waitFor((l) => l.includes("store-im-ping"));
 
     fake.push("QUIT :bye");
@@ -231,7 +243,7 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((e) => {
+main().catch((/** @type {unknown} */ e) => {
   console.error("\n❌ FAIL", e);
   process.exit(1);
 });

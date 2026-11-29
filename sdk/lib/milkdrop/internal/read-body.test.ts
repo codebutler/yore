@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readBody, type BodyProgress } from "./read-body.ts";
 
@@ -33,7 +34,7 @@ test("with no length the total is unknown and the buffer grows", async () => {
   const body = await readBody(response(chunks), (p) => seen.push(p));
   expect(body).toEqual(all);
   expect(seen.map((p) => p.total)).toEqual([null, null, null, null]);
-  expect(seen.at(-1)!.loaded).toBe(6);
+  expect(requireFixture(seen.at(-1), "read-body.test.ts:36: expected seen.at(-1)").loaded).toBe(6);
 });
 
 test("an encoded body's length is not its size: the total is unknown", async () => {

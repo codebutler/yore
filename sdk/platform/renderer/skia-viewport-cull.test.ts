@@ -1,3 +1,6 @@
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { paintExtents } from "./paint-extent.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -18,9 +21,12 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 for (const scale of [1, 1.5, 2])
-  test(`viewport and damage culling preserve overflowing glyph ink at scale ${scale}`, async () => {
+  test(`viewport and damage culling preserve overflowing glyph ink at scale ${String(scale)}`, async () => {
     const side = 100 * scale;
-    const surface = kit.MakeSurface(side, side)!;
+    const surface = requireFixture(
+      kit.MakeSurface(side, side),
+      "skia-viewport-cull.test.ts:23: expected kit.MakeSurface(side, side)",
+    );
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
     const glyph = new Icon(
@@ -54,15 +60,18 @@ for (const scale of [1, 1.5, 2])
       palette: themePalette("light"),
       assets: {
         // Solid artwork reaches every edge of its authored layer rectangle.
-        read: async () =>
-          new TextEncoder().encode(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>',
+        read: () =>
+          fixturePromise(() =>
+            new TextEncoder().encode(
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>',
+            ),
           ),
-        rasterizeSvg: async () => ({
-          width: 24,
-          height: 24,
-          data: new Uint8ClampedArray(24 * 24 * 4).fill(255),
-        }),
+        rasterizeSvg: () =>
+          fixturePromise(() => ({
+            width: 24,
+            height: 24,
+            data: new Uint8ClampedArray(24 * 24 * 4).fill(255),
+          })),
       },
       environment: {
         typography: { family: "ui", size: 14 },
@@ -85,7 +94,7 @@ for (const scale of [1, 1.5, 2])
       canvas.save();
       canvas.scale(scale, scale);
       try {
-        tree.masks.cache.withoutAtlasChanges(() =>
+        tree.masks.cache.withoutAtlasChanges(() => {
           tree.painter.paint(
             canvas,
             tree.scene,
@@ -100,18 +109,21 @@ for (const scale of [1, 1.5, 2])
               : undefined,
             false,
             mode === "viewport" ? (id) => extents.get(id) : false,
-          ),
-        );
+          );
+        });
       } finally {
         canvas.restore();
       }
-      return canvas.readPixels(0, 0, {
-        width: side,
-        height: side,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return requireFixture(
+        canvas.readPixels(0, 0, {
+          width: side,
+          height: side,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-viewport-cull.test.ts:108: expected canvas.readPixels(0, 0, { width: side, height: side, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace",
+      );
     };
     try {
       tree.flush();
@@ -124,7 +136,7 @@ for (const scale of [1, 1.5, 2])
         [-25, 40],
         [40, -25],
       ]) {
-        wrapper.left(left!).top(top!);
+        wrapper.left(left).top(top);
         mount.flush();
         tree.flush();
         const reference = draw("full");
@@ -140,13 +152,18 @@ for (const scale of [1, 1.5, 2])
   });
 
 for (const scale of [1, 1.5, 2])
-  test(`viewport rejection matches an unculled full paint at scale ${scale}`, () => {
-    const surface = kit.MakeSurface(400 * scale, 300 * scale)!;
+  test(`viewport rejection matches an unculled full paint at scale ${String(scale)}`, () => {
+    const surface = requireFixture(
+      kit.MakeSurface(400 * scale, 300 * scale),
+      "skia-viewport-cull.test.ts:144: expected kit.MakeSurface(400 * scale, 300 * scale)",
+    );
     const text = new SkiaText(kit, { ui: face });
     const renderer = new SkiaWidgetRenderer();
     let time = 0;
-    const rows = Array.from({ length: 300 }, (_, i) => new Text(`Row ${i}`).h(22).flexNone());
-    rows[0]!.shadow(Color.rgb(0, 0, 0), 8, 6, 14, 3).outline(Color.rgb(200, 0, 0), 2, 3);
+    const rows = Array.from({ length: 300 }, (_, i) =>
+      new Text(`Row ${String(i)}`).h(22).flexNone(),
+    );
+    rows[0].shadow(Color.rgb(0, 0, 0), 8, 6, 14, 3).outline(Color.rgb(200, 0, 0), 2, 3);
     // Clipping is smaller than the window and the backing: window-bounds-only
     // culling would still visit rows between the scroller and window bottoms.
     const scroller = new Box().w(180).h(90).scrollY().flexCol().children(rows);
@@ -238,13 +255,16 @@ for (const scale of [1, 1.5, 2])
         saves,
         boundedLayers,
         unboundedLayers,
-        pixels: canvas.readPixels(0, 0, {
-          width: 400 * scale,
-          height: 300 * scale,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        pixels: requireFixture(
+          canvas.readPixels(0, 0, {
+            width: 400 * scale,
+            height: 300 * scale,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-viewport-cull.test.ts:241: expected canvas.readPixels(0, 0, { width: 400 * scale, height: 300 * scale, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: ",
+        ),
       };
     };
     try {
@@ -289,7 +309,7 @@ for (const scale of [1, 1.5, 2])
       expect(tree.painter.animating).toBe(false);
       // Transformed descendants cannot be bounded by their untranslated boxes.
       scroller.rotate(5);
-      rows[0]!.background(Color.hex("#ff0000")).shadow(Color.hex("#000000"), 4, 2, 8);
+      rows[0].background(Color.hex("#ff0000")).shadow(Color.hex("#000000"), 4, 2, 8);
       mount.flush();
       tree.flush();
       expect(paint(false).pixels).toEqual(paint(true).pixels);
@@ -306,7 +326,10 @@ for (const scale of [1, 1.5, 2])
 for (const windowed of [true, false])
   test(`production ${windowed ? "window" : "display list"} culling survives scroll and rerecord`, async () => {
     const make = (unculled: boolean) => {
-      const surface = kit.MakeSurface(400, 300)!;
+      const surface = requireFixture(
+        kit.MakeSurface(400, 300),
+        "skia-viewport-cull.test.ts:309: expected kit.MakeSurface(400, 300)",
+      );
       const text = new SkiaText(kit, { ui: face });
       const renderer = new SkiaWidgetRenderer();
       const rows = Array.from({ length: 300 }, (_, i) =>
@@ -316,7 +339,7 @@ for (const windowed of [true, false])
           .flexNone()
           .background(Color.rgb(i % 255, 60, 100)),
       );
-      rows[8]!
+      rows[8]
         .relative()
         .child(new Box().absolute().left(20).top(80).w(30).h(30).background(Color.hex("#ff0000")));
       const content = new Box().w(180).h(90).scrollY().flexCol().children(rows);
@@ -345,7 +368,7 @@ for (const windowed of [true, false])
           },
         },
       };
-      const mount = root.mount(renderer, target);
+      const mount = widgetKernel(root).mount(renderer, target);
       const tree = renderer.tree(windowed ? windowSystem(root as Window).frameId() : root.id);
       tree.visible = true;
       const paint = tree.painter.paint.bind(tree.painter);
@@ -354,7 +377,11 @@ for (const windowed of [true, false])
       tree.painter.paint = (...args) => {
         if (unculled) args[7] = false;
         const canvas = args[0],
+          // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+          // oxlint-disable-next-line typescript/unbound-method
           save = canvas.save,
+          // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+          // oxlint-disable-next-line typescript/unbound-method
           saveLayer = canvas.saveLayer;
         canvas.save = function () {
           saves++;
@@ -365,7 +392,10 @@ for (const windowed of [true, false])
           return saveLayer.call(this, paint, bounds, ...rest);
         };
         try {
-          return paint(...args);
+          {
+            paint(...args);
+            return;
+          }
         } finally {
           canvas.save = save;
           canvas.saveLayer = saveLayer;
@@ -384,13 +414,16 @@ for (const windowed of [true, false])
           return {
             saves,
             boundedLayers,
-            pixels: surface.getCanvas().readPixels(0, 0, {
-              width: 400,
-              height: 300,
-              colorType: kit.ColorType.RGBA_8888,
-              alphaType: kit.AlphaType.Unpremul,
-              colorSpace: kit.ColorSpace.SRGB,
-            })!,
+            pixels: requireFixture(
+              surface.getCanvas().readPixels(0, 0, {
+                width: 400,
+                height: 300,
+                colorType: kit.ColorType.RGBA_8888,
+                alphaType: kit.AlphaType.Unpremul,
+                colorSpace: kit.ColorSpace.SRGB,
+              }),
+              "skia-viewport-cull.test.ts:387: expected surface.getCanvas().readPixels(0, 0, { width: 400, height: 300, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit",
+            ),
           };
         },
         dispose() {
@@ -415,8 +448,8 @@ for (const windowed of [true, false])
         await Bun.sleep(0);
       }
       // Geometry and scene revisions both retire the old extent map.
-      culled.rows[0]!.h(60);
-      full.rows[0]!.h(60);
+      culled.rows[0].h(60);
+      full.rows[0].h(60);
       expect(culled.draw().pixels).toEqual(full.draw().pixels);
     } finally {
       culled.dispose();

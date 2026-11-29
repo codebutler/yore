@@ -36,7 +36,7 @@ export interface PreparedGroupMembership {
 
 export const createSemanticGroupScope = (): SemanticGroupScope => {
   const scope = Object.freeze({}) as SemanticGroupScope;
-  scopeNamespaces.set(scope, `semantic-check-scope-${nextScopeNamespace++}`);
+  scopeNamespaces.set(scope, `semantic-check-scope-${String(nextScopeNamespace++)}`);
   return scope;
 };
 
@@ -123,7 +123,7 @@ export class SemanticGroupMembershipRegistry {
       revision,
       commit: () => {
         const inflight = settlePrepared();
-        const roots = this.#roots.get(scope) ?? new Map();
+        const roots = this.#roots.get(scope) ?? new Map<MountedGroupRoot, RootRecord>();
         const committedRevision = roots.get(root)?.revision ?? null;
         if (committedRevision !== inflight.baseRevision)
           throw new Error("group membership transaction is stale");
@@ -146,12 +146,14 @@ export class SemanticGroupMembershipRegistry {
           this.#roots.get(scope)?.get(root)?.revision !== revision
         )
           throw new Error("group membership transaction is stale");
-        const roots = this.#roots.get(scope)!;
+        const roots = this.#roots.get(scope);
+        if (!roots) throw new Error("Group transaction lost its committed scope");
         if (initial) {
           roots.delete(root);
           this.#retired.add(root);
         } else {
-          roots.set(root, current!);
+          if (!current) throw new Error("Group rollback lost its previous root record");
+          roots.set(root, current);
         }
         if (roots.size === 0) this.#roots.delete(scope);
         state = "rolled-back";

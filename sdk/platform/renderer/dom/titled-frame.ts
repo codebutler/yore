@@ -50,7 +50,12 @@ export function drawTitledFrame(
     const edges = titledFrameEdges(frame, label, width > 0 && height > 0 ? borderWidth : 0);
     path.setAttribute(
       "d",
-      edges.map((r) => `M${r.left} ${r.top}H${r.right}V${r.bottom}H${r.left}Z`).join(""),
+      edges
+        .map(
+          (r) =>
+            `M${String(r.left)} ${String(r.top)}H${String(r.right)}V${String(r.bottom)}H${String(r.left)}Z`,
+        )
+        .join(""),
     );
   };
   const resize = new ResizeObserver(update);

@@ -89,7 +89,14 @@ export function createRetainedBootPresentation(
       )
       .child(readout);
     const mount = environment.mount(root);
-    curtains.set(token, { unmount: () => mount.unmount(), readout, label, segments });
+    curtains.set(token, {
+      unmount: () => {
+        mount.unmount();
+      },
+      readout,
+      label,
+      segments,
+    });
     return token;
   }
   return {

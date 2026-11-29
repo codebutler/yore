@@ -1,3 +1,6 @@
+import { requiredProperty as requiredFixtureProperty } from "../../../../std/testing/required.ts";
+import { required as requiredFixture } from "../../../../std/testing/required.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import { enableWan, type WanConfig, type WispClientLike } from "./wan.ts";
 import type { WispStream, WispStreamType } from "./wisp-client.ts";
@@ -96,7 +99,13 @@ function fakeTun() {
       written.push(new Uint8Array(chunk));
     },
   });
-  return { tun: { readable, writable }, written, push: (f: Uint8Array) => controller.enqueue(f) };
+  return {
+    tun: { readable, writable },
+    written,
+    push: (f: Uint8Array) => {
+      controller.enqueue(f);
+    },
+  };
 }
 
 const settle = async (n = 3) => {
@@ -123,21 +132,29 @@ test("SYN in → Wisp CONNECT out; server data reaches the guest", async () => {
   expect(fc.opened[0].port).toBe(80);
 
   // A SYN/ACK was written back to the guest.
-  const synack = written
-    .map(asEth)
-    .filter((p) => p.tcp)
-    .at(-1)!;
+  const synack = requireFixture(
+    written
+      .map(asEth)
+      .filter((p) => p.tcp)
+      .at(-1),
+    "wan.test.ts:126: expected written .map(asEth) .filter((p) => p.tcp) .at(-1)",
+  );
   expect(synack.tcp?.syn).toBe(true);
   expect(synack.tcp?.ack).toBe(true);
 
   // Server → guest bytes pump out onto the TUN.
   const body = new TextEncoder().encode("hi there");
-  fc.opened[0].stream.onData!(body);
+  requiredFixtureProperty(fc.opened[0].stream, "onData", "Missing test capability: onData").onData(
+    body,
+  );
   await settle();
-  const seg = written
-    .map(asEth)
-    .filter((p) => p.tcp && (p.tcp_data?.length ?? 0) > 0)
-    .at(-1)!;
+  const seg = requiredFixture(
+    written
+      .map(asEth)
+      .filter((p) => p.tcp && (p.tcp_data?.length ?? 0) > 0)
+      .at(-1),
+    "Missing test fixture: written\n    .map(asEth)\n    .filter((p) => p.tcp && (p.tcp_data?.length ?? 0) > 0)\n    .at",
+  );
   expect([...(seg.tcp_data ?? [])]).toEqual([...body]);
 
   expect(wan.status().tcpFlows).toBe(1);
@@ -156,12 +173,17 @@ test("guest UDP opens a Wisp UDP stream; the reply reaches the guest", async () 
   expect(fc.opened[0].port).toBe(53);
   expect(fc.opened[0].stream.sent.length).toBe(1);
 
-  fc.opened[0].stream.onData!(new Uint8Array([0x81, 0x80]));
+  requiredFixtureProperty(fc.opened[0].stream, "onData", "Missing test capability: onData").onData(
+    new Uint8Array([0x81, 0x80]),
+  );
   await settle();
-  const reply = written
-    .map(asEth)
-    .filter((p) => p.udp)
-    .at(-1)!;
+  const reply = requireFixture(
+    written
+      .map(asEth)
+      .filter((p) => p.udp)
+      .at(-1),
+    "wan.test.ts:161: expected written .map(asEth) .filter((p) => p.udp) .at(-1)",
+  );
   expect([...(reply.udp?.data ?? [])]).toEqual([0x81, 0x80]);
   expect(reply.udp?.dport).toBe(40000); // back to the guest source port
 

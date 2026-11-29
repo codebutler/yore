@@ -1,8 +1,9 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { DesktopIconLabel } from "./desktop-icon-label.ts";
 
 test("desktop icon labels retain their system geometry and rename role", () => {
-  expect(new DesktopIconLabel("Yore Computer").snapshot()).toMatchObject({
+  expect(widgetKernel(new DesktopIconLabel("Yore Computer")).snapshot()).toMatchObject({
     kind: "box",
     state: {
       layout: { maxWidth: { unit: "px", value: 88 } },

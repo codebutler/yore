@@ -69,7 +69,7 @@ export function setDocumentContext(doc: AwarenessDocument): void {
       appId: doc.appId,
       path: doc.path,
       title: doc.title,
-      dirty: !!doc.dirty,
+      dirty: doc.dirty,
       text: truncateDocText(doc.text || ""),
       selection: doc.selection ? truncateDocText(doc.selection, 2_000) : null,
     },

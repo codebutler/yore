@@ -45,9 +45,11 @@ function observers(failVisibility = false) {
     input,
     lifecycle,
     raw,
-    blur: () => emit({ type: "blur" }),
+    blur: () => {
+      emit({ type: "blur" });
+    },
     visibility,
-    pointer: (value: { x: number; y: number }) =>
+    pointer: (value: { x: number; y: number }) => {
       emit({
         type: "pointer",
         movementX: 0,
@@ -63,7 +65,8 @@ function observers(failVisibility = false) {
           ctrl: false,
           meta: false,
         },
-      }),
+      });
+    },
     suspend,
     hide(value: boolean) {
       hidden = value;

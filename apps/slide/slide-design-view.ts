@@ -75,21 +75,27 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
       { color: rgbColor(0, 0, 0, 0.2), offsetX: 0, offsetY: 4, blur: 12, spread: 0, inset: false },
     ])
     .bindSelection(selection)
-    .onSelectionChange((ids) => selection.set([...ids]))
+    .onSelectionChange((ids) => {
+      selection.set([...ids]);
+    })
     .bindTool(computed(() => state.get().tool));
   // Each item's widget, built when it appears (or its content key changes).
   const itemWidget = (item: SlideDesignItem): Widget => {
     const content =
       item.kind === "object"
         ? new SlideObjectView(item.object)
-            .onTextContextMenu((request) => textContextMenu(request))
+            .onTextContextMenu((request) => {
+              textContextMenu(request);
+            })
             .bindEditing(
               computed(() => {
                 const tool = state.get().tool;
                 return tool.kind === "interact" && tool.id === item.id;
               }),
             )
-            .onTextEdit((edit) => textEdited(item.layer, edit))
+            .onTextEdit((edit) => {
+              textEdited(item.layer, edit);
+            })
         : new SlidePaintLayer({
             paint: item.paint,
             width: item.width,
@@ -110,7 +116,9 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
                 size: state.get().paintSize,
               })),
             )
-            .onPaintChange((paint) => paintChanged(item.layer, paint));
+            .onPaintChange((paint) => {
+              paintChanged(item.layer, paint);
+            });
     return content.bindOpacity(
       computed(() =>
         state.get().layer === item.layer ? 1 : item.layer === "background" ? 0.55 : 0.35,
@@ -125,7 +133,9 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
   root
     .surfaceMargin(CARD_MARGIN)
     .bindSurfaceSize(size)
-    .onSurfaceResize((change) => stackResized(change))
+    .onSurfaceResize((change) => {
+      stackResized(change);
+    })
     .bindVisible(computed(() => !playActive.get()));
   const resizable = computed(() => state.get().resizable);
   root.own(
@@ -138,16 +148,21 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     root,
     surface,
     selection,
-    update: (value: AuthorState) =>
+    update: (value: AuthorState) => {
       perfTrace(
         "yore.designSurface.perfDebug",
         "design-surface",
-        () => state.set(value),
         () => {
-          perfPhase("flush", () => surface.flush());
+          state.set(value);
+        },
+        () => {
+          perfPhase("flush", () => {
+            surface.flush();
+          });
           perfPhase("layout", () => surface.measure());
         },
-      ),
+      );
+    },
     onPaintChange: (fn: (layer: SlideLayer, paint: string) => void) => {
       paintChanged = fn;
     },

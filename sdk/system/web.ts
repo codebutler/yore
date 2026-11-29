@@ -71,14 +71,14 @@ export function onServersChanged(fn: () => void) {
 // collision-free (the sidebar always navigates by pubkey); a bare hostname
 // typed by hand is accepted as a case-insensitive fallback.
 export function resolveHost(addr: string) {
-  const a = String(addr || "");
+  const a = addr || "";
   const me = getIdentitySync();
   if (me && a === me.pubkey) return me.pubkey;
   const byKey = getRoster().find((p) => p.pubkey === a);
   if (byKey) return byKey.pubkey;
   const want = a.toUpperCase();
-  if (me && String(me.hostname).toUpperCase() === want) return me.pubkey;
-  const peer = getRoster().find((p) => String(p.hostname).toUpperCase() === want);
+  if (me && me.hostname.toUpperCase() === want) return me.pubkey;
+  const peer = getRoster().find((p) => p.hostname.toUpperCase() === want);
   return peer ? peer.pubkey : null;
 }
 

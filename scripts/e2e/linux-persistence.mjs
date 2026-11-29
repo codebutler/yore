@@ -1,3 +1,4 @@
+/** @import { LinuxMode } from "../../sdk/lib/linux/internal/mode.ts" */
 // Production-backed acceptance for nix-wasm#177.
 //
 // This deliberately drives the real Linux application and the live dual-mode
@@ -20,7 +21,7 @@ const BOOT_TIMEOUT = Number(process.env.LINUX_BOOT_TIMEOUT_MS || 3_600_000);
 const COMMAND_TIMEOUT = Number(process.env.LINUX_COMMAND_TIMEOUT_MS || 900_000);
 const PROMPT_TIMEOUT = Number(process.env.LINUX_PROMPT_TIMEOUT_MS || 180_000);
 const SCOPE = process.env.LINUX_ACCEPTANCE_SCOPE || "full";
-const USER = `linux-177-${Date.now()}`;
+const USER = `linux-177-${String(Date.now())}`;
 mkdirSync(ARTIFACTS, { recursive: true });
 
 const browser = await chromium.launch({
@@ -31,8 +32,11 @@ const context = await browser.newContext({
   viewport: { width: 1280, height: 800 },
 });
 const page = await context.newPage();
+/** @type {string[]} */
 const pageErrors = [];
+/** @type {string[]} */
 const consoleErrors = [];
+/** @type {{mode:LinuxMode,label:string,installer:boolean,durationMs:number}[]} */
 const bootTimings = [];
 let currentStep = "startup";
 page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -47,23 +51,32 @@ await page.addInitScript(() => {
 });
 
 let failures = 0;
+/** @param {unknown} condition @param {string} label @param {string} [detail] */
 const check = (condition, label, detail = "") => {
   const ok = Boolean(condition);
   console.log(`  ${ok ? "ok  " : "FAIL"} ${label}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures++;
   return ok;
 };
+/** @param {string} label */
 const step = (label) => {
   currentStep = label;
   console.log(`\n[linux-persistence] ${label}`);
 };
+/** @param {string} label */
 async function logStorage(label) {
-  const estimate = await page.evaluate(() => navigator.storage?.estimate?.());
+  const estimate = await page.evaluate(() => {
+    /** @type {{storage?:Partial<StorageManager>}} */
+    const capabilities = navigator;
+    return capabilities.storage?.estimate?.();
+  });
+  /** @param {number|undefined} bytes */
   const mib = (bytes) => ((bytes ?? 0) / (1024 * 1024)).toFixed(1);
   console.log(
     `  info storage ${label}: usage=${mib(estimate?.usage)} MiB quota=${mib(estimate?.quota)} MiB`,
   );
 }
+/** @param {string} name */
 const shot = async (name) => {
   await page.screenshot({ path: `${ARTIFACTS}/${name}.png`, fullPage: true });
 };
@@ -74,8 +87,11 @@ async function loadDesktop() {
   await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
 }
 
+/** @param {LinuxMode} mode */
 async function setMode(mode) {
-  await page.evaluate((value) => localStorage.setItem("yore.linux.mode", value), mode);
+  await page.evaluate((value) => {
+    localStorage.setItem("yore.linux.mode", value);
+  }, mode);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
 }
@@ -83,8 +99,8 @@ async function setMode(mode) {
 async function beginConsole() {
   await page.evaluate(() => {
     window.__linux177 = { ready: false, error: "", text: "", send: null };
-    import("/sdk/system/apps.ts")
-      .then((registry) => registry.loadAppModule("linux"))
+    import("/scripts/e2e/lib/linux-app.ts")
+      .then((module) => module.loadLinuxApp())
       .then((linux) => linux.openConsole())
       .then((session) => {
         const decoder = new TextDecoder();
@@ -92,11 +108,14 @@ async function beginConsole() {
           window.__linux177.text +=
             typeof bytes === "string" ? bytes : decoder.decode(bytes, { stream: true });
         });
-        window.__linux177.send = (text) => session.write(text);
+        window.__linux177.send = (text) => {
+          session.write(text);
+        };
         window.__linux177.ready = true;
       })
-      .catch((error) => {
-        window.__linux177.error = error?.stack || error?.message || String(error);
+      .catch((/** @type {unknown} */ error) => {
+        window.__linux177.error =
+          error instanceof Error ? error.stack || error.message : String(error);
       });
   });
 }
@@ -115,6 +134,7 @@ async function finishInstallerIfPresent() {
   return true;
 }
 
+/** @param {LinuxMode} mode @param {string} label @param {{expectInstaller?:boolean}} [options] */
 async function boot(mode, label, { expectInstaller = false } = {}) {
   const startedAt = Date.now();
   step(`${label}: boot ${mode.toUpperCase()}`);
@@ -151,7 +171,7 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
               Array.from(document.querySelectorAll(".yore-notify")).some((toast) => {
                 const progress = toast.querySelector("progress[value]");
                 return (
-                  toast.textContent?.includes("Saving the Linux system") &&
+                  toast.textContent.includes("Saving the Linux system") &&
                   progress instanceof HTMLProgressElement &&
                   progress.value > 0 &&
                   progress.max > progress.value
@@ -173,7 +193,9 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
   );
   const bootError = await page.evaluate(() => window.__linux177.error);
   if (bootError) throw new Error(`${label}: Linux boot failed: ${bootError}`);
-  await page.evaluate(() => window.__linux177.send("\n"));
+  await page.evaluate(() => {
+    window.__linux177.send("\n");
+  });
   try {
     await page.waitForFunction(() => window.__linux177.text.includes("# "), undefined, {
       timeout: PROMPT_TIMEOUT,
@@ -197,9 +219,12 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
   return installer;
 }
 
+/** @param {string} command @param {string} marker @param {number} [timeout] */
 async function runGuest(command, marker, timeout = COMMAND_TIMEOUT) {
   const start = await page.evaluate(() => window.__linux177.text.length);
-  await page.evaluate((text) => window.__linux177.send(`${text}\n`), command);
+  await page.evaluate((text) => {
+    window.__linux177.send(`${text}\n`);
+  }, command);
   try {
     await page.waitForFunction(
       ([offset, expected]) => {
@@ -229,12 +254,12 @@ async function proveSecondTabLocked() {
     await contender.waitForSelector("yore-taskbar", { timeout: 30_000 });
     const result = await contender.evaluate(async () => {
       try {
-        const registry = await import("/sdk/system/apps.ts");
-        const linux = await registry.loadAppModule("linux");
+        const { loadLinuxApp } = await import("/scripts/e2e/lib/linux-app.ts");
+        const linux = await loadLinuxApp();
         await linux.openConsole();
         return "started";
       } catch (error) {
-        return error?.message || String(error);
+        return error instanceof Error ? error.message : String(error);
       }
     });
     check(
@@ -247,6 +272,7 @@ async function proveSecondTabLocked() {
   }
 }
 
+/** @param {string} expected */
 async function guestGeneration(expected) {
   const output = await runGuest(
     `printf 'GEN=%s\\n' "$(yore-system generation)"; printf 'PROFILE=%s\\n' "$(readlink /nix/var/nix/profiles/system 2>/dev/null)"; printf 'EXPECTED-LINK=%s\\n' "$(readlink /nix/var/nix/profiles/system-${expected}-link 2>/dev/null)"; printf 'SELECTED='; cat /mnt/yore/Home/Library/Linux/boot/selected.json 2>/dev/null || true; printf '\\nGEN-PROBE-%s\\n' DONE`,
@@ -258,6 +284,7 @@ async function guestGeneration(expected) {
   return actual;
 }
 
+/** @param {LinuxMode} mode */
 async function state(mode) {
   return page.evaluate(async (selectedMode) => {
     const store = await import("/sdk/lib/linux/internal/linux-store.ts");
@@ -277,23 +304,25 @@ async function state(mode) {
 
 async function shutdown() {
   await page.evaluate(async () => {
-    const registry = await import("/sdk/system/apps.ts");
-    const linux = await registry.loadAppModule("linux");
+    const { loadLinuxApp } = await import("/scripts/e2e/lib/linux-app.ts");
+    const linux = await loadLinuxApp();
     await linux.shutDownLinux();
   });
 }
 
+/** @param {"resetLinux"|"rollbackLinux"} method @param {string} buttonName */
 async function confirmAction(method, buttonName) {
   await page.evaluate((name) => {
     window.__linux177Action = { done: false, error: "" };
-    import("/sdk/system/apps.ts")
-      .then((registry) => registry.loadAppModule("linux"))
+    import("/scripts/e2e/lib/linux-app.ts")
+      .then((module) => module.loadLinuxApp())
       .then((linux) => linux[name]())
       .then(() => {
         window.__linux177Action.done = true;
       })
-      .catch((error) => {
-        window.__linux177Action.error = error?.stack || error?.message || String(error);
+      .catch((/** @type {unknown} */ error) => {
+        window.__linux177Action.error =
+          error instanceof Error ? error.stack || error.message : String(error);
       });
   }, method);
   await page.getByRole("button", { name: buttonName, exact: true }).click({ timeout: 30_000 });
@@ -306,6 +335,7 @@ async function confirmAction(method, buttonName) {
   if (error) throw new Error(`${method} failed: ${error}`);
 }
 
+/** @param {LinuxMode} mode */
 async function proveMode(mode) {
   const upper = mode.toUpperCase();
   await setMode(mode);
@@ -447,5 +477,5 @@ try {
   await browser.close().catch(() => {});
 }
 
-console.log(`\n[linux-persistence] ${failures ? "FAIL" : "PASS"} (${failures} failure(s))`);
+console.log(`\n[linux-persistence] ${failures ? "FAIL" : "PASS"} (${String(failures)} failure(s))`);
 process.exit(failures ? 1 : 0);

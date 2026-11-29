@@ -25,9 +25,7 @@ export interface DirectoryPageOpts {
 
 /** Strip optional port / brackets from an HTTP Host header value. */
 export function stripHostPort(hostHeader: string): string {
-  const h = String(hostHeader || "")
-    .trim()
-    .toLowerCase();
+  const h = (hostHeader || "").trim().toLowerCase();
   if (!h) return "";
   if (h.startsWith("[")) {
     const end = h.indexOf("]");
@@ -43,7 +41,7 @@ export function stripHostPort(hostHeader: string): string {
 
 /** True when Host is missing or is a literal IPv4 / IPv6 address. */
 export function hostLooksLikeAddress(hostHeader: string | undefined): boolean {
-  if (hostHeader == null || !String(hostHeader).trim()) return true;
+  if (hostHeader == null || !hostHeader.trim()) return true;
   const host = stripHostPort(hostHeader);
   if (!host) return true;
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return true;
@@ -53,7 +51,7 @@ export function hostLooksLikeAddress(hostHeader: string | undefined): boolean {
 }
 
 function escapeHtml(s: string): string {
-  return String(s)
+  return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -71,11 +69,11 @@ export function renderDirectoryPage(opts: DirectoryPageOpts): string {
     // No identity here (pure renderer) — "auto" falls back to the legacy ULA.
     opts.gatewayIp6 || parseCidr6(resolveGatewayCidr6(DEFAULT_CONFIG, null)).ip || "fdcb:0:0:2::1";
 
-  const servers = opts.servers || [];
+  const servers = opts.servers;
   const rows = servers
     .filter((s) => s.pubkey)
     .map((s) => {
-      const hostname = String(s.hostname || "unnamed").trim() || "unnamed";
+      const hostname = (s.hostname || "unnamed").trim() || "unnamed";
       let url: string;
       let v6: string;
       try {

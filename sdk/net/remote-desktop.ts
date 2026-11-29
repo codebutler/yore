@@ -78,6 +78,10 @@ export class RemoteDesktopConnection {
   #assembly: Assembly | null = null;
   #decoding = false;
   #decodeTimer: ReturnType<typeof setTimeout> | null = null;
+  #clearDecodeTimer(): void {
+    if (this.#decodeTimer) clearTimeout(this.#decodeTimer);
+    this.#decodeTimer = null;
+  }
   #lastFrame = 0;
   #discardThroughFrame = 0;
   #pixels: CanvasPixels | null = null;
@@ -85,6 +89,9 @@ export class RemoteDesktopConnection {
   #resyncs = 0;
   #inputSequence = 0;
   #closed = false;
+  #isClosed(): boolean {
+    return this.#closed;
+  }
   #readyTimer: ReturnType<typeof setInterval> | null = null;
   #pingTimer: ReturnType<typeof setInterval> | null = null;
   #lastPong = performance.now();
@@ -114,7 +121,7 @@ export class RemoteDesktopConnection {
     room.channel("grant").onMessage(({ from, data }) => {
       if (
         from !== this.#peer ||
-        this.#closed ||
+        this.#isClosed() ||
         !data ||
         typeof data !== "object" ||
         Array.isArray(data)
@@ -134,11 +141,16 @@ export class RemoteDesktopConnection {
       this.#onGrant(this.#control);
     });
     room.byteChannel("pixels").onMessage(({ from, bytes, meta }) => {
-      if (from !== this.#peer || this.#closed) return;
-      if (this.#decoding) return this.close("Overlapping frame");
+      if (from !== this.#peer || this.#isClosed()) return;
+      if (this.#decoding) {
+        this.close("Overlapping frame");
+        return;
+      }
       const parsed = parseFrameMeta(meta, this.#sid);
-      if (!parsed || bytes.length > CHUNK_BYTES || bytes.length === 0)
-        return this.close("Invalid frame");
+      if (!parsed || bytes.length > CHUNK_BYTES || bytes.length === 0) {
+        this.close("Invalid frame");
+        return;
+      }
       void this.#chunk(parsed, bytes);
     });
     room.onLeave((peerId) => {
@@ -148,14 +160,14 @@ export class RemoteDesktopConnection {
       if (from === this.#peer && data === this.#sid) this.close("Host ended sharing");
     });
     room.channel("pong").onMessage(({ from, data }) => {
-      if (from === this.#peer && data === this.#sid && !this.#closed) {
+      if (from === this.#peer && data === this.#sid && !this.#isClosed()) {
         this.#lastPong = performance.now();
         this.#unansweredPings = 0;
         remoteDesktopTransportDebug("client-pong");
       }
     });
     const ready = () => {
-      if (!this.#closed && this.#lastFrame === 0) {
+      if (!this.#isClosed() && this.#lastFrame === 0) {
         room.channel("caps").send({ sid: this.#sid, formats: ["tiles-deflate"] }, this.#peer);
         room.channel("bind").send(this.#binding as unknown as JsonValue, this.#peer);
         room.channel("ready").send(this.#sid, this.#peer);
@@ -167,7 +179,7 @@ export class RemoteDesktopConnection {
     if (room.peers().includes(this.#peer)) ready();
     this.#readyTimer = setInterval(ready, 500);
     this.#pingTimer = setInterval(() => {
-      if (this.#closed) return;
+      if (this.#isClosed()) return;
       const silence = performance.now() - this.#lastPong;
       // Count actual unanswered probes. A suspended browser/native process
       // may run one delayed timer after waking; elapsed wall time alone must
@@ -202,13 +214,13 @@ export class RemoteDesktopConnection {
   }
 
   requestControl(): boolean {
-    if (this.#closed || !this.#lastFrame) return false;
+    if (this.#isClosed() || !this.#lastFrame) return false;
     this.#room.channel("ctrlreq").send(this.#sid, this.#peer);
     return true;
   }
 
   releaseControl(): void {
-    if (this.#closed) return;
+    if (this.#isClosed()) return;
     // A request may still be waiting in the host's consent sheet. Sending
     // ctrlrel without a grant cancels that request when the viewer is hidden.
     if (this.#control) {
@@ -263,7 +275,7 @@ export class RemoteDesktopConnection {
       | { readonly text: string; readonly start: number; readonly length: number }
       | Record<string, never>,
   ): void {
-    if (!this.#control || !this.#controlLease || this.#closed || !this.#lastFrame) return;
+    if (!this.#control || !this.#controlLease || this.#isClosed() || !this.#lastFrame) return;
     this.#room.channel("input").send(
       {
         sid: this.#sid,
@@ -292,7 +304,7 @@ export class RemoteDesktopConnection {
         startedAt: performance.now(),
         timer: setTimeout(() => {
           const pending = this.#assembly;
-          if (this.#closed || !pending || pending.meta.frame !== meta.frame) return;
+          if (this.#isClosed() || !pending || pending.meta.frame !== meta.frame) return;
           remoteDesktopFramesDebug("client-frame-timeout", {
             frame: pending.meta.frame,
             received: pending.received,
@@ -325,8 +337,10 @@ export class RemoteDesktopConnection {
       assembly.meta.logicalWidth !== meta.logicalWidth ||
       assembly.meta.logicalHeight !== meta.logicalHeight ||
       assembly.chunks[meta.part]
-    )
-      return this.close("Inconsistent frame");
+    ) {
+      this.close("Inconsistent frame");
+      return;
+    }
     assembly.chunks[meta.part] = new Uint8Array(bytes);
     assembly.received++;
     assembly.bytes += bytes.length;
@@ -339,29 +353,41 @@ export class RemoteDesktopConnection {
         bytes: assembly.bytes,
         elapsedMs: Math.round(performance.now() - assembly.startedAt),
       });
-    if (assembly.bytes > MAX_IMAGE_BYTES || assembly.bytes > meta.length)
-      return this.close("Frame exceeds limit");
+    if (assembly.bytes > MAX_IMAGE_BYTES || assembly.bytes > meta.length) {
+      this.close("Frame exceeds limit");
+      return;
+    }
     if (assembly.received !== meta.parts) return;
     clearTimeout(assembly.timer);
     this.#assembly = null;
-    if (assembly.bytes !== meta.length) return this.close("Frame length mismatch");
+    if (assembly.bytes !== meta.length) {
+      this.close("Frame length mismatch");
+      return;
+    }
     const payload = new Uint8Array(meta.length);
     let offset = 0;
     for (const chunk of assembly.chunks) {
-      if (!chunk) return this.close("Incomplete frame");
+      if (!chunk) {
+        this.close("Incomplete frame");
+        return;
+      }
       payload.set(chunk, offset);
       offset += chunk.length;
     }
     const assembledAt = performance.now();
     this.#decoding = true;
-    this.#decodeTimer = setTimeout(() => this.close("Frame decode timed out"), 5_000);
+    this.#decodeTimer = setTimeout(() => {
+      this.close("Frame decode timed out");
+    }, 5_000);
     try {
       let pixels: CanvasPixels;
       if (meta.encoding === "png") {
-        if (!pngMatchesFrame(payload, meta.width, meta.height))
-          return this.close("Invalid PNG frame dimensions");
+        if (!pngMatchesFrame(payload, meta.width, meta.height)) {
+          this.close("Invalid PNG frame dimensions");
+          return;
+        }
         pixels = await desktopImageDecoder().decode(payload, meta.width, meta.height);
-        if (this.#closed) return;
+        if (this.#isClosed()) return;
         this.#tileDecoder.reset(pixels);
       } else {
         if (
@@ -369,14 +395,19 @@ export class RemoteDesktopConnection {
           !this.#pixels ||
           this.#pixels.width !== meta.width ||
           this.#pixels.height !== meta.height
-        )
-          return this.#resync();
+        ) {
+          this.#resync();
+          return;
+        }
         const decoded = await this.#tileDecoder.apply(payload, meta.encoding);
-        if (this.#closed) return;
-        if (!decoded) return this.#resync();
+        if (this.#isClosed()) return;
+        if (!decoded) {
+          this.#resync();
+          return;
+        }
         pixels = decoded;
       }
-      if (this.#closed) return;
+      if (this.#isClosed()) return;
       const decodedAt = performance.now();
       if (meta.encoding === "png") this.#resyncs = 0;
       this.#lastFrame = meta.frame;
@@ -410,16 +441,18 @@ export class RemoteDesktopConnection {
       console.warn("[remote-desktop] decode failed", error);
       this.#resync();
     } finally {
-      if (this.#decodeTimer) clearTimeout(this.#decodeTimer);
-      this.#decodeTimer = null;
+      this.#clearDecodeTimer();
       this.#decoding = false;
     }
   }
 
   #resync(): void {
-    if (this.#closed) return;
+    if (this.#isClosed()) return;
     remoteDesktopFramesDebug("client-resync", { frame: this.#lastFrame, count: this.#resyncs + 1 });
-    if (++this.#resyncs > 3) return this.close("Frame could not be recovered");
+    if (++this.#resyncs > 3) {
+      this.close("Frame could not be recovered");
+      return;
+    }
     this.#pixels = null;
     this.#tileDecoder.reset(null);
     this.#control = false;
@@ -429,7 +462,7 @@ export class RemoteDesktopConnection {
   }
 
   close(reason = "Disconnected"): void {
-    if (this.#closed) return;
+    if (this.#isClosed()) return;
     remoteDesktopFramesDebug("client-close", { reason, frame: this.#lastFrame });
     this.#closed = true;
     this.#tileDecoder.close();
@@ -457,6 +490,9 @@ export class RemoteDesktopDirectory {
   readonly #release: () => void;
   readonly #unsubs: Array<() => void> = [];
   #closed = false;
+  #isClosed(): boolean {
+    return this.#closed;
+  }
   readonly #hosts = new Map<string, RemoteHost>();
   readonly #helloRevisions = new Map<string, object>();
   readonly #listeners = new Set<(hosts: readonly RemoteHost[]) => void>();
@@ -507,7 +543,7 @@ export class RemoteDesktopDirectory {
   static async open(): Promise<RemoteDesktopDirectory> {
     const lease = await acquireRemoteDesktopLobby();
     try {
-      return new RemoteDesktopDirectory(lease.room, lease.release);
+      return new RemoteDesktopDirectory(lease.room, lease.release.bind(lease));
     } catch (error) {
       lease.release();
       throw error;
@@ -531,8 +567,10 @@ export class RemoteDesktopDirectory {
 
   #unavailable(peer: string): void {
     this.#helloRevisions.set(peer, {});
-    if (this.#helloRevisions.size > 512)
-      this.#helloRevisions.delete(this.#helloRevisions.keys().next().value!);
+    if (this.#helloRevisions.size > 512) {
+      const oldest = this.#helloRevisions.keys().next();
+      if (!oldest.done) this.#helloRevisions.delete(oldest.value);
+    }
     for (const [id, pending] of this.#pending) {
       if (pending.host.peerId !== peer) continue;
       clearTimeout(pending.timer);
@@ -543,22 +581,25 @@ export class RemoteDesktopDirectory {
   }
 
   async #hello(sender: string, data: unknown): Promise<void> {
-    if (this.#closed) return;
+    if (this.#isClosed()) return;
     const hello = parseHello(data, sender);
     if (!hello) return;
     const revision = {};
     this.#helloRevisions.set(sender, revision);
     // An invalid or departed peer must not grow the lifetime map without bound.
-    if (this.#helloRevisions.size > 512)
-      this.#helloRevisions.delete(this.#helloRevisions.keys().next().value!);
+    if (this.#helloRevisions.size > 512) {
+      const oldest = this.#helloRevisions.keys().next();
+      if (!oldest.done) this.#helloRevisions.delete(oldest.value);
+    }
     if (!(await verifySystem(hello.pubkey, HELLO_TAG, helloFields(hello), hello.sig))) {
       remoteDesktopTransportDebug("reject", { kind: "hello", reason: "bad signature" });
       return;
     }
-    if (!this.#room.joined || this.#closed || this.#helloRevisions.get(sender) !== revision) return;
+    if (!this.#room.joined || this.#isClosed() || this.#helloRevisions.get(sender) !== revision)
+      return;
     const identity = await loadOrCreate();
     if (
-      this.#closed ||
+      this.#isClosed() ||
       this.#helloRevisions.get(sender) !== revision ||
       identity.nostrPubkey === hello.pubkey
     )
@@ -584,11 +625,15 @@ export class RemoteDesktopDirectory {
     if (signal?.aborted) throw aborted();
     if (invite && !/^[0-9a-f]{32}$/.test(invite))
       throw new Error("Remote Desktop invite is invalid");
-    if (this.#closed || !this.#room.joined || this.#hosts.get(host.peerId)?.pubkey !== host.pubkey)
+    if (
+      this.#isClosed() ||
+      !this.#room.joined ||
+      this.#hosts.get(host.peerId)?.pubkey !== host.pubkey
+    )
       throw new Error("Remote host is no longer available");
     const identity = await loadOrCreate();
     if (signal?.aborted) throw aborted();
-    if (this.#closed) throw new Error("Remote Desktop directory closed");
+    if (this.#isClosed()) throw new Error("Remote Desktop directory closed");
     const body: Omit<Request, "sig"> = {
       v: VERSION,
       id: crypto.randomUUID(),
@@ -601,7 +646,7 @@ export class RemoteDesktopDirectory {
     };
     const sig = await signSystem(identity.nostrPubkey, REQUEST_TAG, requestFields(body));
     if (signal?.aborted) throw aborted();
-    if (this.#closed) throw new Error("Remote Desktop directory closed");
+    if (this.#isClosed()) throw new Error("Remote Desktop directory closed");
     if (this.#hosts.get(host.peerId)?.pubkey !== host.pubkey)
       throw new Error("Remote host is no longer available");
     let requestSent = false;
@@ -639,7 +684,7 @@ export class RemoteDesktopDirectory {
       }
       const decision = await response;
       if (signal?.aborted) throw aborted();
-      if (this.#closed) throw new Error("Remote Desktop directory closed");
+      if (this.#isClosed()) throw new Error("Remote Desktop directory closed");
       if (decision.pubkey !== host.pubkey) throw new Error("Remote host identity changed");
       if (
         !(await verifySystem(host.pubkey, DECISION_TAG, decisionFields(decision), decision.sig))
@@ -661,12 +706,16 @@ export class RemoteDesktopDirectory {
                 : "Remote host declined the request",
         );
       const room = await join(decision.sid, { app: APP, password: decision.secret });
-      if (this.#closed || signal?.aborted || this.#hosts.get(host.peerId)?.pubkey !== host.pubkey) {
+      if (
+        this.#isClosed() ||
+        signal?.aborted ||
+        this.#hosts.get(host.peerId)?.pubkey !== host.pubkey
+      ) {
         room.leave();
         throw signal?.aborted
           ? aborted()
           : new Error(
-              this.#closed
+              this.#isClosed()
                 ? "Remote Desktop directory closed"
                 : "Remote host is no longer available",
             );
@@ -694,12 +743,16 @@ export class RemoteDesktopDirectory {
         room.leave();
         throw error;
       }
-      if (this.#closed || signal?.aborted || this.#hosts.get(host.peerId)?.pubkey !== host.pubkey) {
+      if (
+        this.#isClosed() ||
+        signal?.aborted ||
+        this.#hosts.get(host.peerId)?.pubkey !== host.pubkey
+      ) {
         room.leave();
         throw signal?.aborted
           ? aborted()
           : new Error(
-              this.#closed
+              this.#isClosed()
                 ? "Remote Desktop directory closed"
                 : "Remote host is no longer available",
             );
@@ -719,7 +772,7 @@ export class RemoteDesktopDirectory {
   }
 
   close(): void {
-    if (this.#closed) return;
+    if (this.#isClosed()) return;
     this.#closed = true;
     clearInterval(this.#expiry);
     for (const unsubscribe of this.#unsubs.splice(0)) unsubscribe();

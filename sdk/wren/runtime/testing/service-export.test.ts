@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import * as documentKinds from "../../../lib/documents/internal/kind.ts";
 import { codeOnlyProject, setModuleCode } from "../project-model.ts";
@@ -15,7 +16,11 @@ async function exporting(thread: "main" | "worker", handler: string, fakes = cre
         ...deps,
         install(win, document) {
           deps.install(win, document);
-          build = (format) => document.cfg.exporter!.build(win, format);
+          build = (format) =>
+            strictFixture(document.cfg.exporter, "expected document.cfg.exporter").build(
+              win,
+              format,
+            );
         },
       }),
   );
@@ -42,9 +47,9 @@ class Main {
 }
 `,
   );
-  const host = await startProgramHost(project, { thread, fakes }).finally(() =>
-    factory.mockRestore(),
-  );
+  const host = await startProgramHost(project, { thread, fakes }).finally(() => {
+    factory.mockRestore();
+  });
   return { host, build };
 }
 
@@ -91,11 +96,11 @@ for (const thread of ["main", "worker"] as const) {
 
   for (const end of [false, true]) {
     test(`${thread}: document service export ${end ? "End interrupts" : "waits for"} a delayed answer`, async () => {
-      const entered = Promise.withResolvers<void>();
+      const entered = Promise.withResolvers<undefined>();
       const release = Promise.withResolvers<null>();
       const fakes = createFakes({
         apps: () => {
-          entered.resolve();
+          entered.resolve(undefined);
           return release.promise;
         },
       });

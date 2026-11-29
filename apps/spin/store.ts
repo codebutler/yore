@@ -23,12 +23,19 @@ import {
   remove as vfsRemove,
   appFolderIcon,
   type FileIcon,
+  folder,
 } from "../../sdk/system/files.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { SITE_ROOT, PUBLIC_ROOT } from "../../sdk/system/web/config.ts";
+import { siteRoot, publicRoot } from "../../sdk/system/web/config.ts";
 import { renderPage } from "../../sdk/system/web/render.ts";
 import { kvSnapshot } from "../../sdk/system/web/storage.ts";
 import { type TreeNode } from "../../sdk/gui/toolkit.ts";
+
+// Legacy form and error values use JavaScript String coercion, including
+// user-defined conversion hooks and the ordinary object fallback.
+function spinText(value: unknown): string {
+  return String(value);
+}
 
 export function starterIndex(hostname: string): string {
   return `# Welcome to ${hostname}
@@ -91,9 +98,13 @@ export class EventMap extends Map<string, unknown> {
   // synchronously after each mutation; if a mutation burst could cause N
   // redundant renders, coalesce on the subscriber side (queueMicrotask).
   subscribe(fn: () => void): () => void {
-    const h = () => fn();
+    const h = () => {
+      fn();
+    };
     this._target.addEventListener("change", h);
-    return () => this._target.removeEventListener("change", h);
+    return () => {
+      this._target.removeEventListener("change", h);
+    };
   }
 }
 
@@ -103,7 +114,7 @@ export async function ensurePreviewStore(store: EventMap): Promise<void> {
   if (store.seeded) return;
   store.seeded = true;
   try {
-    const real = (await kvSnapshot()) as Record<string, unknown>;
+    const real = await kvSnapshot();
     for (const [k, v] of Object.entries(real)) store.set(k, v);
   } catch (e) {
     console.warn("[spin] preview store seed failed:", e);
@@ -111,21 +122,28 @@ export async function ensurePreviewStore(store: EventMap): Promise<void> {
 }
 
 // mkdir each segment of a deep path so the leaf exists.
-// Skip `/Home` — userFS mount root; its icon is mount xattrs, and
-// mkdir("/Home", { icon }) historically backfilled via write("/") into a
+// Skip the home folder — userFS mount root; its icon is mount xattrs, and
+// mkdir of it with an icon historically backfilled via write("/") into a
 // phantom empty-named ROOT child (blank Filer row / Home>Home tree).
 async function mkdirp(path: string, leafIcon: string): Promise<void> {
   const parts = path.split("/").filter(Boolean);
+  const home = folder("home");
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
-    acc += "/" + parts[i];
-    if (acc === "/Home") continue;
+    const part = parts[i];
+    if (part === undefined) throw new RangeError(`Path component ${String(i)} is missing`);
+    acc += "/" + part;
+    if (acc === home) continue;
     const icon = i === parts.length - 1 ? leafIcon : "px-folder";
     try {
       await mkdir(acc, { icon: appFolderIcon(icon) });
     } catch (e) {
       // EEXIST is fine — anything else is real.
-      if (!String((e as Error)?.message || "").includes("EEXIST")) {
+      const message =
+        e !== null && (typeof e === "object" || typeof e === "function") && "message" in e
+          ? e.message
+          : undefined;
+      if (!spinText(message || "").includes("EEXIST")) {
         console.warn("[spin] mkdirp failed at", acc, e);
       }
     }
@@ -133,13 +151,13 @@ async function mkdirp(path: string, leafIcon: string): Promise<void> {
 }
 
 // The one site is auto-created if missing — no UI, no "create" step.
-// Seeds BOTH the authoring tree (SITE_ROOT) and the deployed tree
-// (PUBLIC_ROOT) with the same starter index.md.
+// Seeds BOTH the authoring tree (siteRoot()) and the deployed tree
+// (publicRoot()) with the same starter index.md.
 export async function ensureSite(): Promise<void> {
-  await mkdirp(SITE_ROOT, "px-globe");
-  await mkdirp(PUBLIC_ROOT, "px-globe");
-  const indexPath = SITE_ROOT + "/index.md";
-  const publicIndexPath = PUBLIC_ROOT + "/index.md";
+  await mkdirp(siteRoot(), "px-globe");
+  await mkdirp(publicRoot(), "px-globe");
+  const indexPath = siteRoot() + "/index.md";
+  const publicIndexPath = publicRoot() + "/index.md";
   if (!(await vfsStat(indexPath).catch(() => null))) {
     let hostname = "MY-COMPUTER";
     try {
@@ -162,7 +180,7 @@ export async function ensureSite(): Promise<void> {
     if (src) {
       const payload: Record<string, unknown> = { ...src };
       for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
-        delete payload[k];
+        Reflect.deleteProperty(payload, k);
       }
       try {
         await vfsWrite(publicIndexPath, payload);
@@ -230,10 +248,7 @@ export async function savePage(path: string, body: string): Promise<boolean> {
 }
 
 export function pageNameFromPath(path: string): string {
-  return path
-    .split("/")
-    .pop()!
-    .replace(/\.\w+$/, "");
+  return path.slice(path.lastIndexOf("/") + 1).replace(/\.\w+$/, "");
 }
 
 export function newPageStarter(name: string, ext: ".md" | ".html"): string {
@@ -242,9 +257,9 @@ export function newPageStarter(name: string, ext: ".md" | ".html"): string {
     : "# " + (name || "New Page") + "\n\n";
 }
 
-export async function uniquePagePath(dir: string, title: string, ext = ".md"): Promise<string> {
+export async function uniquePagePath(dir: string, title: unknown, ext = ".md"): Promise<string> {
   const cleaned =
-    String(title || "")
+    spinText(title || "")
       .replace(/[/\\]/g, "-")
       .trim() || "Untitled";
   // Strip a known page extension the user may have typed; the format
@@ -254,7 +269,7 @@ export async function uniquePagePath(dir: string, title: string, ext = ".md"): P
   let path = dir + "/" + name;
   let n = 2;
   while (await vfsStat(path).catch(() => null)) {
-    name = stem + " " + n + ext;
+    name = stem + " " + String(n) + ext;
     path = dir + "/" + name;
     n++;
   }
@@ -289,7 +304,7 @@ export async function uniqueFolderPath(dir: string, rawName: string): Promise<st
   const clean = rawName.replace(/[/\\]/g, "-").trim() || "Folder";
   let path = dir + "/" + clean;
   let n = 2;
-  while (await vfsStat(path).catch(() => null)) path = dir + "/" + clean + " " + n++;
+  while (await vfsStat(path).catch(() => null)) path = dir + "/" + clean + " " + String(n++);
   return path;
 }
 
@@ -355,7 +370,8 @@ async function uniqueCopyPath(path: string): Promise<string> {
   const ext = dot > 0 ? base.slice(dot) : "";
   let dst = parent + "/" + stem + " copy" + ext;
   let n = 2;
-  while (await vfsStat(dst).catch(() => null)) dst = parent + "/" + stem + " copy " + n++ + ext;
+  while (await vfsStat(dst).catch(() => null))
+    dst = parent + "/" + stem + " copy " + String(n++) + ext;
   return dst;
 }
 
@@ -399,7 +415,7 @@ export async function movePath(
   targetId: string | null,
   beforeMove?: () => Promise<void>,
 ): Promise<MoveResult> {
-  const destDir = targetId || SITE_ROOT;
+  const destDir = targetId || siteRoot();
   const base = sourceId.slice(sourceId.lastIndexOf("/") + 1);
   if (sourceId.slice(0, sourceId.lastIndexOf("/")) === destDir) return { kind: "no-op" }; // already here
   const dst = destDir + "/" + base;
@@ -459,7 +475,7 @@ export async function mirrorTree(
     if (!srcRec) continue;
     const payload: Record<string, unknown> = { ...srcRec };
     for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
-      delete payload[k];
+      Reflect.deleteProperty(payload, k);
     }
     await vfsWrite(dstPath, payload);
     written++;
@@ -480,11 +496,11 @@ export async function mirrorTree(
   return { written, removed };
 }
 
-// Publish: mirror SITE_ROOT → PUBLIC_ROOT so net-web serves the latest
+// Publish: mirror siteRoot() → publicRoot() so net-web serves the latest
 // edits to peers. Always a full reset. The KV store is unaffected.
 export async function publishToLive(): Promise<{ written: number; removed: number }> {
-  await mkdir(PUBLIC_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
-  return mirrorTree(SITE_ROOT, PUBLIC_ROOT);
+  await mkdir(publicRoot(), { icon: appFolderIcon("px-globe") }).catch(() => {});
+  return mirrorTree(siteRoot(), publicRoot());
 }
 
 // The page Open in Surf shows: the page selected in the tree, else the open
@@ -504,21 +520,23 @@ export function newItemDir(selectedFolder: string | null, open: string | null): 
   if (selectedFolder) return selectedFolder;
   if (open) {
     const slash = open.lastIndexOf("/");
-    return slash > 0 ? open.slice(0, slash) : SITE_ROOT;
+    return slash > 0 ? open.slice(0, slash) : siteRoot();
   }
-  return SITE_ROOT;
+  return siteRoot();
 }
 
 // The Surf address for a page: relative to the site root, else just its
 // filename (mirrors the classic viewInSurf's rel computation).
 export function surfPathFor(path: string): string {
-  return path.startsWith(SITE_ROOT) ? path.slice(SITE_ROOT.length) : "/" + path.split("/").pop();
+  return path.startsWith(siteRoot())
+    ? path.slice(siteRoot().length)
+    : "/" + path.slice(path.lastIndexOf("/") + 1);
 }
 
 // Parse "key=value" pairs separated by newlines or "&" into an object.
-export function parsePairs(str: string): Record<string, string> {
+export function parsePairs(str: unknown): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const part of String(str || "").split(/[\n&]+/)) {
+  for (const part of spinText(str || "").split(/[\n&]+/)) {
     const t = part.trim();
     if (!t) continue;
     const eq = t.indexOf("=");

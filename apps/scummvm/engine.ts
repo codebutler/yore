@@ -51,8 +51,14 @@ import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
 
-const USER_GAMES_DIR = "/Home/Games";
-const SAVE_DIR = "/Home/Library/ScummVM";
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
+const userGamesDir = () => vfs.folder("games");
+const saveDir = () => vfs.appDataFolder("scummvm");
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
 // Repo-root base the worker fetches assets against (engine.ts is 3 dirs deep).
 const BASE = new URL("../../", import.meta.url).href;
@@ -133,11 +139,11 @@ export async function bootEngine({
 
     // Ensure the user games folder exists; the worker mounts it live at /vfs via
     // VFSFS (no bulk copy — see the servicer below).
-    await ensureVfsDir(USER_GAMES_DIR).catch((e: unknown) =>
-      console.warn("[scummvm] /Home/Games ensure failed:", e),
+    await ensureVfsDir(userGamesDir()).catch((e: unknown) =>
+      console.warn("[scummvm] Games folder ensure failed:", e),
     );
     const nativeSaves = typeof indexedDB === "undefined";
-    if (nativeSaves) await ensureVfsDir(SAVE_DIR);
+    if (nativeSaves) await ensureVfsDir(saveDir());
     bootGate.throwIfCancelled(token);
 
     // The canvas can only ever be transferred once. The window driver builds a
@@ -150,10 +156,11 @@ export async function bootEngine({
     //    over this SAB; we service each request against the async VFS
     //    (/Home/Games) and notify the worker. Saves stay on IDBFS (untouched). ──
     const sab = createSab();
-    const backing = vfsSyncBacking(vfs, USER_GAMES_DIR);
+    const gamesRoot = userGamesDir();
+    const backing = vfsSyncBacking(vfs, gamesRoot);
     const servicer = createServicer(sab, backing);
     const saveSab = nativeSaves ? createSab() : undefined;
-    const saveBacking = saveSab ? vfsSyncBacking(vfs, SAVE_DIR) : null;
+    const saveBacking = saveSab ? vfsSyncBacking(vfs, saveDir()) : null;
     const saveServicer = saveSab && saveBacking ? createServicer(saveSab, saveBacking) : null;
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────
@@ -171,7 +178,9 @@ export async function bootEngine({
     const ready = new Promise<void>((res, rej) => {
       bootResolve = res;
       bootReject = rej;
-      setTimeout(() => rej(new Error("scummvm: worker never became ready")), 60_000);
+      setTimeout(() => {
+        rej(new Error("scummvm: worker never became ready"));
+      }, 60_000);
     });
     token.abort = () => {
       bootReject(new BootCancelledError("scummvm"));
@@ -230,9 +239,13 @@ export async function bootEngine({
           break;
         case "exit":
           // ScummVM quit itself (GMM "Quit") — close the yore-window.
-          setTimeout(async () => {
-            const { quitApp } = await import("../../sdk/system/apps.ts");
-            quitApp("scummvm");
+          setTimeout(() => {
+            (async () => {
+              const { quitApp } = await import("../../sdk/system/apps.ts");
+              return quitApp("scummvm");
+            })().catch((error: unknown) => {
+              console.warn("[scummvm] quit failed:", error);
+            });
           }, 0);
           break;
         case "log":
@@ -262,10 +275,12 @@ export async function bootEngine({
     // ── input forwarding: typed samples here → injected into SDL in the worker ──
     // Evict the servicer's read-cache when /Home/Games changes under us (a game)
     // added/removed in Filer while playing), so the guest never reads stale data.
-    const gamesWatch = vfs.watch(USER_GAMES_DIR, (e) => {
+    const gamesWatch = vfs.watch(gamesRoot, (e) => {
       if (e.path) backing.invalidatePath(e.path);
     });
-    cleanups.push(() => gamesWatch.cancel());
+    cleanups.push(() => {
+      gamesWatch.cancel();
+    });
 
     // The SDL worker still interprets its own keyboard and mouse ABI; this
     // binding only routes accepted desktop samples and releases held input.
@@ -336,8 +351,15 @@ export async function shutdownEngine(): Promise<void> {
       worker.removeEventListener("message", onMessage);
       resolve();
     }
-    function onMessage(event: MessageEvent) {
-      if (event.data?.type === "quit-done") finish();
+    function onMessage(event: MessageEvent<unknown>) {
+      const message = event.data;
+      if (
+        message &&
+        typeof message === "object" &&
+        "type" in message &&
+        message.type === "quit-done"
+      )
+        finish();
     }
     worker.addEventListener("message", onMessage);
     try {

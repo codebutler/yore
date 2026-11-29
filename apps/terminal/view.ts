@@ -66,8 +66,12 @@ export function buildTerminalView(
     .hover(new Style().foreground(foregroundColor()).background(foregroundColor(0.08)))
     .ariaLabel("New tab")
     .child(new Icon("plus").size(15))
-    .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))
-    .onRightClick((e) => opts.onNewTabDefaults({ left: e.left, bottom: e.bottom }));
+    .onClick((e) => {
+      opts.onNewTab({ left: e.left, bottom: e.bottom });
+    })
+    .onRightClick((e) => {
+      opts.onNewTabDefaults({ left: e.left, bottom: e.bottom });
+    });
 
   // The tab well: groups of strips + hosted panes. The driver supplies each
   // pane through `pane()` and re-fits on `onActivate` (both wired in
@@ -78,8 +82,12 @@ export function buildTerminalView(
     .minH(0)
     .bindTabs(store.tabs)
     .bindActiveTab(store.activeId)
-    .onClose((id) => opts.onCloseTab(id))
-    .onAdopt((request) => opts.onAdoptTab(request))
+    .onClose((id) => {
+      opts.onCloseTab(id);
+    })
+    .onAdopt((request) => {
+      opts.onAdoptTab(request);
+    })
     .onTearOff(opts.windowHost)
     .trailing(newBtn);
 

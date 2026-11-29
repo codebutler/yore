@@ -6,13 +6,13 @@
 /** A microtask queue that knows when it is empty. */
 export interface Delivery {
   /** Run `fn` on a microtask. */
-  later(fn: () => void): void;
+  later(this: void, fn: () => void): void;
   /** Resolves once nothing queued with `later` is left to run: true when
    *  something was. */
-  drain(): Promise<boolean>;
+  drain(this: void): Promise<boolean>;
   /** How many deliveries were ever queued: a settle that sees it move
    *  knows the network is still talking. */
-  count(): number;
+  count(this: void): number;
 }
 
 export function createDelivery(): Delivery {
@@ -49,7 +49,8 @@ export function fakePubkey(name: string): string {
   let out = "";
   let h = 0x811c9dc5;
   for (let round = 0; out.length < 64; round++) {
-    for (const ch of `${round}:${name}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+    for (const ch of `${String(round)}:${name}`)
+      h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
     out += h.toString(16).padStart(8, "0");
   }
   return out.slice(0, 64);

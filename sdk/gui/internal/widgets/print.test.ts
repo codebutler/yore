@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
@@ -5,7 +6,7 @@ import { Box } from "./box.ts";
 test("Widget.print routes a closed page setup through its renderer", () => {
   const renderer = new RecordingRenderer();
   const list = new Box();
-  list.mount(renderer, "tasks");
+  widgetKernel(list).mount(renderer, "tasks");
 
   list.print({ title: "Tasks", orientation: "portrait", margin: "narrow" });
 
@@ -21,7 +22,7 @@ test("Widget.print routes a closed page setup through its renderer", () => {
 test("Widget.print defaults to the browser's own page setup", () => {
   const renderer = new RecordingRenderer();
   const list = new Box();
-  list.mount(renderer, "tasks");
+  widgetKernel(list).mount(renderer, "tasks");
 
   expect(list.print()).toBe(list);
   expect(renderer.commands).toEqual([{ type: "print", id: list.id, options: {} }]);

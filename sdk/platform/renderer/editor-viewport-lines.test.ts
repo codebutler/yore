@@ -1,16 +1,30 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { EditorViewportLines } from "./editor-viewport-lines.ts";
 
 test("unwrapped viewport offsets stay on complete CRLF lines with bounded overscan", () => {
-  const text = Array.from({ length: 2000 }, (_, i) => `line ${i}\r\n`).join("");
+  const text = Array.from({ length: 2000 }, (_, i) => `line ${String(i)}\r\n`).join("");
   const viewport = new EditorViewportLines();
-  const range = viewport.range(text, 1000 * 20 + 12, 400, 20)!;
+  const range = requireFixture(
+    viewport.range(text, 1000 * 20 + 12, 400, 20),
+    "editor-viewport-lines.test.ts:7: expected viewport.range(text, 1000 * 20 + 12, 400, 20)",
+  );
   expect(range.first).toBe(980);
   expect(range.last).toBe(1040);
   expect(text.slice(range.from, range.to).split("\r\n")[0]).toBe("line 980");
   expect(text.slice(range.from, range.to).endsWith("line 1039\r\n")).toBe(true);
-  expect(viewport.range(text, 0, 400, 20)!.from).toBe(0);
-  expect(viewport.range(text, 1e9, 400, 20)!.to).toBe(text.length);
+  expect(
+    requireFixture(
+      viewport.range(text, 0, 400, 20),
+      "editor-viewport-lines.test.ts:12: expected viewport.range(text, 0, 400, 20)",
+    ).from,
+  ).toBe(0);
+  expect(
+    requireFixture(
+      viewport.range(text, 1e9, 400, 20),
+      "editor-viewport-lines.test.ts:13: expected viewport.range(text, 1e9, 400, 20)",
+    ).to,
+  ).toBe(text.length);
 });
 
 test("replacement refreshes line offsets, including lone CR visual breaks", () => {
@@ -52,7 +66,10 @@ test("offscreen page navigation keeps column 25 across a 52-row viewport", () =>
     (_, line) => `${String(line).padStart(3, "0")} ${"x".repeat(28)}\n`,
   ).join("");
   const viewport = new EditorViewportLines();
-  const mounted = viewport.range(text, 0, 52 * 20, 20)!;
+  const mounted = requireFixture(
+    viewport.range(text, 0, 52 * 20, 20),
+    "editor-viewport-lines.test.ts:55: expected viewport.range(text, 0, 52 * 20, 20)",
+  );
   expect(mounted.last).toBe(72);
   let offset = viewport.offsetAtColumn(text, 0, 24);
   for (const line of [52, 104, 156, 208, 260, 312, 260, 208, 156, 104, 52, 0]) {

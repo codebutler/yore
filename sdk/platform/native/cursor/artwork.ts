@@ -35,6 +35,7 @@ export async function loadNativeCursorArtwork(
         if (!image) {
           const source = await readSvg(file);
           const document = kit.MakeSVG(fonts, source);
+          if (!document) throw new Error(`Invalid cursor SVG: ${file}`);
           try {
             const width = document.width;
             const height = document.height;

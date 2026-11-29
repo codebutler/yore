@@ -9,7 +9,7 @@ export const secondsToMs = (s: number): number => Math.round(s * 1000);
 /** m:ss clock readout, clamped at zero. */
 export function formatTime(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
-  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  return String(Math.floor(s / 60)) + ":" + String(s % 60).padStart(2, "0");
 }
 
 export interface Track {
@@ -19,7 +19,7 @@ export interface Track {
 }
 
 export interface MusicEntry {
-  kind?: string;
+  kind?: string | null;
   path?: string | null;
   name?: string;
   type?: string;
@@ -47,7 +47,9 @@ export function libraryFromEntries(entries: MusicEntry[]): Track[] {
     if (e.kind === "audio" && e.path)
       return [{ kind: "audio", file: e.path, title: nowPlayingTitle(e) }];
     if (e.type !== "music" || !e.file) return [];
-    return [{ file: e.file, title: e.artist ? `${e.artist} · ${e.title}` : (e.title ?? "") }];
+    return [
+      { file: e.file, title: e.artist ? `${e.artist} · ${String(e.title)}` : (e.title ?? "") },
+    ];
   });
 }
 

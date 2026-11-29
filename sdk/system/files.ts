@@ -15,10 +15,11 @@
 /**
  * Reads and writes files on the desktop's filesystem, the same one Filer shows.
  *
- * Paths are absolute and start with `/`, like `/Home/Documents/notes.txt`.
- * You can read anywhere, but you can only change files under `/Home` (and
- * one level into a neighbor's shared folder, `/Neighbors/<peer>/<shared>/…`);
- * everything else is read-only. Every call waits for the filesystem, so the
+ * Paths are absolute and start with `/`. Ask for a folder by what it is for
+ * (`folder("documents")`, `appDataFolder("myapp")`) rather than writing its
+ * path. You can read anywhere, but you can only change files under the home
+ * folder (and one level into a neighbor's shared folder,
+ * `/Neighbors/<peer>/<shared>/…`); everything else is read-only. Every call waits for the filesystem, so the
  * script pauses until the file is read or written. A call that fails aborts
  * the fiber with a message such as `ENOENT: /Home/Documents/missing.txt`;
  * run it in its own fiber to catch it.
@@ -26,20 +27,22 @@
  * @example
  * ```wren
  * import "system/files" for Files
- * var path = "/Home/Documents/hello.txt"
+ * var docs = Files.folder("documents")
+ * var path = docs + "/hello.txt"
  * if (Files.exists(path)) System.print(Files.readText(path)) //> Hello from the VFS
- * var fiber = Fiber.new { Files.readText("/Home/Documents/missing.txt") }
+ * var fiber = Fiber.new { Files.readText(docs + "/missing.txt") }
  * fiber.try()
  * System.print(fiber.error) //> ENOENT: /Home/Documents/missing.txt
  * ```
  *
  * @example
  * ```ts
- * import { exists, readText, writeText } from "../../sdk/system/files.ts";
- * const path = "/Home/Documents/hello.txt";
+ * import { exists, folder, readText, writeText } from "../../sdk/system/files.ts";
+ * const docs = folder("documents");
+ * const path = `${docs}/hello.txt`;
  * if (await exists(path)) console.log(await readText(path));
  * try {
- *   await readText("/Home/Documents/missing.txt");
+ *   await readText(`${docs}/missing.txt`);
  * } catch (error) {
  *   console.log(String(error)); // ENOENT: /Home/Documents/missing.txt
  * }
@@ -72,7 +75,7 @@ export type { OpenWriteOpts, FileWriter } from "./files/internal/open-write.ts";
 // The value types the Files API hands out. Re-exported here so they stay
 // this module's (and, in Wren, this module's classes) once their files move
 // under internal/ (tree-reorg plan § 0).
-export type { FileEntry, FileIcon, FileRecord } from "./files/internal/entries.ts";
+export type { FileEntry, FileIcon, FileRecord, WriteRecord } from "./files/internal/entries.ts";
 
 export type {
   SessionInfo,
@@ -117,7 +120,7 @@ export interface FileChange {
  * Aborts with `EINVAL` when path is not an ejectable mount.
  */
 export function unmount(path: string) {
-  return fileOperation("unmount")(path);
+  fileOperation("unmount")(path);
 }
 
 /**
@@ -126,7 +129,7 @@ export function unmount(path: string) {
  * @example
  * ```wren
  * import "system/files" for Files
- * System.print(Files.isEjectable("/Home")) //> false
+ * System.print(Files.isEjectable(Files.folder("home"))) //> false
  * ```
  */
 export function isEjectable(path: string) {
@@ -155,7 +158,7 @@ export interface MountInfo {
  * @example
  * ```wren
  * import "system/files" for Files
- * for (m in Files.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes
+ * for (m in Files.listMounts()) if (m.path == Files.folder("home")) System.print(m.writable) //> yes
  * ```
  */
 export function listMounts(): MountInfo[] {
@@ -179,17 +182,18 @@ export { FileWatch, type WatchOptions } from "./files/internal/file-watch.ts";
  * @example
  * ```wren
  * import "system/files" for Files
- * var w = Files.watch("/Home/Documents") {|c| System.print("changed " + c.path) }
- * Files.writeText("/Home/Documents/w.txt", "hi")
+ * var docs = Files.folder("documents")
+ * var w = Files.watch(docs) {|c| System.print("changed " + c.path) }
+ * Files.writeText(docs + "/w.txt", "hi")
  * w.cancel()
  * System.print(w.active) //> false
  * ```
  *
  * @example
  * ```ts
- * import { watch } from "../../sdk/system/files.ts";
+ * import { folder, watch } from "../../sdk/system/files.ts";
  * const lifetime = new AbortController(); // abort it when your app quits
- * watch("/Home/Documents", (change) => console.log("changed", change.path), {
+ * watch(folder("documents"), (change) => console.log("changed", change.path), {
  *   signal: lifetime.signal,
  * });
  * ```
@@ -208,15 +212,15 @@ export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {
  * @example
  * ```wren
  * import "system/files" for Files
- * for (e in Files.list("/Home/Documents")) System.print(e.name)
+ * for (e in Files.list(Files.folder("documents"))) System.print(e.name)
  * //> hello.txt
  * //> todo.txt
  * ```
  *
  * @example
  * ```ts
- * import { list } from "../../sdk/system/files.ts";
- * for (const entry of await list("/Home/Documents")) {
+ * import { folder, list } from "../../sdk/system/files.ts";
+ * for (const entry of await list(folder("documents"))) {
  *   console.log(entry.type === "folder" ? `${entry.name}/` : entry.name);
  * }
  * ```
@@ -231,15 +235,15 @@ export async function list(path: string): Promise<FileEntry[]> {
  * @example
  * ```wren
  * import "system/files" for Files
- * var e = Files.stat("/Home/Documents/hello.txt")
+ * var e = Files.stat(Files.folder("documents") + "/hello.txt")
  * System.print(e.type) //> note
- * System.print(Files.stat("/Home/nowhere")) //> null
+ * System.print(Files.stat(Files.folder("home") + "/nowhere")) //> null
  * ```
  *
  * @example
  * ```ts
- * import { stat } from "../../sdk/system/files.ts";
- * const entry = await stat("/Home/Documents/hello.txt");
+ * import { folder, stat } from "../../sdk/system/files.ts";
+ * const entry = await stat(`${folder("documents")}/hello.txt`);
  * console.log(entry?.type ?? "missing"); // "note"
  * ```
  */
@@ -255,7 +259,7 @@ export async function stat(path: string): Promise<FileEntry | null> {
  * @example
  * ```wren
  * import "system/files" for Files
- * System.print(Files.isUserReadOnly("/Home/Documents/a.txt")) //> false
+ * System.print(Files.isUserReadOnly(Files.folder("documents") + "/a.txt")) //> false
  * ```
  */
 export function isUserReadOnly(path: string): boolean {
@@ -268,13 +272,13 @@ export function isUserReadOnly(path: string): boolean {
  * @example
  * ```wren
  * import "system/files" for Files
- * System.print(Files.exists("/Home/Documents")) //> true
+ * System.print(Files.exists(Files.folder("documents"))) //> true
  * ```
  *
  * @example
  * ```ts
- * import { exists, mkdir } from "../../sdk/system/files.ts";
- * const letters = "/Home/Documents/Letters";
+ * import { exists, folder, mkdir } from "../../sdk/system/files.ts";
+ * const letters = `${folder("documents")}/Letters`;
  * if (!(await exists(letters))) await mkdir(letters);
  * ```
  */
@@ -296,7 +300,7 @@ export async function exists(path: string): Promise<boolean> {
  * @example
  * ```wren
  * import "system/files" for Files
- * System.print(Files.isWritablePath("/Home/Documents/a.txt")) //> true
+ * System.print(Files.isWritablePath(Files.folder("documents") + "/a.txt")) //> true
  * System.print(Files.isWritablePath("/System/a.txt")) //> false
  * ```
  */
@@ -305,9 +309,9 @@ export function isWritablePath(path: string) {
 }
 
 // True iff `path` is one of the locally-shared folders the user exposes
-// to peers over net-fs. Shared paths are stored as /Home-relative strings
+// to peers over net-fs. Shared paths are stored relative to the home folder
 // (e.g. '/Shared', '/Photos'); a VFS folder path matches if it equals
-// '/Home<shared>'. Used by desktop + filer to overlay the "shared"
+// the home folder followed by one of them. Used by desktop + filer to overlay the "shared"
 // glyph treatment. Sync — uses the bus property's cached value.
 /**
  * Whether path is a folder this desktop shares with its neighbors on YoreNet.
@@ -315,7 +319,7 @@ export function isWritablePath(path: string) {
  * @example
  * ```wren
  * import "system/files" for Files
- * System.print(Files.isSharedPath("/Home/Documents")) //> false
+ * System.print(Files.isSharedPath(Files.folder("documents"))) //> false
  * ```
  */
 export function isSharedPath(path: string) {
@@ -331,7 +335,7 @@ export function isSharedPath(path: string) {
  * @example
  * ```wren
  * import "system/files" for Files
- * System.print(Files.read("/Home/Documents/hello.txt").name) //> hello.txt
+ * System.print(Files.read(Files.folder("documents") + "/hello.txt").name) //> hello.txt
  * ```
  */
 export async function read(path: string): Promise<FileEntry> {
@@ -350,10 +354,11 @@ export async function read(path: string): Promise<FileEntry> {
  * @example
  * ```wren
  * import "system/files" for Files
- * var e = Files.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})
+ * var e = Files.write(Files.folder("documents") + "/n.txt", {"type": "note", "body": "hi"})
  * System.print(e.path) //> /Home/Documents/n.txt
  * ```
  */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function write<R extends FileRecord>(
   path: string,
   record: R,
@@ -372,11 +377,12 @@ export async function write<R extends FileRecord>(
  * @example
  * ```wren
  * import "system/files" for Files
- * var w = Files.openWrite("/Home/Documents/log.txt")
+ * var docs = Files.folder("documents")
+ * var w = Files.openWrite(docs + "/log.txt")
  * w.write("one\n")
  * w.write("two\n")
  * w.close()
- * System.print(Files.readText("/Home/Documents/log.txt").trimEnd()) //> one
+ * System.print(Files.readText(docs + "/log.txt").trimEnd()) //> one
  * //> two
  * ```
  */
@@ -443,16 +449,18 @@ export interface PatchOptions extends WriteOptions {
  * @example
  * ```wren
  * import "system/files" for Files
- * System.print(Files.mkdir("/Home/Documents/Letters").type) //> folder
- * var f = Files.mkdir("/Home/Documents/Recipes", {"icon": Files.appFolderIcon("px-book-open")})
+ * var docs = Files.folder("documents")
+ * System.print(Files.mkdir(docs + "/Letters").type) //> folder
+ * var f = Files.mkdir(docs + "/Recipes", {"icon": Files.appFolderIcon("px-book-open")})
  * System.print(f.icon.inside) //> px-book-open
  * ```
  *
  * @example
  * ```ts
- * import { appFolderIcon, mkdir } from "../../sdk/system/files.ts";
- * await mkdir("/Home/Documents/Letters");
- * await mkdir("/Home/Documents/Recipes", { icon: appFolderIcon("px-book-open") });
+ * import { appFolderIcon, folder, mkdir } from "../../sdk/system/files.ts";
+ * const docs = folder("documents");
+ * await mkdir(`${docs}/Letters`);
+ * await mkdir(`${docs}/Recipes`, { icon: appFolderIcon("px-book-open") });
  * ```
  */
 export async function mkdir(path: string, opts?: MkdirOptions): Promise<FileEntry> {
@@ -468,10 +476,11 @@ export async function mkdir(path: string, opts?: MkdirOptions): Promise<FileEntr
  * @example
  * ```wren
  * import "system/files" for Files
- * var e = Files.patch("/Home/Documents/hello.txt", {"body": "Hello again"})
+ * var e = Files.patch(Files.folder("documents") + "/hello.txt", {"body": "Hello again"})
  * System.print(Files.readText(e.path)) //> Hello again
  * ```
  */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function patch<R extends FileRecord>(
   path: string,
   partial: R,
@@ -503,8 +512,9 @@ export async function rename(srcPath: string, dstPath: string): Promise<FileEntr
  * @example
  * ```wren
  * import "system/files" for Files
- * Files.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")
- * System.print(Files.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS
+ * var docs = Files.folder("documents")
+ * Files.copy(docs + "/hello.txt", docs + "/hello copy.txt")
+ * System.print(Files.readText(docs + "/hello copy.txt")) //> Hello from the VFS
  * ```
  */
 export async function copy(srcPath: string, dstPath: string): Promise<FileEntry> {
@@ -537,7 +547,7 @@ export async function move(srcPath: string, dstPath: string): Promise<FileEntry>
  * @example
  * ```wren
  * import "system/files" for Files
- * var png = Files.readBlob("/Home/Pictures/dot.png")
+ * var png = Files.readBlob(Files.folder("pictures") + "/dot.png")
  * System.print(png.bytes[1]) //> 80
  * ```
  */
@@ -553,7 +563,7 @@ export async function readBlob(path: string): Promise<Blob> {
  * @example
  * ```wren
  * import "system/files" for Files
- * var todo = Files.readText("/Home/Documents/todo.txt")
+ * var todo = Files.readText(Files.folder("documents") + "/todo.txt")
  * for (line in todo.split("\n")) System.print("- " + line)
  * //> - water the plants
  * //> - feed the cat
@@ -561,13 +571,41 @@ export async function readBlob(path: string): Promise<Blob> {
  *
  * @example
  * ```ts
- * import { readText } from "../../sdk/system/files.ts";
- * const todo = await readText("/Home/Documents/todo.txt");
+ * import { folder, readText } from "../../sdk/system/files.ts";
+ * const todo = await readText(`${folder("documents")}/todo.txt`);
  * for (const line of todo.split("\n")) console.log(`- ${line}`);
  * ```
  */
 export async function readText(path: string): Promise<string> {
   return fileOperation("readText")(path);
+}
+
+/**
+ * Reads several files as text at once, in the order given: null where there
+ * is no file (or it cannot be read).
+ *
+ * Use it to read a folder's worth of small files: the files are read
+ * together (in one storage transaction where they live in Home), where a
+ * readText per file pays for each lookup on its own.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * var paths as List(of String) = []
+ * for (e in Files.list(Files.folder("documents"))) if (e.path != null) paths.add(e.path)
+ * System.print(Files.readTexts(paths).count == paths.count) //> true
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { folder, list, readTexts } from "../../sdk/system/files.ts";
+ * const entries = await list(folder("documents"));
+ * const texts = await readTexts(entries.flatMap((e) => (e.path ? [e.path] : [])));
+ * console.log(texts.length === entries.length); // true
+ * ```
+ */
+export async function readTexts(paths: readonly string[]): Promise<(string | null)[]> {
+  return fileOperation("readTexts")(paths);
 }
 
 /**
@@ -579,15 +617,15 @@ export async function readText(path: string): Promise<string> {
  * @example
  * ```wren
  * import "system/files" for Files
- * var saved = Files.writeText("/Home/Documents/log.txt", "ran")
+ * var saved = Files.writeText(Files.folder("documents") + "/log.txt", "ran")
  * System.print(saved.path) //> /Home/Documents/log.txt
  * ```
  *
  * @example
  * ```ts
- * import { writeText } from "../../sdk/system/files.ts";
- * const saved = await writeText("/Home/Documents/log.txt", "ran");
- * console.log(saved.path); // "/Home/Documents/log.txt"
+ * import { folder, writeText } from "../../sdk/system/files.ts";
+ * const saved = await writeText(`${folder("documents")}/log.txt`, "ran");
+ * console.log(saved.path); // …/Documents/log.txt
  * ```
  */
 export async function writeText(
@@ -604,7 +642,7 @@ export async function writeText(
  * @example
  * ```wren
  * import "system/files" for Files
- * var e = Files.writeBlob("/Home/Documents/b.bin", "\x00\x01")
+ * var e = Files.writeBlob(Files.folder("documents") + "/b.bin", "\x00\x01")
  * System.print(e.size) //> 2
  * ```
  */
@@ -650,7 +688,7 @@ export async function remove(path: string) {
  * @example
  * ```wren
  * import "system/files" for Files
- * var e = Files.stat("/Home/Documents/hello.txt")
+ * var e = Files.stat(Files.folder("documents") + "/hello.txt")
  * System.print(Files.statById(e.id).path) //> /Home/Documents/hello.txt
  * ```
  */
@@ -664,6 +702,7 @@ export async function readById(id: string): Promise<FileEntry> {
 }
 
 /** Replaces the entry with id (wherever it now is) with record; returns it. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function writeById<R extends FileRecord>(
   id: string,
   record: R,
@@ -673,6 +712,7 @@ export async function writeById<R extends FileRecord>(
 }
 
 /** Changes some fields of the entry with id; returns it. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function patchById<R extends FileRecord>(
   id: string,
   partial: R,
@@ -700,7 +740,7 @@ export async function removeById(id: string) {
  * @example
  * ```wren
  * import "system/files" for Files
- * var e = Files.stat("/Home/Documents/hello.txt")
+ * var e = Files.stat(Files.folder("documents") + "/hello.txt")
  * System.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt
  * ```
  */
@@ -729,10 +769,11 @@ export async function listVersionsById(id: string): Promise<VersionListRow[]> {
  * @example
  * ```wren
  * import "system/files" for Files
- * Files.writeText("/Home/Documents/v.txt", "one")
- * Files.checkpoint("/Home/Documents/v.txt")
- * Files.writeText("/Home/Documents/v.txt", "two")
- * System.print(Files.listVersions("/Home/Documents/v.txt").count) //> 1
+ * var docs = Files.folder("documents")
+ * Files.writeText(docs + "/v.txt", "one")
+ * Files.checkpoint(docs + "/v.txt")
+ * Files.writeText(docs + "/v.txt", "two")
+ * System.print(Files.listVersions(docs + "/v.txt").count) //> 1
  * ```
  */
 export async function listVersions(path: string): Promise<VersionListRow[]> {
@@ -792,7 +833,7 @@ export async function checkpointById(
  * @example
  * ```wren
  * import "system/files" for Files
- * var v = Files.checkpoint("/Home/Documents/hello.txt", {"label": "First draft"})
+ * var v = Files.checkpoint(Files.folder("documents") + "/hello.txt", {"label": "First draft"})
  * System.print(v.label) //> First draft
  * ```
  */
@@ -822,8 +863,9 @@ export async function labelVersionById(
  * @example
  * ```wren
  * import "system/files" for Files
- * var v = Files.checkpoint("/Home/Documents/hello.txt")
- * System.print(Files.labelVersion("/Home/Documents/hello.txt", v.vid, "Before the rewrite").label)
+ * var docs = Files.folder("documents")
+ * var v = Files.checkpoint(docs + "/hello.txt")
+ * System.print(Files.labelVersion(docs + "/hello.txt", v.vid, "Before the rewrite").label)
  * //> Before the rewrite
  * ```
  */
@@ -845,9 +887,10 @@ export async function listSessionsById(id: string): Promise<SessionInfo[]> {
  * @example
  * ```wren
  * import "system/files" for Files
- * var s = Files.beginSession("/Home/Documents/hello.txt")
+ * var docs = Files.folder("documents")
+ * var s = Files.beginSession(docs + "/hello.txt")
  * s.end()
- * System.print(Files.listSessions("/Home/Documents/hello.txt")[0].sid == s.id) //> true
+ * System.print(Files.listSessions(docs + "/hello.txt")[0].sid == s.id) //> true
  * ```
  */
 export async function listSessions(path: string): Promise<SessionInfo[]> {
@@ -882,14 +925,82 @@ export async function beginSessionById(id: string, opts?: SessionOptions): Promi
  * @example
  * ```wren
  * import "system/files" for Files
- * var s = Files.beginSession("/Home/Documents/hello.txt")
- * Files.writeText("/Home/Documents/hello.txt", "Hello, session", {"session": s.id})
+ * var docs = Files.folder("documents")
+ * var s = Files.beginSession(docs + "/hello.txt")
+ * Files.writeText(docs + "/hello.txt", "Hello, session", {"session": s.id})
  * s.end()
- * System.print(Files.listSessions("/Home/Documents/hello.txt")[0].writes) //> 1
+ * System.print(Files.listSessions(docs + "/hello.txt")[0].writes) //> 1
  * ```
  */
 export async function beginSession(path: string, opts?: SessionOptions): Promise<FileSession> {
   return fileOperation("beginSession")(path, opts);
+}
+
+// ── Named folders ────────────────────────────────────────────────────
+
+/** A folder known by its meaning: the user's own folders and the desktop's shared places. */
+export type FolderName =
+  | "home"
+  | "documents"
+  | "desktop"
+  | "music"
+  | "movies"
+  | "pictures"
+  | "games"
+  | "trash"
+  | "shared"
+  | "site"
+  | "sync";
+
+/**
+ * The path of a named folder on this computer's filesystem.
+ *
+ * Ask for a folder by what it is for instead of writing its path: on the
+ * desktop `documents` is the home folder's Documents, but a standalone app keeps its
+ * documents somewhere else. A filesystem with no such folder (Neighbors'
+ * `shared` outside the desktop) fails with `ENOTSUP`.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * var path = Files.folder("documents") + "/hello.txt"
+ * Files.writeText(path, "Hello")
+ * System.print(Files.readText(path)) //> Hello
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { folder, writeText } from "../../sdk/system/files.ts";
+ * await writeText(`${folder("documents")}/hello.txt`, "Hello");
+ * ```
+ */
+export function folder(name: FolderName): string {
+  return fileOperation("folder")(name);
+}
+
+/**
+ * The folder where the app or service `id` keeps its own data.
+ *
+ * Settings files, caches, a game's saves: what belongs to the program
+ * rather than to the user's documents. `id` is the app's id from its
+ * manifest (`stickies`, `mail`); one that is empty or not a single path
+ * segment fails with `EINVAL`. The folder may not exist yet: create it with
+ * `mkdir` before writing into it.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * System.print(Files.appDataFolder("stickies")) //> /Home/Library/stickies
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { appDataFolder, mkdir } from "../../sdk/system/files.ts";
+ * await mkdir(appDataFolder("stickies"));
+ * ```
+ */
+export function appDataFolder(id: string): string {
+  return fileOperation("appDataFolder")(id);
 }
 
 // Path lookup for a held id. Returns the full path (with mount prefix)
@@ -907,13 +1018,15 @@ export async function pathFor(id: string): Promise<string | null> {
  * @example
  * ```wren
  * import "system/files" for Files
- * Files.mkAlias("/Home/Desktop/Notes", "/Home/Documents")
- * System.print(Files.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents
+ * var desktop = Files.folder("desktop")
+ * Files.mkAlias(desktop + "/Notes", Files.folder("documents"))
+ * System.print(Files.resolveAlias(desktop + "/Notes").path) //> /Home/Documents
  * ```
  *
  * `extra` adds fields to the alias's record, such as its own icon:
  * `Files.mkAlias(path, target, {"icon": {"base": "px-star"}})`.
  */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function mkAlias<R extends FileRecord>(
   path: string,
   target: string,
@@ -935,11 +1048,8 @@ export async function resolveAlias(path: string, limit = 8): Promise<FileEntry |
 
 // ── Trash ────────────────────────────────────────────────────────────
 // Trashing preserves the original path inside the trash entry so restore
-// works. Naming under /Home/Trash uses the original basename; if a
-// collision occurs we suffix " (N)".
-
-/** The Trash folder's path. */
-export const TRASH = "/Home/Trash";
+// works. Naming in the Trash (folder("trash")) uses the original basename;
+// if a collision occurs we suffix " (N)".
 
 /**
  * base, or base with " (2)", " (3)"… before its extension: the first name not taken in the folder parent.
@@ -947,7 +1057,7 @@ export const TRASH = "/Home/Trash";
  * @example
  * ```wren
  * import "system/files" for Files
- * System.print(Files.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt
+ * System.print(Files.uniqueName(Files.folder("documents"), "hello.txt")) //> hello (2).txt
  * ```
  */
 export async function uniqueName(parent: string, base: string): Promise<string> {
@@ -962,14 +1072,14 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  * @example
  * ```wren
  * import "system/files" for Files
- * var t = Files.moveToTrash("/Home/Documents/todo.txt")
+ * var t = Files.moveToTrash(Files.folder("documents") + "/todo.txt")
  * System.print(t) //> /Home/Trash/todo.txt
  * ```
  *
  * @example
  * ```ts
- * import { moveToTrash, restoreFromTrash } from "../../sdk/system/files.ts";
- * const inTrash = await moveToTrash("/Home/Documents/todo.txt");
+ * import { folder, moveToTrash, restoreFromTrash } from "../../sdk/system/files.ts";
+ * const inTrash = await moveToTrash(`${folder("documents")}/todo.txt`);
  * await restoreFromTrash(inTrash); // back where it was
  * ```
  */

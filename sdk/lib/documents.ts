@@ -39,6 +39,7 @@
  * @wren-service
  */
 
+import { pdfFromText } from "../platform/pdf-export.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { after, type Timer } from "../std/timers.ts";
 import { windowSystem, type Window } from "../gui/internal/widgets/window.ts";
@@ -51,10 +52,8 @@ import {
   markDocumentEdited,
   noteDocumentParticipants,
   restoreDrafts,
-  setDocumentHistory,
-  setDocumentRevert,
 } from "../system/documents.ts";
-import { setDocumentWindowConfig } from "../system/documents/internal/document-window-config.ts";
+import { installKindWindow } from "./documents/internal/install.ts";
 import { alertDialog } from "../system/dialog.ts";
 import { answersAsk, askProgram, type Program } from "../system/program/internal/program.ts";
 import { host as hostSession, join as joinSession } from "../net/yorelink.ts";
@@ -110,33 +109,38 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
         onGone: on.onGone,
       }),
     isWritable: (path) => files.isWritablePath(path),
-    markEdited: (win) => markDocumentEdited(win),
+    markEdited: (win) => {
+      markDocumentEdited(win);
+    },
     isEdited: (win) => isDocumentEdited(win),
     setTimeout: (fn, ms) => after(ms, fn, { signal }),
-    clearTimeout: (handle) => (handle as Timer).cancel(),
+    clearTimeout: (handle) => {
+      (handle as Timer).cancel();
+    },
     inodeOf: async (path) => {
       const entry = await files.stat(path);
-      return entry?.id ? String(entry.id) : null;
+      return entry?.id ? entry.id : null;
     },
     createDraft: (cfg) => createDraft(cfg),
     restoreDrafts: (cfg) => restoreDrafts(cfg),
     isDraftPath: (cfg, path) => isDraftPath(cfg, path),
+    documentsFolder: () => files.folder("documents"),
     removeDraft: async (path, edited) => {
       if (edited) await files.moveToTrash(path);
       else await files.remove(path);
     },
-    install(win, doc) {
-      setDocumentWindowConfig(win, { cfg: doc.cfg, file: doc.inode });
-      setDocumentHistory(win, doc.history);
-      setDocumentRevert(win, doc.revert);
-    },
+    install: installKindWindow,
     instanceKey: (win) => {
       const key = windowSystem(win).instanceKey();
       return key === null ? null : String(key);
     },
     onDesktop: (win) => windowSystem(win).onDesktop(),
-    onLeave: (win, fn) => windowSystem(win).onLeave(fn),
-    pressCloseBox: (win) => windowSystem(win).pressCloseBox(),
+    onLeave: (win, fn) => {
+      windowSystem(win).onLeave(fn);
+    },
+    pressCloseBox: (win) => {
+      windowSystem(win).pressCloseBox();
+    },
     reshow: (win: Window) => {
       if (win.lifecycle !== "mounted") return;
       // A show that fails (the window was closed meanwhile) is nobody's error.
@@ -144,7 +148,9 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     },
     host: (options) => hostSession(options),
     join: (invite, options) => joinSession(invite, options),
-    noteParticipants: (win, people) => noteDocumentParticipants(win, people),
+    noteParticipants: (win, people) => {
+      noteDocumentParticipants(win, people);
+    },
     showInvite: (session, win) => session.showInvite(win),
     toggleInvite: (session, win) => {
       if (session.inviteShowing) void session.hideInvite();
@@ -152,11 +158,11 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     },
     answersExport: (format) => answersAsk(program, "export", format),
     askExport: (format, value: JsonValue) => askProgram(program, "export", format, value),
-    pdf: async (text) => (await import("../platform/vendors/pdf-export.ts")).pdfFromText(text),
+    pdf: (text) => pdfFromText(text),
     // Told to the user while the program runs: the alert goes with it.
-    report: (message, win) =>
+    report: (message, win, title) =>
       void alertDialog(message, {
-        title: spec.label,
+        title: title ?? spec.label,
         signal,
         ...(win ? { parent: win } : {}),
       }).catch(() => {}),

@@ -1,3 +1,4 @@
+import { requiredProperty as requiredFixtureProperty } from "../../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import { UdpConntrack } from "./udp.ts";
 import type { WispStream } from "./wisp-client.ts";
@@ -80,7 +81,9 @@ test("a distinct tuple opens its own stream", () => {
 test("a stream reply routes back to the originating guest port", () => {
   const { ct, opened, replies } = harness();
   ct.handle(dg(40000, 53));
-  opened[0].stream.onData!(new Uint8Array([0x81, 0x80]));
+  requiredFixtureProperty(opened[0].stream, "onData", "Missing test capability: onData").onData(
+    new Uint8Array([0x81, 0x80]),
+  );
 
   expect(replies.length).toBe(1);
   expect(replies[0].dg.guestPort).toBe(40000);
@@ -106,7 +109,9 @@ test("a server-initiated close drops the flow", () => {
   const { ct, opened } = harness();
   ct.handle(dg(40000, 53));
   expect(ct.size).toBe(1);
-  opened[0].stream.onClose!(0x02);
+  requiredFixtureProperty(opened[0].stream, "onClose", "Missing test capability: onClose").onClose(
+    0x02,
+  );
   expect(ct.size).toBe(0);
 });
 

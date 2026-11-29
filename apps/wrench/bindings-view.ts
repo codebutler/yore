@@ -9,6 +9,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { ReadSignal } from "../../sdk/std/signal.ts";
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { trayKind } from "../../sdk/wren/runtime/tray-model.ts";
 import { formFormulaUnits, parseFormulaUnit } from "./formula-units.ts";
 
 export interface BindingRow {
@@ -20,20 +21,23 @@ export interface BindingRow {
   readonly twoWay: boolean;
 }
 
-/** Signal initial values are initialization, not bindings. Computeds and
+/** A tray item's expression rows (a Signal's Value) are initialization,
+ *  not bindings. Computeds and
  *  table expressions are included even when they have no source cord. */
 export function formBindingRows(formId: string, doc: FormDoc): BindingRow[] {
   return formFormulaUnits(formId, doc).flatMap((unit) => {
-    const ref = parseFormulaUnit(unit.id)!;
+    const ref = parseFormulaUnit(unit.id);
+    if (!ref) throw new TypeError(`Invalid form formula unit: ${unit.id}`);
     const control = doc.controls.find((c) => c.id === ref.objectId);
     const component = doc.tray?.find((t) => t.id === ref.objectId);
-    if (component?.kind === "Signal") return [];
+    const row = component ? trayKind(component.kind)?.rows.find((r) => r.key === ref.key) : null;
+    if (row?.role === "expression") return [];
     return [
       {
         id: unit.id,
         objectId: ref.objectId,
         key: ref.key,
-        target: unit.label!.slice(`${doc.form.name} ▸ `.length),
+        target: unit.label.slice(`${doc.form.name} ▸ `.length),
         formula: unit.source,
         twoWay: control?.binds?.[ref.key]?.twoWay === true,
       },
@@ -65,7 +69,8 @@ export function buildBindingsPanel(opts: {
         })),
       ),
     );
-  const reveal = (id: string) => {
+  const reveal = (id: string | number) => {
+    if (typeof id !== "string") return;
     const row = rows.get().find((r) => r.id === id);
     if (row) opts.reveal(row);
   };
@@ -86,7 +91,7 @@ export function buildBindingsPanel(opts: {
             if (!opts.hasForms.get()) return "No forms.";
             const count = rows.get().length;
             return count
-              ? `${opts.doc.get().form.name} · ${count} ${count === 1 ? "binding" : "bindings"}`
+              ? `${opts.doc.get().form.name} · ${String(count)} ${count === 1 ? "binding" : "bindings"}`
               : `${opts.doc.get().form.name} · No bindings.`;
           }),
         ),

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, test, expect } from "bun:test";
 import {
   contentChanged,
@@ -70,7 +69,7 @@ describe("payloadSize", () => {
 
 describe("pruneVersions", () => {
   const now = 100 * DAY; // arbitrary fixed clock, bucket-aligned-ish
-  const v = (vid, ts, size = 10) => ({ vid, ts, size });
+  const v = (vid: number, ts: number, size = 10) => ({ vid, ts, size });
 
   test("empty input drops nothing", () => {
     expect(pruneVersions([], now)).toEqual([]);
@@ -93,7 +92,7 @@ describe("pruneVersions", () => {
       v(3, base + 3000), // bucket A — dropped
       v(4, base + HOUR + 1000), // bucket B — kept
     ];
-    expect(pruneVersions(versions, now).sort()).toEqual([2, 3]);
+    expect(pruneVersions(versions, now).sort((a, b) => a - b)).toEqual([2, 3]);
   });
 
   test("collapses >24h old versions to one per day bucket", () => {
@@ -104,7 +103,7 @@ describe("pruneVersions", () => {
       v(3, dayStart + 10 * HOUR), // same day — dropped
       v(4, dayStart + DAY + 1000), // next day — kept
     ];
-    expect(pruneVersions(versions, now).sort()).toEqual([2, 3]);
+    expect(pruneVersions(versions, now).sort((a, b) => a - b)).toEqual([2, 3]);
   });
 
   test("newest version is always kept even in a crowded bucket", () => {
@@ -118,7 +117,7 @@ describe("pruneVersions", () => {
     const ts = now - 2 * HOUR;
     const versions = [v(1, ts), v(2, ts), v(3, ts)];
     // Bucket keeps oldest (vid 1); newest overall (vid 3) also kept.
-    expect(pruneVersions(versions, now).sort()).toEqual([2]);
+    expect(pruneVersions(versions, now).sort((a, b) => a - b)).toEqual([2]);
   });
 
   test("byte budget sheds oldest survivors, never the newest", () => {
@@ -127,7 +126,7 @@ describe("pruneVersions", () => {
       v(2, now - 5 * 60 * 1000, 600),
       v(3, now - 60 * 1000, 600),
     ];
-    expect(pruneVersions(versions, now, { byteBudget: 1200 }).sort()).toEqual([1]);
+    expect(pruneVersions(versions, now, { byteBudget: 1200 }).sort((a, b) => a - b)).toEqual([1]);
     // Even one oversized newest version survives.
     expect(pruneVersions([v(9, now - 1000, 5000)], now, { byteBudget: 100 })).toEqual([]);
   });
@@ -155,7 +154,9 @@ describe("pruneVersions", () => {
     expect(pruneVersions(versions, now, { protectedVids: new Set([2]) })).toEqual([3]);
     // Under a tight budget the unprotected vid 1 goes before the protected vid 2.
     expect(
-      pruneVersions(versions, now, { protectedVids: new Set([2]), byteBudget: 20 }).sort(),
+      pruneVersions(versions, now, { protectedVids: new Set([2]), byteBudget: 20 }).sort(
+        (a, b) => a - b,
+      ),
     ).toEqual([1, 3]);
   });
 

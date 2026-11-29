@@ -8,7 +8,7 @@
  * @param {string} p
  */
 export function toRel(p: string) {
-  let s = String(p || "");
+  let s = p || "";
   if (s.startsWith("./")) s = s.slice(2);
   else if (s.startsWith("/")) s = s.slice(1);
   return s;
@@ -43,7 +43,8 @@ export function bytesEqual(a: Uint8Array | null | undefined, b: Uint8Array | nul
  * move).
  */
 export type FsChange =
-  | { kind: "write" | "delete"; path: string }
+  | { kind: "write"; path: string }
+  | { kind: "delete"; path: string }
   | { kind: "move"; from: string | null; to: string | null };
 
 /**
@@ -64,7 +65,7 @@ export function createPendingOps() {
       } else if (c.kind === "delete") {
         writes.delete(c.path);
         deletes.add(c.path);
-      } else if (c.kind === "move") {
+      } else {
         if (c.from) {
           writes.delete(c.from);
           deletes.add(c.from);
@@ -93,7 +94,7 @@ export function createPendingOps() {
  * @param {string} rel
  */
 export function parentDirs(rel: string) {
-  const parts = String(rel || "").split("/");
+  const parts = (rel || "").split("/");
   parts.pop();
   const out = [];
   let cur = "";

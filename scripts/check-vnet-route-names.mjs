@@ -7,7 +7,7 @@ import { join, relative } from "node:path";
 const repoRoot = new URL("..", import.meta.url).pathname;
 const roots = ["sdk/system/neighbors/internal/overlay.ts", "sdk/system/vnet/internal"];
 
-function collect(path, out) {
+/** @param {string} path @param {string[]} out */ function collect(path, out) {
   const stat = statSync(path);
   if (stat.isDirectory()) {
     for (const name of readdirSync(path)) collect(join(path, name), out);
@@ -16,14 +16,15 @@ function collect(path, out) {
   }
 }
 
-function withoutComments(source) {
+/** @param {string} source */ function withoutComments(source) {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .split("\n")
-    .map((line) => line.replace(/\/\/.*$/, ""))
+    .map(/** @param {string} line */ (line) => line.replace(/\/\/.*$/, ""))
     .join("\n");
 }
 
+/** @type {string[]} */
 const files = [];
 for (const root of roots) collect(join(repoRoot, root), files);
 const offenders = files.filter((file) =>
@@ -37,5 +38,5 @@ if (offenders.length) {
 }
 
 console.log(
-  `\u2713 vnet route-name gate: ${files.length} routing files use handles/CIDRs, not names.`,
+  `\u2713 vnet route-name gate: ${String(files.length)} routing files use handles/CIDRs, not names.`,
 );

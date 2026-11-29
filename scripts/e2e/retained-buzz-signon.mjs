@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Buzz Signon ${Date.now().toString(36)}`;
@@ -48,7 +48,7 @@ try {
 
   await page.evaluate(async () => {
     const registry = await import("/sdk/system/apps.ts");
-    registry.quitApp("buzz");
+    void registry.quitApp("buzz");
   });
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);

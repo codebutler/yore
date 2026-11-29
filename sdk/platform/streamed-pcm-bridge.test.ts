@@ -13,7 +13,7 @@ test("decodes 8-bit stereo frames without dropping a channel", () => {
 
 test("decodes signed 16-bit little-endian frames", () => {
   const channels = decodeStreamedPcm(new Uint8Array([0, 128, 255, 127]), 16, 1);
-  expect(Array.from(channels[0]!)).toEqual([-1, 32767 / 32768]);
+  expect(Array.from(channels[0])).toEqual([-1, 32767 / 32768]);
 });
 
 test("worker PCM reaches the bound native-style audio player", async () => {

@@ -1,17 +1,21 @@
-import { expect, test } from "bun:test";
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { expect, spyOn, test } from "bun:test";
 import { signal } from "../../sdk/std/signal.ts";
 import { now } from "../../sdk/std/time.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
-import { Window } from "../../sdk/gui/toolkit.ts";
-import { buildBuddyListView } from "./buddy-list-view.ts";
-import type { BuzzStore } from "./store.ts";
+import { Select, Window } from "../../sdk/gui/toolkit.ts";
+import { buildBuddyListView, type BuddyListOpts } from "./buddy-list-view.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -37,7 +41,7 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
   const selfStatus = signal("available");
-  const store = {
+  const store: BuddyListOpts["store"] = {
     rosterVersion: signal(0),
     buddiesVersion: signal(0),
     identityVersion: signal(0),
@@ -45,9 +49,8 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
     me: () => ({ pubkey: "self-key", screenName: "Gordon", profile: "" }),
     shareActivity: () => false,
     shareMeetings: () => true,
-    identiconUri: async (pubkey: string) => `data:image/svg+xml,${pubkey}`,
-    isBuddy: (pubkey: string) => pubkey !== "alyx-key",
-    warnLevelFor: async (pubkey: string) => (pubkey === "alyx-key" ? 20 : 0),
+    identiconUri: (pubkey: string) => fixturePromise(() => `data:image/svg+xml,${pubkey}`),
+    warnLevelFor: (pubkey: string) => fixturePromise(() => (pubkey === "alyx-key" ? 20 : 0)),
     onlineList: () => [
       {
         pubkey: "alyx-key",
@@ -63,7 +66,7 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
       { pubkey: "barney-key", screenName: "Barney", status: "away", playingGame: "Quake" },
     ],
     savedOffline: () => [{ pubkey: "eli-key", screenName: "Eli", status: "offline" }],
-  } as unknown as BuzzStore;
+  };
   const call =
     (name: string) =>
     (...args: string[]) =>
@@ -119,15 +122,53 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
   const alyx = nodes.find((node) =>
     node.childNodes.some((child) => child.state.content.text === "Alyx"),
   );
-  renderer.emit(press(alyx!.id, 2));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        alyx,
+        "Buzz buddy list retains roster groups, actions, state, and lifecycle requires alyx",
+      ).id,
+      2,
+    ),
+  );
   const status = nodes.find((node) => node.state.paint.recipe === "select");
-  renderer.emit({ type: "change", id: status!.id, value: "away", checked: null });
+  renderer.emit({
+    type: "change",
+    id: requiredFixtureValue(
+      status,
+      "Buzz buddy list retains roster groups, actions, state, and lifecycle requires status",
+    ).id,
+    value: "away",
+    checked: null,
+  });
   const join = nodes.find((node) => node.state.content.tooltip === "Join a Chat");
-  renderer.emit(press(join!.id));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        join,
+        "Buzz buddy list retains roster groups, actions, state, and lifecycle requires join",
+      ).id,
+    ),
+  );
   expect(calls).toEqual(["im:alyx-key", "away:", "join:"]);
   const prefs = nodes.find((node) => node.state.content.tooltip === "Preferences");
-  renderer.emit(press(prefs!.id));
-  renderer.emit({ type: "change", id: status!.id, value: "signout", checked: null });
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        prefs,
+        "Buzz buddy list retains roster groups, actions, state, and lifecycle requires prefs",
+      ).id,
+    ),
+  );
+  renderer.emit({
+    type: "change",
+    id: requiredFixtureValue(
+      status,
+      "Buzz buddy list retains roster groups, actions, state, and lifecycle requires status",
+    ).id,
+    value: "signout",
+    checked: null,
+  });
   expect(calls.slice(-2)).toEqual(["prefs:", "signoff:"]);
   expect(nodes.some((node) => node.state.content.tooltip === "Sign Off")).toBe(false);
 
@@ -138,4 +179,75 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
   expect(view.root.lifecycle).toBe("mounted");
   expect(view.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
+});
+
+test("status callbacks keep their receiver and original pending completion after reentrant disposal", async () => {
+  const host = recordingEnvironment();
+  const window = new Window({ frame: { name: "buddy-completion" } });
+  host.environment.mount(window);
+  const pending = Promise.withResolvers<undefined>();
+  const noop = () => {};
+  const cb: BuddyListOpts["cb"] = {
+    onSignOff() {
+      expect(this).toBe(cb);
+      window.dispose();
+      return pending.promise;
+    },
+    onOpenPrefs: noop,
+    onOpenIm: noop,
+    onOpenRoom: noop,
+    onRoomContext: noop,
+    onOpenJoinChat: noop,
+    onOpenGetInfo: noop,
+    onWarn: noop,
+    onAddBuddy: noop,
+    onRemoveBuddy: noop,
+    onBlock: noop,
+    onAddToAddressBook: noop,
+    onScriptsMenu: noop,
+    onSetStatus: noop,
+    onAwayPicked: noop,
+    onMeetingSharingMenu: noop,
+    onBuddyContext: noop,
+  };
+  const store: BuddyListOpts["store"] = {
+    rosterVersion: signal(0),
+    buddiesVersion: signal(0),
+    identityVersion: signal(0),
+    selfStatus: signal("available"),
+    me: () => null,
+    shareActivity: () => false,
+    shareMeetings: () => false,
+    identiconUri: () => Promise.resolve(""),
+    warnLevelFor: () => Promise.resolve(0),
+    onlineList: () => [],
+    roomsList: () => [],
+    savedOnline: () => [],
+    savedOffline: () => [],
+  };
+  const view = buildBuddyListView(window, {
+    store,
+    cb,
+    readActivity: () => ({ music: null, game: null, meeting: null }),
+  });
+  const own = spyOn(host.environment.retirement, "own");
+  try {
+    const status = requiredFixtureValue(
+      descendants(window).find((node) => node instanceof Select),
+      "status select",
+    );
+    host.renderer.emit({ type: "change", id: status.id, value: "signout", checked: null });
+    expect(own.mock.calls.at(0)?.[0]).toBe(pending.promise);
+    const failure = new Error("sign off failed");
+    const settled = host.environment.retirement.settled().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    pending.reject(failure);
+    expect(await settled).toBe(failure);
+  } finally {
+    own.mockRestore();
+    view.dispose();
+    window.dispose();
+  }
 });

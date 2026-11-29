@@ -1,5 +1,7 @@
+import { TestWidgetNode } from "../../gui/internal/test-widget-node.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
-import { RecordingRenderer, WidgetNode } from "../../gui/widget-kernel.ts";
+import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import type { KeyInput } from "../keyboard.ts";
 import { themePalette } from "../theme-palette.ts";
 import { UiEnvironment } from "../ui-environment.ts";
@@ -121,11 +123,13 @@ function semanticHost() {
       },
       scheduler,
       keyboard: desktop.registrations,
-      assets: { read: async () => new Uint8Array() },
+      assets: { read: () => fixturePromise(() => new Uint8Array()) },
       fonts: { ready: async () => {} },
     },
     (root, owner, options) => root.mount(renderer, "browser-keyboard", owner, options),
-    () => scheduler.dispose(),
+    () => {
+      scheduler.dispose();
+    },
   );
   return { source, composition, environment, renderer };
 }
@@ -208,7 +212,7 @@ test("router ingress retains initial local/desktop lanes and text context throug
   const deliveries: string[] = [];
   const observe = (owner: string) => (event: KeyInput) => {
     deliveries.push(
-      `${owner}:${event.kind}:${event.repeat}:${event.inText}:${event.inLocalControl}`,
+      `${owner}:${event.kind}:${String(event.repeat)}:${String(event.inText)}:${String(event.inLocalControl)}`,
     );
   };
   local.registrations.push("local", observe("local"));
@@ -246,7 +250,7 @@ test("remote keyboard ingress keeps one desktop lane through down, repeat and up
   const desktop = composition.bindDesktop(() => ({ inText: false }));
   const delivered: string[] = [];
   desktop.registrations.push("remote Escape", (event) => {
-    delivered.push(`${event.kind}:${event.repeat}`);
+    delivered.push(`${event.kind}:${String(event.repeat)}`);
   });
   const base = {
     key: "Escape",
@@ -265,9 +269,9 @@ test("remote keyboard ingress keeps one desktop lane through down, repeat and up
 
 test("window blur clears exact semantic Button and check arms and leaves later samples orphaned", () => {
   const { source, composition, environment, renderer } = semanticHost();
-  const button = new WidgetNode("button");
-  const check = new WidgetNode("checkbox").control({ checked: false });
-  environment.mount(new WidgetNode("column").append(button).append(check));
+  const button = new TestWidgetNode("button");
+  const check = new TestWidgetNode("checkbox").control({ checked: false });
+  environment.mount(new TestWidgetNode("column").append(button).append(check));
   const inputs = renderer.mounts[0].inputs;
   const space = { key: " ", code: "Space", keyCode: 32 };
 
@@ -332,13 +336,13 @@ test("throwing local retirement preserves its captured desktop peer route", () =
   const localDeliveries: string[] = [];
   const desktopDeliveries: string[] = [];
   local.registrations.pushRoute("local", () => ({
-    deliver: (event) => void localDeliveries.push(`${event.kind}:${event.repeat}`),
+    deliver: (event) => void localDeliveries.push(`${event.kind}:${String(event.repeat)}`),
     cancel: () => {
       throw new Error("local cleanup");
     },
   }));
   desktop.registrations.pushRoute("desktop", () => ({
-    deliver: (event) => void desktopDeliveries.push(`${event.kind}:${event.repeat}`),
+    deliver: (event) => void desktopDeliveries.push(`${event.kind}:${String(event.repeat)}`),
     cancel() {},
   }));
 
@@ -403,7 +407,7 @@ test("context-provider nested same-key down or terminal sequence supersedes the 
     });
     const deliveries: string[] = [];
     desktop.registrations.push("desktop", (event) => {
-      deliveries.push(`${event.kind}:${event.repeat}:${event.inText}`);
+      deliveries.push(`${event.kind}:${String(event.repeat)}:${String(event.inText)}`);
     });
 
     source.fire("keydown", keyEvent("down"));
@@ -456,7 +460,7 @@ test("capture-phase descendant blur preserves pre-broker and held sequence owner
   const deliveries: string[] = [];
   const cancellations: string[] = [];
   desktop.registrations.pushRoute("desktop", () => ({
-    deliver: (event) => deliveries.push(`${event.kind}:${event.repeat}`),
+    deliver: (event) => deliveries.push(`${event.kind}:${String(event.repeat)}`),
     cancel: (reason) => cancellations.push(reason),
   }));
 
@@ -479,7 +483,8 @@ test("blur attempts every captured lane cancellation despite failures", () => {
   const cancellations: string[] = [];
   const deliveries: string[] = [];
   const route = (name: string) => () => ({
-    deliver: (event: KeyInput) => void deliveries.push(`${name}:${event.kind}:${event.repeat}`),
+    deliver: (event: KeyInput) =>
+      void deliveries.push(`${name}:${event.kind}:${String(event.repeat)}`),
     cancel: () => {
       cancellations.push(name);
       throw new Error(`${name} cancel`);
@@ -513,9 +518,9 @@ test("blur cancellation preserves a callback-created same-key replacement", () =
   desktop.registrations.pushRoute("desktop", () => {
     const owned = ++generation;
     return {
-      deliver: (event) => deliveries.push(`${owned}:${event.kind}:${event.repeat}`),
+      deliver: (event) => deliveries.push(`${String(owned)}:${event.kind}:${String(event.repeat)}`),
       cancel: (reason) => {
-        cancellations.push(`${owned}:${reason}`);
+        cancellations.push(`${String(owned)}:${reason}`);
         if (owned === 1) source.fire("keydown", keyEvent("down"));
       },
     };
@@ -544,10 +549,14 @@ test("composition disposal attempts both listeners and broker cleanup despite er
   source.fire("keydown", keyEvent("down"));
   source.throwOnRemove = new Set(["keydown", "keyup"]);
 
-  expect(() => composition.dispose()).toThrow(AggregateError);
+  expect(() => {
+    composition.dispose();
+  }).toThrow(AggregateError);
   expect(source.removed).toEqual(["keydown", "keyup", "blur"]);
   expect(desktop.current()).toBe(false);
-  expect(() => composition.dispose()).not.toThrow();
+  expect(() => {
+    composition.dispose();
+  }).not.toThrow();
 });
 
 test("two browser keyboard compositions have independent lanes and sequences", () => {
@@ -560,11 +569,11 @@ test("two browser keyboard compositions have independent lanes and sequences", (
   const calls: string[] = [];
   const cancellations: string[] = [];
   firstDesktop.registrations.pushRoute("first", () => ({
-    deliver: (event) => void calls.push(`first:${event.kind}:${event.repeat}`),
+    deliver: (event) => void calls.push(`first:${event.kind}:${String(event.repeat)}`),
     cancel: () => void cancellations.push("first"),
   }));
   secondDesktop.registrations.pushRoute("second", () => ({
-    deliver: (event) => void calls.push(`second:${event.kind}:${event.repeat}`),
+    deliver: (event) => void calls.push(`second:${event.kind}:${String(event.repeat)}`),
     cancel: () => void cancellations.push("second"),
   }));
 

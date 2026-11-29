@@ -1,5 +1,5 @@
-// YorePost, the desktop's mail: a mailbox of folders under /Home/Library/Mail
-// and a transport that delivers signed letters peer to peer over YoreNet.
+// YorePost, the desktop's mail: a mailbox of folders in mail's data folder
+// (`appDataFolder("mail")`) and a transport that delivers signed letters peer to peer over YoreNet.
 // The Mail app is one program on it; Calendar sends its invites through it;
 // a Wren program reaches the same service (`import "system/mail" for Mail`).
 // The store, the wire protocol and the transport are under mail/internal/.
@@ -270,8 +270,10 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
   busEmit(TOPIC_OUTBOX);
   void connect()
     .then(() => retryAllPending())
-    .catch((e: unknown) => console.error("[mail] deliver after send:", e));
-  return { id, msgId: envelope.msgId! };
+    .catch((e: unknown) => {
+      console.error("[mail] deliver after send:", e);
+    });
+  return { id, msgId };
 }
 
 /**
@@ -346,21 +348,32 @@ export class MailWatch {
       if (this.#active) fn(change);
     };
     this.#offs = [
-      busOn(TOPIC_RECEIVED, (p: { id?: string; envelope?: StoredEnvelope }) =>
+      busOn(TOPIC_RECEIVED, (p: { id?: string; envelope?: StoredEnvelope } | null | undefined) => {
         tell({
           kind: "received",
           item: p?.id && p.envelope ? item(p.id, p.envelope) : null,
           msgId: null,
-        }),
-      ),
-      busOn(TOPIC_SENT, (p: { msgId?: string }) =>
-        tell({ kind: "sent", item: null, msgId: p?.msgId ?? null }),
-      ),
-      busOn(TOPIC_OUTBOX, () => tell({ kind: "outbox", item: null, msgId: null })),
-      busOn(TOPIC_ROSTER, () => tell({ kind: "peers", item: null, msgId: null })),
+        });
+      }),
+      busOn(TOPIC_SENT, (p: { msgId?: string } | null | undefined) => {
+        tell({ kind: "sent", item: null, msgId: p?.msgId ?? null });
+      }),
+      busOn(TOPIC_OUTBOX, () => {
+        tell({ kind: "outbox", item: null, msgId: null });
+      }),
+      busOn(TOPIC_ROSTER, () => {
+        tell({ kind: "peers", item: null, msgId: null });
+      }),
     ];
     if (signal?.aborted) this.cancel();
-    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
+    else
+      signal?.addEventListener(
+        "abort",
+        () => {
+          this.cancel();
+        },
+        { once: true },
+      );
   }
 
   /** Whether it still watches. */

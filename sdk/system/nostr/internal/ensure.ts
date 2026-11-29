@@ -1,5 +1,6 @@
 // sdk/system/nostr/internal/ensure.ts — NDK singleton (or mock pool). Lazy; not at desktop boot.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { loadOrCreate, requireCurrent, signBytes } from "../../identity/internal/keys.ts";
 import { nativeNostrCache } from "../../../platform/nostr-cache-host.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
@@ -58,8 +59,8 @@ export interface NostrHandle {
   subscribe(filters: NostrFilter[], onEvent: (ev: NostrNote) => void): () => void;
   query(filters: NostrFilter[]): Promise<NostrNote[]>;
   /** NDK instance when not mocking — typed loosely for optional advanced use. */
-  ndk: unknown | null;
-  messenger: unknown | null;
+  ndk: unknown;
+  messenger: unknown;
 }
 
 let handlePromise: Promise<NostrHandle> | null = null;
@@ -69,7 +70,7 @@ function toNote(ev: {
   pubkey: string;
   created_at: number;
   kind: number;
-  tags: string[][];
+  tags?: string[][] | null;
   content: string;
   sig: string;
 }): NostrNote {
@@ -111,12 +112,49 @@ async function buildMock(): Promise<NostrHandle> {
       return toNote(ev);
     },
     subscribe(filters, onEvent) {
-      return pool.subscribe(filters, (ev) => onEvent(toNote(ev)));
+      return pool.subscribe(filters, (ev) => {
+        onEvent(toNote(ev));
+      });
     },
-    async query(filters) {
-      return pool.query(filters).map(toNote);
+    query(filters) {
+      return promiseFrom(() => {
+        return pool.query(filters).map(toNote);
+      });
     },
   };
+}
+
+// Structural view of the pinned NDK event and subscription APIs. NDK fills
+// created_at/signature during publish; callbacks deliver validated wire notes.
+interface PublishingEvent {
+  id: string;
+  pubkey: string;
+  created_at?: number;
+  kind?: number;
+  tags: string[][];
+  content: string;
+  sig?: string;
+  publish(): Promise<unknown>;
+}
+interface NoteSubscription {
+  on(event: "event", handler: (event: NostrNote) => void): unknown;
+  on(event: "eose", handler: () => void): unknown;
+  stop(): void;
+}
+
+function noteSubscription(value: unknown): NoteSubscription {
+  // The vendored CommonJS EventEmitter base is opaque to TypeScript. Validate
+  // its inherited methods without replacing the subscription or its receiver.
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !("on" in value) ||
+    typeof value.on !== "function" ||
+    !("stop" in value) ||
+    typeof value.stop !== "function"
+  )
+    throw new Error("Invalid Nostr subscription");
+  return value as NoteSubscription;
 }
 
 async function buildNdk(): Promise<NostrHandle> {
@@ -167,24 +205,26 @@ async function buildNdk(): Promise<NostrHandle> {
     ndk,
     messenger,
     async publish(partial) {
-      const ev = new NDKEvent(ndk);
+      const ev = new NDKEvent(ndk) as PublishingEvent;
       ev.kind = partial.kind;
       ev.content = partial.content || "";
       ev.tags = partial.tags || [];
       if (partial.created_at) ev.created_at = partial.created_at;
       await ev.publish();
+      if (ev.created_at === undefined)
+        throw new Error("Published Nostr event is missing its timestamp");
       return toNote({
-        id: ev.id!,
-        pubkey: ev.pubkey!,
-        created_at: ev.created_at!,
-        kind: ev.kind!,
-        tags: ev.tags as string[][],
+        id: ev.id,
+        pubkey: ev.pubkey,
+        created_at: ev.created_at,
+        kind: ev.kind,
+        tags: ev.tags,
         content: ev.content,
         sig: ev.sig || "",
       });
     },
     subscribe(filters, onEvent) {
-      const sub = ndk.subscribe(filters, { closeOnEose: false });
+      const sub = noteSubscription(ndk.subscribe(filters, { closeOnEose: false }));
       const handler = (ev: {
         id: string;
         pubkey: string;
@@ -193,7 +233,9 @@ async function buildNdk(): Promise<NostrHandle> {
         tags: string[][];
         content: string;
         sig: string;
-      }) => onEvent(toNote(ev));
+      }) => {
+        onEvent(toNote(ev));
+      };
       sub.on("event", handler);
       return () => {
         try {
@@ -204,12 +246,16 @@ async function buildNdk(): Promise<NostrHandle> {
       };
     },
     async query(filters) {
-      const sub = ndk.subscribe(filters, { closeOnEose: true });
+      const sub = noteSubscription(ndk.subscribe(filters, { closeOnEose: true }));
       const out: NostrNote[] = [];
       await new Promise<void>((resolve) => {
         sub.on("event", (ev: NostrNote) => out.push(toNote(ev)));
-        sub.on("eose", () => resolve());
-        setTimeout(() => resolve(), 3500);
+        sub.on("eose", () => {
+          resolve();
+        });
+        setTimeout(() => {
+          resolve();
+        }, 3500);
       });
       try {
         sub.stop();
@@ -292,7 +338,7 @@ export function encodeNpub(pubkeyHex: string): string {
  * ```
  */
 export function decodeNpubOrHex(input: string): string | null {
-  const s = String(input || "").trim();
+  const s = (input || "").trim();
   if (/^[0-9a-f]{64}$/i.test(s)) return s.toLowerCase();
   try {
     const d = nip19.decode(s);
@@ -316,7 +362,7 @@ export interface NostrUri {
 
 /** What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing. */
 export function parseNostrUri(raw: string): NostrUri | null {
-  const s = String(raw || "").trim();
+  const s = (raw || "").trim();
   if (!s) return null;
   try {
     let decoded: { type: string; data: unknown };

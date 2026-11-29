@@ -1,0 +1,4 @@
+first: 42
+first exited: true
+second: 42
+second exited: true

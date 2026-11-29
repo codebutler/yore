@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A PDF page on the Skia renderer, with real CanvasKit and a fake engine: the
 // engine's pixels are painted in the page's box, Find's ranges are marked
 // from the text runs, the current one's place is reported, and a drag
@@ -39,17 +41,21 @@ function engine() {
   const asked: { page: number; scale: number }[] = [];
   release = bindPdfEngine({
     open: () => Promise.reject(new Error("not used")),
-    async rasterize(document, page, scale): Promise<CanvasPixels> {
-      expect(document).toBe(DOC);
-      asked.push({ page, scale });
-      const width = Math.round(40 * scale),
-        height = Math.round(20 * scale);
-      const data = new Uint8ClampedArray(width * height * 4);
-      for (let i = 0; i < data.length; i += 4) data.set([0, 255, 0, 255], i);
-      return { width, height, data };
+    rasterize(document, page, scale): Promise<CanvasPixels> {
+      return fixturePromise(() => {
+        expect(document).toBe(DOC);
+        asked.push({ page, scale });
+        const width = Math.round(40 * scale),
+          height = Math.round(20 * scale);
+        const data = new Uint8ClampedArray(width * height * 4);
+        for (let i = 0; i < data.length; i += 4) data.set([0, 255, 0, 255], i);
+        return { width, height, data };
+      });
     },
-    async textRuns() {
-      return RUNS;
+    textRuns() {
+      return fixturePromise(() => {
+        return RUNS;
+      });
     },
   });
   return asked;
@@ -64,7 +70,10 @@ function fixture(page: PdfPageView) {
     .items("start")
     .background(Color.rgb(255, 255, 255))
     .child(page);
-  const surface = kit.MakeSurface(size, size)!,
+  const surface = requireFixture(
+      kit.MakeSurface(size, size),
+      "skia-pdf-page.test.ts:67: expected kit.MakeSurface(size, size)",
+    ),
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   const clipboard: string[] = [];
@@ -112,13 +121,16 @@ function fixture(page: PdfPageView) {
       const shot = surface.makeImageSnapshot();
       try {
         return Array.from(
-          shot.readPixels(x, y, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            shot.readPixels(x, y, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-pdf-page.test.ts:115: expected shot.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, }",
+          ),
         );
       } finally {
         shot.delete();
@@ -185,7 +197,7 @@ test("Find's ranges are marked from the runs and the current one is reported", a
     expect(isGreen(other)).toBe(false);
     expect(isGreen(host.pixel(70, 30))).toBe(true); // unmarked text stays as drawn
     // The current match is the stronger wash.
-    expect(current[1]!).toBeLessThan(other[1]!);
+    expect(current[1]).toBeLessThan(other[1]);
     // Asking again reports again, with nothing else changed.
     page.reveal();
     host.mounted.flush();

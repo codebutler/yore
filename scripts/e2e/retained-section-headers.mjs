@@ -12,7 +12,7 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1180, height: 800 } });
 page.on("pageerror", (error) => {
-  const message = String(error?.stack || error?.message || error);
+  const message = String(error.stack || error.message || error);
   errors.push(message);
   console.error(`BROWSER ${message}`);
 });

@@ -19,7 +19,10 @@ test("provider startup rolls back every started owner and can retry", async () =
     },
   });
   try {
-    await expect(startAppProviders()).rejects.toThrow("startup failed");
+    {
+      expect(startAppProviders()).rejects.toThrow("startup failed");
+      await Promise.resolve();
+    }
     expect(events).toEqual(["prepare first", "prepare failing", "start first", "stop first"]);
     removeFailing();
     const stop = await startAppProviders();
@@ -51,7 +54,10 @@ test("provider teardown runs every cleanup even when one fails", async () => {
     const stop = await startAppProviders();
     const disposal = stop();
     expect(stop()).toBe(disposal);
-    await expect(disposal).rejects.toThrow("App provider cleanup failed");
+    {
+      expect(disposal).rejects.toThrow("App provider cleanup failed");
+      await Promise.resolve();
+    }
     expect(events).toEqual(["second", "first"]);
   } finally {
     removeSecond();

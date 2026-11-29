@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 // The native desktop runs the same boot policy as the browser (#1496): ⌘
 // shortcut hints on a Mac, styled-text links opened through the URL registry,
 // and the crash screen on an uncaught fault, whose Escape restarts the session.
@@ -12,7 +14,7 @@ import type { SessionAction } from "../../sdk/platform/session.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/boot-policy-gpu.test.ts:15");
   const screenshot = process.argv[4];
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
@@ -23,7 +25,7 @@ if (import.meta.main && process.argv[2] === "child") {
   storage.dispose();
   let ended: SessionAction | null = null;
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/boot-policy-gpu.test.ts:26"),
     profile,
     bootUser: "Boot Policy",
     onSessionEnd(action) {
@@ -31,7 +33,15 @@ if (import.meta.main && process.argv[2] === "child") {
     },
   });
   const sdl = dlopen(
-    JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+    parseSdlBuildManifest(
+      await readFile(
+        join(
+          dirname(required(library, "scripts/native/boot-policy-gpu.test.ts:34")),
+          "manifest.json",
+        ),
+        "utf8",
+      ),
+    ).sdl.path,
     { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
   );
   const settle = async (frames = 6) => {

@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../sdk/std/testing/required.ts";
 // Optional page-side control, NOT an end-to-end Wren benchmark. Inject a bundled
 // msgpackr namespace; no dependency or remote runtime fetch is added to pc.
 // scripts/prepare-wire-codec-bench.ts creates a self-contained browser module.
@@ -23,10 +24,10 @@ const placement = {
   width: 240,
 };
 const payloads = {
-  small: (i: number) => ({ self: `h${i}`, value: i }),
-  record: (i: number) => ({ placement: { ...placement, x: i }, self: `h${i}` }),
+  small: (i: number) => ({ self: `h${String(i)}`, value: i }),
+  record: (i: number) => ({ placement: { ...placement, x: i }, self: `h${String(i)}` }),
   color: (i: number) => ({
-    self: `h${i}`,
+    self: `h${String(i)}`,
     value: { token: "window", light: "", dark: "", isTheme: true, isAdaptive: false, opacity: 1 },
   }),
   sample: (i: number) => ({
@@ -46,10 +47,10 @@ const payloads = {
     },
   }),
   strings50: (i: number) => ({
-    values: Array.from({ length: 50 }, (_, j) => `Item number ${j + i} — 世界`),
+    values: Array.from({ length: 50 }, (_, j) => `Item number ${String(j + i)} — 世界`),
   }),
   refs200: (i: number) => ({
-    children: Array.from({ length: 200 }, (_, j) => ({ __ref: ["Box", `h${j + i}`] })),
+    children: Array.from({ length: 200 }, (_, j) => ({ __ref: ["Box", `h${String(j + i)}`] })),
   }),
 };
 
@@ -78,8 +79,11 @@ export function runWireCodecs(
       {
         name: "json",
         encode: (value: unknown) => te.encode(JSON.stringify(value)),
-        decode: (bytes: Uint8Array) => JSON.parse(td.decode(bytes)),
-        fresh: () => (bytes: Uint8Array) => JSON.parse(td.decode(bytes)),
+        decode: (bytes: Uint8Array): unknown => JSON.parse(td.decode(bytes)),
+        fresh:
+          () =>
+          (bytes: Uint8Array): unknown =>
+            JSON.parse(td.decode(bytes)),
       },
       ...[false, true].map((useRecords) => {
         // Separate encoder/decoder, no shared structures or stream state. Each
@@ -100,7 +104,7 @@ export function runWireCodecs(
       // pack() can return a view into a reusable buffer; retain owned bytes.
       const bytes = corpus.map((value) => mode.encode(value).slice());
       for (let i = 0; i < corpus.length; i++) {
-        if (JSON.stringify(mode.fresh()(bytes[i]!)) !== json[i])
+        if (JSON.stringify(mode.fresh()(requirePresent(bytes[i], "expected bytes[i]"))) !== json[i])
           throw new Error(`${shape}/${mode.name}: independent roundtrip failed`);
       }
       return { ...mode, bytes };
@@ -110,7 +114,10 @@ export function runWireCodecs(
     );
     for (let r = -warmups; r < samples; r++) {
       for (let offset = 0; offset < tasks.length; offset++) {
-        const task = tasks[(offset + r + warmups) % tasks.length]!;
+        const task = requirePresent(
+          tasks[(offset + r + warmups) % tasks.length],
+          "expected tasks[(offset + r + warmups) % tasks.length]",
+        );
         const iterations = r < 0 ? warmupN : n;
         let last: unknown;
         const start = performance.now();
@@ -122,7 +129,12 @@ export function runWireCodecs(
           }
         } else {
           for (let i = 0; i < iterations; i++)
-            last = task.mode.decode(task.mode.bytes[i % corpus.length]!);
+            last = task.mode.decode(
+              requirePresent(
+                task.mode.bytes[i % corpus.length],
+                "expected task.mode.bytes[i % corpus.length]",
+              ),
+            );
         }
         const us = ((performance.now() - start) * 1000) / iterations;
         const decoded = task.direction === "encode" ? task.mode.fresh()(last as Uint8Array) : last;

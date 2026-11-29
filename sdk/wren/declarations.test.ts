@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // The round-trip gate (docs/superpowers/plans/2026-09-29-wren-type-hints.md
 // § 6.3, T9b): every declaration file under docs/wren/declarations/, parsed
 // back with the language's own reader, says exactly the types the
@@ -34,14 +35,35 @@ function byName(t: Type | undefined): Type | undefined {
       if (t.name && classes.has(t.name)) return { kind: "class", name: t.name };
       return t.name ? { kind: "record", name: t.name, fields: {} } : t;
     case "union":
-      return { kind: "union", of: t.of.map((x) => byName(x)!) };
+      return {
+        kind: "union",
+        of: t.of.map((x) =>
+          requireFixture(byName(x), "declarations.test.ts:37: expected byName(x)"),
+        ),
+      };
     case "class":
-      return t.args ? { ...t, args: t.args.map((x) => byName(x)!) } : t;
+      return t.args
+        ? {
+            ...t,
+            args: t.args.map((x) =>
+              requireFixture(byName(x), "declarations.test.ts:39: expected byName(x)"),
+            ),
+          }
+        : t;
     case "fn":
       return {
         ...t,
-        params: t.params.map((x) => byName(x)!),
-        ...(t.returns ? { returns: byName(t.returns)! } : {}),
+        params: t.params.map((x) =>
+          requireFixture(byName(x), "declarations.test.ts:43: expected byName(x)"),
+        ),
+        ...(t.returns
+          ? {
+              returns: requireFixture(
+                byName(t.returns),
+                "declarations.test.ts:44: expected byName(t.returns)",
+              ),
+            }
+          : {}),
       };
     default:
       return t;
@@ -87,11 +109,17 @@ describe("declaration files", () => {
         const own = new Set(rec.typeParams.map((p) => p.name));
         expect(rec.fields.map((f) => f.name)).toEqual(Object.keys(want.fields));
         for (const f of rec.fields)
-          expect([rec.name, f.name, byName(annotationType(f.type!.text, own, named))]).toEqual([
+          expect([
             rec.name,
             f.name,
-            byName(want.fields[f.name]!.type),
-          ]);
+            byName(
+              annotationType(
+                requireFixture(f.type, "declarations.test.ts:90: expected f.type").text,
+                own,
+                named,
+              ),
+            ),
+          ]).toEqual([rec.name, f.name, byName(want.fields[f.name].type)]);
       }
       for (const oc of read.classes) {
         const cls = classes.get(oc.name);
@@ -107,9 +135,9 @@ describe("declaration files", () => {
         const members = declaredMembers(cls);
         expect(oc.members.map((m) => m.name)).toEqual(members.map((m) => m.name));
         oc.members.forEach((om, i) => {
-          const m = members[i]!;
+          const m = members[i];
           const got = memberTypes(oc, om, named);
-          const where = `${oc.name}.${m.name}/${m.params?.length ?? 0}`;
+          const where = `${oc.name}.${m.name}/${String(m.params?.length ?? 0)}`;
           // A trailing optional parameter is written without its `or Null`
           // (the shorter overload is its absence), so either reads back.
           const want = (m.params ?? []).map((p, k) => {
@@ -140,7 +168,10 @@ test("TestForm declares the generated subscript and no named lookup alias", () =
     wire: "system/testing.TestForm.[]",
   });
   expect(members.some((m) => /^(lookup|control)\(/.test(m.signature))).toBe(false);
-  const declaration = declarationFiles().get("docs/wren/declarations/system/testing.wren")!;
+  const declaration = requireFixture(
+    declarationFiles().get("docs/wren/declarations/system/testing.wren"),
+    'declarations.test.ts:143: expected declarationFiles().get("docs/wren/declarations/system/testing.wren")',
+  );
   expect(declaration).toContain("[name as String] as Widget");
   const digest = readFileSync(join(ROOT, "docs/wren/SIGNATURES.md"), "utf8");
   expect(digest).toContain("`system/testing.TestForm.[]`");

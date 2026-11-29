@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
@@ -70,14 +72,14 @@ Testie.test("Score") {|it, skip|
       ["Score › line clears › score a tetris", "fail"],
       ["Score › later", "skip"],
     ]);
-    expect(results[1]!.failure).toMatchObject({
+    expect(results[1].failure).toMatchObject({
       message: "expect(received).toEqual(expected)\n\nExpected: 801\nReceived: 800",
       line: 5,
       matcher: "toEqual",
       expected: "801",
       actual: "800",
     });
-    expect(results[1]!.file).toBe("t_1");
+    expect(results[1].file).toBe("t_1");
     expect(summary).toMatchObject({ passed: 1, failed: 1, skipped: 1 });
   });
 
@@ -89,12 +91,14 @@ Testie.test("S") {|it|
 }
 `);
     expect(results.map((r) => r.status)).toEqual(["fail", "pass"]);
-    expect(results[0]!.failure).toMatchObject({
+    expect(results[0].failure).toMatchObject({
       message: "Null does not implement 'count'.",
       line: 3,
     });
     // A plain runtime error posts no matcher record.
-    expect(results[0]!.failure!.matcher).toBeUndefined();
+    expect(
+      requireFixture(results[0].failure, "runner.test.ts:96: expected results[0].failure").matcher,
+    ).toBeUndefined();
   });
 
   test("a filter runs only the tests under a path prefix", async () => {
@@ -155,12 +159,12 @@ Testie.test("A") {|it|
   it.test("two") { }
 }
 `);
-    expect(results[0]!.output).toEqual([
+    expect(results[0].output).toEqual([
       { source: "test", text: "a" },
       { source: "test", text: "bc" },
       { source: "test", text: "" },
     ]);
-    expect(results[1]!.output).toEqual([]);
+    expect(results[1].output).toEqual([]);
     expect(output.join("")).toContain("top level");
   });
 
@@ -174,7 +178,7 @@ Testie.test("A") {|it|
   }
 }
 `);
-    expect(results[0]!.output).toEqual([
+    expect(results[0].output).toEqual([
       { source: "test", text: "before" },
       { source: "test", text: "after" },
     ]);
@@ -189,7 +193,10 @@ Testie.test("A") {|it|
   it.test("bad") { Helper.boom() }
 }
 `);
-    const failure = results[0]!.failure!;
+    const failure = requireFixture(
+      results[0].failure,
+      "runner.test.ts:191: expected results[0].failure",
+    );
     expect(failure.line).toBe(3);
     expect(failure.stack?.map((f) => f.line)).toEqual([3, 6]);
     expect(failure.stack?.[0]?.fn).toContain("boom");
@@ -223,7 +230,9 @@ Testie.test("A", {"reporter": R}) {|it|
 }
 `);
     const message = 'a %(x) \\ "q"\nnext';
-    expect(results[0]!.failure!.message).toBe(message);
+    expect(
+      requireFixture(results[0].failure, "runner.test.ts:225: expected results[0].failure").message,
+    ).toBe(message);
     expect(output.join("")).toBe(`fail:${message}\n`);
   });
 
@@ -285,7 +294,7 @@ Testie.test("Slow", {"timeout": 300}) {|it|
       { onVM: () => void vms++ },
     );
     expect(results.map((r) => r.status)).toEqual(["fail", "pass"]);
-    expect(results[0]!.failure?.message).toBe("Timed out after 300 ms");
+    expect(results[0].failure?.message).toBe("Timed out after 300 ms");
     // The ended VM stays usable: the later test runs in it, not in a new one.
     expect(vms).toBe(1);
   }, 15000);
@@ -424,9 +433,9 @@ while (true) {}
       ["t_1", [], "fail"],
       ["t_2", [], "fail"],
     ]);
-    expect(results[0]!.failure!.message).toBe(
-      `The project's libraries do not resolve: ${problems[0]!.message}`,
-    );
+    expect(
+      requireFixture(results[0].failure, "runner.test.ts:426: expected results[0].failure").message,
+    ).toBe(`The project's libraries do not resolve: ${problems[0].message}`);
   });
 
   test("a reporter that aborts in fail or done is a problem, not silence", async () => {
@@ -468,7 +477,7 @@ Testie.test("A") {|it| it.test("one") {} }
     );
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ path: [], status: "fail" });
-    expect(results[0]!.failure?.line).toBe(2);
+    expect(results[0].failure?.line).toBe(2);
     expect(problems).toHaveLength(1);
   });
 
@@ -571,7 +580,9 @@ Testie.test("A", {"timeout": 30000}) {|it|
       ],
       methods: {
         never: () => {
-          setTimeout(() => handle.stop(), 50);
+          setTimeout(() => {
+            handle.stop();
+          }, 50);
           return new Promise(() => {});
         },
       },
@@ -668,8 +679,12 @@ Testie.test("Fast") {|it| it.test("fresh") {} }
       ["t_1", "later", "fail"],
       ["t_2", "fresh", "pass"],
     ]);
-    expect(results[0]!.failure!.message).toBe("The test VM stopped: wren: VM disposed");
-    expect(results[1]!.failure!.message).toBe("Not run: the test VM stopped");
+    expect(
+      requireFixture(results[0].failure, "runner.test.ts:670: expected results[0].failure").message,
+    ).toBe("The test VM stopped: wren: VM disposed");
+    expect(
+      requireFixture(results[1].failure, "runner.test.ts:671: expected results[1].failure").message,
+    ).toBe("Not run: the test VM stopped");
     expect(summary).toMatchObject({ passed: 1, failed: 2 });
   });
 
@@ -697,7 +712,9 @@ Testie.test("A") {|it|
         breakpoints: new Map([["t_1", [5]]]),
         onPause: (p) => {
           pauses.push(p.line);
-          handle.debug!.resume("continue");
+          requireFixture(handle.debug, "runner.test.ts:699: expected handle.debug").resume(
+            "continue",
+          );
         },
       },
     });
@@ -739,16 +756,26 @@ Testie.test("A") {|it|
             line: pause.line,
             x: frame?.variables.find((v) => v.name === "x")?.value ?? null,
           });
-          expect(handle.debug!.paused()).not.toBeNull();
-          setTimeout(() => handle.debug!.resume("continue"), 2200);
+          expect(
+            requireFixture(handle.debug, "runner.test.ts:741: expected handle.debug").paused(),
+          ).not.toBeNull();
+          setTimeout(() => {
+            requireFixture(handle.debug, "runner.test.ts:742: expected handle.debug").resume(
+              "continue",
+            );
+          }, 2200);
         },
       },
     });
     await handle.done;
     expect(stops).toEqual([{ reason: "error", unit: "t_1", line: 5, x: "100" }]);
     expect(results.map((r) => [r.status, r.failure?.line])).toEqual([["fail", 5]]);
-    expect(results[0]!.failure!.message).toContain("Expected: 101");
-    expect(handle.debug!.paused()).toBeNull();
+    expect(
+      requireFixture(results[0].failure, "runner.test.ts:749: expected results[0].failure").message,
+    ).toContain("Expected: 101");
+    expect(
+      requireFixture(handle.debug, "runner.test.ts:750: expected handle.debug").paused(),
+    ).toBeNull();
   }, 15000);
 
   test("without debug a run has no debugger", () => {
@@ -840,13 +867,15 @@ Testie.test("Open") {|it|
     }).done;
     expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
       ["named", "pass", undefined],
-      ["missing", "fail", expect.stringContaining("no form Nope")],
+      ["missing", "fail", results[1]?.failure?.message],
     ]);
-    expect(results[1]!.failure!.message).toContain("no form Nope");
+    expect(
+      requireFixture(results[1].failure, "runner.test.ts:844: expected results[1].failure").message,
+    ).toContain("no form Nope");
   }, 20000);
 
   test("stop() during TestRun.start() ends the booting program; the next run boots cleanly", async () => {
-    const entered = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<undefined>();
     const release = Promise.withResolvers<null>();
     const calls: unknown[][] = [];
     const results: TestResult[] = [];
@@ -857,7 +886,7 @@ Testie.test("Open") {|it|
         plain,
         "f_1",
         setCode(
-          plain.forms[0]!.doc,
+          requireFixture(plain.forms[0], "expected plain.forms[0]").doc,
           `import "gui/form" for Form
 import "system/scripting/apps" for Apps
 class Form1 is Form {
@@ -878,7 +907,7 @@ class Form1 is Form {
         ...options,
         apps: (id, verb, args) => {
           calls.push([id, verb, args]);
-          entered.resolve();
+          entered.resolve(undefined);
           return release.promise;
         },
       }),
@@ -1072,7 +1101,7 @@ Testie.test("A") {|it|
                     providerDuring: testingHost(),
                   });
                 } finally {
-                  vm.dispose();
+                  await vm.dispose();
                 }
               }
               return null;
@@ -1118,7 +1147,14 @@ Testie.test("A") {|it| it.test("slow") { Host.call("pause", "") } }
 `,
         },
       ],
-      methods: { pause: () => new Promise((resolve) => setTimeout(() => resolve(null), 300)) },
+      methods: {
+        pause: () =>
+          new Promise((resolve) =>
+            setTimeout(() => {
+              resolve(null);
+            }, 300),
+          ),
+      },
       onResult: (r) => order.push(`a:${r.status}`),
     });
     const second = runTests({
@@ -1157,7 +1193,14 @@ Testie.test("${id}") {|it| it.test("t") { ${body} } }
     const slow = runTests({
       project: withScore(),
       files: [file("a", `Host.call("pause", "")`)],
-      methods: { pause: () => new Promise((resolve) => setTimeout(() => resolve(null), 300)) },
+      methods: {
+        pause: () =>
+          new Promise((resolve) =>
+            setTimeout(() => {
+              resolve(null);
+            }, 300),
+          ),
+      },
       onResult: (r) => order.push(`a:${r.status}`),
     });
     const stopped = runTests({
@@ -1182,7 +1225,7 @@ Testie.test("${id}") {|it| it.test("t") { ${body} } }
  *  service the fakes stand in for. */
 function servicesProject(): ProjectDoc {
   const p = blankProject();
-  let doc = p.forms[0]!.doc;
+  let doc = p.forms[0].doc;
   for (const [name, y] of [
     ["save", 10],
     ["fetch", 40],
@@ -1284,8 +1327,8 @@ Testie.test("Refusals") {|it|
 `,
   );
   expect(results.map((r) => r.status)).toEqual(["fail", "fail"]);
-  expect(results[0]!.failure?.message).toContain('no answer was queued for the dialog "Really?"');
-  expect(results[1]!.failure?.message).toContain("no response was stubbed for https://api/other");
+  expect(results[0].failure?.message).toContain('no answer was queued for the dialog "Really?"');
+  expect(results[1].failure?.message).toContain("no response was stubbed for https://api/other");
 }, 20000);
 
 test("a code-built window is a TestForm without named controls; no window refuses", async () => {
@@ -1328,13 +1371,13 @@ import "system/testing" for TestRun
 Testie.test("Main") {|it| it.should("refuse") { TestRun.start() } }
 `,
   );
-  expect(none[0]!.failure?.message).toContain("TestRun.start(): the program showed no window.");
+  expect(none[0].failure?.message).toContain("TestRun.start(): the program showed no window.");
 }, 20000);
 
 test("a closed program's timers stop at once: advance after close fires nothing", async () => {
   const p = blankProject();
   const doc = setCode(
-    p.forms[0]!.doc,
+    p.forms[0].doc,
     `import "gui/form" for Form
 import "std/timers" for Timers
 import "system/files" for Files
@@ -1370,7 +1413,7 @@ Testie.test("Closed") {|it|
 test("a code-built window hears press at its root; it ends with the form whose code showed it", async () => {
   const p = blankProject();
   const doc = setCode(
-    p.forms[0]!.doc,
+    p.forms[0].doc,
     `import "gui/form" for Form
 import "gui/toolkit" for Window, Box
 import "system/files" for Files
@@ -1430,7 +1473,7 @@ Testie.test("Keys") {|it|
 
 test("a hidden form that is still loaded keeps its program and timers running", async () => {
   const p = blankProject();
-  let doc = addControl(p.forms[0]!.doc, "Button", {
+  let doc = addControl(p.forms[0].doc, "Button", {
     rect: { x: 10, y: 10, width: 80, height: 24 },
     name: "hide",
   }).doc;
@@ -1468,7 +1511,7 @@ Testie.test("Hidden") {|it|
  *  timer aborts, and a 100 ms `every` that counts into a file. */
 function drivenProject(): ProjectDoc {
   const p = blankProject();
-  let doc = p.forms[0]!.doc;
+  let doc = p.forms[0].doc;
   for (const [name, y] of [
     ["hide", 10],
     ["boom", 40],
@@ -1575,7 +1618,7 @@ Testie.test("Set") {|it|
 
 test("a form test's result carries the program's output too", async () => {
   const p = blankProject();
-  let doc = addControl(p.forms[0]!.doc, "Button", {
+  let doc = addControl(p.forms[0].doc, "Button", {
     rect: { x: 10, y: 10, width: 80, height: 24 },
     name: "go",
   }).doc;
@@ -1602,7 +1645,7 @@ Testie.test("Go") {|it|
 `,
   );
   expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
-  expect(results[0]!.output).toEqual([
+  expect(results[0].output).toEqual([
     { source: "test", text: "before" },
     { source: "program", text: "clicked" },
     { source: "test", text: "after" },
@@ -1610,7 +1653,7 @@ Testie.test("Go") {|it|
 }, 20000);
 
 test("driving a control inside a hidden or disabled container fails naming both", async () => {
-  let doc = drivenProject().forms[0]!.doc;
+  let doc = drivenProject().forms[0].doc;
   const box = addControl(doc, "Box", {
     rect: { x: 100, y: 10, width: 120, height: 80 },
     name: "panel",
@@ -1666,7 +1709,7 @@ class Form1 is Form {
 
 test("TestForm.paint: what a Canvas drew on the worker program VM, as queries and pixels", async () => {
   const p = blankProject();
-  const placed = addControl(p.forms[0]!.doc, "Canvas", {
+  const placed = addControl(p.forms[0].doc, "Canvas", {
     rect: { x: 0, y: 0, width: 200, height: 100 },
     id: "c_1",
   });
@@ -1710,12 +1753,12 @@ Testie.test("Paint") {|it|
 test("Snapshot.of(…).matches: new, then pass, then different; a form snapshot draws its Shape", async () => {
   const map = new Map<string, Uint8Array>();
   const snapshots: SnapshotStore = {
-    read: async (name) => map.get(name) ?? null,
-    write: async (name, png) => void map.set(name, png),
+    read: (name) => fixturePromise(() => map.get(name) ?? null),
+    write: (name, png) => fixturePromise(() => void map.set(name, png)),
   };
   const game = (x: number) => {
     const p = blankProject();
-    let doc = addControl(p.forms[0]!.doc, "Canvas", {
+    let doc = addControl(p.forms[0].doc, "Canvas", {
       rect: { x: 0, y: 0, width: 200, height: 100 },
       id: "c_1",
     }).doc;
@@ -1724,7 +1767,7 @@ test("Snapshot.of(…).matches: new, then pass, then different; a form snapshot 
       id: "c_2",
     }).doc;
     return wireByName(
-      replaceForm(p, "f_1", setCode(doc, PAINT_GAME.replace("_x = 10", `_x = ${x}`))),
+      replaceForm(p, "f_1", setCode(doc, PAINT_GAME.replace("_x = 10", `_x = ${String(x)}`))),
     );
   };
   const tests = String.raw`import "wren-testie/testie" for Testie, Expect
@@ -1744,13 +1787,19 @@ Testie.test("Board") {|it|
     ["new-snapshot", [["form", "new"]]],
   ]);
   expect([...map.keys()]).toEqual(["empty board", "form"]);
-  const board = first[0]!.snapshots![0]!;
+  const board = requireFixture(
+    first[0].snapshots,
+    "runner.test.ts:1685: expected first[0].snapshots",
+  )[0];
   expect([board.actual.width, board.actual.height]).toEqual([200, 100]);
   expect(board.expected).toBeNull();
   expect(map.get("empty board")).toEqual(board.actual.png);
   // The form: its designed size, the window colour where nothing draws, and
   // the Shape's outline at its place.
-  const form = first[1]!.snapshots![0]!.actual;
+  const form = requireFixture(
+    first[1].snapshots,
+    "runner.test.ts:1691: expected first[1].snapshots",
+  )[0].actual;
   const px = (x: number, y: number) => [
     ...form.rgba.subarray((y * form.width + x) * 4, (y * form.width + x) * 4 + 4),
   ];
@@ -1770,20 +1819,23 @@ Testie.test("Board") {|it|
   const stored = new Map(map);
   const third = await runWren(game(11), tests, { snapshots });
   expect(third.map((r) => r.status)).toEqual(["fail", "fail"]);
-  const entry = third[0]!.snapshots![0]!;
+  const entry = requireFixture(
+    third[0].snapshots,
+    "runner.test.ts:1711: expected third[0].snapshots",
+  )[0];
   expect(entry.status).toBe("different");
   expect(entry.differing).toBeGreaterThan(0);
-  expect(entry.expected?.png).toEqual(stored.get("empty board")!);
+  expect(entry.expected?.png).toEqual(stored.get("empty board"));
   expect(entry.diff).toMatchObject({ width: 200, height: 100 });
-  expect(third[0]!.failure?.message).toBe(
-    `Snapshot "empty board" differs (${entry.differing} pixels) — review it in the Tests panel.`,
+  expect(third[0].failure?.message).toBe(
+    `Snapshot "empty board" differs (${String(entry.differing)} pixels) — review it in the Tests panel.`,
   );
   expect(map).toEqual(stored);
 }, 60000);
 
 test("Snapshot needs a store and a file name; a size change says both sizes", async () => {
   const p = blankProject();
-  const placed = addControl(p.forms[0]!.doc, "Canvas", {
+  const placed = addControl(p.forms[0].doc, "Canvas", {
     rect: { x: 0, y: 0, width: 200, height: 100 },
     id: "c_1",
   });
@@ -1807,22 +1859,22 @@ Testie.test("S") {|it|
   const map = new Map([["board", small]]);
   const sized = await runWren(project, code, {
     snapshots: {
-      read: async (name) => map.get(name) ?? null,
-      write: async (name, png) => void map.set(name, png),
+      read: (name) => fixturePromise(() => map.get(name) ?? null),
+      write: (name, png) => fixturePromise(() => void map.set(name, png)),
     },
   });
   expect(sized.map((r) => r.failure?.message)).toEqual([
     'Snapshot "board" is 200×100, expected 2×2 — review it in the Tests panel.',
     'Snapshot names are file names: "a/b" is not one.',
   ]);
-  expect(sized[0]!.snapshots?.[0]).toMatchObject({ status: "different", differing: 0, diff: null });
+  expect(sized[0].snapshots?.[0]).toMatchObject({ status: "different", differing: 0, diff: null });
 }, 30000);
 
 /** Form1 that follows the mailbox and what the desktop shares, and reads
  *  the packages, synced folders and computer name when asked. */
 function networkedProject(): ProjectDoc {
   const p = blankProject();
-  let doc = p.forms[0]!.doc;
+  let doc = p.forms[0].doc;
   for (const [name, y] of [
     ["refresh", 10],
     ["send", 40],
@@ -1962,7 +2014,7 @@ Testie.test("Handlers") {|it|
  *  session, showing what it hears. */
 function netProject(): ProjectDoc {
   const p = blankProject();
-  let doc = p.forms[0]!.doc;
+  let doc = p.forms[0].doc;
   for (const [name, y] of [
     ["host", 10],
     ["join", 40],
@@ -2135,7 +2187,7 @@ Testie.test("Net") {|it|
 function chattyProject(): ProjectDoc {
   const p = blankProject();
   const doc = setCode(
-    p.forms[0]!.doc,
+    p.forms[0].doc,
     `import "gui/form" for Form
 import "net/rooms" for Rooms
 class Form1 is Form {
@@ -2366,7 +2418,7 @@ import "system/testing" for TestRun
 Testie.test("Form") {|it| it.should("refuse") { TestRun.terminal() } }
 `,
   );
-  expect(form[0]!.failure?.message).toContain(
+  expect(form[0].failure?.message).toContain(
     "TestRun.terminal(): this project does not run in a terminal; start it with TestRun.start().",
   );
 }, 30000);
@@ -2394,8 +2446,8 @@ Testie.test("Left") {|it|
 test("Help ▸ Testing's terminal example passes on its greeter", async () => {
   const help = readFileSync(new URL("../../../../apps/wrench/help.md", import.meta.url), "utf8");
   const section = help.slice(help.indexOf("### Testing a terminal program"));
-  const [program, tests] = [...section.matchAll(/```wren\n([\s\S]*?)```/g)].map((m) => m[1]!);
-  const results = await runWren(terminalOf(program!), tests!);
+  const [program, tests] = [...section.matchAll(/```wren\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const results = await runWren(terminalOf(program), tests);
   expect(results.map((r) => [r.status, r.failure?.message])).toEqual([
     ["pass", undefined],
     ["pass", undefined],
@@ -2535,7 +2587,7 @@ Testie.test("Loop") {|it|
 
 test("Fake.random: every run draws the same numbers; seed(n) changes them; Random.new(n) is its own", async () => {
   const p = blankProject();
-  let doc = addControl(p.forms[0]!.doc, "Button", {
+  let doc = addControl(p.forms[0].doc, "Button", {
     rect: { x: 10, y: 10, width: 80, height: 24 },
     name: "go",
   }).doc;
@@ -2584,24 +2636,24 @@ Testie.test("Dice") {|it|
   const [roll, again, seeded, own] = first.map((line) => line.split(" "));
   // Each test starts at the same seed; two Randoms in one program differ.
   expect(again).toEqual(roll);
-  expect(roll![0]).not.toBe(roll![1]);
+  expect(roll[0]).not.toBe(roll[1]);
   // seed(n) changes the unseeded Randoms, not a Random.new(5).
-  expect(seeded![0]).not.toBe(roll![0]);
-  expect(seeded![1]).not.toBe(roll![1]);
-  expect(seeded![2]).toBe(roll![2]);
+  expect(seeded[0]).not.toBe(roll[0]);
+  expect(seeded[1]).not.toBe(roll[1]);
+  expect(seeded[2]).toBe(roll[2]);
   // The test's own Randoms count afresh each test ("roll" made one first):
   // run alone, the same.
   const alone = printed(
     await runWren(project, code, { filter: { file: "t", path: ["Dice", "roll in the test"] } }),
   );
-  expect(alone).toEqual([own!.join(" ")]);
+  expect(alone).toEqual([own.join(" ")]);
 }, 30000);
 
 test("Help's Dice example passes as written: the rolls it quotes are the ones drawn", async () => {
   // The example from apps/wrench/help.md § Fakes, run as a test file; the
   // Die class it shows "in the project" moves into a project module.
   const help = readFileSync(new URL("../../../../apps/wrench/help.md", import.meta.url), "utf8");
-  const blocks = [...help.matchAll(/```wren\n([\s\S]*?)```/g)].map((m) => m[1]!);
+  const blocks = [...help.matchAll(/```wren\n([\s\S]*?)```/g)].map((m) => m[1]);
   const example = blocks.find((b) => b.includes('Testie.test("Dice")'));
   if (example === undefined) throw new Error("help.md has no Dice example");
   const die = /\/\/ In the project:[^\n]*\n(?:\/\/[^\n]*\n)*(class Die \{[\s\S]*?\n\})\n/.exec(
@@ -2610,8 +2662,8 @@ test("Help's Dice example passes as written: the rolls it quotes are the ones dr
   if (!die) throw new Error("the Dice example declares no Die");
   const testFile = example.replace(die[0], "");
   const m = addModule(blankProject());
-  const p = setModuleCode(m.project, m.id, `import "random" for Random\n${die[1]}\n`);
-  let doc = addControl(p.forms[0]!.doc, "Button", {
+  const p = setModuleCode(m.project, m.id, `import "random" for Random\n${String(die[1])}\n`);
+  let doc = addControl(p.forms[0].doc, "Button", {
     rect: { x: 10, y: 10, width: 80, height: 24 },
     name: "roll",
   }).doc;
@@ -2638,7 +2690,7 @@ describe("Debug Test reaches the program's code", () => {
   // Form1's own lines: go_Click's body is 4–6, bad_Click is 8.
   function debugProject(): ProjectDoc {
     const p = blankProject();
-    let doc = p.forms[0]!.doc;
+    let doc = p.forms[0].doc;
     for (const [name, y] of [
       ["go", 10],
       ["bad", 40],
@@ -2709,7 +2761,9 @@ Testie.test("A") {|it|
       debug: {
         breakpoints: new Map(opts.breakpoints),
         onPause: (pause) => {
-          expect(handle.debug!.paused()).toBe(pause);
+          expect(
+            requireFixture(handle.debug, "runner.test.ts:2650: expected handle.debug").paused(),
+          ).toBe(pause);
           const frame = pause.frames.find((f) => !f.library);
           const n = frame?.variables.find((v) => v.name === "n")?.value;
           seen.push({
@@ -2733,11 +2787,16 @@ Testie.test("A") {|it|
       filter: "one",
       onStop: (pause, h, s) => {
         if (s.length === 2)
-          void h.debug!.evaluate("n * 2", 0).then((r) => {
-            watched = r.ok ? r.value.value : r.message;
-            h.debug!.resume("stepOver");
-          });
-        else h.debug!.resume(pause.unit === "f_1" ? "stepOver" : "continue");
+          void requireFixture(h.debug, "runner.test.ts:2674: expected h.debug")
+            .evaluate("n * 2", 0)
+            .then((r) => {
+              watched = r.ok ? r.value.value : r.message;
+              requireFixture(h.debug, "runner.test.ts:2676: expected h.debug").resume("stepOver");
+            });
+        else
+          requireFixture(h.debug, "runner.test.ts:2678: expected h.debug").resume(
+            pause.unit === "f_1" ? "stepOver" : "continue",
+          );
       },
     });
     const summary = await handle.done;
@@ -2754,7 +2813,9 @@ Testie.test("A") {|it|
     expect(output.join("")).toContain("42");
     expect(results.map((r) => r.status)).toEqual(["pass"]);
     expect(summary.passed).toBe(1);
-    expect(handle.debug!.paused()).toBeNull();
+    expect(
+      requireFixture(handle.debug, "runner.test.ts:2695: expected handle.debug").paused(),
+    ).toBeNull();
   }, 30000);
 
   test("a test stop and a program stop share one session: the test's line, then the form's, then the test's", async () => {
@@ -2764,7 +2825,9 @@ Testie.test("A") {|it|
         ["f_1", [5]],
       ],
       filter: "one",
-      onStop: (_, h) => h.debug!.resume("continue"),
+      onStop: (_, h) => {
+        requireFixture(h.debug, "runner.test.ts:2705: expected h.debug").resume("continue");
+      },
     });
     await handle.done;
     expect(seen.map((s) => [s.reason, s.unit, s.line, s.waiting ?? null])).toEqual([
@@ -2781,13 +2844,13 @@ Testie.test("A") {|it|
       filter: "one",
       onStop: (pause, h) => {
         if (pause.unit === "t_1")
-          h.debug!.setBreakpoints(
+          requireFixture(h.debug, "runner.test.ts:2722: expected h.debug").setBreakpoints(
             new Map([
               ["t_1", [6]],
               ["f_1", [6]],
             ]),
           );
-        h.debug!.resume("continue");
+        requireFixture(h.debug, "runner.test.ts:2728: expected h.debug").resume("continue");
       },
     });
     await handle.done;
@@ -2801,12 +2864,17 @@ Testie.test("A") {|it|
     const { handle, seen, results } = debugRun({
       breakpoints: [],
       filter: "two",
-      onStop: (_, h) => h.debug!.resume("continue"),
+      onStop: (_, h) => {
+        requireFixture(h.debug, "runner.test.ts:2742: expected h.debug").resume("continue");
+      },
     });
     await handle.done;
     expect(seen).toEqual([{ reason: "error", unit: "f_1", line: 8, waiting: "T: A › two" }]);
     expect(results.map((r) => r.status)).toEqual(["fail"]);
-    expect(results[0]!.failure!.message).toContain("Null does not implement 'count'.");
+    expect(
+      requireFixture(results[0].failure, "runner.test.ts:2747: expected results[0].failure")
+        .message,
+    ).toContain("Null does not implement 'count'.");
   }, 30000);
 
   test("a stop in the form holds every time limit: stopped past the backstop, the test still passes", async () => {
@@ -2816,7 +2884,11 @@ Testie.test("A") {|it|
       // The backstop is budget + 1 s (1.4 s); the watchdogs' budgets are
       // 400 ms (room for a loaded CI host's ordinary compute). Stopped 2.5 s.
       timeoutMs: 400,
-      onStop: (_, h) => void setTimeout(() => h.debug!.resume("continue"), 2500),
+      onStop: (_, h) => {
+        setTimeout(() => {
+          requireFixture(h.debug, "runner.test.ts:2757: expected h.debug").resume("continue");
+        }, 2500);
+      },
     });
     await handle.done;
     expect(results.map((r) => [r.status, r.failure?.message ?? null])).toEqual([["pass", null]]);
@@ -2826,18 +2898,22 @@ Testie.test("A") {|it|
     const { handle, seen, results } = debugRun({
       breakpoints: [["f_1", [5]]],
       filter: "one",
-      onStop: (_, h) => h.stop(),
+      onStop: (_, h) => {
+        h.stop();
+      },
     });
     await handle.done;
     expect(seen.length).toBe(1);
     expect(results).toEqual([]);
-    expect(handle.debug!.paused()).toBeNull();
+    expect(
+      requireFixture(handle.debug, "runner.test.ts:2772: expected handle.debug").paused(),
+    ).toBeNull();
   }, 30000);
 
   test("a program error names the form, not its generated run class", async () => {
     const p = debugProject();
     const doc = setCode(
-      p.forms[0]!.doc,
+      p.forms[0].doc,
       `import "gui/form" for Form
 class Form1 is Form {
   go_Click() { this.nope() }
@@ -2854,9 +2930,10 @@ Testie.test("A") {|it|
 }
 `,
     );
-    expect(results[0]!.failure!.message).toBe(
-      "click go failed: Form1 does not implement 'nope()'.",
-    );
+    expect(
+      requireFixture(results[0].failure, "runner.test.ts:2795: expected results[0].failure")
+        .message,
+    ).toBe("click go failed: Form1 does not implement 'nope()'.");
   }, 30000);
 
   test("a test that catches the driver's failure and then fails otherwise still stops at its own line", async () => {
@@ -2872,7 +2949,9 @@ Testie.test("A") {|it|
   }
 }
 `,
-      onStop: (_, h) => h.debug!.resume("continue"),
+      onStop: (_, h) => {
+        requireFixture(h.debug, "runner.test.ts:2813: expected h.debug").resume("continue");
+      },
     });
     await handle.done;
     expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([
@@ -2887,7 +2966,7 @@ Testie.test("A") {|it|
   function loadProject(loadFails: boolean): ProjectDoc {
     const p = blankProject();
     const doc = setCode(
-      addControl(p.forms[0]!.doc, "Button", {
+      addControl(p.forms[0].doc, "Button", {
         rect: { x: 10, y: 10, width: 80, height: 24 },
         name: "bad",
       }).doc,
@@ -2926,13 +3005,13 @@ Testie.test("A") {|it|
       code: LOAD_TEST,
       onStop: (pause, h) => {
         if (pause.unit === "t_1")
-          h.debug!.setBreakpoints(
+          requireFixture(h.debug, "runner.test.ts:2867: expected h.debug").setBreakpoints(
             new Map([
               ["t_1", [5]],
               ["f_1", [5]],
             ]),
           );
-        h.debug!.resume("continue");
+        requireFixture(h.debug, "runner.test.ts:2873: expected h.debug").resume("continue");
       },
     });
     await handle.done;
@@ -2948,7 +3027,9 @@ Testie.test("A") {|it|
       breakpoints: [["f_1", [6]]],
       project: loadProject(false),
       code: LOAD_TEST,
-      onStop: (_, h) => h.debug!.resume("continue"),
+      onStop: (_, h) => {
+        requireFixture(h.debug, "runner.test.ts:2889: expected h.debug").resume("continue");
+      },
     });
     await handle.done;
     expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([["breakpoint", "f_1", 6]]);
@@ -2983,16 +3064,20 @@ Testie.test("A") {|it|
       code,
       ...(project ? { project } : {}),
       ...(onOutput ? { onOutput } : {}),
-      onStop: (_, h) => h.debug!.resume(actions[n++] ?? "continue"),
+      onStop: (_, h) => {
+        requireFixture(h.debug, "runner.test.ts:2924: expected h.debug").resume(
+          actions[n++] ?? "continue",
+        );
+      },
     });
   }
-  const places = (seen: Seen[]) => seen.map((s) => `${s.unit}:${s.line}`);
+  const places = (seen: Seen[]) => seen.map((s) => `${String(s.unit)}:${String(s.line)}`);
 
   test("Step Into a call that runs no form code stays in the test; Step Into a click lands in its handler; Continue then runs to the end", async () => {
     const { handle, seen, results } = stepRun([["t_1", [6]]], ["stepInto", "stepInto"]);
     await handle.done;
     expect(places(seen)).toEqual(["t_1:6", "t_1:7", "f_1:4"]);
-    expect(seen[2]!.reason).toBe("step");
+    expect(seen[2].reason).toBe("step");
     expect(results.map((r) => r.status)).toEqual(["pass"]);
   }, 60000);
 
@@ -3045,7 +3130,8 @@ Testie.test("A") {|it|
     expect(results.map((r) => r.status)).toEqual(["pass"]);
   }, 60000);
 
-  const reasons = (seen: Seen[]) => seen.map((s) => `${s.reason}@${s.unit}:${s.line}`);
+  const reasons = (seen: Seen[]) =>
+    seen.map((s) => `${s.reason}@${String(s.unit)}:${String(s.line)}`);
 
   test("Continue after a program step still stops at a breakpoint on the test's next line", async () => {
     const { handle, seen, results } = stepRun(
@@ -3123,7 +3209,7 @@ Testie.test("A") {|it|
         p,
         "f_1",
         setCode(
-          p.forms[0]!.doc,
+          p.forms[0].doc,
           `import "gui/form" for Form
 class Form1 is Form {
   go_Click() {
@@ -3144,7 +3230,8 @@ class Form1 is Form {
       STEP_TEST,
       project,
       (text, h) => {
-        if (!broke && text.includes("in")) broke = h.debug!.breakNow();
+        if (!broke && text.includes("in"))
+          broke = requireFixture(h.debug, "runner.test.ts:3085: expected h.debug").breakNow();
       },
     );
     await handle.done;
@@ -3167,7 +3254,7 @@ class Form1 is Form {
 
   test("Step Into form.type lands in the Input handler it raises", async () => {
     const p = blankProject();
-    let doc = addControl(p.forms[0]!.doc, "Input", {
+    let doc = addControl(p.forms[0].doc, "Input", {
       rect: { x: 10, y: 10, width: 120, height: 24 },
       name: "entry",
     }).doc;
@@ -3206,12 +3293,17 @@ Testie.test("A") {|it|
       breakpoints: [],
       project: loadProject(true),
       code: LOAD_TEST,
-      onStop: (_, h) => h.debug!.resume("continue"),
+      onStop: (_, h) => {
+        requireFixture(h.debug, "runner.test.ts:3147: expected h.debug").resume("continue");
+      },
     });
     await handle.done;
     expect(seen.map((s) => [s.reason, s.unit, s.line])).toEqual([["error", "f_1", 8]]);
     expect(results.map((r) => r.status)).toEqual(["fail"]);
-    expect(results[0]!.failure!.message).toContain("quoted");
+    expect(
+      requireFixture(results[0].failure, "runner.test.ts:3152: expected results[0].failure")
+        .message,
+    ).toContain("quoted");
     expect(problems).toEqual([]);
   }, 30000);
 });
@@ -3222,14 +3314,17 @@ Testie.test("A") {|it|
 // "never called".
 describe("the Tests panel is sandboxed", () => {
   function spyOnReal(service: string, member: string) {
-    const binding = GENERATED_BINDINGS.find((b) => b.desc.name === service)!;
+    const binding = requireFixture(
+      GENERATED_BINDINGS.find((b) => b.desc.name === service),
+      "runner.test.ts:3163: expected GENERATED_BINDINGS.find((b) => b.desc.name === service)",
+    );
     // A value's module functions are its `statics`.
     const whole = binding.impl as Record<string, unknown>;
     const impl = (member in whole ? whole : whole.statics) as Record<
       string,
       (...a: unknown[]) => unknown
     >;
-    const original = impl[member]!;
+    const original = impl[member];
     const calls: unknown[][] = [];
     impl[member] = (...a: unknown[]) => {
       calls.push(a);
@@ -3256,7 +3351,7 @@ Testie.test("Main") {|it| it.should("start") { TestRun.start() } }
         STARTS,
       );
       expect(results.map((r) => r.status)).toEqual(["fail"]);
-      expect(results[0]!.failure?.message).toContain(
+      expect(results[0].failure?.message).toContain(
         "Appearance.setAccent is not available in a test run",
       );
       expect(spy.calls).toEqual([]);
@@ -3275,7 +3370,7 @@ import "system/appearance" for Appearance
 Testie.test("T") {|it| it.should("not reach the desktop") { Appearance.setAccent("blue") } }
 `,
       );
-      expect(results[0]!.failure?.message).toContain(
+      expect(results[0].failure?.message).toContain(
         "Appearance.setAccent is not available in a test run",
       );
       expect(spy.calls).toEqual([]);
@@ -3294,7 +3389,7 @@ Testie.test("T") {|it| it.should("not reach the desktop") { Appearance.setAccent
         ),
         STARTS,
       );
-      expect(results[0]!.failure?.message).toContain(
+      expect(results[0].failure?.message).toContain(
         "Nostr.setUserRelays is not available in a test run",
       );
       expect(spy.calls).toEqual([]);
@@ -3335,7 +3430,7 @@ Testie.test("Main") {|it|
 }
 `,
       );
-      expect(results[0]!.failure?.message).toContain("showed no window");
+      expect(results[0].failure?.message).toContain("showed no window");
       expect(spies.map((spy) => spy.calls)).toEqual([[], [], []]);
     } finally {
       for (const spy of spies) spy.restore();
@@ -3357,7 +3452,7 @@ Testie.test("Main") {|it|
         programCalling('import "system/program" for Program', 'Program.disc("sample")'),
         STARTS,
       );
-      expect(refused[0]!.failure?.message).toContain("Program.disc is not available in a test run");
+      expect(refused[0].failure?.message).toContain("Program.disc is not available in a test run");
       expect(spy.calls).toEqual([]);
     } finally {
       spy.restore();
@@ -3549,6 +3644,7 @@ Testie.test("T") {|it|
   }, 30000);
 
   test("a sandbox whose teardown fails costs nothing: every test still reports", async () => {
+    // oxlint-disable-next-line typescript/unbound-method -- Capture the original method for restoration and explicit receiver invocation below.
     const dispose = UiEnvironment.prototype.dispose;
     let failed = 0;
     UiEnvironment.prototype.dispose = function (this: UiEnvironment) {
@@ -3588,7 +3684,10 @@ Testie.test("T") {|it|
       // The test VM ended all the same (its file's sandbox failed too).
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(vms).toHaveLength(1);
-      await expect(vms[0]!.interpret('System.print("alive")')).rejects.toThrow();
+      {
+        expect(vms[0].interpret('System.print("alive")')).rejects.toThrow();
+        await Promise.resolve();
+      }
     } finally {
       UiEnvironment.prototype.dispose = dispose;
       console.warn = warn;

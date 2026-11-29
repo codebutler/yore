@@ -9,6 +9,7 @@ import {
 
 const ENTRY = "scripts/native/desktop-session.ts";
 
+/** @param {string} file @param {string} code @param {string} message */
 function site(file, code, message) {
   return { file, line: 1, column: 1, code, message, severity: "error", scope: "preflight" };
 }

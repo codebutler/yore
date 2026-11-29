@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // open-write.test.ts — pure helpers + createWriter against an in-memory store.
 
 import { describe, expect, test } from "bun:test";
@@ -81,13 +83,17 @@ describe("createWriter", () => {
       get saveCount() {
         return saveCount;
       },
-      async load() {
-        if (!state.saved) return null;
-        return { parts: state.saved.parts.slice(), mime: state.saved.mime };
+      load() {
+        return fixturePromise(() => {
+          if (!state.saved) return null;
+          return { parts: state.saved.parts.slice(), mime: state.saved.mime };
+        });
       },
-      async save(parts, meta) {
-        saveCount += 1;
-        state.saved = { parts: parts.slice(), size: meta.size, mime: meta.mime };
+      save(parts, meta) {
+        return fixturePromise(() => {
+          saveCount += 1;
+          state.saved = { parts: parts.slice(), size: meta.size, mime: meta.mime };
+        });
       },
     };
   }
@@ -102,7 +108,11 @@ describe("createWriter", () => {
     await w.write(new Uint8Array([32, 119, 111])); // " wo"
     expect(w.size).toBe(8);
     await w.close();
-    expect(await coalesceBlob(store.saved!.parts).text()).toBe("hello wo");
+    expect(
+      await coalesceBlob(
+        requireFixture(store.saved, "open-write.test.ts:105: expected store.saved").parts,
+      ).text(),
+    ).toBe("hello wo");
   });
 
   test("append resumes from durable bytes", async () => {
@@ -115,7 +125,11 @@ describe("createWriter", () => {
     expect(w2.size).toBe(3);
     await w2.write(new Blob(["def"]));
     await w2.close();
-    expect(await coalesceBlob(store.saved!.parts).text()).toBe("abcdef");
+    expect(
+      await coalesceBlob(
+        requireFixture(store.saved, "open-write.test.ts:118: expected store.saved").parts,
+      ).text(),
+    ).toBe("abcdef");
   });
 
   test("close does not re-persist an already-durable write", async () => {
@@ -142,11 +156,19 @@ describe("createWriter", () => {
     expect(store.saved?.size).toBe(0);
     await w.flush();
     expect(store.saveCount).toBe(2);
-    expect(await coalesceBlob(store.saved!.parts).text()).toBe("abcdef");
+    expect(
+      await coalesceBlob(
+        requireFixture(store.saved, "open-write.test.ts:145: expected store.saved").parts,
+      ).text(),
+    ).toBe("abcdef");
     await w.write(new Blob(["ghi"]));
     await w.close();
     expect(store.saveCount).toBe(3);
-    expect(await coalesceBlob(store.saved!.parts).text()).toBe("abcdefghi");
+    expect(
+      await coalesceBlob(
+        requireFixture(store.saved, "open-write.test.ts:149: expected store.saved").parts,
+      ).text(),
+    ).toBe("abcdefghi");
   });
 
   test("deferred writes expose live size before they are persisted", async () => {
@@ -170,13 +192,20 @@ describe("createWriter", () => {
     await w.write(new Blob(["0123456789"]));
     await w.truncate(4);
     expect(w.size).toBe(4);
-    expect(await coalesceBlob(store.saved!.parts).text()).toBe("0123");
+    expect(
+      await coalesceBlob(
+        requireFixture(store.saved, "open-write.test.ts:173: expected store.saved").parts,
+      ).text(),
+    ).toBe("0123");
   });
 
   test("write after close rejects", async () => {
     const store = memStore();
     const w = await createWriter("/Home/x.bin", store, { append: false });
     await w.close();
-    await expect(w.write(new Blob(["x"]))).rejects.toThrow(/EBADF/);
+    {
+      expect(w.write(new Blob(["x"]))).rejects.toThrow(/EBADF/);
+      await Promise.resolve();
+    }
   });
 });

@@ -54,7 +54,9 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal },
       );
-      wrapTimer.after(r, "cancel", () => a.fn.release());
+      wrapTimer.after(r, "cancel", () => {
+        a.fn.release();
+      });
       return wrapTimer.wrap(r);
     },
     after: (a, c) => {

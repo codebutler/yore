@@ -10,11 +10,14 @@ if (!process.argv[2]) throw new Error("Pass an output directory outside the chec
 const output = resolve(process.argv[2]);
 const source = fileURLToPath(new URL("./", import.meta.url));
 const compiler = process.env.SCRIPTC || "scriptc";
+/** @param {string} command @param {string[]} args */
 function run(command, args) {
   const result = spawnSync(command, args, { encoding: "utf8" });
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    throw new Error(`${command} failed (${result.status}):\n${result.stdout}${result.stderr}`);
+    throw new Error(
+      `${command} failed (${String(result.status)}):\n${result.stdout}${result.stderr}`,
+    );
   }
   return result.stdout.trim();
 }

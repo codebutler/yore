@@ -26,10 +26,13 @@ export function readClipboardText(sab: SharedArrayBuffer): string {
   const end = view.indexOf(0);
   if (end <= 0) return "";
   try {
-    const data = JSON.parse(new TextDecoder().decode(view.slice(0, end))) as {
-      text?: string;
-    };
-    return typeof data?.text === "string" ? data.text : "";
+    const data: unknown = JSON.parse(new TextDecoder().decode(view.slice(0, end)));
+    return typeof data === "object" &&
+      data !== null &&
+      "text" in data &&
+      typeof data.text === "string"
+      ? data.text
+      : "";
   } catch {
     return "";
   }

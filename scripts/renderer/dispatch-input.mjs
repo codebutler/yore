@@ -1,9 +1,12 @@
+import { z } from "zod";
 // Raw CDP only for measured agent-browser 0.38.2 capability gaps:
 // one `press` CLI call takes ~140–165 ms here, so it cannot deliver 70 ms
 // typing; CLI wheel dispatch uses (0,0), missing the Skia scroller. Navigation,
 // page inspection, tracing and screenshots remain agent-browser operations.
 import { spawnSync } from "node:child_process";
 
+/** @type {(string|undefined)[]} */
+const argumentsList = process.argv.slice(2);
 const [
   session,
   kind,
@@ -14,8 +17,8 @@ const [
   waitForDriver,
   ticksText = "20",
   inFlightText = "1",
-] = process.argv.slice(2);
-if (!session || !["keys", "wheel"].includes(kind))
+] = argumentsList;
+if (!session || !kind || value === undefined || !["keys", "wheel"].includes(kind))
   throw new Error(
     "Usage: dispatch-input SESSION keys TEXT [MS] | wheel DELTA [MS X Y wait|now TICKS IN_FLIGHT]",
   );
@@ -32,21 +35,41 @@ const result = spawnSync(
   ["agent-browser", "--session", session, "get", "cdp-url", "--json"],
   { encoding: "utf8" },
 );
-if (result.status) throw new Error(result.stderr || result.stdout);
-const envelope = JSON.parse(result.stdout);
+if (result.status !== 0)
+  throw new Error(result.stderr || result.stdout || "agent-browser CDP URL lookup failed");
+const parsedEnvelope = /** @type {unknown} */ (JSON.parse(result.stdout));
+const envelope = z
+  .discriminatedUnion("success", [
+    z.looseObject({ success: z.literal(false), error: z.string() }),
+    z.looseObject({
+      success: z.literal(true),
+      data: z.looseObject({ cdpUrl: z.string().optional(), url: z.string().optional() }),
+    }),
+  ])
+  .parse(parsedEnvelope);
 if (!envelope.success) throw new Error(envelope.error);
-const base = String(envelope.data.cdpUrl ?? envelope.data.url)
-  .replace(/^ws/, "http")
-  .replace(/\/devtools\/.*$/, "");
-const pages = await (await fetch(`${base}/json`)).json();
+const cdpUrl = envelope.data.cdpUrl ?? envelope.data.url;
+if (!cdpUrl) throw new Error("agent-browser did not return a CDP URL");
+const base = cdpUrl.replace(/^ws/, "http").replace(/\/devtools\/.*$/, "");
+const pages = z
+  .array(z.looseObject({ type: z.string(), url: z.string(), webSocketDebuggerUrl: z.string() }))
+  .parse(await (await fetch(`${base}/json`)).json());
 const page = pages.find((p) => p.type === "page" && /\?user=/.test(p.url));
 if (!page) throw new Error("No Yore page in this agent-browser session");
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
   socket.onopen = resolve;
-  socket.onerror = reject;
+  socket.onerror = (event) => {
+    reject(new Error("CDP input socket failed", { cause: event }));
+  };
 });
 let id = 0;
+const responseSchema = z.looseObject({
+  id: z.number().optional(),
+  error: z.looseObject({ message: z.string() }).optional(),
+  result: z.unknown().optional(),
+});
+/** @param {string} method @param {Record<string,string|number>} params @returns {Promise<unknown>} */
 const send = (method, params) =>
   new Promise((resolve, reject) => {
     const sequence = ++id;
@@ -54,8 +77,11 @@ const send = (method, params) =>
       socket.removeEventListener("message", listener);
       reject(new Error("CDP input acknowledgement timed out"));
     }, 10000);
+    /** @param {MessageEvent<unknown>} message */
     function listener(message) {
-      const response = JSON.parse(message.data);
+      if (typeof message.data !== "string") return;
+      const payload = /** @type {unknown} */ (JSON.parse(message.data));
+      const response = responseSchema.parse(payload);
       if (response.id !== sequence) return;
       clearTimeout(timer);
       socket.removeEventListener("message", listener);
@@ -71,12 +97,14 @@ try {
     await Bun.stdin.text();
   }
   let deadline = performance.now();
+  /** @type {Promise<unknown>[]} */
   const pending = [];
+  /** @type {Error|undefined} */
   let failure;
-  const inputs = kind === "keys" ? [...value] : Array.from({ length: ticks });
+  const inputs = kind === "keys" ? Array.from(value) : Array.from({ length: ticks });
   for (const key of inputs) {
     if (kind === "keys") {
-      if (!/^[a-z]$/.test(key))
+      if (typeof key !== "string" || !/^[a-z]$/.test(key))
         throw new Error("This diagnostic accepts lowercase ASCII letters only");
       const params = {
         key,
@@ -103,8 +131,9 @@ try {
         if (pending.length >= inFlight) await pending.shift();
         if (failure) throw failure;
         pending.push(
-          send("Input.dispatchMouseEvent", params).catch((error) => {
-            failure ??= error;
+          send("Input.dispatchMouseEvent", params).catch((/** @type {unknown} */ error) => {
+            failure ??=
+              error instanceof Error ? error : new Error("CDP input failed", { cause: error });
           }),
         );
       }

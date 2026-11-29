@@ -12,7 +12,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained DOOM ${Date.now().toString(36)}`;
@@ -60,7 +60,9 @@ try {
   }
 
   await page.evaluate(() =>
-    import("/sdk/system/apps.ts").then((registry) => registry.killApp("doom")),
+    import("/sdk/system/apps.ts").then((registry) => {
+      registry.killApp("doom");
+    }),
   );
   await win.waitFor({ state: "hidden", timeout: 20_000 });
   await page.evaluate(() =>

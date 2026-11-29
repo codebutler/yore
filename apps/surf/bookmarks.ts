@@ -6,6 +6,7 @@
 // version it saw (the `bookmarkDefaults` pref), so a default the user
 // removed stays removed and a later default still reaches old profiles.
 
+import { isUnknownArray } from "../../sdk/std/array.ts";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 
@@ -42,13 +43,15 @@ export interface BookmarkDefaults {
 }
 
 function parseBookmarks(value: unknown): SurfBookmark[] {
-  if (!Array.isArray(value)) return [];
+  if (!isUnknownArray(value)) return [];
   return value.filter(
     (entry): entry is SurfBookmark =>
       !!entry &&
       typeof entry === "object" &&
+      "url" in entry &&
       typeof entry.url === "string" &&
       !!entry.url &&
+      "title" in entry &&
       typeof entry.title === "string" &&
       !!entry.title,
   );
@@ -99,16 +102,19 @@ let shared: SurfBookmarks | null = null;
 export function surfBookmarks(): SurfBookmarks {
   return (shared ??= createSurfBookmarks(
     () => getAppValue("surf", "bookmarks"),
-    (entries) =>
+    (entries) => {
       setAppValue(
         "surf",
         "bookmarks",
         entries.map((entry) => ({ ...entry })),
-      ),
+      );
+    },
     {
       list: DEFAULT_BOOKMARKS,
       seen: () => getAppValue("surf", "bookmarkDefaults"),
-      markSeen: (version) => setAppValue("surf", "bookmarkDefaults", version),
+      markSeen: (version) => {
+        setAppValue("surf", "bookmarkDefaults", version);
+      },
     },
   ));
 }

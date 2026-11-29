@@ -10,6 +10,8 @@
 // how it went. Acceptance is declarative (allowDrop + dropFilter): nothing
 // waits for a handler to answer, so a script's handler may run later.
 
+import { requiredItem } from "../../std/array.ts";
+
 /** What a widget that allows drops takes: anything, dragged widgets, or
  *  files dragged in from Filer or the desktop. */
 export type DropFilter = "any" | "widgets" | "files";
@@ -58,7 +60,11 @@ function inside(rect: DropCandidate<unknown>["rect"], x: number, y: number): boo
 /** Tree order: a later sibling (and so its subtree) paints over an earlier
  *  one; a descendant is deeper than its ancestor. */
 function comparePaths(a: readonly number[], b: readonly number[]): number {
-  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const left = requiredItem(a, i);
+    const right = requiredItem(b, i);
+    if (left !== right) return left - right;
+  }
   return a.length - b.length;
 }
 

@@ -1,6 +1,8 @@
+import { createBurstDriver, type BurstEntry } from "./burst-window.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Box, Button, Input, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
@@ -11,7 +13,9 @@ import { buildBurstView, type BurstViewOpts } from "./view.ts";
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "burst-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "burst-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -88,7 +92,10 @@ test("Burst declares its commands, a title list and an empty default toolbar", (
   // A fresh Burst draws no toolbar strip.
   expect(win.toolbarEntries()).toEqual([]);
   for (const [tool, chord] of Object.entries(TOOL_CHORDS)) {
-    const command = win.command(`burst.tool-${tool}`)!;
+    const command = requiredFixtureValue(
+      win.command(`burst.tool-${tool}`),
+      "Burst declares its commands, a title list and an empty default toolbar requires win.command(`burst.tool-${tool}`)",
+    );
     expect(command.getGroup()).toBe("Tools");
     expect(command.getShortcuts()).toEqual(chord ? [chord] : []);
   }
@@ -244,11 +251,23 @@ test("Select All works with the focus in a docked panel, once, and adds no Tab s
   win.setVisibility(true).activate();
   const remove = addEditCommands(win);
   try {
-    const focus = (id: number) =>
-      host.renderer.mounts.at(-1)!.inputs.observeFocus({ id, focused: true });
+    const focus = (id: number) => {
+      requiredFixtureValue(
+        host.renderer.mounts.at(-1),
+        "Select All works with the focus in a docked panel, once, and adds no Tab stop requires host.renderer.mounts.at(-1)",
+      ).inputs.observeFocus({ id, focused: true });
+    };
     focus(inPanel.id);
-    expect(win.command("edit.select-all")!.isEnabled()).toBe(true);
-    win.command("edit.select-all")!.run();
+    expect(
+      requiredFixtureValue(
+        win.command("edit.select-all"),
+        'Select All works with the focus in a docked panel, once, and adds no Tab stop requires win.command("edit.select-all")',
+      ).isEnabled(),
+    ).toBe(true);
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      'Select All works with the focus in a docked panel, once, and adds no Tab stop requires win.command("edit.select-all")',
+    ).run();
     expect(calls).toEqual(["select-all"]);
     // The dock only routes it: it is no focus stop and takes no press.
     const { control } = widgetKernel(view.dock).state;
@@ -256,11 +275,19 @@ test("Select All works with the focus in a docked panel, once, and adds no Tab s
     // The canvas, nearer the focus, answers once when it has it.
     calls.length = 0;
     focus(view.canvas.id);
-    win.command("edit.select-all")!.run();
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      'Select All works with the focus in a docked panel, once, and adds no Tab stop requires win.command("edit.select-all")',
+    ).run();
     expect(calls).toEqual(["select-all"]);
     view.setEditable(false);
     focus(inPanel.id);
-    expect(win.command("edit.select-all")!.isEnabled()).toBe(false);
+    expect(
+      requiredFixtureValue(
+        win.command("edit.select-all"),
+        'Select All works with the focus in a docked panel, once, and adds no Tab stop requires win.command("edit.select-all")',
+      ).isEnabled(),
+    ).toBe(false);
   } finally {
     remove();
     host.environment.dispose();
@@ -278,7 +305,10 @@ test("the keys that stay keys are the only ones left in the key handler", () => 
 test("the YoreLink command follows whether the document is shared", () => {
   const calls: string[] = [];
   const view = buildBurstView(recordingWindow(), opts(calls));
-  const share = view.root.command("burst.share")!;
+  const share = requiredFixtureValue(
+    view.root.command("burst.share"),
+    'the YoreLink command follows whether the document is shared requires view.root.command("burst.share")',
+  );
   expect(share.getLabel()).toBe("YoreLink…");
   share.run();
   expect(calls).toEqual(["share"]);
@@ -300,20 +330,173 @@ test("with the canvas focused, Undo and Redo run the canvas operation once, not 
   const remove = addEditCommands(win);
   try {
     view.setHistoryState(true, true);
-    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: view.canvas.id, focused: true });
-    win.command("edit.undo")!.run();
+    requiredFixtureValue(
+      host.renderer.mounts.at(-1),
+      "with the canvas focused, Undo and Redo run the canvas operation once, not the document fallback requires host.renderer.mounts.at(-1)",
+    ).inputs.observeFocus({ id: view.canvas.id, focused: true });
+    requiredFixtureValue(
+      win.command("edit.undo"),
+      'with the canvas focused, Undo and Redo run the canvas operation once, not the document fallback requires win.command("edit.undo")',
+    ).run();
     expect(calls).toEqual(["undo"]);
     calls.length = 0;
-    win.command("edit.redo")!.run();
+    requiredFixtureValue(
+      win.command("edit.redo"),
+      'with the canvas focused, Undo and Redo run the canvas operation once, not the document fallback requires win.command("edit.redo")',
+    ).run();
     expect(calls).toEqual(["redo"]);
     calls.length = 0;
-    win.command("edit.select-all")!.run();
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      'with the canvas focused, Undo and Redo run the canvas operation once, not the document fallback requires win.command("edit.select-all")',
+    ).run();
     expect(calls).toEqual(["select-all"]);
     // Read-only: the canvas declines Select All.
     view.setEditable(false);
-    expect(win.command("edit.select-all")!.isEnabled()).toBe(false);
+    expect(
+      requiredFixtureValue(
+        win.command("edit.select-all"),
+        'with the canvas focused, Undo and Redo run the canvas operation once, not the document fallback requires win.command("edit.select-all")',
+      ).isEnabled(),
+    ).toBe(false);
   } finally {
     remove();
     host.environment.dispose();
   }
 });
+
+test("peer driver keeps its pending null document and never invents a file id or path", async () => {
+  const host = recordingEnvironment();
+  const window = new Window({ frame: { name: "burst-peer-initialization" } });
+  host.environment.mount(window);
+  const view = buildBurstView(window, opts());
+  const entry: BurstEntry = {
+    win: window,
+    view,
+    driver: null,
+    path: null,
+    id: null,
+    doc: null,
+    panels: null,
+    tool: "select",
+    snap: true,
+    selectedId: null,
+    selectedIds: new Set(),
+    activeLayerId: null,
+    saveTimer: null,
+    history: null,
+    unfollow: null,
+    drag: null,
+    marquee: null,
+    pen: null,
+    editing: null,
+    symbolEdit: null,
+    share: null,
+    shareMod: null,
+    shareInfo: null,
+    readOnly: true,
+    isPeer: true,
+    serializeDoc: null,
+  };
+  try {
+    const driver = createBurstDriver(
+      {
+        canvas: view.canvas,
+        props: view.propsHost,
+        layers: view.layersHost,
+        layerTools: view.layerToolsHost,
+      },
+      entry,
+    );
+    expect(driver.getDoc()).toBeNull();
+    expect(entry.serializeDoc?.()).toBe("null");
+    await driver.ready;
+    expect(driver.getDoc()).not.toBeNull();
+    expect(entry.id).toBeNull();
+    expect(entry.path).toBeNull();
+    expect(driver.flushSave()).toBeUndefined();
+    expect(entry.saveTimer).toBeNull();
+  } finally {
+    window.dispose();
+    host.environment.dispose();
+  }
+});
+
+function burstDescendants(node: WidgetNode): WidgetNode[] {
+  return [node, ...node.childNodes.flatMap(burstDescendants)];
+}
+
+for (const route of ["command", "palette"] as const) {
+  test(`Burst ${route} retains callback work, receiver and original failure after disposal`, async () => {
+    const host = recordingEnvironment();
+    const window = new Window({ frame: { name: `burst-${route}-completion` } });
+    host.environment.mount(window);
+    const { promise: completion, reject } = Promise.withResolvers<undefined>();
+    const admitted: Promise<unknown>[] = [];
+    const own = host.environment.retirement.own.bind(host.environment.retirement);
+    host.environment.retirement.own = (work) => {
+      admitted.push(work);
+      own(work);
+    };
+    const receivers: unknown[] = [];
+    const calls: string[] = [];
+    function action(this: unknown) {
+      receivers.push(this);
+      calls.push(route);
+      if (route === "palette") window.dispose();
+      return completion;
+    }
+    const callbacks = opts([], route === "command" ? { onGroup: action } : { onPlace: action });
+    buildBurstView(window, callbacks);
+    windowSystem(window).reveal(false);
+    window.setVisibility(true).activate();
+    window.flush();
+    const button =
+      route === "command"
+        ? requiredFixtureValue(window.command("burst.group"), "Burst declares Group").toolButton()
+        : requiredFixtureValue(
+            burstDescendants(window).find(
+              (node) => widgetKernel(node).state.semantics.label === "Place image…",
+            ),
+            "Burst's palette has its Place Image action",
+          );
+    if (route === "command") window.child(button);
+    window.flush();
+    try {
+      host.renderer.emit({
+        type: "press",
+        id: button.id,
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 1,
+        pointerType: "mouse",
+        bounds: { left: 0, top: 0, right: 32, bottom: 32, width: 32, height: 32 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      expect(calls).toEqual([route]);
+      expect(receivers.at(0)).toBe(callbacks);
+      if (route === "palette") expect(admitted).toContain(completion);
+      else expect(admitted.length).toBeGreaterThan(0);
+      let finished = false;
+      const settled = host.environment.retirement.settled().then(
+        () => {
+          finished = true;
+        },
+        (error: unknown) => {
+          finished = true;
+          return error;
+        },
+      );
+      await Promise.resolve();
+      expect(finished).toBe(false);
+      window.dispose();
+      const failure = new Error(`${route} action failed`);
+      reject(failure);
+      expect(await settled).toBe(failure);
+    } finally {
+      window.dispose();
+      host.environment.dispose();
+    }
+  });
+}

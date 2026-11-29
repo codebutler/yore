@@ -14,7 +14,7 @@ export async function serveWebAsset(
     url = new URL("./styles/fonts.css", import.meta.url);
     mime = "text/css; charset=utf-8";
   } else if (font) {
-    url = new URL(`../../../../fonts/${font[1]}`, import.meta.url);
+    url = new URL(`../../../../fonts/${String(font[1])}`, import.meta.url);
     mime = font[2] === "woff2" ? "font/woff2" : "font/ttf";
   } else return { status: 404, body: "Not Found" };
   const response = await fetch(url);

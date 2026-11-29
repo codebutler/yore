@@ -53,7 +53,7 @@ export function watchCanvasCommits(
   onCommit: () => void,
   schedule: (fn: () => void) => void = afterThisTurn,
 ): void {
-  const watched = new WeakSet<object>();
+  const watched = new WeakSet();
   let dirty = false;
   const mark = () => {
     if (dirty) return;

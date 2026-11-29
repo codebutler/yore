@@ -9,6 +9,7 @@ import { authorizeDocumentClose } from "./internal/document-close-lifecycle.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
 import { appFolderIcon } from "../files/internal/vfs-instance.ts";
+import { boundFileSystem } from "../files/internal/files-binding.ts";
 import {
   applyWindowDocumentDirty,
   isWindowDocumentEdited,
@@ -30,10 +31,19 @@ export interface DocumentCfg {
    * Direct model callers supply their composition-owned VFS explicitly. */
   vfs?: AppVfs;
   type?: string;
+  /** The app's id (its manifest's `id`): its drafts are kept in
+   *  `<appDataFolder(app)>/Drafts`. */
+  app: string;
+  /** A folder of its own inside the app's Drafts (a Wren document kind's
+   *  label), so that two kinds of documents one app shows keep their drafts
+   *  apart. Absent: the app's Drafts folder itself. */
+  draftsFolder?: string;
+  /** The app's name as a person reads it: dialog titles, its Documents
+   *  subfolder. */
   appLabel: string;
   fileIcon?: string;
   folderIcon?: string;
-  draftBody?: unknown | (() => unknown);
+  draftBody?: unknown;
   open: (path: string) => unknown;
   /** Readers can open existing files without offering a blank document. */
   canCreate?: boolean;
@@ -41,7 +51,7 @@ export interface DocumentCfg {
    *  MIME types, as in an HTML file input (any file when absent). */
   fileAccept?: string;
   /** Where the Open dialog's Existing tab starts when there are no recents
-   *  (/Home/Documents when absent). */
+   *  (the Documents folder when absent). */
   startFolder?: string;
   /** What a new document can start from. The Open dialog's New tab shows
    *  them, and the titlebar menu's New… opens it there. Without templates a
@@ -66,7 +76,7 @@ export interface DocumentTemplate {
   readonly icon: string;
   /** The record the draft is written with (the cfg's `draftBody` when
    *  absent). */
-  readonly draftBody?: () => unknown | Promise<unknown>;
+  readonly draftBody?: () => unknown;
 }
 
 /** A document a source lists. */
@@ -108,20 +118,23 @@ export interface SemanticDocumentPolicyServices {
   reportError(error: unknown): void;
 }
 
-export const DOCUMENT_LIBRARY_ROOT = "/Home/Library";
 const pendingRestoredEdited = new WeakMap<AppVfs, Map<string, Set<string>>>();
 
+function restoredEditedIds(documentCfg: DocumentCfg, create: true): Set<string>;
+function restoredEditedIds(documentCfg: DocumentCfg, create: false): Set<string> | null;
 function restoredEditedIds(documentCfg: DocumentCfg, create: boolean): Set<string> | null {
   const vfs = requiredVfs(documentCfg);
   let byApp = pendingRestoredEdited.get(vfs);
-  if (!byApp && create) {
+  if (!byApp) {
+    if (!create) return null;
     byApp = new Map();
     pendingRestoredEdited.set(vfs, byApp);
   }
-  let ids = byApp?.get(documentCfg.appLabel);
+  const key = draftsDir(documentCfg, vfs);
+  let ids = byApp.get(key);
   if (!ids && create) {
     ids = new Set();
-    byApp!.set(documentCfg.appLabel, ids);
+    byApp.set(key, ids);
   }
   return ids ?? null;
 }
@@ -137,7 +150,7 @@ function discardEmptyRestoredEditedScope(documentCfg: DocumentCfg, ids: Set<stri
   if (ids.size !== 0) return;
   const vfs = requiredVfs(documentCfg);
   const byApp = pendingRestoredEdited.get(vfs);
-  byApp?.delete(documentCfg.appLabel);
+  byApp?.delete(draftsDir(documentCfg, vfs));
   if (byApp?.size === 0) pendingRestoredEdited.delete(vfs);
 }
 
@@ -146,54 +159,82 @@ function requiredVfs(documentCfg: DocumentCfg): AppVfs {
   return documentCfg.vfs;
 }
 
-export function draftsDir(appLabel: string): string {
-  return `${DOCUMENT_LIBRARY_ROOT}/${appLabel}/Drafts`;
+/** The folder a document's drafts are kept in on `vfs` (the filesystem the
+ *  document lives on): `<appDataFolder(app)>/Drafts`, and inside it the
+ *  config's own `draftsFolder` when it has one. */
+export function draftsDir(
+  documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,
+  vfs: Pick<AppVfs, "appDataFolder">,
+): string {
+  const drafts = `${vfs.appDataFolder(documentCfg.app)}/Drafts`;
+  return documentCfg.draftsFolder ? `${drafts}/${documentCfg.draftsFolder}` : drafts;
 }
 
 export async function ensureDraftsDir(documentCfg: DocumentCfg): Promise<string> {
   const vfs = requiredVfs(documentCfg);
-  const { appLabel, folderIcon } = documentCfg;
-  const segments = ["Home", "Library", appLabel, "Drafts"];
-  const iconedIndex = segments.length - 2;
+  const { app, folderIcon } = documentCfg;
+  const appFolder = vfs.appDataFolder(app);
+  const home = vfs.folder("home");
+  // Every folder below home down to the app's own, then its Drafts: the
+  // app's folder wears the app's icon.
+  const segments = appFolder.split("/").filter(Boolean);
   let current = "";
-  for (let index = 0; index < segments.length; index++) {
-    current += `/${segments[index]}`;
-    if (current === "/Home") continue;
+  for (const segment of segments) {
+    current += `/${segment}`;
+    if (!current.startsWith(`${home}/`)) continue;
     const options =
-      folderIcon && index === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
-    try {
-      await vfs.mkdir(current, options);
-    } catch (error) {
-      const code = (error as { code?: string } | undefined)?.code;
-      if (code !== "EEXIST" && code !== "EISDIR") throw error;
-    }
+      folderIcon && current === appFolder ? { icon: appFolderIcon(folderIcon) } : undefined;
+    await mkdirIfMissing(vfs, current, options);
   }
-  return draftsDir(appLabel);
+  // The app's Drafts, then the config's own folder inside it.
+  const appDrafts = draftsDir({ app }, vfs);
+  await mkdirIfMissing(vfs, appDrafts);
+  const directory = draftsDir(documentCfg, vfs);
+  if (directory !== appDrafts) await mkdirIfMissing(vfs, directory);
+  return directory;
 }
 
-export async function nextDraftName(appLabel: string, vfs: AppVfs): Promise<string> {
+async function mkdirIfMissing(
+  vfs: AppVfs,
+  path: string,
+  options?: { icon: ReturnType<typeof appFolderIcon> },
+): Promise<void> {
+  try {
+    await vfs.mkdir(path, options);
+  } catch (error) {
+    const code = (error as { code?: string } | undefined)?.code;
+    if (code !== "EEXIST" && code !== "EISDIR") throw error;
+  }
+}
+
+export async function nextDraftName(
+  documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,
+  vfs: AppVfs,
+): Promise<string> {
   let entries: VfsListEntry[] = [];
   try {
-    entries = (await vfs.list(draftsDir(appLabel))) as VfsListEntry[];
+    entries = (await vfs.list(draftsDir(documentCfg, vfs))) as VfsListEntry[];
   } catch {
     entries = [];
   }
   const used = new Set(entries.map((entry) => entry.name));
   if (!used.has("Draft")) return "Draft";
   for (let number = 2; number < 10_000; number++) {
-    const candidate = `Draft ${number}`;
+    const candidate = `Draft ${String(number)}`;
     if (!used.has(candidate)) return candidate;
   }
-  return `Draft ${Date.now()}`;
+  return `Draft ${String(Date.now())}`;
 }
 
 export async function createDraft(documentCfg: DocumentCfg): Promise<string> {
   const vfs = requiredVfs(documentCfg);
   const directory = await ensureDraftsDir(documentCfg);
-  const name = await nextDraftName(documentCfg.appLabel, vfs);
+  const name = await nextDraftName(documentCfg, vfs);
   const path = `${directory}/${name}`;
   const body =
-    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
+    typeof documentCfg.draftBody === "function"
+      ? (documentCfg.draftBody as () => unknown)()
+      : documentCfg.draftBody;
   await vfs.write(path, body as object);
   return path;
 }
@@ -211,23 +252,28 @@ export async function currentPath(
   }
 }
 
+/** Whether `path` is one of the app's drafts. `documentCfg.vfs` answers
+ *  where its drafts are kept; without one, the desktop's filesystem does. */
 export function isDraftPath(
-  documentCfg: Pick<DocumentCfg, "appLabel">,
+  documentCfg: Pick<DocumentCfg, "app" | "draftsFolder" | "vfs">,
   path: string | null,
-): path is string {
-  if (!path || !documentCfg.appLabel) return false;
-  return path.startsWith(`${draftsDir(documentCfg.appLabel)}/`);
+): boolean {
+  if (!path || !documentCfg.app) return false;
+  const vfs = documentCfg.vfs ?? boundFileSystem();
+  return path.startsWith(`${draftsDir(documentCfg, vfs)}/`);
 }
 
 function defaultDraftBody(documentCfg: DocumentCfg): unknown {
   const body =
-    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
+    typeof documentCfg.draftBody === "function"
+      ? (documentCfg.draftBody as () => unknown)()
+      : documentCfg.draftBody;
   return (body as { body?: unknown } | null | undefined)?.body;
 }
 
 export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
   const vfs = requiredVfs(documentCfg);
-  const directory = draftsDir(documentCfg.appLabel);
+  const directory = draftsDir(documentCfg, vfs);
   let entries: VfsListEntry[];
   try {
     entries = (await vfs.list(directory)) as VfsListEntry[];
@@ -244,7 +290,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
       const record = (await vfs.read(path)) as { id?: string; body?: unknown };
       if (record.id && record.body !== initialBody) {
         restoredId = record.id;
-        restoredEditedIds(documentCfg, true)!.add(record.id);
+        restoredEditedIds(documentCfg, true).add(record.id);
       }
     } catch (error) {
       // Preserve the browser policy: an unreadable row remains present and is
@@ -291,7 +337,7 @@ export async function removeDocumentDraft(
   const vfs = requiredVfs(documentCfg);
   const path = await currentPath(windowSystem(win), vfs);
   if (!current()) return false;
-  if (!isDraftPath(documentCfg, path)) return false;
+  if (!path || !isDraftPath(documentCfg, path)) return false;
   if (isWindowDocumentEdited(win)) await vfs.moveToTrash(path);
   else await vfs.remove(path);
   return true;
@@ -308,6 +354,7 @@ export function installSemanticDocumentPolicy(
   const id = windowSystem(win).instanceKey();
   if (!id) throw new Error("Document window requires an inode instance key");
   let active = true;
+  const isActive = () => active;
   let latestApply: object | null = null;
 
   const applyDirty = async () => {
@@ -315,11 +362,11 @@ export function installSemanticDocumentPolicy(
     const receipt = {};
     latestApply = receipt;
     const path = await currentPath(windowSystem(win), vfs);
-    if (!active || latestApply !== receipt) return;
+    if (!isActive() || latestApply !== receipt) return;
     services.setDirty?.(win, isDraftPath(documentCfg, path) && isWindowDocumentEdited(win));
     services.notePath?.(path);
   };
-  const applyDirtyObserved = () => void applyDirty().catch(services.reportError);
+  const applyDirtyObserved = () => void applyDirty().catch(services.reportError.bind(services));
 
   if (consumeRestoredDocumentEdited(documentCfg, String(id))) setWindowDocumentEdited(win, true);
   setWindowDocumentDirtyApplier(win, applyDirty);
@@ -343,7 +390,7 @@ export function installSemanticDocumentPolicy(
   setWindowCloseAction(win, async () => {
     if (!active) return "handled" as const;
     await removeDocumentDraft(win, documentCfg, () => active);
-    if (!active) return "handled" as const;
+    if (!isActive()) return "handled" as const;
     return "continue-default" as const;
   });
 

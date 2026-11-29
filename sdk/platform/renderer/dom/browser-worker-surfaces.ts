@@ -4,7 +4,6 @@
 import type { CanvasKit } from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { registerBrowserWorkerSurface } from "../../browser-canvas-worker-transfer.ts";
 import type { SkiaWorkerSurfaces } from "../skia-renderer.ts";
-import type { WorkerFrameMessage } from "../../../std/worker-frame-protocol.ts";
 
 export interface BrowserWorkerSurfaces extends SkiaWorkerSurfaces {
   dispose(): void;
@@ -15,7 +14,7 @@ export function createBrowserWorkerSurfaces(kit: CanvasKit): BrowserWorkerSurfac
   let disposed = false;
   return {
     painterSurfaces: true,
-    open(width, height, context, onFrame) {
+    open(width, height, context: string, onFrame) {
       if (disposed) throw new Error("Browser worker surfaces are disposed");
       if (context !== "offscreen" && context !== "webgl" && context !== "webgl2")
         throw new Error("Unsupported browser worker surface context");
@@ -38,9 +37,16 @@ export function createBrowserWorkerSurfaces(kit: CanvasKit): BrowserWorkerSurfac
       registerBrowserWorkerSurface(transfer, canvas, channel.port2);
       let open = true;
       let pending: ImageBitmap | null = null;
-      channel.port1.onmessage = (event: MessageEvent<WorkerFrameMessage>) => {
+      channel.port1.onmessage = (event: MessageEvent<unknown>) => {
         const message = event.data;
-        if (message?.type !== "frame" || !("bitmap" in message)) return;
+        if (
+          !message ||
+          typeof message !== "object" ||
+          !("type" in message) ||
+          message.type !== "frame" ||
+          !("bitmap" in message)
+        )
+          return;
         if (!(message.bitmap instanceof ImageBitmap)) return;
         const bitmap = message.bitmap;
         if (

@@ -1,6 +1,6 @@
 // A ClassiCube session on a retained Canvas: the vendored web client runs in
 // its own worker, renders WebGL into the transferred canvas, and keeps its
-// worlds and options as ordinary files in /Home/Library/ClassiCube (seeded
+// worlds and options as ordinary files in its data folder (seeded
 // into the worker at boot, written back as the client saves). The same
 // session runs on every renderer and host; EngineSurface("classicube") is its
 // one user.
@@ -12,8 +12,16 @@ import { ensureVfsDir, readVfsTree } from "./wasm-fs.ts";
 import * as vfs from "../system/files.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import { readIdbfsLegacyStore } from "../platform/vendors/idbfs-legacy-store.ts";
+import type {
+  ClassicubeCommand,
+  ClassicubeEvent,
+  StoredRecord,
+} from "./classicube/internal/protocol.ts";
 
-const SAVE_DIR = "/Home/Library/ClassiCube";
+/** Where ClassiCube's saves live: its data folder (asked at call time). */
+function saveDir(): string {
+  return vfs.appDataFolder("classicube");
+}
 /** ClassiCube's own root for everything it saves. */
 const CLIENT_ROOT = "/classicube/";
 
@@ -35,18 +43,12 @@ export interface ClassicubeLaunch {
   readonly onFailure: (message: string) => void;
 }
 
-interface StoredRecord {
-  readonly timestamp: number;
-  readonly mode: number;
-  readonly contents: Uint8Array | null;
-}
-
 /** Where a file the client saves under `/classicube/...` lives on the desktop. */
 export function classicubeSavePath(key: string): string | null {
   if (!key.startsWith(CLIENT_ROOT)) return null;
   const rest = key.slice(CLIENT_ROOT.length).split("/").filter(Boolean);
   if (!rest.length || rest.some((part) => part === "." || part === "..")) return null;
-  return `${SAVE_DIR}/${rest.join("/")}`;
+  return `${saveDir()}/${rest.join("/")}`;
 }
 
 /** An http(s) address, the only kind the client may open. */
@@ -72,7 +74,7 @@ async function importLegacySaves(): Promise<{ path: string; bytes: Uint8Array }[
       if (!path) continue;
       await ensureVfsDir(path.slice(0, path.lastIndexOf("/")));
       await vfs.writeBlob(path, file.contents);
-      files.push({ path: path.slice(SAVE_DIR.length + 1), bytes: file.contents });
+      files.push({ path: path.slice(saveDir().length + 1), bytes: file.contents });
     }
   } catch (error) {
     console.warn("[classicube] could not import saves from IndexedDB", error);
@@ -89,7 +91,7 @@ export async function startClassicube(
 ): Promise<ClassicubeSession> {
   const { signal } = launch;
   signal.throwIfAborted();
-  const saved = await readVfsTree(SAVE_DIR, { ensure: true });
+  const saved = await readVfsTree(saveDir(), { ensure: true });
   if (!saved.length) saved.push(...(await importLegacySaves()));
   signal.throwIfAborted();
   const records: [string, StoredRecord][] = saved.map((file) => [
@@ -101,6 +103,9 @@ export async function startClassicube(
   const height = Math.max(240, Math.round(box.height));
   const transfer = transferCanvasToWorker(canvas, width, height, { context: "webgl" });
   const worker = new Worker(new URL("./classicube/internal/classicube-worker.ts", import.meta.url));
+  const post = (message: ClassicubeCommand) => {
+    worker.postMessage(message);
+  };
   const base = new URL("../../", import.meta.url).href;
 
   // Saves are written in the order the client made them.
@@ -127,14 +132,14 @@ export async function startClassicube(
   });
   canvas.onResize((sample) => {
     if (!disposed && sample.id === canvas.id)
-      worker.postMessage({
+      post({
         type: "resize",
         width: Math.round(sample.width),
         height: Math.round(sample.height),
       });
   });
   canvas.onPointerLockChange((locked) => {
-    if (!disposed) worker.postMessage({ type: "pointer-lock", locked });
+    if (!disposed) post({ type: "pointer-lock", locked });
   });
 
   let readyResolve!: () => void;
@@ -159,7 +164,7 @@ export async function startClassicube(
           clearTimeout(deadline);
           resolve();
         };
-        worker.postMessage({ type: "quit" });
+        post({ type: "quit" });
       });
       worker.terminate();
       await writes;
@@ -172,9 +177,12 @@ export async function startClassicube(
     void dispose();
   };
 
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = ({ data }: MessageEvent<ClassicubeEvent>) => {
     if (data.type === "quit-done") return quitResolve?.();
-    if (data.type === "store") return store(data.key, data.record);
+    if (data.type === "store") {
+      store(data.key, data.record);
+      return;
+    }
     if (disposed) return;
     switch (data.type) {
       case "frame":
@@ -219,10 +227,9 @@ export async function startClassicube(
     event.preventDefault();
     fail(event.message);
   };
-  const timer = setTimeout(
-    () => readyReject(new Error("ClassiCube did not finish loading within 60 seconds")),
-    60_000,
-  );
+  const timer = setTimeout(() => {
+    readyReject(new Error("ClassiCube did not finish loading within 60 seconds"));
+  }, 60_000);
   try {
     postCanvasToWorker(worker, transfer, {
       type: "boot",

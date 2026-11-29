@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,9 +42,11 @@ test.skipIf(process.platform !== "darwin")(
       const bytes = readFileSync(new URL("../../../../documents/welcome.pdf", import.meta.url));
       let passwordRequests = 0;
       const doc = await owner.engine.open(bytes, {
-        password: async () => {
-          passwordRequests++;
-          return null;
+        password: () => {
+          return fixturePromise(() => {
+            passwordRequests++;
+            return null;
+          });
         },
       });
       expect(passwordRequests).toBe(0);
@@ -63,16 +66,22 @@ test.skipIf(process.platform !== "darwin")(
       for (let y = 0; y < raster.height; y++)
         for (let x = 0; x < raster.width; x++) {
           const pixel = (y * raster.width + x) * 4;
-          if (raster.data[pixel + 3]! > 128 && raster.data[pixel]! < 128)
-            dark[y < raster.height / 2 ? 0 : 1]!++;
+          if (raster.data[pixel + 3] > 128 && raster.data[pixel] < 128)
+            dark[y < raster.height / 2 ? 0 : 1]++;
         }
-      expect(dark[0]!).toBeGreaterThan(dark[1]! * 2);
+      expect(dark[0]).toBeGreaterThan(dark[1] * 2);
       expect((await doc.pageText(0)).includes("Welcome to Viewer")).toBe(true);
-      await expect(
-        owner.engine.open(new Uint8Array(0), { password: async () => null }),
-      ).rejects.toBeInstanceOf(PdfOpenError);
+      {
+        expect(
+          owner.engine.open(new Uint8Array(0), { password: () => fixturePromise(() => null) }),
+        ).rejects.toBeInstanceOf(PdfOpenError);
+        await Promise.resolve();
+      }
       doc.close();
-      await expect(owner.engine.textRuns(doc.id, 0)).rejects.toThrow("not open");
+      {
+        expect(owner.engine.textRuns(doc.id, 0)).rejects.toThrow("not open");
+        await Promise.resolve();
+      }
     } finally {
       await owner.dispose();
       await release();

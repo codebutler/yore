@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { vfsWatch } from "../../files/internal/file-watch.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../../gui/toolkit.ts";
@@ -14,6 +15,7 @@ import {
   environmentDesktopWindowComposition,
 } from "../../windows/internal/semantic-window-mounts.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
+import { vfsAppDataFolder, vfsFolder } from "../../files/internal/vfs-folders.ts";
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
 
 function deferred<T>() {
@@ -35,19 +37,25 @@ function fixture(options: {
   const events: string[] = [];
   let removed = 0;
   let trashed = 0;
-  const path = "/Home/Library/Brush/Drafts/Draft";
+  const path = "/Home/Library/brush/Drafts/Draft";
   const vfs = Object.freeze({
-    pathFor: async () => path,
+    pathFor: () => fixturePromise(() => path),
     watch: () => vfsWatch(() => {}),
-    statById: async () => ({ id: "inode-1", path }),
-    remove: async () => {
-      removed++;
-      events.push("removed");
+    statById: () => fixturePromise(() => ({ id: "inode-1", path })),
+    remove: () => {
+      return fixturePromise(() => {
+        removed++;
+        events.push("removed");
+      });
     },
-    moveToTrash: async () => {
-      trashed++;
-      events.push("trashed");
+    moveToTrash: () => {
+      return fixturePromise(() => {
+        trashed++;
+        events.push("trashed");
+      });
     },
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
   }) as unknown as AppVfs;
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged: () => {},
@@ -82,6 +90,7 @@ function fixture(options: {
         body: new Box(),
         document: {
           vfs,
+          app: "brush",
           appLabel: "Brush",
           open: () => {},
           beforeClose: options.beforeClose,
@@ -101,24 +110,26 @@ function fixture(options: {
 
 function restorationVfs(id: string, body = "edited"): AppVfs {
   return Object.freeze({
-    list: async () => [{ id, type: "image", name: "Draft" }],
-    read: async () => ({ id, type: "image", name: "Draft", body }),
+    list: () => fixturePromise(() => [{ id, type: "image", name: "Draft" }]),
+    read: () => fixturePromise(() => ({ id, type: "image", name: "Draft", body })),
+    appDataFolder: vfsAppDataFolder,
   }) as unknown as AppVfs;
 }
 
 test("draft restoration awaits each real open and isolates equal inode ids by VFS instance", async () => {
-  const opened = deferred<void>();
-  const openStarted = deferred<void>();
+  const opened = deferred<undefined>();
+  const openStarted = deferred<undefined>();
   const vfsA = restorationVfs("same-inode");
   const vfsB = restorationVfs("same-inode");
   let openEntered = false;
   const configA = {
     vfs: vfsA,
+    app: "brush",
     appLabel: "Brush",
     draftBody: { body: "" },
     open: async () => {
       openEntered = true;
-      openStarted.resolve();
+      openStarted.resolve(undefined);
       await opened.promise;
     },
   };
@@ -134,7 +145,7 @@ test("draft restoration awaits each real open and isolates equal inode ids by VF
   expect(settled).toBe(false);
   expect(consumeRestoredDocumentEdited(configB, "same-inode")).toBe(false);
   expect(consumeRestoredDocumentEdited(configA, "same-inode")).toBe(true);
-  opened.resolve();
+  opened.resolve(undefined);
   expect(await restoring).toBe(1);
 });
 
@@ -142,8 +153,11 @@ test("a rejected restored open propagates its exact failure without stranding ed
   const vfs = restorationVfs("rejected-inode");
   const config = {
     vfs,
+    app: "brush",
     appLabel: "Brush",
     draftBody: { body: "" },
+    // Retain the original failure value in this propagation/cleanup regression.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     open: () => Promise.reject(undefined),
   };
   let failure: unknown = Symbol("no failure");
@@ -172,14 +186,14 @@ test("native document close fails closed when semantic confirmation is unavailab
 });
 
 test("accepted document close awaits save before publication and continues default detach", async () => {
-  const save = deferred<void>();
-  const saveEntered = deferred<void>();
+  const save = deferred<undefined>();
+  const saveEntered = deferred<undefined>();
   let events: string[] = [];
   const host = fixture({
     confirmation: "confirmed",
     beforeClose: async () => {
       events.push("save-started");
-      saveEntered.resolve();
+      saveEntered.resolve(undefined);
       await save.promise;
       events.push("save-finished");
     },
@@ -192,7 +206,7 @@ test("accepted document close awaits save before publication and continues defau
     await saveEntered.promise;
     expect(host.events).toEqual(["confirm:confirmed", "save-started"]);
     expect(window.lifecycle).toBe("mounted");
-    save.resolve();
+    save.resolve(undefined);
     expect(await closing).toBe(true);
     expect(host.events).toEqual([
       "confirm:confirmed",
@@ -214,6 +228,8 @@ test("accepted document close awaits save before publication and continues defau
 test("failed document save preserves falsey error and blocks publication and deletion", async () => {
   const host = fixture({
     confirmation: "confirmed",
+    // Retain the original failure value in this propagation/cleanup regression.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     beforeClose: () => Promise.reject(undefined),
   });
   try {
@@ -238,12 +254,12 @@ test("failed document save preserves falsey error and blocks publication and del
 
 test("disposing document policy during confirmation prevents late save and deletion", async () => {
   const confirmation = deferred<DocumentDraftConfirmation>();
-  const confirmEntered = deferred<void>();
+  const confirmEntered = deferred<undefined>();
   let saves = 0;
   const host = fixture({
     confirmation: "confirmed",
     confirm: () => {
-      confirmEntered.resolve();
+      confirmEntered.resolve(undefined);
       return confirmation.promise;
     },
     beforeClose: () => {

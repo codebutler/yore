@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import {
   parse,
   matchProperty,
@@ -15,7 +16,7 @@ interface Node {
 }
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 const list = (node: Node) => {
@@ -106,7 +107,10 @@ export function richCssColor(
   if (node.type === "Hash") {
     let hex = node.value;
     if (hex === undefined) throw new Error("CSS color hash has no value");
-    if (hex.length <= 4) hex = [...hex].map((c) => c + c).join("");
+    if (hex.length <= 4)
+      hex = Array.from(hex)
+        .map((c) => c + c)
+        .join("");
     return result(
       [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)),
       hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
@@ -134,9 +138,10 @@ export function richCssColor(
     let angle: number;
     if (hue.type === "Number") angle = scalar(hue, 1);
     else if (hue.type === "Dimension") {
-      const factor = (
-        { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 } as Record<string, number>
-      )[decodeIdentifier(hue.unit ?? "").toLowerCase()];
+      const factor = propertyAt(
+        { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 } as Record<string, number>,
+        decodeIdentifier(hue.unit ?? "").toLowerCase(),
+      );
       if (factor === undefined) throw new Error("Unresolved hue unit");
       angle = Number(hue.value) * factor;
     } else throw new Error("Unresolved hue channel");

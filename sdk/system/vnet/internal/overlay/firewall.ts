@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // Stateful inbound policy for packets targeting a local guest. Routing has
 // already selected the YoreNet interface; this layer decides only whether the
 // packet may cross from a remote peer into a guest subnet.
@@ -19,16 +20,11 @@ const UDP_TTL = 60_000;
 const TCP_TTL = 5 * 60_000;
 const TCP_CLOSING_TTL = 30_000;
 
-type Flow = {
-  protocol: number;
-  src: Uint8Array;
-  dest: Uint8Array;
-  srcPort?: number;
-  destPort?: number;
-  identifier?: number;
-  icmpType?: number;
-  tcpFlags?: number;
-};
+type Flow = { src: Uint8Array; dest: Uint8Array } & (
+  | { protocol: typeof ICMPV6; identifier: number; icmpType: number }
+  | { protocol: typeof UDP; srcPort: number; destPort: number }
+  | { protocol: typeof TCP; srcPort: number; destPort: number; tcpFlags: number }
+);
 
 type Entry = { expiresAt: number; protocol: number };
 
@@ -64,10 +60,10 @@ export class GuestFlowTable {
       this.entries.delete(key);
     } else if (flow.protocol === UDP) {
       entry.expiresAt = now + UDP_TTL;
-    } else if (flow.tcpFlags! & TCP_RST) {
+    } else if (flow.tcpFlags & TCP_RST) {
       this.entries.delete(key);
     } else {
-      entry.expiresAt = now + (flow.tcpFlags! & TCP_FIN ? TCP_CLOSING_TTL : TCP_TTL);
+      entry.expiresAt = now + (flow.tcpFlags & TCP_FIN ? TCP_CLOSING_TTL : TCP_TTL);
     }
     return true;
   }
@@ -109,34 +105,34 @@ export function allowsUnsolicitedGuestPacket(
   const flow = parseFlow(packet);
   if (!flow) return false;
   if (flow.protocol === ICMPV6) return flow.icmpType === ECHO_REQUEST;
-  if (flow.protocol === TCP || flow.protocol === UDP) {
-    return isPortAllowed(policy, flow.destPort!);
-  }
-  return false;
+  return isPortAllowed(policy, flow.destPort);
 }
 
 function parseFlow(packet: Uint8Array): Flow | null {
   const parsed = parseIpv6Packet(packet);
   if (!parsed) return null;
   const base = {
-    protocol: parsed.nextHeader,
     src: parsed.src,
     dest: parsed.dest,
   };
   if (parsed.nextHeader === ICMPV6) {
     if (parsed.payload.length < 8) return null;
-    const type = parsed.payload[0]!;
+    const type = checkedInvariant(parsed.payload[0], "required parsed.payload[0]");
     if (type !== ECHO_REQUEST && type !== ECHO_REPLY) return null;
     return {
       ...base,
+      protocol: ICMPV6,
       icmpType: type,
-      identifier: (parsed.payload[4]! << 8) | parsed.payload[5]!,
+      identifier:
+        (checkedInvariant(parsed.payload[4], "required parsed.payload[4]") << 8) |
+        checkedInvariant(parsed.payload[5], "required parsed.payload[5]"),
     };
   }
   if (parsed.nextHeader === UDP) {
     if (parsed.payload.length < 8) return null;
     return {
       ...base,
+      protocol: UDP,
       srcPort: read16(parsed.payload, 0),
       destPort: read16(parsed.payload, 2),
     };
@@ -145,9 +141,10 @@ function parseFlow(packet: Uint8Array): Flow | null {
     if (parsed.payload.length < 20) return null;
     return {
       ...base,
+      protocol: TCP,
       srcPort: read16(parsed.payload, 0),
       destPort: read16(parsed.payload, 2),
-      tcpFlags: parsed.payload[13]!,
+      tcpFlags: checkedInvariant(parsed.payload[13], "required parsed.payload[13]"),
     };
   }
   return null;
@@ -156,23 +153,24 @@ function parseFlow(packet: Uint8Array): Flow | null {
 function directKey(flow: Flow): string | null {
   if (flow.protocol === ICMPV6) {
     if (flow.icmpType !== ECHO_REPLY) return null;
-    return `${ICMPV6}|${hex(flow.src)}|${hex(flow.dest)}|${flow.identifier}`;
+    return `${String(ICMPV6)}|${hex(flow.src)}|${hex(flow.dest)}|${String(flow.identifier)}`;
   }
-  if (flow.protocol !== TCP && flow.protocol !== UDP) return null;
-  return `${flow.protocol}|${hex(flow.src)}:${flow.srcPort}|${hex(flow.dest)}:${flow.destPort}`;
+  return `${String(flow.protocol)}|${hex(flow.src)}:${String(flow.srcPort)}|${hex(flow.dest)}:${String(flow.destPort)}`;
 }
 
 function reverseKey(flow: Flow): string | null {
   if (flow.protocol === ICMPV6) {
     if (flow.icmpType !== ECHO_REQUEST) return null;
-    return `${ICMPV6}|${hex(flow.dest)}|${hex(flow.src)}|${flow.identifier}`;
+    return `${String(ICMPV6)}|${hex(flow.dest)}|${hex(flow.src)}|${String(flow.identifier)}`;
   }
-  if (flow.protocol !== TCP && flow.protocol !== UDP) return null;
-  return `${flow.protocol}|${hex(flow.dest)}:${flow.destPort}|${hex(flow.src)}:${flow.srcPort}`;
+  return `${String(flow.protocol)}|${hex(flow.dest)}:${String(flow.destPort)}|${hex(flow.src)}:${String(flow.srcPort)}`;
 }
 
 function read16(bytes: Uint8Array, offset: number): number {
-  return (bytes[offset]! << 8) | bytes[offset + 1]!;
+  return (
+    (checkedInvariant(bytes[offset], "required bytes[offset]") << 8) |
+    checkedInvariant(bytes[offset + 1], "required bytes[offset + 1]")
+  );
 }
 
 function hex(bytes: Uint8Array): string {

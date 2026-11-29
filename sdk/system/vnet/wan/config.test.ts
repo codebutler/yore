@@ -22,7 +22,9 @@ afterStorageTest(() => {
   releaseStorage();
 });
 
-beforeEach(() => store.clear());
+beforeEach(() => {
+  store.clear();
+});
 
 test("macBytes / ipBytes parse the wan addressing", () => {
   expect([...macBytes(WAN_ROUTER_MAC)]).toEqual([0x52, 0x54, 0x00, 0xcb, 0x00, 0x03]);

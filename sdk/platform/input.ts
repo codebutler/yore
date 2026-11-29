@@ -102,7 +102,7 @@ export interface InputObservers {
 let inputObservers: InputObservers | null = null;
 const shields = new Set<() => boolean>();
 const desktopRightClicks = new Set<(sample: DesktopRightClickSample) => void>();
-const desktopContextActions = new Set<(sample: DesktopRightClickSample) => "consume" | void>();
+const desktopContextActions = new Set<(sample: DesktopRightClickSample) => "consume" | undefined>();
 const desktopContextRequests = new Set<
   (point: { readonly x: number; readonly y: number }) => void
 >();
@@ -256,7 +256,7 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
  *  leaves host routing intact; a platform subscriber can synchronously
  *  suppress a default gesture or consume a transition. */
 export function onDesktopPointer(
-  fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+  fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | undefined,
   family: "pointer" | "mouse" = "pointer",
 ): Dispose {
   return observe((input) => {
@@ -272,7 +272,7 @@ export function onDesktopPointer(
 export function desktopPointerActionService(mouseFamilyAvailable = false) {
   return {
     subscribe: (
-      fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+      fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | undefined,
       family: "pointer" | "mouse" = "pointer",
     ) => onDesktopPointer(fn, family === "mouse" && !mouseFamilyAvailable ? "pointer" : family),
     contextMenu: onDesktopContextMenuAction,
@@ -292,7 +292,7 @@ export function onDesktopRightClick(fn: (sample: DesktopRightClickSample) => voi
 
 /** Conditionally handle a bare-desktop context menu before desktop policy. */
 export function onDesktopContextMenuAction(
-  fn: (sample: DesktopRightClickSample) => "consume" | void,
+  fn: (sample: DesktopRightClickSample) => "consume" | undefined,
 ): Dispose {
   desktopContextActions.add(fn);
   return () => {

@@ -24,6 +24,7 @@ export const PdfPages = defineClass("PdfPages", {
     empty: prop(t.string, 'The note shown while it has no document ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     fit: prop(
       t.enum(["width", "page"]),
@@ -33,6 +34,7 @@ export const PdfPages = defineClass("PdfPages", {
           get: 'Signal.live_(this, "fit") {|fn| this.onZoomChange(fn) }\nreturn this.getFit()',
           set: "this.fit(value)",
         },
+        reads: t.optional(t.enum(["width", "page"])),
       },
     ),
     zoom: prop(t.num, "Shows the pages at a zoom (1 is 100%; 0.1 to 10).", {
@@ -40,12 +42,14 @@ export const PdfPages = defineClass("PdfPages", {
         get: 'Signal.live_(this, "zoom") {|fn| this.onZoomChange(fn) }\nreturn this.getZoom()',
         set: "this.zoom(value)",
       },
+      reads: t.num,
     }),
     page: prop(t.num, "Scrolls smoothly to a page (0 is the first).", {
       wren: {
         get: 'Signal.live_(this, "page") {|fn| this.onPageChange(fn) }\nreturn this.getPage()',
         set: "this.page(value)",
       },
+      reads: t.num,
     }),
   },
   methods: {

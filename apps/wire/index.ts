@@ -1,3 +1,4 @@
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -28,6 +29,21 @@ const APP_ID = "wire";
 const TRAY_ID = "wire";
 
 export function create(context: AppFactoryContext) {
+  const retirement = new AsyncRetirement();
+  let quitting = false;
+  const startupController = new AbortController();
+  let quitCompletion: Promise<void> | null = null;
+  const isLive = () => !quitting;
+  const track = <T>(completion: Promise<T>): Promise<T> => {
+    retirement.own(completion);
+    return completion;
+  };
+  const disposedViews = new WeakSet<WireViewHandle>();
+  const disposeView = (view: WireViewHandle): void => {
+    if (disposedViews.has(view)) return;
+    disposedViews.add(view);
+    view.dispose();
+  };
   let libraryReady = false;
   let netReady = false;
   let bootstrapPromise: Promise<void> | null = null;
@@ -37,34 +53,41 @@ export function create(context: AppFactoryContext) {
   const store = createWireStore({ ensureNet: () => bootstrap() });
   store.bindSubscriptions();
 
-  function ensureTray(show: () => void): void {
+  function ensureTray(show: () => Promise<unknown>): void {
     if (tray.has(TRAY_ID)) return;
     tray.add({
       id: TRAY_ID,
       label: "Wire",
       icon: "px-lime",
     });
-    tray.onClick(TRAY_ID, show);
+    tray.onClick(TRAY_ID, () => {
+      if (isLive()) retirement.own(show());
+    });
     tray.onContextMenu(TRAY_ID, (e) => {
-      void import("../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
-        openContextMenu(
-          e.x,
-          e.y,
-          new Menu().add(new Menu("Quit").onClick(() => void quitApp(APP_ID))),
-          desktopEnvironment(),
-        ),
+      if (!isLive()) return;
+      retirement.own(
+        import("../../sdk/gui/menu.ts").then(({ openContextMenu }) => {
+          if (!isLive()) return;
+          return openContextMenu(
+            e.x,
+            e.y,
+            new Menu().add(new Menu("Quit").onClick(() => quitApp(APP_ID))),
+            desktopEnvironment(),
+          );
+        }),
       );
     });
   }
 
   function bootstrapLibrary(): void {
-    if (libraryReady) return;
+    if (!isLive() || libraryReady) return;
     libraryReady = true;
     library.installWatchers();
-    library.scan();
+    library.requestScan();
   }
 
   function bootstrap(): Promise<void> {
+    if (!isLive()) return Promise.resolve();
     if (bootstrapPromise) return bootstrapPromise;
     bootstrapPromise = (async () => {
       try {
@@ -75,11 +98,16 @@ export function create(context: AppFactoryContext) {
           onXfQueued: transfer.handleIncomingQueued,
           onChat: lobby.handleIncoming,
         });
+        if (!isLive()) return;
         netReady = true;
         store.netReady.set(true);
+        if (!isLive()) return;
         wishlist.start();
-        await transfer.restoreFromIdb();
+        if (!isLive()) return;
+        await transfer.restoreFromIdb(startupController.signal);
+        if (!isLive()) return;
         unsubPeerState = peerState.subscribe(() => {
+          if (!isLive()) return;
           const n = peerState.all().length;
           if (n > lastPeerCount) {
             lastPeerCount = n;
@@ -91,12 +119,12 @@ export function create(context: AppFactoryContext) {
         bootstrapPromise = null;
       }
     })();
-    return bootstrapPromise;
+    return track(bootstrapPromise);
   }
 
   // Re-announce our library to peers whenever the local catalog changes.
   const unsubLibraryAnnounce = library.subscribe(() => {
-    if (netReady) {
+    if (isLive() && netReady) {
       try {
         net.announceLibrary();
       } catch {}
@@ -119,41 +147,105 @@ export function create(context: AppFactoryContext) {
     },
     (window) => buildWireView(window, { store }),
     {
-      onShow() {
-        ensureTray(() => void toggleAppVisibility(APP_ID));
+      async onShow(view) {
+        if (!isLive()) {
+          disposeView(view);
+          await context.windows.close(view.root);
+          return;
+        }
+        ensureTray(() => toggleAppVisibility(APP_ID));
         if (!libraryReady) bootstrapLibrary();
-        if (!netReady) void bootstrap();
+        if (!netReady) retirement.own(bootstrap());
       },
       onQuit(view) {
-        view.dispose();
-        tray.remove(TRAY_ID);
-        if (unsubPeerState) {
-          unsubPeerState();
-          unsubPeerState = null;
+        if (quitting) {
+          disposeView(view);
+          return;
         }
-        try {
-          unsubLibraryAnnounce();
-        } catch {}
-        try {
-          wishlist.stop();
-        } catch {}
-        try {
-          transfer.cancelAll();
-        } catch {}
-        try {
-          net.stop();
-        } catch {}
-        lobby.reset();
-        library.reset();
-        peerState.reset();
-        store.dispose();
-        netReady = false;
-        libraryReady = false;
-        bootstrapPromise = null;
-        lastPeerCount = -1;
+        return shutdown(() => {
+          disposeView(view);
+        });
       },
     },
   );
 
-  return app;
+  // Publish the receipt before eager cleanup: a callback may request quit again.
+  // The toolkit hook disposes its view first, matching the old shutdown order.
+  function shutdown(dispose: () => unknown): Promise<void> {
+    if (quitCompletion) return quitCompletion;
+    const completion: { resolve?: () => void; reject?: (error: unknown) => void } = {};
+    const receipt = new Promise<void>((resolve, reject) => {
+      completion.resolve = resolve;
+      completion.reject = reject;
+    });
+    quitCompletion = receipt;
+    const resolve = completion.resolve;
+    const reject = completion.reject;
+    if (!resolve || !reject) throw new Error("Wire quit completion was not initialized");
+    quitting = true;
+    startupController.abort();
+    const failures: unknown[] = [];
+    const attempt = (action: () => unknown) => {
+      try {
+        const result = action();
+        if (result instanceof Promise) retirement.own(result);
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+    attempt(dispose);
+    attempt(() => {
+      tray.remove(TRAY_ID);
+    });
+    attempt(() => {
+      unsubPeerState?.();
+      unsubPeerState = null;
+    });
+    try {
+      unsubLibraryAnnounce();
+    } catch {}
+    try {
+      wishlist.stop();
+    } catch {}
+    try {
+      retirement.own(transfer.cancelAll());
+    } catch {}
+    try {
+      retirement.own(net.stop());
+    } catch {}
+    attempt(() => {
+      lobby.reset();
+    });
+    attempt(() => library.reset());
+    attempt(() => {
+      peerState.reset();
+    });
+    attempt(() => store.dispose());
+    netReady = false;
+    libraryReady = false;
+    bootstrapPromise = null;
+    lastPeerCount = -1;
+    retirement.settled().then(
+      () => {
+        if (failures.length === 1) reject(failures[0]);
+        else if (failures.length) reject(new AggregateError(failures, "Wire cleanup failed"));
+        else resolve();
+      },
+      (error: unknown) => {
+        if (failures.length)
+          reject(new AggregateError([...failures, error], "Wire cleanup and retirement failed"));
+        else reject(error);
+      },
+    );
+    return receipt;
+  }
+
+  return {
+    ...app,
+    show(prepare?: (view: WireViewHandle) => void) {
+      if (!isLive()) return Promise.resolve(undefined);
+      return track(app.show(prepare));
+    },
+    onQuit: () => shutdown(() => app.onQuit()),
+  };
 }

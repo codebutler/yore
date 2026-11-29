@@ -5,16 +5,12 @@
 // Window seam.
 
 import { computed } from "../../sdk/std/signal.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
-import {
-  Button,
-  accentColor as accent,
-  foregroundColor as fg,
-  Style,
-  Text,
-  Box,
-  fr,
-} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/window.ts";
+import { Button } from "../../sdk/gui/button.ts";
+import { Box } from "../../sdk/gui/box.ts";
+import { Text } from "../../sdk/gui/text.ts";
+import { Style } from "../../sdk/gui/style.ts";
+import { accentColor as accent, foregroundColor as fg, fr } from "../../sdk/gui/widget.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Engine, LAYOUT, type Key } from "./engine.ts";
 
@@ -75,7 +71,9 @@ function calcView(cx: ViewCx, engine: Engine, mobile: boolean): { root: Window }
   // the keymap binds keyboard keys (and passes modifier chords through).
   const keymap: Record<string, string> = {};
   for (const k of LAYOUT) {
-    cx.action(k.label, () => k.run(eng));
+    cx.action(k.label, () => {
+      k.run(eng);
+    });
     for (const key of k.keys ?? []) keymap[key] = k.label;
   }
   cx.bindKeys(keymap);

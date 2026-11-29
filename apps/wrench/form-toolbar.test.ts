@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // The designer's picture of a form's toolbar and the model its Customize
 // sheet arranges it through. Built on real stores, not the shipped fixtures.
 
@@ -7,11 +8,17 @@ import { formToolbarModel, previewToolbar } from "./form-toolbar.ts";
 import { createWrenchStore, type WrenchStore } from "./store.ts";
 
 function add(store: WrenchStore, text: string, icon: string | null = null, group = ""): string {
-  const id = store.addCommand(null, store.commands.get().length)!;
+  const id = requiredFixtureValue(
+    store.addCommand(null, store.commands.get().length),
+    "apps/wrench/form-toolbar.test.ts requires store.addCommand(null, store.commands.get().length)",
+  );
   store.setCommandProp(id, "text", text);
   if (icon) store.setCommandProp(id, "icon", icon);
   if (group) store.setCommandProp(id, "group", group);
-  return store.commands.get().find((c) => c.id === id)!.name;
+  return requiredFixtureValue(
+    store.commands.get().find((c) => c.id === id),
+    "apps/wrench/form-toolbar.test.ts requires store.commands.get().find((c) => c.id === id)",
+  ).name;
 }
 
 test("the preview resolves the toolbar's names against the form's commands", () => {
@@ -38,7 +45,7 @@ test("a toolbar name that is no command is left out, as a real window leaves it 
   const store = createWrenchStore(blankForm());
   const open = add(store, "Open");
   store.setToolbar({ entries: [open], labels: "icons" });
-  store.deleteCommands([store.commands.get()[0]!.id]);
+  store.deleteCommands([store.commands.get()[0].id]);
   // Deleting a command takes it off the toolbar in the same step.
   expect(previewToolbar(store.doc.get()).entries).toEqual([]);
 });

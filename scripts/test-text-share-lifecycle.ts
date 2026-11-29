@@ -3,26 +3,26 @@
 import { mock } from "bun:test";
 import { strict as assert } from "node:assert";
 
-const joined = Promise.withResolvers<void>();
+const joined = Promise.withResolvers<undefined>();
 const transport = Promise.withResolvers<{ leave(): Promise<void> }>();
-const left = Promise.withResolvers<void>();
-const leaving = Promise.withResolvers<void>();
+const left = Promise.withResolvers<undefined>();
+const leaving = Promise.withResolvers<undefined>();
 const order: string[] = [];
 let joinFailure: Error | null = null;
-mock.module("../sdk/net/yorelink/doc.ts", () => ({
+await mock.module("../sdk/net/yorelink/doc.ts", () => ({
   joinSession: async (options: { ydoc: { on(event: string, callback: () => void): void } }) => {
     options.ydoc.on("destroy", () => order.push("destroy"));
-    joined.resolve();
+    joined.resolve(undefined);
     if (joinFailure) throw joinFailure;
     return transport.promise;
   },
 }));
-mock.module("../sdk/system/identity.ts", () => ({
+await mock.module("../sdk/system/identity.ts", () => ({
   currentIdentity: () => ({ pubkey: "test", screenName: "Test" }),
-  publicIdentity: async () => ({ pubkey: "test" }),
+  publicIdentity: () => Promise.resolve({ pubkey: "test" }),
 }));
-mock.module("../sdk/system/appearance.ts", () => ({ cursorColorForPubkey: () => "#123456" }));
-mock.module("../sdk/system/yorenet.ts", () => ({ networkState: { on: () => () => {} } }));
+await mock.module("../sdk/system/appearance.ts", () => ({ cursorColorForPubkey: () => "#123456" }));
+await mock.module("../sdk/system/yorenet.ts", () => ({ networkState: { on: () => () => {} } }));
 
 const share = await import("../apps/text/share.ts");
 const entry = {
@@ -44,14 +44,14 @@ assert.equal(stopped, false);
 transport.resolve({
   leave: async () => {
     order.push("leave");
-    leaving.resolve();
+    leaving.resolve(undefined);
     await left.promise;
   },
 });
 await leaving.promise;
 assert.equal(stopped, false);
 assert.deepEqual(order, ["attach", "detach", "leave"]);
-left.resolve();
+left.resolve(undefined);
 await stop;
 assert.ok((await readyResult) instanceof Error);
 assert.deepEqual(order, ["attach", "detach", "leave", "destroy"]);

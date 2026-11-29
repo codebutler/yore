@@ -1,8 +1,8 @@
-import type { LayoutState, PaintState } from "../../../platform/renderer/types.ts";
-import { cellLayout, tablePaint } from "./table-values.ts";
 // Retained TableCell widget (#950). A part of a Table, made only by its row
 // (toolkit consolidation PR 5), so it is not a Toolbox control.
 
+import type { LayoutState, PaintState } from "../../../platform/renderer/types.ts";
+import { cellLayout, tablePaint } from "./table-values.ts";
 import { Widget } from "./widget.ts";
 
 let make: (text?: string) => TableCell;

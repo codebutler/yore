@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { createLinkedSteps, lastStepId } from "./linked.ts";
 import { createHistory } from "../history.ts";
@@ -32,8 +33,20 @@ describe("linked steps", () => {
     b.edit("b2", "Rename x → y");
     module = "m2";
     linked.link("Rename x → y", [
-      { history: a.history, stepId: lastStepId(a.history)! },
-      { history: b.history, stepId: lastStepId(b.history)! },
+      {
+        history: a.history,
+        stepId: requireFixture(
+          lastStepId(a.history),
+          "linked.test.ts:35: expected lastStepId(a.history)",
+        ),
+      },
+      {
+        history: b.history,
+        stepId: requireFixture(
+          lastStepId(b.history),
+          "linked.test.ts:36: expected lastStepId(b.history)",
+        ),
+      },
       { value, before: "m1", after: "m2", label: "Module" },
     ]);
     const wa = linked.wrap(a.history);
@@ -64,7 +77,13 @@ describe("linked steps", () => {
     a.edit("a2", "Rename");
     module = "m2";
     linked.link("Rename", [
-      { history: a.history, stepId: lastStepId(a.history)! },
+      {
+        history: a.history,
+        stepId: requireFixture(
+          lastStepId(a.history),
+          "linked.test.ts:67: expected lastStepId(a.history)",
+        ),
+      },
       { value, before: "m1", after: "m2", label: "Module" },
     ]);
     a.edit("a3", "Typing");
@@ -87,8 +106,20 @@ describe("linked steps", () => {
     a.edit("a2", "Rename");
     b.edit("b2", "Rename");
     linked.link("Rename", [
-      { history: a.history, stepId: lastStepId(a.history)! },
-      { history: b.history, stepId: lastStepId(b.history)! },
+      {
+        history: a.history,
+        stepId: requireFixture(
+          lastStepId(a.history),
+          "linked.test.ts:90: expected lastStepId(a.history)",
+        ),
+      },
+      {
+        history: b.history,
+        stepId: requireFixture(
+          lastStepId(b.history),
+          "linked.test.ts:91: expected lastStepId(b.history)",
+        ),
+      },
     ]);
     // A code editor's own ⌘Z: the raw history, not the wrapper.
     a.history.undo();
@@ -112,7 +143,13 @@ describe("linked steps", () => {
     };
     a.edit("a2", "Rename");
     linked.link("Rename", [
-      { history: a.history, stepId: lastStepId(a.history)! },
+      {
+        history: a.history,
+        stepId: requireFixture(
+          lastStepId(a.history),
+          "linked.test.ts:115: expected lastStepId(a.history)",
+        ),
+      },
       {
         history: closed,
         stepId: 12345,
@@ -149,8 +186,22 @@ describe("linked steps", () => {
     model.d.edit("model2");
     code.d.edit("code2");
     linked.link("Rename", [
-      { history: model.history, stepId: lastStepId(model.history)!, order: 1 },
-      { history: code.history, stepId: lastStepId(code.history)!, order: 0 },
+      {
+        history: model.history,
+        stepId: requireFixture(
+          lastStepId(model.history),
+          "linked.test.ts:152: expected lastStepId(model.history)",
+        ),
+        order: 1,
+      },
+      {
+        history: code.history,
+        stepId: requireFixture(
+          lastStepId(code.history),
+          "linked.test.ts:153: expected lastStepId(code.history)",
+        ),
+        order: 0,
+      },
     ]);
     linked.wrap(model.history).undo();
     linked.wrap(model.history).redo();

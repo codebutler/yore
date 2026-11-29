@@ -1,5 +1,6 @@
 // Semantic DataTable widget.
 
+import { requiredValue } from "../invariant.ts";
 import { Style } from "../style.ts";
 import type { WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
 import {
@@ -41,6 +42,7 @@ import {
   windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** One column of a data table: its id, header, width and how it sorts and aligns. */
 export interface DataTableColumn {
@@ -116,6 +118,70 @@ export interface DataTableBackgroundContextMenuInfo {
   readonly modifiers: ContextPressSample["modifiers"];
 }
 
+/**
+ * One column of a designed table (`design`): what a designer stores for it.
+ * `cell` and `sort` are the designer's per-item formulas (Wren expressions
+ * over `item` and `index`) for a table filled from items; `design` itself
+ * never reads them, so a program leaves them out.
+ */
+export interface DataTableDesignColumn {
+  /** The column's id: unique in the table, what static rows key cells by. */
+  readonly id: string;
+  /** The header's text. */
+  readonly header: string;
+  /**
+   * A designer's formula for what the column shows for each item of a table
+   * filled from items (`item.name.value`; absent: nothing). `design` itself
+   * does not read it.
+   *
+   * @wren-formula cells
+   */
+  readonly cell?: string;
+  /**
+   * A designer's formula for what the column sorts each item by, when not
+   * its cell (absent or empty: the cell). `design` itself does not read it.
+   *
+   * @wren-formula sortKeys or=cell
+   */
+  readonly sort?: string;
+  /** The column's width in pixels (at least 24). */
+  readonly width: number;
+  /** How its cells' content aligns. */
+  readonly align: "left" | "center" | "right";
+  /** Clicking the header sorts by the column. */
+  readonly sortable: boolean;
+  /** A static row's cells in this column are numbers, so they sort as numbers. */
+  readonly valueType?: "text" | "number";
+}
+
+/** One row a designed static table shows: its id and its cells by column id. */
+export interface DataTableDesignRow {
+  /** The row's id: unique in the table. */
+  readonly id: string;
+  /** Its cells, keyed by column id, so reordering columns does not move them. */
+  readonly cells: Readonly<Record<string, string | number>>;
+}
+
+/**
+ * A table as a designer lays it out: its columns, where its rows come from
+ * (rows of its own, or items a program fills it from) and the key its
+ * columns' order, widths and sorting are kept under.
+ */
+export interface DataTableDesign {
+  /**
+   * "static": the rows below; "items": rows a program fills in.
+   *
+   * @wren-rows-from items
+   */
+  readonly source: "static" | "items";
+  /** Remembers the columns' order, widths and sorting under this key. */
+  readonly persistKey?: string;
+  /** The columns, in order. */
+  readonly columns: readonly DataTableDesignColumn[];
+  /** A static table's rows. */
+  readonly rows: readonly DataTableDesignRow[];
+}
+
 interface DataTableColumnDrop {
   readonly id: string;
   readonly after: boolean;
@@ -133,7 +199,9 @@ const HEAD_ESTIMATE = 22;
 /**
  * A table of rows under sortable, resizable, reorderable column headers —
  * Filer's list view, Mail's message list. Rows are values (`data`): an id
- * and cells. The app keeps the selection (a row's `selected`); clicks and
+ * and cells. The app keeps the selection (a row's `selected`), or the table
+ * keeps one pick by row id (`selectedKey`, `onSelectionChange`); `items`
+ * fills it from a list, one row value per item. Clicks and
  * the arrow keys report a row through `onRowClick`, Enter and a
  * double-click through `onRowDblClick`. `persist(key)` remembers the
  * columns' order, widths and sorting. Past 400 rows only the rows near the
@@ -203,6 +271,11 @@ export class DataTable extends Widget {
   /** The selection as it stood after the table last reported a row. When the
    *  app changes it by other means, the keys continue from the new one. */
   #reportedSelection: readonly string[] = [];
+  /** The table keeps the pick itself (`selectedKey`, `onSelectionChange`):
+   *  the row with `#pickedKey` shows selected, and a click or a key picks. */
+  #keyed = false;
+  #pickedKey: string | null = null;
+  #selectionChange: ((key: string | null) => void)[] = [];
 
   /** Whether the last render had a column and a row. */
   readonly #hasRows = signal(false);
@@ -265,11 +338,15 @@ export class DataTable extends Widget {
         return { type: "consume" };
       });
     this.#model = new TableGridModel<T>(
-      () => this.#render(),
+      () => {
+        this.#render();
+      },
       () => widgetStateIn(this.hostServices, "DataTable"),
     );
     // Its columns' order, widths and sorting are kept where it is shown.
-    this.whenHostServices((services) => this.#model.restore(widgetStateIn(services, "DataTable")));
+    this.whenHostServices((services) => {
+      this.#model.restore(widgetStateIn(services, "DataTable"));
+    });
     this.own(() => {
       clearTimeout(this.#remeasure);
       // Cell widgets are the table's whether or not their row is realized.
@@ -316,20 +393,93 @@ export class DataTable extends Widget {
     return this;
   }
 
-  /** Sets the rows. Widgets in cells of rows that are gone are disposed. */
+  /**
+   * Sets the rows. Widgets in cells of rows that are gone are disposed.
+   *
+   * @wren-rows dim=muted
+   */
   data(rows: readonly DataTableRow[]): this {
+    // A pick whose row left the data lets go (reported, as a list's pick is),
+    // so a later row that reuses the id is not picked by it.
+    const dropped = this.#pickedKey !== null && !rows.some((row) => row.id === this.#pickedKey);
+    if (dropped) this.#pickedKey = null;
     const kept = new Set<Widget>();
     for (const row of rows)
-      for (const cell of row.cells) if (cell instanceof WidgetNode) kept.add(cell as Widget);
+      for (const cell of row.cells) if (cell instanceof WidgetNode) kept.add(cell);
     this.#model.setData(rows);
     for (const widget of this.#cellWidgets) if (!kept.has(widget)) widget.dispose();
     this.#cellWidgets = kept;
+    if (dropped) for (const handler of this.#selectionChange.slice()) handler(null);
     return this;
   }
 
   /** `data()` that follows a signal. */
   bindData(source: ReadSignal<readonly DataTableRow[]>): this {
     return this.own(effect(() => this.data(source.get())));
+  }
+
+  /**
+   * Lays the table out as a designer stores it: its columns, the key they
+   * are kept under and, for a static table, its rows (a column whose
+   * `valueType` is "number" gives numbers). An items table keeps its rows:
+   * a program fills them in.
+   *
+   * @wren-spec columns
+   * @wren-editor table-columns
+   * @wren-default {"source": "static", "columns": [{"id": "column1", "header": "Name", "cell": "", "width": 160, "align": "left", "sortable": true}], "rows": []}
+   */
+  design(spec: DataTableDesign): this {
+    this.columns(
+      spec.columns.map(({ id, header, width, align, sortable }) => ({
+        id,
+        header,
+        width,
+        align,
+        sortable,
+      })),
+    );
+    if (spec.persistKey) this.persist(spec.persistKey);
+    if (spec.source === "static")
+      this.data(
+        spec.rows.map((row) => ({
+          id: row.id,
+          cells: spec.columns.map((column) => {
+            const value = row.cells[column.id] ?? "";
+            return column.valueType === "number" && value !== "" ? Number(value) : value;
+          }),
+        })),
+      );
+    return this;
+  }
+
+  /**
+   * Picks the row with this id (null: none), as a click would, and keeps
+   * the pick: the row shows selected whatever its own `selected` says, the
+   * pick follows its id through new data (new data without it drops it,
+   * reported as null), and a click or the arrow keys pick (reported through
+   * `onSelectionChange`). A pick made here is not reported.
+   */
+  selectedKey(key: string | null): this {
+    this.#keyed = true;
+    if (key === this.#pickedKey) return this;
+    this.#pickedKey = key;
+    this.#render();
+    return this;
+  }
+
+  /** The id of the picked row (see `selectedKey`), or null. */
+  getSelectedKey(): string | null {
+    return this.#pickedKey;
+  }
+
+  /**
+   * The user picked a row (a click, or the arrow keys): its id. The table
+   * keeps the pick from then on (see `selectedKey`).
+   */
+  onSelectionChange(handler: (key: string | null) => void): this {
+    this.#keyed = true;
+    this.#selectionChange.push(handler);
+    return this;
   }
 
   /** Remembers the columns' order, widths and sorting under `key`. */
@@ -516,7 +666,7 @@ export class DataTable extends Widget {
         headRow.onResize(({ id, height }) => {
           if (id === headRow.id && height > 0) this.#adoptHeights(height, null);
         });
-      const head = renderedTable.childNodes[0]! as TableHead;
+      const head = renderedTable.childNodes[0] as TableHead;
       for (const previous of head.childNodes.slice()) previous.dispose();
       head.replaceChildren([headRow]);
       this.#head = head;
@@ -556,7 +706,9 @@ export class DataTable extends Widget {
     if (this.#ringed) widgetKernel(this.#ringed).paint({ focusMark: false });
     this.#ringed = null;
     const built: string[] = [];
-    withTableUpdates(table, () => this.#fillBody(range, count, built));
+    withTableUpdates(table, () => {
+      this.#fillBody(range, count, built);
+    });
     this.#paintCursor();
     if (focusedCell !== null && !this.#containsWidget(focusedCell)) {
       this.#focusedCell = null;
@@ -592,7 +744,7 @@ export class DataTable extends Widget {
    *  widgets, rows that leave are disposed (the app's cell widgets stay the
    *  table's until their row leaves the data). Ids of new rows go in `built`. */
   #fillBody(range: RowWindow, count: number, built: string[]): void {
-    const table = this.#renderedTable!;
+    const table = requiredValue(this.#renderedTable, "data-table.ts: expected this.#renderedTable");
     const oldRows = this.#rowById;
     const oldCells = this.#cellsByRow;
     this.#rowById = new Map();
@@ -602,7 +754,7 @@ export class DataTable extends Widget {
     if (this.#windowed && (range.start !== this.#range.start || range.end !== this.#range.end))
       windowDebug("DataTable", "rows", range.start, range.end, "of", count);
     this.#range = range;
-    const body = table.childNodes[1]!;
+    const body = requiredValue(table.childNodes[1], "data-table.ts: expected table body");
     const specs = new Map(this.#columns.map((column) => [column.id, column]));
     const rows = this.#model.rowsIn(range.start, range.end);
     for (let offset = 0; offset < rows.length; offset++) {
@@ -650,7 +802,7 @@ export class DataTable extends Widget {
         built.push(value.original.id);
       }
       row.background(index % 2 === 0 ? accentColor(0.04) : transparentColor());
-      if (value.original.selected)
+      if (this.#isSelected(value.original))
         widgetKernel(row.background(accentColor(0.22))).semantics({ selected: true });
       else widgetKernel(row).semantics({ selected: false });
       row.opacity(value.original.muted ? 0.55 : 1);
@@ -669,7 +821,7 @@ export class DataTable extends Widget {
         let column = this.#bodyCells.get(valueCell.columnId);
         if (!column) this.#bodyCells.set(valueCell.columnId, (column = []));
         column.push(cell);
-        const content = valueCell.row.cells[this.#columns.indexOf(spec)];
+        const content = itemAt(valueCell.row.cells, this.#columns.indexOf(spec));
         if (content instanceof WidgetNode) {
           cell.text("").replaceChildren([content]);
         } else {
@@ -713,6 +865,11 @@ export class DataTable extends Widget {
   // ── Keyboard ─────────────────────────────────────────────────────────────
 
   #clickRow(click: DataTableRowClick): void {
+    if (this.#keyed && click.id !== this.#pickedKey) {
+      this.#pickedKey = click.id;
+      this.#render();
+      for (const handler of this.#selectionChange.slice()) handler(click.id);
+    }
     for (const handler of this.#rowClick.slice()) handler(click);
   }
 
@@ -723,20 +880,20 @@ export class DataTable extends Widget {
   /** A table shows a selection when a row is marked `selected` and it takes
    *  row clicks; the keys then move that selection. */
   #selectable(): boolean {
-    return this.#rowSelection && this.#rowClick.length > 0;
+    return this.#keyed || (this.#rowSelection && this.#rowClick.length > 0);
   }
 
   /** Whether rows have an action for the keys to reach. */
   #navigable(): boolean {
-    return this.#rowClick.length > 0 || this.#rowDoubleClick.length > 0;
+    return this.#keyed || this.#rowClick.length > 0 || this.#rowDoubleClick.length > 0;
   }
 
   #isSelected(row: T): boolean {
-    return row.selected === true;
+    return this.#keyed ? row.id === this.#pickedKey : row.selected === true;
   }
 
   #selectedRows(): T[] {
-    return this.#model.visibleRows().filter((row) => row.selected);
+    return this.#model.visibleRows().filter((row) => this.#isSelected(row));
   }
 
   /** The row the keys move from: the table's cursor, unless the app has
@@ -753,7 +910,7 @@ export class DataTable extends Widget {
       const index = rows.findIndex((row) => row.id === cursor);
       if (index >= 0) return index;
     }
-    const first = selected[0];
+    const first = itemAt(selected, 0);
     return first === undefined ? -1 : rows.indexOf(first);
   }
 
@@ -783,7 +940,7 @@ export class DataTable extends Widget {
     if (event.key === "Enter") {
       if (shift) return false;
       const index = this.#cursorIndex();
-      const value = rows[index];
+      const value = itemAt(rows, index);
       if (!value) return false;
       if (this.#rowDoubleClick.length) this.#doubleClickRow(value.id);
       else if (!selectable && this.#rowClick.length)
@@ -797,7 +954,7 @@ export class DataTable extends Widget {
     const index = this.#cursorIndex();
     const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
     const next = listNavigationIndex(key, index, rows.length, page);
-    const value = rows[next];
+    const value = itemAt(rows, next);
     if (!value) return true;
     this.#cursor = { id: value.id };
     // A clamped press at either end reports nothing, unless a plain key would
@@ -838,7 +995,7 @@ export class DataTable extends Widget {
       this.#paintCursor();
       return;
     }
-    const row = this.#rowWidgets[index];
+    const row = itemAt(this.#rowWidgets, index);
     if (row?.lifecycle === "mounted") {
       const above = index === 0 ? this.#head?.childNodes[0] : this.#rowWidgets[index - 1];
       if (above?.lifecycle === "mounted") above.scrollIntoView();

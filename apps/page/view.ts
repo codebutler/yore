@@ -35,7 +35,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
 // execCommand commands: [format command, command id, label, glyph, chord].
@@ -112,14 +112,14 @@ export interface PageViewOpts {
   onReplace: () => void;
   onPrint: () => void;
   /** Starts or stops sharing the document. */
-  onShare: () => void;
+  onShare: (() => void) | (() => Promise<void> | undefined);
   /** Whether this window may start a share (a joining peer's cannot). */
   canShare: boolean;
   onColor: (color: Color) => void;
   /** Fires as the picker opens, so the driver can save the editor selection
    *  that focus moving into the popover would otherwise collapse. */
   onColorOpen: () => void;
-  onShareStatusClick: () => void;
+  onShareStatusClick: (() => void) | (() => Promise<void> | undefined);
 }
 
 export interface PageStatus {
@@ -154,10 +154,9 @@ export interface PageViewHandle {
   setBanner(text: string | null): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
-  dispose(): void;
 }
 
-function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose"> {
+function pageView(cx: ViewCx, opts: PageViewOpts): PageViewHandle {
   const activeCmds = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
 
@@ -173,7 +172,9 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
       .icon(glyph)
       .group("Format")
       .bindEnabled(editable)
-      .onRun(() => opts.onCmd(cmd));
+      .onRun(() => {
+        opts.onCmd(cmd);
+      });
     if (toggle) command.bindChecked(computed(() => activeCmds.get().has(cmd)));
     if (chord) command.shortcut(chord);
     return command;
@@ -188,31 +189,43 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .icon("link")
     .group("Insert")
     .bindEnabled(editable)
-    .onRun(() => opts.onLink());
+    .onRun(() => {
+      opts.onLink();
+    });
   const fancyTextCommand = new Command("page.fancy-text", "Insert FancyText…")
     .icon("sparkles")
     .group("Insert")
     .bindEnabled(editable)
-    .onRun(() => opts.onFancyText());
+    .onRun(() => {
+      opts.onFancyText();
+    });
   const clipartCommand = new Command("page.clipart", "Insert Clipart…")
     .icon("image")
     .group("Insert")
     .bindEnabled(editable)
-    .onRun(() => opts.onClipart());
+    .onRun(() => {
+      opts.onClipart();
+    });
   const findCommand = new Command("page.find", "Find…")
     .icon("search")
     .group("Edit")
     .shortcut("mod+f")
-    .onRun(() => opts.onFind());
+    .onRun(() => {
+      opts.onFind();
+    });
   const replaceCommand = new Command("page.replace", "Replace…")
     .group("Edit")
     .shortcut("mod+h")
-    .onRun(() => opts.onReplace());
+    .onRun(() => {
+      opts.onReplace();
+    });
   const printCommand = new Command("page.print", "Print…")
     .icon("printer")
     .group("File")
     .shortcut("mod+p")
-    .onRun(() => opts.onPrint());
+    .onRun(() => {
+      opts.onPrint();
+    });
   // A joining peer's window has no YoreLink command: it leaves by closing.
   const shareCommand = opts.canShare
     ? new Command("page.share", "YoreLink…")
@@ -238,11 +251,15 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     shareCommand ? ["page.print", "separator", "page.share"] : ["page.print"],
   );
 
-  const blockSel = new Select(BLOCK_OPTS).value("P").onChange((v) => opts.onBlockStyle(v));
-  const fontSel = new Select(FONT_OPTS)
-    .value("Times New Roman")
-    .onChange((v) => opts.onFontFamily(v));
-  const sizeSel = new Select(SIZE_OPTS).value("3").onChange((v) => opts.onFontSize(v));
+  const blockSel = new Select(BLOCK_OPTS).value("P").onChange((v) => {
+    opts.onBlockStyle(v);
+  });
+  const fontSel = new Select(FONT_OPTS).value("Times New Roman").onChange((v) => {
+    opts.onFontFamily(v);
+  });
+  const sizeSel = new Select(SIZE_OPTS).value("3").onChange((v) => {
+    opts.onFontSize(v);
+  });
 
   // Color swatch — the toolkit's `ColorPicker`, at the metrics the native
   // `<input type=color>` it replaced painted. Only a COMMIT reaches the
@@ -253,7 +270,9 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .w(30)
     .h(22)
     .tooltip("Color")
-    .onOpen(() => opts.onColorOpen())
+    .onOpen(() => {
+      opts.onColorOpen();
+    })
     .onChange((change) => {
       if (change.phase === "commit") opts.onColor(change.value);
     });
@@ -287,7 +306,11 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   // Row 2 stays in the content: paragraph, lists and indent, insert, find.
   // Undo/Redo, History and Print are not buttons (gui-apps.md's toolbar rule):
   // they live in the title palette and on their keys.
-  const button = (id: string) => win.command(id)!.toolButton();
+  const button = (id: string) => {
+    const command = win.command(id);
+    if (!command) throw new Error(`Missing Page toolbar command: ${id}`);
+    return command.toolButton();
+  };
   const toolbar2 = new Toolbar()
     .flexWrap("wrap")
     .children(PARA_CMDS.map(([, id]) => button(id)))
@@ -348,16 +371,20 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     editorHost,
     mountFind: (panel) => findSlot.child(panel),
     mountFloat: (popover) => floatLayer.child(popover),
-    setActiveCmds: (active) => activeCmds.set(active),
-    setSharing: (on) => sharing.set(on),
+    setActiveCmds: (active) => {
+      activeCmds.set(active);
+    },
+    setSharing: (on) => {
+      sharing.set(on);
+    },
     setEditable: (on) => {
       editor.setEditable(on);
       editable.set(on);
     },
     setBlockStyle: (value) => blockSel.value(value),
     setStatus: (status) => {
-      statusWords.text(status.words + (status.words === 1 ? " word" : " words"));
-      statusChars.text(status.chars + (status.chars === 1 ? " char" : " chars"));
+      statusWords.text(String(status.words) + (status.words === 1 ? " word" : " words"));
+      statusChars.text(String(status.chars) + (status.chars === 1 ? " char" : " chars"));
       statusRead.text(status.readTime);
       statusPath.text(status.path);
     },
@@ -374,6 +401,6 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   };
 }
 
-export function buildPageView(window: Window, opts: PageViewOpts): PageViewHandle {
+export function buildPageView(window: Window, opts: PageViewOpts): MountedView<PageViewHandle> {
   return mountView(window, (cx) => pageView(cx, opts));
 }

@@ -1,3 +1,4 @@
+import { required as requiredWord } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { CDC_AVG, CDC_MAX, CDC_MIN, fastcdc } from "./fastcdc.ts";
 
@@ -21,7 +22,8 @@ function prose(n: number): Uint8Array {
   let x = 7;
   while (s.length < n) {
     x = (x * 1103515245 + 12345) & 0x7fffffff;
-    s += words[x % words.length] + (x % 11 === 0 ? ".\n" : " ");
+    s +=
+      requiredWord(words[x % words.length], "nonempty word fixture") + (x % 11 === 0 ? ".\n" : " ");
   }
   return new TextEncoder().encode(s.slice(0, n));
 }

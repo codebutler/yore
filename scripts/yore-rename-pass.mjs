@@ -41,6 +41,7 @@ const SKIP_FILES = new Set([
   // Historical design docs keep old names as archaeology.
 ]);
 
+/** @param {string} rel */
 function shouldSkipPath(rel) {
   if (SKIP_FILES.has(rel)) return true;
   const parts = rel.split("/");
@@ -49,6 +50,7 @@ function shouldSkipPath(rel) {
   return false;
 }
 
+/** @param {string} dir @returns {AsyncGenerator<string>} */
 async function* walk(dir) {
   for (const ent of await readdir(dir, { withFileTypes: true })) {
     const full = join(dir, ent.name);
@@ -66,6 +68,7 @@ async function* walk(dir) {
   }
 }
 
+/** @param {string} src */
 function transform(src) {
   let out = src;
   // Order matters: longer / more specific first where needed.
@@ -118,4 +121,4 @@ for (const rel of vendorExtras) {
   }
 }
 
-console.log(`yore-rename-pass: updated ${nFiles} files (Δ bytes ${nBytes})`);
+console.log(`yore-rename-pass: updated ${String(nFiles)} files (Δ bytes ${String(nBytes)})`);

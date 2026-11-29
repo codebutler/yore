@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 /**
  * Output damage: which part of the desktop output a frame has to repaint and
  * present, the way a wlroots compositor tracks it. Each root (window, popover,
@@ -227,11 +228,19 @@ function mergeOverlaps(input: Rect[]): Rect[] {
     merged = false;
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; ) {
-        if (intersection(list[i]!, list[j]!) === null) {
+        if (
+          intersection(
+            checkedInvariant(list[i], "required list[i]"),
+            checkedInvariant(list[j], "required list[j]"),
+          ) === null
+        ) {
           j++;
           continue;
         }
-        list[i] = boundingBox(list[i]!, list[j]!);
+        list[i] = boundingBox(
+          checkedInvariant(list[i], "required list[i]"),
+          checkedInvariant(list[j], "required list[j]"),
+        );
         list.splice(j, 1);
         merged = true;
       }
@@ -274,7 +283,14 @@ function capRects(input: Rect[]): Rect[] {
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const cost =
-          rectArea(boundingBox(list[i]!, list[j]!)) - rectArea(list[i]!) - rectArea(list[j]!);
+          rectArea(
+            boundingBox(
+              checkedInvariant(list[i], "required list[i]"),
+              checkedInvariant(list[j], "required list[j]"),
+            ),
+          ) -
+          rectArea(checkedInvariant(list[i], "required list[i]")) -
+          rectArea(checkedInvariant(list[j], "required list[j]"));
         if (cost < bestCost) {
           bestCost = cost;
           bestI = i;
@@ -282,7 +298,10 @@ function capRects(input: Rect[]): Rect[] {
         }
       }
     }
-    list[bestI] = boundingBox(list[bestI]!, list[bestJ]!);
+    list[bestI] = boundingBox(
+      checkedInvariant(list[bestI], "required list[bestI]"),
+      checkedInvariant(list[bestJ], "required list[bestJ]"),
+    );
     list.splice(bestJ, 1);
     list = mergeOverlaps(list);
   }
@@ -351,14 +370,14 @@ export function occludeContent(roots: readonly RootPresentation[]): RootPresenta
   const order = roots
     .map((_, i) => i)
     .sort((a, b) => {
-      const sa = roots[a]!.stack,
-        sb = roots[b]!.stack;
+      const sa = checkedInvariant(roots[a], "required roots[a]").stack,
+        sb = checkedInvariant(roots[b], "required roots[b]").stack;
       return stackBefore(sa, sb) ? -1 : stackBefore(sb, sa) ? 1 : 0;
     });
   const above: Rect[] = [];
   for (let k = order.length - 1; k >= 0; k--) {
-    const i = order[k]!;
-    const root = roots[i]!;
+    const i = checkedInvariant(order[k], "required order[k]");
+    const root = checkedInvariant(roots[i], "Output damage root");
     if (!root.visible) continue;
     if (above.length > 0) {
       let content = root.content;
@@ -455,10 +474,10 @@ export function diffRoots(
 
   // A pair of roots drawn in both frames whose stacking order swapped.
   for (let i = 0; i < both.length; i++) {
-    const a = both[i]!;
+    const a = checkedInvariant(both[i], "required both[i]");
     if (!a.prev.visible || !a.cur.visible) continue;
     for (let j = i + 1; j < both.length; j++) {
-      const b = both[j]!;
+      const b = checkedInvariant(both[j], "required both[j]");
       if (!b.prev.visible || !b.cur.visible) continue;
       const flipped =
         stackBefore(a.prev.stack, b.prev.stack) !== stackBefore(a.cur.stack, b.cur.stack);

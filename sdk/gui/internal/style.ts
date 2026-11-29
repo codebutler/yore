@@ -30,6 +30,8 @@ export class Style {
   #value: PaintRefinementState = {};
 
   /** Makes an empty style: it changes nothing until you set something. */
+  // The explicit documented constructor is part of the generated Wren factory surface.
+  // oxlint-disable-next-line no-useless-constructor
   constructor() {}
 
   /** Sets the background colour. */

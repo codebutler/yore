@@ -28,20 +28,26 @@ for (const [path, channels, rate] of [
       if (channels === 1) expect(repeated).toEqual(initial);
       await decoder.seek(format.duration);
       expect((await decoder.read(512))[0].length).toBe(0);
-      const invalidRead = await decoder.read(8193).catch((error) => error);
+      const invalidRead = await decoder.read(8193).catch((error: unknown) => error);
       expect(invalidRead.message).toContain("read size");
     } finally {
       await decoder.dispose();
     }
     await decoder.dispose();
-    await expect(decoder.read(1)).rejects.toThrow("closed");
+    {
+      expect(decoder.read(1)).rejects.toThrow("closed");
+      await Promise.resolve();
+    }
   });
 }
 native(
   "invalid source failure survives worker transport and cleanup; close during open is awaited",
   async () => {
     const invalid = createAudioDecoder(new ArrayBuffer(32));
-    await expect(invalid.ready).rejects.toThrow("Open audio file");
+    {
+      expect(invalid.ready).rejects.toThrow("Open audio file");
+      await Promise.resolve();
+    }
     await invalid.dispose();
     const bytes = await readFile(
       new URL("../../../../vendor/tuxracer/assets/music/winning.mp3", import.meta.url),

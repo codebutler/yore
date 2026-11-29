@@ -36,7 +36,9 @@
  * @wren-service
  */
 
+import { promiseFrom } from "../std/promise.ts";
 import type { Widget } from "../gui/toolkit.ts";
+import type { Command } from "../gui/commands.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { YoreError } from "../std/errors.ts";
 import {
@@ -67,6 +69,7 @@ export interface DriverModifiers {
 let makeTestForm: (driver: FormDriver) => TestForm;
 let makeTestFrame: (frame: FrameData) => TestFrame;
 let makeTestApp: (driver: FormDriver) => TestApp;
+let makeTestDialog: (driver: FormDriver, form: string) => TestDialog;
 let makeSnapshotMatch: (cx: TestingContext, picture: () => Promise<FrameData>) => SnapshotMatch;
 
 /** Each TestForm's driver and each TestFrame's frame, for `Snapshot.of`. */
@@ -244,6 +247,11 @@ export class TestForm {
   }
 
   /** Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
+   *
+   * A control in a list's row template is named by the list and the row
+   * (from 0): `form["taskList[1].doneBox"]`. Every method that takes a
+   * control's name (`click`, `type`, …) takes that name too.
+   *
    * @wren-operator []
    * @example
    * ```wren
@@ -251,11 +259,28 @@ export class TestForm {
    * if (false) {
    *   var form = TestRun.start()
    *   System.print(form["entry"].visible)
+   *   form.click("list[0].doneBox")
    * }
    * ```
    */
   lookup(name: string): Widget {
     return this.driver.lookup(name);
+  }
+
+  /**
+   * The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   System.print(form.command("save").isEnabled())
+   * }
+   * ```
+   */
+  command(name: string): Command {
+    return this.driver.command(name);
   }
 
   /**
@@ -318,7 +343,8 @@ export class TestForm {
   }
 
   /**
-   * Picks the item `value` in the named list or drop-down.
+   * Picks the item `value` in the named list (pressing the row that shows
+   * that text, as its user would) or drop-down.
    *
    * @example
    * ```wren
@@ -341,6 +367,28 @@ export class TestForm {
    */
   drag(from: string, to: string): Promise<void> {
     return this.driver.drag(from, to);
+  }
+
+  /**
+   * What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.
+   *
+   * Give the steps (`type`, `click`, `press`), then do what opens the
+   * dialog: the steps run, in order, while the dialog waits, and the action
+   * that opened it waits until it has closed and everything after it has
+   * run. A dialog with no step left closes with no answer (null).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   form.nextDialog("Rename").type("nameInput", "Milk").click("okButton")
+   *   form.click("renameButton")
+   * }
+   * ```
+   */
+  nextDialog(form: string): TestDialog {
+    return makeTestDialog(this.driver, form);
   }
 
   /**
@@ -746,10 +794,12 @@ export class Snapshot {
     // later, outside it.
     const cx = currentTest();
     if (target instanceof TestFrame) {
-      const frame = frameOfTestFrame.get(target)!;
-      return makeSnapshotMatch(cx, async () => frame);
+      const frame = frameOfTestFrame.get(target);
+      if (!frame) throw new Error("TestFrame snapshot is not registered");
+      return makeSnapshotMatch(cx, () => promiseFrom(() => frame));
     }
-    const driver = driverOfForm.get(target)!;
+    const driver = driverOfForm.get(target);
+    if (!driver) throw new Error("TestForm driver is not registered");
     return makeSnapshotMatch(cx, () => driver.snapshot());
   }
 }
@@ -802,8 +852,8 @@ function snapshotDifference(name: string, found: SnapshotComparison): string {
   const quoted = JSON.stringify(name);
   const { expected } = found;
   if (expected && (expected.width !== found.width || expected.height !== found.height))
-    return `Snapshot ${quoted} is ${found.width}×${found.height}, expected ${expected.width}×${expected.height} — review it in the Tests panel.`;
-  const pixels = `${found.differing} ${found.differing === 1 ? "pixel" : "pixels"}`;
+    return `Snapshot ${quoted} is ${String(found.width)}×${String(found.height)}, expected ${String(expected.width)}×${String(expected.height)} — review it in the Tests panel.`;
+  const pixels = `${String(found.differing)} ${found.differing === 1 ? "pixel" : "pixels"}`;
   return `Snapshot ${quoted} differs (${pixels}) — review it in the Tests panel.`;
 }
 
@@ -847,6 +897,81 @@ export class TestApp {
    */
   async open(form: string): Promise<TestForm> {
     return makeTestForm(await this.driver.open(form));
+  }
+}
+
+/**
+ * The steps a test gives for a dialog form the program will show (`TestForm.nextDialog`).
+ *
+ * Each step is queued when it is given and runs while the dialog's
+ * `showDialog()` waits, in the order given; a control is named as on the
+ * dialog's own form.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun
+ * if (false) {
+ *   var form = TestRun.start()
+ *   form.nextDialog("Rename").type("nameInput", "Milk").press("Enter")
+ *   form.click("renameButton")
+ * }
+ * ```
+ *
+ * @wren-handle
+ */
+export class TestDialog {
+  static {
+    makeTestDialog = (driver, form) => new TestDialog(driver, form);
+  }
+
+  private readonly driver: FormDriver;
+  private readonly form: string;
+
+  private constructor(driver: FormDriver, form: string) {
+    this.driver = driver;
+    this.form = form;
+  }
+
+  /**
+   * Types text into the dialog's named control, replacing what it held, as pasting it would.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().nextDialog("Rename").type("nameInput", "Milk")
+   * ```
+   */
+  type(name: string, text: string): this {
+    this.driver.dialogStep(this.form, { kind: "type", name, text });
+    return this;
+  }
+
+  /**
+   * Clicks the dialog's named control.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().nextDialog("Rename").click("okButton")
+   * ```
+   */
+  click(name: string): this {
+    this.driver.dialogStep(this.form, { kind: "click", name });
+    return this;
+  }
+
+  /**
+   * Presses a key on the dialog (on the control a step last touched there).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().nextDialog("Rename").press("Escape")
+   * ```
+   */
+  press(key: string): this {
+    this.driver.dialogStep(this.form, { kind: "press", key });
+    return this;
   }
 }
 
@@ -903,8 +1028,10 @@ const randomOf = new WeakMap<TestingContext, FakeRandom>();
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.files.write("/Home/notes.txt", "hello")
- * System.print(Fake.files.read("/Home/notes.txt")) //> hello
+ * import "system/files" for Files
+ * var home = Files.folder("home")
+ * Fake.files.write("%(home)/notes.txt", "hello")
+ * System.print(Fake.files.read("%(home)/notes.txt")) //> hello
  * ```
  */
 export class Fake {
@@ -916,8 +1043,10 @@ export class Fake {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/a.txt", "milk")
-   * System.print(Fake.files.exists("/Home/a.txt")) //> true
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/a.txt", "milk")
+   * System.print(Fake.files.exists("%(home)/a.txt")) //> true
    * ```
    */
   static get files(): FakeFiles {
@@ -1083,8 +1212,10 @@ export class Fake {
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.files.write("/Home/list.txt", "eggs")
- * System.print(Fake.files.list("/Home")) //> [/Home/list.txt]
+ * import "system/files" for Files
+ * var home = Files.folder("home")
+ * Fake.files.write("%(home)/list.txt", "eggs")
+ * System.print(Fake.files.list(home)) //> [/Home/list.txt]
  * ```
  *
  * @wren-handle
@@ -1106,8 +1237,10 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/a.txt", "milk")
-   * System.print(Fake.files.read("/Home/a.txt")) //> milk
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/a.txt", "milk")
+   * System.print(Fake.files.read("%(home)/a.txt")) //> milk
    * ```
    */
   write(path: string, text: string): void {
@@ -1120,8 +1253,10 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/a.txt", "milk")
-   * System.print(Fake.files.read("/Home/a.txt")) //> milk
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/a.txt", "milk")
+   * System.print(Fake.files.read("%(home)/a.txt")) //> milk
    * ```
    */
   read(path: string): string {
@@ -1136,7 +1271,9 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * System.print(Fake.files.exists("/Home/missing.txt")) //> false
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * System.print(Fake.files.exists("%(home)/missing.txt")) //> false
    * ```
    */
   exists(path: string): boolean {
@@ -1149,15 +1286,81 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/b.txt", "b")
-   * Fake.files.write("/Home/a.txt", "a")
-   * System.print(Fake.files.list("/Home")) //> [/Home/a.txt, /Home/b.txt]
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/b.txt", "b")
+   * Fake.files.write("%(home)/a.txt", "a")
+   * System.print(Fake.files.list(home)) //> [/Home/a.txt, /Home/b.txt]
    * ```
    */
   list(folder: string): string[] {
     return [...this.files.list(folder)];
   }
+
+  /**
+   * Takes the file at path away, as another program deleting it would (no watch hears it).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/a.txt", "milk")
+   * Fake.files.remove("%(home)/a.txt")
+   * System.print(Fake.files.exists("%(home)/a.txt")) //> false
+   * ```
+   */
+  remove(path: string): void {
+    this.files.remove(path);
+  }
+
+  /**
+   * Runs `fn` while the program's next file call of this kind is in flight: what another program does meanwhile.
+   *
+   * The kinds are "read" (readText), "write" (write, writeText, writeById),
+   * "remove" (remove, removeById), "uniqueName" and "list". The block runs
+   * before that call answers, so it tests what the program does when
+   * something changes during a file wait. Each `onNext` is used once.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * if (false) {
+   *   Fake.files.write("%(home)/a.txt", "milk")
+   *   Fake.files.onNext("read") { Fake.files.write("%(home)/a.txt", "eggs") }
+   *   System.print(Files.readText("%(home)/a.txt")) // eggs: the block ran first
+   * }
+   * ```
+   * @wren-callback fn once
+   */
+  onNext(operation: FakeFileOperation, fn: () => void): void {
+    this.files.onNext(operation, fn);
+  }
+
+  /**
+   * Makes the program's next file call of this kind fail with `message`, as a full disk or a vanished file would.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * if (false) {
+   *   Fake.files.write("%(home)/a.txt", "milk")
+   *   Fake.files.failNext("read", "disk on fire")
+   *   System.print(Fiber.new { Files.readText("%(home)/a.txt") }.try()) // disk on fire
+   * }
+   * ```
+   */
+  failNext(operation: FakeFileOperation, message: string): void {
+    this.files.failNext(operation, message);
+  }
 }
+
+/** A kind of file call (`Fake.files.onNext`): "read", "write", "remove", "uniqueName" or "list". */
+export type FakeFileOperation = "read" | "write" | "remove" | "uniqueName" | "list";
 
 /**
  * The web of a test: what each URL answers, and which URLs the program asked for.
@@ -1609,13 +1812,15 @@ export class FakeMail {
  *
  * Each test starts with one package, "omnia" (Omnia Reference, not
  * installed), and one synced folder, "share-1" (Recipes, at
- * /Home/Sync/Recipes). The program's installs, removals and pauses change
+ * Recipes in the sync folder). The program's installs, removals and pauses change
  * them at once; nothing is downloaded.
  *
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.shelf.createShare("Photos", "/Home/Photos")
+ * import "system/files" for Files
+ * var home = Files.folder("home")
+ * Fake.shelf.createShare("Photos", "%(home)/Photos")
  * System.print(Fake.shelf.shares.map {|s| s.name }.toList) //> [Recipes, Photos]
  * ```
  *
@@ -1692,7 +1897,9 @@ export class FakeShelf {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * System.print(Fake.shelf.createShare("Photos", "/Home/Photos").id) //> share-2
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * System.print(Fake.shelf.createShare("Photos", "%(home)/Photos").id) //> share-2
    * ```
    */
   createShare(name: string, folder: string): SyncShare {
@@ -1725,7 +1932,9 @@ export class FakeShelf {
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.sharing.shareFolder("/Home/Photos")
+ * import "system/files" for Files
+ * var home = Files.folder("home")
+ * Fake.sharing.shareFolder("%(home)/Photos")
  * System.print(Fake.sharing.sharedFolders) //> [/Shared, /Home/Photos]
  * ```
  *
@@ -1810,12 +2019,14 @@ export class FakeSharing {
   }
 
   /**
-   * Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
+   * Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, the programs' data folders).
    *
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.sharing.shareFolder("/Home/Photos")
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.sharing.shareFolder("%(home)/Photos")
    * System.print(Fake.sharing.sharedFolders.count) //> 2
    * ```
    */
@@ -2061,7 +2272,7 @@ export class FakeRandom {
   seed(seed: number): void {
     if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
       throw new YoreError(
-        `Fake.random.seed takes a whole number from 0 to 4294967295, not ${seed}.`,
+        `Fake.random.seed takes a whole number from 0 to 4294967295, not ${String(seed)}.`,
         "EINVAL",
       );
     this.random.set(seed);

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { ScrollMetrics } from "../../platform/renderer/types.ts";
 import {
@@ -86,7 +87,10 @@ test("a wheel's units become pixels, and Shift turns a vertical wheel sideways",
 });
 
 test("the nearest scroller that can move takes the input; at its edge the next one out does", () => {
-  const down = keyScrollIntent({ key: "ArrowDown", ...plain })!;
+  const down = requiredFixtureValue(
+    keyScrollIntent({ key: "ArrowDown", ...plain }),
+    'the nearest scroller that can move takes the input; at its edge the next one out does requires keyScrollIntent({ key: "ArrowDown", ...plain })',
+  );
   expect(planScroll(down, [scroller(1, {}), scroller(2, {})])).toEqual([
     { id: 1, left: 0, top: 40 },
   ]);
@@ -102,11 +106,17 @@ test("the nearest scroller that can move takes the input; at its edge the next o
   expect(planScroll(down, [scroller(1, {}, { x: true }), scroller(2, {})])).toEqual([
     { id: 2, left: 0, top: 40 },
   ]);
-  const end = keyScrollIntent({ key: "End", ...plain })!;
+  const end = requiredFixtureValue(
+    keyScrollIntent({ key: "End", ...plain }),
+    'the nearest scroller that can move takes the input; at its edge the next one out does requires keyScrollIntent({ key: "End", ...plain })',
+  );
   expect(planScroll(end, [scroller(1, { scrollTop: 100 })])).toEqual([
     { id: 1, left: 0, top: 800 },
   ]);
-  const page = keyScrollIntent({ key: "PageDown", ...plain })!;
+  const page = requiredFixtureValue(
+    keyScrollIntent({ key: "PageDown", ...plain }),
+    'the nearest scroller that can move takes the input; at its edge the next one out does requires keyScrollIntent({ key: "PageDown", ...plain })',
+  );
   expect(planScroll(page, [scroller(1, {})])).toEqual([{ id: 1, left: 0, top: 175 }]);
   expect(planScroll(down, [scroller(1, { scrollHeight: 200 })])).toEqual([]);
 });

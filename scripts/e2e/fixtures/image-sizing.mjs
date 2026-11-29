@@ -1,6 +1,6 @@
-import { imageSizingCases } from "/sdk/gui/internal/fixtures/image-sizing.ts";
-import { Box } from "/sdk/gui/internal/widgets/box.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
+import { imageSizingCases } from "../../../sdk/gui/internal/fixtures/image-sizing.ts";
+import { Box } from "../../../sdk/gui/internal/widgets/box.ts";
+import { createFixtureDomEnvironment as createDomUiEnvironment } from "./dom-owner.ts";
 
 export async function runImageSizingContract() {
   const source = document.createElement("canvas");
@@ -16,7 +16,9 @@ export async function runImageSizingContract() {
       ({ image }) =>
         new Promise((resolve, reject) => {
           image.onLoad(resolve);
-          image.onError(() => reject(new Error("Fixture image failed to load")));
+          image.onError(() => {
+            reject(new Error("Fixture image failed to load"));
+          });
         }),
     );
     for (const { image } of cases)
@@ -25,7 +27,9 @@ export async function runImageSizingContract() {
     return cases.map(({ name, image, width, height }) => {
       const actual = image.rect();
       if (actual.width !== width || actual.height !== height)
-        throw new Error(`${name}: ${actual.width}x${actual.height}, expected ${width}x${height}`);
+        throw new Error(
+          `${name}: ${String(actual.width)}x${String(actual.height)}, expected ${String(width)}x${String(height)}`,
+        );
       return { name, width: actual.width, height: actual.height };
     });
   } finally {

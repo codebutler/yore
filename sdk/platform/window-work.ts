@@ -41,7 +41,10 @@ export function windowPresentationHeld(id: WidgetId, now = performance.now()): b
 
 export function holdWindowPresentation(id: WidgetId, expiresAt: number): () => void {
   let holds = presentationHolds.get(id);
-  if (!holds) presentationHolds.set(id, (holds = new Map()));
+  if (!holds) {
+    holds = new Map();
+    presentationHolds.set(id, holds);
+  }
   const token = {};
   holds.set(token, expiresAt);
   return () => {

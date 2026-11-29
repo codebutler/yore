@@ -4,7 +4,7 @@
 // (retained Canvas + overlay composition), and engine.ts (the off-thread
 // boot/input state machine driven through retained Canvas commands/events).
 //
-// Start-menu launch mounts a persistent C: drive backed by /Home/Library/DOS
+// Start-menu launch mounts a persistent C: drive backed by /Home/Library/dosbox
 // (mirrored live both ways). Opening a DOS program routes to openFile, which
 // boots a transient C: with just that file — no write-through — so the persistent
 // boot must be suppressed for that path (see suppressAutoBoot below).
@@ -37,8 +37,9 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const view = buildDosboxView(window);
-      driver = createDosboxDriver(view.host, window);
-      return { driver: () => driver! };
+      const createdDriver = createDosboxDriver(view.host, window);
+      driver = createdDriver;
+      return { driver: () => createdDriver };
     },
     {
       onShow: () => {

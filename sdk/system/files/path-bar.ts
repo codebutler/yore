@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // The path bar: Back/Forward/Up beside a breadcrumb that turns into a
 // type-a-path field with folder completion. Filer, the file picker and
 // Archiver share it. The host owns history and the folder tree; this widget
@@ -184,7 +185,10 @@ function initializePathBar(
       .child(new Icon(icon).w(16).h(16));
     if (!first) button.borderLeft(accent(0.35));
     if (disabled) button.enabled(false).opacity(0.4).cursor("default");
-    else if (activate) button.onClick(() => activate());
+    else if (activate)
+      button.onClick(() => {
+        activate();
+      });
     return button;
   }
 
@@ -243,7 +247,7 @@ function initializePathBar(
         environmentOf(fieldWidget),
       )
         .onActivate(({ index }) => {
-          const item = completions[index];
+          const item = itemAt(completions, index);
           if (item) acceptCompletion(item);
         })
         .onHover(({ index }) => {
@@ -251,7 +255,9 @@ function initializePathBar(
           highlightIndex = index;
           listbox?.highlight(index);
         })
-        .onDismiss(() => dismissCompletions(handle));
+        .onDismiss(() => {
+          dismissCompletions(handle);
+        });
       listbox = handle;
       flagLog("yore.files.pathBarDebug", "files-path-bar", "open completions", {
         id: handle.id,
@@ -291,7 +297,7 @@ function initializePathBar(
     renderCompletions();
   }
 
-  function enterEdit(): void {
+  function enterEdit(): undefined {
     if (editMode) return;
     editMode = true;
     renderCrumbs();
@@ -321,7 +327,7 @@ function initializePathBar(
     });
   }
 
-  function exitEdit(): void {
+  function exitEdit(): undefined {
     if (!editMode) return;
     closeCompletions();
     offEdit?.();
@@ -336,7 +342,8 @@ function initializePathBar(
     const raw = fieldWidget.getValue().trim();
     const target = raw === "/" ? "/" : raw.replace(/\/+$/, "") || "/";
     if (target !== "/" && !(await folders.isFolder(target).catch(() => false))) {
-      fieldWidget?.selectAll();
+      const currentField = () => fieldWidget;
+      currentField()?.selectAll();
       return;
     }
     closeCompletions();
@@ -370,7 +377,10 @@ function initializePathBar(
       .ariaLabel(label)
       .tooltip(label)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
-      .onClick(() => (editMode ? exitEdit() : enterEdit()))
+      .onClick(() => {
+        if (editMode) exitEdit();
+        else enterEdit();
+      })
       .child(new Icon("text-box").w(15).h(15));
     if (!editMode) button.parentHover(new Style().opacity(1));
     return button;
@@ -424,7 +434,9 @@ function initializePathBar(
         .autocomplete("off")
         .ariaLabel("Path")
         .value(currentPath)
-        .onBlur(() => exitEdit())
+        .onBlur(() => {
+          exitEdit();
+        })
         .onInput(() => void updateCompletions());
       fieldWidget = field;
       scroll.child(field);
@@ -457,7 +469,10 @@ function initializePathBar(
       .foreground(accent(0.95))
       .hover(new Style().underline());
     if (segments.length === 0) rootButton.enabled(false).foreground(fg(0.95)).cursor("default");
-    else rootButton.onClick(() => onNavigate("/"));
+    else
+      rootButton.onClick(() => {
+        onNavigate("/");
+      });
     scroll.child(rootButton);
     crumbWidgets.push(rootButton);
 
@@ -485,7 +500,9 @@ function initializePathBar(
         button.enabled(false).foreground(fg(0.95)).cursor("default");
       } else {
         const target = accumulated;
-        button.onClick(() => onNavigate(target));
+        button.onClick(() => {
+          onNavigate(target);
+        });
       }
       scroll.child(button);
       crumbWidgets.push(button);

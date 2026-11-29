@@ -42,7 +42,9 @@ function bindingsFor(path: string): NativeSkiaBindings {
       );
       return {
         register: (host) => library.symbols.ys_host_accessibility_frames(host, callback.ptr),
-        close: () => callback.close(),
+        close: () => {
+          callback.close();
+        },
       };
     },
     geometryCallback: (call) => {
@@ -62,7 +64,9 @@ function bindingsFor(path: string): NativeSkiaBindings {
       );
       return {
         register: (host) => library.symbols.ys_host_text_geometry(host, callback.ptr),
-        close: () => callback.close(),
+        close: () => {
+          callback.close();
+        },
       };
     },
     clearFrameCallback: (host) => library.symbols.ys_host_accessibility_frames(host, null),

@@ -1,12 +1,13 @@
+import type { AudioDecoderRequest, AudioDecoderReply } from "./decoder-protocol.ts";
 import { openAudioDecoder } from "./decoder.ts";
 const scope = self as unknown as {
-  onmessage: ((event: MessageEvent) => void) | null;
-  postMessage(value: unknown, transfer?: Transferable[]): void;
+  onmessage: ((event: MessageEvent<AudioDecoderRequest>) => void) | null;
+  postMessage(value: AudioDecoderReply, transfer?: Transferable[]): void;
 };
 let decoder: ReturnType<typeof openAudioDecoder> | null = null;
 scope.onmessage = ({ data }) => {
   try {
-    let result: unknown;
+    let result: AudioDecoderReply["result"];
     let transfer: Transferable[] = [];
     if (data.operation === "open") {
       if (decoder) throw new Error("Audio decoder already open");
@@ -22,12 +23,19 @@ scope.onmessage = ({ data }) => {
       current?.close();
     } else {
       if (!decoder) throw new Error("Audio decoder unavailable");
-      if (data.operation === "read") {
-        const channels = decoder.read(data.frames);
-        result = channels;
-        transfer = channels.map((channel) => channel.buffer);
-      } else if (data.operation === "seek") decoder.seek(data.seconds);
-      else throw new Error("Unknown decoder operation");
+      switch (data.operation) {
+        case "read": {
+          const channels = decoder.read(data.frames);
+          result = channels;
+          transfer = channels.map((channel) => channel.buffer);
+          break;
+        }
+        case "seek":
+          decoder.seek(data.seconds);
+          break;
+        default:
+          throw new Error("Unknown decoder operation");
+      }
     }
     scope.postMessage({ id: data.id, result }, transfer);
   } catch (error) {

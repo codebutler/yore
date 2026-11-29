@@ -5,6 +5,7 @@ export function textareaProjection(document: string): { text: string; offsets: n
   const offsets = [0];
   for (let i = 0; i < document.length; i++) {
     const char = document[i];
+    if (char === undefined) throw new Error("Textarea source character is missing");
     if (char === "\r" && document[i + 1] === "\n") i++;
     text += char === "\r" ? "\n" : char;
     offsets.push(i + 1);
@@ -14,7 +15,7 @@ export function textareaProjection(document: string): { text: string; offsets: n
 
 function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 

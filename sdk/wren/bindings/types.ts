@@ -55,6 +55,9 @@ export interface WrenType<V = unknown> extends TypeSpec {
    *  Signal or Computed of it, or a block returning it. Type information
    *  for the editor; the wire is `type`'s (any). */
   readonly follows?: WrenType;
+  /** With `follows`: the `follows` value itself is taken too (`t.follows(of,
+   *  { orValue: true })`, a list's `items(source)`). */
+  readonly orValue?: true;
   /** A std/signal Signal holding `cell` (`t.cell`): a cell a `link` writes
    *  back to. Type information for the editor; the wire is `type`'s (any). */
   readonly cell?: WrenType;
@@ -64,6 +67,18 @@ export interface WrenType<V = unknown> extends TypeSpec {
 
 /** Named parameters or fields, in declaration order. */
 export type Params = Readonly<Record<string, WrenType>>;
+
+/** Descriptor metadata required when lowering a class-backed value. */
+export function requiredTypeClass(type: WrenType): NonNullable<WrenType["cls"]> {
+  if (!type.cls) throw new TypeError(`Wren ${type.type} descriptor is missing its class`);
+  return type.cls;
+}
+
+/** Lists and homogeneous records must describe the values they contain. */
+export function requiredElementType(type: WrenType): WrenType {
+  if (!type.of) throw new TypeError(`Wren ${type.type} descriptor is missing its element type`);
+  return type.of;
+}
 
 /** The host-side value of a binding type. */
 export type HostOf<T> = T extends WrenType<infer V> ? V : never;
@@ -100,7 +115,7 @@ export const t = {
   bool: scalar<boolean, "bool">("bool"),
   /** Any value JSON can carry (a Map, List, String, Num, Bool or null). */
   any: scalar<JsonValue, "any">("any"),
-  void: scalar<void, "void">("void"),
+  void: scalar<ReturnType<() => void>, "void">("void"),
   /** Raw bytes: a Wren String on the VM side, a Uint8Array on the host. A
    *  member with a bytes param or return rides `Host.callBin`. */
   bytes: scalar<Uint8Array, "bytes">("bytes"),
@@ -201,15 +216,18 @@ export const t = {
 
   /** A value that follows changes to an `of` (`bindText(signal)`,
    *  `each(items)`): a Signal or Computed of it, or a block giving it.
-   *  Any value on the wire; the VM member reads it. */
-  follows(of: WrenType): WrenType<unknown> {
-    return { type: "any", follows: of };
+   *  Any value on the wire; the VM member reads it. `orValue` takes an
+   *  `of` itself too (a list's `items(source)` reads a bare List). */
+  follows(of: WrenType, options?: { readonly orValue?: true }): WrenType {
+    return options?.orValue
+      ? { type: "any", follows: of, orValue: true }
+      : { type: "any", follows: of };
   },
 
   /** A cell: a std/signal Signal holding an `of`, which a two-way link
    *  (`linkChecked(cell)`) writes back to. Any value on the wire; the VM
    *  member reads it and refuses anything but a Signal. */
-  cell(of: WrenType): WrenType<unknown> {
+  cell(of: WrenType): WrenType {
     return { type: "any", cell: of };
   },
 
@@ -252,7 +270,7 @@ export function wrenClassName(type: WrenType): string | null {
       return "Fn";
     case "handle":
     case "value":
-      return type.cls!.name;
+      return requiredTypeClass(type).name;
     default:
       return null;
   }
@@ -265,7 +283,7 @@ export function typeLabel(type: WrenType): string {
       case "enum":
         return (type.options ?? []).map((o) => JSON.stringify(o)).join(" | ");
       case "list":
-        return `List<${typeLabel(type.of!)}>`;
+        return `List<${typeLabel(requiredElementType(type))}>`;
       case "record":
         return type.fields
           ? `{${Object.entries(type.fields)
@@ -276,7 +294,7 @@ export function typeLabel(type: WrenType): string {
             : "Map";
       case "handle":
       case "value":
-        return type.cls!.name;
+        return requiredTypeClass(type).name;
       case "fn":
         return `Fn(${Object.keys(type.params ?? {}).join(", ")})`;
       case "oneOf":

@@ -1,3 +1,5 @@
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 // Native desktop obstacles and minimize targets come from what the window
 // system, taskbar and tray publish (#1502, D5). Minimize anchors: a window minimizes to its task button, and a
 // tray-resident window (mounted with a `trayId`, no task button) to its tray
@@ -12,13 +14,17 @@ import { createNativeStorage, nativeControlBounds, startNativeDesktop } from "./
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/minimize-anchors-gpu.test.ts:15");
   const screenshot = process.argv[4];
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.yorenet.autoConnect", "0");
   storage.dispose();
-  const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Anchors" });
+  const desktop = await startNativeDesktop({
+    library: required(library, "scripts/native/minimize-anchors-gpu.test.ts:21"),
+    profile,
+    bootUser: "Anchors",
+  });
   const settle = async (frames = 10) => {
     for (let i = 0; i < frames; i++) await Bun.sleep(20);
   };
@@ -40,7 +46,10 @@ if (import.meta.main && process.argv[2] === "child") {
     const { getObstacleRects, punchObstacle } =
       await import("../../sdk/system/wallpaper/internal/desktop-obstacles.ts");
     for (let i = 0; i < 200 && !appWindows("calc").length; i++) await Bun.sleep(25);
-    const calcWindow = appWindows("calc")[0]!;
+    const calcWindow = required(
+      appWindows("calc")[0],
+      "scripts/native/minimize-anchors-gpu.test.ts:43",
+    );
     assert.ok(calcWindow, "Calc window did not open");
     assert.equal(getObstacleRects(["taskbar"]).length, 1);
     assert.ok(getObstacleRects(["icon"]).length > 0);
@@ -79,11 +88,14 @@ if (import.meta.main && process.argv[2] === "child") {
       for (const key of ["left", "top", "width", "height"] as const)
         assert.ok(
           Math.abs(actual[key] - expected[key]) < 1,
-          `${key}: ${actual[key]} vs ${expected[key]}`,
+          `${key}: ${String(actual[key])} vs ${String(expected[key])}`,
         );
     };
     try {
-      const calc = appWindows("calc")[0]!;
+      const calc = required(
+        appWindows("calc")[0],
+        "scripts/native/minimize-anchors-gpu.test.ts:86",
+      );
       minimizeWindow(calc);
       if (screenshot) {
         await settle(6);
@@ -92,13 +104,19 @@ if (import.meta.main && process.argv[2] === "child") {
       await settle(40);
       assert.equal(calc.isMinimized(), true);
       near(
-        targets[0]!,
-        nativeControlBounds(desktop.renderer.host, `yore-task-button-${calc.frameId()}`),
+        required(targets[0], "scripts/native/minimize-anchors-gpu.test.ts:95"),
+        nativeControlBounds(
+          desktop.renderer.host,
+          `yore-task-button-${String(windowSystem(calc).frameId())}`,
+        ),
       );
       restoreWindow(calc);
       await settle(40);
       assert.equal(calc.isMinimized(), false);
-      near(targets[1]!, targets[0]!);
+      near(
+        required(targets[1], "scripts/native/minimize-anchors-gpu.test.ts:101"),
+        required(targets[0], "scripts/native/minimize-anchors-gpu.test.ts:101"),
+      );
 
       addTrayIcon({ id: "anchor-test", icon: "px-clock", label: "Anchor test" });
       const resident = await mountWindow({
@@ -114,7 +132,10 @@ if (import.meta.main && process.argv[2] === "child") {
       minimizeWindow(resident);
       await settle(40);
       assert.equal(resident.isMinimized(), true);
-      near(targets[2]!, nativeControlBounds(desktop.renderer.host, "anchor-test"));
+      near(
+        required(targets[2], "scripts/native/minimize-anchors-gpu.test.ts:117"),
+        nativeControlBounds(desktop.renderer.host, "anchor-test"),
+      );
       removeTrayIcon("anchor-test");
     } finally {
       stop();

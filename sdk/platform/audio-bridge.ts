@@ -5,7 +5,8 @@
 // browser types while preserving the worker's scheduling semantics.
 
 import { onDesktopPointer, onGlobalKeys, type Dispose } from "./input.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "./audio.ts";
+import { ensureAudio } from "./audio.ts";
+import { getAudioCtx, getMasterGain } from "./web-audio.ts";
 
 export type AudioBridgeNodeKind = "gain" | "osc" | "src" | "pan";
 export type AudioBridgeParam = "gain" | "frequency" | "pan" | "playbackRate";
@@ -61,7 +62,7 @@ export interface AudioBridgeOptions {
   readonly onEnded: (id: number) => void;
 }
 
-function nodeParam(node: AudioNode, name: AudioBridgeParam): AudioParam | null {
+function nodeParam(node: AudioNode | undefined, name: AudioBridgeParam): AudioParam | null {
   if (node instanceof GainNode && name === "gain") return node.gain;
   if (node instanceof OscillatorNode && name === "frequency") return node.frequency;
   if (node instanceof StereoPannerNode && name === "pan") return node.pan;
@@ -105,7 +106,9 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
       const pointer = onDesktopPointer((sample) => {
         if (sample.phase === "down") unlock();
       });
-      const keys = onGlobalKeys(() => unlock());
+      const keys = onGlobalKeys(() => {
+        unlock();
+      });
       removeUnlock = () => {
         pointer();
         keys();
@@ -167,7 +170,9 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
               operation.channels[0].length,
               operation.rate,
             );
-            operation.channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
+            operation.channels.forEach((channel, index) => {
+              buffer.copyToChannel(channel, index);
+            });
             buffers.set(operation.id, buffer);
             break;
           }
@@ -197,7 +202,7 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
             break;
           }
           case "param": {
-            const parameter = nodeParam(nodes.get(operation.id)!, operation.param);
+            const parameter = nodeParam(nodes.get(operation.id), operation.param);
             if (!parameter) break;
             if (operation.method === "value") parameter.value = operation.args[0] ?? 0;
             else if (operation.method === "setValueAtTime") {

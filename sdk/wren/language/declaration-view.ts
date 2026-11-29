@@ -44,7 +44,7 @@ export interface DeclarationViewOpts {
   readonly language: WrenLanguageService;
   readonly window: Window;
   readonly goTo: (definition: Definition) => void;
-  readonly openHelp: (help: HelpRef) => void;
+  readonly openHelp: (help: HelpRef) => unknown;
   /** Where Find All References lists (as in a Code tab); absent: not offered. */
   readonly showReferences?: CodeLanguageOpts["showReferences"];
   readonly rename?: CodeLanguageOpts["rename"];
@@ -67,7 +67,9 @@ export function buildDeclarationView(
   const tree = outline(decl.source);
   editor.foldRanges(foldRegions(tree)).separators(separatorLines(tree, decl.source));
   const caretLine = signal(1);
-  editor.onSelectionChange(({ line }) => caretLine.set(line));
+  editor.onSelectionChange(({ line }) => {
+    caretLine.set(line);
+  });
   const language = wireCodeLanguage(editor, {
     service: opts.language,
     unit: decl.unit,
@@ -118,7 +120,9 @@ export function buildDeclarationView(
     caretLine: () => caretLine.get(),
     goToDefinition: () => language.goToDefinition(),
     findReferences: () => language.findReferences(),
-    renameSymbol: () => language.renameSymbol(),
+    renameSymbol: () => {
+      language.renameSymbol();
+    },
   };
 }
 

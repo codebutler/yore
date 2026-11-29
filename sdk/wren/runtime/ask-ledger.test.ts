@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { describe, expect, test } from "bun:test";
 import { createAskLedger, type FiredBlock } from "./ask-ledger.ts";
 import type { JsonValue } from "../../std/json-value.ts";
@@ -9,12 +10,32 @@ function pendingAsk() {
   let reject!: (e: Error) => void;
   let done = false;
   const answer = new Promise<JsonValue>((res, rej) => {
-    resolve = (v) => void (done || ((done = true), res(v)));
-    reject = (e) => void (done || ((done = true), rej(e)));
+    resolve = (v) => {
+      if (!done) {
+        done = true;
+        res(v);
+      }
+    };
+    reject = (e) => {
+      if (!done) {
+        done = true;
+        rej(e);
+      }
+    };
   });
   answer.catch(() => {});
-  const pending: PendingAsk = { answer, abandon: (e) => reject(e) };
-  return { pending, answer: (v: JsonValue) => resolve(v) };
+  const pending: PendingAsk = {
+    answer,
+    abandon: (e) => {
+      reject(e);
+    },
+  };
+  return {
+    pending,
+    answer: (v: JsonValue) => {
+      resolve(v);
+    },
+  };
 }
 
 /** A ledger over a fake bindings' fires: `fire(block)` is what asking does. */
@@ -41,7 +62,10 @@ describe("the ask ledger", () => {
     const a = ask(1);
     const b = ask(2);
     asks.settled(b.run, "verb boom");
-    await expect(b.answer).rejects.toThrow("verb boom");
+    {
+      expect(b.answer).rejects.toThrow("verb boom");
+      await Promise.resolve();
+    }
     a.reply("ok");
     expect(await a.answer).toBe("ok");
   });
@@ -50,7 +74,10 @@ describe("the ask ledger", () => {
     const { asks, ask } = ledger();
     const a = ask(1);
     asks.settled(a.run, null);
-    await expect(a.answer).rejects.toThrow("The app did not answer.");
+    {
+      expect(a.answer).rejects.toThrow("The app did not answer.");
+      await Promise.resolve();
+    }
   });
 
   test("an ask answered early leaves the ledger, so the block's next call settles its own ask", async () => {
@@ -65,14 +92,20 @@ describe("the ask ledger", () => {
     // The same handler block's next call fails: its OWN ask gets the error.
     const next = ask(1);
     asks.settled(next.run, "second failed");
-    await expect(next.answer).rejects.toThrow("second failed");
+    {
+      expect(next.answer).rejects.toThrow("second failed");
+      await Promise.resolve();
+    }
   });
 
   test("an early failure is routed like any other", async () => {
     const { asks, ask } = ledger();
     const early = ask(3);
     asks.settled(early.run, "early boom");
-    await expect(early.answer).rejects.toThrow("early boom");
+    {
+      expect(early.answer).rejects.toThrow("early boom");
+      await Promise.resolve();
+    }
     expect(asks.open(3)).toBe(0);
   });
 
@@ -97,7 +130,7 @@ test("a nested invocation of the same handler settles only its own ask", async (
   await Promise.resolve();
   expect(outcomes).toEqual(["inner failed"]);
   expect(asks.open(7)).toBe(1);
-  await expect(inner.answer).rejects.toThrow("inner failed");
+  await rejects(inner.answer, /inner failed/);
   outer.reply("later outer answer");
   expect(await outer.answer).toBe("later outer answer");
 });

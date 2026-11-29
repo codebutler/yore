@@ -7,6 +7,7 @@
 // 300 KB at 320×240): well under the main thread's ~50 ms budget
 // (.claude/rules/workers.md), and only on request.
 
+import { promiseFrom } from "../std/promise.ts";
 import {
   CameraUnsupportedError,
   type CameraCapture,
@@ -17,8 +18,9 @@ import {
 import * as mediapipe from "./vendors/mediapipe.ts";
 
 async function open(constraints: CameraConstraints): Promise<CameraCapture> {
-  if (!navigator.mediaDevices?.getUserMedia) throw new CameraUnsupportedError();
-  const stream = await navigator.mediaDevices.getUserMedia({
+  const browser: { mediaDevices?: Partial<MediaDevices> } = navigator;
+  if (!browser.mediaDevices?.getUserMedia) throw new CameraUnsupportedError();
+  const stream = await browser.mediaDevices.getUserMedia({
     video: {
       width: { ideal: constraints.idealWidth ?? 320 },
       height: { ideal: constraints.idealHeight ?? 240 },
@@ -31,8 +33,17 @@ async function open(constraints: CameraConstraints): Promise<CameraCapture> {
   video.playsInline = true;
   video.srcObject = stream;
   await new Promise<void>((resolve) => {
-    if (video.readyState >= 2) return resolve();
-    video.addEventListener("loadeddata", () => resolve(), { once: true });
+    if (video.readyState >= 2) {
+      resolve();
+      return;
+    }
+    video.addEventListener(
+      "loadeddata",
+      () => {
+        resolve();
+      },
+      { once: true },
+    );
   });
   try {
     await video.play();
@@ -43,16 +54,20 @@ async function open(constraints: CameraConstraints): Promise<CameraCapture> {
   let reader: OffscreenCanvasRenderingContext2D | null = null;
   let segmenting = false;
   return {
-    async frame(): Promise<CameraPixels | null> {
-      const width = video.videoWidth,
-        height = video.videoHeight;
-      if (closed || !width || !height) return null;
-      if (!reader || reader.canvas.width !== width || reader.canvas.height !== height)
-        reader = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
-      if (!reader) return null;
-      reader.drawImage(video, 0, 0, width, height);
-      const image = reader.getImageData(0, 0, width, height);
-      return { width, height, data: new Uint8Array(image.data.buffer) };
+    frame(): Promise<CameraPixels | null> {
+      return promiseFrom(() => {
+        const width = video.videoWidth,
+          height = video.videoHeight;
+        if (closed || !width || !height) return null;
+        if (!reader || reader.canvas.width !== width || reader.canvas.height !== height)
+          reader = new OffscreenCanvas(width, height).getContext("2d", {
+            willReadFrequently: true,
+          });
+        if (!reader) return null;
+        reader.drawImage(video, 0, 0, width, height);
+        const image = reader.getImageData(0, 0, width, height);
+        return { width, height, data: new Uint8Array(image.data.buffer) };
+      });
     },
     segmentation: {
       start() {
@@ -68,8 +83,10 @@ async function open(constraints: CameraConstraints): Promise<CameraCapture> {
       get loading() {
         return segmenting && mediapipe.isLoading();
       },
-      async mask() {
-        return segmenting ? mediapipe.maskPixels() : null;
+      mask() {
+        return promiseFrom(() => {
+          return segmenting ? mediapipe.maskPixels() : null;
+        });
       },
     },
     close() {

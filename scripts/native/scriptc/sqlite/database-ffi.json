@@ -1,0 +1,157 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "yfsqErrorCode",
+      "symbol": "yfsq_error_code",
+      "params": [],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqErrorLength",
+      "symbol": "yfsq_error_length",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "yfsqErrorCopy",
+      "symbol": "yfsq_error_copy",
+      "params": ["mutable-bytes"],
+      "returns": "void"
+    },
+    {
+      "name": "yfsqOpen",
+      "symbol": "yfsq_open",
+      "params": ["string", "i32"],
+      "returns": "pointer"
+    },
+    {
+      "name": "yfsqClose",
+      "symbol": "yfsq_close",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqExec",
+      "symbol": "yfsq_exec",
+      "params": ["pointer", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqPrepare",
+      "symbol": "yfsq_prepare",
+      "params": ["pointer", "string"],
+      "returns": "pointer"
+    },
+    {
+      "name": "yfsqFinalize",
+      "symbol": "yfsq_finalize",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "yfsqBindCount",
+      "symbol": "yfsq_bind_count",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqBindNull",
+      "symbol": "yfsq_bind_null",
+      "params": ["pointer", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqBindInteger",
+      "symbol": "yfsq_bind_integer",
+      "params": ["pointer", "i32", "i64"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqBindNumber",
+      "symbol": "yfsq_bind_number",
+      "params": ["pointer", "i32", "f64"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqBindText",
+      "symbol": "yfsq_bind_text",
+      "params": ["pointer", "i32", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqBindBlob",
+      "symbol": "yfsq_bind_blob",
+      "params": ["pointer", "i32", "bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqStep",
+      "symbol": "yfsq_step",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqColumnCount",
+      "symbol": "yfsq_column_count",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqColumnNameLength",
+      "symbol": "yfsq_column_name_length",
+      "params": ["pointer", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "yfsqColumnType",
+      "symbol": "yfsq_column_type",
+      "params": ["pointer", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqColumnInteger",
+      "symbol": "yfsq_column_integer",
+      "params": ["pointer", "i32"],
+      "returns": "i64"
+    },
+    {
+      "name": "yfsqColumnNumber",
+      "symbol": "yfsq_column_number",
+      "params": ["pointer", "i32"],
+      "returns": "f64"
+    },
+    {
+      "name": "yfsqColumnSize",
+      "symbol": "yfsq_column_size",
+      "params": ["pointer", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqColumnNameCopy",
+      "symbol": "yfsq_column_name_copy",
+      "params": ["pointer", "i32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqColumnCopy",
+      "symbol": "yfsq_column_copy",
+      "params": ["pointer", "i32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfsqChanges",
+      "symbol": "yfsq_changes",
+      "params": ["pointer"],
+      "returns": "i64"
+    },
+    {
+      "name": "yfsqLastInsertRowid",
+      "symbol": "yfsq_last_insert_rowid",
+      "params": ["pointer"],
+      "returns": "i64"
+    }
+  ],
+  "libraries": [],
+  "system_libraries": []
+}

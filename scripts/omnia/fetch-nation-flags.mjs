@@ -11,6 +11,7 @@
 //
 //   bun scripts/omnia/fetch-nation-flags.mjs
 
+import { parseFactbookProfile, internetCountryCode } from "./factbook-profile.js";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 
 const SRC = "data/omnia/_sources/factbook";
@@ -19,16 +20,19 @@ mkdirSync(OUT, { recursive: true });
 
 // ccTLD → ISO alpha-2 exceptions (where the country-code TLD differs from the
 // ISO 3166-1 alpha-2 that flagcdn keys on).
+/** @type {Record<string,string | undefined>} */
 const TLD_TO_ISO = { uk: "gb" };
 // FIPS → ISO for inhabited entities whose Factbook record has no usable ccTLD
 // but do have a distinct flag on flagcdn.
+/** @type {Record<string,string | undefined>} */
 const FIPS_TO_ISO = {
   ks: "xk", // Kosovo (.xk informal)
 };
 
+/** @param {string} fipsCode @param {unknown} d */
 function isoFor(fipsCode, d) {
   if (FIPS_TO_ISO[fipsCode]) return FIPS_TO_ISO[fipsCode];
-  const raw = d?.Communications?.["Internet country code"]?.text || "";
+  const raw = internetCountryCode(d);
   const m = raw.match(/\.([a-z]{2})\b/i); // first ".xx" token (France lists many)
   if (!m) return null;
   const tld = m[1].toLowerCase();
@@ -37,7 +41,7 @@ function isoFor(fipsCode, d) {
 
 const regions = readdirSync(SRC).filter((r) => {
   try {
-    return readdirSync(`${SRC}/${r}`).some((f) => f.endsWith(".json"));
+    return readdirSync(`${SRC}/${r}`).some(/** @param {string} f */ (f) => f.endsWith(".json"));
   } catch {
     return false;
   }
@@ -47,7 +51,9 @@ let ok = 0;
 let skip = 0;
 const missing = [];
 for (const region of regions) {
-  for (const file of readdirSync(`${SRC}/${region}`).filter((f) => f.endsWith(".json"))) {
+  for (const file of readdirSync(`${SRC}/${region}`).filter(
+    /** @param {string} f */ (f) => f.endsWith(".json"),
+  )) {
     const fips = file.replace(/\.json$/, "");
     const dest = `${OUT}/${fips}.svg`;
     if (existsSync(dest)) {
@@ -56,7 +62,7 @@ for (const region of regions) {
     }
     let d;
     try {
-      d = JSON.parse(readFileSync(`${SRC}/${region}/${file}`, "utf8"));
+      d = parseFactbookProfile(readFileSync(`${SRC}/${region}/${file}`, "utf8"));
     } catch {
       continue;
     }
@@ -74,7 +80,7 @@ for (const region of regions) {
       continue;
     }
     if (!res.ok) {
-      missing.push(`${fips}/${iso} (HTTP ${res.status})`);
+      missing.push(`${fips}/${iso} (HTTP ${String(res.status)})`);
       continue;
     }
     const svg = await res.text();
@@ -82,5 +88,5 @@ for (const region of regions) {
     ok++;
   }
 }
-console.log(`flags: ${ok} written/present, ${skip} skipped (no ccTLD)`);
-if (missing.length) console.log(`missing (${missing.length}):`, missing.join(", "));
+console.log(`flags: ${String(ok)} written/present, ${String(skip)} skipped (no ccTLD)`);
+if (missing.length) console.log(`missing (${String(missing.length)}):`, missing.join(", "));

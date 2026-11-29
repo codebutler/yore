@@ -1,6 +1,6 @@
 // The app owns catalog UI and navigation; the capability owns only Ruffle.
 import { computed, effect, signal } from "../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   Box,
   Button,
@@ -35,7 +35,7 @@ const COLORS = [
 ];
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 /** The window's commands. The driver gives them their behaviour (`onRun`)
@@ -50,19 +50,22 @@ export interface FlashCommands {
   pause: Command;
   about: Command;
 }
-export interface FlashView {
+export type FlashView = MountedView<FlashViewControls>;
+
+interface FlashViewControls {
   root: Window;
   console: FlashConsole;
   commands: FlashCommands;
   recentsMenu: Menu;
-  backToCatalog(): void;
+  backToCatalog(this: void): void;
   setStatus(text: string): void;
-  dispose(): void;
 }
-function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
+function flashView(cx: ViewCx): FlashViewControls {
   const hovered = signal(false);
   const store = createFlashStore();
-  cx.window.own(() => store.dispose());
+  cx.window.own(() => {
+    store.dispose();
+  });
   const playerStatus = signal("No movie loaded");
   const status = computed(() =>
     store.mode.get() === "catalog" ? store.status.get() : playerStatus.get(),
@@ -102,7 +105,7 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
         .aspectRatio(4 / 3)
         .fit("cover")
         .onError(() => image.source(null));
-      const label = game.year ? `${game.title} (${game.year})` : game.title;
+      const label = game.year ? `${game.title} (${String(game.year)})` : game.title;
       const tile = new Box()
         .flexCol()
         .clip()
@@ -110,7 +113,9 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
         .background(hexColor(color))
         .w("100%")
         .tooltip(label)
-        .onClick(() => launch(game))
+        .onClick(() => {
+          launch(game);
+        })
         .children([
           image,
           new Text(label)
@@ -167,7 +172,7 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
   };
   // The movie commands work once a movie has started; Back to Catalog while
   // one is loaded. The driver flips these from the player's state.
-  const commands: FlashCommands = {
+  const commands = {
     open: command("open", "Open Movie…", "folder", "File").shortcut("mod+o"),
     openRecent: command("open-recent", "Open Recent", null, "File")
       .submenu(recentsMenu)
@@ -179,7 +184,7 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
     play: command("play", "Play", "play", "Movie").enabled(false),
     pause: command("pause", "Pause", "pause", "Movie").enabled(false),
     about: command("about", "About Flash", "info-box", "Help"),
-  };
+  } satisfies FlashCommands;
   for (const c of Object.values(commands)) cx.window.addCommand(c);
   cx.window.titleCommands([
     "flash.open",
@@ -242,7 +247,9 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
         .minH(0)
         .relative()
         .clip()
-        .onHoverChange((on) => hovered.set(on))
+        .onHoverChange((on) => {
+          hovered.set(on);
+        })
         .children([catalog, player, overlay, backButton]),
       new StatusBar().bindText(status),
     ]);
@@ -253,7 +260,9 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
     commands,
     recentsMenu,
     backToCatalog,
-    setStatus: (text) => playerStatus.set(text),
+    setStatus: (text) => {
+      playerStatus.set(text);
+    },
   };
 }
 export function buildFlashView(window: Window): FlashView {

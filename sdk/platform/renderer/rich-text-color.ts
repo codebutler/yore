@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { parseRichStyle, richSpecifiedValue } from "./rich-text-style.ts";
 import {
   richTextColorValue,
@@ -27,22 +28,27 @@ export function resolveRichTextColor(
     readonly attributes: Readonly<Record<string, string>>;
   },
 ): RichTextColorContext {
-  const encoded = node.attributes[richTextColorAttribute];
+  const encoded = propertyAt(node.attributes, richTextColorAttribute);
   if (encoded !== undefined) {
     const color = decodeRichTextColor(encoded);
     return { value: richTextColorValue(color), deferred: !("rgb" in color) };
   }
-  const declarations = parseRichStyle(node.attributes.style ?? "");
+  const declarations = parseRichStyle(propertyAt(node.attributes, "style") ?? "");
   const inherited =
     parent.deferred &&
-    (node.attributes.class ||
+    (propertyAt(node.attributes, "class") ||
       declarations.some((declaration) => declaration.property.startsWith("--")))
       ? initialRichTextColor
       : parent;
   const tag = node.namespace === "http://www.w3.org/1999/xhtml" ? node.tagName : undefined;
-  const ua = tag === "A" && node.attributes.href !== undefined ? initialRichTextColor : inherited;
+  const ua =
+    tag === "A" && propertyAt(node.attributes, "href") !== undefined
+      ? initialRichTextColor
+      : inherited;
   const defaults =
-    tag === "FONT" && node.attributes.color !== undefined ? initialRichTextColor : ua;
+    tag === "FONT" && propertyAt(node.attributes, "color") !== undefined
+      ? initialRichTextColor
+      : ua;
   const specified = richSpecifiedValue(declarations, "color");
   if (specified.kind === "absent") return defaults;
   const raw = specified.declaration.value,

@@ -26,14 +26,15 @@ import {
   px,
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 
-export interface StickyBodyHandle {
+export type StickyBodyHandle = MountedView<StickyBodyViewControls>;
+
+interface StickyBodyViewControls {
   root: Window;
   setValue(v: string): void;
   getValue(): string;
   focusEnd(): void;
-  dispose(): void;
 }
 
 export interface StickyBodyOpts {
@@ -44,11 +45,11 @@ export interface StickyBodyOpts {
     label: ReadSignal<string>;
     onPrevious: () => void;
     onNext: () => void;
-    onClose: () => void;
+    onClose: () => unknown;
   };
 }
 
-function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle, "dispose"> {
+function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): StickyBodyViewControls {
   const banner = new Text()
     .text("Read only")
     .flexNone()
@@ -68,13 +69,15 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle
     .spellcheck(false)
     .bindReadOnly(opts.readOnly)
     .onInput(opts.onInput)
-    .onBlur(() => opts.onBlur());
+    .onBlur(() => {
+      opts.onBlur();
+    });
 
   const root = cx.window;
   root.flexCol().fill().paperSkin();
   if (opts.mobileCard) {
     const card = opts.mobileCard;
-    const cardButton = (icon: string, label: string, onClick: () => void) =>
+    const cardButton = (icon: string, label: string, onClick: () => unknown) =>
       new Button()
         .look("icon")
         .icon(icon)

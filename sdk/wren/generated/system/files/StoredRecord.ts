@@ -50,7 +50,7 @@ export const StoredRecord = defineValue("StoredRecord", {
     file: "A seeded file's static asset URL.",
     mime: 'Its media type ("image/png").',
     size: "Its size in bytes.",
-    kind: 'An app entry\'s kind ("app", "wallpaper", "saver").',
+    kind: 'An app entry\'s kind ("app", "wallpaper", "saver"), or null for imported files without an application kind.',
     origName: "The name it arrived with (a dropped file).",
     originalPath: "In the Trash: where it came from.",
     x: "Its position on the desktop, left.",

@@ -19,11 +19,11 @@ describe("errorReports", () => {
       { kind: "runtime", message: "boom", line: 7, frame: "Button1_Click()" },
     ]);
     // Only library frames + the dispatch line: no user line to blame.
-    expect(errorReports([records[0]!, records[1]!, records[3]!], true)).toEqual([
+    expect(errorReports([records[0], records[1], records[3]], true)).toEqual([
       { kind: "runtime", message: "boom", line: null },
     ]);
     // The form's own top-level code is the user's (script).
-    expect(errorReports([records[0]!, records[3]!], false)[0]!.line).toBe(1);
+    expect(errorReports([records[0], records[3]], false)[0].line).toBe(1);
   });
   test("compile errors keep their lines", () => {
     expect(

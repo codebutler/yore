@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "./invariants.ts";
 // The Wren desktop library a VM gets with `createVM({ stdlib: true })`.
 //
 // Two parts:
@@ -14,21 +15,29 @@
 //     its file's path) and "apps" (one class per app that declares verbs,
 //     synthesized from the registry at boot).
 //
-// The host side of every generated class is its generated adapter
-// (generated/host.ts), bound once per VM; an embedder passes `hosts` to add
-// its own classes or answer a descriptor itself (stdlibBindings).
+// Each realm supplies the generated adapters it offers; descriptors and
+// module sources remain available when an adapter is unavailable. Each VM
+// owns its bound methods; an embedder passes `hosts` to add its own classes
+// or answer a descriptor itself (stdlibBindings).
 
 import { hostSource } from "./host-source.ts";
+import { generatedBindingsSource } from "./generated-bindings-source.ts";
 import * as registry from "../system/apps.ts";
 import { synthesizeAppClasses } from "../system/scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
 import { makeProgram } from "../system/program/internal/program.ts";
-import type { ServiceBinding } from "./bindings/define.ts";
+import type { AnyDesc, ServiceBinding } from "./bindings/define.ts";
 import type { RefuseUnfaked, VMHosts, VMProgram } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
-import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
+import {
+  bindingRuntimeSource,
+  debugDump,
+  emitWrenModule,
+  PLUMBING,
+  reachable,
+} from "./bindings/emit-wren.ts";
 import { GENERATED_MODULES } from "./generated/index.ts";
 import { DESIGNER_CONTROLS } from "./generated/designer/index.ts";
 
@@ -49,7 +58,7 @@ export const SIGNAL_MODULE = "std/signal";
 const SITE = new URL("../../", import.meta.url);
 const fetchText = (path: string) =>
   fetch(new URL(path, SITE)).then((r) => {
-    if (!r.ok) throw new Error(`wren stdlib: ${path} ${r.status}`);
+    if (!r.ok) throw new Error(`wren stdlib: ${path} ${String(r.status)}`);
     return r.text();
   });
 
@@ -86,7 +95,12 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
   for (const m of GENERATED_MODULES) out[m.path] = emitWrenModule(m.descriptors, m.path);
   out[FOLDER_ACTION_MODULE] =
     `import "main" for ${PLUMBING.join(", ")}\nimport "system/scripting/bus" for Bus\n\n` +
-    (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
+    (await fetchText(
+      checkedInvariant(
+        STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE],
+        "required STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]",
+      ),
+    ));
   for (const [name, file] of Object.entries(STDLIB_MODULE_FILES))
     if (name !== FOLDER_ACTION_MODULE) out[name] = await fetchText(file);
   if (bindingsDebug())
@@ -237,9 +251,9 @@ const PURE_HELPERS: ReadonlySet<string> = new Set([
   "Nostr.normalizeRelayUrl",
   "Nostr.parseNip05",
   "Nostr.mediaProxyUrl",
-  // net/chat, system/sharing: pure string/path predicates
+  // net/chat: a pure string predicate. (Sharing.isReserved asks the
+  // filesystem where its folders are, so a fake answers it.)
   "Chat.slugifyRoomName",
-  "Sharing.isReserved",
 ]);
 
 /** What a refusal says, per sandbox: the design preview or a test run. */
@@ -268,7 +282,8 @@ function refuseSharedMembers(
   if (!real) return own;
   const walk = (impl: object, twin: object | undefined, path: string): object => {
     const out: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(impl)) {
+    const entries: readonly (readonly [string, unknown])[] = Object.entries(impl);
+    for (const [key, value] of entries) {
       const at = path ? `${path}.${key}` : key;
       const other = (twin as Record<string, unknown> | undefined)?.[key];
       if (typeof value === "function") {
@@ -283,7 +298,7 @@ function refuseSharedMembers(
               }
             : value;
       } else if (value && typeof value === "object" && !Array.isArray(value)) {
-        out[key] = walk(value, other as object | undefined, at);
+        out[key] = walk(value, typeof other === "object" && other !== null ? other : undefined, at);
       } else out[key] = value;
     }
     return out;
@@ -304,9 +319,36 @@ export async function stdlibBindings(
   } = {},
 ): Promise<HostBindings> {
   const vmRef = opts.vmRef;
-  const { GENERATED_BINDINGS } = await import("./generated/host.ts");
+  const source = generatedBindingsSource();
+  const GENERATED_BINDINGS = await source.load();
   const given = opts.hosts?.bindings ?? [];
   const mode = opts.hosts?.refuseUnfaked ?? null;
+  const unavailable: Array<{ desc: ServiceBinding["desc"]; reason: string }> = [];
+  if (!source.complete) {
+    const descriptors: AnyDesc[] = [];
+    for (const module of GENERATED_MODULES) descriptors.push(...module.descriptors);
+    if (mode) {
+      for (const binding of given) {
+        if (
+          descriptors.includes(binding.desc) &&
+          !GENERATED_BINDINGS.some((real) => real.desc === binding.desc)
+        )
+          throw new Error(
+            `${binding.desc.name}: missing real implementation baseline for sandbox verification in ${source.name}`,
+          );
+      }
+    }
+    const available = new Set(
+      reachable([
+        ...GENERATED_BINDINGS.map((binding) => binding.desc),
+        ...given.map((binding) => binding.desc),
+        ...(opts.hosts?.classes ?? []),
+      ]),
+    );
+    for (const desc of descriptors)
+      if (desc.kind !== "topic" && !available.has(desc))
+        unavailable.push({ desc, reason: `is unavailable in ${source.name}` });
+  }
   const own = mode ? given.map((b) => refuseSharedMembers(b, GENERATED_BINDINGS, mode)) : given;
   const replaced = new Set(own.map((b) => b.desc));
   const defaults: readonly ServiceBinding[] = GENERATED_BINDINGS.filter(
@@ -322,6 +364,7 @@ export async function stdlibBindings(
     ? new Set<object>(own.filter((b) => !b.desc.module.startsWith("std/")).map((b) => b.desc))
     : null;
   const bindings = bindHost([...defaults, ...own], {
+    unavailable,
     ...(refused
       ? {
           refuse: (desc: object) => (refused.has(desc) ? `is not available in ${context}` : null),
@@ -341,7 +384,14 @@ export async function stdlibBindings(
             faked.has(desc) ? `has no stand-in in ${context}` : null,
         }
       : {}),
-    ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
+    ...(vmRef
+      ? {
+          interpretLibrary: (src: string) => {
+            if (!vmRef.interpretLibrary) throw new Error("Wren VM cannot interpret a library");
+            return vmRef.interpretLibrary(src);
+          },
+        }
+      : {}),
     ...(opts.hosts?.blockCaller ? { blockCaller: opts.hosts.blockCaller } : {}),
     ...(opts.hosts?.onEventError ? { onEventError: opts.hosts.onEventError } : {}),
     ...(opts.hosts?.onBlockSettled ? { onBlockSettled: opts.hosts.onBlockSettled } : {}),
@@ -365,12 +415,25 @@ export async function stdlibBindings(
       // After the host call that asked returns: ending disposes its VM.
       end: () => void setTimeout(() => vmRef?.end?.(), 0),
     }),
-    onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
+    onWarn: (e) => {
+      console.warn("[wren-bindings] callback failed:", e);
+    },
   });
-  vmRef?.disposers.push(() => bindings.dispose());
-  if (vmRef) vmRef.interpretStarted = () => bindings.interpretStarted();
-  if (vmRef) vmRef.interpretEnded = () => bindings.interpretEnded();
-  if (vmRef) vmRef.debugPaused = (paused) => bindings.debugPaused(paused);
+  vmRef?.disposers.push(() => {
+    bindings.dispose();
+  });
+  if (vmRef)
+    vmRef.interpretStarted = () => {
+      bindings.interpretStarted();
+    };
+  if (vmRef)
+    vmRef.interpretEnded = () => {
+      bindings.interpretEnded();
+    };
+  if (vmRef)
+    vmRef.debugPaused = (paused) => {
+      bindings.debugPaused(paused);
+    };
   opts.hosts?.onBindings?.(bindings);
   return bindings;
 }

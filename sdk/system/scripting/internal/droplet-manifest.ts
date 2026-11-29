@@ -1,5 +1,5 @@
 // Pure droplet helpers — naming, id mapping, and handler detection for
-// droplets: a file in /Home/Library/Scripts/Droplets/ that the registry
+// droplets: a file in the Droplets folder (droplet-folder.ts) that the registry
 // surfaces as a launchable pseudo-app — see issue #60 and
 // docs/cross-app-scripting.md §17. A droplet is a Wren script (`.wren`) or a
 // Wrench project (`.wrench`, written by Wrench's Make App, F10); both take
@@ -11,8 +11,6 @@
 
 import { pascalCaseLabel } from "../dictionary.ts";
 
-export const DROPLETS_DIR = "/Home/Library/Scripts/Droplets";
-
 export const DROPLET_ID_PREFIX = "droplet:";
 
 export type DropletKind = "wren" | "wrench";
@@ -20,6 +18,8 @@ export type DropletKind = "wren" | "wrench";
 // "AutoOrganize.wren" → "AutoOrganize", "Stopwatch.wrench" → "Stopwatch".
 // Other names pass through unchanged (callers filter with dropletKind).
 export function dropletStem(name: unknown) {
+  // Script metadata accepts foreign values using its original native string conversion.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const base = String(name || "");
   const lower = base.toLowerCase();
   if (lower.endsWith(".wrench")) return base.slice(0, -7);
@@ -69,7 +69,7 @@ export function isDropletEntry(entry: DropletEntry) {
 }
 
 // The droplet id an entry routes to, or null.
-export function dropletIdForEntry(entry: DropletEntry) {
+export function dropletIdForEntry(entry: DropletEntry | null | undefined) {
   if (!entry) return null;
   if (entry.appId && isDropletId(entry.appId)) return entry.appId;
   if (
@@ -250,7 +250,7 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
             : "app",
       icon,
       fileIcon: icon,
-      description: `Made with Wrench (${entry.name})`,
+      description: `Made with Wrench (${String(entry.name)})`,
       // A hidden (ad-hoc) run claims nothing: only the installed app does.
       ...(hidden ? {} : madeAppRegistryFields(entry.app, dropletIdForStem(label))),
     } as const;
@@ -261,7 +261,7 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
     category: hidden ? "shell" : "droplet",
     icon: "px-script",
     fileIcon: "px-script",
-    description: `Wren droplet (${entry.name})`,
+    description: `Wren droplet (${String(entry.name)})`,
   } as const;
 }
 
@@ -362,6 +362,8 @@ const HANDLER_RE = {
 };
 
 export function detectHandlers(source: unknown) {
+  // Script metadata accepts foreign values using its original native string conversion.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const src = String(source || "");
   const hasMain = /^\s*class\s+Main\b/m.test(src);
   return {
@@ -379,6 +381,8 @@ export function detectHandlers(source: unknown) {
  *  top to bottom. The message names the line and gives it back fixed, so
  *  the fix is one line. */
 export function dropletProblem(source: unknown): string | null {
+  // Script metadata accepts foreign values using its original native string conversion.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const src = String(source || "");
   const found = /^([ \t]*)class\s+Main\b([^{\n]*)/m.exec(src);
   if (!found) return null;
@@ -389,5 +393,5 @@ export function dropletProblem(source: unknown): string | null {
     /class\s+Main\b(\s+is\s+[A-Za-z_][A-Za-z0-9_]*)?/,
     "class Main is Droplet",
   );
-  return `Main is not a Droplet, so the droplet did not run. Change line ${line} to:\n  ${fixed.trim()}\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.`;
+  return `Main is not a Droplet, so the droplet did not run. Change line ${String(line)} to:\n  ${fixed.trim()}\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.`;
 }

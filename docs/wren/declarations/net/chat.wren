@@ -79,6 +79,9 @@ class ChatRoom {
   echo(text as String)
 
   // Sets the room's topic; false when the user is not its founder or an op.
+  setTopic() as Bool
+
+  // Sets the room's topic; false when the user is not its founder or an op.
   setTopic(text as String) as Bool
 
   // Kicks `pubkey` from the room (its lines are ignored from now on); false

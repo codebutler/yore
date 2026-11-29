@@ -122,25 +122,144 @@ export interface Key {
   span?: number;
 }
 export const LAYOUT: Key[] = [
-  { label: "C", keys: ["c", "clear", "escape", "delete"], run: (e) => e.clear() },
-  { label: "±", keys: ["±", "negate"], run: (e) => e.negate() },
-  { label: "%", keys: ["%", "percent"], run: (e) => e.percent() },
-  { label: "÷", keys: ["/"], op: "/", run: (e) => e.setOp("/") },
-  { label: "7", keys: ["7"], run: (e) => e.digit("7") },
-  { label: "8", keys: ["8"], run: (e) => e.digit("8") },
-  { label: "9", keys: ["9"], run: (e) => e.digit("9") },
-  { label: "×", keys: ["*", "x"], op: "*", run: (e) => e.setOp("*") },
-  { label: "4", keys: ["4"], run: (e) => e.digit("4") },
-  { label: "5", keys: ["5"], run: (e) => e.digit("5") },
-  { label: "6", keys: ["6"], run: (e) => e.digit("6") },
-  { label: "−", keys: ["-"], op: "-", run: (e) => e.setOp("-") },
-  { label: "1", keys: ["1"], run: (e) => e.digit("1") },
-  { label: "2", keys: ["2"], run: (e) => e.digit("2") },
-  { label: "3", keys: ["3"], run: (e) => e.digit("3") },
-  { label: "+", keys: ["+"], op: "+", run: (e) => e.setOp("+") },
-  { label: "0", keys: ["0"], span: 2, run: (e) => e.digit("0") },
-  { label: ".", keys: ["."], run: (e) => e.dot() },
-  { label: "=", keys: ["=", "enter", "equals"], run: (e) => e.equals() },
+  {
+    label: "C",
+    keys: ["c", "clear", "escape", "delete"],
+    run: (e) => {
+      e.clear();
+    },
+  },
+  {
+    label: "±",
+    keys: ["±", "negate"],
+    run: (e) => {
+      e.negate();
+    },
+  },
+  {
+    label: "%",
+    keys: ["%", "percent"],
+    run: (e) => {
+      e.percent();
+    },
+  },
+  {
+    label: "÷",
+    keys: ["/"],
+    op: "/",
+    run: (e) => {
+      e.setOp("/");
+    },
+  },
+  {
+    label: "7",
+    keys: ["7"],
+    run: (e) => {
+      e.digit("7");
+    },
+  },
+  {
+    label: "8",
+    keys: ["8"],
+    run: (e) => {
+      e.digit("8");
+    },
+  },
+  {
+    label: "9",
+    keys: ["9"],
+    run: (e) => {
+      e.digit("9");
+    },
+  },
+  {
+    label: "×",
+    keys: ["*", "x"],
+    op: "*",
+    run: (e) => {
+      e.setOp("*");
+    },
+  },
+  {
+    label: "4",
+    keys: ["4"],
+    run: (e) => {
+      e.digit("4");
+    },
+  },
+  {
+    label: "5",
+    keys: ["5"],
+    run: (e) => {
+      e.digit("5");
+    },
+  },
+  {
+    label: "6",
+    keys: ["6"],
+    run: (e) => {
+      e.digit("6");
+    },
+  },
+  {
+    label: "−",
+    keys: ["-"],
+    op: "-",
+    run: (e) => {
+      e.setOp("-");
+    },
+  },
+  {
+    label: "1",
+    keys: ["1"],
+    run: (e) => {
+      e.digit("1");
+    },
+  },
+  {
+    label: "2",
+    keys: ["2"],
+    run: (e) => {
+      e.digit("2");
+    },
+  },
+  {
+    label: "3",
+    keys: ["3"],
+    run: (e) => {
+      e.digit("3");
+    },
+  },
+  {
+    label: "+",
+    keys: ["+"],
+    op: "+",
+    run: (e) => {
+      e.setOp("+");
+    },
+  },
+  {
+    label: "0",
+    keys: ["0"],
+    span: 2,
+    run: (e) => {
+      e.digit("0");
+    },
+  },
+  {
+    label: ".",
+    keys: ["."],
+    run: (e) => {
+      e.dot();
+    },
+  },
+  {
+    label: "=",
+    keys: ["=", "enter", "equals"],
+    run: (e) => {
+      e.equals();
+    },
+  },
 ];
 
 // Run the LAYOUT action a key triggers. Returns false if no key matches (the

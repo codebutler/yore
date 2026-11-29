@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // Text selection for a renderer that lays text out itself (Skia), where the
 // browser's own selection does not reach. The DOM renderer needs none of it:
 // `selectableText` is `user-select` there and the browser selects.
@@ -79,7 +80,10 @@ export class TextSelection {
     at: { readonly x: number; readonly y: number; readonly time: number; readonly extend: boolean },
   ): void {
     const source = this.host.source(id);
-    if (!source) return this.clear();
+    if (!source) {
+      this.clear();
+      return;
+    }
     const clicks = this.#clicks.press(at.x, at.y, at.time);
     const place = { id, offset: clamp(offset, source.length) };
     this.#pointerId = pointerId;
@@ -100,7 +104,7 @@ export class TextSelection {
       const start = { id, offset: range.start };
       const end = { id, offset: range.end };
       this.#origin = { start, end };
-      this.#set(start, end, `press ×${clicks}`);
+      this.#set(start, end, `press ×${String(clicks)}`);
     } else {
       this.#origin = null;
       this.#set(place, place, "press");
@@ -277,6 +281,9 @@ export function compareDocumentOrder(
   if (i === left.length) return -1;
   if (i === right.length) return 1;
   if (i === 0) return 0; // different trees: no order
-  const siblings = childrenOf(left[i - 1]!);
-  return siblings.indexOf(left[i]!) - siblings.indexOf(right[i]!);
+  const siblings = childrenOf(checkedInvariant(left[i - 1], "required left[i - 1]"));
+  return (
+    siblings.indexOf(checkedInvariant(left[i], "required left[i]")) -
+    siblings.indexOf(checkedInvariant(right[i], "required right[i]"))
+  );
 }

@@ -33,8 +33,12 @@ export function pageEditorHistory(
     isEnabled: enabled,
     canUndo: () => enabled() && read().undo.length > 0,
     canRedo: () => enabled() && read().redo.length > 0,
-    undo: () => run("undo"),
-    redo: () => run("redo"),
+    undo: () => {
+      run("undo");
+    },
+    redo: () => {
+      run("redo");
+    },
     timeline(): HistoryTimeline {
       const { undo, redo } = read();
       return {

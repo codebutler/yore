@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 // Quit/relaunch ordering in the app registry. An `openApp` issued while a
 // `quitApp` for the same app is still finishing must produce a running app
 // afterwards — the pending quit may not tear down the relaunched instance or
@@ -28,10 +29,12 @@ const runtime = createAppRuntime({
     clearInterval,
     scheduleFrame: () => () => {},
   },
-  windows: { showHideMilliseconds: SHOW_HIDE_MS, close: async () => true },
+  windows: { showHideMilliseconds: SHOW_HIDE_MS, close: () => fixturePromise(() => true) },
   createFactoryContext: () => ({}) as AppFactoryContext, // these factories do not consume context
-  loadDevelopmentHost: async () => {
-    throw new Error("No development host");
+  loadDevelopmentHost: () => {
+    return fixturePromise(() => {
+      throw new Error("No development host");
+    });
   },
 });
 const {
@@ -65,29 +68,30 @@ function fakeApp(id: string): FakeApp {
   registerDynamicApp(id, {
     label: id,
     kind: "app",
-    module: async () => ({
-      create() {
-        const serial = ++state.created;
-        state.log.push(`create:${serial}`);
-        let token: object | null = null;
-        return {
-          show() {
-            if (token) return;
-            token = {};
-            state.log.push(`show:${serial}`);
-            state.trayOwner = serial;
-            registerTrayIcon(id, token, () => {
-              if (state.trayOwner === serial) state.trayOwner = null;
-            });
-          },
-          onQuit() {
-            state.log.push(`quit:${serial}`);
-            state.quits.push(serial);
-            state.trayOwner = null;
-          },
-        };
-      },
-    }),
+    module: () =>
+      fixturePromise(() => ({
+        create() {
+          const serial = ++state.created;
+          state.log.push(`create:${String(serial)}`);
+          let token: object | null = null;
+          return {
+            show() {
+              if (token) return;
+              token = {};
+              state.log.push(`show:${String(serial)}`);
+              state.trayOwner = serial;
+              registerTrayIcon(id, token, () => {
+                if (state.trayOwner === serial) state.trayOwner = null;
+              });
+            },
+            onQuit() {
+              state.log.push(`quit:${String(serial)}`);
+              state.quits.push(serial);
+              state.trayOwner = null;
+            },
+          };
+        },
+      })),
   });
   return state;
 }
@@ -139,12 +143,13 @@ test("a dead generation's window-closed signal does not auto-quit its successor"
 
   // Generation 2 is launching: its instance exists, but (like a window whose
   // mount is still in flight) it has no footprint yet.
-  APPS[id].module = async () => ({
-    create() {
-      const serial = ++app.created;
-      return { onQuit: () => app.quits.push(serial) };
-    },
-  });
+  APPS[id].module = () =>
+    fixturePromise(() => ({
+      create() {
+        const serial = ++app.created;
+        return { onQuit: () => app.quits.push(serial) };
+      },
+    }));
   await openApp(id);
   expect(app.created).toBe(2);
 

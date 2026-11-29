@@ -30,7 +30,7 @@ export function wrenValueExpr(v: unknown) {
 // A {key,value} object → two parallel Wren list expressions of equal length
 // ({ keys, vals }), so the runtime can zip them into a map. Keys always go
 // through the code-point path (query-param names are caller-supplied).
-export function wrenKeysVals(obj: {}) {
+export function wrenKeysVals(obj: object | null | undefined) {
   const keys = [];
   const vals = [];
   for (const [k, v] of Object.entries(obj || {})) {

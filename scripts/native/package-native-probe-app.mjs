@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { z } from "zod";
 import { createHash } from "node:crypto";
 import {
   chmod,
@@ -24,7 +25,7 @@ for (let index = 0; index < args.length; index++) {
   if (args[index] === "--addon" && args[index + 1]) addonPath = resolve(args[++index]);
   else if (args[index] === "--bundle" && args[index + 1]) bundlePath = resolve(args[++index]);
   else if (args[index] === "--out" && args[index + 1]) output = resolve(args[++index]);
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(bundlePath.startsWith("/private/tmp/"), "Probe bundle must stay beneath /private/tmp");
 assert.equal(
@@ -47,7 +48,8 @@ let existingMetadata;
 try {
   existingMetadata = await lstat(bundlePath);
 } catch (error) {
-  if (error.code !== "ENOENT") throw error;
+  if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "ENOENT")
+    throw error;
 }
 if (existingMetadata) {
   assert.ok(
@@ -61,7 +63,7 @@ if (existingMetadata) {
   );
   existing = true;
 }
-const stagingPath = `${bundlePath}.staging-${process.pid}-${Date.now()}`;
+const stagingPath = `${bundlePath}.staging-${String(process.pid)}-${String(Date.now())}`;
 const stagingContents = resolve(stagingPath, "Contents");
 const stagingMacos = resolve(stagingContents, "MacOS");
 const stagingResources = resolve(stagingContents, "Resources");
@@ -71,7 +73,16 @@ await mkdir(stagingMacos, { recursive: true });
 await mkdir(stagingResources, { recursive: true });
 await copyFile(bunSource, resolve(stagingMacos, "bun"));
 await copyFile(addonPath, resolve(stagingResources, "macos-host.node"));
-await copyFile(runnerSource, resolve(stagingResources, "bundle-probe-runner.mjs"));
+const runnerBuild = await Bun.build({
+  entrypoints: [runnerSource],
+  outdir: stagingResources,
+  naming: "bundle-probe-runner.mjs",
+  target: "bun",
+  format: "esm",
+  minify: false,
+  sourcemap: "none",
+});
+assert.equal(runnerBuild.success, true, runnerBuild.logs.map((log) => log.message).join("\n"));
 await copyFile(`${addonPath}.build.json`, resolve(stagingResources, "macos-host.node.build.json"));
 await writeFile(
   resolve(stagingMacos, "YoreNativeProbe"),
@@ -95,6 +106,7 @@ const launcher = resolve(macos, "YoreNativeProbe");
 const bundledAddon = resolve(resources, "macos-host.node");
 const bundledRunner = resolve(resources, "bundle-probe-runner.mjs");
 
+/** @param {string[]} command */
 const spawnText = (command) => {
   const result = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
   assert.equal(
@@ -106,11 +118,13 @@ const spawnText = (command) => {
 };
 const bunLibraries = spawnText(["/usr/bin/otool", "-L", bundledBun]);
 const addonLibraries = spawnText(["/usr/bin/otool", "-L", bundledAddon]);
+/** @param {string} binary
+ * @param {string} otoolOutput */
 const classifyDependencies = async (binary, otoolOutput) => {
   const paths = otoolOutput
     .split("\n")
     .slice(1)
-    .map((line) => line.trim().split(" (")[0])
+    .map(/** @param {string} line */ (line) => line.trim().split(" (")[0])
     .filter(Boolean);
   const classified = [];
   for (const path of paths) {
@@ -123,7 +137,7 @@ const classifyDependencies = async (binary, otoolOutput) => {
       resolvedPath = resolve(dirname(binary), path.slice("@loader_path/".length));
     else if (path.startsWith("@executable_path/"))
       resolvedPath = resolve(macos, path.slice("@executable_path/".length));
-    else assert.fail(`Unapproved dynamic dependency in ${binary}: ${path}`);
+    else assert.fail(`Unapproved dynamic dependency in ${binary}: ${String(path)}`);
     const metadata = await lstat(resolvedPath);
     assert.ok(metadata.isFile(), `Bundle-relative dependency is not a file: ${resolvedPath}`);
     assert.ok(
@@ -173,15 +187,26 @@ if (outcome.kind === "timeout") {
 }
 const stdout = await stdoutPromise;
 const stderr = await stderrPromise;
-assert.notEqual(outcome.kind, "timeout", "Bundled native launcher exceeded its watchdog");
+assert.ok("exitCode" in outcome, "Bundled native launcher exceeded its watchdog");
 assert.equal(outcome.exitCode, 0, `Bundled native launcher failed:\n${stderr}${stdout}`);
-const runner = JSON.parse(await readFile(runnerEvidence, "utf8"));
+const runner = z
+  .looseObject({
+    executable: z.string(),
+    addonPath: z.string(),
+    afterDispose: z.looseObject({ disposed: z.boolean() }),
+    capabilities: z.looseObject({
+      firstResponderAccepted: z.boolean(),
+      accessibilityChildPublished: z.boolean(),
+    }),
+  })
+  .parse(JSON.parse(await readFile(runnerEvidence, "utf8")));
 assert.equal(runner.executable, bundledBun);
 assert.equal(runner.addonPath, bundledAddon);
 assert.equal(runner.afterDispose.disposed, true);
 assert.equal(runner.capabilities.firstResponderAccepted, true);
 assert.equal(runner.capabilities.accessibilityChildPublished, true);
 
+/** @param {Uint8Array} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const evidence = {
   schema: 1,

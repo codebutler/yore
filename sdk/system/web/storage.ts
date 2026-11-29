@@ -34,13 +34,11 @@ async function captureVersion(tx: ServiceStorageTransaction, key: string, prior:
 }
 
 export async function kvGet(key: string) {
-  return serviceStorageHost().transaction("web", [STORE], "readonly", (tx) =>
-    tx.get(STORE, String(key)),
-  );
+  return serviceStorageHost().transaction("web", [STORE], "readonly", (tx) => tx.get(STORE, key));
 }
 
 export async function kvSet(key: string, value: unknown) {
-  const k = String(key);
+  const k = key;
   await serviceStorageHost().transaction(
     "web",
     [STORE, VERSIONS_STORE],
@@ -55,7 +53,7 @@ export async function kvSet(key: string, value: unknown) {
 }
 
 export async function kvDelete(key: string) {
-  const k = String(key);
+  const k = key;
   await serviceStorageHost().transaction(
     "web",
     [STORE, VERSIONS_STORE],
@@ -96,7 +94,7 @@ export async function kvVersions(key: string): Promise<KvVersion[]> {
     "web",
     [VERSIONS_STORE],
     "readonly",
-    async (tx) => ((await tx.get(VERSIONS_STORE, String(key))) as KvVersion[] | null) || [],
+    async (tx) => ((await tx.get(VERSIONS_STORE, key)) as KvVersion[] | null) || [],
   );
 }
 
@@ -117,6 +115,6 @@ export async function kvRestore(key: string, value: unknown) {
 
 export async function kvDeleteVersions(key: string) {
   await serviceStorageHost().transaction("web", [VERSIONS_STORE], "readwrite", async (tx) => {
-    await tx.delete(VERSIONS_STORE, String(key));
+    await tx.delete(VERSIONS_STORE, key);
   });
 }

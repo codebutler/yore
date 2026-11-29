@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { applyTextDiff } from "../../sdk/net/yorelink/internal/text-diff.ts";
 import { Y } from "../../vendor/yjs/yjs.mjs";
@@ -53,15 +54,18 @@ test("failed seed preserves checkpoint failure and publishes no stale HTML", asy
     doc,
     {
       collabRead: () => "stale",
-      collabCheckpoint: async () => {
-        throw failure;
+      collabCheckpoint: () => {
+        return fixturePromise(() => {
+          // oxlint-disable-next-line typescript/only-throw-error -- Verify the original non-Error checkpoint rejection is preserved.
+          throw failure;
+        });
       },
       collabWrite: () => {},
     },
     applyTextDiff,
   );
   try {
-    expect(await binding.seed().catch((error) => error)).toBe(failure);
+    expect(await binding.seed().catch((error: unknown) => error)).toBe(failure);
     expect(doc.getText("html").toString()).toBe("");
   } finally {
     doc.destroy();
@@ -122,7 +126,7 @@ test("a remote edit invalidates a pending local checkpoint", async () => {
   );
   try {
     binding.observe();
-    const pending = binding.push().catch((error) => error);
+    const pending = binding.push().catch((error: unknown) => error);
     doc.getText("html").insert(0, "remote");
     release("stale local");
     expect((await pending).message).toContain("superseded by remote edit");
@@ -150,7 +154,7 @@ test("retirement awaits pending capture and prevents publication", async () => {
     applyTextDiff,
   );
   try {
-    const pending = binding.push().catch((error) => error);
+    const pending = binding.push().catch((error: unknown) => error);
     let retired = false;
     const retirement = binding.unobserve().then(() => {
       retired = true;
@@ -174,16 +178,19 @@ test("capture failure retains identity and does not poison later publication", a
     doc,
     {
       collabRead: () => "",
-      collabCheckpoint: async () => {
-        if (attempt++ === 0) throw failure;
-        return "retry";
+      collabCheckpoint: () => {
+        return fixturePromise(() => {
+          // oxlint-disable-next-line typescript/only-throw-error -- Preserve a non-Error rejection across the checkpoint retry.
+          if (attempt++ === 0) throw failure;
+          return "retry";
+        });
       },
       collabWrite: () => {},
     },
     applyTextDiff,
   );
   try {
-    const rejected = binding.push().catch((error) => error);
+    const rejected = binding.push().catch((error: unknown) => error);
     const retry = binding.push();
     expect(await rejected).toBe(failure);
     await retry;
@@ -206,7 +213,7 @@ test("remote replacements are ordered and retirement awaits their receipts", asy
     doc,
     {
       collabRead: () => current,
-      collabCheckpoint: async () => current,
+      collabCheckpoint: () => fixturePromise(() => current),
       collabWrite: async (html) => {
         writes.push(html);
         if (writes.length === 1) await held;
@@ -245,10 +252,13 @@ test("remote failure retains identity through push and awaited retirement", asyn
     doc,
     {
       collabRead: () => "",
-      collabCheckpoint: async () => "stale local",
-      collabWrite: async () => {
-        writes++;
-        throw failure;
+      collabCheckpoint: () => fixturePromise(() => "stale local"),
+      collabWrite: () => {
+        return fixturePromise(() => {
+          writes++;
+          // oxlint-disable-next-line typescript/only-throw-error -- Verify the original non-Error checkpoint rejection is preserved.
+          throw failure;
+        });
       },
     },
     applyTextDiff,
@@ -256,9 +266,9 @@ test("remote failure retains identity through push and awaited retirement", asyn
   try {
     binding.observe();
     doc.getText("html").insert(0, "remote");
-    expect(await binding.push().catch((error) => error)).toBe(failure);
+    expect(await binding.push().catch((error: unknown) => error)).toBe(failure);
     doc.getText("html").insert(6, " later");
-    expect(await binding.unobserve().catch((error) => error)).toBe(failure);
+    expect(await binding.unobserve().catch((error: unknown) => error)).toBe(failure);
     expect(writes).toBe(1);
     expect(doc.getText("html").toString()).toBe("remote later");
   } finally {
@@ -274,10 +284,13 @@ test("a new host publishes paired HTML and tree while an old peer edits only HTM
     host,
     {
       collabRead: () => current,
-      collabCheckpoint: async () => {
-        throw new Error("new Page must capture HTML and tree together");
+      collabCheckpoint: () => {
+        return fixturePromise(() => {
+          throw new Error("new Page must capture HTML and tree together");
+        });
       },
-      collabCheckpointDocument: async () => ({ html: current, treeBody: `tree:${current}` }),
+      collabCheckpointDocument: () =>
+        fixturePromise(() => ({ html: current, treeBody: `tree:${current}` })),
       collabWrite: (html) => {
         current = html;
       },
@@ -328,8 +341,9 @@ test("HTML observers see the matching tree snapshot in the same Yjs transaction"
     doc,
     {
       collabRead: () => current,
-      collabCheckpoint: async () => current,
-      collabCheckpointDocument: async () => ({ html: current, treeBody: `tree:${current}` }),
+      collabCheckpoint: () => fixturePromise(() => current),
+      collabCheckpointDocument: () =>
+        fixturePromise(() => ({ html: current, treeBody: `tree:${current}` })),
       collabWrite: () => {},
     },
     applyTextDiff,
@@ -358,10 +372,13 @@ test("failed paired capture leaves both peer channels at the previous revision",
     doc,
     {
       collabRead: () => current,
-      collabCheckpoint: async () => current,
-      collabCheckpointDocument: async () => {
-        if (captures++ > 0) throw failure;
-        return { html: current, treeBody: `tree:${current}` };
+      collabCheckpoint: () => fixturePromise(() => current),
+      collabCheckpointDocument: () => {
+        return fixturePromise(() => {
+          // oxlint-disable-next-line typescript/only-throw-error -- Preserve a non-Error structural checkpoint rejection.
+          if (captures++ > 0) throw failure;
+          return { html: current, treeBody: `tree:${current}` };
+        });
       },
       collabWrite: () => {},
     },
@@ -371,7 +388,7 @@ test("failed paired capture leaves both peer channels at the previous revision",
     await binding.seed();
     binding.observe();
     current = "<p>Unpublished</p>";
-    expect(await binding.push().catch((error) => error)).toBe(failure);
+    expect(await binding.push().catch((error: unknown) => error)).toBe(failure);
     expect(doc.getText("html").toString()).toBe("<p>Initial</p>");
     expect(doc.getMap("page-tree-v1").get("snapshot")).toEqual({
       html: "<p>Initial</p>",
@@ -393,7 +410,7 @@ test("new peers receive matching tree, while old-peer edits and malformed trees 
     receiver,
     {
       collabRead: () => current,
-      collabCheckpoint: async () => current,
+      collabCheckpoint: () => fixturePromise(() => current),
       collabWrite: (html) => {
         current = html;
         writes.push(`html:${html}`);
@@ -479,17 +496,19 @@ test("map-only structural revisions reach the editor while old HTML edits leave 
     doc,
     {
       collabRead: () => html,
-      collabCheckpoint: async () => html,
+      collabCheckpoint: () => fixturePromise(() => html),
       collabWrite: () => {
         throw new Error("equal HTML must not be reloaded");
       },
       collabWriteStructuralTree: (snapshot) =>
         receivePagePeerStructuralSnapshot(snapshot, policy, {
-          receiveTree: async (root, options) => {
-            receipts.push(
-              `${options.adoptEquivalentStructure}:${root.childNodes[0].childNodes.length}`,
-            );
-            return html;
+          receiveTree: (root, options) => {
+            return fixturePromise(() => {
+              receipts.push(
+                `${String(options.adoptEquivalentStructure)}:${String(root.childNodes[0].childNodes.length)}`,
+              );
+              return html;
+            });
           },
         }).then(() => {}),
     },
@@ -539,7 +558,7 @@ test("map-only revisions serialize receipts and supersede a pending local captur
     doc,
     {
       collabRead: () => html,
-      collabCheckpoint: async () => html,
+      collabCheckpoint: () => fixturePromise(() => html),
       collabCheckpointDocument: () =>
         new Promise((resolve) => {
           releaseCapture = resolve;
@@ -561,7 +580,7 @@ test("map-only revisions serialize receipts and supersede a pending local captur
     expect(receipts).toEqual(["one"]);
     releaseCapture({ html, treeBody: "local" });
     releaseReceipt();
-    expect(await pending.catch((error) => (error as Error).message)).toBe(
+    expect(await pending.catch((error: unknown) => (error as Error).message)).toBe(
       "Page sharing snapshot superseded by remote edit",
     );
     expect(receipts).toEqual(["one", "two"]);

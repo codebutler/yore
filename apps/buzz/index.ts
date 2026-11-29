@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -18,6 +20,7 @@ import {
 } from "../../sdk/system/windows/toolkit-app.ts";
 import {
   closeWindow,
+  destroyWindowGroup,
   showWindowGroup,
   hideWindowGroup,
   requestAttention,
@@ -144,7 +147,13 @@ function createScriptsStorage(): ScriptsStorage {
   return {
     getDisabled(): Set<unknown> {
       try {
-        return new Set(JSON.parse(readLocalStorage(SCRIPTS_DISABLED_KEY) || "[]"));
+        const decoded: unknown = JSON.parse(readLocalStorage(SCRIPTS_DISABLED_KEY) || "[]");
+        if (typeof decoded === "string") return new Set(decoded);
+        if (Array.isArray(decoded)) {
+          const entries: readonly unknown[] = decoded;
+          return new Set(entries);
+        }
+        return new Set();
       } catch {
         return new Set();
       }
@@ -155,6 +164,38 @@ function createScriptsStorage(): ScriptsStorage {
   };
 }
 
+/** Network/tray notifications have no awaiting caller; retain their real
+ * failures through Buzz's domain diagnostic route. */
+function observeBuzzFailure(completion: Promise<unknown>, label: string): void {
+  void completion.then(undefined, async (error: unknown) => {
+    const logger: { error(...args: unknown[]): unknown } = console;
+    try {
+      await logger.error(label, error);
+    } catch {
+      // Reporting failure cannot create a second detached rejection.
+    }
+  });
+}
+
+/** Join already admitted cleanup, retaining Promise.all's first observed
+ * rejection while allowing every other resource to finish retiring. */
+async function settleBuzzCleanup(
+  completions: readonly (Promise<unknown> | null | undefined)[],
+  primary?: { reason: unknown },
+): Promise<void> {
+  let first = primary;
+  await Promise.all(
+    completions.map(async (completion) => {
+      try {
+        await completion;
+      } catch (reason) {
+        first ??= { reason };
+      }
+    }),
+  );
+  if (first) throw first.reason;
+}
+
 export function create() {
   const store = createBuzzStore();
   let signedOn = false;
@@ -162,6 +203,7 @@ export function create() {
   let autoConnectAttempted = false;
   let signingOn = false;
   let disposed = false;
+  const readDisposed = () => disposed;
   let serviceHeld = false;
   let serviceRelease: Promise<void> | null = null;
 
@@ -177,6 +219,48 @@ export function create() {
   const imWins = new Map<string, WinHandle>();
   const imViews = new Map<string, ReturnType<typeof buildImView>>();
   const roomWins = new Map<string, WinHandle>();
+  interface RoomWindowLifetime {
+    revoked: boolean;
+    finished: boolean;
+    readonly pending: Set<Promise<WinHandle>>;
+    receipt?: Promise<void>;
+  }
+  const newRoomWindowLifetime = (): RoomWindowLifetime => ({
+    revoked: false,
+    finished: false,
+    pending: new Set(),
+  });
+  let roomWindowLifetime = newRoomWindowLifetime();
+  const roomWindowOwners = new WeakMap<WinHandle, RoomWindowLifetime>();
+  function revokeRoomWindowStartups(): Promise<void> {
+    const lifetime = roomWindowLifetime;
+    if (lifetime.receipt) return lifetime.receipt;
+    lifetime.revoked = true;
+    lifetime.receipt = Promise.resolve().then(async () => {
+      try {
+        while (lifetime.pending.size) await Promise.allSettled(lifetime.pending);
+      } finally {
+        lifetime.finished = true;
+      }
+    });
+    return lifetime.receipt;
+  }
+  function retireRoomWindow(
+    slug: string,
+    window: WinHandle,
+    value: ReturnType<typeof buildRoomView> | undefined,
+    lifetime: RoomWindowLifetime,
+  ): void {
+    const owner = roomWindowOwners.get(window);
+    // Instance mounting can hand two requests the same frame. A newer
+    // admitted generation owns that frame now; the old request cannot tear it down.
+    if (owner && owner !== lifetime) return;
+    if (roomWins.get(slug) === window) roomWins.delete(slug);
+    if (roomViews.get(slug) === value) roomViews.delete(slug);
+    value?.dispose();
+    destroyWindowGroup(window);
+  }
+
   const roomViews = new Map<string, ReturnType<typeof buildRoomView>>();
 
   // Dialog singletons.
@@ -203,12 +287,14 @@ export function create() {
       label: trayLabel(),
       icon: "px-buzz",
     });
-    onTrayClick("buzz", () => toggleAppVisibility("buzz"));
+    onTrayClick("buzz", () => {
+      observeBuzzFailure(toggleAppVisibility("buzz"), "[buzz] tray visibility failed");
+    });
     onTrayContextMenu("buzz", (e) =>
       openContextMenu(
         e.x,
         e.y,
-        new Menu().add(new Menu("Quit").onClick(() => void quitApp("buzz"))),
+        new Menu().add(new Menu("Quit").onClick(() => quitApp("buzz"))),
         desktopEnvironment(),
       ),
     );
@@ -230,9 +316,18 @@ export function create() {
           noMaximize: true,
           noResize: true,
           center: true,
-          onClose: () => quitApp("buzz"),
+          onClose: async () => {
+            await quitApp("buzz");
+          },
         },
-        (window) => buildSignonView(window, { onSignOn: doSignOn, initialName }),
+        (window) =>
+          buildSignonView(window, {
+            onSignOn: (name) => {
+              const owner = environmentOf(window).retirement;
+              owner.own(doSignOn(name));
+            },
+            initialName,
+          }),
       );
       signonWin = win;
       signonHandle = value ?? null;
@@ -262,16 +357,16 @@ export function create() {
     try {
       await setScreenName(name);
       await ensureOnline();
-      if (disposed) return;
+      if (readDisposed()) return;
       h.setStatus("Contacting BuzzNet…");
       await sleep(SIGNON_PHASE_FLOOR_MS.contacting);
-      if (disposed) return;
+      if (readDisposed()) return;
       h.setStatus("Authenticating " + name + "…");
       await Promise.all([
         (async () => {
           await ensureBuzzService("app");
           serviceHeld = true;
-          if (disposed) {
+          if (readDisposed()) {
             serviceHeld = false;
             await releaseBuzzService("app");
             return;
@@ -281,13 +376,13 @@ export function create() {
         })(),
         sleep(SIGNON_PHASE_FLOOR_MS.authing),
       ]);
-      if (disposed) return;
+      if (readDisposed()) return;
       signedOnSetupDone = true;
       h.setStatus("Loading contacts…");
       await sleep(SIGNON_PHASE_FLOOR_MS.buddyList);
       h.setStatus("Signed on.");
       await sleep(SIGNON_PHASE_FLOOR_MS.done);
-      if (disposed) return;
+      if (readDisposed()) return;
       h.setBusy(false);
       await handleSignedOn();
     } catch (e) {
@@ -295,7 +390,7 @@ export function create() {
         serviceHeld = false;
         await releaseBuzzService("app");
       }
-      if (disposed) return;
+      if (readDisposed()) return;
       h.setBusy(false);
       h.setStatus("");
       // joinLobby/ensureOnline reject with YoreError codes.
@@ -326,7 +421,9 @@ export function create() {
           height: 420,
           // Two default desktop-icon columns occupy the right edge.
           defaultRightInset: 260,
-          onClose: () => hide(),
+          onClose: () => {
+            hide();
+          },
         },
         (window) =>
           buildBuddyListView(window, {
@@ -350,28 +447,28 @@ export function create() {
   }
 
   const buddyCallbacks = {
-    onSignOff: () => void handleSignOff({}),
-    onOpenPrefs: () => void openPrefsDialog(),
-    onOpenIm: (pubkey: string) => void openImWindow(pubkey),
-    onOpenRoom: (slug: string) => void openRoomWindow(slug),
+    onSignOff: () => handleSignOff({}),
+    onOpenPrefs: () => openPrefsDialog(),
+    onOpenIm: (pubkey: string) => openImWindow(pubkey),
+    onOpenRoom: (slug: string) => openRoomWindow(slug),
     onRoomContext: (slug: string, point: { x: number; y: number }) => {
       openContextMenu(
         point.x,
         point.y,
-        new Menu().add(new Menu("Topic").onClick(() => void setRoomTopic(slug))),
+        new Menu().add(new Menu("Topic").onClick(() => setRoomTopic(slug))),
         desktopEnvironment(),
       );
     },
-    onOpenJoinChat: () => void openJoinDialog(),
-    onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
-    onWarn: (pubkey: string) => void warnAction(pubkey, buddyWin),
-    onAddBuddy: (pubkey: string, name: string) => void store.addBuddy(pubkey, name),
-    onRemoveBuddy: (pubkey: string) => void store.removeBuddy(pubkey),
-    onBlock: (pubkey: string, name: string) => void store.blockBuddy(pubkey, name),
-    onAddToAddressBook: (pubkey: string, name: string) => void addToAddressBook(pubkey, name),
+    onOpenJoinChat: () => openJoinDialog(),
+    onOpenGetInfo: (pubkey: string) => openGetinfo(pubkey),
+    onWarn: (pubkey: string) => warnAction(pubkey, buddyWin),
+    onAddBuddy: (pubkey: string, name: string) => store.addBuddy(pubkey, name),
+    onRemoveBuddy: (pubkey: string) => store.removeBuddy(pubkey),
+    onBlock: (pubkey: string, name: string) => store.blockBuddy(pubkey, name),
+    onAddToAddressBook: (pubkey: string, name: string) => addToAddressBook(pubkey, name),
     onScriptsMenu: (bounds: { left: number; bottom: number }) => void openScriptsMenu(bounds),
-    onSetStatus: (v: string) => void setMyStatus(v),
-    onAwayPicked: () => void openAwayDialog(),
+    onSetStatus: (v: string) => setMyStatus(v),
+    onAwayPicked: () => openAwayDialog(),
     onMeetingSharingMenu: (point: { x: number; y: number }) => {
       openContextMenu(
         point.x,
@@ -394,14 +491,14 @@ export function create() {
         point.x,
         point.y,
         new Menu().replaceItems([
-          new Menu("Send Instant Message").onClick(() => void openImWindow(target.pubkey)),
-          new Menu("Get Info").onClick(() => void openGetinfo(target.pubkey)),
-          new Menu("Warn").onClick(() => void warnAction(target.pubkey, buddyWin)),
+          new Menu("Send Instant Message").onClick(() => openImWindow(target.pubkey)),
+          new Menu("Get Info").onClick(() => openGetinfo(target.pubkey)),
+          new Menu("Warn").onClick(() => warnAction(target.pubkey, buddyWin)),
           isBuddy
-            ? new Menu("Remove Contact").onClick(() => void store.removeBuddy(target.pubkey))
-            : new Menu("Add Contact").onClick(() => void store.addBuddy(target.pubkey, name)),
-          new Menu("Add to Address Book").onClick(() => void addToAddressBook(target.pubkey, name)),
-          new Menu("Block").onClick(() => void store.blockBuddy(target.pubkey, name)),
+            ? new Menu("Remove Contact").onClick(() => store.removeBuddy(target.pubkey))
+            : new Menu("Add Contact").onClick(() => store.addBuddy(target.pubkey, name)),
+          new Menu("Add to Address Book").onClick(() => addToAddressBook(target.pubkey, name)),
+          new Menu("Block").onClick(() => store.blockBuddy(target.pubkey, name)),
         ]),
         desktopEnvironment(),
       );
@@ -457,10 +554,22 @@ export function create() {
   // Per-window callbacks: an IM window's Warn/Block confirms sheet onto that
   // conversation's own window, not whatever else happens to be focused.
   const imCallbacksFor = (win: WinHandle) => ({
-    onWarn: (pubkey: string) => void warnAction(pubkey, win),
-    onBlock: (pubkey: string) => void blockAction(pubkey, win),
-    onGetInfo: (pubkey: string) => void openGetinfo(pubkey),
-    onInspectSignature: (message: ImMsg, peer: string) => void inspectImSignature(message, peer),
+    onWarn: (pubkey: string) => {
+      const owner = environmentOf(win).retirement;
+      owner.own(warnAction(pubkey, win));
+    },
+    onBlock: (pubkey: string) => {
+      const owner = environmentOf(win).retirement;
+      owner.own(blockAction(pubkey, win));
+    },
+    onGetInfo: (pubkey: string) => {
+      const owner = environmentOf(win).retirement;
+      owner.own(openGetinfo(pubkey));
+    },
+    onInspectSignature: (message: ImMsg, peer: string) => {
+      const owner = environmentOf(win).retirement;
+      owner.own(inspectImSignature(message, peer));
+    },
   });
 
   async function inspectImSignature(message: ImMsg, peer: string): Promise<void> {
@@ -473,12 +582,12 @@ export function create() {
     if (
       !result.valid ||
       payload?.type !== "yore.buzz.im" ||
-      payload?.signer !== expectedSigner ||
-      payload?.toPubkey !== expectedRecipient ||
-      payload?.msgId !== message.msgId ||
-      payload?.ts !== (message.signedTs ?? message.ts) ||
-      payload?.proofVersion !== 1 ||
-      !storedChatSigvMatches(payload?.sigv) ||
+      payload.signer !== expectedSigner ||
+      payload.toPubkey !== expectedRecipient ||
+      payload.msgId !== message.msgId ||
+      payload.ts !== (message.signedTs ?? message.ts) ||
+      payload.proofVersion !== 1 ||
+      !storedChatSigvMatches(payload.sigv) ||
       JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
     ) {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
@@ -542,18 +651,29 @@ export function create() {
     const next = await promptDialog("Set room topic:", {
       parent: roomWindow,
       title: "Topic",
-      defaultValue: room.topic ?? "",
+      defaultValue: room.topic,
       trim: false,
     });
     if (next !== null) await room.setTopic(next);
   }
 
   const roomCallbacksFor = (win: WinHandle) => ({
-    onOpenIm: (pubkey: string) => void openImWindow(pubkey),
-    onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
-    onSendInvite: (pubkey: string) => void sendInvite(pubkey, win),
-    onInspectSignature: (message: RoomMsg, room: string) =>
-      void inspectRoomSignature(message, room),
+    onOpenIm: (pubkey: string) => {
+      const owner = environmentOf(win).retirement;
+      owner.own(openImWindow(pubkey));
+    },
+    onOpenGetInfo: (pubkey: string) => {
+      const owner = environmentOf(win).retirement;
+      owner.own(openGetinfo(pubkey));
+    },
+    onSendInvite: (pubkey: string) => {
+      const owner = environmentOf(win).retirement;
+      owner.own(sendInvite(pubkey, win));
+    },
+    onInspectSignature: (message: RoomMsg, room: string) => {
+      const owner = environmentOf(win).retirement;
+      owner.own(inspectRoomSignature(message, room));
+    },
   });
 
   async function inspectRoomSignature(message: RoomMsg, room: string): Promise<void> {
@@ -584,17 +704,55 @@ export function create() {
     await inspectProof(message.proof);
   }
 
-  async function openRoomWindow(slug: string, password?: string | null): Promise<WinHandle> {
+  function openRoomWindow(slug: string, password?: string | null): Promise<WinHandle> {
+    if (readDisposed()) return Promise.reject(new Error("Buzz has quit"));
+    if (roomWindowLifetime.revoked && roomWindowLifetime.finished)
+      roomWindowLifetime = newRoomWindowLifetime();
+    const lifetime = roomWindowLifetime;
+    const completion = mountRoomWindow(slug, password, lifetime);
+    lifetime.pending.add(completion);
+    // The original caller owns startup failure. Revocation joins its settlement.
+    void completion.then(
+      () => {
+        lifetime.pending.delete(completion);
+      },
+      () => {
+        lifetime.pending.delete(completion);
+      },
+    );
+    return completion;
+  }
+  async function mountRoomWindow(
+    slug: string,
+    password: string | null | undefined,
+    lifetime: RoomWindowLifetime,
+  ): Promise<WinHandle> {
+    const stale = () => lifetime.revoked || readDisposed();
     const existing = roomWins.get(slug);
     if (existing) {
+      const existingView = roomViews.get(slug);
       if (password !== undefined) {
         try {
           await store.openRoom(slug, password);
         } catch (error) {
+          if (stale()) {
+            observeBuzzFailure(
+              promiseFrom(() => {
+                throw error;
+              }),
+              "[buzz] retired room startup failed",
+            );
+            retireRoomWindow(slug, existing, existingView, lifetime);
+            return existing;
+          }
           await alertDialog(error instanceof Error ? error.message : "Unable to join the room.", {
             parent: existing,
           });
         }
+      }
+      if (stale()) {
+        retireRoomWindow(slug, existing, existingView, lifetime);
+        return existing;
       }
       showWindowGroup(existing);
       return existing;
@@ -613,22 +771,44 @@ export function create() {
       (window) => buildRoomView(window, { store, slug, cb: roomCallbacksFor(window) }),
     );
     const winEl = win;
+    if (stale()) {
+      retireRoomWindow(slug, win, value, lifetime);
+      return win;
+    }
+    roomWindowOwners.set(win, lifetime);
     roomWins.set(slug, winEl);
     roomViews.set(slug, value);
+    const roomRetirement = environmentOf(win).retirement;
+    // Admit the exact conversation synchronously, before its join can yield.
+    const conversation = store.roomConvo(slug);
     onWindowClose(win, () => {
-      roomWins.delete(slug);
-      roomViews.delete(slug);
+      if (roomWins.get(slug) === win) roomWins.delete(slug);
+      if (roomViews.get(slug) === value) roomViews.delete(slug);
       value.dispose();
-      void store.closeRoom(slug);
+      roomRetirement.own(store.closeRoom(slug, conversation));
     });
     try {
       await store.openRoom(slug, password ?? null);
     } catch (error) {
+      if (stale()) {
+        observeBuzzFailure(
+          promiseFrom(() => {
+            throw error;
+          }),
+          "[buzz] retired room startup failed",
+        );
+        retireRoomWindow(slug, win, value, lifetime);
+        return win;
+      }
       await alertDialog(error instanceof Error ? error.message : "Unable to join the room.", {
         parent: winEl,
       });
-      closeWindow(win);
+      await closeWindow(win);
       return winEl;
+    }
+    if (stale()) {
+      retireRoomWindow(slug, win, value, lifetime);
+      return win;
     }
     showWindowGroup(winEl);
     value.focusInput();
@@ -678,20 +858,23 @@ export function create() {
       } else if (room.isOp(me)) {
         settle();
         void room
-          .setTopic(opts.topic!)
-          .then((applied) =>
-            report(applied ? "applied" : "skipped", applied ? undefined : "not op"),
-          )
-          .catch(() => report("skipped", "topic failed"));
+          .setTopic(opts.topic)
+          .then((applied) => {
+            report(applied ? "applied" : "skipped", applied ? undefined : "not op");
+          })
+          .catch(() => {
+            report("skipped", "topic failed");
+          });
       }
     };
     offMembers = room.onMembersChange(tryTopic);
     tryTopic();
-    if (!settled)
+    const isSettled = () => settled;
+    if (!isSettled())
       timeout = setTimeout(() => {
         if (settled) return;
         tryTopic();
-        if (!settled) {
+        if (!isSettled()) {
           settle();
           report("skipped", "op unavailable after 10 seconds");
         }
@@ -733,8 +916,9 @@ export function create() {
       await alertDialog("That user is missing encryption key.", { parent: from });
       return;
     }
-    const id = currentIdentity()!;
-    const inner = { roomSlug: slug, fromName: id.screenName!, password, ts: Date.now() };
+    const id = currentIdentity();
+    if (!id) throw new TypeError("Cannot send a chat invitation without a current identity");
+    const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
     const envelope = await encryptForPeerAsMe(inner, rec.ecdhPubkey);
     const sig = await signAsMe(envelope);
     const actions = getLobbyActions();
@@ -894,7 +1078,10 @@ export function create() {
           warningLevel: warnLevel(pubkey),
         }),
     );
-    if (value) onWindowClose(win, () => value.dispose());
+    if (value)
+      onWindowClose(win, () => {
+        value.dispose();
+      });
     showWindowGroup(win);
   }
 
@@ -922,7 +1109,10 @@ export function create() {
           onClose: () => void closeWindow(win),
         }),
     );
-    if (value) onWindowClose(win, () => value.dispose());
+    if (value)
+      onWindowClose(win, () => {
+        value.dispose();
+      });
     showWindowGroup(win);
   }
 
@@ -930,7 +1120,7 @@ export function create() {
   let signedOnSetupDone = false;
   function onActionsReady(): void {
     wireLobbyHandlers();
-    broadcastPresence();
+    observeBuzzFailure(broadcastPresence(), "[buzz] presence broadcast failed");
   }
 
   /**
@@ -992,7 +1182,14 @@ export function create() {
       sigv: 2 as const,
     };
     const sig = await signAsMe(payload);
-    const proof = await createImProof(payload, currentIdentity()!.pubkey);
+    const proof = await createImProof(
+      payload,
+      (() => {
+        const id = currentIdentity();
+        if (!id) throw new TypeError("Cannot sign an away reply without a current identity");
+        return id.pubkey;
+      })(),
+    );
     try {
       await actions.sendIm({ ...payload, sig, proof }, peerId);
     } catch {}
@@ -1028,7 +1225,8 @@ export function create() {
         screenName: "?",
       };
       // IMs addressed to a proxy guest identity are handled by chat-bridge.
-      const me = currentIdentity()!;
+      const me = currentIdentity();
+      if (!me) throw new TypeError("Cannot receive a private message without a current identity");
       if (inner.toPubkey !== me.pubkey) return;
       log("im recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       // Verified above over the bytes the peer sent; only now reduce the body
@@ -1058,7 +1256,10 @@ export function create() {
       const win = imWins.get(rec.pubkey);
       if (!win || isNew) {
         await openImWindow(rec.pubkey, { focus: false, front: false });
-        requestAttention(imWins.get(rec.pubkey)!);
+        const opened = imWins.get(rec.pubkey);
+        if (!opened)
+          throw new TypeError("Private message window disappeared before requesting attention");
+        requestAttention(opened);
       } else if (!(win.isActive() && !win.isMinimized())) {
         requestAttention(win);
       }
@@ -1081,14 +1282,14 @@ export function create() {
       if (!payload || typeof payload !== "object") return;
       const { sig, ...rest } = payload as Partial<ReadEnvelope>;
       if (!sig) return;
-      const inner = rest as ReadPayload;
+      const inner = rest as Partial<ReadPayload>;
       const rec = await senderFor(peerId, inner, sig, "read");
       if (!rec) return;
       await store.readIm(rec.pubkey, inner.msgIds || []);
     });
 
     actions.recvInvite(async (envelope, peerId) => {
-      if (!envelope || typeof envelope !== "object") return;
+      if (typeof envelope !== "object" || envelope === null) return;
       // Try each identity on this peer — invite ECDH key is per-identity.
       const candidates = senderCandidatesForPeer(
         peerId,
@@ -1175,8 +1376,12 @@ export function create() {
     if (!unsubPresence) unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, onPresenceChanged);
     unsubSaver = screensaverActive.on((active: boolean, prev: boolean | undefined) => {
       if (prev === undefined) return;
-      if (active) beginAutoAway("Away from keyboard (screen saver).");
-      else endAutoAway();
+      if (active)
+        observeBuzzFailure(
+          beginAutoAway("Away from keyboard (screen saver)."),
+          "[buzz] auto-away failed",
+        );
+      else observeBuzzFailure(endAutoAway(), "[buzz] ending auto-away failed");
     });
     setupDisconnectionDetection();
     // Startup has no user gesture; browser audio may stay suspended until a click.
@@ -1201,26 +1406,36 @@ export function create() {
     }
     void doorSlam().catch(() => {});
     await sleep(80);
-    if (disposed) return;
+    if (readDisposed()) return;
     // Refcounted — keeps the lobby up if a guest IRC/AIM proxy session is live.
     serviceHeld = false;
     serviceRelease = releaseBuzzService("app");
     await serviceRelease;
     serviceRelease = null;
-    if (disposed) return;
+    if (readDisposed()) return;
     closeAllConversationWindows();
-    store.revokeAll();
-    signedOn = false;
-    signingOff = false;
-    refreshTrayLabel();
-    if (buddyWin) hideWindowGroup(buddyWin);
-    setTimeout(() => {
-      if (disposed) return;
-      showSignon().then(() => {
+    const roomWindowsRetired = revokeRoomWindowStartups();
+    const roomsRetired = store.revokeAll();
+    let primary: { reason: unknown } | undefined;
+    try {
+      signedOn = false;
+      signingOff = false;
+      refreshTrayLabel();
+      if (buddyWin) hideWindowGroup(buddyWin);
+      setTimeout(() => {
         if (disposed) return;
-        if (reason) signonHandle?.setError(reason);
-      });
-    }, 80);
+        observeBuzzFailure(
+          showSignon().then(() => {
+            if (readDisposed()) return;
+            if (reason) signonHandle?.setError(reason);
+          }),
+          "[buzz] sign-on window failed",
+        );
+      }, 80);
+    } catch (reason) {
+      primary = { reason };
+    }
+    await settleBuzzCleanup([roomsRetired, roomWindowsRetired], primary);
   }
 
   function closeAllConversationWindows(): void {
@@ -1271,7 +1486,8 @@ export function create() {
       lastHiddenAt = Date.now();
       return;
     }
-    if (lastHiddenAt && Date.now() - lastHiddenAt > SUSPENSION_THRESHOLD_MS) broadcastPresence();
+    if (lastHiddenAt && Date.now() - lastHiddenAt > SUSPENSION_THRESHOLD_MS)
+      observeBuzzFailure(broadcastPresence(), "[buzz] presence broadcast failed");
     lastHiddenAt = 0;
   }
 
@@ -1343,7 +1559,7 @@ export function create() {
         await netRejoinLobby({
           onActionsReady: () => {
             wireLobbyHandlers();
-            broadcastPresence();
+            observeBuzzFailure(broadcastPresence(), "[buzz] presence broadcast failed");
           },
         });
         lastInboundTs = Date.now();
@@ -1367,7 +1583,6 @@ export function create() {
         !gained ||
         !buzzFlag("shareMeetings") ||
         getMyStatus() === "invisible" ||
-        !meeting ||
         getAppValue("buzz", "meetingNoticeShown")
       )
         return;
@@ -1426,9 +1641,9 @@ export function create() {
     }
   }
 
-  function openIm(arg: string | { pubkey?: string }): void {
+  function openIm(arg: string | { pubkey?: string } | null | undefined): void {
     const pubkey = typeof arg === "string" ? arg : arg?.pubkey;
-    if (pubkey) void openImWindow(pubkey);
+    if (pubkey) observeBuzzFailure(openImWindow(pubkey), "[buzz] opening private message failed");
   }
 
   async function onQuit(): Promise<void> {
@@ -1472,10 +1687,20 @@ export function create() {
         hideWindowGroup(signonWin);
       } catch {}
     }
-    store.revokeAll();
-    buzzScripts.dispose();
-    removeTray("buzz");
-    if (releaseService) await releaseService;
+    const roomWindowsRetired = revokeRoomWindowStartups();
+    const roomsRetired = store.revokeAll();
+    let scriptsRetired: ReturnType<typeof buzzScripts.dispose> | undefined;
+    let primary: { reason: unknown } | undefined;
+    try {
+      scriptsRetired = buzzScripts.dispose();
+      removeTray("buzz");
+    } catch (reason) {
+      primary = { reason };
+    }
+    await settleBuzzCleanup(
+      [scriptsRetired, releaseService, roomsRetired, roomWindowsRetired],
+      primary,
+    );
   }
 
   return { show, hide, isVisible, onQuit, openIm, openRoom };

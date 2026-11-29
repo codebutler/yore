@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createVM, type WrenDebugPause } from "../../sdk/wren/index.ts";
 import { deferred, tick, until } from "../../sdk/wren/test-vm.ts";
 import { createWrenErrorPrinter } from "../../sdk/wren/diagnostics.ts";
@@ -10,6 +10,16 @@ import {
   stopVM,
   type ScribeRuntimeState,
 } from "./store.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 function entry(source = "") {
   const output: string[] = [];
@@ -178,7 +188,9 @@ Timers.after(5) {
         stdlib: true,
         hosts: { bindings: [], onBindings: hooks.onBindings, onBlockSettled: hooks.onBlockSettled },
         ...(thread === "worker" ? { debug: { blocks: {}, onPause: () => {} } } : {}),
-        onError: (type, module, line, message) => hooks.onError({ type, module, line, message }),
+        onError: (type, module, line, message) => {
+          hooks.onError({ type, module, line, message });
+        },
       });
       try {
         expect(await vm.interpret("null.missing()")).toBe(2);
@@ -191,7 +203,7 @@ Timers.after(5) {
         );
         expect(s.output).toContain(`main:3: ${label}`);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     },
   );
@@ -204,7 +216,9 @@ Timers.after(5) {
       stdlib: true,
       hosts: { bindings: [], onBindings: hooks.onBindings, onBlockSettled: hooks.onBlockSettled },
       ...(thread === "worker" ? { debug: { blocks: {}, onPause: () => {} } } : {}),
-      onError: (type, module, line, message) => hooks.onError({ type, module, line, message }),
+      onError: (type, module, line, message) => {
+        hooks.onError({ type, module, line, message });
+      },
     });
     try {
       expect(
@@ -219,7 +233,7 @@ Time.sleep(60)
       hooks.flush();
       expect(s.output[0]).toContain("Runtime error in after(_,_) block argument");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

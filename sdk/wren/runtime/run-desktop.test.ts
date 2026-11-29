@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../std/promise.ts";
+import { required as strictFixture } from "../../std/testing/required.ts";
 // Made visuals run through the real VM and generated wallpaper service.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bindAppRuntime } from "../../system/apps.ts";
@@ -16,6 +18,16 @@ import { recordingWindowEnvironment } from "../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { attachHostServices } from "../../gui/internal/host-services.ts";
 import { closeWindowPresentation } from "../../system/windows/internal/window-presentation-state.ts";
+import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 const host = recordingWindowEnvironment(1024, 720, { host: null });
 const releases: (() => void)[] = [];
@@ -41,11 +53,13 @@ beforeAll(() => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => promiseFrom(() => true) },
         // The run's process record only: nothing here launches an app.
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return promiseFrom(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     ),
@@ -75,8 +89,12 @@ beforeAll(() => {
   });
   releases.push(
     bindWindowMounts(mounts),
-    () => mounts.dispose(),
-    () => system.dispose(),
+    () => {
+      mounts.dispose();
+    },
+    () => {
+      system.dispose();
+    },
   );
 });
 afterAll(() => {
@@ -89,7 +107,7 @@ function project(): ProjectDoc {
     p,
     "f_1",
     setCode(
-      p.forms[0]!.doc,
+      strictFixture(p.forms[0], "expected p.forms[0]").doc,
       `import "gui/form" for Form
 class Form1 is Form {
   Form_Load() { System.print("ready") }
@@ -105,7 +123,10 @@ class Form1 is Form {
 }`,
     ),
   );
-  const second = addControl(p.forms[1]!.doc, "Button", { id: "c_2", rect: { x: 10, y: 10 } });
+  const second = addControl(strictFixture(p.forms[1], "expected p.forms[1]").doc, "Button", {
+    id: "c_2",
+    rect: { x: 10, y: 10 },
+  });
   p = replaceForm(
     p,
     "f_2",
@@ -201,7 +222,10 @@ test("disposing the generated layer unloads its Form; a secondary Form and new l
       () =>
         printed.includes("detail-shown") && system.windows().some((w) => w.getTitle() === "Form2"),
     );
-    const detail = system.windows().find((w) => w.getTitle() === "Form2")!;
+    const detail = strictFixture(
+      system.windows().find((w) => w.getTitle() === "Form2"),
+      'expected system.windows().find((w) => w.getTitle() === "Form2")',
+    );
     expect(detail.lifecycle).toBe("mounted");
     handle.evaluate("Forms.Form1.layer_.dispose()");
     await until(() => printed.includes("unloaded"));

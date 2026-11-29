@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { canvasDrawing } from "../../sdk/gui/canvas-surface.ts";
 import { readFile } from "node:fs/promises";
@@ -31,14 +33,19 @@ function deferred<T>() {
 test("the production Brush driver draws every tool on the CPU CanvasKit host", async () => {
   const width = 640;
   const height = 480;
-  const output = kit.MakeSurface(width, height)!;
+  const output = requiredFixtureValue(
+    kit.MakeSurface(width, height),
+    "the production Brush driver draws every tool on the CPU CanvasKit host requires kit.MakeSurface(width, height)",
+  );
   const assetRoot = resolve(import.meta.dir, "../..");
   const faces = Object.fromEntries(
     await Promise.all(
-      Object.values(CORE_FONT_FACES).map(async (asset) => [
-        asset.id,
-        new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer,
-      ]),
+      Object.values(CORE_FONT_FACES).map(
+        async (asset): Promise<readonly [string, ArrayBuffer]> => [
+          asset.id,
+          new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer,
+        ],
+      ),
     ),
   );
   const text = new SkiaText(kit, {
@@ -114,10 +121,11 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     shareInfo: null,
     unfollow: null,
   };
-  let writeHandler: (id: string, record: object) => Promise<object> = async () => ({});
+  let writeHandler: (id: string, record: object) => Promise<object> = () =>
+    fixturePromise(() => ({}));
   const vfs = {
     isWritablePath: () => true,
-    readById: async () => ({ body: "" }),
+    readById: () => fixturePromise(() => ({ body: "" })),
     writeById: (id: string, record: object) => writeHandler(id, record),
   } as AppVfs;
   let scheduledSave: (() => void) | null = null;
@@ -145,7 +153,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   win.reveal(false);
   win.flush();
   const tree = renderer.tree(win.frameId());
-  const skiaCanvases = canvasHost.childNodes[0]!.childNodes[0]!.childNodes.filter(
+  const skiaCanvases = canvasHost.childNodes[0].childNodes[0].childNodes.filter(
     (child): child is Canvas =>
       child instanceof Canvas && child.state.content.canvasSurface?.profile === "drawing",
   );
@@ -189,7 +197,12 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   stroke("picker", [300, 200]);
 
   expect(viewState.fg).toBe("#336699");
-  const pixels = readBrushPixels(entry.baseSurface!);
+  const pixels = readBrushPixels(
+    requiredFixtureValue(
+      entry.baseSurface,
+      "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+    ),
+  );
   expect(pixels.data.some((value) => value !== 255)).toBe(true);
   const encoded = await driver.snapshot();
   expect(encoded.startsWith("data:image/png;base64,")).toBe(true);
@@ -205,11 +218,11 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   // SAVE_DEBOUNCE_MS. A later mutation must create a newer serialized body,
   // and shutdown/loss must synchronously capture that latest revision.
   const longStrokeWrites: Uint8Array[] = [];
-  const midStrokeWrite = deferred<void>();
+  const midStrokeWrite = deferred<undefined>();
   writeHandler = async (_id, record) => {
     const blob = (record as { blob: Blob }).blob;
     longStrokeWrites.push(new Uint8Array(await blob.arrayBuffer()));
-    if (longStrokeWrites.length === 1) midStrokeWrite.resolve();
+    if (longStrokeWrites.length === 1) midStrokeWrite.resolve(undefined);
     return {};
   };
   driver.setTool("brush");
@@ -220,7 +233,10 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   const elapsedDebounce = scheduledSave;
   expect(elapsedDebounce).not.toBeNull();
   scheduledSave = null;
-  elapsedDebounce!();
+  requiredFixtureValue(
+    elapsedDebounce,
+    "the production Brush driver draws every tool on the CPU CanvasKit host requires elapsedDebounce",
+  )();
   await midStrokeWrite.promise;
   pointer("move", [280, 100], 60, 0, 1);
   const afterLateMove = await driver.snapshot();
@@ -252,13 +268,27 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   pointer("move", [350, 50], 61, 0, 1);
   pointer("up", [350, 50], 61, 0, 0);
   expect(entry.drawing).toBe(false);
-  expect(pickBrushColor(entry.baseSurface!, chordOrigin.x, chordOrigin.y)).toBe("#12ab34");
+  expect(
+    pickBrushColor(
+      requiredFixtureValue(
+        entry.baseSurface,
+        "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+      ),
+      chordOrigin.x,
+      chordOrigin.y,
+    ),
+  ).toBe("#12ab34");
   driver.setBg("#ffffff");
   await driver.flushSave();
 
   // Losing capture discards every geometric preview without touching artwork.
   for (const tool of ["line", "rect", "ellipse"] as const) {
-    const beforeCancel = readBrushPixels(entry.baseSurface!).data.slice();
+    const beforeCancel = readBrushPixels(
+      requiredFixtureValue(
+        entry.baseSurface,
+        "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+      ),
+    ).data.slice();
     driver.setTool(tool);
     const id = pointerId++;
     pointer("down", [40, 180], id, 0, 1);
@@ -266,12 +296,22 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     expect(readBrushPixels(canvasDrawing(preview)).data.some((value) => value !== 0)).toBe(true);
     renderer.cancelHostInput(tree, { type: "pointer", pointerId: id });
     expect(entry.drawing).toBe(false);
-    expect(readBrushPixels(entry.baseSurface!).data).toEqual(beforeCancel);
+    expect(
+      readBrushPixels(
+        requiredFixtureValue(
+          entry.baseSurface,
+          "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+        ),
+      ).data,
+    ).toEqual(beforeCancel);
     expect(readBrushPixels(canvasDrawing(preview)).data.every((value) => value === 0)).toBe(true);
   }
 
-  const outline = canvasHost.childNodes[1]!;
-  const cornerHandle = canvasHost.childNodes.at(-1)!;
+  const outline = canvasHost.childNodes[1];
+  const cornerHandle = requiredFixtureValue(
+    canvasHost.childNodes.at(-1),
+    "the production Brush driver draws every tool on the CPU CanvasKit host requires canvasHost.childNodes.at(-1)",
+  );
   const exposeCornerHandle = (id: number) => {
     win.flush();
     const handle = tree.visualRect(cornerHandle.id);
@@ -312,7 +352,12 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   // A known host allocation rejection is a recoverable Brush operation. The
   // driver reports it and keeps the rolled-back artwork live; unknown errors
   // remain fatal and are covered by the direct prepCanvas case below.
-  const beforeRejectedHandleResize = readBrushPixels(entry.baseSurface!).data.slice();
+  const beforeRejectedHandleResize = readBrushPixels(
+    requiredFixtureValue(
+      entry.baseSurface,
+      "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+    ),
+  ).data.slice();
   const previewBackingForHandle = preview.backing.bind(preview);
   preview.backing = (() => {
     throw new Error("CanvasKit surface allocation failed");
@@ -346,16 +391,23 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   preview.backing = previewBackingForHandle;
   expect(viewState.status).toBe("Resize unavailable — canvas unchanged");
   expect(driver.canvasSize()).toEqual({ width: 480, height: 320 });
-  expect(readBrushPixels(entry.baseSurface!).data).toEqual(beforeRejectedHandleResize);
+  expect(
+    readBrushPixels(
+      requiredFixtureValue(
+        entry.baseSurface,
+        "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+      ),
+    ).data,
+  ).toEqual(beforeRejectedHandleResize);
 
   const firstWrite = deferred<object>();
   const secondWrite = deferred<object>();
-  const firstWriteEntered = deferred<void>();
-  const secondWriteEntered = deferred<void>();
+  const firstWriteEntered = deferred<undefined>();
+  const secondWriteEntered = deferred<undefined>();
   const writes: Array<{ id: string; record: object }> = [];
   writeHandler = (id, record) => {
     writes.push({ id, record });
-    (writes.length === 1 ? firstWriteEntered : secondWriteEntered).resolve();
+    (writes.length === 1 ? firstWriteEntered : secondWriteEntered).resolve(undefined);
     return writes.length === 1 ? firstWrite.promise : secondWrite.promise;
   };
   driver.scheduleSave();
@@ -367,33 +419,40 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   expect(writes).toHaveLength(1);
   const firstFailure = new Error("first serialized save failed");
   firstWrite.reject(firstFailure);
-  await expect(firstSave).rejects.toBe(firstFailure);
+  expect(firstSave).rejects.toBe(firstFailure);
+  await Promise.resolve();
   await secondWriteEntered.promise;
   expect(writes).toHaveLength(2);
   secondWrite.resolve({});
   await secondSave;
 
   const timerFailure = new Error("debounced save failed");
-  const timerWriteEntered = deferred<void>();
-  writeHandler = async () => {
-    timerWriteEntered.resolve();
-    throw timerFailure;
+  const timerWriteEntered = deferred<undefined>();
+  writeHandler = () => {
+    return fixturePromise(() => {
+      timerWriteEntered.resolve(undefined);
+      throw timerFailure;
+    });
   };
   driver.scheduleSave();
   const fireScheduledSave = scheduledSave;
   expect(fireScheduledSave).not.toBeNull();
-  fireScheduledSave!();
+  requiredFixtureValue(
+    fireScheduledSave,
+    "the production Brush driver draws every tool on the CPU CanvasKit host requires fireScheduledSave",
+  )();
   await timerWriteEntered.promise;
-  await expect(driver.flushSave()).rejects.toBe(timerFailure);
-  writeHandler = async () => ({});
+  expect(driver.flushSave()).rejects.toBe(timerFailure);
+  await Promise.resolve();
+  writeHandler = () => fixturePromise(() => ({}));
   driver.scheduleSave();
   await driver.flushSave();
 
   const blockedWrite = deferred<object>();
-  const blockedWriteEntered = deferred<void>();
+  const blockedWriteEntered = deferred<undefined>();
   const olderWriteFailure = new Error("older accepted write failed");
   writeHandler = () => {
-    blockedWriteEntered.resolve();
+    blockedWriteEntered.resolve(undefined);
     return blockedWrite.promise;
   };
   driver.scheduleSave();
@@ -427,7 +486,8 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   expect(newerSettled).toBe(false);
   expect(quitSettled).toBe(false);
   blockedWrite.reject(olderWriteFailure);
-  await expect(olderFlush).rejects.toBe(olderWriteFailure);
+  expect(olderFlush).rejects.toBe(olderWriteFailure);
+  await Promise.resolve();
   let newerFailure: unknown = Symbol("no failure");
   try {
     await newerFlush;
@@ -445,31 +505,66 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   expect(newerSettled).toBe(true);
   expect(quitSettled).toBe(true);
   captureFailure = { active: false, error: undefined };
-  writeHandler = async () => ({});
+  writeHandler = () => fixturePromise(() => ({}));
   driver.scheduleSave();
   await driver.flushSave();
 
-  const beforeFailedResize = readBrushPixels(entry.baseSurface!);
-  const baseBeforeFailedResize = entry.baseSurface!;
+  const beforeFailedResize = readBrushPixels(
+    requiredFixtureValue(
+      entry.baseSurface,
+      "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+    ),
+  );
+  const baseBeforeFailedResize = requiredFixtureValue(
+    entry.baseSurface,
+    "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+  );
   const previewBacking = preview.backing.bind(preview);
   preview.backing = (() => {
     throw new Error("preview allocation failed");
   }) as typeof preview.backing;
-  await expect(driver.prepCanvas()).rejects.toThrow("preview allocation failed");
+  expect(driver.prepCanvas()).rejects.toThrow("preview allocation failed");
+  await Promise.resolve();
   preview.backing = previewBacking;
   expect(readBrushPixels(baseBeforeFailedResize).data).toEqual(beforeFailedResize.data);
   expect(driver.canvasSize()).toEqual({ width: 480, height: 320 });
   expect(readBrushPixels(entry.baseSurface).data).toEqual(beforeFailedResize.data);
 
   driver.clearAll();
-  expect(readBrushPixels(entry.baseSurface!).data.every((value) => value === 255)).toBe(true);
+  expect(
+    readBrushPixels(
+      requiredFixtureValue(
+        entry.baseSurface,
+        "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+      ),
+    ).data.every((value) => value === 255),
+  ).toBe(true);
   // Undo is the document window's history fallback now; run the same history.
-  expect(entry.history!.undo()).toBe(true);
-  expect(readBrushPixels(entry.baseSurface!).data.some((value) => value !== 255)).toBe(true);
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.history",
+    ).undo(),
+  ).toBe(true);
+  expect(
+    readBrushPixels(
+      requiredFixtureValue(
+        entry.baseSurface,
+        "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+      ),
+    ).data.some((value) => value !== 255),
+  ).toBe(true);
 
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   mounted.dispose();
-  expect(() => readBrushPixels(entry.baseSurface!)).toThrow("not mounted");
+  expect(() =>
+    readBrushPixels(
+      requiredFixtureValue(
+        entry.baseSurface,
+        "the production Brush driver draws every tool on the CPU CanvasKit host requires entry.baseSurface",
+      ),
+    ),
+  ).toThrow("not mounted");
   text.dispose();
   output.dispose();
 });

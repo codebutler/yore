@@ -475,17 +475,17 @@ describe("occludeContent", () => {
       { ...upper, stack: [0, 1] },
       { ...lower, stack: [0, 2] },
     ]);
-    expect(swapped[1]!.content).toEqual(lower.content);
+    expect(swapped[1].content).toEqual(lower.content);
     // A translucent (null opaque) root above removes nothing.
-    expect(occludeContent([lower, { ...upper, opaque: null }])[0]!.content).toEqual(lower.content);
+    expect(occludeContent([lower, { ...upper, opaque: null }])[0].content).toEqual(lower.content);
   });
 
   test("full content keeps the uncovered part of the bounds; hidden roots never cover", () => {
     const lower = root(1, { bounds: r(0, 0, 100, 100), content: FULL_DAMAGE });
     const upper = root(2, { bounds: r(0, 0, 100, 50), opaque: r(0, 0, 100, 50) });
     const [out] = occludeContent([lower, upper]);
-    expect(out!.content).toEqual({ kind: "rects", rects: [r(0, 50, 100, 100)] });
+    expect(out.content).toEqual({ kind: "rects", rects: [r(0, 50, 100, 100)] });
     const [kept] = occludeContent([lower, { ...upper, visible: false }]);
-    expect(kept!.content).toBe(FULL_DAMAGE);
+    expect(kept.content).toBe(FULL_DAMAGE);
   });
 });

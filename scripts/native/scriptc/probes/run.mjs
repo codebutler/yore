@@ -20,6 +20,7 @@
 // Lines starting with "time " are measurements: they are reported and left
 // out of the comparison. A failing probe is a useful result, but the command exits nonzero when
 // any probe cannot build or differs; the summary retains every result.
+import { jsonRecord, jsonString, jsonStrings } from "../json-values.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,6 +44,7 @@ export function probeNames() {
 }
 
 /** Splits output into the lines compared and the "time " lines reported. */
+/** @param {string} text */
 export function splitOutput(text) {
   const lines = text.replace(/\r\n/g, "\n").trimEnd().split("\n");
   return {
@@ -51,7 +53,10 @@ export function splitOutput(text) {
   };
 }
 
+/** @param {string} command @param {string[]} args
+ * @param {{cwd:string,timeoutMs:number}} options */
 function run(command, args, { cwd, timeoutMs }) {
+  /** @type {{status:number|null,stdout:string|null,stderr:string|null,error?:Error}} */
   const result = spawnSync(command, args, {
     cwd,
     encoding: "utf8",
@@ -64,22 +69,44 @@ function run(command, args, { cwd, timeoutMs }) {
   return { ok: result.status === 0, stdout: result.stdout ?? "", output };
 }
 
+/** @param {string} value */
 function expand(value) {
-  return value.replace(/\$([A-Z_][A-Z0-9_]*)/g, (_, name) => process.env[name] ?? "");
+  return value.replace(/\$([A-Z_][A-Z0-9_]*)/g, (name) => process.env[name.slice(1)] ?? "");
 }
 
 // The manifest with its libraries made absolute, written beside the build.
+/** @param {string} dir @param {{ffi:string,libraryRoot?:string}} config @param {string} out */
 function resolvedManifest(dir, config, out) {
   const path = resolve(dir, config.ffi);
-  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  const manifest = jsonRecord(JSON.parse(readFileSync(path, "utf8")), "FFI manifest");
   const root = config.libraryRoot
     ? resolve(dirname(path), expand(config.libraryRoot))
     : dirname(path);
-  manifest.libraries = (manifest.libraries ?? []).map((library) => resolve(root, library));
-  const missing = manifest.libraries.filter((library) => !existsSync(library));
+  const libraries = jsonStrings(manifest.libraries ?? [], "FFI libraries").map((library) =>
+    resolve(root, library),
+  );
+  manifest.libraries = libraries;
+  const missing = libraries.filter((library) => !existsSync(library));
   const written = join(out, "ffi.json");
   writeFileSync(written, JSON.stringify(manifest, null, 2));
   return { path: written, missing };
+}
+
+/** Validate only the fields the runner consumes. Falsy build/ffi/libraryRoot
+ * values retain their historical disabled/default meaning.
+ * @param {unknown} value */
+function probeConfig(value) {
+  const raw = jsonRecord(value, "Probe configuration");
+  const timeoutMs = raw.timeoutMs == null ? undefined : raw.timeoutMs;
+  if (timeoutMs !== undefined && typeof timeoutMs !== "number")
+    throw new TypeError("Probe timeoutMs must be a number");
+  return {
+    build: raw.build ? jsonString(raw.build, "Probe build") : undefined,
+    ffi: raw.ffi ? jsonString(raw.ffi, "Probe ffi") : undefined,
+    libraryRoot: raw.libraryRoot ? jsonString(raw.libraryRoot, "Probe libraryRoot") : undefined,
+    bunEntry: raw.bunEntry == null ? undefined : jsonString(raw.bunEntry, "Probe bunEntry"),
+    timeoutMs,
+  };
 }
 
 /**
@@ -96,7 +123,9 @@ export async function runProbes(names = probeNames(), options = {}) {
   for (const name of names) {
     const dir = join(PROBES, name);
     const configPath = join(dir, "probe.json");
-    const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : {};
+    const config = probeConfig(
+      existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : {},
+    );
     const timeoutMs = config.timeoutMs ?? 60_000;
     const out = join(outRoot, name);
     mkdirSync(out, { recursive: true });
@@ -111,13 +140,20 @@ export async function runProbes(names = probeNames(), options = {}) {
         timeoutMs: 1_800_000,
       });
       built = result.ok;
-      if (built) executable = result.stdout.trimEnd().split("\n").at(-1);
-      else diagnostics.push(...errorLines(result.output));
+      if (built) {
+        const output = result.stdout.trimEnd();
+        executable = output.slice(output.lastIndexOf("\n") + 1);
+      } else diagnostics.push(...errorLines(result.output));
     } else {
       const args = ["build", "main.ts", "-o", executable];
+      /** @type {string[]} */
       let missing = [];
       if (config.ffi) {
-        const manifest = resolvedManifest(dir, config, out);
+        const manifest = resolvedManifest(
+          dir,
+          { ffi: config.ffi, libraryRoot: config.libraryRoot },
+          out,
+        );
         args.push("--ffi", manifest.path);
         missing = manifest.missing;
       }
@@ -161,6 +197,7 @@ export async function runProbes(names = probeNames(), options = {}) {
 
 // The error lines of a build log (scriptc prints one "error SCnnnn" line per
 // diagnostic), or the last lines of a failed run.
+/** @param {string} output @param {boolean} [run] */
 function errorLines(output, run = false) {
   const errors = output.split("\n").filter((line) => /\berror\b|Uncaught/.test(line));
   if (errors.length) return errors.map((line) => line.trim());

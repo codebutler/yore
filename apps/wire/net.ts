@@ -5,11 +5,12 @@
 
 import { join, type Announcement, type Room } from "../../sdk/net/rooms.ts";
 import { publicIdentity as loadIdentity, currentIdentity } from "../../sdk/system/identity.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";
-import type { Kind, SearchHit, ListEntry } from "./library.ts";
+import type { Kind, SearchHit, ListEntry, Meta } from "./library.ts";
 import {
   ROOM,
   APP_ID,
@@ -76,9 +77,8 @@ interface LsRespPayload {
   entries?: ListEntry[];
 }
 
-// lsReq()'s resolved shape — browse-window.ts casts to this same shape
-// at its call site (net.lsReq's Promise executor stores `resolve` in an
-// untyped-at-the-Map-generic-level slot, same reasoning documented there).
+// Browse requests settle as offline, a local timeout/send failure, or an
+// admitted peer listing. Pending map entries retain this exact result contract.
 export interface LsResult {
   ok: boolean;
   error?: string;
@@ -95,21 +95,34 @@ interface XfReqPayload {
   length?: number;
 }
 
-// Same wire shape as XfReqPayload, but with offset/hash/length required
-// (as `T | undefined` rather than `?:`) — this is the type WireHandlers.
-// onXfReq is declared with, so it structurally matches transfer.ts's own
-// handleIncomingRequest(payload: { reqId; path; offset; length; hash })
-// signature (whose keys are all unconditionally present, just untyped).
-// XfReqPayload can't be used directly there: TS treats "optional key" and
-// "required key of type T | undefined" as distinct for assignability, even
-// though both read as `undefined` at runtime when the key is absent.
+// Received transfer hints remain opaque: transfer.ts owns their existing
+// Number conversion and truthiness/strict-hash comparison policy.
 interface XfReqRecv {
-  v: number;
   reqId: string;
   path: string;
-  hash: string | undefined;
-  offset: number | undefined;
-  length: number | undefined;
+  offset?: unknown;
+  length?: unknown;
+  hash?: unknown;
+}
+interface HitRecv {
+  reqId: string;
+  fromPubkey?: string | null | false | 0;
+  screenName: string;
+  files?: SearchHit[] | null;
+}
+interface XfErrRecv {
+  reqId: string;
+  error: string;
+}
+interface XfQueuedRecv {
+  reqId: string;
+  position: number;
+}
+interface ChatRecv {
+  body: string;
+  fromPubkey: string;
+  screenName?: string;
+  ts?: number;
 }
 
 // Framing for an xfChunk send — rides as the byte channel's `meta`
@@ -148,9 +161,149 @@ interface PingPongPayload {
   ts: number;
 }
 
-let room: Room | null = null;
-let presence: Announcement | null = null;
+interface WireRun {
+  room: Room | null;
+  presence: Announcement | null;
+  retirement: AsyncRetirement;
+  active: boolean;
+  startup?: Promise<void>;
+}
+let activeRun: WireRun | null = null;
+let stopReceipt: Promise<void> | null = null;
 let started = false;
+function current(run: WireRun): boolean {
+  return run.active && activeRun === run;
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function optionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === "string";
+}
+function optionalNumber(value: unknown): value is number | undefined {
+  return value === undefined || typeof value === "number";
+}
+function kind(value: unknown): value is Kind {
+  return (
+    value === "audio" ||
+    value === "image" ||
+    value === "video" ||
+    value === "doc" ||
+    value === "archive" ||
+    value === "other"
+  );
+}
+function metadata(value: unknown): value is Meta {
+  if (value === null) return true;
+  if (!record(value)) return false;
+  // The parser's union has optional audio tags as well as image/document
+  // fields. Validate every declared field, retaining unrelated peer metadata.
+  return (
+    ["title", "artist", "album", "albumArtist", "genre", "format"].every((key) =>
+      optionalString(value[key]),
+    ) &&
+    [
+      "trackNo",
+      "year",
+      "bitrateKbps",
+      "sampleRateHz",
+      "channels",
+      "durationSec",
+      "width",
+      "height",
+      "lineCount",
+    ].every((key) => optionalNumber(value[key]))
+  );
+}
+function searchHit(value: unknown): value is SearchHit {
+  return (
+    record(value) &&
+    typeof value.name === "string" &&
+    typeof value.size === "number" &&
+    typeof value.ext === "string" &&
+    kind(value.kind) &&
+    (value.mime === null || typeof value.mime === "string") &&
+    typeof value.path === "string" &&
+    (value.hash === null || typeof value.hash === "string") &&
+    metadata(value.meta)
+  );
+}
+function emptyField(value: unknown): value is undefined | null | false | 0 | "" {
+  return value === undefined || value === null || value === false || value === 0 || value === "";
+}
+function hit(value: unknown): value is HitRecv {
+  return (
+    record(value) &&
+    typeof value.reqId === "string" &&
+    typeof value.screenName === "string" &&
+    (emptyField(value.fromPubkey) || typeof value.fromPubkey === "string") &&
+    (value.files === undefined ||
+      value.files === null ||
+      (Array.isArray(value.files) && value.files.every(searchHit)))
+  );
+}
+function listEntry(value: unknown): value is ListEntry {
+  return (
+    record(value) &&
+    typeof value.name === "string" &&
+    (value.kind === "folder" ||
+      (value.kind === "file" &&
+        typeof value.size === "number" &&
+        typeof value.ext === "string" &&
+        (value.hash === null || typeof value.hash === "string")))
+  );
+}
+function listEntries(value: unknown): value is ListEntry[] | undefined {
+  return value === undefined || (Array.isArray(value) && value.every(listEntry));
+}
+function transferRequest(value: unknown): value is XfReqRecv {
+  return record(value) && typeof value.reqId === "string" && typeof value.path === "string";
+}
+function transferError(value: unknown): value is XfErrRecv {
+  return record(value) && typeof value.reqId === "string" && typeof value.error === "string";
+}
+function transferQueued(value: unknown): value is XfQueuedRecv {
+  return record(value) && typeof value.reqId === "string" && typeof value.position === "number";
+}
+function chat(value: unknown): value is ChatRecv {
+  return (
+    record(value) &&
+    typeof value.body === "string" &&
+    typeof value.fromPubkey === "string" &&
+    optionalString(value.screenName) &&
+    optionalNumber(value.ts)
+  );
+}
+function hello(
+  value: unknown,
+): value is { pubkey: string; screenName?: string; libCount?: number } {
+  return (
+    record(value) &&
+    typeof value.pubkey === "string" &&
+    optionalString(value.screenName) &&
+    optionalNumber(value.libCount)
+  );
+}
+function lsRequest(value: unknown): value is LsReqPayload {
+  return (
+    record(value) &&
+    value.v === PROTOCOL_VERSION &&
+    typeof value.reqId === "string" &&
+    typeof value.path === "string"
+  );
+}
+function pingRequest(value: unknown): value is PingPongPayload {
+  return (
+    record(value) &&
+    value.v === PROTOCOL_VERSION &&
+    typeof value.reqId === "string" &&
+    typeof value.ts === "number"
+  );
+}
+function own(run: WireRun, completion: unknown): void {
+  if (completion instanceof Promise) run.retirement.own(completion);
+}
 
 interface WireSenders {
   srch: (p: SearchQueryPayload) => void;
@@ -168,13 +321,28 @@ interface WireSenders {
 
 // Senders are populated by start(). Other modules import { send } and
 // call send.xfChunk(...), send.hit(...), etc.
-export const send: WireSenders = {} as WireSenders;
+function senderNotReady(): never {
+  throw new TypeError("[wire/net] sender used before start");
+}
+export const send: WireSenders = {
+  srch: senderNotReady,
+  hit: senderNotReady,
+  xfReq: senderNotReady,
+  xfChunk: senderNotReady,
+  xfErr: senderNotReady,
+  xfQueued: senderNotReady,
+  lsReq: senderNotReady,
+  lsResp: senderNotReady,
+  chat: senderNotReady,
+  ping: senderNotReady,
+  pong: senderNotReady,
+};
 
 // Pending searches initiated by the local user. Each maps reqId →
 // { onHit, timer }. Late hits (after timeout) are silently dropped.
 const pendingSearches = new Map<
   string,
-  { onHit: (payload: HitPayload, peerId: string) => void; timer: ReturnType<typeof setTimeout> }
+  { onHit: (payload: HitRecv, peerId: string) => unknown; timer: ReturnType<typeof setTimeout> }
 >();
 // Pending pings keyed by reqId.
 const pendingPings = new Map<
@@ -193,76 +361,138 @@ const pendingLs = new Map<
 >();
 
 interface WireHandlers {
-  onXfReq?: (payload: XfReqRecv, peerId: string) => void;
-  onXfChunk?: (payload: Uint8Array, peerId: string, meta: XfChunkMeta) => void;
-  onXfErr?: (payload: XfErrPayload, peerId: string) => void;
-  onXfQueued?: (payload: XfQueuedPayload, peerId: string) => void;
-  onLsReq?: (payload: LsReqPayload, peerId: string) => void;
-  onChat?: (payload: ChatPayload, peerId: string) => void;
+  onXfReq?: (payload: XfReqRecv, peerId: string) => unknown;
+  onXfChunk?: (payload: Uint8Array, peerId: string, meta: unknown) => unknown;
+  onXfErr?: (payload: XfErrRecv, peerId: string) => unknown;
+  onXfQueued?: (payload: XfQueuedRecv, peerId: string) => unknown;
+  onLsReq?: (payload: LsReqPayload, peerId: string) => unknown;
+  onChat?: (payload: ChatRecv, peerId: string) => unknown;
 }
 
-let onXfReq: (payload: XfReqRecv, peerId: string) => void = () => {};
-let onXfChunk: (payload: Uint8Array, peerId: string, meta: XfChunkMeta) => void = () => {};
-let onXfErr: (payload: XfErrPayload, peerId: string) => void = () => {};
-let onXfQueued: (payload: XfQueuedPayload, peerId: string) => void = () => {};
-let onLsReq: (payload: LsReqPayload, peerId: string) => void = () => {};
-let onChat: (payload: ChatPayload, peerId: string) => void = () => {};
-
-export async function start(handlers: WireHandlers = {}) {
-  if (started) return;
-  onXfReq = handlers.onXfReq || (() => {});
-  onXfChunk = handlers.onXfChunk || (() => {});
-  onXfErr = handlers.onXfErr || (() => {});
-  onXfQueued = handlers.onXfQueued || (() => {});
-  onLsReq = handlers.onLsReq || (() => {});
-  onChat = handlers.onChat || (() => {});
-
+export function start(handlers: WireHandlers = {}): Promise<void> {
+  if (activeRun?.active) return activeRun.startup ?? Promise.resolve();
+  const run: WireRun = {
+    room: null,
+    presence: null,
+    retirement: new AsyncRetirement(),
+    active: true,
+  };
+  activeRun = run;
+  stopReceipt = null;
+  const startup = startRun(run, handlers).catch((error: unknown) => {
+    run.active = false;
+    try {
+      run.room?.leave();
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], "Wire startup and room cleanup failed");
+    }
+    throw error;
+  });
+  run.startup = startup;
+  run.retirement.own(startup);
+  return startup;
+}
+async function startRun(run: WireRun, handlers: WireHandlers): Promise<void> {
+  const onXfReq = handlers.onXfReq || (() => {});
+  const onXfChunk = handlers.onXfChunk || (() => {});
+  const onXfErr = handlers.onXfErr || (() => {});
+  const onXfQueued = handlers.onXfQueued || (() => {});
+  const onLsReq = handlers.onLsReq || (() => {});
+  const onChat = handlers.onChat || (() => {});
   await loadIdentity();
-  room = await join(ROOM, { app: APP_ID });
+  if (!current(run)) return;
+  const joined = await join(ROOM, { app: APP_ID });
+  if (!current(run)) {
+    joined.leave();
+    return;
+  }
+  run.room = joined;
 
-  const sndSrch = channel<SearchQueryPayload>(ACT_SEARCH, handleSearchQuery);
-  const sndHit = channel<HitPayload>(ACT_HIT, handleHit);
-  const sndXfReq = channel<XfReqPayload>(ACT_XF_REQ, (p, peerId) =>
-    onXfReq(p as XfReqRecv, peerId),
+  const sndSrch = channel(run, ACT_SEARCH, (data, peer) => {
+    handleSearchQuery(data, peer, sndHit);
+  });
+  const sndHit = channel(run, ACT_HIT, (data, peer) => {
+    handleHit(run, data, peer);
+  });
+  const sndXfReq = channel(run, ACT_XF_REQ, (data, peer) => {
+    if (transferRequest(data)) own(run, onXfReq(data, peer));
+  });
+  const chunks = joined.byteChannel(ACT_XF_CHK);
+  chunks.onMessage(({ from, bytes, meta }) => {
+    if (run.active) own(run, onXfChunk(bytes, from, meta));
+  });
+  const sndXfErr = channel(run, ACT_XF_ERR, (data, peer) => {
+    if (transferError(data)) own(run, onXfErr(data, peer));
+  });
+  const sndXfQueued = channel(run, ACT_XF_Q, (data, peer) => {
+    if (transferQueued(data)) own(run, onXfQueued(data, peer));
+  });
+  const sndLsReq = channel(run, ACT_LS_REQ, (data, peer) =>
+    handleLsReq(run, data, peer, sndLsResp, onLsReq),
   );
-  // xfChunk is binary: the chunk bytes are the message, and the framing
-  // (reqId/seq/total/done/v) rides alongside as its `meta`.
-  const chunks = room.byteChannel(ACT_XF_CHK);
-  chunks.onMessage(({ from, bytes, meta }) =>
-    onXfChunk(bytes, from, meta as unknown as XfChunkMeta),
-  );
-  const sndXfErr = channel<XfErrPayload>(ACT_XF_ERR, (p, peerId) => onXfErr(p, peerId));
-  const sndXfQueued = channel<XfQueuedPayload>(ACT_XF_Q, (p, peerId) => onXfQueued(p, peerId));
-  const sndLsReq = channel<LsReqPayload>(ACT_LS_REQ, handleLsReq);
-  const sndLsResp = channel<LsRespPayload>(ACT_LS_RESP, handleLsResp);
-  const sndChat = channel<ChatPayload>(ACT_CHAT, (p, peerId) => onChat(p, peerId));
-  const sndPing = channel<PingPongPayload>(ACT_PING, handlePing);
-  const sndPong = channel<PingPongPayload>(ACT_PONG, handlePong);
+  const sndLsResp = channel(run, ACT_LS_RESP, handleLsResp);
+  const sndChat = channel(run, ACT_CHAT, (data, peer) => {
+    if (chat(data)) own(run, onChat(data, peer));
+  });
+  const sndPing = channel(run, ACT_PING, (data, peer) => {
+    handlePing(data, peer, sndPong);
+  });
+  const sndPong = channel(run, ACT_PONG, handlePong);
 
   Object.assign(send, {
-    srch: (p: SearchQueryPayload) => sndSrch(p),
-    hit: (p: HitPayload, peerId: string) => sndHit(p, peerId),
-    xfReq: (p: XfReqPayload, peerId: string) => sndXfReq(p, peerId),
-    xfChunk: (bytes: Uint8Array, meta: XfChunkMeta, peerId: string) =>
-      chunks.send(bytes, peerId, meta as unknown as JsonValue),
-    xfErr: (p: XfErrPayload, peerId: string) => sndXfErr(p, peerId),
-    xfQueued: (p: XfQueuedPayload, peerId: string) => sndXfQueued(p, peerId),
-    lsReq: (p: LsReqPayload, peerId: string) => sndLsReq(p, peerId),
-    lsResp: (p: LsRespPayload, peerId: string) => sndLsResp(p, peerId),
-    chat: (p: ChatPayload) => sndChat(p),
-    ping: (p: PingPongPayload, peerId: string) => sndPing(p, peerId),
-    pong: (p: PingPongPayload, peerId: string) => sndPong(p, peerId),
+    srch: (p: SearchQueryPayload) => {
+      sndSrch(p);
+    },
+    hit: (p: HitPayload, peerId: string) => {
+      sndHit(p, peerId);
+    },
+    xfReq: (p: XfReqPayload, peerId: string) => {
+      sndXfReq(p, peerId);
+    },
+    xfChunk: (bytes: Uint8Array, meta: XfChunkMeta, peerId: string) => {
+      chunks.send(bytes, peerId, wireJson(meta));
+    },
+    xfErr: (p: XfErrPayload, peerId: string) => {
+      sndXfErr(p, peerId);
+    },
+    xfQueued: (p: XfQueuedPayload, peerId: string) => {
+      sndXfQueued(p, peerId);
+    },
+    lsReq: (p: LsReqPayload, peerId: string) => {
+      sndLsReq(p, peerId);
+    },
+    lsResp: (p: LsRespPayload, peerId: string) => {
+      sndLsResp(p, peerId);
+    },
+    chat: (p: ChatPayload) => {
+      sndChat(p);
+    },
+    ping: (p: PingPongPayload, peerId: string) => {
+      sndPing(p, peerId);
+    },
+    pong: (p: PingPongPayload, peerId: string) => {
+      sndPong(p, peerId);
+    },
   });
 
   // Hello: announced to each peer as it comes in and on a heartbeat;
   // every side hears the others' on the same channel.
-  const hello = room.channel(ACT_HELLO);
-  hello.onMessage(({ from, data }) => peerState.upsert(from, data as unknown as HelloPayload));
-  presence = hello.announce(helloValue(), { heartbeatMs: HEARTBEAT_MS });
+  const presenceChannel = joined.channel(ACT_HELLO);
+  presenceChannel.onMessage(({ from, data }) => {
+    if (run.active && hello(data)) peerState.upsert(from, data);
+  });
+  run.presence = presenceChannel.announce(helloValue(), { heartbeatMs: HEARTBEAT_MS });
+  if (!current(run)) {
+    run.presence.stop();
+    joined.leave();
+    return;
+  }
 
-  room.onLeave((peerId) => peerState.drop(peerId));
+  joined.onLeave((peerId) => {
+    if (run.active) peerState.drop(peerId);
+  });
 
-  started = true;
+  if (current(run)) started = true;
 }
 
 /** This peer's hello (null until the identity loads). */
@@ -276,43 +506,105 @@ function helloValue(): JsonValue {
     libCount: library.size(),
     ts: Date.now(),
   };
-  return hello as unknown as JsonValue;
+  return wireJson(hello);
 }
 
-/** A JSON channel of the room as Wire's send function; `recv` hears it.
- *  The payload shapes above are Wire's protocol, all plain JSON. */
-function channel<T>(
+type OutgoingPayload =
+  | HelloPayload
+  | SearchQueryPayload
+  | HitPayload
+  | LsReqPayload
+  | LsRespPayload
+  | XfReqPayload
+  | XfChunkMeta
+  | XfErrPayload
+  | XfQueuedPayload
+  | ChatPayload
+  | PingPongPayload;
+function wireJson(value: OutgoingPayload): JsonValue {
+  // These are the app's maintained, locally produced JSON DTOs. Optional
+  // undefined properties are omitted by the existing network serializer;
+  // loopback admission allows them too. Keep the original object/metadata
+  // rather than cloning or normalizing it to match the SDK declaration.
+  return value as unknown as JsonValue;
+}
+/** Outbound DTO typing never admits inbound data: every receiver starts unknown. */
+function channel(
+  run: WireRun,
   name: string,
-  recv?: (data: T, peerId: string) => void,
-): (data: T, peerId?: string) => void {
-  if (!room) throw new Error("[wire/net] channel opened before room is ready");
-  const ch = room.channel(name);
-  if (recv) ch.onMessage(({ from, data }) => recv(data as unknown as T, from));
-  return (data, peerId) => ch.send(data as unknown as JsonValue, peerId);
+  recv?: (data: unknown, peerId: string) => unknown,
+): (data: OutgoingPayload, peerId?: string) => void {
+  if (!run.room) throw new Error("[wire/net] channel opened before room is ready");
+  const ch = run.room.channel(name);
+  if (recv)
+    ch.onMessage(({ from, data }) => {
+      if (run.active) own(run, recv(data, from));
+    });
+  return (data, peerId) => {
+    ch.send(wireJson(data), peerId);
+  };
 }
 
 // Force a presence re-broadcast — call this after the local library
 // catalog count changes so peers see the new libCount immediately.
 export function announceLibrary() {
-  presence?.update(helloValue());
+  activeRun?.presence?.update(helloValue());
 }
 
 export function isStarted() {
   return started;
 }
 
-export function stop() {
-  presence?.stop();
-  presence = null;
-  room?.leave();
-  room = null;
-  for (const { timer } of pendingSearches.values()) clearTimeout(timer);
-  for (const { timer } of pendingPings.values()) clearTimeout(timer);
-  for (const { timer } of pendingLs.values()) clearTimeout(timer);
-  pendingSearches.clear();
-  pendingPings.clear();
-  pendingLs.clear();
-  started = false;
+export function stop(): Promise<void> {
+  const run = activeRun;
+  if (!run) return stopReceipt ?? Promise.resolve();
+  const settlement: { resolve?: () => void; reject?: (error: unknown) => void } = {};
+  const receipt = new Promise<void>((resolve, reject) => {
+    settlement.resolve = resolve;
+    settlement.reject = reject;
+  });
+  stopReceipt = receipt;
+  const resolve = settlement.resolve;
+  const reject = settlement.reject;
+  if (!resolve || !reject) throw new Error("Wire stop completion was not initialized");
+  run.active = false;
+  activeRun = null;
+  let failed = false;
+  let primary: unknown;
+  try {
+    run.presence?.stop();
+    run.room?.leave();
+    for (const { timer } of pendingSearches.values()) clearTimeout(timer);
+    for (const { timer, resolve: finish } of pendingPings.values()) {
+      clearTimeout(timer);
+      finish(null);
+    }
+    for (const { timer, resolve: finish } of pendingLs.values()) {
+      clearTimeout(timer);
+      finish({ ok: false, error: "EOFFLINE" });
+    }
+    pendingSearches.clear();
+    pendingPings.clear();
+    pendingLs.clear();
+    started = false;
+  } catch (error) {
+    failed = true;
+    primary = error;
+  }
+  run.retirement.settled().then(
+    () => {
+      if (failed) reject(primary);
+      else resolve();
+    },
+    (error: unknown) => {
+      reject(
+        failed && primary !== error
+          ? new AggregateError([primary, error], "Wire stop and subscriber retirement failed")
+          : error,
+      );
+    },
+  );
+  return receipt;
 }
 
 // ── Search ─────────────────────────────────────────────────────────
@@ -322,7 +614,7 @@ export function stop() {
 export function search(
   query: string,
   kind: string | null,
-  onHit: (payload: HitPayload, peerId: string) => void,
+  onHit: (payload: HitRecv, peerId: string) => unknown,
 ): string | null {
   if (!started) return null;
   const reqId = newReqId();
@@ -354,20 +646,26 @@ export function cancelSearch(reqId: string) {
   pendingSearches.delete(reqId);
 }
 
-function handleSearchQuery(payload: SearchQueryPayload, peerId: string) {
-  if (!payload || payload.v !== PROTOCOL_VERSION) return;
+function handleSearchQuery(payload: unknown, peerId: string, respond: WireSenders["hit"]): void {
+  if (
+    !record(payload) ||
+    payload.v !== PROTOCOL_VERSION ||
+    typeof payload.reqId !== "string" ||
+    typeof payload.query !== "string"
+  )
+    return;
   const id = currentIdentity();
   // Defensive self-filter: Trystero doesn't loop sends but be safe.
   if (payload.fromPubkey && id && payload.fromPubkey === id.pubkey) return;
 
-  // payload.kind is peer-supplied and only loosely validated (it's a free-
-  // text search filter, not guaranteed to be one of library's Kind
-  // literals) — library.search itself just no-op-filters on a kind it
-  // doesn't recognize, so this cast is safe.
-  const files = library.search(payload.query, (payload.kind as Kind | null) || null, 50);
+  const filter = kind(payload.kind) ? payload.kind : null;
+  // The library's closed kind equality already produced no hits for any
+  // unsupported truthy filter. Falsy filters retain its unfiltered behavior.
+  if (payload.kind && filter === null) return;
+  const files = library.search(payload.query, filter, 50);
   if (!files.length) return;
   try {
-    send.hit(
+    respond(
       {
         v: PROTOCOL_VERSION,
         reqId: payload.reqId,
@@ -382,11 +680,12 @@ function handleSearchQuery(payload: SearchQueryPayload, peerId: string) {
   }
 }
 
-function handleHit(payload: HitPayload, peerId: string) {
-  const entry = pendingSearches.get(payload?.reqId);
+function handleHit(run: WireRun, payload: unknown, peerId: string) {
+  if (!hit(payload)) return;
+  const entry = pendingSearches.get(payload.reqId);
   if (!entry) return; // late or cancelled
   try {
-    entry.onHit(payload, peerId);
+    own(run, entry.onHit(payload, peerId));
   } catch (e) {
     console.warn("[wire/net] onHit handler threw", e);
   }
@@ -413,41 +712,59 @@ export function lsReq(peerId: string, path: string): Promise<LsResult> {
   });
 }
 
-async function handleLsReq(payload: LsReqPayload, peerId: string) {
-  if (!payload || payload.v !== PROTOCOL_VERSION) return;
+async function handleLsReq(
+  run: WireRun,
+  payload: unknown,
+  peerId: string,
+  respond: WireSenders["lsResp"],
+  notify: NonNullable<WireHandlers["onLsReq"]>,
+): Promise<void> {
+  if (!lsRequest(payload)) return;
   let entries: ListEntry[] | undefined;
   try {
     entries = await library.listTree(payload.path);
   } catch (e) {
-    const code = (e as { code?: string } | undefined)?.code;
+    if (!run.active) return;
+    const code = record(e) ? e.code : undefined;
     try {
-      send.lsResp(
+      respond(
         {
           v: PROTOCOL_VERSION,
           reqId: payload.reqId,
           path: payload.path,
-          error: code || "EINTERNAL",
+          error: typeof code === "string" && code ? code : "EINTERNAL",
         },
         peerId,
       );
     } catch {}
     return;
   }
+  if (!run.active) return;
   try {
-    send.lsResp({ v: PROTOCOL_VERSION, reqId: payload.reqId, path: payload.path, entries }, peerId);
+    respond({ v: PROTOCOL_VERSION, reqId: payload.reqId, path: payload.path, entries }, peerId);
   } catch (e) {
     console.warn("[wire/net] lsResp send failed", e);
   }
-  onLsReq(payload, peerId);
+  own(run, notify(payload, peerId));
 }
 
-function handleLsResp(payload: LsRespPayload) {
-  const entry = pendingLs.get(payload?.reqId);
+function handleLsResp(payload: unknown) {
+  if (!record(payload) || typeof payload.reqId !== "string") return;
+  const entry = pendingLs.get(payload.reqId);
   if (!entry) return;
+  if (!optionalString(payload.error)) return;
+  if (payload.error) {
+    clearTimeout(entry.timer);
+    pendingLs.delete(payload.reqId);
+    entry.resolve({ ok: false, error: payload.error });
+    return;
+  }
+  const path = payload.path;
+  const entries = payload.entries;
+  if (!optionalString(path) || !listEntries(entries)) return;
   clearTimeout(entry.timer);
   pendingLs.delete(payload.reqId);
-  if (payload.error) entry.resolve({ ok: false, error: payload.error });
-  else entry.resolve({ ok: true, entries: payload.entries, path: payload.path });
+  entry.resolve({ ok: true, entries, path });
 }
 
 // ── Ping (RTT) ─────────────────────────────────────────────────────
@@ -473,15 +790,16 @@ export function ping(peerId: string): Promise<number | null> {
   });
 }
 
-function handlePing(payload: PingPongPayload, peerId: string) {
-  if (!payload || payload.v !== PROTOCOL_VERSION) return;
+function handlePing(payload: unknown, peerId: string, respond: WireSenders["pong"]) {
+  if (!pingRequest(payload)) return;
   try {
-    send.pong({ v: PROTOCOL_VERSION, reqId: payload.reqId, ts: payload.ts }, peerId);
+    respond({ v: PROTOCOL_VERSION, reqId: payload.reqId, ts: payload.ts }, peerId);
   } catch {}
 }
 
-function handlePong(payload: PingPongPayload) {
-  const entry = pendingPings.get(payload?.reqId);
+function handlePong(payload: unknown) {
+  if (!record(payload) || typeof payload.reqId !== "string") return;
+  const entry = pendingPings.get(payload.reqId);
   if (!entry) return;
   clearTimeout(entry.timer);
   pendingPings.delete(payload.reqId);
@@ -492,7 +810,7 @@ function handlePong(payload: PingPongPayload) {
 
 // ── Chat passthrough ───────────────────────────────────────────────
 
-export function sendChat(body: string) {
+export function sendChat(body: unknown) {
   if (!started) return;
   const id = currentIdentity();
   if (!id) return;
@@ -501,6 +819,8 @@ export function sendChat(body: string) {
       v: PROTOCOL_VERSION,
       fromPubkey: id.pubkey,
       screenName: id.screenName || "anon",
+      // Public chat input keeps native String conversion, including legacy object hooks.
+      // oxlint-disable-next-line typescript/no-base-to-string
       body: String(body || "").slice(0, 1000),
       ts: Date.now(),
     });

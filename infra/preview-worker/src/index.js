@@ -73,6 +73,18 @@ function withHeaders(body, init, path, extra) {
   return new Response(body, { ...init, headers });
 }
 
+// A /packages 404 carries the same CORS header as a 200, so the page can READ
+// it: a channel resolver tells "not published yet" (a real 404 for
+// <id>/latest.json) from "can't reach the package host" (the fetch throws).
+// Without the header a cross-origin 404 is a CORS failure, indistinguishable
+// from being offline. Not cached: a package can be published later.
+function packageNotFound(key) {
+  return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt", {
+    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": "no-store",
+  });
+}
+
 // Look a path up across the overlay then base. Returns the R2 object, or null
 // (genuinely missing), or "whiteout" (deleted by the PR).
 async function lookup(bucket, layer, path) {
@@ -121,7 +133,7 @@ export default {
         const offset = Number(part[2]);
         const length = Number(part[3]) - offset;
         const ranged = await env.PACKAGES.get(`${part[1]}/disk.img`, { range: { offset, length } });
-        if (!ranged) return withHeaders(`Not found: ${part[1]}/disk.img\n`, { status: 404 }, "x.txt");
+        if (!ranged) return packageNotFound(`${part[1]}/disk.img`);
         return withHeaders(ranged.body, { status: 200 }, "x.img", {
           "Cache-Control": "public, max-age=31536000, immutable",
           "Access-Control-Allow-Origin": "*",
@@ -129,7 +141,7 @@ export default {
         });
       }
       const obj = await env.PACKAGES.get(key);
-      if (!obj) return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt");
+      if (!obj) return packageNotFound(key);
       // The channel pointer (packages/<id>/latest.json) is MUTABLE — overwritten
       // on every republish — so it must not be cached; the versioned .iso / nar
       // objects under it stay immutable. (#315)
@@ -199,7 +211,7 @@ export default {
       });
     }
 
-    // Wine Demos asset proxy: the wine-assembly demo site hosts the example
+    // Wine Demos asset proxy: the berrry-wine demo site hosts the example
     // Win98 exes/DLLs/data files, but sends neither CORS nor CORP headers —
     // unfetchable from the COEP require-corp desktop. Proxy it re-stamped
     // (same shape as the Cachix proxy above). Upstream content is mutable
@@ -228,7 +240,7 @@ export default {
     // Origin:* so the app hits those directly — but the two BINARY endpoints
     // send neither CORS nor CORP, so they're unfetchable from the COEP
     // require-corp desktop and must be proxied re-stamped (same shape as the
-    // wine-assembly proxy above):
+    // berrry-wine proxy above):
     //   /archive/download/<id>/<file>  → the .swf bytes (archive.org/download/…)
     //   /archive/img/<id>              → the item thumbnail (archive.org/services/img/…)
     // IA items are effectively immutable per (id, file), so cache a day. GET/HEAD

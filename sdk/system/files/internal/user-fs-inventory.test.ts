@@ -111,13 +111,16 @@ test("rejects a session boundary pointing to another inode's version", async () 
       }),
     );
     const inventory = await inventoryUserFs(storage);
-    await expect(
-      (async () => {
-        for await (const _row of inventory.versions()) {
-          // Cross-reference validation occurs as each version is read.
-        }
-      })(),
-    ).rejects.toThrow("unknown inode");
+    {
+      expect(
+        (async () => {
+          for await (const _row of inventory.versions()) {
+            // Cross-reference validation occurs as each version is read.
+          }
+        })(),
+      ).rejects.toThrow("unknown inode");
+      await Promise.resolve();
+    }
   });
 });
 
@@ -134,7 +137,10 @@ test("refuses an orphan inode instead of silently dropping it from a tree traver
         body: "keep me",
       }),
     );
-    await expect(inventoryUserFs(storage)).rejects.toThrow("invalid parent");
+    {
+      expect(inventoryUserFs(storage)).rejects.toThrow("invalid parent");
+      await Promise.resolve();
+    }
     expect(
       (await storage.read((tx) => tx.allRecordHeaders())).some((row) => row.id === "orphan"),
     ).toBe(true);
@@ -154,6 +160,9 @@ test("detects a new inode added during a transfer", async () => {
         body: "arrived late",
       }),
     );
-    await expect(inventory.verifyUnchanged()).rejects.toThrow("changed during transfer");
+    {
+      expect(inventory.verifyUnchanged()).rejects.toThrow("changed during transfer");
+      await Promise.resolve();
+    }
   });
 });

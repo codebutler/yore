@@ -65,9 +65,6 @@ record WriteOptions {
 // Reads and writes files on the desktop's filesystem, the same one Filer
 // shows.
 class Files {
-  // The Trash folder's path.
-  static TRASH = "/Home/Trash"
-
   // Ejects the removable volume mounted at path (a disc); its files stay
   // stored.
   static unmount(path as String)
@@ -159,6 +156,10 @@ class Files {
   // The text of the file at path (a note, a `.txt`, a `.wren` script),
   // decoded as UTF-8.
   static readText(path as String) as String
+
+  // Reads several files as text at once, in the order given: null where there
+  // is no file (or it cannot be read).
+  static readTexts(paths as List(of String)) as List(of String or Null)
 
   // Writes text to path as a text file and returns the file's entry.
   static writeText(path as String, text as String) as FileEntry
@@ -280,6 +281,12 @@ class Files {
   // Opens a session on the file at path: the program's work on it is grouped
   // in the file's history until the session ends.
   static beginSession(path as String, opts as SessionOptions) as FileSession
+
+  // The path of a named folder on this computer's filesystem.
+  static folder(name as "home" or "documents" or "desktop" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String
+
+  // The folder where the app or service `id` keeps its own data.
+  static appDataFolder(id as String) as String
 
   // The path of the entry with id now, or null if it is gone.
   static pathFor(id as String) as String or Null
@@ -414,7 +421,8 @@ class FileEntry {
   // Its size in bytes.
   size as Num or Null
 
-  // An app entry's kind ("app", "wallpaper", "saver").
+  // An app entry's kind ("app", "wallpaper", "saver"), or null for imported
+  // files without an application kind.
   kind as String or Null
 
   // The name it arrived with (a dropped file).
@@ -643,7 +651,8 @@ class StoredRecord {
   // Its size in bytes.
   size as Num or Null
 
-  // An app entry's kind ("app", "wallpaper", "saver").
+  // An app entry's kind ("app", "wallpaper", "saver"), or null for imported
+  // files without an application kind.
   kind as String or Null
 
   // The name it arrived with (a dropped file).

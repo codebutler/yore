@@ -353,102 +353,64 @@ export type PictureCommand =
 
 /** Draw a picture's steps through a backend, in order. */
 export function replayPicture(backend: DrawingBackend, picture: readonly PictureCommand[]): void {
-  for (const c of picture) {
-    switch (c.op) {
-      case "clear":
-        backend.clear(...c.args);
-        break;
-      case "drawPaint":
-        backend.drawPaint(...c.args);
-        break;
-      case "drawRect":
-        backend.drawRect(...c.args);
-        break;
-      case "drawRRect":
-        backend.drawRRect(...c.args);
-        break;
-      case "drawOval":
-        backend.drawOval(...c.args);
-        break;
-      case "drawArc":
-        backend.drawArc(...c.args);
-        break;
-      case "drawCircle":
-        backend.drawCircle(...c.args);
-        break;
-      case "drawLine":
-        backend.drawLine(...c.args);
-        break;
-      case "drawPoints":
-        backend.drawPoints(...c.args);
-        break;
-      case "drawPath":
-        backend.drawPath(...c.args);
-        break;
-      case "drawQuad":
-        backend.drawQuad(...c.args);
-        break;
-      case "drawImage":
-        backend.drawImage(...c.args);
-        break;
-      case "drawPixels":
-        backend.drawPixels(...c.args);
-        break;
-      case "drawText":
-        backend.drawText(...c.args);
-        break;
-      case "save":
-        backend.save(...c.args);
-        break;
-      case "saveLayer":
-        backend.saveLayer(...c.args);
-        break;
-      case "restore":
-        backend.restore(...c.args);
-        break;
-      case "translate":
-        backend.translate(...c.args);
-        break;
-      case "rotate":
-        backend.rotate(...c.args);
-        break;
-      case "scale":
-        backend.scale(...c.args);
-        break;
-      case "skew":
-        backend.skew(...c.args);
-        break;
-      case "concat":
-        backend.concat(...c.args);
-        break;
-      case "clipRect":
-        backend.clipRect(...c.args);
-        break;
-      case "clipRRect":
-        backend.clipRRect(...c.args);
-        break;
-      case "clipPath":
-        backend.clipPath(...c.args);
-        break;
+  for (const command of picture) replayCommand(backend, command);
+}
 
-      case "line":
-        backend.drawLine(c.x0, c.y0, c.x1, c.y1, c.paint);
-        break;
-      case "rect":
-        backend.drawRect(c.x, c.y, c.width, c.height, c.paint);
-        break;
-      case "circle":
-        backend.drawCircle(c.x, c.y, c.radius, c.paint);
-        break;
-      case "oval":
-        backend.drawOval(c.x, c.y, c.width, c.height, c.paint);
-        break;
-      case "rrect":
-        backend.drawRRect(c.x, c.y, c.width, c.height, c.radii, c.paint);
-        break;
-      case "text":
-        backend.drawText(c.text, c.x, c.y + backend.textAscent(c.font), c.paint, c.font);
-        break;
-    }
+function replayBackendCall(
+  backend: DrawingBackend,
+  method: DrawingBackend[DrawingOperation],
+  command: { readonly args: readonly unknown[] },
+): void {
+  Reflect.apply(method, backend, [...command.args]);
+}
+
+function replayCommand(backend: DrawingBackend, c: PictureCommand): void {
+  const op = c.op;
+  switch (op) {
+    case "clear":
+    case "drawPaint":
+    case "drawRect":
+    case "drawRRect":
+    case "drawOval":
+    case "drawArc":
+    case "drawCircle":
+    case "drawLine":
+    case "drawPoints":
+    case "drawPath":
+    case "drawQuad":
+    case "drawImage":
+    case "drawPixels":
+    case "drawText":
+    case "save":
+    case "saveLayer":
+    case "restore":
+    case "translate":
+    case "rotate":
+    case "scale":
+    case "skew":
+    case "concat":
+    case "clipRect":
+    case "clipRRect":
+    case "clipPath":
+      replayBackendCall(backend, backend[op], c);
+      break;
+    case "line":
+      backend.drawLine(c.x0, c.y0, c.x1, c.y1, c.paint);
+      break;
+    case "rect":
+      backend.drawRect(c.x, c.y, c.width, c.height, c.paint);
+      break;
+    case "circle":
+      backend.drawCircle(c.x, c.y, c.radius, c.paint);
+      break;
+    case "oval":
+      backend.drawOval(c.x, c.y, c.width, c.height, c.paint);
+      break;
+    case "rrect":
+      backend.drawRRect(c.x, c.y, c.width, c.height, c.radii, c.paint);
+      break;
+    case "text":
+      backend.drawText(c.text, c.x, c.y + backend.textAscent(c.font), c.paint, c.font);
+      break;
   }
 }

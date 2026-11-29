@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,9 @@ test.skipIf(!library)(
   "break-word has matching native and CanvasKit Unicode label geometry",
   async () => {
     const { createNativeSkia } = await import("../native/skia/ffi.ts");
-    const native = createNativeSkia(library!);
+    const native = createNativeSkia(
+      requireFixture(library, "skia-paragraph-break-word.test.ts:15: expected library"),
+    );
     const web = await init({
       locateFile: (name) =>
         fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),

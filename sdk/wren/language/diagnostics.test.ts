@@ -52,7 +52,7 @@ function script(
   }).diagnostics("s");
 }
 const brief = (list: readonly LangDiagnostic[]) =>
-  list.map((d) => `${d.line}:${d.col}-${d.endCol} ${d.code} ${d.message}`);
+  list.map((d) => `${String(d.line)}:${String(d.col)}-${String(d.endCol)} ${d.code} ${d.message}`);
 
 // ── The gate: every shipped text is clean ─────────────────────────────────
 
@@ -88,7 +88,7 @@ describe("the shipped texts are clean", () => {
       });
       for (const [unit, list] of svc.problems()) {
         units++;
-        for (const d of list) found.push(`${file} ${unit} ${brief([d])[0]}`);
+        for (const d of list) found.push(`${file} ${unit} ${String(brief([d])[0])}`);
       }
     }
     expect(units).toBeGreaterThanOrEqual(files.length);
@@ -157,7 +157,7 @@ System.print("abc".lenght)
       "11:16-20 unknown-member Date has no member named yeer. Did you mean year?",
       "12:20-26 unknown-member String has no member named lenght.",
     ]);
-    expect(script(src)[0]!.suggestions).toEqual([{ text: "total" }]);
+    expect(script(src)[0].suggestions).toEqual([{ text: "total" }]);
   });
 
   test("a class object has no instance members, and a class without a constructor no new", () => {
@@ -401,11 +401,11 @@ describe("performance", () => {
       Array.from(
         { length: methods },
         (_, i) =>
-          `  m${i}_${n}() {\n    var x = ${i}\n    return x + m${(i + 1) % methods}_${n}() + C${(n + 1) % 20}.make().m0_${(n + 1) % 20}()\n  }`,
+          `  m${String(i)}_${String(n)}() {\n    var x = ${String(i)}\n    return x + m${String((i + 1) % methods)}_${String(n)}() + C${String((n + 1) % 20)}.make().m0_${String((n + 1) % 20)}()\n  }`,
       ).join("\n");
     let units = Array.from({ length: 20 }, (_, n) => ({
-      id: `u${n}`,
-      source: `class C${n} {\n  construct new() {}\n  static make() { C${n}.new() }\n${body(n)}\n}\n`,
+      id: `u${String(n)}`,
+      source: `class C${String(n)} {\n  construct new() {}\n  static make() { C${String(n)}.new() }\n${body(n)}\n}\n`,
     }));
     const svc = createWrenLanguageService({
       library: () => library,
@@ -428,7 +428,7 @@ describe("performance", () => {
     const projectMs = performance.now() - started;
     expect([...all.values()].every((l) => l.length === 0)).toBe(true);
     console.log(
-      `[perf] diagnostics 20×${methods}: first unit ${coldMs.toFixed(1)} ms, after a keystroke ${editMs.toFixed(1)} ms, whole program ${projectMs.toFixed(0)} ms`,
+      `[perf] diagnostics 20×${String(methods)}: first unit ${coldMs.toFixed(1)} ms, after a keystroke ${editMs.toFixed(1)} ms, whole program ${projectMs.toFixed(0)} ms`,
     );
     // Timing is asserted only off CI (a shared runner's clock is not ours).
     if (!process.env.CI) {
@@ -449,4 +449,28 @@ test("a block on the next line is a statement, not a call's block argument", () 
     provider: { units: () => [{ id: "u", source }] },
   });
   expect(svc.diagnostics("u")).toEqual([]);
+});
+
+test("a list's items(source) {…} takes a bare List as well as a Signal, Computed or Fn", () => {
+  const source = `import "gui/lists" for Repeater, ListView, Select, DataTable
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var names = ["Ada", "Grace"]
+var held = Signal.new(names)
+Repeater.new().items(["x", "y"]) {|n| Text.new(n) }
+Repeater.new().items(held) {|n| Text.new(n) }
+ListView.new().items(names) {|n| Text.new(n) }
+ListView.new().items(names)
+Select.new().items(["a", "b"]) {|n| Text.new(n) }
+DataTable.new().items(names) {|n, i| {"cells": [n]} }
+`;
+  const svc = createWrenLanguageService({
+    typing: () => "strict",
+    library: () => library,
+    provider: { units: () => [{ id: "u", source }] },
+  });
+  expect(brief(svc.diagnostics("u"))).toEqual([]);
+  // The item type still comes from the bare List: the block's n is a String.
+  const line = source.split("\n")[5] ?? "";
+  expect(svc.hover("u", "n", { line: 6, col: line.indexOf("|n|") + 2 })?.text).toContain("String");
 });

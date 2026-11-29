@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { toExternalLink } from "../../sdk/system/urls.ts";
 import { bindPortableLinkBase } from "../../sdk/platform/portable-link-base.ts";
 import { expect, spyOn, test } from "bun:test";
@@ -15,7 +16,7 @@ nativeTest(
   "native editor copy/cut/paste shares portable policy and the native font service",
   async () => {
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: required(process.env.YORE_SKIA_FFI_LIBRARY, "scripts/native/host-seams.test.ts:18"),
       repository: fileURLToPath(new URL("../../", import.meta.url)),
       preferences: { read: () => themePreferences(false, true, "blue"), subscribe: () => () => {} },
       links: { open: () => {} },
@@ -34,7 +35,9 @@ nativeTest(
       toExternal: toExternalLink,
       fromExternal: (text) =>
         text.startsWith("https://desktop.test/#link=")
-          ? decodeURIComponent(text.split("#link=")[1]!)
+          ? decodeURIComponent(
+              required(text.split("#link=")[1], "scripts/native/host-seams.test.ts:37"),
+            )
           : null,
       onCopied: (text) => copies.push(text),
     });

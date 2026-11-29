@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import { richBlockFlow, type RichBlockFlow } from "./rich-block-flow.ts";
@@ -40,7 +41,7 @@ test("nested blocks retain their hierarchy rather than flattening list and table
   const flow = richBlockFlow(root, () => false);
   expect(flow.kind).toBe("block");
   if (flow.kind !== "block") throw new Error("Expected root flow");
-  const quote = flow.children[0];
+  const quote = required(flow.children[0], "Expected quote child");
   expect(quote.kind).toBe("block");
   if (quote.kind !== "block") throw new Error("Expected quote flow");
   expect(quote.node).toBe(root.childNodes[0]);

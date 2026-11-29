@@ -1,3 +1,5 @@
+import { loadTcpipTestModule, type TcpipTestModule } from "../tcpip-test.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 // Integration: the LAN bridge emits IPv6 Router Advertisements so guests can
 // SLAAC onto fdcb:0:0:2::/64 and install a default route via the bridge
 // link-local. Proves (a) an unsolicited RA lands on a guest tap at bridge-create
@@ -33,31 +35,21 @@ const ULA_PREFIX = ip6("fdcb:0:0:2::");
 type Tap = {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;
-  addAddress(cidr: string): Promise<void>;
-  setRouterAdvertisements(options: { prefix: string } | null): Promise<void>;
 };
-interface TestStack {
-  interfaces: {
-    createTap(o: { mac: string }): Promise<Tap>;
-    createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<Tap>;
-    remove?(iface: unknown): Promise<void>;
-  };
-}
-let tcpip: { createStack: () => Promise<TestStack> };
+let tcpip: TcpipTestModule;
 
 beforeAll(async () => {
-  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
+  tcpip = await loadTcpipTestModule();
 });
 
 function collectFrames(tap: Tap) {
   const got: ParsedPacket[] = [];
   const w = tap.writable.getWriter();
-  (async () => {
+  void (async () => {
     const r = tap.readable.getReader();
     for (;;) {
       const { value, done } = await r.read();
       if (done) break;
-      if (!value) continue;
       got.push(parseEthernet(value));
     }
   })();
@@ -77,8 +69,8 @@ function raPrefix(p: ParsedPacket): Uint8Array | null {
   const body = p.icmp.data;
   let o = 12; // skip fixed RA fields inside icmp.data
   while (o + 2 <= body.length) {
-    const type = body[o]!;
-    const len = body[o + 1]! * 8;
+    const type = body[o];
+    const len = body[o + 1] * 8;
     if (len < 8 || o + len > body.length) break;
     if (type === 3 && len >= 32) {
       return body.subarray(o + 16, o + 32);
@@ -97,6 +89,7 @@ test("bridge emits an unsolicited RA with the ULA prefix on create", async () =>
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  if (!bridge) throw new Error("Expected the LAN bridge fixture");
   await bridge.addAddress("fdcb:0:0:2::1/64");
   await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   // Immediate RA is sent synchronously from create_bridge_interface; give the
@@ -105,19 +98,29 @@ test("bridge emits an unsolicited RA with the ULA prefix on create", async () =>
 
   const ras = guest.got.filter(isRa);
   expect(ras.length).toBeGreaterThan(0);
-  const ra = ras[0]!;
-  expect(ra.ipv6!.hopLimit).toBe(255);
+  const ra = ras[0];
+  expect(requireFixture(ra.ipv6, "ipv6-ra.test.ts:109: expected ra.ipv6").hopLimit).toBe(255);
   // Source is the bridge link-local (fe80::… from EUI-64 of GW_MAC).
-  expect(formatIp(ra.ipv6!.src).startsWith("fe80:")).toBe(true);
+  expect(
+    formatIp(requireFixture(ra.ipv6, "ipv6-ra.test.ts:111: expected ra.ipv6").src).startsWith(
+      "fe80:",
+    ),
+  ).toBe(true);
   // Dest is all-nodes ff02::1.
-  expect(formatIp(ra.ipv6!.dest)).toBe("ff02::1");
+  expect(formatIp(requireFixture(ra.ipv6, "ipv6-ra.test.ts:113: expected ra.ipv6").dest)).toBe(
+    "ff02::1",
+  );
   // Router lifetime (bytes 2-3 of icmp.data) must be non-zero so guests install
   // a default route.
-  const lifetime = (ra.icmp!.data[2]! << 8) | ra.icmp!.data[3]!;
+  const lifetime =
+    (requireFixture(ra.icmp, "ipv6-ra.test.ts:116: expected ra.icmp").data[2] << 8) |
+    requireFixture(ra.icmp, "ipv6-ra.test.ts:116: expected ra.icmp").data[3];
   expect(lifetime).toBeGreaterThan(0);
   const prefix = raPrefix(ra);
   expect(prefix).not.toBeNull();
-  expect([...prefix!.subarray(0, 8)]).toEqual([...ULA_PREFIX.subarray(0, 8)]);
+  expect([
+    ...requireFixture(prefix, "ipv6-ra.test.ts:120: expected prefix").subarray(0, 8),
+  ]).toEqual([...ULA_PREFIX.subarray(0, 8)]);
   await bridge.setRouterAdvertisements(null);
 });
 
@@ -130,6 +133,7 @@ test("Router Solicitation is answered with an RA", async () => {
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  if (!bridge) throw new Error("Expected the LAN bridge fixture");
   await bridge.addAddress("fdcb:0:0:2::1/64");
   await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   await sleep(80);
@@ -155,8 +159,15 @@ test("Router Solicitation is answered with an RA", async () => {
   const after = guest.got.filter(isRa);
   expect(after.length).toBeGreaterThan(before);
   // Fresh RA still carries the ULA prefix.
-  expect(raPrefix(after.at(-1)!)).not.toBeNull();
-  expect([...raPrefix(after.at(-1)!)!.subarray(0, 8)]).toEqual([...ULA_PREFIX.subarray(0, 8)]);
+  expect(
+    raPrefix(requireFixture(after.at(-1), "ipv6-ra.test.ts:158: expected after.at(-1)")),
+  ).not.toBeNull();
+  expect([
+    ...requireFixture(
+      raPrefix(requireFixture(after.at(-1), "ipv6-ra.test.ts:159: expected after.at(-1)")),
+      "ipv6-ra.test.ts:159: expected raPrefix(after.at(-1)!)",
+    ).subarray(0, 8),
+  ]).toEqual([...ULA_PREFIX.subarray(0, 8)]);
   // And still ethertype-multicast to all-nodes (or unicast back — either is fine;
   // our sender always uses all-nodes).
   void ETH_ALL_NODES;
@@ -172,6 +183,7 @@ test("disableRouterAdvertisements stops further RAs (including RS replies)", asy
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  if (!bridge) throw new Error("Expected the LAN bridge fixture");
   await bridge.addAddress("fdcb:0:0:2::1/64");
   await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   await sleep(80);

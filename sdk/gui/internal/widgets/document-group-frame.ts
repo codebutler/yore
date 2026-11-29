@@ -63,7 +63,9 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
 
     this.#strip = widgetKernel(new Box().flexRow().grow().minW(0).clip())
       .semantics({ role: "tablist" })
-      .onResize(() => this.#updateOverflow());
+      .onResize(() => {
+        this.#updateOverflow();
+      });
 
     this.#overflow = new Button()
       .look("ghost")
@@ -77,7 +79,9 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
       .ariaLabel("All tabs")
       .hidden()
       .child(new Icon("chevron-down").size(14))
-      .onClick((event) => this.#openOverflowMenu(event.left, event.bottom));
+      .onClick((event) => {
+        this.#openOverflowMenu(event.left, event.bottom);
+      });
 
     this.#trailing = new Box().flexRow().flexNone().items("stretch");
 
@@ -112,7 +116,9 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
       effect(() => {
         const ids = new Set(source.get().map((tab) => tab.id));
         for (const id of this.#rows.keys()) if (!ids.has(id)) this.#rows.delete(id);
-        this.afterMount(() => this.#updateOverflow());
+        this.afterMount(() => {
+          this.#updateOverflow();
+        });
       }),
     );
     return this;
@@ -120,7 +126,11 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
 
   bindActive(source: ReadSignal<string | null>): this {
     this.#active = source;
-    this.own(effect(() => this.#activeId.set(source.get())));
+    this.own(
+      effect(() => {
+        this.#activeId.set(source.get());
+      }),
+    );
     return this;
   }
 
@@ -134,7 +144,11 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
 
   /** Whether the active tab paints at full strength (the group has focus). */
   bindStrong(source: ReadSignal<boolean>): this {
-    this.own(effect(() => this.#strong.set(source.get())));
+    this.own(
+      effect(() => {
+        this.#strong.set(source.get());
+      }),
+    );
     return this;
   }
 
@@ -194,7 +208,11 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
       strong: this.#strong,
       activate: () => this.#onActivate?.(tab.id),
       close: () => this.#onClose?.(tab.id),
-      titleChanged: () => this.afterMount(() => this.#updateOverflow()),
+      titleChanged: () => {
+        this.afterMount(() => {
+          this.#updateOverflow();
+        });
+      },
     });
     const { row } = parts;
     this.#rows.set(tab.id, row);
@@ -219,7 +237,9 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
     });
     // The row is a drag grip: no browser pan on touch, no text selection.
     row.ownsTouch().noSelect();
-    row.onPointer((event: PointerSample) => this.#grip(row, event));
+    row.onPointer((event: PointerSample) => {
+      this.#grip(row, event);
+    });
     return row;
   }
 

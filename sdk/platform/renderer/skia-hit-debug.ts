@@ -35,7 +35,8 @@ export function hitDebugEnabled(): boolean {
           stats = fresh();
         },
         dump() {
-          const current = stats!;
+          const current = stats;
+          if (!current) throw new Error("Skia hit diagnostics are not initialized");
           const result = {
             ...current,
             walkMs: Math.round(current.walkMs * 100) / 100,

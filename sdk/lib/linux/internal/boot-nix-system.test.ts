@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { bootNixSystem } from "../../../../vendor/linux-wasm/runtime/boot-nix-system.ts";
 
@@ -8,9 +9,11 @@ test("bytes-mode without squashfs does not construct a URL from a null base", as
     initramfs: new Uint8Array([4, 5, 6]),
     nixCacheBaseUrl: "https://example.test/nix-cache",
     vfs: {},
-    _bootLinux: async (opts: { squashfs?: ArrayBuffer; nixCache?: unknown }) => {
-      captured = opts;
-      return { kill() {} };
+    _bootLinux: (opts: { squashfs?: ArrayBuffer; nixCache?: unknown }) => {
+      return fixturePromise(() => {
+        captured = opts;
+        return { kill() {} };
+      });
     },
   });
   expect(captured?.squashfs).toBeUndefined();

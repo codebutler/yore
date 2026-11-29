@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The typed paint recipes (widget-defaults.ts) on real CanvasKit: each one
 // paints its look, not a plain box. The same fixture renders in the browser
 // for the DOM comparison. YORE_RECIPE_PNG=<path> writes the frame out.
@@ -27,7 +28,10 @@ const uiFont = new Uint8Array(
 function render(scheme: "light" | "dark") {
   const { width, height } = PAINT_RECIPES_SIZE;
   const root = paintRecipesFixture();
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-paint-recipes.test.ts:30: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -56,16 +60,26 @@ function render(scheme: "light" | "dark") {
   const image = surface.makeImageSnapshot();
   const pixel = (x: number, y: number) =>
     Array.from(
-      image.readPixels(x, y, {
-        width: 1,
-        height: 1,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!,
+      requireFixture(
+        image.readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-paint-recipes.test.ts:59: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+      ),
     ).slice(0, 3);
   const png = process.env.YORE_RECIPE_PNG;
-  if (png) writeFileSync(png.replace(/\.png$/, `-${scheme}.png`), image.encodeToBytes()!);
+  if (png)
+    writeFileSync(
+      png.replace(/\.png$/, `-${scheme}.png`),
+      requireFixture(
+        image.encodeToBytes(),
+        "skia-paint-recipes.test.ts:68: expected image.encodeToBytes()",
+      ),
+    );
   return {
     pixel,
     dispose() {
@@ -119,10 +133,19 @@ test("a y spin projects the box in perspective about its centre", () => {
     tiltXDegrees: 0,
   } as const;
   const at = (matrix: number[], x: number, y: number) => {
-    const w = matrix[6] * x + matrix[7] * y + matrix[8];
+    const w =
+      requireFixture(matrix[6], "expected perspective x") * x +
+      requireFixture(matrix[7], "expected perspective y") * y +
+      requireFixture(matrix[8], "expected perspective origin");
     return [
-      (matrix[0] * x + matrix[1] * y + matrix[2]) / w,
-      (matrix[3] * x + matrix[4] * y + matrix[5]) / w,
+      (requireFixture(matrix[0], "expected transform xx") * x +
+        requireFixture(matrix[1], "expected transform xy") * y +
+        requireFixture(matrix[2], "expected transform x offset")) /
+        w,
+      (requireFixture(matrix[3], "expected transform yx") * x +
+        requireFixture(matrix[4], "expected transform yy") * y +
+        requireFixture(matrix[5], "expected transform y offset")) /
+        w,
     ];
   };
   // At rest it is the identity; a quarter turn folds it onto its axis.

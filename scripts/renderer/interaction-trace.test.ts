@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { interactionTracePhases, summarizeInteractionTrace } from "./interaction-trace.ts";
 import type { SkiaFrameSample } from "../../sdk/platform/renderer/skia-performance.ts";
@@ -62,17 +63,17 @@ test("standalone wheel controls share trace phases without pretending to be Skia
       ],
     }),
   );
-  expect(phases[0]!.controlDraw).toMatchObject({ count: 1, cpuDraw: { median: 1 } });
-  expect(phases[1]!.controlDraw).toMatchObject({
+  expect(phases[0].controlDraw).toMatchObject({ count: 1, cpuDraw: { median: 1 } });
+  expect(phases[1].controlDraw).toMatchObject({
     count: 1,
     cpuDraw: { median: 8.5 },
     syntheticWork: { median: 8.25 },
   });
-  expect(phases[0]!.controlDraw).not.toHaveProperty("syntheticWork");
-  expect(phases[0]!.controlInputWork).toMatchObject({ count: 1, median: 1.25 });
-  expect(phases[1]!.controlInputWork).toMatchObject({ count: 3, median: 4.5 });
-  expect(phases[1]!.renderer.count).toBe(0);
-  expect(phases[1]!.inputDelivery.wheel!.meanRateHz).toBe(50);
+  expect(phases[0].controlDraw).not.toHaveProperty("syntheticWork");
+  expect(phases[0].controlInputWork).toMatchObject({ count: 1, median: 1.25 });
+  expect(phases[1].controlInputWork).toMatchObject({ count: 3, median: 4.5 });
+  expect(phases[1].renderer.count).toBe(0);
+  expect(phases[1].inputDelivery.wheel.meanRateHz).toBe(50);
 });
 
 test("phase summaries keep full-window work separate and attribute input by termination", () => {
@@ -118,7 +119,12 @@ test("phase summaries keep full-window work separate and attribute input by term
     );
   }
   for (const [index, at] of [1055000, 1080000, 1095000].entries()) {
-    const common = { name: "PipelineReporter", pid: 1, tid: 1, id2: { local: `frame-${index}` } };
+    const common = {
+      name: "PipelineReporter",
+      pid: 1,
+      tid: 1,
+      id2: { local: `frame-${String(index)}` },
+    };
     events.push(
       {
         ...common,
@@ -142,16 +148,16 @@ test("phase summaries keep full-window work separate and attribute input by term
       ],
     }),
   );
-  expect(result[0]!.renderer.count).toBe(1);
-  expect(result[0]!.input.eventLatency).toBeNull();
-  expect(result[0]!.inputs).toEqual([]);
+  expect(result[0].renderer.count).toBe(1);
+  expect(result[0].input.eventLatency).toBeNull();
+  expect(result[0].inputs).toEqual([]);
   // Tasks are assigned by start and remain whole, even across the boundary.
-  expect(result[0]!.longTasks).toEqual([{ start: 140, duration: 60 }]);
-  expect(result[1]!.longTasks).toEqual([]);
-  expect(result[1]!.inputs).toHaveLength(3);
-  expect(result[0]!.inputDelivery).toEqual({});
+  expect(result[0].longTasks).toEqual([{ start: 140, duration: 60 }]);
+  expect(result[1].longTasks).toEqual([]);
+  expect(result[1].inputs).toHaveLength(3);
+  expect(result[0].inputDelivery).toEqual({});
   expect(result[0]).not.toHaveProperty("activeInput");
-  expect(result[1]!.activeInput).toMatchObject({
+  expect(result[1].activeInput).toMatchObject({
     started: 150,
     ended: 190,
     durationMs: 40,
@@ -164,25 +170,34 @@ test("phase summaries keep full-window work separate and attribute input by term
     incompleteInputEvents: 0,
   });
   // Feedback after the last input belongs to the whole phase, not its active interval.
-  expect(result[1]!.presentation.displayFeedback).toMatchObject({
+  expect(result[1].presentation.displayFeedback).toMatchObject({
     displayIds: 3,
     gapsMs: { count: 2, min: 15, max: 25 },
   });
-  expect(result[1]!.inputDelivery.wheel).toMatchObject({
+  expect(result[1].inputDelivery.wheel).toMatchObject({
     count: 3,
     meanRateHz: 50,
     gapsMs: { count: 2, median: 20 },
   });
-  expect(result[1]!.input.eventLatency!.MOUSE_WHEEL!.presentationLatencyMs!.median).toBe(10);
-  expect(result[1]!.input.eventLatency!.MOUSE_WHEEL!.presentationFeedback).toMatchObject({
+  expect(
+    requirePresent(
+      requirePresent(result[1].input.eventLatency, "result[1].input.eventLatency").MOUSE_WHEEL
+        .presentationLatencyMs,
+      "result[1].input.eventLatency!.MOUSE_WHEEL.presentationLatencyMs",
+    ).median,
+  ).toBe(10);
+  expect(
+    requirePresent(result[1].input.eventLatency, "result[1].input.eventLatency").MOUSE_WHEEL
+      .presentationFeedback,
+  ).toMatchObject({
     displayIds: 3,
     gapsMs: { count: 2, min: 15, max: 30 },
   });
-  expect(result[1]!.renderer.withFullWindowPaint).toMatchObject({
+  expect(result[1].renderer.withFullWindowPaint).toMatchObject({
     count: 1,
     compose: { median: 9 },
   });
-  expect(result[1]!.renderer.withoutFullWindowPaint).toMatchObject({
+  expect(result[1].renderer.withoutFullWindowPaint).toMatchObject({
     count: 1,
     compose: { median: 1 },
   });

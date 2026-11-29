@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { expect, test } from "bun:test";
 import { createRecordStore, type RecordTransaction } from "./record-store.ts";
 
@@ -35,22 +36,34 @@ test("synchronous records isolate scopes, roll back atomically, and retire trans
         throw failure;
       }),
     ).toThrow(failure);
-    expect(() => retained.delete(["a"], "key")).toThrow("has ended");
+    expect(() => {
+      retained.delete(["a"], "key");
+    }).toThrow("has ended");
     store.transaction("readonly", (tx) => {
       expect(tx.entries(["a"])).toEqual([["key", "before"]]);
       expect(tx.get(["b"], "key")).toBe("other");
-      expect(() => tx.put(["a"], "key", "escaped")).toThrow("readonly");
-      expect(() => tx.clear(["a"])).toThrow("readonly");
+      expect(() => {
+        tx.put(["a"], "key", "escaped");
+      }).toThrow("readonly");
+      expect(() => {
+        tx.clear(["a"]);
+      }).toThrow("readonly");
       expect(() => tx.get([], "key")).toThrow("scope");
-      expect(() => store.dispose()).toThrow("active");
+      expect(() => {
+        store.dispose();
+      }).toThrow("active");
     });
-    store.transaction("readwrite", (tx) => tx.delete(["a"], "key"));
+    store.transaction("readwrite", (tx) => {
+      tx.delete(["a"], "key");
+    });
     expect(store.transaction("readonly", (tx) => tx.get(["a"], "key"))).toBeNull();
   } finally {
     store.dispose();
   }
   store.dispose();
-  expect(() => store.transaction("readonly", () => {})).toThrow("disposed");
+  expect(() => {
+    store.transaction("readonly", () => {});
+  }).toThrow("disposed");
 });
 
 test("queued transactions survive rollback, serialize awaits, and drain before disposal", async () => {
@@ -65,26 +78,38 @@ test("queued transactions survive rollback, serialize awaits, and drain before d
     });
     throw new Error("abort");
   });
-  const rejected = first.catch((error) => {
+  const rejected = first.catch((error: unknown) => {
+    if (!(error instanceof Error)) throw error;
     expect(error.message).toBe("abort");
   });
-  const second = store.transactionAsync("readwrite", async (tx) => {
-    events.push("second");
-    expect(tx.get(["a"], "key")).toBeNull();
-    tx.put(["a"], "key", "committed");
+  const second = store.transactionAsync("readwrite", (tx) => {
+    return promiseFrom(() => {
+      events.push("second");
+      expect(tx.get(["a"], "key")).toBeNull();
+      tx.put(["a"], "key", "committed");
+    });
   });
-  const third = store.transactionAsync("readonly", async (tx) => {
-    events.push("third");
-    expect(tx.get(["a"], "key")).toBe("committed");
+  const third = store.transactionAsync("readonly", (tx) => {
+    return promiseFrom(() => {
+      events.push("third");
+      expect(tx.get(["a"], "key")).toBe("committed");
+    });
   });
   await Promise.resolve();
   expect(events).toEqual(["first"]);
-  expect(() => store.transaction("readonly", () => {})).toThrow("queued");
-  expect(() => store.dispose()).toThrow("active");
+  expect(() => {
+    store.transaction("readonly", () => {});
+  }).toThrow("queued");
+  expect(() => {
+    store.dispose();
+  }).toThrow("active");
   const closing = store.disposeAsync().then(() => {
     events.push("closed");
   });
-  await expect(store.transactionAsync("readonly", async () => {})).rejects.toThrow("disposed");
+  {
+    expect(store.transactionAsync("readonly", async () => {})).rejects.toThrow("disposed");
+    await Promise.resolve();
+  }
   unblock();
   await Promise.all([rejected, second, third, closing]);
   expect(events).toEqual(["first", "second", "third", "closed"]);

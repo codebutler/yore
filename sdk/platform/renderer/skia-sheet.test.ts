@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Sheet on real CanvasKit (#1514): the grid is ordinary widgets, so Skia
 // admits, lays out, paints and routes input to it with no sheet capability.
 // The 30 s bound is for a loaded CI host: a real CanvasKit mount, layout and
@@ -40,7 +41,10 @@ test("Sheet mounts, paints its cells and takes pointer and key input on Skia", a
     .h(H);
   const fills: SheetFill[] = [];
   sheet.onFill((fill) => fills.push(fill));
-  const surface = kit.MakeSurface(W, H)!;
+  const surface = requireFixture(
+    kit.MakeSurface(W, H),
+    "skia-sheet.test.ts:43: expected kit.MakeSurface(W, H)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const mounted = sheet.mount(renderer, {
@@ -75,18 +79,24 @@ test("Sheet mounts, paints its cells and takes pointer and key input on Skia", a
     // the column headers; only the cells in view exist.
     const texts = descendants(sheet).filter((node) => node.kind === "text");
     // 400×240 shows about 5 columns and 9 rows; two more each side.
-    const total = texts.find((node) => node.state.content.text === "Total")!;
+    const total = requireFixture(
+      texts.find((node) => node.state.content.text === "Total"),
+      'skia-sheet.test.ts:78: expected texts.find((node) => node.state.content.text === "Total")',
+    );
     expect(tree.rect(total.id)).toMatchObject({ left: 36, top: 22, width: 80, height: 22 });
     expect(texts.length).toBeLessThan(120);
     const pixels = surface.makeImageSnapshot();
     const ink = (x: number, y: number, w: number, h: number) => {
-      const data = pixels.readPixels(x, y, {
-        width: w,
-        height: h,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const data = requireFixture(
+        pixels.readPixels(x, y, {
+          width: w,
+          height: h,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-sheet.test.ts:83: expected pixels.readPixels(x, y, { width: w, height: h, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB,",
+      );
       return new Set(Array.from({ length: w * h }, (_, i) => data.slice(i * 4, i * 4 + 3).join()))
         .size;
     };
@@ -112,7 +122,10 @@ test("Sheet mounts, paints its cells and takes pointer and key input on Skia", a
     // F2 edits through the Input (the shared editing session on Skia).
     renderer.key(tree, "F2");
     mounted.flush();
-    const editor = descendants(sheet).find((node) => node.kind === "text-field")!;
+    const editor = requireFixture(
+      descendants(sheet).find((node) => node.kind === "text-field"),
+      'skia-sheet.test.ts:115: expected descendants(sheet).find((node) => node.kind === "text-field")',
+    );
     expect(editor.state.layout.hidden).toBeFalsy();
     expect(editor.state.control.value).toBe("42");
     renderer.key(tree, "Escape");
@@ -135,14 +148,20 @@ test("Sheet mounts, paints its cells and takes pointer and key input on Skia", a
     await Promise.resolve();
     mounted.flush();
     tree.flush();
-    const scroller = descendants(sheet).find((node) =>
-      ["auto", "scroll"].includes(node.state.layout.overflowY ?? ""),
-    )!;
+    const scroller = requireFixture(
+      descendants(sheet).find((node) =>
+        ["auto", "scroll"].includes(node.state.layout.overflowY ?? ""),
+      ),
+      'skia-sheet.test.ts:138: expected descendants(sheet).find((node) => ["auto", "scroll"].includes(node.state.layout.overflowY ?? ""), )',
+    );
     let layouts = 0;
     const flush = tree.layout.flush.bind(tree.layout);
     tree.layout.flush = (...args) => {
       layouts++;
-      return flush(...args);
+      {
+        flush(...args);
+        return;
+      }
     };
     for (const top of [44, 88, 132]) {
       layouts = 0;

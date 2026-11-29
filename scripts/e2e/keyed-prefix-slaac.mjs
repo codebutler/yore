@@ -21,6 +21,7 @@ const PORT = process.argv[2] || "8902";
 const TEST_KEY = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
 
 let failures = 0;
+/** @param {string} name @param {boolean} ok @param {string} [detail] */
 const check = (name, ok, detail) => {
   console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures++;
@@ -31,7 +32,9 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
-page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message);
+});
 await page.goto(`http://localhost:${PORT}/?user=Test&mocknet=1&saver=0&welcome=0`, {
   waitUntil: "domcontentloaded",
 });
@@ -51,7 +54,8 @@ const phase1 = await page.evaluate(async (TEST_KEY) => {
   const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
-      await reg.killApp(id);
+      reg.killApp(id);
+      await Promise.resolve();
     } catch {}
   }
   const vnet = await import("/sdk/system/vnet.ts");
@@ -119,19 +123,21 @@ if (burstRa) {
   check(
     "keyed /64 advertised with non-zero lifetimes",
     !!keyed && keyed.prefixLen === 64 && keyed.valid > 0 && keyed.preferred > 0,
-    keyed ? `${keyed.prefix}/64 valid=${keyed.valid} pref=${keyed.preferred}` : "missing",
+    keyed
+      ? `${keyed.prefix}/64 valid=${String(keyed.valid)} pref=${String(keyed.preferred)}`
+      : "missing",
   );
   check(
     "legacy fdcb:0:0:2::/64 deprecated (valid=0, preferred=0)",
     !!legacy && legacy.valid === 0 && legacy.preferred === 0,
-    legacy ? `valid=${legacy.valid} pref=${legacy.preferred}` : "missing",
+    legacy ? `valid=${String(legacy.valid)} pref=${String(legacy.preferred)}` : "missing",
   );
 }
 const rsRas = phase1.ras.slice(phase1.rasBeforeRs);
 check(
   "Router Solicitation answered with a keyed-prefix RA",
   rsRas.some((r) => r.prefixes.some((p) => p.prefix === prefixText && p.valid > 0)),
-  `${rsRas.length} RA(s) after RS`,
+  `${String(rsRas.length)} RA(s) after RS`,
 );
 check(
   "getStatus().prefix6 is the key-derived /64",
@@ -148,7 +154,7 @@ check(
   phase1.status.identityAddress === phase1.expectedIdentityAddr,
   phase1.status.identityAddress,
 );
-check("gateway6Auto (identity-derived) is on", phase1.status.gateway6Auto === true);
+check("gateway6Auto (identity-derived) is on", phase1.status.gateway6Auto);
 check(
   "yore6 proxy binding for port 80 exists (sink TUN is up)",
   phase1.status.yore6Bindings.some((b) => b.port === 80),
@@ -159,7 +165,9 @@ check(
 // The test identity is the address assigned to the YoreNet TUN. Dial that
 // exact local address so this exercises ordinary lwIP local delivery.
 const phase2 = await page.evaluate(async (myV6) => {
-  const { guest, vnet } = window.__e2e;
+  const fixture = window.__e2e;
+  if (!fixture) throw new Error("Keyed-prefix fixture was not initialized");
+  const { guest, vnet } = fixture;
 
   // Bring the network state machine online (?mocknet=1 short-circuits the
   // probes) so the net-web lobby starts and the SELF loopback answers —
@@ -177,7 +185,11 @@ const phase2 = await page.evaluate(async (myV6) => {
   const conn = guest.connect({ dst: myV6, dport: 80 });
   const opened = await Promise.race([
     conn.opened.then(() => "open"),
-    new Promise((r) => setTimeout(() => r("timeout"), 8000)),
+    new Promise((r) =>
+      setTimeout(() => {
+        r("timeout");
+      }, 8000),
+    ),
   ]);
   if (opened !== "open") return { myV6, opened, response: "" };
   conn.send(
@@ -204,6 +216,8 @@ console.log("response head:", phase2.response.slice(0, 300).replace(/\r\n/g, " |
 
 await browser.close();
 console.log(
-  failures ? `\n${failures} check(s) FAILED` : "\nE2E PASS: keyed-prefix SLAAC + local delivery",
+  failures
+    ? `\n${String(failures)} check(s) FAILED`
+    : "\nE2E PASS: keyed-prefix SLAAC + local delivery",
 );
 process.exit(failures ? 1 : 0);

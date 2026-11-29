@@ -6,6 +6,8 @@ import { compact, handleClass, literal, nul, opt } from "../../../bindings/marsh
 import * as M from "../../../../gui/engines.ts";
 import * as D from "./index.ts";
 import type { TerminalSurfaceOptions as S_TerminalSurfaceOptions } from "../../../../platform/renderer/terminal-surface-contract.ts";
+import type { TerminalSurfaceSize as U_TerminalSurfaceSize } from "../../../../platform/renderer/terminal-surface-contract.ts";
+import type { TerminalViewport as U_TerminalViewport } from "../../../../platform/renderer/terminal-surface-contract.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.EngineSurface> => {
@@ -23,7 +25,7 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
           ((r) => ({
             ...compact(r),
             files:
-              r?.files == null
+              r.files == null
                 ? undefined
                 : r.files.map((x) =>
                     ((r) => ({ ...compact(r), bytes: new Uint8Array(r.bytes) }))(x),
@@ -56,86 +58,32 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
       ...base.events,
       Status: (fire) => {
         o.onStatus((p0) => {
-          fire({
-            e: {
-              message: ((value) => {
-                if (value === undefined) throw new Error("Missing message in onStatus event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { message: p0 } });
         });
       },
       Busy: (fire) => {
         o.onBusy((p0) => {
-          fire({
-            e: {
-              engine: ((value) => {
-                if (value === undefined) throw new Error("Missing engine in onBusy event");
-                return value;
-              })(p0.engine),
-              holder: ((value) => {
-                if (value === undefined) throw new Error("Missing holder in onBusy event");
-                return value;
-              })(p0.holder),
-            },
-          });
+          fire({ e: { engine: p0.engine, holder: p0.holder } });
         });
       },
       Location: (fire) => {
         o.onLocation((p0) => {
-          fire({
-            e: {
-              location: ((value) => {
-                if (value === undefined) throw new Error("Missing location in onLocation event");
-                return value;
-              })(p0.location),
-              change: ((value) => {
-                if (value === undefined) throw new Error("Missing change in onLocation event");
-                return value;
-              })(p0.change),
-            },
-          });
+          fire({ e: { location: p0.location, change: p0.change } });
         });
       },
       Title: (fire) => {
         o.onTitle((p0) => {
-          fire({
-            e: {
-              title: ((value) => {
-                if (value === undefined) throw new Error("Missing title in onTitle event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { title: p0 } });
         });
       },
       NewWindow: (fire) => {
         o.onNewWindow((p0) => {
-          fire({
-            e: {
-              url: ((value) => {
-                if (value === undefined) throw new Error("Missing url in onNewWindow event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { url: p0 } });
         });
       },
       Console: (fire) => {
         o.onConsole((p0, p1) => {
-          fire({
-            e: {
-              level: ((value) => {
-                if (value === undefined) throw new Error("Missing level in onConsole event");
-                return value;
-              })(p0),
-              text: ((value) => {
-                if (value === undefined) throw new Error("Missing text in onConsole event");
-                return value;
-              })(p1),
-            },
-          });
+          fire({ e: { level: p0, text: p1 } });
         });
       },
     },
@@ -159,7 +107,7 @@ export const membersTerminalSurface = (
       },
       fit: (_a, _c) => {
         const r = o.fit();
-        return (r == null ? r : out_TerminalSurfaceSize(r)) as never;
+        return out_TerminalSurfaceSize(r) as never;
       },
       focusTerminal: (_a, _c) => {
         o.focusTerminal();
@@ -170,7 +118,7 @@ export const membersTerminalSurface = (
       },
       viewport: (_a, _c) => {
         const r = o.viewport();
-        return (r == null ? r : out_TerminalViewport(r)) as never;
+        return out_TerminalViewport(r) as never;
       },
       scrollToLine: (a, _c) => {
         o.scrollToLine(a.line);
@@ -184,98 +132,33 @@ export const membersTerminalSurface = (
       SearchChange: (fire) => {
         o.onSearchChange((p0) => {
           fire({
-            e: {
-              query: ((value) => {
-                if (value === undefined) throw new Error("Missing query in onSearchChange event");
-                return value;
-              })(p0.query),
-              current: ((value) => {
-                if (value === undefined) throw new Error("Missing current in onSearchChange event");
-                return value;
-              })(p0.current),
-              total: ((value) => {
-                if (value === undefined) throw new Error("Missing total in onSearchChange event");
-                return value;
-              })(p0.total),
-              searching: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing searching in onSearchChange event");
-                return value;
-              })(p0.searching),
-            },
+            e: { query: p0.query, current: p0.current, total: p0.total, searching: p0.searching },
           });
         });
       },
       Data: (fire) => {
         o.onData((p0) => {
-          fire({
-            e: {
-              bytes: ((value) => {
-                if (value === undefined) throw new Error("Missing bytes in onData event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { bytes: p0 } });
         });
       },
       TerminalResize: (fire) => {
         o.onTerminalResize((p0) => {
-          fire({
-            e: {
-              cols: ((value) => {
-                if (value === undefined) throw new Error("Missing cols in onTerminalResize event");
-                return value;
-              })(p0.cols),
-              rows: ((value) => {
-                if (value === undefined) throw new Error("Missing rows in onTerminalResize event");
-                return value;
-              })(p0.rows),
-            },
-          });
+          fire({ e: { cols: p0.cols, rows: p0.rows } });
         });
       },
       Ready: (fire) => {
         o.onReady((p0) => {
-          fire({
-            e: {
-              imageProtocol: ((value) => {
-                if (value === undefined) throw new Error("Missing imageProtocol in onReady event");
-                return value;
-              })(p0.imageProtocol),
-              cols: ((value) => {
-                if (value === undefined) throw new Error("Missing cols in onReady event");
-                return value;
-              })(p0.cols),
-              rows: ((value) => {
-                if (value === undefined) throw new Error("Missing rows in onReady event");
-                return value;
-              })(p0.rows),
-            },
-          });
+          fire({ e: { imageProtocol: p0.imageProtocol, cols: p0.cols, rows: p0.rows } });
         });
       },
       Error: (fire) => {
         o.onError((p0) => {
-          fire({
-            e: {
-              message: ((value) => {
-                if (value === undefined) throw new Error("Missing message in onError event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { message: p0 } });
         });
       },
       Title: (fire) => {
         o.onTitle((p0) => {
-          fire({
-            e: {
-              title: ((value) => {
-                if (value === undefined) throw new Error("Missing title in onTitle event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { title: p0 } });
         });
       },
       Bell: (fire) => {
@@ -285,27 +168,12 @@ export const membersTerminalSurface = (
       },
       Cwd: (fire) => {
         o.onCwd((p0) => {
-          fire({
-            e: {
-              path: ((value) => {
-                if (value === undefined) throw new Error("Missing path in onCwd event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { path: p0 } });
         });
       },
       ClipboardRequest: (fire) => {
         o.onClipboardRequest((p0) => {
-          fire({
-            e: {
-              text: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing text in onClipboardRequest event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { text: p0 } });
         });
       },
       Notification: (fire) => {
@@ -315,89 +183,30 @@ export const membersTerminalSurface = (
       },
       MarksChange: (fire) => {
         o.onMarksChange((p0) => {
-          fire({
-            e: {
-              marks: ((value) => {
-                if (value === undefined) throw new Error("Missing marks in onMarksChange event");
-                return value;
-              })(p0).map((x) => x),
-            },
-          });
+          fire({ e: { marks: p0.map((x) => x) } });
         });
       },
       ViewportChange: (fire) => {
         o.onViewportChange((p0) => {
-          fire({
-            e: {
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onViewportChange event");
-                return value;
-              })(p0.top),
-              rows: ((value) => {
-                if (value === undefined) throw new Error("Missing rows in onViewportChange event");
-                return value;
-              })(p0.rows),
-              cellHeight: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing cellHeight in onViewportChange event");
-                return value;
-              })(p0.cellHeight),
-            },
-          });
+          fire({ e: { top: p0.top, rows: p0.rows, cellHeight: p0.cellHeight } });
         });
       },
       Key: (fire) => {
         o.onKey((p0) => {
           fire({
             e: {
-              kind: ((value) => {
-                if (value === undefined) throw new Error("Missing kind in onKey event");
-                return value;
-              })(p0.kind),
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onKey event");
-                return value;
-              })(p0.key),
-              code: ((value) => {
-                if (value === undefined) throw new Error("Missing code in onKey event");
-                return value;
-              })(p0.code),
-              keyCode: ((value) => {
-                if (value === undefined) throw new Error("Missing keyCode in onKey event");
-                return value;
-              })(p0.keyCode),
-              location: ((value) => {
-                if (value === undefined) throw new Error("Missing location in onKey event");
-                return value;
-              })(p0.location),
-              repeat: ((value) => {
-                if (value === undefined) throw new Error("Missing repeat in onKey event");
-                return value;
-              })(p0.repeat),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onKey event");
-                return value;
-              })(p0.shift),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onKey event");
-                return value;
-              })(p0.alt),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onKey event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onKey event");
-                return value;
-              })(p0.meta),
-              inText: ((value) => {
-                if (value === undefined) throw new Error("Missing inText in onKey event");
-                return value;
-              })(p0.inText),
-              composing: ((value) => {
-                if (value === undefined) throw new Error("Missing composing in onKey event");
-                return value;
-              })(p0.composing),
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              location: p0.location,
+              repeat: p0.repeat,
+              shift: p0.shift,
+              alt: p0.alt,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              inText: p0.inText,
+              composing: p0.composing,
             },
           });
         });
@@ -411,11 +220,15 @@ export const wrapTerminalSurface = handleClass(
   membersTerminalSurface,
 );
 function out_TerminalSurfaceSize(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_TerminalSurfaceSize & {
+    source?: Parameters<typeof wrapTerminalSurface.wrap>[0] | null;
+  };
   return { ...r, source: r.source == null ? r.source : wrapTerminalSurface.wrap(r.source) };
 }
 function out_TerminalViewport(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_TerminalViewport & {
+    source?: Parameters<typeof wrapTerminalSurface.wrap>[0] | null;
+  };
   return { ...r, source: r.source == null ? r.source : wrapTerminalSurface.wrap(r.source) };
 }
 

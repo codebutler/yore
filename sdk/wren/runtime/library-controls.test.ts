@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A library's UserControls (F15.5): what `Library.controls` exports, the
 // generated base module their `is UserControl` reads as, and a program that
 // places one from a library it imports — run on the real VM.
@@ -40,13 +42,17 @@ const program: ProjectDoc = {
     },
   })),
 };
-const read: LibraryReader = async (path) => (path === LIB ? serializeProject(library) : null);
+const read: LibraryReader = (path) =>
+  fixturePromise(() => (path === LIB ? serializeProject(library) : null));
 
 describe("library UserControls", () => {
   test("a library exports its UserControls under lib: ids, and their classes", async () => {
     const resolved = await resolveLibraries(program, FILE, read);
     expect(resolved.problems).toEqual([]);
-    const lib = resolved.libraries.get(LIB)!;
+    const lib = requireFixture(
+      resolved.libraries.get(LIB),
+      "library-controls.test.ts:49: expected resolved.libraries.get(LIB)",
+    );
     expect(lib.classes).toContain("Rating");
     expect(lib.controls.map((u) => u.id)).toEqual([libraryUnitId(LIB, "u_rating")]);
     // Its base classes are a module of their own, which its source imports
@@ -56,9 +62,12 @@ describe("library UserControls", () => {
       `import "${libraryBaseModule(LIB)}" for WrenchParts_, Rating__UserControl_`,
     );
     expect(lib.source).toContain("class Rating is Rating__UserControl_ {");
-    const unit = lib.units.find((u) => u.id === "u_rating")!;
+    const unit = requireFixture(
+      lib.units.find((u) => u.id === "u_rating"),
+      'library-controls.test.ts:59: expected lib.units.find((u) => u.id === "u_rating")',
+    );
     expect(lib.source.split("\n")[unit.startLine - 1]).toBe(
-      library.userControls[0]!.doc.code.split("\n")[0],
+      library.userControls[0].doc.code.split("\n")[0],
     );
   });
 
@@ -79,8 +88,8 @@ describe("library UserControls", () => {
         doc: { ...u.doc, code: u.doc.code.replace("is UserControl", "") },
       })),
     };
-    const resolved = await resolveLibraries(program, FILE, async (p) =>
-      p === LIB ? serializeProject(broken) : null,
+    const resolved = await resolveLibraries(program, FILE, (p) =>
+      fixturePromise(() => (p === LIB ? serializeProject(broken) : null)),
     );
     expect(resolved.problems.map((p) => p.message)).toEqual([
       "Stars's Rating must be declared `class Rating is UserControl`.",
@@ -101,8 +110,8 @@ describe("library UserControls", () => {
       libraries: new Map([[LIB, serializeProject(library)]]),
     });
     expect(sample.vm.errors()).toEqual([]);
-    const food = `${program.forms[0]!.id}/c_rating1`;
-    const service = `${program.forms[0]!.id}/c_rating2`;
+    const food = `${program.forms[0].id}/c_rating1`;
+    const service = `${program.forms[0].id}/c_rating2`;
     expect(sample.controlOf(food, "score")).toBe("0 / 5");
     expect(sample.controlOf(service, "score")).toBe("2 / 5");
     expect(sample.controlOf(service, "score", "foreground")).toBe("accent");
@@ -111,6 +120,6 @@ describe("library UserControls", () => {
     expect(sample.get("heard", "text")).toBe("Food: 3 of 5");
     expect(await sample.fire("c_rating2/c_star5", "Click")).toBe(0);
     expect(sample.get("heard", "text")).toBe("Service: 5 of 5");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });

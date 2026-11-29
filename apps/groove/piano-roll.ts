@@ -91,9 +91,10 @@ export function createRoll(editor: Editor, transport: Transport) {
           Math.min(127 - Math.max(...drag.notes.map((n) => n.pitch)), pitches),
         );
       }
+      const movedDrag = drag;
       preview.set(
-        drag.notes.map((n) =>
-          drag!.resize
+        movedDrag.notes.map((n) =>
+          movedDrag.resize
             ? { ...n, duration: Math.max(1, n.duration + delta) }
             : { ...n, tick: n.tick + delta, pitch: n.pitch + pitches },
         ),
@@ -183,7 +184,7 @@ export function createRoll(editor: Editor, transport: Transport) {
       const selected = selectedIds.has(note.id);
       content.push({
         kind: "rectangle",
-        key: `note-${note.id}`,
+        key: `note-${String(note.id)}`,
         x: Math.max(ROLL.left, start),
         y: y + 1,
         width: Math.max(3, Math.min(ROLL.width, finish) - Math.max(ROLL.left, start)),

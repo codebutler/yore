@@ -30,11 +30,12 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
 import type { VmNetInfo } from "./net-info.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 // Catalog `icon` fields carry the full "px-foo" class (as stored in the
 // backend catalogs); the Icon widget's constructor prepends "px-" itself,
@@ -64,7 +65,9 @@ export interface VmRow {
   icon?: string;
 }
 
-export interface MachinesViewHandle {
+export type MachinesViewHandle = MountedView<MachinesViewControls>;
+
+interface MachinesViewControls {
   root: Window;
   vms: Signal<VmRow[]>;
   selectedId: Signal<string | null>;
@@ -73,17 +76,16 @@ export interface MachinesViewHandle {
   /** Per-running-VM network info (learned IPv6 / guest URL / reach policy),
    *  keyed by vm id — index.ts maintains it while VMs run (plan L9). */
   netInfo: Signal<Record<string, VmNetInfo>>;
-  dispose(): void;
 }
 
 export interface MachinesViewOpts {
-  onNew: () => void;
-  onSettings: () => void;
-  onStart: () => void;
-  onPowerOff: () => void;
-  onRemove: () => void;
-  onImages: () => void;
-  onSelect: (id: string) => void;
+  onNew: () => unknown;
+  onSettings: () => unknown;
+  onStart: () => unknown;
+  onPowerOff: () => unknown;
+  onRemove: () => unknown;
+  onImages: () => unknown;
+  onSelect: (id: string) => unknown;
   /** "Reachable from network" toggle for a running VM (reach policy, L8). */
   onReachToggle: (vmId: string, reachable: boolean) => void;
   /** Commit the port-allowlist text (empty = all ports while reachable). */
@@ -107,7 +109,7 @@ function detailSection(icon: string, title: string, rows: [string, string][]): F
   return new Frame().look("panel").section(icon, title).child(rowsBox);
 }
 
-function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesViewHandle, "dispose"> {
+function machinesView(window: Window, opts: MachinesViewOpts): MachinesViewControls {
   const vms = signal<VmRow[]>([]);
   const selectedId = signal<string | null>(null);
   const runningIds = signal<Set<string>>(new Set());
@@ -127,30 +129,33 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
   // the classic: bootVm/powerOffSelected/removeSelected just no-op silently
   // on an invalid id/state. (Settings is the exception: it was born disabled
   // in the classic template and enables per-selection.)
-  const managerCommands: Array<[string, string, string, string, () => void, ReadSignal<boolean>?]> =
+  const managerCommands: Array<
+    [string, string, string, string, () => unknown, ReadSignal<boolean>?]
+  > = [
+    ["machines.new", "New", "plus", "New machine", opts.onNew],
     [
-      ["machines.new", "New", "plus", "New machine", opts.onNew],
-      [
-        "machines.settings",
-        "Settings",
-        "toolcase",
-        "Machine settings",
-        opts.onSettings,
-        computed(() => !settingsDisabled.get()),
-      ],
-      ["machines.start", "Start", "play", "Start", opts.onStart],
-      ["machines.power-off", "Power Off", "power", "Power off", opts.onPowerOff],
-      ["machines.remove", "Remove", "trash", "Remove machine", opts.onRemove],
-      // Downloaded OS disk images (the machines image store, #605) — list +
-      // remove. A store concern, not a per-VM one, so it's never disabled.
-      ["machines.images", "Images", "hdd", "Downloaded disk images", opts.onImages],
-    ];
+      "machines.settings",
+      "Settings",
+      "toolcase",
+      "Machine settings",
+      opts.onSettings,
+      computed(() => !settingsDisabled.get()),
+    ],
+    ["machines.start", "Start", "play", "Start", opts.onStart],
+    ["machines.power-off", "Power Off", "power", "Power off", opts.onPowerOff],
+    ["machines.remove", "Remove", "trash", "Remove machine", opts.onRemove],
+    // Downloaded OS disk images (the machines image store, #605) — list +
+    // remove. A store concern, not a per-VM one, so it's never disabled.
+    ["machines.images", "Images", "hdd", "Downloaded disk images", opts.onImages],
+  ];
   for (const [id, label, icon, tip, run, enabled] of managerCommands) {
     const command = new Command(id, label)
       .icon(icon)
       .group("Machines")
       .tooltip(tip)
-      .onRun(() => run());
+      .onRun(() => {
+        return run();
+      });
     if (enabled) command.bindEnabled(enabled);
     window.addCommand(command);
   }
@@ -291,7 +296,9 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
         .m(0)
         .checked(net.reachable)
         .tooltip("Allow guests on other pcs to open connections to this VM")
-        .onChange((on: boolean) => opts.onReachToggle(vmId, on)),
+        .onChange((on: boolean) => {
+          opts.onReachToggle(vmId, on);
+        }),
     ]);
     const portsInput = new Input()
       .value(net.portsText)
@@ -301,7 +308,9 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .minW(0)
       .tooltip("Comma/space-separated TCP/UDP ports; empty = all ports");
     portsInput.enabled(net.reachable);
-    const commitPorts = () => opts.onReachPorts(vmId, portsInput.getValue());
+    const commitPorts = () => {
+      opts.onReachPorts(vmId, portsInput.getValue());
+    };
     portsInput.onEnter(commitPorts).onBlur(commitPorts);
     rows.push(["Allowed ports", portsInput]);
 
@@ -394,7 +403,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
         ["State", running ? "Running" : "Powered Off"],
       ]),
     );
-    const backendLabel = (BACKEND_LABELS as Record<string, string>)[sel.backendId] ?? sel.backendId;
+    const backendLabel = BACKEND_LABELS[sel.backendId] ?? sel.backendId;
     const systemRows: [string, string][] =
       sel.backendId === "minivmac"
         ? [
@@ -409,7 +418,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
             ["Backend", backendLabel],
           ];
     box.child(detailSection("cpu", "System", systemRows));
-    const net = netInfo.get()[sel.id];
+    const net = propertyAt(netInfo.get(), sel.id);
     if (net) box.child(netSection(sel.id, net));
     return box;
   }).grow();

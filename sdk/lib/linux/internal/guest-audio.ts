@@ -35,13 +35,15 @@ export function createGuestAudioSink(): {
   const sink = createPcmWorkletSink({
     workletUrl: WORKLET_URL,
     processorName: "yore-guest-pcm",
-    onError: (error) => console.error("[linux] guest audio init failed", error),
+    onError: (error) => {
+      console.error("[linux] guest audio init failed", error);
+    },
   });
 
   return {
     sink: {
       onPcm(_streamId, bytes, params) {
-        const channels = params && params.channels === 1 ? 1 : 2;
+        const channels = params.channels === 1 ? 1 : 2;
         sink.push(bytes, channels);
       },
       onStop(_streamId) {

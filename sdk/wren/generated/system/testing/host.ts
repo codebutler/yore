@@ -10,6 +10,7 @@ import {
 import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/testing.ts";
 import * as D from "./index.ts";
+import { wrapCommand } from "../../gui/commands/host.ts";
 import { wrapWidget } from "../../gui/toolkit/host.ts";
 
 export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => {
@@ -24,6 +25,10 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
       "[]": (a, _c) => {
         const r = o.lookup(a.name);
         return wrapWidget.wrap(r);
+      },
+      command: (a, _c) => {
+        const r = o.command(a.name);
+        return wrapCommand.wrap(r);
       },
       click: async (a, _c) => {
         await o.click(a.name);
@@ -42,6 +47,10 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
       },
       drag: async (a, _c) => {
         await o.drag(a.from, a.to);
+      },
+      nextDialog: (a, _c) => {
+        const r = o.nextDialog(a.form);
+        return wrapTestDialog.wrap(r);
       },
       pointer: async (a, _c) => {
         await o.pointer(a.name, a.phase, a.x, a.y, opt(a.button));
@@ -122,6 +131,24 @@ export const membersTestApp = (o: M.TestApp): ClassImpl<typeof D.TestApp> => {
   };
 };
 export const wrapTestApp = handleClass(D.TestApp, M.TestApp, membersTestApp);
+export const membersTestDialog = (o: M.TestDialog): ClassImpl<typeof D.TestDialog> => {
+  return {
+    props: {},
+    methods: {
+      type: (a, _c) => {
+        o.type(a.name, a.text);
+      },
+      click: (a, _c) => {
+        o.click(a.name);
+      },
+      press: (a, _c) => {
+        o.press(a.key);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapTestDialog = handleClass(D.TestDialog, M.TestDialog, membersTestDialog);
 export const membersFakeFiles = (o: M.FakeFiles): ClassImpl<typeof D.FakeFiles> => {
   return {
     props: {},
@@ -134,6 +161,18 @@ export const membersFakeFiles = (o: M.FakeFiles): ClassImpl<typeof D.FakeFiles> 
       list: (a, _c) => {
         const r = o.list(a.folder);
         return [...r];
+      },
+      remove: (a, _c) => {
+        o.remove(a.path);
+      },
+      onNext: (a, _c) => {
+        o.onNext(a.operation, () => {
+          a.fn({});
+          a.fn.release();
+        });
+      },
+      failNext: (a, _c) => {
+        o.failNext(a.operation, a.message);
       },
     },
     events: {},
@@ -341,6 +380,7 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.SnapshotMatch, {}),
   constructorsOf(D.TestApp, {}),
+  constructorsOf(D.TestDialog, {}),
   implement(D.Fake, {
     statics: {},
     staticProps: {

@@ -52,7 +52,7 @@ function compile(gl: WebGLRenderingContext, type: number, src: string) {
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-    throw new Error("genie shader: " + gl.getShaderInfoLog(sh));
+    throw new Error("genie shader: " + String(gl.getShaderInfoLog(sh)));
   }
   return sh;
 }
@@ -86,7 +86,7 @@ function stage(): GenieStage | null {
   // The null branches of createProgram/createBuffer/getUniformLocation only
   // fire on a lost context; the original untyped code proceeded regardless,
   // so keep that behavior with plain casts.
-  const prog = gl.createProgram() as WebGLProgram;
+  const prog = gl.createProgram();
   gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT_SRC));
   gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC));
   gl.linkProgram(prog);
@@ -97,9 +97,9 @@ function stage(): GenieStage | null {
     uv: gl.getAttribLocation(prog, "a_uv"),
     alpha: gl.getUniformLocation(prog, "u_alpha") as WebGLUniformLocation,
   };
-  const clipBuf = gl.createBuffer() as WebGLBuffer;
-  const uvBuf = gl.createBuffer() as WebGLBuffer;
-  const idxBuf = gl.createBuffer() as WebGLBuffer;
+  const clipBuf = gl.createBuffer();
+  const uvBuf = gl.createBuffer();
+  const idxBuf = gl.createBuffer();
 
   // UVs + index buffer are static; only clip-space positions change per frame.
   const uvs = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
@@ -271,8 +271,7 @@ export async function runGenie(
   // can share this clock. Prefer `onFrame(raw)` for anything that must land
   // on the same frame as the mesh (sheet parent slide): two rAF loops with
   // two performance.now() starts always drift, even when the stamp is first.
-  const duration =
-    opts.duration ?? windowEffectsCompositor.animationDuration(BASE_DURATION) ?? BASE_DURATION;
+  const duration = opts.duration ?? windowEffectsCompositor.animationDuration(BASE_DURATION);
   const start = performance.now();
 
   // Paint the opening frame NOW (synchronously) so the overlay is already
@@ -321,7 +320,11 @@ export async function runGenie(
         } catch {
           /* caller handles */
         }
-        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        await new Promise<void>((r) =>
+          requestAnimationFrame(() => {
+            r();
+          }),
+        );
         tearDown(ok);
       })();
     };

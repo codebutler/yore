@@ -112,12 +112,12 @@ export function statusCounts(text: string, line: number, col: number): StatusCou
 }
 
 export function lineColLabel(c: StatusCounts): string {
-  return `Line ${c.line}, Col ${c.col}`;
+  return `Line ${String(c.line)}, Col ${String(c.col)}`;
 }
 export function wordsLabel(c: StatusCounts): string {
   if (c.words === null) return "Word count paused";
-  return `${c.words} ${c.words === 1 ? "word" : "words"}`;
+  return `${String(c.words)} ${c.words === 1 ? "word" : "words"}`;
 }
 export function charsLabel(c: StatusCounts): string {
-  return `${c.chars} ${c.chars === 1 ? "char" : "chars"}`;
+  return `${String(c.chars)} ${c.chars === 1 ? "char" : "chars"}`;
 }

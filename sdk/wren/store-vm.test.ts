@@ -18,8 +18,8 @@ const todo: RecordUnit = {
 };
 
 let vm: TestVM | null = null;
-afterEach(() => {
-  vm?.dispose();
+afterEach(async () => {
+  await vm?.dispose();
   vm = null;
 });
 
@@ -28,7 +28,7 @@ async function run(source: string): Promise<string> {
   await vm.interpret(
     `import "std/signal" for Signal\nimport "lib/store" for Store, Query\n${recordSource(todo)}\n${source}`,
   );
-  const errors = vm.errors().map((e) => `${e.line}: ${e.message}`);
+  const errors = vm.errors().map((e) => `${String(e.line)}: ${e.message}`);
   expect(errors).toEqual([]);
   return vm.output();
 }

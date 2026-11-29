@@ -1,10 +1,10 @@
-// @ts-nocheck
 // registry.test.js
 import { test, expect } from "bun:test";
+import type { Backend } from "./backend-types.ts";
 import { mockBackend } from "./mock.ts";
 import { GALLERY_BACKEND_IDS } from "./registry.ts";
 
-function assertBackendShape(b) {
+function assertBackendShape(b: Backend) {
   expect(typeof b.id).toBe("string");
   expect(typeof b.label).toBe("string");
   expect(typeof b.exclusive).toBe("boolean");

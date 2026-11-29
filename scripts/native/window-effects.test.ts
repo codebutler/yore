@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { createNativeRenderer } from "./desktop.ts";
@@ -12,7 +13,10 @@ gpuTest(
   "native desktop effect frames own captures, settle actions and stop repainting",
   async () => {
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: required(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "scripts/native/window-effects.test.ts:15",
+      ),
       repository: fileURLToPath(new URL("../../", import.meta.url)),
       preferences: {
         read: () => ({
@@ -67,7 +71,7 @@ gpuTest(
       expect(wobble).not.toBeNull();
       win.setGeometry({ left: 150, top: 110 });
       host.scheduler.advance(16);
-      wobble!.release();
+      required(wobble, "scripts/native/window-effects.test.ts:70").release();
       await advance(120);
       const before = host.window.poll().submitted;
       host.scheduler.advance(16);
@@ -86,7 +90,10 @@ gpuTest(
 import { desktopEffects } from "../../sdk/platform/renderer/desktop-effects.ts";
 gpuTest("native cube captures each semantic workspace and retires every GPU face", async () => {
   const host = await createNativeRenderer({
-    library: process.env.YORE_SKIA_FFI_LIBRARY!,
+    library: required(
+      process.env.YORE_SKIA_FFI_LIBRARY,
+      "scripts/native/window-effects.test.ts:89",
+    ),
     repository: fileURLToPath(new URL("../../", import.meta.url)),
     preferences: {
       read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: false }),
@@ -125,7 +132,10 @@ gpuTest("native cube captures each semantic workspace and retires every GPU face
 
 gpuTest("native effect replacement and reentrant sheet removal retire exact captures", async () => {
   const host = await createNativeRenderer({
-    library: process.env.YORE_SKIA_FFI_LIBRARY!,
+    library: required(
+      process.env.YORE_SKIA_FFI_LIBRARY,
+      "scripts/native/window-effects.test.ts:128",
+    ),
     repository: fileURLToPath(new URL("../../", import.meta.url)),
     preferences: {
       read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: false }),
@@ -163,7 +173,9 @@ gpuTest("native effect replacement and reentrant sheet removal retire exact capt
       win.frameId(),
       () => ({ left: 50, top: 80, width: 200, height: 1 }),
       "restore",
-      () => mounted.dispose(),
+      () => {
+        mounted.dispose();
+      },
     );
     await Bun.sleep(16);
     host.window.poll();

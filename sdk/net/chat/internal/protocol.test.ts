@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import { generateKeypair } from "../../../system/identity/internal/keys.ts";
 import { encryptForPeer, decryptFromPeer, type InviteInner } from "./protocol.ts";
@@ -34,6 +35,15 @@ test("NIP-44 peer invite round-trips", async () => {
   expect(out.password).toBeNull();
 });
 
+test("peer invite preserves an unset screen name through encryption", async () => {
+  const a = generateKeypair();
+  const b = generateKeypair();
+  const inner: InviteInner = { roomSlug: "unnamed", fromName: null, password: null, ts: 2 };
+  const envelope = await encryptForPeer(inner, a.nostrPrivKey, b.nostrPubkey);
+  const out: unknown = await decryptFromPeer(envelope, b.nostrPrivKey, a.nostrPubkey);
+  expect(out).toEqual(inner);
+});
+
 test("NIP-44 decrypt fails with wrong peer key", async () => {
   const a = generateKeypair();
   const b = generateKeypair();
@@ -43,7 +53,10 @@ test("NIP-44 decrypt fails with wrong peer key", async () => {
     a.nostrPrivKey,
     b.nostrPubkey,
   );
-  await expect(decryptFromPeer(envelope, c.nostrPrivKey, a.nostrPubkey)).rejects.toThrow();
+  {
+    expect(decryptFromPeer(envelope, c.nostrPrivKey, a.nostrPubkey)).rejects.toThrow();
+    await Promise.resolve();
+  }
 });
 
 test("every nested IM body field is signed and the v2 receiver requires a proof", async () => {
@@ -121,7 +134,10 @@ test("room signature and proof bind body and room; v2 backfill reconstructs exac
   );
   expect((await checkRoomLine({ ...envelope, sigv: undefined }, "lobby")).ok).toBe(false);
   expect((await checkRoomLine({ ...envelope, proof: undefined }, "lobby")).ok).toBe(false);
-  const p = (await verifyProof(proof)).payload!;
+  const p = requireFixture(
+    (await verifyProof(proof)).payload,
+    "protocol.test.ts:124: expected (await verifyProof(proof)).payload",
+  );
   const backfill = roomLineFromProofPayload(p);
   expect(await verifyRoomProof(proof, "lobby", backfill)).toBe(true);
 });

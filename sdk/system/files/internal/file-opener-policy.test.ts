@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   extensionClaimants,
@@ -27,9 +28,11 @@ test("contested .md ROM resolves to Retro from detection data", async () => {
   const detection = await inspect(
     { path: "/game.md" },
     {
-      readHead: async (_path, n) => {
-        requested = n ?? 0;
-        return bytes.subarray(0, n);
+      readHead: (_path, n) => {
+        return fixturePromise(() => {
+          requested = n ?? 0;
+          return bytes.subarray(0, n);
+        });
       },
     },
   );
@@ -41,7 +44,9 @@ test("contested .md ROM resolves to Retro from detection data", async () => {
 test("contested Markdown resolves to Text", async () => {
   const bytes = new TextEncoder().encode("# Notes\nHello world\n");
   const entry = { name: "notes.md", mime: "application/octet-stream" };
-  expect(await inspect({ path: "/notes.md" }, { readHead: async () => bytes })).toBeNull();
+  expect(
+    await inspect({ path: "/notes.md" }, { readHead: () => fixturePromise(() => bytes) }),
+  ).toBeNull();
   expect(resolveFileHandler(entry, apps, { mime: "text/plain" })).toBe("text");
 });
 

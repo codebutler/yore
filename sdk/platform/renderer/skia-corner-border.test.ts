@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -24,7 +25,10 @@ function render(children: readonly Box[], width = 100, height = 40) {
     .h(height)
     .background(rgbColor(230, 230, 230))
     .children(children);
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-corner-border.test.ts:27: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -48,13 +52,16 @@ function render(children: readonly Box[], width = 100, height = 40) {
   });
   renderer.draw(renderer.tree(root.id));
   const image = surface.makeImageSnapshot();
-  const pixels = image.readPixels(0, 0, {
-    width,
-    height,
-    colorType: kit.ColorType.RGBA_8888,
-    alphaType: kit.AlphaType.Unpremul,
-    colorSpace: kit.ColorSpace.SRGB,
-  })!;
+  const pixels = requireFixture(
+    image.readPixels(0, 0, {
+      width,
+      height,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    }),
+    "skia-corner-border.test.ts:51: expected image.readPixels(0, 0, { width, height, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, })",
+  );
   image.delete();
   mounted.dispose();
   text.dispose();
@@ -208,7 +215,10 @@ test("rounded overflow clipping constrains child paint and child hit testing", (
     .background(rgbColor(230, 230, 230))
     .cursor("crosshair")
     .child(item);
-  const surface = kit.MakeSurface(100, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-corner-border.test.ts:211: expected kit.MakeSurface(100, 100)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -234,13 +244,16 @@ test("rounded overflow clipping constrains child paint and child hit testing", (
   try {
     renderer.draw(tree);
     const image = surface.makeImageSnapshot();
-    const pixels = image.readPixels(0, 0, {
-      width: 100,
-      height: 100,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    const pixels = requireFixture(
+      image.readPixels(0, 0, {
+        width: 100,
+        height: 100,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-corner-border.test.ts:237: expected image.readPixels(0, 0, { width: 100, height: 100, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+    );
     image.delete();
     const pixel = (x: number, y: number) =>
       Array.from(pixels.slice((y * 100 + x) * 4, (y * 100 + x) * 4 + 4));
@@ -279,7 +292,10 @@ test("asymmetric rounded hit geometry matches the normalized painted border", ()
       borderLeft: border([220, 20, 20], 70),
     });
   const root = new Box().w(100).h(100).cursor("crosshair").child(item);
-  const surface = kit.MakeSurface(100, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-corner-border.test.ts:282: expected kit.MakeSurface(100, 100)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {

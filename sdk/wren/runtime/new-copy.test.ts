@@ -1,3 +1,4 @@
+// See the project document runtime for copy/claim ownership.
 // What waits for the next copy of a form (WrenchForms_.next_: the default
 // copy's run id, or a document app's document, R8): the copy the program
 // constructs next takes it onto itself, so it never travels through state
@@ -5,6 +6,7 @@
 // nothing waiting for the next one. On the real VM (stdlib + generated
 // prelude): each form object makes its toolkit Form on first use and tells
 // the host its run id (wrench.form), as runtime.ts hears it.
+import { required as requireFixture } from "../../std/testing/required.ts";
 
 import { afterAll, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
@@ -45,7 +47,14 @@ async function booted() {
       },
     },
   });
-  expect(await vm.interpret(runnableFormCode(CODE, "Form1")!)).toBe(0);
+  expect(
+    await vm.interpret(
+      requireFixture(
+        runnableFormCode(CODE, "Form1"),
+        'new-copy.test.ts:52: expected runnableFormCode(CODE, "Form1")',
+      ),
+    ),
+  ).toBe(0);
   expect(
     await vm.interpret(
       bootSource([{ id: "f_1", name: "Form1", userConstructor: true, handlers: [], objects: [] }]),
@@ -75,7 +84,7 @@ test("a copy made for a run id waiting for it takes that id, not a new one", asy
     expect(await vm.interpret("Forms.Form1.title", { library: true })).toBe(0);
     expect(holds("f_1")).toBe(true);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -92,6 +101,6 @@ test("a copy whose construction fails leaves no id waiting for the next one", as
     expect(adopted).toEqual(["f_1~1"]);
     expect(holds("f_1~d1")).toBe(false);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });

@@ -3,6 +3,6 @@
 // "*", and collapse whitespace. Engines may clean further (SAM's reciter
 // is the fussiest — see voices/sam.js).
 
-export function stripMarkup(text: string) {
+export function stripMarkup(text: unknown) {
   return String(text).replace(/\*/g, " ").replace(/\s+/g, " ").trim();
 }

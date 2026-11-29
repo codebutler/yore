@@ -1,0 +1,19 @@
+{
+  "//": "Reviewed corrections to Natural Earth 10m roads, applied by scripts/build-mapdata.mjs to us.json and us-routing.json. Each entry matches exactly one feature by `uident` AND the `match` properties (a re-released Natural Earth that changes either fails the build), then overwrites the `set` properties.",
+  "fixes": [
+    {
+      "uident": 110805,
+      "match": { "sov_a3": "USA", "name": "70", "level": "Interstate", "type": "Major Highway" },
+      "set": { "name": "80" },
+      "reason": "Interstate 80 between York and Seward, Nebraska is labelled 70. I-70 never enters Nebraska; it runs through Kansas about 150 km south.",
+      "evidence": {
+        "line": [
+          [-97.594896, 40.820865],
+          [-97.044396, 40.822602]
+        ],
+        "neighbours": "uident 111405 (name 80) ends at -97.594896,40.820865 and uident 110305 (name 80) starts at -97.044396,40.822602: the 61 km between them is the I-80 corridor York to Seward.",
+        "realRoute": "I-80, Nebraska exits 353 (York) to 379 (Seward)"
+      }
+    }
+  ]
+}

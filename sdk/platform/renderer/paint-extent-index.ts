@@ -27,7 +27,8 @@ function cells(rect: Rect): string[] | null {
     bottom = Math.floor((rect.bottom - 1e-6) / CELL);
   if ((right - left + 1) * (bottom - top + 1) > MAX_CELLS) return null;
   const result: string[] = [];
-  for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) result.push(`${x},${y}`);
+  for (let y = top; y <= bottom; y++)
+    for (let x = left; x <= right; x++) result.push(`${String(x)},${String(y)}`);
   return result;
 }
 
@@ -113,11 +114,15 @@ export class PaintExtentIndex {
       if (!parent.order.has(id)) return null;
       ordered.push(id);
     }
-    ordered.sort(
-      (a, b) =>
-        (scene.get(a).state.layout.zIndex ?? 0) - (scene.get(b).state.layout.zIndex ?? 0) ||
-        parent.order.get(a)! - parent.order.get(b)!,
-    );
+    ordered.sort((a, b) => {
+      const z = (scene.get(a).state.layout.zIndex ?? 0) - (scene.get(b).state.layout.zIndex ?? 0);
+      if (z) return z;
+      const first = parent.order.get(a),
+        second = parent.order.get(b);
+      if (first === undefined || second === undefined)
+        throw new Error("Paint extent index lost its child order");
+      return first - second;
+    });
     return ordered;
   }
 }

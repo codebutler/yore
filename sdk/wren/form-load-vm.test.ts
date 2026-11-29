@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // A Form's Load is an awaited event (EventDesc.awaited): show() and
 // showDialog() wait for a Wren Load block to finish — one that waits in a
 // host call itself included — before the window appears, without the
@@ -72,7 +73,7 @@ System.print("shown")
         expect(vm.output()).toBe("load begins\nload ends\nshown\n");
         expect(desk.windows.presented.map((p) => p.window.getTitle())).toEqual(["Loaded"]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -93,7 +94,7 @@ System.print(showing.error)
         expect(vm.errors().some((e) => e.type === 1 && e.message === "no file")).toBe(true);
         expect(desk.windows.presented).toHaveLength(0);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -117,7 +118,7 @@ System.print("answer %(form.showDialog(21))")
         expect(vm.output()).toBe("load 21, dialog true\nanswer 42\n");
         expect(desk.windows.presented).toHaveLength(1);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -133,13 +134,17 @@ form.onLoad {|e| form.${call}() }
 form.show()
 System.print("shown")
 `),
-            new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+            new Promise<string>((resolve) =>
+              setTimeout(() => {
+                resolve("hung");
+              }, 3000),
+            ),
           ]);
           expect(rc).toBe(0);
           expect(vm.output()).toBe("shown\n");
           expect(desk.windows.presented).toHaveLength(1);
         } finally {
-          vm.dispose();
+          await vm.dispose();
         }
       });
 
@@ -149,7 +154,12 @@ System.print("shown")
       thread: "worker",
       stdlib: true,
       write: (text) => void (out += text),
-      watchdog: { budgetMs: 50, onNotResponding: (control) => control.end() },
+      watchdog: {
+        budgetMs: 50,
+        onNotResponding: (control) => {
+          control.end();
+        },
+      },
     });
     try {
       const rc = await vm.interpret(`import "gui/form" for Form
@@ -169,7 +179,7 @@ form.show()
       expect(out).toContain("[true, false]");
       expect(desk.windows.presented).toHaveLength(0);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   }, 20000);
 
@@ -179,6 +189,7 @@ form.show()
       // fire before the step first awaits, and must answer the parked step,
       // not queue behind the interpret that waits for it.
       let made: Form | null = null;
+      // oxlint-disable-next-line typescript/unbound-method -- Capture the original method for restoration and explicit receiver invocation below.
       const onLoad = Form.prototype.onLoad;
       Form.prototype.onLoad = function (this: Form, handler) {
         // onLoad answers the form it was given to.
@@ -191,7 +202,12 @@ form.show()
         stdlib: true,
         hosts: { bindings: [], onBindings: (b) => void (bindings = b) },
         methods: {
-          "probe.load": () => bindings!.park(() => made!.load().then(() => "null")),
+          "probe.load": () =>
+            requireFixture(bindings, "form-load-vm.test.ts:160: expected bindings").park(() =>
+              requireFixture(made, "form-load-vm.test.ts:160: expected made")
+                .load()
+                .then(() => "null"),
+            ),
         },
       });
       try {
@@ -202,13 +218,17 @@ form.onLoad {|e| System.print("load") }
 Host.callJSON("probe.load", null)
 System.print("after")
 `),
-          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+          new Promise<string>((resolve) =>
+            setTimeout(() => {
+              resolve("hung");
+            }, 3000),
+          ),
         ]);
         expect(rc).toBe(0);
         expect(vm.output()).toBe("load\nafter\n");
       } finally {
         Form.prototype.onLoad = onLoad;
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -236,14 +256,18 @@ form.onLoad {|e|
 form.show()
 System.print("shown")
 `),
-          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+          new Promise<string>((resolve) =>
+            setTimeout(() => {
+              resolve("hung");
+            }, 3000),
+          ),
         ]);
         expect(rc).toBe(0);
         expect(vm.errors()).toEqual([]);
         expect(nested.fired()).toBe(true);
         expect(vm.output()).toBe("nested showed\nload ends\nshown\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -269,14 +293,18 @@ b.onLoad {|e|
 a.show()
 System.print("shown")
 `),
-          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+          new Promise<string>((resolve) =>
+            setTimeout(() => {
+              resolve("hung");
+            }, 3000),
+          ),
         ]);
         expect(rc).toBe(0);
         expect(vm.errors()).toEqual([]);
         expect(vm.output()).toBe("b load\na load\nshown\n");
         expect(desk.windows.presented.map((p) => p.window.getTitle())).toEqual(["A", "B"]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -305,7 +333,11 @@ b.onLoad {|e|
 a.show()
 System.print("shown")
 `),
-          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+          new Promise<string>((resolve) =>
+            setTimeout(() => {
+              resolve("hung");
+            }, 3000),
+          ),
         ]);
         expect(rc).toBe(0);
         expect(vm.errors()).toEqual([]);
@@ -313,15 +345,15 @@ System.print("shown")
         expect(vm.output()).toBe("b load\nnested showed b\na load ends\nshown\n");
         expect(desk.windows.presented.map((p) => p.window.getTitle())).toEqual(["A", "B"]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
   for (const thread of THREADS)
     test(`close() runs an async Unload to its end before the form goes (${thread})`, async () => {
       const sandbox = createSandboxEnvironment();
-      const entered = Promise.withResolvers<void>();
-      const gate = Promise.withResolvers<void>();
+      const entered = Promise.withResolvers<undefined>();
+      const gate = Promise.withResolvers<undefined>();
       const trace: string[] = [];
       let bindings!: HostBindings;
       const vm = await createTestVM({
@@ -333,13 +365,13 @@ System.print("shown")
           onBindings: (made) => void (bindings = made),
           onWait: (wire) => void trace.push(`wait ${wire}`),
           onBlockSettled: ({ kind, id, failed }) =>
-            void trace.push(`${kind} ${id} failed=${failed}`),
+            void trace.push(`${kind} ${String(id)} failed=${String(failed)}`),
         },
         methods: {
           "probe.unloading": () =>
             bindings.park(() => {
               trace.push("unload parked");
-              entered.resolve();
+              entered.resolve(undefined);
               return gate.promise.then(() => "null");
             }),
         },
@@ -367,7 +399,8 @@ System.print("closed %(form.isClosed())")
             );
           }),
         ]);
-        const form = sandbox.windows[0]!.window as Form;
+        const form = requireFixture(sandbox.windows[0], "expected sandbox.windows[0]")
+          .window as Form;
         expect([form.isClosed(), form.isLoaded(), form.isVisible()], trace.join("\n")).toEqual([
           true,
           true,
@@ -375,7 +408,7 @@ System.print("closed %(form.isClosed())")
         ]);
         expect(form.lifecycle).toBe("mounted");
         expect(vm.output()).toBe("unload begins\n");
-        gate.resolve();
+        gate.resolve(undefined);
         const rc = await closing;
         expect(vm.errors(), trace.join("\n")).toEqual([]);
         expect(rc, trace.join("\n")).toBe(0);
@@ -385,8 +418,8 @@ System.print("closed %(form.isClosed())")
         expect([form.isClosed(), form.isLoaded(), form.isVisible()]).toEqual([true, false, false]);
         expect(form.lifecycle).toBe("disposed");
       } finally {
-        gate.resolve();
-        vm.dispose();
+        gate.resolve(undefined);
+        await vm.dispose();
         sandbox.environment.dispose();
       }
     });
@@ -406,12 +439,16 @@ form.show()
 form.close()
 System.print("closed %(form.isClosed())")
 `),
-          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+          new Promise<string>((resolve) =>
+            setTimeout(() => {
+              resolve("hung");
+            }, 3000),
+          ),
         ]);
         expect(rc).toBe(0);
         expect(vm.output()).toBe("inner close returned\nclosed true\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -432,7 +469,7 @@ System.print([closing.error, form.isClosed()])
         expect(vm.output()).toBe("second unload\n[Unload failed, true]\n");
         expect(vm.errors().some((e) => e.type === 1 && e.message === "cannot save")).toBe(true);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 });

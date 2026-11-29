@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { z } from "zod";
 // One fresh runtime per session, shared by development and packaged launchers.
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -16,6 +17,20 @@ export type NativeSessionConfig = {
   rtcLibrary?: string;
 };
 
+const sessionConfigSchema = z.looseObject({
+  library: z.string(),
+  libraryArtifact: z.object({ path: z.string(), sha256: z.string() }).optional(),
+  profile: z.string(),
+  repository: z.string(),
+  loggedOut: z.boolean(),
+  appId: z.string().optional(),
+  trace: z.string().optional(),
+  rtcLibrary: z.string().optional(),
+});
+export function parseNativeSessionConfig(serialized: string | undefined): NativeSessionConfig {
+  if (serialized === undefined) throw new TypeError("Native session configuration is missing");
+  return sessionConfigSchema.parse(JSON.parse(serialized));
+}
 export async function runNativeSession(config: NativeSessionConfig): Promise<void> {
   const records: NativeTrace[] = [];
   let dropped = 0;
@@ -80,4 +95,4 @@ export async function runNativeSession(config: NativeSessionConfig): Promise<voi
   }
 }
 
-if (import.meta.main) await runNativeSession(JSON.parse(process.argv[2]));
+if (import.meta.main) await runNativeSession(parseNativeSessionConfig(process.argv[2]));

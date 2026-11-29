@@ -28,10 +28,16 @@ test("encrypted browser identity stages exact key bytes and neighbor settings wi
   try {
     const envelope = await sealIdentityTransfer({ identity, neighbors }, passphrase);
     await writeFile(source, envelope);
-    await expect(
-      stageIdentityTransfer(source, "wrong passphrase for this file", destination),
-    ).rejects.toThrow();
-    await expect(stat(destination)).rejects.toThrow();
+    {
+      expect(
+        stageIdentityTransfer(source, "wrong passphrase for this file", destination),
+      ).rejects.toThrow();
+      await Promise.resolve();
+    }
+    {
+      expect(stat(destination)).rejects.toThrow();
+      await Promise.resolve();
+    }
     await stageIdentityTransfer(source, passphrase, destination);
     const staged = createNativeIdentity(destination);
     try {
@@ -40,12 +46,15 @@ test("encrypted browser identity stages exact key bytes and neighbor settings wi
     } finally {
       staged.dispose();
     }
-    const receipt = JSON.parse(
+    const receipt: unknown = JSON.parse(
       await readFile(join(destination, "identity-import-receipt.json"), "utf8"),
     );
     expect(receipt).toMatchObject({ schema: 1, section: "identity", pubkey: keys.nostrPubkey });
     expect(receipt).not.toHaveProperty("nostrPrivKey");
-    await expect(stageIdentityTransfer(source, passphrase, destination)).rejects.toThrow();
+    {
+      expect(stageIdentityTransfer(source, passphrase, destination)).rejects.toThrow();
+      await Promise.resolve();
+    }
     expect(await readFile(source, "utf8")).toBe(envelope);
   } finally {
     await rm(directory, { recursive: true, force: true });

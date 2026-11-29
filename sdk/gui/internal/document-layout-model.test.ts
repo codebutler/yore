@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   DOC_SPLIT_BAND,
@@ -312,7 +313,7 @@ describe("regions", () => {
       width: 400,
       height: 138,
     });
-    expect(previewRect(rects, { kind: "join", group: "g2" })).toEqual(rects[1]!.pane);
+    expect(previewRect(rects, { kind: "join", group: "g2" })).toEqual(rects[1].pane);
     expect(previewRect(rects, { kind: "strip", group: "g1", index: 1 })).toEqual({
       left: 79,
       top: 0,
@@ -414,14 +415,17 @@ describe("stored layouts", () => {
   };
 
   test("round-trip a split main and an editor window", () => {
-    const back = parseStoredLayout(serializeStoredLayout(stored))!;
+    const back = requiredFixtureValue(
+      parseStoredLayout(serializeStoredLayout(stored)),
+      "round-trip a split main and an editor window requires parseStoredLayout(serializeStoredLayout(stored))",
+    );
     expect(shape(back.main.root)).toEqual(shape(split.root));
     expect(back.main.focusedGroup).toBe(split.focusedGroup);
     expect(back.windows).toHaveLength(1);
-    expect(back.windows[0]!.rect).toEqual({ x: 10, y: 20, width: 640, height: 480 });
-    expect(shape(back.windows[0]!.value.root)).toEqual(shape(win.root));
+    expect(back.windows[0].rect).toEqual({ x: 10, y: 20, width: 640, height: 480 });
+    expect(shape(back.windows[0].value.root)).toEqual(shape(win.root));
     ok(back.main);
-    ok(back.windows[0]!.value);
+    ok(back.windows[0].value);
   });
 
   test("unreadable text is nothing stored, never a throw", () => {
@@ -452,7 +456,12 @@ describe("stored layouts", () => {
         "not a window",
       ],
     });
-    expect(parseStoredLayout(text)!.windows.map((w) => w.rect.x)).toEqual([1]);
+    expect(
+      requiredFixtureValue(
+        parseStoredLayout(text),
+        "a broken window is dropped and the rest kept requires parseStoredLayout(text)",
+      ).windows.map((w) => w.rect.x),
+    ).toEqual([1]);
   });
 
   test("a tab stored twice stays in the first place; an emptied window goes", () => {
@@ -464,11 +473,14 @@ describe("stored layouts", () => {
         { rect: { x: 5, y: 5, width: 400, height: 300 }, value: documentLayout(["b", "c"]) },
       ],
     });
-    const back = parseStoredLayout(text)!;
+    const back = requiredFixtureValue(
+      parseStoredLayout(text),
+      "a tab stored twice stays in the first place; an emptied window goes requires parseStoredLayout(text)",
+    );
     expect(tabsIn(back.main)).toEqual(["a", "b"]);
     expect(back.windows).toHaveLength(1);
-    expect(tabsIn(back.windows[0]!.value)).toEqual(["c"]);
-    ok(back.windows[0]!.value);
+    expect(tabsIn(back.windows[0].value)).toEqual(["c"]);
+    ok(back.windows[0].value);
   });
 
   test("storedTabs lists main's tabs, then each window's, once each", () => {

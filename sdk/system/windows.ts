@@ -31,7 +31,10 @@ export function showWindowGroup(
   value: Window,
   { bringToFront: shouldBringToFront = true } = {},
 ): void {
-  return desktopWindowActions().showWindowGroup(value, { bringToFront: shouldBringToFront });
+  {
+    desktopWindowActions().showWindowGroup(value, { bringToFront: shouldBringToFront });
+    return;
+  }
 }
 
 /**
@@ -43,26 +46,41 @@ export function showWindowGroup(
  * Sheets and genie restores own their own arrival and must not call this.
  */
 export function playRevealEffect(values: readonly Window[]): void {
-  return desktopWindowActions().playRevealEffect(values);
+  {
+    desktopWindowActions().playRevealEffect(values);
+    return;
+  }
 }
 
 export function requestAttention(value: Window): void {
-  return desktopWindowActions().requestAttention(value);
+  {
+    desktopWindowActions().requestAttention(value);
+    return;
+  }
 }
 
 export function setWindowDirty(value: Window, dirty = true): void {
-  return desktopWindowActions().setWindowDirty(value, dirty);
+  {
+    desktopWindowActions().setWindowDirty(value, dirty);
+    return;
+  }
 }
 
 export function hideWindowGroup(value: Window, opts: { skipDirtyCheck?: boolean } = {}): void {
-  return desktopWindowActions().hideWindowGroup(value, opts);
+  {
+    desktopWindowActions().hideWindowGroup(value, opts);
+    return;
+  }
 }
 
 export function destroyWindowGroup(
   value: Window,
   opts: { origin?: WindowEffectRect | null } = {},
 ): void {
-  return desktopWindowActions().destroyWindowGroup(value, opts);
+  {
+    desktopWindowActions().destroyWindowGroup(value, opts);
+    return;
+  }
 }
 
 /**
@@ -77,45 +95,75 @@ export function closeWindow(
 }
 
 export function hideSingleWindow(value: Window): void {
-  return desktopWindowActions().hideSingleWindow(value);
+  {
+    desktopWindowActions().hideSingleWindow(value);
+    return;
+  }
 }
 
 export function showSingleWindow(value: Window): void {
-  return desktopWindowActions().showSingleWindow(value);
+  {
+    desktopWindowActions().showSingleWindow(value);
+    return;
+  }
 }
 
 export function minimizeWindow(value: Window): void {
-  return desktopWindowActions().minimizeWindow(value);
+  {
+    desktopWindowActions().minimizeWindow(value);
+    return;
+  }
 }
 
 /** Minimize every currently visible desktop window for the Show Desktop verb. */
 export function minimizeAllWindows(): void {
-  return desktopWindowActions().minimizeAllWindows();
+  {
+    desktopWindowActions().minimizeAllWindows();
+    return;
+  }
 }
 
 export function restoreWindow(value: string | Window): void {
-  return desktopWindowActions().restoreWindow(value);
+  {
+    desktopWindowActions().restoreWindow(value);
+    return;
+  }
 }
 
 /** Rolls a window up to its titlebar, or (false) down again. */
 export function setWindowCollapsed(value: Window, collapsed: boolean): void {
-  return desktopWindowActions().setWindowCollapsed(value, collapsed);
+  {
+    desktopWindowActions().setWindowCollapsed(value, collapsed);
+    return;
+  }
 }
 
 export function toggleMaximize(value: Window): void {
-  return desktopWindowActions().toggleMaximize(value);
+  {
+    desktopWindowActions().toggleMaximize(value);
+    return;
+  }
 }
 
 export function maximizeWindow(value: Window, forceMobile = false): void {
-  return desktopWindowActions().maximizeWindow(value, forceMobile);
+  {
+    desktopWindowActions().maximizeWindow(value, forceMobile);
+    return;
+  }
 }
 
 export function unmaximizeWindow(value: Window): void {
-  return desktopWindowActions().unmaximizeWindow(value);
+  {
+    desktopWindowActions().unmaximizeWindow(value);
+    return;
+  }
 }
 
 export function snapWindow(value: Window, region: string): void {
-  return desktopWindowActions().snapWindow(value, region);
+  {
+    desktopWindowActions().snapWindow(value, region);
+    return;
+  }
 }
 
 export function bindWindowFrameActions(windowView: Window): () => void {

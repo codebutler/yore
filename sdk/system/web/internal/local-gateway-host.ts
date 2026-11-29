@@ -13,10 +13,7 @@ export function matchLocalFileHost(
   if (!hostHeader) return null;
   const host = stripHostPort(hostHeader).toLowerCase();
   for (const zone of zones) {
-    const z = String(zone || "")
-      .trim()
-      .toLowerCase()
-      .replace(/\.$/, "");
+    const z = (zone || "").trim().toLowerCase().replace(/\.$/, "");
     if (!z) continue;
     if (host === `${LOCAL_FILE_LABEL}.${z}`) return z;
   }
@@ -34,7 +31,7 @@ export function matchLocalFileHost(
  * this host at all) is `isSameLocalOrigin` below, not path shape.
  */
 export function vfsPathFromRequestPath(path: string): string {
-  let p = String(path || "/");
+  let p = path || "/";
   try {
     p = decodeURIComponent(p);
   } catch {
@@ -79,4 +76,30 @@ export function isSameLocalOrigin(expectedHost: string, headerValue: string | un
     return false;
   }
   return host === stripHostPort(expectedHost).toLowerCase();
+}
+
+function escapeIndexHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** The page a folder with no home page of its own answers with. */
+export function renderNoFolderPage(path: string): string {
+  const folder = path === "/" ? "/" : path.replace(/\/+$/, "");
+  const title = `${folder} has no page`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${escapeIndexHtml(title)}</title>
+</head>
+<body>
+<h1>${escapeIndexHtml(title)}</h1>
+<p>This folder has no web page of its own. Open it in Filer to see what it holds.</p>
+</body>
+</html>
+`;
 }

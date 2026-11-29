@@ -33,4 +33,4 @@ const posts = files
   .sort(comparePostsNewestFirst);
 
 writeFileSync(OUT, buildBlogFeedXml(posts));
-console.log(`Wrote ${posts.length} posts → ${OUT}`);
+console.log(`Wrote ${String(posts.length)} posts → ${OUT}`);

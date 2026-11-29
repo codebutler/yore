@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "./invariants.ts";
 // The shared-memory control block between a worker VM and its client: the
 // debugger (Wrench W2) and the watchdog (W3). Leaf module: no wasm, no DOM.
 //
@@ -20,6 +21,8 @@ export const RESUME = 0; // 0 while stopped; the client stores a RESUME_CODES va
 export const PAUSE = 1; // 1 = stop at the next line of the caller's source
 export const VERSION = 2; // bumped after every breakpoint edit
 export const ABORT = 3; // watchdog End: the tag of the interpret to abort (0 = none)
+/** ABORT's value for "end whatever runs": the VM is being disposed. */
+export const ABORT_ANY = -1;
 export const SYNC = 4; // 0 while a sync host call waits; the client stores 1 with the reply
 export const COUNT = 5; // number of breakpoint lines that follow
 export const LINES = 6; // first breakpoint line (user numbering)
@@ -131,8 +134,14 @@ export function writeMailbox(mailbox: SharedArrayBuffer, bytes: Uint8Array, flag
 /** A copy of the message in the mailbox. */
 export function readMailbox(mailbox: SharedArrayBuffer): { bytes: Uint8Array; flags: number } {
   const header = new Int32Array(mailbox, 0, 2);
-  const length = Math.max(0, Math.min(header[0]!, mailbox.byteLength - HEADER));
-  return { bytes: new Uint8Array(mailbox, HEADER, length).slice(), flags: header[1]! };
+  const length = Math.max(
+    0,
+    Math.min(checkedInvariant(header[0], "required header[0]"), mailbox.byteLength - HEADER),
+  );
+  return {
+    bytes: new Uint8Array(mailbox, HEADER, length).slice(),
+    flags: checkedInvariant(header[1], "required header[1]"),
+  };
 }
 
 export function writeMailboxJSON(mailbox: SharedArrayBuffer, value: unknown): void {
@@ -170,7 +179,8 @@ export type RawDebugPause = {
 export function writeBreakpoints(words: Int32Array, lines: readonly number[]): void {
   const unique = [...new Set(lines.filter((line) => Number.isInteger(line) && line > 0))];
   const kept = unique.slice(0, MAX_BREAKPOINTS);
-  for (let i = 0; i < kept.length; i++) Atomics.store(words, LINES + i, kept[i]!);
+  for (let i = 0; i < kept.length; i++)
+    Atomics.store(words, LINES + i, checkedInvariant(kept[i], "required kept[i]"));
   Atomics.store(words, COUNT, kept.length);
   // The version is bumped last: a reader that copied a half-written set sees
   // a newer version on its next poll and copies again.

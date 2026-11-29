@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import type { RecordVersionState, SessionRow } from "./versions-policy.ts";
 import { describe, expect, test } from "bun:test";
 
@@ -24,16 +25,18 @@ class MemoryStorage implements UserFsStorage {
   #sessions = new Map<string, SessionRow>();
   #disposed = false;
 
-  async ready() {
-    if (!this.#records.has(USER_FS_ROOT_ID)) {
-      this.#records.set(USER_FS_ROOT_ID, {
-        id: USER_FS_ROOT_ID,
-        parentId: null,
-        name: "",
-        type: "folder",
-        modifiedAt: 1,
-      });
-    }
+  ready() {
+    return fixturePromise(() => {
+      if (!this.#records.has(USER_FS_ROOT_ID)) {
+        this.#records.set(USER_FS_ROOT_ID, {
+          id: USER_FS_ROOT_ID,
+          parentId: null,
+          name: "",
+          type: "folder",
+          modifiedAt: 1,
+        });
+      }
+    });
   }
 
   async prepareInput(input: object) {
@@ -52,8 +55,10 @@ class MemoryStorage implements UserFsStorage {
     return this.#transaction(true, operation);
   }
 
-  async dispose() {
-    this.#disposed = true;
+  dispose() {
+    return fixturePromise(() => {
+      this.#disposed = true;
+    });
   }
 
   async #transaction<T>(
@@ -74,119 +79,160 @@ class MemoryStorage implements UserFsStorage {
       if (!active) throw new UserFsTransactionInactiveError();
     };
     const read: UserFsReadTransaction = {
-      allRecordHeaders: async () => {
-        assertActive();
-        return [...records.values()].map(({ id, parentId, name, type, modifiedAt }) => ({
-          id,
-          parentId,
-          name,
-          type,
-          modifiedAt,
-        }));
+      allRecordHeaders: () => {
+        return fixturePromise(() => {
+          assertActive();
+          return [...records.values()].map(({ id, parentId, name, type, modifiedAt }) => ({
+            id,
+            parentId,
+            name,
+            type,
+            modifiedAt,
+          }));
+        });
       },
-      allVersionIds: async () => {
-        assertActive();
-        return [...versions.keys()].sort((a, b) => a - b);
+      allVersionIds: () => {
+        return fixturePromise(() => {
+          assertActive();
+          return [...versions.keys()].sort((a, b) => a - b);
+        });
       },
-      allVersionStates: async () => {
-        assertActive();
-        return [...states.values()];
+      allVersionStates: () => {
+        return fixturePromise(() => {
+          assertActive();
+          return [...states.values()];
+        });
       },
-      allSessions: async () => {
-        assertActive();
-        return [...sessions.values()];
+      allSessions: () => {
+        return fixturePromise(() => {
+          assertActive();
+          return [...sessions.values()];
+        });
       },
       ledger: {
         newId: () => crypto.randomUUID(),
-        getState: async (id) => states.get(id),
-        putState: async (row) => {
-          states.set(row.recordId, structuredClone(row));
+        getState: (id) => fixturePromise(() => states.get(id)),
+        putState: (row) => {
+          return fixturePromise(() => {
+            states.set(row.recordId, structuredClone(row));
+          });
         },
         addVersion: (row) => write.addVersionSnapshot(row as Omit<VersionRow, "vid">),
-        getVersion: async (vid) => versions.get(vid),
-        putVersion: async (row) => {
-          versions.set(row.vid, structuredClone(row) as VersionRow);
+        getVersion: (vid) => fixturePromise(() => versions.get(vid)),
+        putVersion: (row) => {
+          return fixturePromise(() => {
+            versions.set(row.vid, structuredClone(row) as VersionRow);
+          });
         },
-        deleteVersion: async (vid) => {
-          versions.delete(vid);
+        deleteVersion: (vid) => {
+          return fixturePromise(() => {
+            versions.delete(vid);
+          });
         },
-        versionMeta: async (id) =>
-          [...versions.values()]
-            .filter((v) => v.recordId === id)
-            .map((v) => ({
-              vid: v.vid,
-              ts: v.ts,
-              size: v.size,
-              session: v.session,
-              label: v.label,
-            })),
-        getSession: async (sid) => sessions.get(sid),
-        putSession: async (row) => {
-          sessions.set(row.sid, structuredClone(row));
+        versionMeta: (id) =>
+          fixturePromise(() =>
+            [...versions.values()]
+              .filter((v) => v.recordId === id)
+              .map((v) => ({
+                vid: v.vid,
+                ts: v.ts,
+                size: v.size,
+                session: v.session,
+                label: v.label,
+              })),
+          ),
+        getSession: (sid) => fixturePromise(() => sessions.get(sid)),
+        putSession: (row) => {
+          return fixturePromise(() => {
+            sessions.set(row.sid, structuredClone(row));
+          });
         },
-        deleteSession: async (sid) => {
-          sessions.delete(sid);
+        deleteSession: (sid) => {
+          return fixturePromise(() => {
+            sessions.delete(sid);
+          });
         },
-        sessionsOf: async (id) => [...sessions.values()].filter((s) => s.recordId === id),
+        sessionsOf: (id) =>
+          fixturePromise(() => [...sessions.values()].filter((s) => s.recordId === id)),
       },
-      getRecord: async (id) => {
-        assertActive();
-        return records.get(id) || null;
+      getRecord: (id) => {
+        return fixturePromise(() => {
+          assertActive();
+          return records.get(id) || null;
+        });
       },
-      getChild: async (parentId, name) => {
-        assertActive();
-        return (
-          [...records.values()].find(
-            (record) => record.parentId === parentId && record.name === name,
-          ) || null
-        );
+      getChild: (parentId, name) => {
+        return fixturePromise(() => {
+          assertActive();
+          return (
+            [...records.values()].find(
+              (record) => record.parentId === parentId && record.name === name,
+            ) || null
+          );
+        });
       },
-      listChildren: async (parentId) => {
-        assertActive();
-        return [...records.values()].filter((record) => record.parentId === parentId);
+      listChildren: (parentId) => {
+        return fixturePromise(() => {
+          assertActive();
+          return [...records.values()].filter((record) => record.parentId === parentId);
+        });
       },
-      getVersion: async (vid) => {
-        assertActive();
-        return versions.get(vid) || null;
+      getVersion: (vid) => {
+        return fixturePromise(() => {
+          assertActive();
+          return versions.get(vid) || null;
+        });
       },
-      listVersions: async (recordId) => {
-        assertActive();
-        return [...versions.values()].filter((version) => version.recordId === recordId);
+      listVersions: (recordId) => {
+        return fixturePromise(() => {
+          assertActive();
+          return [...versions.values()].filter((version) => version.recordId === recordId);
+        });
       },
     };
     const write: UserFsWriteTransaction = {
       ...read,
-      putRecord: async (record) => {
-        assertActive();
-        if (this.failNextPutForId === record.id) {
-          this.failNextPutForId = null;
-          throw new Error("injected put failure");
-        }
-        records.set(record.id, structuredClone(record));
-        return record;
+      putRecord: (record) => {
+        return fixturePromise(() => {
+          assertActive();
+          if (this.failNextPutForId === record.id) {
+            this.failNextPutForId = null;
+            throw new Error("injected put failure");
+          }
+          records.set(record.id, structuredClone(record));
+          return record;
+        });
       },
-      async deleteRecord(id) {
-        assertActive();
-        records.delete(id);
+      deleteRecord(id) {
+        return fixturePromise(() => {
+          assertActive();
+          records.delete(id);
+        });
       },
-      async addVersionSnapshot(input) {
-        assertActive();
-        const vid = nextVersion++;
-        versions.set(vid, structuredClone({ ...input, vid }));
-        return vid;
+      addVersionSnapshot(input) {
+        return fixturePromise(() => {
+          assertActive();
+          const vid = nextVersion++;
+          versions.set(vid, structuredClone({ ...input, vid }));
+          return vid;
+        });
       },
-      async deleteVersion(vid) {
-        assertActive();
-        versions.delete(vid);
+      deleteVersion(vid) {
+        return fixturePromise(() => {
+          assertActive();
+          versions.delete(vid);
+        });
       },
-      async purgeVersions(recordId) {
-        states.delete(recordId);
-        for (const [sid, session] of sessions)
-          if (session.recordId === recordId) sessions.delete(sid);
-        assertActive();
-        for (const [vid, version] of versions) {
-          if (version.recordId === recordId) versions.delete(vid);
-        }
+      purgeVersions(recordId) {
+        return fixturePromise(() => {
+          states.delete(recordId);
+          for (const [sid, session] of sessions)
+            if (session.recordId === recordId) sessions.delete(sid);
+          assertActive();
+          for (const [vid, version] of versions) {
+            if (version.recordId === recordId) versions.delete(vid);
+          }
+        });
       },
     };
     try {
@@ -216,7 +262,7 @@ let nowSequence = 100;
 const createBackend = (storage = new MemoryStorage()) =>
   createUserFs({
     storage,
-    createId: () => `id-${++idSequence}`,
+    createId: () => `id-${String(++idSequence)}`,
     now: () => ++nowSequence,
   });
 
@@ -241,18 +287,21 @@ describe("shared inode engine transaction boundary", () => {
   test("rolls back transaction mutations when the operation rejects", async () => {
     const storage = new MemoryStorage();
     await storage.ready();
-    await expect(
-      storage.write(async (tx) => {
-        await tx.putRecord({
-          id: "rolled-back",
-          parentId: USER_FS_ROOT_ID,
-          name: "rolled-back",
-          type: "file",
-          modifiedAt: 1,
-        });
-        throw new Error("engine rejection");
-      }),
-    ).rejects.toThrow("engine rejection");
+    {
+      expect(
+        storage.write(async (tx) => {
+          await tx.putRecord({
+            id: "rolled-back",
+            parentId: USER_FS_ROOT_ID,
+            name: "rolled-back",
+            type: "file",
+            modifiedAt: 1,
+          });
+          throw new Error("engine rejection");
+        }),
+      ).rejects.toThrow("engine rejection");
+      await Promise.resolve();
+    }
     expect(await storage.read((tx) => tx.getRecord("rolled-back"))).toBeNull();
   });
 
@@ -262,9 +311,12 @@ describe("shared inode engine transaction boundary", () => {
     await fs.init();
     const record = await fs.write("/atomic.txt", { type: "file", body: "before" });
     storage.failNextPutForId = record.id;
-    await expect(fs.writeById(record.id, { type: "file", body: "after" })).rejects.toThrow(
-      "injected put failure",
-    );
+    {
+      expect(fs.writeById(record.id, { type: "file", body: "after" })).rejects.toThrow(
+        "injected put failure",
+      );
+      await Promise.resolve();
+    }
     expect((await fs.readById(record.id)).body).toBe("before");
     expect(await fs.listVersionsById(record.id)).toEqual([]);
     await fs.dispose();
@@ -279,15 +331,18 @@ describe("shared inode engine transaction boundary", () => {
       return tx.getRecord(USER_FS_ROOT_ID);
     });
     const late = escaped as unknown as UserFsReadTransaction;
-    await expect(late.getRecord(USER_FS_ROOT_ID)).rejects.toBeInstanceOf(
-      UserFsTransactionInactiveError,
-    );
+    {
+      expect(late.getRecord(USER_FS_ROOT_ID)).rejects.toBeInstanceOf(
+        UserFsTransactionInactiveError,
+      );
+      await Promise.resolve();
+    }
   });
 });
 
 test("recovery cannot sweep a session admitted after its liveness snapshot", async () => {
   const storage = new MemoryStorage();
-  let observe: () => Promise<Set<string> | null> = async () => null;
+  let observe: () => Promise<Set<string> | null> = () => fixturePromise(() => null);
   const fs = createUserFs({
     storage: {
       name: storage.name,

@@ -34,7 +34,9 @@ function notes(root: Widget): EmptyState[] {
 
 /** The one note's text, or null when it is hidden (or absent). */
 function shown(root: Widget): string | null {
-  const [note, ...more] = notes(root);
+  const all = notes(root);
+  const note = all.at(0);
+  const more = all.slice(1);
   expect(more).toEqual([]);
   return note && note.isVisible() ? note.getText() : null;
 }

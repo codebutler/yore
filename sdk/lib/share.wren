@@ -15,6 +15,29 @@ import "main" for Ensure
 import "std/signal" for Signal, Computed
 import "net/yorelink" for YoreLink
 
+// In Wrench a Share is a component-tray kind (the #tray attributes, read
+// by the bindings build): it leaves its session when its form unloads, and
+// a form's first Share gives its window Share….
+#tray(
+  label = "Share",
+  icon = "user-plus",
+  description = "A YoreLink session the form hosts when it loads (or joins, with an invite in its Invite row): its state, members and whether it can edit as cells a formula follows; a Store shares its records through it. The running form's title palette has Share…, which shows the session's invite window.",
+  make = "tray_"
+)
+#trayRow(
+  key = "session",
+  label = "Session",
+  role = "title",
+  description = "The session's name, shown to the people who join (the form's name when empty)."
+)
+#trayRow(
+  key = "invite",
+  label = "Invite",
+  role = "invite",
+  description = "An invite (yorelink:join?…) to join instead of hosting; empty: host. A made app opened with an invite joins it here."
+)
+#trayDispose = "leave"
+#trayCommand(id = "form.share", label = "Share…", icon = "handshake", group = "Share", run = "showInvite", enabled = "inviting_")
 class Share {
   // Starts a session this program hosts, named for the people who join.
   construct host(name as String) {
@@ -32,6 +55,9 @@ class Share {
     if (invite is String && invite.trim() != "") return Share.join(invite.trim())
     return Share.host(name)
   }
+  // A tray Share (#tray's make): its Session row (else its owner's name)
+  // and its Invite row (else the invite the program was opened with).
+  static tray_(rows) { Share.open(rows["session"], rows["invite"]) }
   init_(session) {
     _session = session
     _state = Signal.new(session.state)
@@ -90,6 +116,9 @@ class Share {
   // Shows the session's invite window on the program's window: who is
   // here, Copy link, and Stop or Leave (which leaves the session).
   showInvite() as Null { _session.showInvite() }
+  // Whether there is an invite to show: until the session is left (the
+  // tray Share's Share… command follows it).
+  inviting_ { _state.value != "left" }
   // Hides the invite window.
   hideInvite() as Null { _session.hideInvite() }
   // Leaves the session: its values stop changing here, and the others see you go.

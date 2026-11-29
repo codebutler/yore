@@ -46,6 +46,7 @@ import { Slider } from "./slider.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor, fr, inputColor, px, windowColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** Provisional, final, or abandoned — see the header. */
 export type ColorPickerPhase = "preview" | "commit" | "cancel";
@@ -337,7 +338,9 @@ export class ColorPickerPanel extends Widget {
     if (options.environment)
       fillRecents(widgetStateIn(options.environment.hostServices, "ColorPickerPanel"));
     else
-      this.whenHostServices((services) => fillRecents(widgetStateIn(services, "ColorPickerPanel")));
+      this.whenHostServices((services) => {
+        fillRecents(widgetStateIn(services, "ColorPickerPanel"));
+      });
 
     if (!this.#fixed) {
       const opacity = widgetKernel(
@@ -345,7 +348,9 @@ export class ColorPickerPanel extends Widget {
           .w(px(GRID_WIDTH))
           .h(18)
           .bindValue(computed(() => Math.round(this.#current.get().opacity * 100)))
-          .onInput((percent) => this.setOpacity(percent)),
+          .onInput((percent) => {
+            this.setOpacity(percent);
+          }),
       ).semantics({ label: "Opacity" });
       this.child(
         new Box()
@@ -356,7 +361,9 @@ export class ColorPickerPanel extends Widget {
           .child(
             new Text()
               .size(11)
-              .bindText(computed(() => `${Math.round(this.#current.get().opacity * 100)}%`)),
+              .bindText(
+                computed(() => `${String(Math.round(this.#current.get().opacity * 100))}%`),
+              ),
           ),
       );
       this.child(opacity);
@@ -388,13 +395,17 @@ export class ColorPickerPanel extends Widget {
       const split = widgetKernel(
         new Checkbox("Different in dark mode").size(12).bindChecked(this.#split),
       ).semantics({ label: "Different in dark mode" });
-      split.onChange((checked) => this.setSplit(checked));
+      split.onChange((checked) => {
+        this.setSplit(checked);
+      });
       const done = new Button("Done")
         .size(12)
         .padY(1)
         .minW(48)
         .bindVisible(computed(() => this.#transaction === "once" || this.#split.get()))
-        .onClick(() => this.activateFocus());
+        .onClick(() => {
+          this.activateFocus();
+        });
       this.child(
         new Box().flexRow().items("center").justify("between").gap(4).child(split).child(done),
       );
@@ -536,7 +547,7 @@ export class ColorPickerPanel extends Widget {
       this.#select(group.start + Math.min(target * group.columns + column, group.count - 1));
       return;
     }
-    const other = this.#groups[this.#groups.indexOf(group) + (direction === "up" ? -1 : 1)];
+    const other = itemAt(this.#groups, this.#groups.indexOf(group) + (direction === "up" ? -1 : 1));
     if (!other) return;
     const base =
       direction === "up" ? (Math.ceil(other.count / other.columns) - 1) * other.columns : 0;
@@ -692,7 +703,9 @@ export class ColorPickerPanel extends Widget {
     )
       .semantics({ label: `${label} mode color` })
       .hover(new Style().border(accentColor(0.85), 2))
-      .onClick(() => this.editHalf(half));
+      .onClick(() => {
+        this.editHalf(half);
+      });
     button.own(
       effect(() => {
         const color = this.#current.get();

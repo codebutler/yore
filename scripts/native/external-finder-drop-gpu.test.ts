@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // Finder-origin OS drag through AppKit into the native desktop (#1394).
 // Pointer events are OS-queued, not physical HID evidence. Requires an unlocked
 // console and Accessibility permission for the Bun test driver.
@@ -15,7 +16,7 @@ const enabled =
   process.env.YORE_NATIVE_OS_DRAG_TESTS === "1";
 
 if (import.meta.main && process.argv[2] === "target") {
-  const root = process.argv[3]!;
+  const root = required(process.argv[3], "scripts/native/external-finder-drop-gpu.test.ts:18");
   const samples = [
     { name: "finder-é.bin", bytes: new Uint8Array([0, 255, 17, 128, 0]), type: "file" },
     { name: "empty.txt", bytes: new Uint8Array(), type: "file" },
@@ -28,7 +29,7 @@ if (import.meta.main && process.argv[2] === "target") {
   storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/external-finder-drop-gpu.test.ts:31"),
     profile,
     bootUser: "Finder Drop Test",
     rtcLibrary: join(profile, "missing-rtc.dylib"),
@@ -78,7 +79,14 @@ if (import.meta.main && process.argv[2] === "target") {
         if (!selected) await Bun.sleep(100);
       }
       assert.ok(selected, `Finder did not expose the selected ${sample.name} rectangle`);
-      const from = { x: rect[0] + Math.min(30, rect[2] / 2), y: rect[1] + rect[3] / 2 };
+      const from = {
+        x:
+          required(rect[0], "expected selected rectangle slot") +
+          Math.min(30, required(rect[2], "expected selected rectangle slot") / 2),
+        y:
+          required(rect[1], "expected selected rectangle slot") +
+          required(rect[3], "expected selected rectangle slot") / 2,
+      };
       const to = { x: window.left + 420, y: window.top + 320 };
       assert.ok(to.x > 520, "drop point must lie beyond Finder's window");
       const pointer = (kind: number, x: number, y: number) =>
@@ -97,19 +105,32 @@ if (import.meta.main && process.argv[2] === "target") {
       let added: Awaited<ReturnType<typeof files.list>> = [];
       for (let attempt = 0; attempt < 200; attempt++) {
         added = (await files.list("/Home/Desktop")).filter(
-          (entry) => !before.has(entry.name) && !entry.name.startsWith(".import-"),
+          (entry) =>
+            !before.has(required(entry.name, "Imported entry name missing")) &&
+            !required(entry.name, "Imported entry name missing").startsWith(".import-"),
         );
         if (added.length) break;
         await Bun.sleep(30);
       }
-      assert.equal(added.length, 1, `Finder imported ${added.map((entry) => entry.name)}`);
-      const record = await files.read(`/Home/Desktop/${added[0]!.name}`);
+      assert.equal(
+        added.length,
+        1,
+        `Finder imported ${added.map((entry) => entry.name).join(",")}`,
+      );
+      const record = await files.read(
+        `/Home/Desktop/${String(required(added[0], "scripts/native/external-finder-drop-gpu.test.ts:106").name)}`,
+      );
       assert.equal(record.origName, sample.name);
       assert.equal(record.type, sample.type);
-      if (sample.name === "empty.txt") assert.match(record.mime, /^text\/plain/);
+      if (sample.name === "empty.txt")
+        assert.match(required(record.mime, "Imported text MIME missing"), /^text\/plain/);
       else assert.equal(record.mime, "application/octet-stream");
       const bytes = new Uint8Array(
-        await (await files.readBlob(`/Home/Desktop/${added[0]!.name}`)).arrayBuffer(),
+        await (
+          await files.readBlob(
+            `/Home/Desktop/${String(required(added[0], "scripts/native/external-finder-drop-gpu.test.ts:112").name)}`,
+          )
+        ).arrayBuffer(),
       );
       assert.deepEqual(bytes, sample.bytes);
       console.log("FINDER_DROP_IMPORTED", record.origName, [...bytes]);
@@ -168,7 +189,8 @@ if (import.meta.main && process.argv[2] === "target") {
           new Response(target.stdout).text(),
           new Response(target.stderr).text(),
         ]);
-        if (exit !== 0) throw new Error(`Finder target exited ${exit}:\n${output}\n${error}`);
+        if (exit !== 0)
+          throw new Error(`Finder target exited ${String(exit)}:\n${output}\n${error}`);
         expect(output).toContain("FINDER_DROP_CLOSED");
       } finally {
         await rm(root, { recursive: true, force: true });

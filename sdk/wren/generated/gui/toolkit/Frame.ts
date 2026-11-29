@@ -26,15 +26,19 @@ export const Frame = defineClass("Frame", {
     look: prop(
       t.enum(["group", "panel", "section", "plain"]),
       'Sets how the frame is drawn: "group", "panel", "section" or "plain".',
-      { wren: { get: "return this.getLook()", set: "this.look(value)" } },
+      {
+        wren: { get: "return this.getLook()", set: "this.look(value)" },
+        reads: t.enum(["group", "panel", "section", "plain"]),
+      },
     ),
     title: prop(
       t.string,
       "Sets the title (a group box's legend, a panel's caption, a section's band).",
-      { wren: { get: "return this.getTitle()", set: "this.title(value)" } },
+      { wren: { get: "return this.getTitle()", set: "this.title(value)" }, reads: t.string },
     ),
     icon: prop(t.string, 'Sets a section\'s glyph, before its title ("" for none).', {
       wren: { get: "return this.getIcon()", set: "this.icon(value)" },
+      reads: t.string,
     }),
     titleWidget: prop(
       t.optional(t.handle(Text)),

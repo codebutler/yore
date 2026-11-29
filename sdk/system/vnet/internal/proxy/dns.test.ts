@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { describe, expect, test, beforeEach } from "bun:test";
 import {
   rebuildProxyTable,
@@ -27,9 +29,10 @@ beforeEach(() => {
         identity: IDENTITY_YORE,
         listen: [{ port: 80, protocol: "http" }],
         dns: { zone: "yore.internal" },
-        module: async () => ({
-          async handleConnection() {},
-        }),
+        module: () =>
+          fixturePromise(() => ({
+            async handleConnection() {},
+          })),
       },
     },
   });
@@ -51,7 +54,7 @@ describe("proxy dns", () => {
     const a = answerProxyDns(`${nodeName("alice")}.yore.internal`, "AAAA");
     const b = answerProxyDns(`${nodeName("bob")}.yore.internal`, "AAAA");
     expect(a?.ip).toBe(toIpv6(IDENTITY_YORE, KEY));
-    expect(b?.ip).toBe(a!.ip);
+    expect(b?.ip).toBe(requireFixture(a, "dns.test.ts:54: expected a").ip);
   });
 
   test("A for name-key points at the gateway (vhost on :80)", () => {
@@ -103,7 +106,7 @@ describe("proxy dns", () => {
     const host = new URL(url).hostname;
     // The display name shares the FIRST label with the key's first half, so
     // that label is what the 63-char limit applies to.
-    const label = host.split(".")[0]!;
+    const label = host.split(".")[0];
     expect(label.length).toBeLessThanOrEqual(63);
     expect(label.endsWith(`-${KEY.slice(0, 32)}`)).toBe(true);
     expect(label.startsWith("a".repeat(30))).toBe(true);
@@ -183,9 +186,10 @@ describe("proxy dns second zone", () => {
             { port: 5190, protocol: "oscar" },
           ],
           dns: { zone: "buzz.internal" },
-          module: async () => ({
-            async handleConnection() {},
-          }),
+          module: () =>
+            fixturePromise(() => ({
+              async handleConnection() {},
+            })),
         },
       },
     });

@@ -6,15 +6,27 @@ import {
   constructorsOf,
   type ClassImpl,
   type ServiceBinding,
+  type FieldsOf,
 } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt, variant } from "../../../bindings/marshal.ts";
+import {
+  compact,
+  handleClass,
+  nul,
+  opt,
+  requiredEventField,
+  variant,
+} from "../../../bindings/marshal.ts";
+import type { DockLayoutValue as V_DockLayoutValue } from "./DockLayoutValue.ts";
 import * as M from "../../../../gui/tools.ts";
 import * as D from "./index.ts";
 import type { DesignTool as S_DesignTool } from "../../../../gui/design-surface-geom.ts";
 import type { PropertySpec as S_PropertySpec } from "../../../../gui/internal/widgets/property-grid.ts";
+import type { DesignItem as U_DesignItem } from "../../../../gui/design-surface-geom.ts";
 import type { DocTree as U_DocTree } from "../../../../gui/internal/document-layout-model.ts";
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
+import type { DockLayoutValue as U_DockLayoutValue } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
+import type { WindowFrameInsets as U_WindowFrameInsets } from "../../../../gui/internal/widgets/window-frame-preview.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapButton } from "../toolkit/host.ts";
 import { wrapMenu } from "../toolkit/host.ts";
@@ -34,29 +46,29 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
           a.list.map((x) =>
             ((r) => ({
               ...compact(r),
-              tools: r?.tools == null ? undefined : r.tools.map((x) => wrapWidget.unwrap(x)),
+              tools: r.tools == null ? undefined : r.tools.map((x) => wrapWidget.unwrap(x)),
               specs:
-                r?.specs == null
+                r.specs == null
                   ? undefined
                   : r.specs.map(
                       (x) =>
                         ((r) => ({
                           ...compact(r),
                           modes:
-                            r?.modes == null
+                            r.modes == null
                               ? undefined
                               : r.modes.map((x) => ((r) => ({ ...compact(r) }))(x)),
                           options:
-                            r?.options == null
+                            r.options == null
                               ? undefined
                               : r.options.map((x) => ((r) => ({ ...compact(r) }))(x)),
                           families:
-                            r?.families == null
+                            r.families == null
                               ? undefined
                               : r.families.map((x) => ((r) => ({ ...compact(r) }))(x)),
                         }))(x) as S_PropertySpec,
                     ),
-              content: r?.content == null ? undefined : r.content.map((x) => wrapWidget.unwrap(x)),
+              content: r.content == null ? undefined : r.content.map((x) => wrapWidget.unwrap(x)),
             }))(x),
           ),
         );
@@ -107,14 +119,8 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
         o.onEditFormula((p0) => {
           fire({
             e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onEditFormula event");
-                return value;
-              })(p0.key),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onEditFormula event");
-                return value;
-              })(p0.bounds),
+              key: p0.key,
+              bounds: p0.bounds,
               typed: nul(p0.typed),
               preferCustom: nul(p0.preferCustom),
             },
@@ -123,74 +129,22 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       },
       RowContext: (fire) => {
         o.onRowContext((p0, p1, p2) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onRowContext event");
-                return value;
-              })(p0),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onRowContext event");
-                return value;
-              })(p1),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onRowContext event");
-                return value;
-              })(p2),
-            },
-          });
+          fire({ e: { key: p0, x: p1, y: p2 } });
         });
       },
       Edit: (fire) => {
         o.onEdit((p0) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onEdit event");
-                return value;
-              })(p0.key),
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onEdit event");
-                return value;
-              })(p0.value),
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onEdit event");
-                return value;
-              })(p0.phase),
-            },
-          });
+          fire({ e: { key: p0.key, value: p0.value, phase: p0.phase } });
         });
       },
       PickPath: (fire) => {
         o.onPickPath((p0) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onPickPath event");
-                return value;
-              })(p0.key),
-              current: ((value) => {
-                if (value === undefined) throw new Error("Missing current in onPickPath event");
-                return value;
-              })(p0.current),
-            },
-          });
+          fire({ e: { key: p0.key, current: p0.current } });
         });
       },
       EditValue: (fire) => {
         o.onEditValue((p0) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onEditValue event");
-                return value;
-              })(p0.key),
-              current: ((value) => {
-                if (value === undefined) throw new Error("Missing current in onEditValue event");
-                return value;
-              })(p0.current),
-            },
-          });
+          fire({ e: { key: p0.key, current: p0.current } });
         });
       },
       Select: (fire) => {
@@ -229,6 +183,10 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
         const r = o.getValue();
         return nul(r);
       },
+      dragTools: (a, _c) => {
+        o.dragTools(opt(a.on));
+      },
+      isDragTools: (_a, _c) => o.isDragTools(),
       locked: (a, _c) => {
         o.locked(nul(a.tool));
       },
@@ -267,86 +225,27 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
       ...base.events,
       Pick: (fire) => {
         o.onPick((p0) => {
-          fire({
-            e: {
-              tool: ((value) => {
-                if (value === undefined) throw new Error("Missing tool in onPick event");
-                return value;
-              })(p0),
-            },
-          });
-        });
-      },
-      ToolDrop: (fire) => {
-        o.onToolDrop((p0, p1, p2) => {
-          fire({
-            e: {
-              tool: ((value) => {
-                if (value === undefined) throw new Error("Missing tool in onToolDrop event");
-                return value;
-              })(p0),
-              clientX: ((value) => {
-                if (value === undefined) throw new Error("Missing clientX in onToolDrop event");
-                return value;
-              })(p1),
-              clientY: ((value) => {
-                if (value === undefined) throw new Error("Missing clientY in onToolDrop event");
-                return value;
-              })(p2),
-            },
-          });
+          fire({ e: { tool: p0 } });
         });
       },
       Lock: (fire) => {
         o.onLock((p0) => {
-          fire({
-            e: {
-              tool: ((value) => {
-                if (value === undefined) throw new Error("Missing tool in onLock event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { tool: p0 } });
         });
       },
       GroupPick: (fire) => {
         o.onGroupPick((p0) => {
-          fire({
-            e: {
-              group: ((value) => {
-                if (value === undefined) throw new Error("Missing group in onGroupPick event");
-                return value;
-              })(p0.group),
-              tool: ((value) => {
-                if (value === undefined) throw new Error("Missing tool in onGroupPick event");
-                return value;
-              })(p0.tool),
-            },
-          });
+          fire({ e: { group: p0.group, tool: p0.tool } });
         });
       },
       Action: (fire) => {
         o.onAction((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onAction event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       Toggle: (fire) => {
         o.onToggle((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onToggle event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
     },
@@ -400,22 +299,7 @@ export const membersArtboard = (o: M.Artboard): ClassImpl<typeof D.Artboard> => 
       ...base.events,
       SurfaceResize: (fire) => {
         o.onSurfaceResize((p0) => {
-          fire({
-            e: {
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onSurfaceResize event");
-                return value;
-              })(p0.phase),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onSurfaceResize event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onSurfaceResize event");
-                return value;
-              })(p0.height),
-            },
-          });
+          fire({ e: { phase: p0.phase, width: p0.width, height: p0.height } });
         });
       },
     },
@@ -435,12 +319,12 @@ export const membersWindowFramePreview = (
           ((r) => ({
             ...compact(r),
             toolbar:
-              r?.toolbar == null
+              r.toolbar == null
                 ? undefined
                 : ((r) => ({
                     ...compact(r),
                     entries: r.entries.map((x) =>
-                      ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                      ((r) => ({ ...compact(r), icon: r.icon == null ? null : r.icon }))(x),
                     ),
                   }))(r.toolbar),
           }))(a.look),
@@ -451,129 +335,42 @@ export const membersWindowFramePreview = (
       },
       getInsets: (_a, _c) => {
         const r = o.getInsets();
-        return (r == null ? r : out_WindowFrameInsets(r)) as never;
+        return out_WindowFrameInsets(r) as never;
       },
     },
     events: {
       ...base.events,
       InsetsChange: (fire) => {
         o.onInsetsChange((p0) => {
-          fire({
-            e: {
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onInsetsChange event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onInsetsChange event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onInsetsChange event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onInsetsChange event");
-                return value;
-              })(p0.bottom),
-            },
-          });
+          fire({ e: { left: p0.left, top: p0.top, right: p0.right, bottom: p0.bottom } });
         });
       },
       TitlebarPress: (fire) => {
         o.onTitlebarPress((p0) => {
           fire({
             e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onTitlebarPress event");
-                return value;
-              })(p0.id),
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onTitlebarPress event");
-                return value;
-              })(p0.type),
-              button: ((value) => {
-                if (value === undefined) throw new Error("Missing button in onTitlebarPress event");
-                return value;
-              })(p0.button),
-              clientX: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clientX in onTitlebarPress event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clientY in onTitlebarPress event");
-                return value;
-              })(p0.clientY),
-              clickCount: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clickCount in onTitlebarPress event");
-                return value;
-              })(p0.clickCount),
-              activatedWindow: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing activatedWindow in onTitlebarPress event");
-                return value;
-              })(p0.activatedWindow),
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
               pointerType: nul(p0.pointerType),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onTitlebarPress event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onTitlebarPress event");
-                return value;
-              })(p0.modifiers),
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onTitlebarPress event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onTitlebarPress event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onTitlebarPress event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onTitlebarPress event");
-                return value;
-              })(p0.bottom),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onTitlebarPress event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onTitlebarPress event");
-                return value;
-              })(p0.height),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onTitlebarPress event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onTitlebarPress event");
-                return value;
-              })(p0.y),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onTitlebarPress event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onTitlebarPress event");
-                return value;
-              })(p0.meta),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onTitlebarPress event");
-                return value;
-              })(p0.alt),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onTitlebarPress event");
-                return value;
-              })(p0.shift),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
             },
           });
         });
@@ -582,94 +379,28 @@ export const membersWindowFramePreview = (
         o.onToolbarPress((p0) => {
           fire({
             e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onToolbarPress event");
-                return value;
-              })(p0.id),
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onToolbarPress event");
-                return value;
-              })(p0.type),
-              button: ((value) => {
-                if (value === undefined) throw new Error("Missing button in onToolbarPress event");
-                return value;
-              })(p0.button),
-              clientX: ((value) => {
-                if (value === undefined) throw new Error("Missing clientX in onToolbarPress event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined) throw new Error("Missing clientY in onToolbarPress event");
-                return value;
-              })(p0.clientY),
-              clickCount: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clickCount in onToolbarPress event");
-                return value;
-              })(p0.clickCount),
-              activatedWindow: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing activatedWindow in onToolbarPress event");
-                return value;
-              })(p0.activatedWindow),
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
               pointerType: nul(p0.pointerType),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onToolbarPress event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onToolbarPress event");
-                return value;
-              })(p0.modifiers),
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onToolbarPress event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onToolbarPress event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onToolbarPress event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onToolbarPress event");
-                return value;
-              })(p0.bottom),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onToolbarPress event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onToolbarPress event");
-                return value;
-              })(p0.height),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onToolbarPress event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onToolbarPress event");
-                return value;
-              })(p0.y),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onToolbarPress event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onToolbarPress event");
-                return value;
-              })(p0.meta),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onToolbarPress event");
-                return value;
-              })(p0.alt),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onToolbarPress event");
-                return value;
-              })(p0.shift),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
             },
           });
         });
@@ -692,10 +423,10 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
         o.panel(
           ((r) => ({
             ...compact(r),
-            content: r?.content == null ? undefined : wrapWidget.unwrap(r.content),
+            content: r.content == null ? undefined : wrapWidget.unwrap(r.content),
             headerTools:
-              r?.headerTools == null ? undefined : r.headerTools.map((x) => wrapWidget.unwrap(x)),
-            menu: r?.menu == null ? undefined : wrapMenu.unwrap(r.menu),
+              r.headerTools == null ? undefined : r.headerTools.map((x) => wrapWidget.unwrap(x)),
+            menu: r.menu == null ? undefined : wrapMenu.unwrap(r.menu),
           }))(a.spec),
         );
       },
@@ -763,7 +494,7 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       },
       value: (_a, _c) => {
         const r = o.value();
-        return (r == null ? r : out_DockLayoutValue(r)) as never;
+        return out_DockLayoutValue(r) as never;
       },
       layoutText: (_a, _c) => o.layoutText(),
       mode: (a, _c) => {
@@ -794,57 +525,20 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
         o.onLayoutChange((p0) => {
           fire({
             e: {
-              version: ((value) => {
-                if (value === undefined) throw new Error("Missing version in onLayoutChange event");
-                return value;
-              })(p0.version),
-              root: ((value) => {
-                if (value === undefined) throw new Error("Missing root in onLayoutChange event");
-                return value;
-              })(p0.root),
-              hidden: [
-                ...((value) => {
-                  if (value === undefined)
-                    throw new Error("Missing hidden in onLayoutChange event");
-                  return value;
-                })(p0.hidden),
-              ],
-              lastPosition: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing lastPosition in onLayoutChange event");
-                return value;
-              })(p0.lastPosition),
-              autoHide: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing autoHide in onLayoutChange event");
-                return value;
-              })(p0.autoHide),
-              autoHideSize: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing autoHideSize in onLayoutChange event");
-                return value;
-              })(p0.autoHideSize),
-              floating: [
-                ...((value) => {
-                  if (value === undefined)
-                    throw new Error("Missing floating in onLayoutChange event");
-                  return value;
-                })(p0.floating),
-              ],
+              version: p0.version,
+              root: p0.root,
+              hidden: [...p0.hidden],
+              lastPosition: p0.lastPosition,
+              autoHide: p0.autoHide,
+              autoHideSize: p0.autoHideSize,
+              floating: [...p0.floating],
             },
           });
         });
       },
       PanelNeeded: (fire) => {
         o.onPanelNeeded((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onPanelNeeded event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
     },
@@ -882,15 +576,15 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
           a.list.map((x) =>
             ((r) => ({
               ...compact(r),
-              flow: r?.flow == null ? undefined : ((r) => ({ ...compact(r) }))(r.flow),
-              sizing: r?.sizing == null ? undefined : compact(r.sizing),
+              flow: r.flow == null ? undefined : ((r) => ({ ...compact(r) }))(r.flow),
+              sizing: r.sizing == null ? undefined : compact(r.sizing),
             }))(x),
           ),
         );
       },
       getDesignItems: (_a, _c) => {
         const r = o.getDesignItems();
-        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+        return r.map((x) => out_DesignItem(x) as never);
       },
       itemContent: (a, _c) => {
         o.itemContent(a.id, wrapWidget.unwrap(a.widget));
@@ -914,17 +608,24 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
         o.tool(((r) => ({ ...compact(r) }))(a.next) as S_DesignTool);
       },
       getTool: (_a, _c) => o.getTool(),
-      createAt: (a, _c) => o.createAt(a.token, a.clientX, a.clientY),
+      createAt: (a, _c) => o.createAt(a.token, a.x, a.y),
+      dropPreview: (a, _c) => {
+        o.dropPreview(compact(a.preview));
+      },
+      getDropPreview: (_a, _c) => {
+        const r = o.getDropPreview();
+        return nul(r);
+      },
       previewed: (_a, _c) => {
         const r = o.previewed();
-        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+        return r.map((x) => out_DesignItem(x) as never);
       },
       highlight: (a, _c) => {
         o.highlight([...a.ids], nul(a.active));
       },
       placed: (_a, _c) => {
         const r = o.placed();
-        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+        return r.map((x) => out_DesignItem(x) as never);
       },
       overlay: (a, _c) => {
         o.overlay(a.widget == null ? null : wrapWidget.unwrap(a.widget));
@@ -934,39 +635,14 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       ...base.events,
       HandleDoubleClick: (fire) => {
         o.onHandleDoubleClick((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onHandleDoubleClick event");
-                return value;
-              })(p0.id),
-              handle: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing handle in onHandleDoubleClick event");
-                return value;
-              })(p0.handle),
-              width: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing width in onHandleDoubleClick event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing height in onHandleDoubleClick event");
-                return value;
-              })(p0.height),
-            },
-          });
+          fire({ e: { id: p0.id, handle: p0.handle, width: p0.width, height: p0.height } });
         });
       },
       ItemNeeded: (fire) => {
         o.onItemNeeded((p0) => {
           fire({
             e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onItemNeeded event");
-                return value;
-              })(p0.id),
+              id: p0.id,
               contentKey: nul(p0.contentKey),
               minWidth: nul(p0.minWidth),
               minHeight: nul(p0.minHeight),
@@ -980,49 +656,24 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
               flow: nul(p0.flow),
               sizing: nul(p0.sizing),
               span: nul(p0.span),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onItemNeeded event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onItemNeeded event");
-                return value;
-              })(p0.y),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onItemNeeded event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onItemNeeded event");
-                return value;
-              })(p0.height),
+              x: p0.x,
+              y: p0.y,
+              width: p0.width,
+              height: p0.height,
             },
           });
         });
       },
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
-          fire({
-            e: {
-              ids: [
-                ...((value) => {
-                  if (value === undefined)
-                    throw new Error("Missing ids in onSelectionChange event");
-                  return value;
-                })(p0),
-              ],
-            },
-          });
+          fire({ e: { ids: [...p0] } });
         });
       },
       Change: (fire) => {
         o.onChange((p0) => {
           fire({
             e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onChange event");
-                return value;
-              })("type" in p0 ? p0.type : undefined),
+              type: requiredEventField("type" in p0 ? p0.type : undefined, "onChange.type"),
               token: nul("token" in p0 ? p0.token : undefined),
               dragged: nul("dragged" in p0 ? p0.dragged : undefined),
               parent: nul("parent" in p0 ? p0.parent : undefined),
@@ -1058,14 +709,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       },
       Gesture: (fire) => {
         o.onGesture((p0) => {
-          fire({
-            e: {
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onGesture event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { phase: p0 } });
         });
       },
       ContextMenu: (fire) => {
@@ -1073,39 +717,14 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
           fire({
             e: {
               itemId: nul(p0.itemId),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onContextMenu event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onContextMenu event");
-                return value;
-              })(p0.y),
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onContextMenu event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onContextMenu event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onContextMenu event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onContextMenu event");
-                return value;
-              })(p0.bottom),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onContextMenu event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onContextMenu event");
-                return value;
-              })(p0.modifiers),
+              x: p0.x,
+              y: p0.y,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
             },
           });
         });
@@ -1117,27 +736,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       },
       Connect: (fire) => {
         o.onConnect((p0) => {
-          fire({
-            e: {
-              from: ((value) => {
-                if (value === undefined) throw new Error("Missing from in onConnect event");
-                return value;
-              })(p0.from),
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onConnect event");
-                return value;
-              })(p0.phase),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onConnect event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onConnect event");
-                return value;
-              })(p0.y),
-              over: nul(p0.over),
-            },
-          });
+          fire({ e: { from: p0.from, phase: p0.phase, x: p0.x, y: p0.y, over: nul(p0.over) } });
         });
       },
     },
@@ -1197,75 +796,27 @@ export const membersDocumentTabs = (o: M.DocumentTabs): ClassImpl<typeof D.Docum
       ...base.events,
       PaneNeeded: (fire) => {
         o.onPaneNeeded((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onPaneNeeded event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       Close: (fire) => {
         o.onClose((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onClose event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       Reorder: (fire) => {
         o.onReorder((p0, p1, p2) => {
-          fire({
-            e: {
-              srcId: ((value) => {
-                if (value === undefined) throw new Error("Missing srcId in onReorder event");
-                return value;
-              })(p0),
-              targetId: ((value) => {
-                if (value === undefined) throw new Error("Missing targetId in onReorder event");
-                return value;
-              })(p1),
-              after: ((value) => {
-                if (value === undefined) throw new Error("Missing after in onReorder event");
-                return value;
-              })(p2),
-            },
-          });
+          fire({ e: { srcId: p0, targetId: p1, after: p2 } });
         });
       },
       Adopt: (fire) => {
         o.onAdopt((p0, p1, p2) => {
-          fire({
-            e: {
-              srcId: ((value) => {
-                if (value === undefined) throw new Error("Missing srcId in onAdopt event");
-                return value;
-              })(p0),
-              targetId: nul(p1),
-              after: ((value) => {
-                if (value === undefined) throw new Error("Missing after in onAdopt event");
-                return value;
-              })(p2),
-            },
-          });
+          fire({ e: { srcId: p0, targetId: nul(p1), after: p2 } });
         });
       },
       Activate: (fire) => {
         o.onActivate((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onActivate event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
     },
@@ -1347,26 +898,12 @@ export const membersDocumentLayout = (o: M.DocumentLayout): ClassImpl<typeof D.D
       ...base.events,
       PaneNeeded: (fire) => {
         o.onPaneNeeded((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onPaneNeeded event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       Close: (fire) => {
         o.onClose((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onClose event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       Empty: (fire) => {
@@ -1376,61 +913,22 @@ export const membersDocumentLayout = (o: M.DocumentLayout): ClassImpl<typeof D.D
       },
       Activate: (fire) => {
         o.onActivate((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onActivate event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       Adopt: (fire) => {
         o.onAdopt((p0) => {
-          fire({
-            e: {
-              tab: ((value) => {
-                if (value === undefined) throw new Error("Missing tab in onAdopt event");
-                return value;
-              })(p0.tab),
-            },
-          });
+          fire({ e: { tab: p0.tab } });
         });
       },
       TearOff: (fire) => {
         o.onTearOff((p0) => {
-          fire({
-            e: {
-              tab: ((value) => {
-                if (value === undefined) throw new Error("Missing tab in onTearOff event");
-                return value;
-              })(p0.tab),
-              rect: ((value) => {
-                if (value === undefined) throw new Error("Missing rect in onTearOff event");
-                return value;
-              })(p0.rect),
-              restore: nul(p0.restore),
-            },
-          });
+          fire({ e: { tab: p0.tab, rect: p0.rect, restore: nul(p0.restore) } });
         });
       },
       TabMenu: (fire) => {
         o.onTabMenu((p0) => {
-          fire({
-            e: {
-              tab: ((value) => {
-                if (value === undefined) throw new Error("Missing tab in onTabMenu event");
-                return value;
-              })(p0.tab),
-              menu: wrapMenu.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing menu in onTabMenu event");
-                  return value;
-                })(p0.menu),
-              ),
-            },
-          });
+          fire({ e: { tab: p0.tab, menu: wrapMenu.wrap(p0.menu) } });
         });
       },
       Press: (fire) => {
@@ -1447,32 +945,31 @@ export const wrapDocumentLayout = handleClass(
   membersDocumentLayout,
 );
 function in_DockLayoutValue(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as FieldsOf<typeof V_DockLayoutValue>;
   return compact({
     ...r,
-    root: r.root == null ? undefined : variant<U_DockTree>(compact(r.root)),
-    lastPosition:
-      r.lastPosition == null
-        ? undefined
-        : Object.fromEntries(
-            Object.entries(r.lastPosition as Record<string, never>).map(([k, x]) => [
-              k,
-              variant<U_DockAnchor>(compact(x)),
-            ]),
-          ),
+    root: variant<U_DockTree>(compact(r.root)),
+    lastPosition: Object.fromEntries(
+      Object.entries(r.lastPosition as Record<string, never>).map(([k, x]) => [
+        k,
+        variant<U_DockAnchor>(compact(x)),
+      ]),
+    ),
     source: r.source == null ? undefined : wrapDockLayout.unwrap(r.source),
   });
 }
 function out_DesignItem(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_DesignItem & { source?: Parameters<typeof wrapDesignSurface.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapDesignSurface.wrap(r.source) };
 }
 function out_DockLayoutValue(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_DockLayoutValue & { source?: Parameters<typeof wrapDockLayout.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapDockLayout.wrap(r.source) };
 }
 function out_WindowFrameInsets(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_WindowFrameInsets & {
+    source?: Parameters<typeof wrapWindowFramePreview.wrap>[0] | null;
+  };
   return { ...r, source: r.source == null ? r.source : wrapWindowFramePreview.wrap(r.source) };
 }
 
@@ -1484,12 +981,12 @@ export const bindings: readonly ServiceBinding[] = [
         ((r) => ({
           ...compact(r),
           toolbar:
-            r?.toolbar == null
+            r.toolbar == null
               ? undefined
               : ((r) => ({
                   ...compact(r),
                   entries: r.entries.map((x) =>
-                    ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                    ((r) => ({ ...compact(r), icon: r.icon == null ? null : r.icon }))(x),
                   ),
                 }))(r.toolbar),
         }))(a.look),
@@ -1499,26 +996,26 @@ export const bindings: readonly ServiceBinding[] = [
         ((r) => ({
           ...compact(r),
           toolbar:
-            r?.toolbar == null
+            r.toolbar == null
               ? undefined
               : ((r) => ({
                   ...compact(r),
                   entries: r.entries.map((x) =>
-                    ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                    ((r) => ({ ...compact(r), icon: r.icon == null ? null : r.icon }))(x),
                   ),
                 }))(r.toolbar),
         }))(a.look),
       );
-      return (r == null ? r : out_WindowFrameInsets(r)) as never;
+      return out_WindowFrameInsets(r) as never;
     },
     closePanel: (a, _c) => {
       const r = M.closePanel(in_DockLayoutValue(a.value) as never, a.panel);
-      return (r == null ? r : out_DockLayoutValue(r)) as never;
+      return out_DockLayoutValue(r) as never;
     },
     dockCenter: (_a, _c) => M.dockCenter(),
     dockLayout: (a, _c) => {
       const r = M.dockLayout(variant<U_DockTree>(compact(a.root)), opt(a.hidden));
-      return (r == null ? r : out_DockLayoutValue(r)) as never;
+      return out_DockLayoutValue(r) as never;
     },
     dockSplit: (a, _c) =>
       M.dockSplit(
@@ -1529,11 +1026,11 @@ export const bindings: readonly ServiceBinding[] = [
     dockTabs: (a, _c) => M.dockTabs([...a.panels], opt(a.active)),
     floatPanel: (a, _c) => {
       const r = M.floatPanel(in_DockLayoutValue(a.value) as never, a.panel, compact(a.rect));
-      return (r == null ? r : out_DockLayoutValue(r)) as never;
+      return out_DockLayoutValue(r) as never;
     },
     pinPanel: (a, _c) => {
       const r = M.pinPanel(in_DockLayoutValue(a.value) as never, a.panel, opt(a.side));
-      return (r == null ? r : out_DockLayoutValue(r)) as never;
+      return out_DockLayoutValue(r) as never;
     },
   }),
   constructorsOf(D.PropertyGrid, {

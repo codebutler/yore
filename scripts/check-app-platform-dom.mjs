@@ -17,8 +17,10 @@ const forbiddenModules = new Set([
   resolve(root, "sdk", "system", "windows", "internal", "window-el.ts"),
   resolve(root, "shell", "browser-window-composition.ts"),
 ]);
+/** @type {string[]} */
 const files = [];
 
+/** @param {string} directory @returns {void} */
 function walk(directory) {
   for (const entry of readdirSync(directory)) {
     const file = resolve(directory, entry);
@@ -30,6 +32,7 @@ walk(appsDir);
 // The Wrench runtime is app code shared by Wrench and its made apps.
 walk(resolve(root, "sdk", "wren", "runtime"));
 
+/** @type {string[]} */
 const findings = [];
 for (const file of files) {
   const rel = relative(root, file);
@@ -41,6 +44,7 @@ for (const file of files) {
     file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
 
+  /** @param {ts.Node} node @param {string} specifier */
   const check = (node, specifier) => {
     if (!specifier.startsWith(".")) return;
     const resolved = resolve(dirname(file), specifier);
@@ -52,10 +56,11 @@ for (const file of files) {
     if (!target) return;
     const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
     findings.push(
-      `${rel}:${line + 1}:${character + 1}: imports ${specifier} (${relative(root, target)})`,
+      `${rel}:${String(line + 1)}:${String(character + 1)}: imports ${specifier} (${relative(root, target)})`,
     );
   };
 
+  /** @param {ts.Node} node @returns {void} */
   const visit = (node) => {
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -90,5 +95,5 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ app semantic-boundary gate: ${files.length} production app files use focused seams.`,
+  `✓ app semantic-boundary gate: ${String(files.length)} production app files use focused seams.`,
 );

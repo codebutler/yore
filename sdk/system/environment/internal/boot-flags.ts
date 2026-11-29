@@ -4,7 +4,7 @@
 //
 // Two independent switches, same shape:
 //
-//  `?welcome=0`  — skip /Home/Library/Startup (Tip of the Day + welcome
+//  `?welcome=0`  — skip /Home/Library/startup (Tip of the Day + welcome
 //                  sticky). Consulted by runStartupItems().
 //  `?saver=0`    — do not let a screensaver take over the screen. Blocks
 //                  idle-fire AND lockScreen / activateSaver / previewSaver.
@@ -59,6 +59,21 @@ export function welcomeSuppressed(env?: BootFlagEnv): boolean {
     if (params.get("welcome") === "1") return false;
     if (getItem(env, "yore.welcome.force") === "1") return false;
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `?neighborsDemo=1` or localStorage["yore.neighbors.demoSource"]="1": put
+ *  the demo hosts (in-memory classic Macs that need sign-in) under
+ *  /Neighbors, for driving and screenshotting the connect flow. Off unless
+ *  asked for; `?neighborsDemo=0` wins. */
+export function neighborsDemoEnabled(env?: BootFlagEnv): boolean {
+  try {
+    const params = new URLSearchParams(searchOf(env));
+    if (flagOff(params, "neighborsDemo")) return false;
+    if (params.get("neighborsDemo") === "1") return true;
+    return getItem(env, "yore.neighbors.demoSource") === "1";
   } catch {
     return false;
   }

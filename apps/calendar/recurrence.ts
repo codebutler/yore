@@ -29,6 +29,7 @@
 
 import { WEEKDAY_CODES } from "./util/date.ts";
 import type { CalEvent } from "./views/common.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 const MAX_INSTANCES_PER_EVENT = 500;
 
@@ -86,7 +87,7 @@ function expandOne(ev: CalEvent, winStart: number, winEnd: number, out: CalEvent
     // Apply override if present. Overrides may move the instance in time,
     // change the title, etc. We compare against the *overridden* window
     // for visibility but keep originalStart as the rule-position key.
-    const override = overrides[String(instStartMs)] || null;
+    const override = propertyAt(overrides, String(instStartMs)) || null;
     const dtStart = override?.dtStart ?? instStartMs;
     const dtEnd = override?.dtEnd ?? instEndMs;
     if (dtEnd <= winStart) continue;
@@ -136,8 +137,9 @@ function* iterateRule(dtStart: number, rule: RecurRule, interval: number) {
 // weekday within each window-week; otherwise emit on dtStart's weekday.
 function* iterateWeekly(dtStart: number, rule: RecurRule, interval: number) {
   const seed = new Date(dtStart);
-  const dayCodes: string[] =
-    rule.byday && rule.byday.length ? rule.byday : [WEEKDAY_CODES[seed.getDay()] as string];
+  const defaultDay = WEEKDAY_CODES[seed.getDay()];
+  if (defaultDay === undefined) throw new RangeError("Invalid weekday index");
+  const dayCodes: string[] = rule.byday && rule.byday.length ? rule.byday : [defaultDay];
   const dayIdxs = dayCodes
     .map((code: string) => WEEKDAY_CODES.indexOf(code))
     .filter((i: number) => i >= 0)

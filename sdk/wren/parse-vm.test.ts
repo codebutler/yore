@@ -24,7 +24,7 @@ System.print(1 / Host.parse("-0"))
         expect(vm.errors()).toEqual([]);
         expect(vm.output()).toBe("true\n".repeat(15) + "1.5\n-infinity\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -45,15 +45,15 @@ System.print(1 / Host.parse("-0"))
 var parsed = RawHost_.parse(Host.call("payload", ""))
 System.print(parsed.count)
 System.print(parsed[0])
-System.print(parsed[${count - 1}])
+System.print(parsed[${String(count - 1)}])
 `);
         expect(rc).toBe(0);
         expect(vm.errors()).toEqual([]);
         expect(vm.output()).toBe(
-          `${count}\n${"0".padStart(32, "x")}\n${String(count - 1).padStart(32, "x")}\n`,
+          `${String(count)}\n${"0".padStart(32, "x")}\n${String(count - 1).padStart(32, "x")}\n`,
         );
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
   });

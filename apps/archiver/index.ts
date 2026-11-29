@@ -19,6 +19,7 @@ import { buildArchiverView } from "./view.ts";
 // The document window's commands (Open…, Recents, Move…, Duplicate) are the
 // shared ones; the dialog Open… shows offers archives only, nothing to create.
 const archiverDocuments: DocumentCfg = {
+  app: "archiver",
   appLabel: "Archiver",
   fileIcon: "px-archive",
   canCreate: false,
@@ -68,7 +69,8 @@ async function openArchiver(path?: string): Promise<unknown> {
     },
   );
 
-  if (!built) {
+  const wasBuilt = (): boolean => built;
+  if (!wasBuilt()) {
     showWindowGroup(win);
     win.activate();
     return win;

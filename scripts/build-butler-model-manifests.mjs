@@ -27,6 +27,7 @@
 //   node scripts/build-butler-model-manifests.mjs
 // Then bump `version` on the matching registry rows if content changed.
 
+import { z } from "zod";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -49,15 +50,18 @@ const MODELS = [
 // Repo housekeeping files WebLLM never requests.
 const SKIP = new Set([".gitattributes", "README.md"]);
 
+/** @param {string} url @param {RequestInit} [init] */
 async function fetchOk(url, init) {
   const resp = await fetch(url, init);
-  if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
+  if (!resp.ok) throw new Error(`HTTP ${String(resp.status)} for ${url}`);
   return resp;
 }
 
+/** @param {string} url */
 async function sha256Of(url) {
   const resp = await fetchOk(url);
   const hash = createHash("sha256");
+  if (!resp.body) throw new Error(`Missing response body for ${url}`);
   for await (const chunk of resp.body) hash.update(chunk);
   return hash.digest("hex");
 }
@@ -65,7 +69,7 @@ async function sha256Of(url) {
 // The model_lib wasm URL is `modelLibURLPrefix + modelVersion + "/<file>"`
 // inside the vendored bundle; read all three pieces out of the bundle
 // itself so a web-llm re-vendor can't silently desync the cache key.
-async function wasmUrlFor(modelId) {
+/** @param {string} modelId */ async function wasmUrlFor(modelId) {
   const bundle = await readFile(join(ROOT, "vendor", "web-llm", "web-llm.mjs"), "utf8");
   const prefix = bundle.match(/modelLibURLPrefix="([^"]+)"/)?.[1];
   const version = bundle.match(/modelVersion="([^"]+)"/)?.[1];
@@ -80,16 +84,29 @@ async function wasmUrlFor(modelId) {
   return `${prefix}${version}${lib}`;
 }
 
+const modelSchema = z.looseObject({ sha: z.string() });
+const treeSchema = z.array(
+  z.looseObject({
+    type: z.string(),
+    path: z.string(),
+    size: z.number().optional(),
+    lfs: z.looseObject({ oid: z.string() }).optional(),
+  }),
+);
+/** @param {{pkgId:string,modelId:string}} model */
 async function buildManifest({ pkgId, modelId }) {
   const repo = `mlc-ai/${modelId}`;
-  const { sha: revision } = await (await fetchOk(`${HF}/api/models/${repo}`)).json();
-  const tree = await (
-    await fetchOk(`${HF}/api/models/${repo}/tree/${revision}?recursive=true`)
-  ).json();
+  const { sha: revision } = modelSchema.parse(
+    await (await fetchOk(`${HF}/api/models/${repo}`)).json(),
+  );
+  const tree = treeSchema.parse(
+    await (await fetchOk(`${HF}/api/models/${repo}/tree/${revision}?recursive=true`)).json(),
+  );
 
   const files = [];
   for (const f of tree) {
     if (f.type !== "file" || SKIP.has(f.path)) continue;
+    if (f.size === undefined) throw new Error(`Missing file size for ${f.path}`);
     const url = `${HF}/${repo}/resolve/${revision}/${f.path}`;
     files.push({
       // WebLLM requests <model>/resolve/main/<path> (appendModelUrlSuffix
@@ -104,11 +121,12 @@ async function buildManifest({ pkgId, modelId }) {
   }
 
   const wasmUrl = await wasmUrlFor(modelId);
-  process.stdout.write(`  ${wasmUrl.split("/").pop()} (hashing…)\n`);
+  process.stdout.write(`  ${String(wasmUrl.split("/").pop())} (hashing…)\n`);
   const wasmResp = await fetchOk(wasmUrl);
   const wasmBytes = Number(wasmResp.headers.get("content-length")) || 0;
   const hash = createHash("sha256");
   let counted = 0;
+  if (!wasmResp.body) throw new Error(`Missing response body for ${wasmUrl}`);
   for await (const chunk of wasmResp.body) {
     hash.update(chunk);
     counted += chunk.length;
@@ -125,12 +143,13 @@ async function buildManifest({ pkgId, modelId }) {
   return { pkgId, modelId, revision, totalBytes, files };
 }
 
+/** @param {Awaited<ReturnType<typeof buildManifest>>} m */
 function renderModule(m) {
   const rows = m.files
     .map(
       (f) =>
         `    {\n      key: ${JSON.stringify(f.key)},\n      url: ${JSON.stringify(f.url)},\n` +
-        `      scope: ${JSON.stringify(f.scope)},\n      bytes: ${f.bytes},\n` +
+        `      scope: ${JSON.stringify(f.scope)},\n      bytes: ${String(f.bytes)},\n` +
         `      sha256: ${JSON.stringify(f.sha256)},\n    },`,
     )
     .join("\n");
@@ -146,7 +165,7 @@ export default {
   pkgId: ${JSON.stringify(m.pkgId)},
   modelId: ${JSON.stringify(m.modelId)},
   revision: ${JSON.stringify(m.revision)},
-  totalBytes: ${m.totalBytes},
+  totalBytes: ${String(m.totalBytes)},
   files: [
 ${rows}
   ],
@@ -161,6 +180,6 @@ for (const spec of MODELS) {
   const out = join(OUT_DIR, `${spec.pkgId}.js`);
   await writeFile(out, renderModule(manifest));
   process.stdout.write(
-    `  → ${out} (${manifest.files.length} files, ${(manifest.totalBytes / 1e6).toFixed(0)} MB)\n`,
+    `  → ${out} (${String(manifest.files.length)} files, ${(manifest.totalBytes / 1e6).toFixed(0)} MB)\n`,
   );
 }

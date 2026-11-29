@@ -1,5 +1,8 @@
-// A Store component's starting rows, edited by the Record's fields rather
-// than as the JSON kept in the form document.
+// A tray item's default data (the record-data designer editor, a kind's
+// `#trayEditor(id = "record-data", data = …)`: a Store's): rows of the
+// Record its record row names, edited by the Record's fields rather than as
+// the JSON kept in the prop its kind declares (a Store's `initial`).
+import { isUnknownArray } from "../../sdk/std/array.ts";
 import {
   Box,
   Button,
@@ -17,12 +20,22 @@ import {
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
 import type { RecordField } from "../../sdk/wren/runtime/record-model.ts";
+import {
+  trayKind,
+  trayRowValue,
+  trayRowWith,
+  type TrayItemSpec,
+} from "../../sdk/wren/runtime/tray-model.ts";
 import type { ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
 
 interface DraftRow {
   id: string;
   values: Record<string, string>;
+}
+
+function isInitialRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 function cellText(value: unknown, type: string): string {
@@ -70,10 +83,26 @@ function parseCell(field: RecordField, text: string): unknown {
   }
 }
 
-export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId: string): Widget {
+/** The Record an item's record row names (a Store's Of), or "" when it
+ *  has none. */
+function recordNameOf(item: TrayItemSpec | undefined): string {
+  const row = item ? trayRowWith(trayKind(item.kind), "record") : null;
+  const name = item && row ? trayRowValue(item, row.key) : null;
+  return typeof name === "string" ? name : "";
+}
+
+export function recordDataView(project: ProjectStore, form: WrenchStore, itemId: string): Widget {
   let record = project.records
     .get()
-    .find((entry) => entry.name === form.doc.get().tray?.find((item) => item.id === itemId)?.of);
+    .find(
+      (entry) =>
+        entry.name === recordNameOf(form.doc.get().tray?.find((item) => item.id === itemId)),
+    );
+  // Schema changes may remove this item's Record while a retained row callback runs.
+  function currentRecord() {
+    if (!record) throw new TypeError("This tray item no longer has a Record schema");
+    return record;
+  }
   let nextId = 0;
   let saved = "";
   const rows = signal<DraftRow[]>([]);
@@ -91,7 +120,7 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
         .get()
         .map((row) =>
           Object.fromEntries(
-            record!.fields.map((field) => [
+            currentRecord().fields.map((field) => [
               field.name,
               parseCell(field, row.values[field.name] ?? ""),
             ]),
@@ -102,7 +131,7 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
       if (serialized !== saved) {
         const previous = saved;
         saved = serialized;
-        const refused = form.setStoreInitial(itemId, currentData);
+        const refused = form.setTrayData(itemId, currentData);
         if (refused) {
           saved = previous;
           problem.set(refused);
@@ -116,7 +145,7 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
   const cellsFor = (row: DraftRow): readonly Widget[] => {
     const known = cells.get(row.id);
     if (known) return known;
-    const built = record!.fields.map((field): Widget => {
+    const built = currentRecord().fields.map((field): Widget => {
       if (field.type === "Bool")
         return new Select([
           { value: "false", label: "False" },
@@ -156,7 +185,9 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
         })),
       ),
     )
-    .onRowClick(({ id }) => selected.set(id))
+    .onRowClick(({ id }) => {
+      selected.set(id);
+    })
     .rowSelection()
     .empty("No starting rows")
     .grow()
@@ -170,7 +201,9 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
       tool("Add Row", "plus", () => {
         const row: DraftRow = {
           id: String(++nextId),
-          values: Object.fromEntries(record!.fields.map((field) => [field.name, newValue(field)])),
+          values: Object.fromEntries(
+            currentRecord().fields.map((field) => [field.name, newValue(field)]),
+          ),
         };
         rows.set([...rows.get(), row]);
         selected.set(row.id);
@@ -200,13 +233,18 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
   // changes refresh the grid from the project instead of retaining stale rows.
   effect(() => {
     const item = form.doc.get().tray?.find((entry) => entry.id === itemId);
-    const nextRecord = project.records.get().find((entry) => entry.name === item?.of);
-    const initial = typeof item?.props.initial === "string" ? item.props.initial : "[]";
+    const recordRow = item ? trayRowWith(trayKind(item.kind), "record") : null;
+    const nextRecord = project.records.get().find((entry) => entry.name === recordNameOf(item));
+    const dataKey = item ? trayKind(item.kind)?.editorData : undefined;
+    const stored = item && dataKey ? item.props[dataKey] : undefined;
+    const initial = typeof stored === "string" ? stored : "[]";
     untrack(() => {
-      available.set(item?.kind === "Store" && !!nextRecord);
-      if (item?.kind !== "Store" || !nextRecord) {
+      available.set(!!item && !!recordRow && !!nextRecord);
+      if (!item || !recordRow || !nextRecord) {
         problem.set(
-          item ? "Choose a Record in this Store's Of property." : "This Store has been removed.",
+          item
+            ? `Choose a Record in this ${item.kind}'s ${recordRow?.label ?? "record"} property.`
+            : `This component has been removed.`,
         );
         rows.set([]);
         saved = "";
@@ -220,22 +258,18 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
         record.fields.map((field) => ({
           id: field.name,
           header: field.name,
-          width: Math.max(120, Math.floor(680 / Math.max(1, record!.fields.length))),
+          width: Math.max(120, Math.floor(680 / Math.max(1, currentRecord().fields.length))),
           sortable: false,
         })),
       );
       try {
         const data: unknown = JSON.parse(initial);
-        if (
-          !Array.isArray(data) ||
-          data.some((row) => !row || typeof row !== "object" || Array.isArray(row))
-        )
-          throw new Error("bad rows");
+        if (!isUnknownArray(data) || !data.every(isInitialRecord)) throw new Error("bad rows");
         rows.set(
           data.map((data) => ({
             id: String(++nextId),
             values: Object.fromEntries(
-              record!.fields.map((field) => [
+              currentRecord().fields.map((field) => [
                 field.name,
                 data[field.name] === undefined
                   ? newValue(field)

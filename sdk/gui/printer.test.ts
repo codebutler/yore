@@ -1,6 +1,7 @@
 // Printer.print lays a PrintDocument out as pages and prints them from the
 // caller's window; a PrintDocument is lines on pages, each in its Font.
 
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Font } from "../std/font.ts";
 import { print, PrintDocument } from "./printer.ts";
@@ -37,8 +38,8 @@ test("a document is lines on pages, each in the Font set when it was added", () 
   expect(doc.toString()).toBe("PrintDocument (2 pages)");
   const pages = doc.pages();
   expect(pages.map((page) => page.map((line) => line.text))).toEqual([["Invoice", "a", "b"], [""]]);
-  expect(pages[0]![0]!.font.bold).toBe(true);
-  expect(pages[0]![1]!.font.name).toBe("code");
+  expect(pages[0][0].font.bold).toBe(true);
+  expect(pages[0][1].font.name).toBe("code");
   expect(doc.getFont().name).toBe("code");
 });
 
@@ -47,8 +48,8 @@ test("print sends the pages to the window with the options; blank lines keep the
   const doc = new PrintDocument().line("one").line().pageBreak().line("two");
   print(doc, { orientation: "landscape", window });
   expect(window.prints).toHaveLength(1);
-  expect(window.prints[0]!.options).toEqual({ orientation: "landscape" });
-  expect(texts(window.prints[0]!.content)).toEqual([["one", " "], ["two"]]);
+  expect(window.prints[0].options).toEqual({ orientation: "landscape" });
+  expect(texts(window.prints[0].content)).toEqual([["one", " "], ["two"]]);
 });
 
 test("an empty document prints nothing; a trailing blank page is not sent", () => {
@@ -57,14 +58,16 @@ test("an empty document prints nothing; a trailing blank page is not sent", () =
   print(new PrintDocument().pageBreak(), { window });
   expect(window.prints).toHaveLength(0);
   print(new PrintDocument().line("only").pageBreak(), { window });
-  expect(texts(window.prints[0]!.content)).toEqual([["only"]]);
+  expect(texts(window.prints[0].content)).toEqual([["only"]]);
   // A blank page in the middle is kept.
   print(new PrintDocument().line("a").pageBreak().pageBreak().line("c"), { window });
-  expect(texts(window.prints[1]!.content)).toEqual([["a"], [], ["c"]]);
+  expect(texts(window.prints[1].content)).toEqual([["a"], [], ["c"]]);
 });
 
 test("printing needs a window", () => {
-  expect(() => print(new PrintDocument().line("x"))).toThrow("needs a window");
+  expect(() => {
+    print(new PrintDocument().line("x"));
+  }).toThrow("needs a window");
 });
 
 test("a window's page setup and title are what its prints start from", () => {
@@ -74,7 +77,7 @@ test("a window's page setup and title are what its prints start from", () => {
     .pageSetup({ margin: "narrow", orientation: "portrait" });
   const sheet = new Text("Totals");
   window.child(sheet);
-  window.mount(renderer, "desktop");
+  widgetKernel(window).mount(renderer, "desktop");
   expect(window.getPageSetup()).toEqual({ margin: "narrow", orientation: "portrait" });
   // The print's own options win; what it leaves out is the window's.
   sheet.print({ orientation: "landscape" });

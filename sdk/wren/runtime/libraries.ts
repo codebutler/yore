@@ -1,3 +1,7 @@
+// Library imports resolve `@libraries/` through the desktop roots; register
+// them here too, so resolving a project's libraries needs no VM first.
+import "../import-roots.ts";
+import { defined } from "../invariants.ts";
 // Libraries (F12) — pure, bun-tested; the VFS is an injected reader.
 //
 // A library is an ordinary `.wrench` project. A program uses one with Wren's
@@ -54,6 +58,7 @@ import {
   type ProjectSource,
   type SourceUnit,
 } from "./project-model.ts";
+import { TRAY_KINDS_ALL, trayImports } from "./tray-model.ts";
 
 /** One `import "<file>.wrench" for …` line. */
 export interface LibraryImport {
@@ -88,8 +93,8 @@ export function libraryImports(code: string): LibraryImport[] {
   const tokens = tokenize(code);
   const out: LibraryImport[] = [];
   for (let i = 0; i + 1 < tokens.length; i++) {
-    const t = tokens[i]!;
-    const path = tokens[i + 1]!;
+    const t = defined(tokens[i], "required tokens[i]");
+    const path = defined(tokens[i + 1], "required tokens[i + 1]");
     if (t.text !== "import" || path.kind !== "string") continue;
     const name = importPathLiteral(path.text);
     if (!isLibraryImport(name)) continue;
@@ -97,8 +102,8 @@ export function libraryImports(code: string): LibraryImport[] {
     let j = i + 2;
     if (tokens[j]?.text === "for") {
       j++;
-      while (j < tokens.length && tokens[j]!.line === t.line) {
-        const tok = tokens[j]!;
+      while (j < tokens.length && defined(tokens[j], "required tokens[j]").line === t.line) {
+        const tok = defined(tokens[j], "required tokens[j]");
         if (tok.kind === "ident") names.push(tok.text);
         // `Contacts as People`: skip the rename.
         if (tokens[j + 1]?.text === "as") j += 2;
@@ -218,17 +223,15 @@ export function libraryBaseSource(project: ProjectDoc, path: string): string | n
   if (!project.userControls.length) return null;
   const units = preludeForms(libraryControls(project, path));
   return [
-    'import "main" for WrenchForms_, WrenchParts_, WrenchHost_, WrenchRepeat_, WrenchPlace_, WrenchBind_, WrenchTable_, WrenchTray_, Refs_',
-    // A tray Timer is std/timers' Timer (F16 § 4.4).
-    ...(units.some((u) => u.tray?.some((t) => t.kind === "Timer"))
-      ? ['import "std/timers" for Timer']
-      : []),
-    ...(units.some((u) => u.tray?.some((t) => t.kind === "Store"))
-      ? ['import "lib/store" for Store']
-      : []),
-    ...(units.some((u) => u.tray?.some((t) => t.kind === "Share"))
-      ? ['import "lib/share" for Share']
-      : []),
+    'import "main" for WrenchForms_, WrenchParts_, WrenchHost_, WrenchPlace_, WrenchBind_, WrenchTray_, WrenchRowsDebug_, Refs_',
+    // A tray kind is its declared module's class (a Store is lib/store's, a
+    // Timer std/timers', F16 § 4.4).
+    ...trayImports(
+      units.flatMap((u) => u.tray ?? []),
+      TRAY_KINDS_ALL,
+      // wren-name-ok: what the std/signal import below already brings in
+      ["Signal"],
+    ),
     // A UserControl's `live { … }` is a Computed (prelude.ts, F16 § 2.1).
     'import "std/signal" for Signal',
     // Their controls classes (control-source.ts), over the widget classes.
@@ -361,7 +364,7 @@ export async function resolveLibraries(
       message,
     });
   while (queue.length) {
-    const w = queue.shift()!;
+    const w = defined(queue.shift(), "queue.shift() must exist");
     const target = resolveLibraryPath(w.fromPath, w.imp.name);
     if (target === (w.from ?? path)) {
       problem(w, "A project cannot import itself.");
@@ -446,7 +449,7 @@ export async function snapshotLibraries(
     return text;
   });
   // Only what resolved: a file that was read but is not a project is a problem.
-  for (const p of Object.keys(texts)) if (!libraries.has(p)) delete texts[p];
+  for (const p of Object.keys(texts)) if (!libraries.has(p)) Reflect.deleteProperty(texts, p);
   return { texts, problems };
 }
 
@@ -491,11 +494,11 @@ export function editableInstalledCopy(
     .sort()
     .forEach((original, index) => {
       const name = original.slice(original.lastIndexOf("/") + 1);
-      copies.set(original, `${libraryFolder}/${index + 1} ${name}`);
+      copies.set(original, `${libraryFolder}/${String(index + 1)} ${name}`);
     });
   const copiedLibraries = new Map<string, string>();
   for (const [original, copy] of copies) {
-    const project = parseProject(libraries[original]!);
+    const project = parseProject(defined(libraries[original], "required libraries[original]"));
     copiedLibraries.set(copy, serializeProject(rewriteImports(project, original, copies)));
   }
   const project = parseProject(body);

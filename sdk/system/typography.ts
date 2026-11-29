@@ -1,3 +1,4 @@
+import { promiseFrom } from "../std/promise.ts";
 import {
   configureCoreCodeFont,
   configureCoreCodeSize,
@@ -36,27 +37,35 @@ export function codeFontSize(): number {
 }
 
 /** Persist and apply the system monospace choice to terminals and general text. */
-export async function setSystemMonoFont(id: MonoFontId): Promise<void> {
-  if (id === monoFontId()) return;
-  if (!setMonoFontId(id)) throw new Error("Monospace preference could not be saved");
-  configureCoreMonoFont(id);
+export function setSystemMonoFont(id: MonoFontId): Promise<void> {
+  return promiseFrom(() => {
+    if (id === monoFontId()) return;
+    if (!setMonoFontId(id)) throw new Error("Monospace preference could not be saved");
+    configureCoreMonoFont(id);
+  });
 }
 
 /** Persist and apply the code face across both renderers. */
-export async function setSystemCodeFont(id: MonoFontId): Promise<void> {
-  if (id === codeFontId()) return;
-  if (!setCodeFontId(id)) throw new Error("Code font preference could not be saved");
-  configureCoreCodeFont(id);
+export function setSystemCodeFont(id: MonoFontId): Promise<void> {
+  return promiseFrom(() => {
+    if (id === codeFontId()) return;
+    if (!setCodeFontId(id)) throw new Error("Code font preference could not be saved");
+    configureCoreCodeFont(id);
+  });
 }
 
-export async function setSystemMonoSize(size: number): Promise<void> {
-  if (size === monoFontSizePreference()) return;
-  if (!setMonoFontSizePreference(size)) throw new Error("Terminal font size could not be saved");
-  configureCoreMonoSize(size);
+export function setSystemMonoSize(size: number): Promise<void> {
+  return promiseFrom(() => {
+    if (size === monoFontSizePreference()) return;
+    if (!setMonoFontSizePreference(size)) throw new Error("Terminal font size could not be saved");
+    configureCoreMonoSize(size);
+  });
 }
 
-export async function setSystemCodeSize(size: number): Promise<void> {
-  if (size === codeFontSizePreference()) return;
-  if (!setCodeFontSizePreference(size)) throw new Error("Code font size could not be saved");
-  configureCoreCodeSize(size);
+export function setSystemCodeSize(size: number): Promise<void> {
+  return promiseFrom(() => {
+    if (size === codeFontSizePreference()) return;
+    if (!setCodeFontSizePreference(size)) throw new Error("Code font size could not be saved");
+    configureCoreCodeSize(size);
+  });
 }

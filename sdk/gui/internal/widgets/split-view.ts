@@ -122,13 +122,19 @@ export class SplitView extends Widget {
         this.#cancelPx = this.#currentPx;
         this.#cancelRatio = this.#currentRatio;
       },
-      onDragMove: (delta) => this.#onDividerDrag(delta),
+      onDragMove: (delta) => {
+        this.#onDividerDrag(delta);
+      },
       onDragCancel: () => {
         if (this.#mode === "px") this.#applyPx(this.#cancelPx ?? this.#dragStartSize);
         else this.#applyRatio(this.#cancelRatio);
       },
-      onKey: (key, big) => this.#onDividerKey(key, big),
-      onCommit: () => this.#persistCurrent(),
+      onKey: (key, big) => {
+        this.#onDividerKey(key, big);
+      },
+      onCommit: () => {
+        this.#persistCurrent();
+      },
     });
     this.divider = this.#separator.handle;
 
@@ -140,7 +146,9 @@ export class SplitView extends Widget {
     }
     // What the split remembers lives where it is shown: restored before its
     // first frame there.
-    this.whenHostServices((services) => this.#restore(widgetStateIn(services, "SplitView")));
+    this.whenHostServices((services) => {
+      this.#restore(widgetStateIn(services, "SplitView"));
+    });
     this.children([paneA, this.divider, paneB]);
     this.own(
       effect(() => {

@@ -96,6 +96,9 @@ export interface HistoryPanelOptions {
   readonly onNameVersion?: (id: number) => void;
   /** Name the document as it is now (keep it as a named version). */
   readonly onNameCurrent?: () => void;
+  /** The file keeps no saved versions (its filesystem has none): Saved says
+   *  so and Name This Version… is not offered. */
+  readonly versionsUnavailable?: ReadSignal<boolean>;
 }
 
 /** The label of the state a history starts from. */
@@ -104,11 +107,11 @@ export const HISTORY_BASE_LABEL = HISTORY_START_LABEL;
 // Row ids. A version can sit in several places (named, a session's end and
 // the next session's start), so its rows carry where they are.
 const BASE_ROW = "start";
-const stepRow = (id: number) => `step:${id}`;
-const namedRow = (id: number) => `named:${id}`;
+const stepRow = (id: number) => `step:${String(id)}`;
+const namedRow = (id: number) => `named:${String(id)}`;
 const sessionRow = (sid: string) => `session:${sid}`;
-const inSessionRow = (sid: string, id: number) => `in:${sid}:${id}`;
-const olderRow = (id: number) => `older:${id}`;
+const inSessionRow = (sid: string, id: number) => `in:${sid}:${String(id)}`;
+const olderRow = (id: number) => `older:${String(id)}`;
 const NONE = "";
 
 function glyph(icon: string | undefined, indent = 0): WidgetNode {
@@ -241,6 +244,7 @@ export class HistoryPanel extends Widget {
         .bindRows(savedRows)
         .bindValue(currentSaved)
         .onChange((id) => {
+          if (typeof id !== "string") return;
           const row = savedRows.get().find((r) => r.id === id);
           if (!row) return;
           pickedRow.set(id);
@@ -253,8 +257,12 @@ export class HistoryPanel extends Widget {
           }
         }),
     ).semantics({ label: "Saved versions" });
+    const unavailable = opts.versionsUnavailable ?? signal(false);
     const noSaved = note("No saved versions yet.").bindVisible(
-      computed(() => savedRows.get().length === 0),
+      computed(() => savedRows.get().length === 0 && !unavailable.get()),
+    );
+    const noVersions = note("Version history isn't available for this file").bindVisible(
+      computed(() => unavailable.get()),
     );
     savedList.bindVisible(computed(() => savedRows.get().length > 0));
 
@@ -273,7 +281,7 @@ export class HistoryPanel extends Widget {
       .bindText(
         computed(() => {
           const n = timeline.get().dropped;
-          return `${n} older step${n === 1 ? "" : "s"} discarded.`;
+          return `${String(n)} older step${n === 1 ? "" : "s"} discarded.`;
         }),
       )
       .bindVisible(computed(() => timeline.get().dropped > 0));
@@ -293,6 +301,7 @@ export class HistoryPanel extends Widget {
         new Text("Saved").style("section").padX(10).padT(8),
         savedList,
         noSaved,
+        noVersions,
       ]);
 
     // ── The picked version or session ──
@@ -337,7 +346,7 @@ export class HistoryPanel extends Widget {
         computed(() => {
           const g = pickedSession.get();
           if (!g) return "";
-          return expanded.get().has(g.id) ? "Show Less" : `Show All (${g.versions.length})`;
+          return expanded.get().has(g.id) ? "Show Less" : `Show All (${String(g.versions.length)})`;
         }),
       )
       .bindVisible(
@@ -392,7 +401,9 @@ export class HistoryPanel extends Widget {
       .padY(6)
       .borderTop(foregroundColor(0.15))
       .child(nameCurrent)
-      .bindVisible(computed(() => !!opts.onNameCurrent && !savedPicked.get()));
+      .bindVisible(
+        computed(() => !!opts.onNameCurrent && !savedPicked.get() && !unavailable.get()),
+      );
 
     this.flexCol().fill().minH(0).minW(0).gap(4).padT(4).children([lists, details, footer]);
 
@@ -402,8 +413,7 @@ export class HistoryPanel extends Widget {
         const id = currentStep.get();
         const index = steps.get().findIndex((row) => row.id === id);
         queueMicrotask(() => {
-          if (this.lifecycle === "mounted" && index >= 0)
-            stepList.childNodes[index]?.scrollIntoView();
+          if (this.lifecycle === "mounted" && index >= 0) stepList.revealIndex(index);
         });
       }),
     );

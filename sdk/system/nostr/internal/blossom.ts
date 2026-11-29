@@ -17,7 +17,7 @@ export function blossomServers(): string[] {
   try {
     const raw = readLocalStorage("yore.nostr.blossomServers");
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) return parsed;
     }
   } catch {
@@ -128,13 +128,14 @@ export async function blossomUpload(
         body: blob,
       });
       if (!res.ok) {
-        lastErr = new Error(`Blossom ${origin} upload ${res.status}`);
+        lastErr = new Error(`Blossom ${origin} upload ${String(res.status)}`);
         continue;
       }
       let url = origin + "/" + sha256;
       try {
-        const j = (await res.json()) as { url?: string };
-        if (j?.url) url = j.url;
+        const j: unknown = await res.json();
+        if (j && typeof j === "object" && "url" in j && typeof j.url === "string" && j.url)
+          url = j.url;
       } catch {
         /* use hash URL */
       }
@@ -164,6 +165,8 @@ export async function blossomUpload(
       audit: local.audit,
     };
   } catch (e) {
+    // Propagate the original acquired failure; wrapping would change error identity.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw lastErr || e || new Error("Blossom upload failed on all servers");
   }
 }
@@ -186,7 +189,7 @@ export async function blossomDelete(auditId: string): Promise<void> {
     headers: { Authorization: auth },
   });
   if (!res.ok && res.status !== 404) {
-    throw new Error(`Blossom delete failed: ${res.status}`);
+    throw new Error(`Blossom delete failed: ${String(res.status)}`);
   }
   await markUploadDeleted(auditId);
 }

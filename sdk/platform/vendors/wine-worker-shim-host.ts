@@ -2,10 +2,7 @@
 // The worker-facing contract contains only semantic values and callbacks;
 // native compatibility objects remain private to this adapter.
 
-/* eslint-disable */
-// @ts-nocheck — compatibility objects match the vendored classic scripts.
-
-export interface WineAudioContextValue {}
+export type WineAudioContextValue = object;
 export type WineAudioContextClass = new (opts?: {
   readonly sampleRate?: number;
 }) => WineAudioContextValue;
@@ -28,33 +25,49 @@ const makeElementStub = () => ({
 
 export function installWineWorkerShim(opts: WineWorkerShimOpts): void {
   const g = globalThis;
-  g.window = globalThis;
-  g.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
-  g.cancelAnimationFrame = (id) => clearTimeout(id);
-  g.document = {
-    getElementById: () => null,
-    createElement(tag) {
-      return String(tag).toLowerCase() === "canvas" ? new OffscreenCanvas(1, 1) : makeElementStub();
+  // These are the guest's small compatibility capabilities, not a browser Window/Document.
+  Object.assign(g, {
+    window: g,
+    requestAnimationFrame: (cb: (timestamp: number) => void) =>
+      setTimeout(() => {
+        cb(performance.now());
+      }, 16),
+    cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
+      clearTimeout(id);
     },
-    body: {
-      appendChild() {},
-      removeChild() {},
-      classList: { add() {}, remove() {}, contains: () => false },
+  });
+  const fonts: unknown = Reflect.get(g, "fonts");
+  Object.assign(g, {
+    document: {
+      getElementById: () => null,
+      createElement(tag: unknown) {
+        return String(tag).toLowerCase() === "canvas"
+          ? new OffscreenCanvas(1, 1)
+          : makeElementStub();
+      },
+      body: {
+        appendChild() {},
+        removeChild() {},
+        classList: { add() {}, remove() {}, contains: () => false },
+      },
+      fonts: fonts ?? { load: () => Promise.resolve([]), ready: Promise.resolve() },
+      addEventListener() {},
+      removeEventListener() {},
+      getSelection: () => null,
     },
-    fonts: g.fonts ?? { load: async () => [], ready: Promise.resolve() },
-    addEventListener() {},
-    removeEventListener() {},
-    getSelection: () => null,
-  };
+  });
 
-  const storage = {};
+  const storage: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(opts.storageSeed)) storage[key] = value;
   Object.defineProperty(storage, "getItem", {
-    value: (key) => (typeof storage[key] === "string" ? storage[key] : null),
+    value: (key: string) => {
+      const value = storage[key];
+      return typeof value === "string" ? value : null;
+    },
     enumerable: false,
   });
   Object.defineProperty(storage, "setItem", {
-    value: (key, value) => {
+    value: (key: string, value: unknown) => {
       const text = String(value);
       storage[key] = text;
       opts.onStorageSet(key, text);
@@ -62,17 +75,20 @@ export function installWineWorkerShim(opts: WineWorkerShimOpts): void {
     enumerable: false,
   });
   Object.defineProperty(storage, "removeItem", {
-    value: (key) => {
-      delete storage[key];
+    value: (key: string) => {
+      Reflect.deleteProperty(storage, key);
       opts.onStorageSet(key, null);
     },
     enumerable: false,
   });
-  g.localStorage = storage;
-  g.open = (url) => {
+  Object.assign(g, { localStorage: storage });
+  const open = (url: unknown) => {
     opts.onOpenUrl(String(url));
     return null;
   };
-  g.customElements = { define() {}, get: () => undefined };
-  g.AudioContext = opts.audioContextClass;
+  Object.assign(g, {
+    open,
+    customElements: { define() {}, get: () => undefined },
+    AudioContext: opts.audioContextClass,
+  });
 }

@@ -23,6 +23,7 @@ const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 const T1 = `tclip-out-${Math.random().toString(36).slice(2, 8)}`; // guest → browser
 const T2 = `tclip-in-${Math.random().toString(36).slice(2, 8)}`; // browser → guest
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -34,7 +35,9 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
 if (process.env.GUEST_CTL_DEBUG === "1")
-  await page.addInitScript(() => localStorage.setItem("yore.guestCtl.debug", "1"));
+  await page.addInitScript(() => {
+    localStorage.setItem("yore.guestCtl.debug", "1");
+  });
 page.on("console", (m) => {
   const t = m.text();
   if ((/error|warn/i.test(m.type()) || t.startsWith("[guest-ctl]")) && !/favicon|Autoplay/.test(t))
@@ -57,7 +60,8 @@ await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
-      await reg.killApp(id);
+      reg.killApp(id);
+      await Promise.resolve();
     } catch {
       /* not running */
     }
@@ -83,6 +87,7 @@ const nukeTips = () =>
       w.remove();
   });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
+/** @param {string} text @param {boolean} exact */
 async function clickInManager(text, exact) {
   for (let i = 0; i < 10; i++) {
     await nukeTips();
@@ -104,11 +109,13 @@ console.log("tinyemu worker constructed; waiting for guest boot…");
 
 await page.waitForTimeout(4000);
 await term.click();
+/** @param {string} cmd @param {number} [settleMs] */
 async function guestRun(cmd, settleMs = 900) {
   await page.keyboard.type(cmd, { delay: 12 });
   await page.keyboard.press("Enter");
   await page.waitForTimeout(settleMs);
 }
+/** @param {string} path */
 async function readHostFile(path) {
   return page.evaluate(async (p) => {
     const vfs = await import("/sdk/system/files.ts");
@@ -119,6 +126,7 @@ async function readHostFile(path) {
 }
 const readClip = () =>
   page.evaluate(async () => (await import("/sdk/system/clipboard.ts")).getClipboardText());
+/** @param {string} t */
 const setClip = (t) =>
   page.evaluate(async (v) => (await import("/sdk/system/clipboard.ts")).copyText(v), t);
 
@@ -145,7 +153,7 @@ for (let i = 0; i < 10 && !lease; i++) {
   if (!lease) await page.waitForTimeout(2500);
 }
 if (!lease) fail("eth0 never obtained a DHCP lease — pcctl can't reach the gateway");
-console.log(`guest has DHCP lease → eth0 = ${lease}`);
+console.log(`guest has DHCP lease → eth0 = ${String(lease)}`);
 
 // ── 1. guest → browser clipboard (pcctl clipset) ────────────────────────────
 let clip = "";

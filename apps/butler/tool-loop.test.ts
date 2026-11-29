@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 // Harness for the tool-turn loop, driven by a SCRIPTED MOCK ENGINE — no
 // WebGPU, no weights, no model. The model's judgment can't be tested without a
 // GPU, but every bug this loop has actually had was in OUR code (dropping a
@@ -41,10 +42,12 @@ function mockEngine(
     requests,
     chat: {
       completions: {
-        create: async (req: EngineChatRequest) => {
-          requests.push(req);
-          const msg = messages[i++] ?? { content: "" };
-          return { choices: [{ message: msg }] };
+        create: (req: EngineChatRequest) => {
+          return fixturePromise(() => {
+            requests.push(req);
+            const msg = messages[i++] ?? { content: "" };
+            return { choices: [{ message: msg }] };
+          });
         },
       },
     },
@@ -56,10 +59,12 @@ function recorder(
   resultFor: (call: { name: string; arguments: Record<string, unknown> }) => string = () => "OK",
 ) {
   const calls: { name: string; arguments: Record<string, unknown> }[] = [];
-  const execToolCall = async (call: { name: string; arguments: object }) => {
-    const entry = { name: call.name, arguments: call.arguments as Record<string, unknown> };
-    calls.push(entry);
-    return { name: call.name, result: resultFor(entry) };
+  const execToolCall = (call: { name: string; arguments: object }) => {
+    return fixturePromise(() => {
+      const entry = { name: call.name, arguments: call.arguments as Record<string, unknown> };
+      calls.push(entry);
+      return { name: call.name, result: resultFor(entry) };
+    });
   };
   return { calls, execToolCall };
 }
@@ -204,3 +209,15 @@ describe("windowed tell_app (issue #440)", () => {
     expect(out.text).toBe("Appended to both drafts.");
   });
 });
+
+for (const response of [null, undefined, {}, { choices: [] }, { choices: [{}] }]) {
+  test(`partial engine reply ${JSON.stringify(response)} retains empty-reply handling`, async () => {
+    const engine = { chat: { completions: { create: () => Promise.resolve(response) } } };
+    for (const run of [runGrammarToolTurn, runNativeToolTurn]) {
+      const { calls, execToolCall } = recorder();
+      const result = await run("persona", [], { engine, execToolCall, specs: SPECS }, signal());
+      expect(result.text).toBe("");
+      expect(calls).toEqual([]);
+    }
+  });
+}

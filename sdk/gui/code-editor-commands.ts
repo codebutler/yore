@@ -15,7 +15,7 @@ import { trackFocusOrder, windowCommandSet } from "./internal/window-targets.ts"
 export interface CodeEditorCommand {
   readonly icon: string;
   readonly label: string;
-  run(): void;
+  run(this: void): void;
 }
 
 /** Collapse All / Expand All over the editor's fold ranges. */

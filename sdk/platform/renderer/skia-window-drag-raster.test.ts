@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A dragged window reuses its raster (GPU-drag-idle Task 2,
 // docs/perf/2026-11-skia-output-damage.md "Drag diagnosis").
 //
@@ -39,7 +40,11 @@ interface PaintTraceGlobal {
   frames(): PaintTraceFrame[];
   reset(): void;
 }
-const trace = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint!;
+const trace = () =>
+  requireFixture(
+    (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint,
+    "skia-window-drag-raster.test.ts:42: expected (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint",
+  );
 
 afterEach(() => {
   if (paintTraceEnabled()) trace().reset();
@@ -51,7 +56,10 @@ const VIEW = { width: 320, height: 240 };
 function fixture(scale: number) {
   const width = Math.ceil(VIEW.width * scale),
     height = Math.ceil(VIEW.height * scale);
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-window-drag-raster.test.ts:54: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const swatch = new Box()
@@ -93,24 +101,29 @@ function fixture(scale: number) {
     tree.flush();
     trace().reset();
     renderer.drawSurface(target, [tree]);
-    const own = trace()
-      .frames()
-      .at(-1)!
-      .paints.find((paint) => paint.root === tree.scene.rootId);
+    const own = requireFixture(
+      trace().frames().at(-1),
+      "skia-window-drag-raster.test.ts:96: expected trace() .frames() .at(-1)",
+    ).paints.find((paint) => paint.root === tree.scene.rootId);
     return own ? own.outcome : "none";
   };
   const pixels = () =>
-    surface.getCanvas().readPixels(0, 0, {
-      width,
-      height,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-window-drag-raster.test.ts:103: expected surface.getCanvas().readPixels(0, 0, { width, height, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpac",
+    );
   /** The frame painted with no raster: the painter straight onto the surface. */
   const direct = () => {
+    // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+    // oxlint-disable-next-line typescript/unbound-method
     const method = tree.blit;
-    tree.blit = (canvas) =>
+    tree.blit = (canvas) => {
       tree.painter.paint(
         canvas,
         tree.scene,
@@ -118,6 +131,7 @@ function fixture(scale: number) {
         tree.pendingSliderProjections,
         tree.progressStarts,
       );
+    };
     try {
       mounted.flush();
       tree.flush();
@@ -168,7 +182,7 @@ const snapshotted = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 const maxDifference = (a: Uint8Array, b: Uint8Array) => {
   let max = 0;
-  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i]! - b[i]!));
+  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i] - b[i]));
   return max;
 };
 const differing = (a: Uint8Array, b: Uint8Array) => {
@@ -196,7 +210,11 @@ test("moving a window by whole device pixels reuses its raster", () => {
           });
           seen.push(f.draw());
         }
-        expect({ scale, start, seen }).toEqual({ scale, start, seen: Array(16).fill("reused") });
+        expect({ scale, start, seen }).toEqual({
+          scale,
+          start,
+          seen: Array.from({ length: 16 }, () => "reused"),
+        });
         // The reused raster, moved, is the raster recorded where it now is.
         const moved = f.pixels();
         expect(differing(moved, f.fresh())).toBe(0);
@@ -223,7 +241,10 @@ test("a window moved while its content changes repaints only the content damage"
         seen.push(f.draw());
         await snapshotted();
       }
-      expect({ scale, seen }).toEqual({ scale, seen: Array(6).fill("repainted") });
+      expect({ scale, seen }).toEqual({
+        scale,
+        seen: Array.from({ length: 6 }, () => "repainted"),
+      });
       const repainted = f.pixels();
       expect(differing(repainted, f.fresh())).toBe(0);
     } finally {

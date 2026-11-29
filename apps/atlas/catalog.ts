@@ -1,0 +1,429 @@
+// apps/atlas/catalog.ts
+// The edition catalog: every road map Atlas knows by year, and the years it
+// does not have, with the honest reason. The single source of truth — the
+// edition lists (editions.ts), the Layers panel's road rows (data-source.ts)
+// and the manifest's packages derive from it, and catalog.test.ts holds the
+// package registry and Help to it. Headless: no storage, no DOM.
+
+/** How an edition's source files are laid out. */
+export type EditionKind = "tiger-rt" | "tiger-shp" | "tiger-ghp" | "dime" | "nhpn" | "expedia";
+
+/** What an edition draws: every street, or the major roads only. */
+export type EditionDetail = "streets" | "major";
+
+/**
+ * How an edition's lines were surveyed: the original TIGER lines, the years
+ * the Census Bureau re-surveyed county after county (the MAF/TIGER Accuracy
+ * Improvement Project), or the realigned lines every edition from 2009
+ * carries. The road matcher's tolerance is keyed by it (road-match.ts
+ * `SURVEY_RULES`; design 2026-11-22-atlas-time ruling 4).
+ */
+export type Survey = "original" | "resurveyed" | "realigned";
+
+/** An edition's survey by its year (the one place a year becomes this fact). */
+export function surveyOf(year: number): Survey {
+  return year >= 2009 ? "realigned" : year >= 2002 ? "resurveyed" : "original";
+}
+
+/** One road map edition, as its card and the timeline describe it. */
+export interface EditionSpec {
+  /** "atlas-<year>" (or "atlas-<year>-<kind>" for a year's second map): the
+   *  edition id and its disc package id. */
+  readonly id: string;
+  readonly year: number;
+  /** "1992 Edition". */
+  readonly label: string;
+  readonly kind: EditionKind;
+  /** "TIGER/Line 1992". */
+  readonly source: string;
+  /** "Census". */
+  readonly publisher: string;
+  /** The release date, from the release's own documentation; null until read. */
+  readonly released: string | null;
+  /** The datum the source was filed in. */
+  readonly datum: "NAD27" | "NAD83";
+  readonly routable: boolean;
+  readonly addresses: boolean;
+  readonly detail: EditionDetail;
+  /** How its lines were surveyed (Compare's tolerance). */
+  readonly survey: Survey;
+  /** "Every county". */
+  readonly coverage: string;
+  /** The card's one catalog note line. */
+  readonly note: string | null;
+  /**
+   * Why there are no directions on this map, as the Directions panel says
+   * it; null on an edition that routes. Set exactly when `routable` is false.
+   */
+  readonly noDirections: string | null;
+  /**
+   * The Map drop-down's row for a year with more than one map ("1997 Streets
+   * (Expedia)"); null when the year has one map (the row is `yearLabel`).
+   */
+  readonly mapLabel: string | null;
+}
+
+/** A year Atlas has no edition for, and why. */
+export interface MissingEdition {
+  readonly year: number;
+  readonly label: string;
+  readonly reason: string;
+}
+
+/** A road map that is not a year: the built-in highways and Detailed. */
+export interface BaseMap {
+  readonly id: "base" | "atlas-data";
+  readonly label: string;
+  readonly sub: string;
+  readonly builtin?: true;
+}
+
+/** The road-less map: land, water and state lines, no roads. */
+export const NO_ROADS = "none";
+
+/** The maps that are not years. */
+export const BASE_MAPS: readonly BaseMap[] = Object.freeze([
+  Object.freeze({ id: "base", label: "Built-in highways", sub: "Natural Earth", builtin: true }),
+  Object.freeze({ id: "atlas-data", label: "Detailed", sub: "Natural Earth" }),
+] as const);
+
+const tigerRt = (
+  year: number,
+  source: string,
+  datum: "NAD27" | "NAD83",
+  note: string | null,
+  released: string | null = null,
+): EditionSpec =>
+  Object.freeze({
+    id: `atlas-${String(year)}`,
+    year,
+    label: `${String(year)} Edition`,
+    kind: "tiger-rt",
+    source,
+    publisher: "Census",
+    released,
+    datum,
+    routable: true,
+    addresses: true,
+    detail: "streets",
+    survey: surveyOf(year),
+    coverage: "Every county",
+    note,
+    noDirections: null,
+    mapLabel: null,
+  });
+
+/** A TIGER/Line Shapefiles edition (2007 on): NAD83, roads classed by MTFCC. */
+export const tigerShp = (year: number, released: string | null, note: string | null): EditionSpec =>
+  Object.freeze({
+    id: `atlas-${String(year)}`,
+    year,
+    label: `${String(year)} Edition`,
+    kind: "tiger-shp",
+    source: `TIGER/Line Shapefiles ${String(year)}`,
+    publisher: "Census",
+    released,
+    datum: "NAD83",
+    routable: true,
+    addresses: true,
+    detail: "streets",
+    survey: surveyOf(year),
+    coverage: "Every county",
+    note,
+    noDirections: null,
+    mapLabel: null,
+  });
+
+/**
+ * The 1980 city maps: the Census Bureau's GBF/DIME files (ICPSR 8378), one
+ * per metropolitan area, city cores only. Streets carry names and address
+ * ranges but no road class, so there are no directions; the towns Find
+ * knows are the metropolitan areas' own names (scripts/atlas/tiger/
+ * dime-assemble.ts). San Juan's file is undigitized and not on the disc.
+ */
+export const DIME_1980: EditionSpec = Object.freeze({
+  id: "atlas-1980",
+  year: 1980,
+  label: "1980 Edition",
+  kind: "dime",
+  source: "GBF/DIME 1980",
+  publisher: "Census",
+  released: null,
+  datum: "NAD27",
+  routable: false,
+  addresses: true,
+  detail: "streets",
+  // Not routable, so never compared; its own survey, before TIGER's.
+  survey: "original",
+  coverage: "323 metropolitan areas, city cores only",
+  note: "Only the cores of 323 metropolitan areas were mapped in 1980; rural roads and small towns are missing. Addresses are found by ZIP code or by the area's name.",
+  noDirections:
+    "The 1980 city maps have no road classes, so Atlas cannot tell a freeway overpass from a crossing. No directions on this map.",
+  mapLabel: null,
+});
+
+/**
+ * The 1997 street map: Microsoft Expedia Streets 98's own road data (June
+ * 1997), read from the product's `.mad` files (scripts/atlas/mappoint/,
+ * spec 2026-11-24-atlas-commercial-atlases.md § 5.8–5.10). Every road part
+ * with its road category, its name where the map labels it, and the address
+ * ranges of its address index (GeoStreetFind), so Find searches addresses
+ * and the towns those ranges name. No directions: its roads failed the
+ * topology measurement (scripts/atlas/mappoint/expedia-topology.ts). The
+ * default map of 1997; the NHPN highways stay as 1997's alternate.
+ */
+export const EXPEDIA_1997: EditionSpec = Object.freeze({
+  id: "atlas-1997-streets",
+  year: 1997,
+  label: "1997 Streets",
+  kind: "expedia",
+  source: "Microsoft Expedia Streets 98",
+  publisher: "Microsoft",
+  released: "Data June 1997",
+  datum: "NAD83",
+  routable: false,
+  addresses: true,
+  detail: "streets",
+  // Not routable, so never compared.
+  survey: "original",
+  coverage: "Every state",
+  note: "From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.",
+  noDirections:
+    "The 1997 street map's roads do not join up into a network Atlas can trust (many meet without a junction), so there are no directions on it. The 1997 highway map (NHPN) has directions.",
+  mapLabel: "1997 Streets (Expedia)",
+});
+
+/**
+ * The 1994 edition: TIGER/Line 1994 as Strategic Mapping's geocoder files
+ * keep it, read from the street files of ABI's 1996 STREETS disc
+ * (scripts/atlas/tiger94/; docs/superpowers/specs/2026-11-24-atlas-
+ * tiger94.md). Every street with its names and address ranges, on the files'
+ * 1e-4 degree grid. The files carry ZIP codes but no town names, and a
+ * drawing layer rather than a road class (a ramp is filed as a street), so
+ * the disc finds addresses by ZIP, or by the Postal Service's names for a
+ * ZIP from the disc's city table (scripts/atlas/tiger94/ctyst.ts), and
+ * never routes.
+ */
+export const TIGER_1994: EditionSpec = Object.freeze({
+  id: "atlas-1994",
+  year: 1994,
+  label: "1994 Edition",
+  kind: "tiger-ghp",
+  source: "TIGER/Line 1994",
+  publisher: "Census",
+  released: null,
+  datum: "NAD27",
+  routable: false,
+  addresses: true,
+  detail: "streets",
+  survey: "original",
+  coverage: "Every county",
+  mapLabel: null,
+  note: "Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table.",
+  noDirections:
+    "This copy of the 1994 map files no road classes (a ramp is filed as a street), so Atlas cannot route on it. No directions on this map.",
+});
+
+/**
+ * An NHPN edition (1995, 1997, 1998, 2004): the FHWA National Highway
+ * Planning Network of a year no TIGER/Line copy survives for — the major
+ * roads, no streets or addresses. `routable` is the topology measurement's
+ * verdict (scripts/atlas/nhpn/measurements.json; catalog.test.ts holds the
+ * two together). The note is the year's missing-TIGER reason.
+ */
+const nhpn = (
+  year: number,
+  version: string,
+  released: string,
+  routable: boolean,
+  note: string,
+): EditionSpec =>
+  Object.freeze({
+    id: `atlas-${String(year)}`,
+    year,
+    label: `${String(year)} Edition`,
+    kind: "nhpn",
+    source: `National Highway Planning Network ${version}`,
+    publisher: "FHWA",
+    released,
+    datum: "NAD83",
+    routable,
+    addresses: false,
+    detail: "major",
+    // FHWA's own lines, never measured against each other: Compare between
+    // NHPN years takes the wider tolerance (road-match.ts SURVEY_RULES).
+    survey: "resurveyed",
+    coverage: "Every state",
+    note,
+    noDirections: null,
+    mapLabel: null,
+  });
+
+/** The note on every edition from 2022: Connecticut's counties are its planning regions. */
+export const CT_PLANNING_REGIONS =
+  "In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.";
+
+/** Every edition, ascending by year. */
+export const EDITIONS: readonly EditionSpec[] = Object.freeze([
+  DIME_1980,
+  tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
+  TIGER_1994,
+  nhpn(
+    1995,
+    "2.02",
+    "Issued 1996",
+    true,
+    "No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.",
+  ),
+  EXPEDIA_1997,
+  nhpn(
+    1998,
+    "2.2",
+    "Issued 1999",
+    true,
+    "No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.",
+  ),
+  // `released` is each release's documentation, verbatim
+  // (scripts/atlas/tiger/dictionaries/<year>.json `source.released`).
+  // 1999's Nebraska 31137–31185 survive nowhere (scripts/atlas/tiger/
+  // expected-counties.ts ARCHIVE_GAPS); Help carries this note verbatim.
+  tigerRt(
+    1999,
+    "TIGER/Line 1999",
+    "NAD83",
+    "Western Nebraska (25 counties) is missing from every surviving copy of this release.",
+    "Issued June 2000",
+  ),
+  tigerRt(2000, "TIGER/Line 2000", "NAD83", null),
+  tigerRt(2002, "TIGER/Line 2002", "NAD83", null, "Issued January 2003"),
+  tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
+  nhpn(
+    2004,
+    "2004.06",
+    "Issued 2005",
+    true,
+    "Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.",
+  ),
+  tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
+  tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
+  // The TIGER/Line Shapefile years, one edition each (scripts/atlas/tiger/shp-years.ts).
+  // From 2022 the Census Bureau files Connecticut by its nine planning
+  // regions in place of its eight counties; Help carries the note verbatim.
+  ...Array.from({ length: 2025 - 2007 + 1 }, (_, i) =>
+    tigerShp(2007 + i, null, 2007 + i >= 2022 ? CT_PLANNING_REGIONS : null),
+  ),
+]);
+
+/**
+ * A year's second (third, …) maps: catalog editions that are not the year's
+ * default. The Map drop-down lists them under the year by `mapLabel`, and
+ * a choice may name one (map-choice.ts `MapChoice.edition`); the timeline
+ * and the years after it use the default (`EDITIONS`).
+ */
+export const ALTERNATE_EDITIONS: readonly EditionSpec[] = Object.freeze([
+  Object.freeze({
+    ...nhpn(
+      1997,
+      "2.1",
+      "Issued 1997",
+      true,
+      "The only 1997 TIGER/Line copy online was corrected by a third party, so the 1997 highway map shows the national major roads.",
+    ),
+    mapLabel: "1997 Highways (NHPN)",
+  }),
+]);
+
+/** Every edition, defaults and alternates, ascending by year. */
+export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
+  [...EDITIONS, ...ALTERNATE_EDITIONS].sort((a, b) => a.year - b.year),
+);
+
+/** Every map of a year, the default first; empty for a year with no edition. */
+export function yearMaps(year: number): EditionSpec[] {
+  const main = EDITIONS.find((e) => e.year === year);
+  return main ? [main, ...ALTERNATE_EDITIONS.filter((e) => e.year === year)] : [];
+}
+
+/** The years Atlas does not have, ascending; Help carries each reason verbatim. */
+export const MISSING_EDITIONS: readonly MissingEdition[] = Object.freeze(
+  [
+    {
+      year: 1990,
+      label: "1990",
+      reason:
+        "The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
+    },
+    {
+      year: 2005,
+      label: "2005 First Edition",
+      reason: "The 2005 First Edition survives only in a research archive that needs an account.",
+    },
+  ].map((m) => Object.freeze(m)),
+);
+
+/** The edition with this id, or null. */
+export function editionById(id: string): EditionSpec | null {
+  return ALL_EDITIONS.find((e) => e.id === id) ?? null;
+}
+
+/** A Layers road row: the base maps, then the editions newest first. */
+export interface RoadRow {
+  readonly id: string;
+  readonly label: string;
+  readonly sub: string;
+  readonly builtin?: true;
+}
+
+/** A road row's source in a word or two: "TIGER/Line", "NHPN". */
+export function rowSource(e: EditionSpec): string {
+  return e.kind === "nhpn"
+    ? "NHPN"
+    : e.kind === "dime"
+      ? "GBF/DIME"
+      : e.kind === "expedia"
+        ? "Expedia"
+        : "TIGER/Line";
+}
+
+/** The Layers panel's road rows (data-source.ts's LAYER_SOURCES takes them). */
+export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
+  ...BASE_MAPS,
+  ...[...ALL_EDITIONS]
+    .reverse()
+    .map(
+      (e): RoadRow => Object.freeze({ id: e.id, label: e.mapLabel ?? e.label, sub: rowSource(e) }),
+    ),
+]);
+
+/**
+ * What the Setup wizard's description box says about an edition's disc:
+ * the year, the source, what it draws and what it can do, from the
+ * edition's own facts.
+ */
+export function editionDescription(e: EditionSpec): string {
+  const source =
+    e.kind === "nhpn"
+      ? "National Highway Planning Network"
+      : e.kind === "dime"
+        ? "GBF/DIME"
+        : e.kind === "expedia"
+          ? "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
+          : e.kind === "tiger-ghp"
+            ? "TIGER/Line, as a 1996 geocoder kept it"
+            : e.kind === "tiger-shp"
+              ? "TIGER/Line Shapefiles"
+              : "TIGER/Line";
+  const what =
+    e.detail === "major"
+      ? "highways only"
+      : e.kind === "expedia"
+        ? "every street in the US, with the names the map labels"
+        : e.coverage === "Every county"
+          ? `every street, address and highway in the US, as the Census Bureau mapped them in ${String(e.year)}`
+          : `streets of ${e.coverage.charAt(0).toLowerCase()}${e.coverage.slice(1)}`;
+  const can = [e.routable ? "Directions" : null, e.addresses ? "address search" : null].filter(
+    (s) => s !== null,
+  );
+  const tail = can.length ? ` ${can.join(" and ").replace(/^./, (c) => c.toUpperCase())}.` : "";
+  return `${String(e.year)} · ${source}: ${what}.${tail}${e.routable ? "" : " No directions."}`;
+}

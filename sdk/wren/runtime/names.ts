@@ -25,3 +25,6 @@ export const OBJECT_ID_RE = /^[A-Za-z0-9_-]+$/;
 export class FormParseError extends Error {
   override readonly name = "FormParseError";
 }
+
+/** The rows of a command a formula may drive (its `binds:`). */
+export const COMMAND_BIND_KEYS: readonly string[] = ["enabled", "checked", "text", "icon"];

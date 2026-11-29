@@ -2,6 +2,7 @@
 // (available in the browser and under bun), so this module imports cleanly
 // headless.
 
+import type { Sha256WorkerRequest, Sha256WorkerReply } from "./sha256-protocol.ts";
 import { workerHost } from "../../../platform/worker-host.ts";
 
 /** @param {Uint8Array|ArrayBuffer|Blob} bytes */
@@ -19,7 +20,7 @@ export async function sha256Hex(bytes: Uint8Array | ArrayBuffer | Blob) {
  * @param {string} expectedHex
  */
 export async function verifyBytes(bytes: Uint8Array | ArrayBuffer | Blob, expectedHex: string) {
-  return (await sha256Hex(bytes)) === String(expectedHex).toLowerCase();
+  return (await sha256Hex(bytes)) === expectedHex.toLowerCase();
 }
 
 // ── Streaming sha256 (for multi-GB blobs) ────────────────────────────────────
@@ -46,7 +47,8 @@ const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 
 function at<T>(values: ArrayLike<T>, index: number): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`SHA-256 buffer index ${index} is out of range`);
+  if (value === undefined)
+    throw new RangeError(`SHA-256 buffer index ${String(index)} is out of range`);
   return value;
 }
 
@@ -214,20 +216,33 @@ async function sha256HexInWorker(
   try {
     return await new Promise((resolve, reject) => {
       signal.throwIfAborted();
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      worker.onmessage = (e) => {
-        const msg = e.data || {};
-        if (msg.type === "progress") onProgress?.(msg.done, msg.total);
-        else if (msg.type === "done") {
-          resolve(msg.hex);
-        } else if (msg.type === "error") {
-          reject(new Error(msg.message));
+      signal.addEventListener(
+        "abort",
+        () => {
+          // AbortSignal reasons are caller-owned values; do not wrap or replace them.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          reject(signal.reason);
+        },
+        { once: true },
+      );
+      worker.onmessage = (e: MessageEvent<Sha256WorkerReply>) => {
+        const msg = e.data;
+        switch (msg.type) {
+          case "progress":
+            onProgress?.(msg.done, msg.total);
+            break;
+          case "done":
+            resolve(msg.hex);
+            break;
+          case "error":
+            reject(new Error(msg.message));
+            break;
         }
       };
       worker.onerror = (e) => {
         reject(new Error(e.message || "sha256 worker error"));
       };
-      worker.postMessage({ blob, sliceBytes });
+      worker.postMessage({ blob, sliceBytes } satisfies Sha256WorkerRequest);
     });
   } finally {
     await owned.dispose();
@@ -244,5 +259,5 @@ export async function verifyBlob(
   expectedHex: string,
   opts: { onProgress?: (done: number, total: number) => void } = {},
 ) {
-  return (await sha256HexOfBlobOffThread(blob, opts)) === String(expectedHex).toLowerCase();
+  return (await sha256HexOfBlobOffThread(blob, opts)) === expectedHex.toLowerCase();
 }

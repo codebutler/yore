@@ -73,8 +73,8 @@ const CHECKER_STYLE = {
     `linear-gradient(45deg,transparent 75%,${darkSquare} 75%)`,
     `linear-gradient(-45deg,transparent 75%,${darkSquare} 75%)`,
   ].join(","),
-  backgroundSize: `${square * 2}px ${square * 2}px`,
-  backgroundPosition: `0 0,0 ${square}px,${square}px -${square}px,-${square}px 0`,
+  backgroundSize: `${String(square * 2)}px ${String(square * 2)}px`,
+  backgroundPosition: `0 0,0 ${String(square)}px,${String(square)}px -${String(square)}px,-${String(square)}px 0`,
 };
 const PLAIN_STYLE = {
   backgroundColor: "transparent",
@@ -142,8 +142,8 @@ export class VectorCanvasSurface {
     Object.assign(this.#stage.style, checker ? CHECKER_STYLE : PLAIN_STYLE);
     for (const svg of [this.#content, this.#overlay])
       svg.style.shapeRendering = checker ? "geometricPrecision" : "auto";
-    this.#stage.style.width = `${Math.max(1, finite(state.width, 1))}px`;
-    this.#stage.style.height = `${Math.max(1, finite(state.height, 1))}px`;
+    this.#stage.style.width = `${String(Math.max(1, finite(state.width, 1)))}px`;
+    this.#stage.style.height = `${String(Math.max(1, finite(state.height, 1)))}px`;
     this.#renderTree(this.#content, vectorSvgLayer(state, state.content));
     this.#renderTree(this.#overlay, vectorSvgLayer(state, state.overlay));
   }
@@ -221,14 +221,16 @@ export class VectorCanvasSurface {
             canvas.width,
             canvas.height,
           );
-          const png = await new Promise<Blob>((done, fail) =>
-            canvas.toBlob(
-              (blob) => (blob ? done(blob) : fail(new Error("VectorCanvas PNG encode failed"))),
-              "image/png",
-            ),
-          );
+          const png = await new Promise<Blob>((done, fail) => {
+            canvas.toBlob((blob) => {
+              if (blob) done(blob);
+              else fail(new Error("VectorCanvas PNG encode failed"));
+            }, "image/png");
+          });
           resolve(new Uint8Array(await png.arrayBuffer()));
         } catch (error) {
+          // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           reject(error);
         } finally {
           URL.revokeObjectURL(url);
@@ -255,7 +257,7 @@ export class VectorCanvasSurface {
   }
 
   #element(model: VectorSvgElement): SVGElement {
-    const element = document.createElementNS(SVG_NAMESPACE, model.tag) as SVGElement;
+    const element = document.createElementNS(SVG_NAMESPACE, model.tag);
     for (const [name, value] of model.attributes) {
       if (name === "xlink:href") element.setAttributeNS(XLINK_NAMESPACE, name, value);
       else element.setAttribute(name, value);
@@ -328,10 +330,18 @@ export class VectorCanvasSurface {
         hit: this.#hit(event.target),
       });
     };
-    this.#overlay.addEventListener("pointerdown", (event) => pointer(event, "down"));
-    this.#overlay.addEventListener("pointermove", (event) => pointer(event, "move"));
-    this.#overlay.addEventListener("pointerup", (event) => pointer(event, "up"));
-    this.#overlay.addEventListener("pointercancel", (event) => pointer(event, "cancel"));
+    this.#overlay.addEventListener("pointerdown", (event) => {
+      pointer(event, "down");
+    });
+    this.#overlay.addEventListener("pointermove", (event) => {
+      pointer(event, "move");
+    });
+    this.#overlay.addEventListener("pointerup", (event) => {
+      pointer(event, "up");
+    });
+    this.#overlay.addEventListener("pointercancel", (event) => {
+      pointer(event, "cancel");
+    });
     this.#overlay.addEventListener("dblclick", (event) => {
       const point = this.#point(event.clientX, event.clientY);
       this.#callbacks.onDoubleClick?.({

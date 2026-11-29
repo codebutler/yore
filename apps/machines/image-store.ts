@@ -1,12 +1,12 @@
 // image-store.ts — the machines-owned OS-image store (issue #605). Large
 // part-streamed disk images (the copy.sh scheme the v86 catalog uses) are
-// downloaded ONCE into the VFS under /Home/Library/Machines/<id>/ and served
+// downloaded ONCE into the VFS under /Home/Library/machines/<id>/ and served
 // to the emulator workers as local Blobs afterwards — boots become 100%
 // offline-capable and the whole class of stalled-part-fetch freezes (#578/
 // #595) disappears at rest.
 //
 // Layout (one folder per image):
-//   /Home/Library/Machines/<imageStoreId(url)>/
+//   /Home/Library/machines/<imageStoreId(url)>/
 //     image.json     — { url, size, chunkSize, name }
 //     disk.img       — the image bytes (one file, grown via vfs.openWrite)
 //
@@ -14,7 +14,7 @@
 // disk.img's durable size. No seg-*.bin trees — that's filesystem work, and
 // the VFS now does incremental write properly.
 //
-// Deleting the image's folder in Filer = uninstall (the /Home/Library/Discs
+// Deleting the image's folder in Filer = uninstall (the /Home/Library/packages/Discs
 // precedent) — removeImage() does exactly that via moveToTrash.
 //
 // This module is DOM-free (nodom gate) and headless-importable: the VFS is
@@ -26,6 +26,7 @@
 // image store's own consumers address assets by this shape too.
 import type { ImageAsset } from "./backends/backend-types.ts";
 import type * as VfsModule from "../../sdk/system/files.ts";
+import { appDataFolder } from "../../sdk/system/files.ts";
 export type { ImageAsset };
 
 export interface ImageDownloadProgress {
@@ -48,7 +49,10 @@ export interface InstalledImageRow {
   complete: boolean;
 }
 
-export const MACHINES_DIR = "/Home/Library/Machines";
+/** Machines' data folder: downloaded images here, VMs under vms/. */
+export function machinesDir(): string {
+  return appDataFolder("machines");
+}
 /** Single image file inside each image folder (grown via openWrite). */
 export const IMAGE_FILE = "disk.img";
 
@@ -95,7 +99,7 @@ export function partUrlFor(url: string, chunkSize: number, n: number): string {
   let base = url.slice(0, url.length - ext.length);
   if (!base.endsWith("/")) base += "-";
   const start = n * chunkSize;
-  return `${base}${start}-${start + chunkSize}${ext}`;
+  return `${base}${String(start)}-${String(start + chunkSize)}${ext}`;
 }
 
 /** Total number of parts for an image. */
@@ -177,7 +181,7 @@ type Vfs = typeof VfsModule;
 const vfs = (): Promise<Vfs> => import("../../sdk/system/files.ts");
 
 function dirFor(url: string): string {
-  return `${MACHINES_DIR}/${imageStoreId(url)}`;
+  return `${machinesDir()}/${imageStoreId(url)}`;
 }
 
 function imagePath(dir: string): string {
@@ -193,20 +197,37 @@ async function mkdirp(v: Vfs, dir: string): Promise<void> {
   }
 }
 
+/** Admit persisted image metadata before it controls disk size or part arithmetic.
+ * Older writers also omitted the display name, which still falls back to URL. */
+export function parseImageManifest(value: unknown): Manifest | null {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !("url" in value) ||
+    typeof value.url !== "string" ||
+    !("size" in value) ||
+    typeof value.size !== "number" ||
+    !(value.size > 0) ||
+    !("chunkSize" in value) ||
+    typeof value.chunkSize !== "number" ||
+    !(value.chunkSize > 0)
+  )
+    return null;
+  return {
+    url: value.url,
+    size: value.size,
+    chunkSize: value.chunkSize,
+    name: "name" in value && typeof value.name === "string" ? value.name : imageName(value.url),
+  };
+}
+
 async function readManifest(v: Vfs, dir: string): Promise<Manifest | null> {
   const entry = await v.stat(`${dir}/image.json`);
   if (!entry) return null;
   try {
     const blob = await v.readBlob(`${dir}/image.json`);
-    const m = JSON.parse(await blob.text());
-    if (typeof m?.url === "string" && m.size > 0 && m.chunkSize > 0) {
-      return {
-        url: m.url,
-        size: m.size,
-        chunkSize: m.chunkSize,
-        name: typeof m.name === "string" ? m.name : imageName(m.url),
-      };
-    }
+    const metadata: unknown = JSON.parse(await blob.text());
+    return parseImageManifest(metadata);
   } catch {
     /* corrupt manifest → treat as not installed */
   }
@@ -232,9 +253,12 @@ async function imageBytesPresent(v: Vfs, dir: string): Promise<number> {
  */
 async function migrateLegacySegments(v: Vfs, dir: string, manifest: Manifest): Promise<void> {
   if (await v.stat(imagePath(dir))) return;
-  const entries = await v.list(dir).catch(() => []);
-  const segs = (entries as { name: string; size?: number }[])
-    .filter((e) => /^seg-\d+\.bin$/.test(e.name))
+  const entries: VfsModule.FileEntry[] = await v.list(dir).catch(() => []);
+  const segs = entries
+    .filter(
+      (e): e is VfsModule.FileEntry & { name: string } =>
+        typeof e.name === "string" && /^seg-\d+\.bin$/.test(e.name),
+    )
     .sort((a, b) => {
       const ai = Number(a.name.slice(4, -4));
       const bi = Number(b.name.slice(4, -4));
@@ -359,15 +383,16 @@ export async function downloadImage(
       return;
     }
 
-    const fetchPart = async (n: number): Promise<Uint8Array> => {
+    const fetchPart = async (n: number): Promise<Uint8Array<ArrayBuffer>> => {
       const r = await fetch(partUrlFor(asset.url, asset.chunkSize, n), {
         referrerPolicy: "no-referrer",
         signal,
       });
-      if (!r.ok) throw new Error(`part ${n}: HTTP ${r.status}`);
+      if (!r.ok) throw new Error(`part ${String(n)}: HTTP ${String(r.status)}`);
       const buf = new Uint8Array(await r.arrayBuffer());
       const expected = expectedPartBytes(asset.size, asset.chunkSize, n);
-      if (buf.length < expected) throw new Error(`part ${n}: short response (${buf.length} bytes)`);
+      if (buf.length < expected)
+        throw new Error(`part ${String(n)}: short response (${String(buf.length)} bytes)`);
       return buf.length > expected ? buf.subarray(0, expected) : buf;
     };
 
@@ -377,13 +402,13 @@ export async function downloadImage(
       const batchEnd = Math.min(nextPart + PARTS_PER_WRITE, partsTotal);
       const partIdxs: number[] = [];
       for (let n = nextPart; n < batchEnd; n++) partIdxs.push(n);
-      const chunks: Uint8Array[] = Array.from({ length: partIdxs.length });
+      const chunks: Uint8Array<ArrayBuffer>[] = Array.from({ length: partIdxs.length });
       let cursor = 0;
       const runner = async (): Promise<void> => {
         while (cursor < partIdxs.length) {
           const i = cursor++;
           const partIndex = partIdxs[i];
-          if (partIndex === undefined) throw new Error(`Missing image part index ${i}`);
+          if (partIndex === undefined) throw new Error(`Missing image part index ${String(i)}`);
           const chunk = await fetchPart(partIndex);
           chunks[i] = chunk;
           loaded += chunk.length;
@@ -394,12 +419,14 @@ export async function downloadImage(
       await Promise.all(
         Array.from({ length: Math.min(PART_PARALLELISM, partIdxs.length) }, runner),
       );
-      const batch = new Blob(chunks as BlobPart[], { type: "application/octet-stream" });
+      const batch = new Blob(chunks, { type: "application/octet-stream" });
       await writer.write(batch);
       nextPart = batchEnd;
     }
     if (writer.size !== asset.size) {
-      throw new Error(`image size mismatch: wrote ${writer.size}, expected ${asset.size}`);
+      throw new Error(
+        `image size mismatch: wrote ${String(writer.size)}, expected ${String(asset.size)}`,
+      );
     }
   } finally {
     await writer.close();
@@ -409,14 +436,14 @@ export async function downloadImage(
 /** Every image folder in the store, for the manager's Disk Images sheet. */
 export async function listInstalledImages(): Promise<InstalledImageRow[]> {
   const v = await vfs();
-  if (!(await v.stat(MACHINES_DIR))) return [];
-  const entries = await v.list(MACHINES_DIR).catch(() => []);
+  if (!(await v.stat(machinesDir()))) return [];
+  const entries = await v.list(machinesDir()).catch(() => []);
   const out: InstalledImageRow[] = [];
-  for (const e of entries as { name: string; type?: string }[]) {
-    if (e.type !== "folder") continue;
+  for (const e of entries) {
+    if (e.type !== "folder" || typeof e.name !== "string") continue;
     // Skip the per-VM tree once it exists (persistent disks / snapshots).
     if (e.name === "vms") continue;
-    const dir = `${MACHINES_DIR}/${e.name}`;
+    const dir = `${machinesDir()}/${e.name}`;
     const manifest = await readManifest(v, dir);
     if (!manifest) continue;
     await migrateLegacySegments(v, dir, manifest);
@@ -434,7 +461,7 @@ export async function listInstalledImages(): Promise<InstalledImageRow[]> {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Uninstall: move the image's folder to the Trash (the /Home/Library/Discs
+/** Uninstall: move the image's folder to the Trash (the /Home/Library/packages/Discs
  *  precedent — deleting the stored bytes in Filer works the same way). */
 export async function removeImage(dirPath: string): Promise<void> {
   const v = await vfs();

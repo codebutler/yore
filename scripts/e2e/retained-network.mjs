@@ -1,3 +1,4 @@
+import { z } from "zod";
 // Real-input and visual-parity proof for the TCP/IP Settings migration in #950.
 
 import assert from "node:assert/strict";
@@ -10,7 +11,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Network ${Date.now().toString(36)}`;
@@ -132,9 +133,18 @@ try {
       .evaluateAll((headers) => headers.map((header) => header.textContent)),
     ["", "IPv4", "Service", "IPv6", ""],
   );
-  const persistedColumns = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem("yore-table.yore.settings-network.services-tcpip")),
-  );
+  const persistedColumns = z
+    .looseObject({
+      columnOrder: z.array(z.string()),
+      columnSizing: z.looseObject({ label: z.number() }),
+    })
+    .parse(
+      await page.evaluate(() => {
+        const serialized = localStorage.getItem("yore-table.yore.settings-network.services-tcpip");
+        if (serialized === null) return null;
+        return /** @type {unknown} */ (JSON.parse(serialized));
+      }),
+    );
   assert.deepEqual(persistedColumns.columnOrder, ["status", "ipv4", "label", "ipv6", "copy"]);
   assert.ok(persistedColumns.columnSizing.label >= 178);
   await win.screenshot({ path: `${out}/pc-950-network-services-columns.png` });

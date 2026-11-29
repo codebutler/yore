@@ -20,8 +20,8 @@ test("a member's slice of a cluster genie lands on its own rect at rest", () => 
     v1: 2 / 3,
   });
   const clip = (x: number, y: number) => [(x / vw) * 2 - 1, 1 - (y / vh) * 2];
-  for (const [i, n] of at(out, 0, 0).entries()) expect(n).toBeCloseTo(clip(300, 100)[i]!);
-  for (const [i, n] of at(out, ROWS, COLS).entries()) expect(n).toBeCloseTo(clip(500, 300)[i]!);
+  for (const [i, n] of at(out, 0, 0).entries()) expect(n).toBeCloseTo(clip(300, 100)[i]);
+  for (const [i, n] of at(out, ROWS, COLS).entries()) expect(n).toBeCloseTo(clip(500, 300)[i]);
 });
 
 test("neighbouring slices share their seam mid-genie", () => {
@@ -34,6 +34,6 @@ test("neighbouring slices share their seam mid-genie", () => {
     buildGeniePositions(right, union, target, p, vw, vh, false, { u0: 0.6, u1: 1, v0: 0, v1: 1 });
     for (let row = 0; row <= ROWS; row++)
       for (const [i, n] of at(left, row, COLS).entries())
-        expect(n).toBeCloseTo(at(right, row, 0)[i]!);
+        expect(n).toBeCloseTo(at(right, row, 0)[i]);
   }
 });

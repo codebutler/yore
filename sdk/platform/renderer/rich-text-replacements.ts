@@ -7,7 +7,7 @@ export function richReplacementRanges(values: readonly RichTextRange[], length: 
     .sort((a, b) => a.from - b.from || a.to - b.to);
   for (let i = 0; i < ranges.length; i++) {
     const value = ranges[i];
-    if (!value) throw new RangeError(`Rich replacement range ${i} is missing`);
+    if (!value) throw new RangeError(`Rich replacement range ${String(i)} is missing`);
     if (
       !Number.isInteger(value.from) ||
       !Number.isInteger(value.to) ||
@@ -18,7 +18,7 @@ export function richReplacementRanges(values: readonly RichTextRange[], length: 
       throw new Error("Rich replacement range is outside document offsets");
     if (i) {
       const previous = ranges[i - 1];
-      if (!previous) throw new RangeError(`Rich replacement range ${i - 1} is missing`);
+      if (!previous) throw new RangeError(`Rich replacement range ${String(i - 1)} is missing`);
       if (value.from < previous.to || value.from === previous.from)
         throw new Error("Rich replacement ranges overlap");
     }

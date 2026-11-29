@@ -1,5 +1,6 @@
 // Semantic IconGrid widget (#950).
 
+import { requiredValue } from "../invariant.ts";
 import { TileWindow } from "../tile-window.ts";
 import { Style } from "../style.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
@@ -21,6 +22,7 @@ import {
   Widget,
   accentColor,
 } from "./widget.ts";
+import { itemAt, requiredItem } from "../../../std/array.ts";
 
 /** How one tile of an IconGrid behaves. */
 export interface IconGridTileOptions {
@@ -199,7 +201,9 @@ export class IconGrid extends Widget {
     this,
     () => this.#ordered,
     (record) => this.#ensureTile(record),
-    (record) => this.#dropTile(record),
+    (record) => {
+      this.#dropTile(record);
+    },
   );
   readonly #pendingTiles = new Set<string>();
   readonly #tileNeeded: Array<(id: string, tile: Widget) => void> = [];
@@ -277,7 +281,9 @@ export class IconGrid extends Widget {
       })
       .onDrag((event) => this.#dragMarquee(event));
     this.own(() => void (this.#marquee = null));
-    this.own(() => this.#window.stop());
+    this.own(() => {
+      this.#window.stop();
+    });
     this.own(() => {
       for (const record of this.#ordered) record.content?.dispose();
     });
@@ -334,7 +340,12 @@ export class IconGrid extends Widget {
 
   /** Replaces the grid with keyed data. Only visible items ask `makeContent`
    * for a widget; that widget is disposed when it leaves the window. Keep
-   * item state in the data, since a later visit makes a fresh widget. */
+   * item state in the data, since a later visit makes a fresh widget.
+   *
+   * @wren-ts-only The renderer needs a widget synchronously as an item enters view; a Wren
+   * worker cannot answer a widget factory during that render. Wren uses the existing tile
+   * methods.
+   */
   data<T extends IconGridTileOptions>(
     items: readonly T[],
     makeContent: (id: string, opts: T) => Widget,
@@ -375,7 +386,9 @@ export class IconGrid extends Widget {
       (this.#itemNeeded
         ? root((dispose) => {
             try {
-              return this.#itemNeeded!(opts.id, opts).own(dispose);
+              return requiredValue(this.#itemNeeded, "IconGrid item factory is unavailable")
+                .call(this, opts.id, opts)
+                .own(dispose);
             } catch (error) {
               dispose();
               throw error;
@@ -424,7 +437,7 @@ export class IconGrid extends Widget {
 
   #startVirtual(): void {
     this.#virtual = true;
-    const note = this.#emptyNote.children[0];
+    const note = itemAt(this.#emptyNote.children, 0);
     for (const record of this.#ordered) {
       record.tile?.preserveContent();
       if (record.tile?.parent === this) this.remove(record.tile);
@@ -490,14 +503,24 @@ export class IconGrid extends Widget {
     return tile;
   }
 
-  /** The mounted tile wrapper, if this item is in the current window. */
+  /**
+   * The mounted tile wrapper, if this item is in the current window.
+   *
+   * @wren-ts-only This is a synchronous lookup for a native file drag; Wren programs use
+   * tileWidget and revealTile.
+   */
   visibleTileWidget(id: string): Widget | undefined {
     return (
       this.#window.frames.find(({ record }) => record.opts.id === id)?.record.tile ?? undefined
     );
   }
 
-  /** Keep a drag source mounted while autoscroll moves its row offscreen. */
+  /**
+   * Keep a drag source mounted while autoscroll moves its row offscreen.
+   *
+   * @wren-ts-only A native file drag must retain its source until the browser reports drop;
+   * Wren programs do not own that host lifecycle.
+   */
   holdTile(id: string): () => void {
     const record = this.#records.get(id);
     return record ? this.#window.hold(record) : () => {};
@@ -632,7 +655,7 @@ export class IconGrid extends Widget {
       while (
         next >= 0 &&
         next < this.#ordered.length &&
-        this.#ordered[next]!.opts.selectable === false
+        requiredItem(this.#ordered, next).opts.selectable === false
       )
         next += skip;
       if (direction === "left" || direction === "right") {
@@ -640,7 +663,7 @@ export class IconGrid extends Widget {
         // search in the small grid does.
         if (at >= 0 && Math.floor(next / columns) !== Math.floor(at / columns)) return true;
       }
-      const record = this.#ordered[next];
+      const record = itemAt(this.#ordered, next);
       if (record) {
         this.#applySelection(new Set([record.opts.id]), true);
         this.#revealVirtual(next);

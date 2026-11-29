@@ -3,6 +3,7 @@ import type {
   V86CanvasCapability,
   V86ConfigRecord,
   V86DiskState,
+  V86DownloadProgress,
   V86Emulator,
   V86EmulatorConfig,
   V86Frame,
@@ -36,11 +37,22 @@ import type {
 // one is also a BLOB worker, so a relative specifier could not resolve even in
 // a module. The page sends the adapter's absolute URL in `init` and it is
 // loaded dynamically before any message is handled.
-let v86Host!: V86WorkerHost;
+let v86Host: V86WorkerHost | undefined;
 let hostReady: Promise<void> | null = null;
 function loadHost(hostUrl: string): Promise<void> {
-  hostReady ??= import(hostUrl).then(({ installV86WorkerHost }) => {
-    v86Host = installV86WorkerHost();
+  hostReady ??= import(hostUrl).then((namespace: unknown) => {
+    if (
+      namespace === null ||
+      typeof namespace !== "object" ||
+      !("installV86WorkerHost" in namespace) ||
+      typeof namespace.installV86WorkerHost !== "function"
+    ) {
+      throw new TypeError("Missing installV86WorkerHost worker entry point");
+    }
+    // The page selects our pinned host module; retain its factory and result
+    // after checking the runtime entry point rather than trusting import's any.
+    const install = namespace.installV86WorkerHost as () => V86WorkerHost;
+    v86Host = install();
   });
   return hostReady;
 }
@@ -177,7 +189,7 @@ let lastW = 0;
 let lastH = 0;
 let mediaQueue: Promise<void> = Promise.resolve();
 
-function startShipping(): void {
+function startShipping(v86Host: V86WorkerHost): void {
   const tick = (): void => {
     shipTimer = 0;
     if (!emulator || !surface) return;
@@ -259,17 +271,28 @@ self.onmessage = (e: MessageEvent<WorkerMessage>): void => {
   const ready = m.type === "init" ? loadHost(m.hostUrl) : (hostReady ?? Promise.resolve());
   void ready.then(
     () => {
-      if (v86Host) void handleMessage(m);
+      if (v86Host) void handleMessage(m, v86Host);
     },
-    (error) =>
+    (error: unknown) => {
       self.postMessage({
         type: "error",
-        message: "v86 worker host failed to load: " + String(error?.message ?? error),
-      }),
+        message:
+          "v86 worker host failed to load: " +
+          String(
+            error !== null &&
+              (typeof error === "object" || typeof error === "function") &&
+              "message" in error
+              ? (error.message ?? error)
+              : error,
+          ),
+      });
+    },
   );
 };
 
-async function handleMessage(m: WorkerMessage): Promise<void> {
+// The host is installed once by the cached loader. Before init, messages have
+// no host and are ignored by the outer owner; admitted work keeps that host.
+async function handleMessage(m: WorkerMessage, v86Host: V86WorkerHost): Promise<void> {
   switch (m.type) {
     case "init": {
       try {
@@ -412,14 +435,16 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
           "pcspeaker-disable",
           "pcspeaker-update",
         ]) {
-          emulator.add_listener(ev, (data) => self.postMessage({ type: "audio", ev, data }));
+          emulator.add_listener(ev, (data) => {
+            self.postMessage({ type: "audio", ev, data });
+          });
         }
         // Disk activity LEDs (#751 follow-through): IDE bus already reports
         // transfer completion. Normal gallery layout — channel 0 = hda, channel
         // 1 = secondary ATAPI CD. Prefer *-end (one pulse per transfer).
-        const ideKind = (ch: number): "hdd" | "cdrom" | null =>
+        const ideKind = (ch: number | undefined): "hdd" | "cdrom" | null =>
           ch === 1 ? "cdrom" : ch === 0 ? "hdd" : null;
-        const idePulse = (data: readonly [number]): void => {
+        const idePulse = (data: readonly [number] | null | undefined): void => {
           const kind = ideKind(data?.[0]);
           if (!kind) return;
           self.postMessage({
@@ -455,7 +480,8 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
           const uart = 1;
           let buf: number[] = [];
           let flushTimer = 0;
-          emulator.add_listener(`serial${uart}-output-byte`, (byte) => {
+          emulator.add_listener(`serial${String(uart)}-output-byte`, (byte) => {
+            if (typeof byte !== "number") throw new Error("Invalid v86 serial output byte");
             buf.push(byte);
             if (!flushTimer) {
               flushTimer = setTimeout(() => {
@@ -473,7 +499,8 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
         // written chunk per event, so no batching is needed — forward each
         // chunk (copied so transferring its buffer can't detach anything).
         if (virtio_serial) {
-          emulator.add_listener(`virtio-console${AGENT_PORT}-output-bytes`, (bytes) => {
+          emulator.add_listener(`virtio-console${String(AGENT_PORT)}-output-bytes`, (bytes) => {
+            if (!(bytes instanceof Uint8Array)) throw new Error("Invalid v86 console output bytes");
             const data = new Uint8Array(bytes);
             self.postMessage(
               { type: "vserial-out", port: AGENT_PORT, data },
@@ -498,7 +525,7 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
             fileName: e.file_name,
           });
         });
-        emulator.add_listener("download-error", (e) => {
+        emulator.add_listener("download-error", (e: V86DownloadProgress | null | undefined) => {
           self.postMessage({
             type: "worker-log",
             message: "download-error: " + (e?.file_name || ""),
@@ -519,7 +546,7 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
           }
           // Same normalization for any additional pc-VFS 9p devices (#643).
           for (const dev of emulator?.v86?.cpu?.devices?.virtio_9p_extra || []) {
-            if (dev?.handle_fn && !(dev.tag_bufchain instanceof Map)) dev.tag_bufchain = new Map();
+            if (dev.handle_fn && !(dev.tag_bufchain instanceof Map)) dev.tag_bufchain = new Map();
           }
           // Apply the durable HDA dirty-block overlay (host-unpacked CBHD →
           // libv86 buffer.set_state shape) before the guest runs.
@@ -553,7 +580,7 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
           }
           self.postMessage({ type: "download-progress", done: true });
         });
-        startShipping();
+        startShipping(v86Host);
         self.postMessage({ type: "ready" });
       } catch (err) {
         self.postMessage({
@@ -575,7 +602,7 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
       // switch between absolute queue packets and relative ones (needed when
       // the user Shift+clicks to force relative capture after a broken Tools
       // install leaves seamless mode dead).
-      emulator?.bus?.send("mouse-pointer-lock", !!m.on);
+      emulator?.bus?.send("mouse-pointer-lock", m.on);
       break;
     case "mouse-button":
       emulator?.bus?.send("mouse-click", m.buttons);
@@ -600,7 +627,7 @@ async function handleMessage(m: WorkerMessage): Promise<void> {
       break;
     case "vserial-in":
       // Host→guest bytes on a named virtio-serial port (#642).
-      emulator?.bus?.send(`virtio-console${m.port}-input-bytes`, m.data);
+      emulator?.bus?.send(`virtio-console${String(m.port)}-input-bytes`, m.data);
       break;
     case "audio-send":
       // Host audio bridge → emulator bus (#727): the SpeakerAdapter handshake

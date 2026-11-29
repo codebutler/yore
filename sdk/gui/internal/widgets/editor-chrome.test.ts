@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { CodeEditor } from "./code-editor.ts";
 import { Box } from "./box.ts";
@@ -90,11 +92,17 @@ test("find chrome uses independently owned toolkit fields and does not put IME i
     expect(next.document).toBe("Col");
     expect(next.completion).not.toBeNull();
     await show(next);
-    const completion = host.renderer.mounts.at(-1)!;
-    const list = walk(completion.root).find((node) => node.state.semantics.role === "listbox")!;
+    const completion = requiredFixtureValue(
+      host.renderer.mounts.at(-1),
+      "find chrome uses independently owned toolkit fields and does not put IME into the document requires host.renderer.mounts.at(-1)",
+    );
+    const list = requiredFixtureValue(
+      walk(completion.root).find((node) => node.state.semantics.role === "listbox"),
+      'find chrome uses independently owned toolkit fields and does not put IME into the document requires walk(completion.root).find((node) => node.state.semantics.role === "listbox")',
+    );
     expect(list).toBeDefined();
-    expect(editor.state.semantics.controls).toBe(list.id);
-    expect(editor.state.semantics.activeDescendant).toBeDefined();
+    expect(widgetKernel(editor).state.semantics.controls).toBe(list.id);
+    expect(widgetKernel(editor).state.semantics.activeDescendant).toBeDefined();
     await show(inputs.editing(editor.id, { input: { type: "completion", action: "close" } }));
     editor.doc("").completions({
       symbols: Array.from({ length: 500 }, (_, index) => ({
@@ -108,7 +116,7 @@ test("find chrome uses independently owned toolkit fields and does not put IME i
     await show(
       inputs.editing(editor.id, { input: { type: "completion", action: "select", index: 450 } }),
     );
-    const active = editor.state.semantics.activeDescendant;
+    const active = widgetKernel(editor).state.semantics.activeDescendant;
     const row = host.renderer.batches
       .flat()
       .flatMap((patch) => (patch.type === "children" ? patch.children.flatMap(walk) : []))
@@ -122,7 +130,8 @@ test("find chrome uses independently owned toolkit fields and does not put IME i
     expect(host.environment.mountedRoots).toBe(0);
     editor.dispose();
   } finally {
-    await host.environment.dispose();
+    host.environment.dispose();
+    await Promise.resolve();
   }
 });
 
@@ -188,6 +197,7 @@ test("chrome drops delayed input from a moved editor and accepts its new session
     expect(inputs.editing(editor.id, { input: { type: "read" } }).hover?.expression).toBe("value");
   } finally {
     mounted.dispose();
-    await host.environment.dispose();
+    host.environment.dispose();
+    await Promise.resolve();
   }
 });

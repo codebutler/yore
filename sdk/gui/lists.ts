@@ -11,13 +11,16 @@
  * @example
  * ```wren
  * import "gui/lists" for ListView
- * var names = ListView.new().options(["Ada", "Grace"])
+ * var names = ListView.new().items(["Ada", "Grace"])
  * ```
  *
  * @example
  * ```ts
  * import { ListView } from "../../sdk/gui/toolkit.ts";
- * const names = new ListView().options(["Ada", "Grace"]);
+ * const names = new ListView([
+ *   { id: "ada", label: "Ada" },
+ *   { id: "grace", label: "Grace" },
+ * ]);
  * ```
  *
  * @wren-service
@@ -35,6 +38,9 @@ export {
   type DataTableBackgroundContextMenuInfo,
   type DataTableCell,
   type DataTableColumn,
+  type DataTableDesign,
+  type DataTableDesignColumn,
+  type DataTableDesignRow,
   type DataTableRow,
   type DataTableRowClick,
   type DataTableRowContext,
@@ -65,16 +71,24 @@ export { Select } from "./internal/widgets/select.ts";
 export {
   Tree,
   treeBranchIds,
+  treeCheckState,
+  treeCheckTargets,
   type TreeContext,
   type TreeKey,
   type TreeNode,
   type TreeNodeToggle,
+  type TreeCheck,
   type TreeNodeGlyph,
   type TreeReorder,
   type TreeSelection,
   type TreeSortOptions,
 } from "./internal/widgets/tree.ts";
-export { Repeater, type RepeaterDirection } from "./internal/widgets/repeater.ts";
+export {
+  Repeater,
+  type RepeaterDirection,
+  type RepeaterRowRequest,
+} from "./internal/widgets/repeater.ts";
+export { RepeaterRow } from "./internal/widgets/repeater-row.ts";
 export { TileGrid } from "./internal/widgets/tile-grid.ts";
 export {
   Sidebar,

@@ -25,9 +25,27 @@
 // This is a BUILD-TIME script. Run it after ingest-eb1911.mjs, then rebuild +
 // re-upload the disc and bump the registry version (see .claude/rules/disc-packages.md).
 
+import { z } from "zod";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tokenize, shardKey } from "../../sdk/std/fts.ts";
+
+/** @typedef {{id:string,title:string,html:string}} Article */
+const articleSchema = z.object({ id: z.string(), title: z.string(), html: z.string() });
+export const metadataSchema = z.object({
+  version: z.number(),
+  docs: z.number(),
+  terms: z.number(),
+  shards: z.array(z.string()),
+});
+export const shardSchema = z.record(
+  z.string(),
+  z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])),
+);
+export const documentIdsSchema = z.array(z.string());
+
+/** @param {string} a @param {string} b */
+const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const ENC_DIR = fileURLToPath(new URL("../../data/omnia/encyclopedia/", import.meta.url));
 const OUT_DIR = `${ENC_DIR}fts/`;
@@ -36,6 +54,7 @@ const VERSION = 1;
 // Minimal HTML → text: drop tags, decode the handful of entities our ingest
 // emits, collapse whitespace. The bodies are our own sanitized markup, not
 // arbitrary HTML, so a regex strip is sufficient (and fast over ~40k articles).
+/** @param {string | null | undefined} html */
 export function stripHtml(html) {
   return (html || "")
     .replace(/<[^>]+>/g, " ")
@@ -49,9 +68,11 @@ export function stripHtml(html) {
 
 // Build the index from an array of {id, title, html} articles. Pure (no I/O)
 // so the test can drive it with a synthetic corpus. Returns the files to write.
+/** @param {Article[]} articles @returns {Record<string,string>} */
 export function buildIndex(articles) {
   const docs = []; // docNum → slug id
   // token → Map<docNum, tf>
+  /** @type {Map<string,Map<number,number>>} */
   const postings = new Map();
   for (const art of articles) {
     const docNum = docs.length;
@@ -61,13 +82,19 @@ export function buildIndex(articles) {
     const text = `${art.title} ${stripHtml(art.html)}`;
     for (const tok of tokenize(text)) {
       let m = postings.get(tok);
-      if (!m) postings.set(tok, (m = new Map()));
+      if (!m) {
+        /** @type {Map<number,number>} */
+        const initial = new Map();
+        postings.set(tok, initial);
+        m = initial;
+      }
       m.set(docNum, (m.get(docNum) || 0) + 1);
     }
   }
 
   // Partition tokens into shards by first letter, emitting deterministic
   // (sorted) postings + token order.
+  /** @type {Map<string,Record<string,[number,number][]>>} */
   const shards = new Map(); // key → { token: [[docNum,tf],…] }
   for (const [tok, m] of postings) {
     const key = shardKey(tok);
@@ -76,12 +103,15 @@ export function buildIndex(articles) {
     s[tok] = [...m.entries()].sort((a, b) => a[0] - b[0]);
   }
 
+  /** @type {Record<string,string>} */
   const files = {};
-  const shardKeys = [...shards.keys()].sort();
+  const shardKeys = [...shards.keys()].sort(compareText);
   for (const key of shardKeys) {
     const obj = shards.get(key);
+    if (!obj) throw new Error(`Missing output shard: ${key}`);
+    /** @type {Record<string,[number,number][]>} */
     const sorted = {};
-    for (const tok of Object.keys(obj).sort()) sorted[tok] = obj[tok];
+    for (const tok of Object.keys(obj).sort(compareText)) sorted[tok] = obj[tok];
     files[`${key}.json`] = JSON.stringify(sorted);
   }
   files["docs.json"] = JSON.stringify(docs);
@@ -99,15 +129,19 @@ function main() {
     console.error(`no ${ENC_DIR} — run ingest-eb1911.mjs first`);
     process.exit(1);
   }
+  /** @type {Article[]} */
   const articles = [];
   const names = readdirSync(ENC_DIR)
-    .filter((n) => n.endsWith(".json") && n !== "index.json" && !n.startsWith("_"))
-    .sort();
+    .filter(
+      /** @param {string} n */ (n) =>
+        n.endsWith(".json") && n !== "index.json" && !n.startsWith("_"),
+    )
+    .sort(compareText);
   for (const name of names) {
-    const arr = JSON.parse(readFileSync(`${ENC_DIR}${name}`, "utf8"));
+    const arr = z.array(articleSchema).parse(JSON.parse(readFileSync(`${ENC_DIR}${name}`, "utf8")));
     for (const a of arr) articles.push(a);
   }
-  console.log(`indexing ${articles.length} articles from ${names.length} buckets…`);
+  console.log(`indexing ${String(articles.length)} articles from ${String(names.length)} buckets…`);
 
   const files = buildIndex(articles);
   mkdirSync(OUT_DIR, { recursive: true });
@@ -116,10 +150,10 @@ function main() {
     writeFileSync(`${OUT_DIR}${name}`, content);
     bytes += Buffer.byteLength(content);
   }
-  const meta = JSON.parse(files["meta.json"]);
+  const meta = metadataSchema.parse(JSON.parse(files["meta.json"]));
   console.log(
-    `built fts index: ${meta.terms} terms over ${meta.docs} docs, ` +
-      `${meta.shards.length} shards, ${(bytes / 1e6).toFixed(1)} MB → ${OUT_DIR}`,
+    `built fts index: ${String(meta.terms)} terms over ${String(meta.docs)} docs, ` +
+      `${String(meta.shards.length)} shards, ${(bytes / 1e6).toFixed(1)} MB → ${OUT_DIR}`,
   );
 }
 

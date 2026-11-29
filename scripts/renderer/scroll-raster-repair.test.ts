@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { scrollRasterRepairs } from "./scroll-raster-repair.ts";
 
@@ -24,7 +25,10 @@ test("a top fringe is repaired in place and where scrolling carries it", () => {
 });
 
 test("an L-shaped repair does not become a full viewport bounding box", () => {
-  const regions = scrollRasterRepairs(client, [box(-2, -2, 2, 82)], 10, 1, origin)!;
+  const regions = requirePresent(
+    scrollRasterRepairs(client, [box(-2, -2, 2, 82)], 10, 1, origin),
+    "scrollRasterRepairs(client, [box(-2, -2, 2, 82)], 10, 1, origin)",
+  );
   expect(regions).toEqual([box(0, 70, 100, 80), box(0, 0, 2, 80)]);
   expect(regions.reduce((sum, r) => sum + r.width * r.height, 0)).toBe(1160);
 });
@@ -39,7 +43,10 @@ test("fractional stationary extents expand to the backing's physical pixel grid"
   const offset = { left: 1 / 3, top: 2 / 3 };
   const viewport = box(offset.left, offset.top, 100 + offset.left, 80 + offset.top);
   const extent = box(10.1, 20.1, 15.1, 24.1);
-  const regions = scrollRasterRepairs(viewport, [extent], 10, 1.5, offset)!;
+  const regions = requirePresent(
+    scrollRasterRepairs(viewport, [extent], 10, 1.5, offset),
+    "scrollRasterRepairs(viewport, [extent], 10, 1.5, offset)",
+  );
   for (const r of regions)
     for (const [value, base] of [
       [r.left, offset.left],

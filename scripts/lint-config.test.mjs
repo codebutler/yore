@@ -1,0 +1,143 @@
+import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
+const config = fileURLToPath(new URL("../.oxlintrc.json", import.meta.url));
+const root = fileURLToPath(new URL("../", import.meta.url));
+
+/** @param {string} source */
+function lint(source) {
+  const directory = mkdtempSync(join(tmpdir(), "pc-lint-config-"));
+  try {
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          target: "ES2022",
+          module: "ESNext",
+          moduleResolution: "Bundler",
+          noEmit: true,
+          types: [],
+          lib: ["ES2022"],
+        },
+        files: ["fixture.ts"],
+      }),
+    );
+    writeFileSync(join(directory, "fixture.ts"), source);
+    const result = spawnSync(
+      process.execPath,
+      [
+        oxlint,
+        "--config",
+        config,
+        "--format",
+        "json",
+        "--max-warnings",
+        "0",
+        join(directory, "fixture.ts"),
+      ],
+      { cwd: root, encoding: "utf8", timeout: 30_000 },
+    );
+    if (result.error) throw result.error;
+    expect(result.signal).toBeNull();
+    // Empty output, invalid JSON, and backend failures must never pass as a clean lint.
+    /** @type {unknown} */
+    let report;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (error) {
+      throw new Error(
+        `Oxlint did not return JSON (exit ${String(result.status)}):\n${result.stdout}\n${result.stderr}`,
+        { cause: error },
+      );
+    }
+    if (
+      typeof report !== "object" ||
+      report === null ||
+      !("diagnostics" in report) ||
+      !Array.isArray(report.diagnostics)
+    ) {
+      throw new Error("Oxlint JSON must contain a diagnostics array");
+    }
+    /** @type {unknown[]} */
+    const diagnostics = report.diagnostics;
+    const codes = diagnostics.map((diagnostic) => {
+      if (
+        typeof diagnostic !== "object" ||
+        diagnostic === null ||
+        !("code" in diagnostic) ||
+        typeof diagnostic.code !== "string"
+      ) {
+        throw new Error("Every Oxlint diagnostic must contain a string rule code");
+      }
+      return diagnostic.code;
+    });
+    expect(result.stderr).toBe("");
+    return { status: result.status, codes };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test("strict lint accepts valid typed code", () => {
+  const result = lint("export const double = (value: number): number => value * 2;\n");
+  expect(result.status).toBe(0);
+  expect(result.codes).toEqual([]);
+});
+
+test("strict lint permits explicit receiver-free callbacks while rejecting void data", () => {
+  const safe = lint(`
+interface Service { run(this: void): number }
+declare const service: Service;
+export const run = service.run;
+`);
+  expect(safe.status).toBe(0);
+  expect(safe.codes).toEqual([]);
+  const unsafe = lint("export interface Data { value: void }\n");
+  expect(unsafe.status).toBe(1);
+  expect(unsafe.codes).toContain("typescript(no-invalid-void-type)");
+});
+
+test("strict lint still rejects detached receiver-dependent methods", () => {
+  const result = lint(`
+interface Service { run(): number }
+declare const service: Service;
+export const run = service.run;
+`);
+  expect(result.status).toBe(1);
+  expect(result.codes).toContain("typescript(unbound-method)");
+});
+
+test("strict lint checks unsafe assignments using the type-aware backend", () => {
+  const result = lint("declare const input: any;\nexport const value: string = input;\n");
+  expect(result.status).toBe(1);
+  expect(result.codes).toContain("typescript(no-unsafe-assignment)");
+});
+
+test("strict lint rejects floating promises and async callbacks assigned to void", () => {
+  const result = lint(`
+declare function work(): Promise<void>;
+declare function register(callback: () => void): void;
+work();
+register(async () => { await work(); });
+`);
+  expect(result.status).toBe(1);
+  expect(result.codes).toContain("typescript(no-floating-promises)");
+  expect(result.codes).toContain("typescript(no-misused-promises)");
+});
+
+test("strict lint accepts awaited promises and callbacks with explicit rejection handling", () => {
+  const result = lint(`
+declare function work(): Promise<void>;
+declare function register(callback: () => void): void;
+export async function run(): Promise<void> { await work(); }
+register(() => { work().catch(() => {}); });
+`);
+  expect(result.status).toBe(0);
+  expect(result.codes).toEqual([]);
+});

@@ -16,6 +16,8 @@ export const manifest = {
     "color",
     "theme",
     "font",
+    "caret",
+    "text cursor",
     "monospace",
     "terminal",
     "code editor",

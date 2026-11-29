@@ -139,7 +139,9 @@ export class PressFocusKeeper {
     // the titlebar's own listeners — so the document hears its end too, and
     // a stale hold can never be put back by some later press.
     if (!this.#held || !document.addEventListener) return;
-    const end = () => this.restore(document);
+    const end = () => {
+      this.restore(document);
+    };
     document.addEventListener("pointerup", end, true);
     document.addEventListener("pointercancel", end, true);
     this.#stopWatching = () => {
@@ -194,7 +196,7 @@ const PRESENCE_KEYFRAMES = 12;
  *  frame's top edge. A flat frame keeps its perspective, as it always has. */
 function presenceTransform(t: number): string {
   const { degrees, perspective } = WINDOW_PRESENCE.tilt;
-  return `perspective(${perspective}px) rotateX(${-degrees * t}deg)`;
+  return `perspective(${String(perspective)}px) rotateX(${String(-degrees * t)}deg)`;
 }
 
 export const WINDOW_FRAME_CSS = `
@@ -217,10 +219,10 @@ function syncFrameTransition(element: HTMLElement): void {
   } else if (element.classList.contains("settling")) {
     const easing = `cubic-bezier(${WINDOW_MORPH_CURVE.join(", ")})`;
     element.style.transition = ["transform", "width"]
-      .map((property) => `${property} ${WINDOW_FRAME_MOTION.settleMs}ms ${easing}`)
+      .map((property) => `${property} ${String(WINDOW_FRAME_MOTION.settleMs)}ms ${easing}`)
       .join(", ");
   } else {
-    element.style.transition = `background ${WINDOW_FRAME_MOTION.backgroundMs}ms ease`;
+    element.style.transition = `background ${String(WINDOW_FRAME_MOTION.backgroundMs)}ms ease`;
   }
 }
 
@@ -283,7 +285,7 @@ function authoredGeometry(element: HTMLElement): WindowFrameAuthoredGeometry {
 
 function cssLength(value: WindowFrameGeometry["left"]): string {
   if (value === null || value === undefined) return "";
-  return typeof value === "number" ? `${value}px` : `${value.value}%`;
+  return typeof value === "number" ? `${String(value)}px` : `${String(value.value)}%`;
 }
 
 function normalizeDomGeometry(
@@ -376,7 +378,7 @@ function setAppearance(element: HTMLElement, appearance: WindowFrameAppearance):
 }
 
 function paperColor(value: WindowFramePaperAppearance["palette"]["paper"]): string {
-  return `rgb(${value.rgb.join(" ")} / ${value.opacity})`;
+  return `rgb(${value.rgb.join(" ")} / ${String(value.opacity)})`;
 }
 
 function setPaperAppearance(
@@ -445,7 +447,7 @@ function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
     bodyEdges.set(body, edge);
   }
   if (edge.parentNode !== root || root.lastChild !== edge) root.appendChild(edge);
-  edge.style.height = hidden ? "0px" : `${FRAME_EDGE.width}px`;
+  edge.style.height = hidden ? "0px" : `${String(FRAME_EDGE.width)}px`;
 }
 
 /** The grip marks on every realized `window-resize` part — a live frame's
@@ -929,9 +931,9 @@ export class DomWindowFrameAttachment {
     if (this.bodyHost) {
       const viewport = WINDOW_BODY_VIEWPORT_LAYOUT;
       this.bodyHost.classList.add(WINDOW_BODY_HOST_CLASS);
-      this.bodyHost.style.flex = `${viewport.grow} ${viewport.shrink} auto`;
-      this.bodyHost.style.minWidth = `${viewport.minWidth.value}px`;
-      this.bodyHost.style.minHeight = `${viewport.minHeight.value}px`;
+      this.bodyHost.style.flex = `${String(viewport.grow)} ${String(viewport.shrink)} auto`;
+      this.bodyHost.style.minWidth = `${String(viewport.minWidth.value)}px`;
+      this.bodyHost.style.minHeight = `${String(viewport.minHeight.value)}px`;
       this.bodyHost.style.display = "flex";
       this.bodyHost.style.flexDirection = viewport.mode;
       this.bodyHost.inert = this.element.classList.contains("collapsed");
@@ -984,7 +986,9 @@ export class DomWindowFrameAttachment {
         "dragend",
         "contextmenu",
       ] as const)
-        this.listen(titlebar, end, () => this.iconFocus.restore(doc));
+        this.listen(titlebar, end, () => {
+          this.iconFocus.restore(doc);
+        });
       // A double-click on the bare titlebar maximizes or restores. The title
       // pill's own double-click is the title's (the palette, a document's
       // rename), and the caption buttons are their own. The drag path
@@ -996,7 +1000,7 @@ export class DomWindowFrameAttachment {
         (event) => {
           const target = event.target instanceof Element ? event.target : null;
           this.bareTitlebarPress =
-            (event as PointerEvent).button === 0 &&
+            event.button === 0 &&
             !!target &&
             !target.closest(`[data-document-title],${WINDOW_CONTROL_HOST_SELECTOR}`);
         },
@@ -1043,7 +1047,7 @@ export class DomWindowFrameAttachment {
       true,
     );
     this.listen(this.element, "pointermove", (event) => {
-      const pointer = event as PointerEvent;
+      const pointer = event;
       if (
         (this.pendingDrag?.pointerId === pointer.pointerId ||
           this.drag?.pointerId === pointer.pointerId) &&
@@ -1096,13 +1100,13 @@ export class DomWindowFrameAttachment {
       event.preventDefault();
     });
     this.listen(this.element, "pointerup", (event) => {
-      this.finishPointerDrag(event as PointerEvent, { snap: true });
+      this.finishPointerDrag(event, { snap: true });
     });
     this.listen(this.element, "pointercancel", (event) => {
-      this.finishPointerDrag(event as PointerEvent, { snap: false });
+      this.finishPointerDrag(event, { snap: false });
     });
     this.listen(this.element, "lostpointercapture", (event) => {
-      this.finishPointerDrag(event as PointerEvent, { snap: Boolean(this.drag) });
+      this.finishPointerDrag(event, { snap: Boolean(this.drag) });
     });
   }
 
@@ -1111,7 +1115,7 @@ export class DomWindowFrameAttachment {
     this.listen(source, "pointerdown", (event) => {
       const target = event.target as Element;
       if (dragBlockedBelow(event.composedPath(), this.element)) return;
-      const pointer = event as PointerEvent;
+      const pointer = event;
       if (pointer.button !== 0) return;
       // A titlebar drag moves the window without becoming the focused
       // control. Preventing the pointer's focus default preserves the
@@ -1125,10 +1129,13 @@ export class DomWindowFrameAttachment {
       if (title) {
         // A title replaced during the press may lose capture after leaving
         // the frame tree; hear that loss on the old element itself.
-        const lost = (event: PointerEvent) =>
+        const lost = (event: PointerEvent) => {
           this.finishPointerDrag(event, { snap: Boolean(this.drag) });
+        };
         title.addEventListener("lostpointercapture", lost);
-        this.titleCaptureCleanup = () => title.removeEventListener("lostpointercapture", lost);
+        this.titleCaptureCleanup = () => {
+          title.removeEventListener("lostpointercapture", lost);
+        };
       }
       this.pendingDrag = {
         pointerId: pointer.pointerId,
@@ -1140,7 +1147,8 @@ export class DomWindowFrameAttachment {
       };
       // Capture immediately so a release off the frame still ends the
       // gesture. Waiting for the move threshold left pendingDrag armed.
-      capture.setPointerCapture?.(pointer.pointerId);
+      const capability: Partial<HTMLElement> = capture;
+      capability.setPointerCapture?.(pointer.pointerId);
     });
   }
 
@@ -1188,7 +1196,8 @@ export class DomWindowFrameAttachment {
       this.eventSink({ type: "drag-end", gesture: { frame } });
       this.eventSink({ type: "geometry-settled", frame });
     }
-    if (capture.hasPointerCapture?.(pointer.pointerId))
+    const capability: Partial<HTMLElement> = capture;
+    if (capability.hasPointerCapture?.(pointer.pointerId))
       capture.releasePointerCapture(pointer.pointerId);
     const insideTitle =
       !!title?.isConnected && documentTitleContainsPoint(title.getBoundingClientRect(), pointer);
@@ -1200,7 +1209,7 @@ export class DomWindowFrameAttachment {
       if (insideTitle && documentTitleClickDetail(this.lastTitleClick, pointer.timeStamp) > 1) {
         const label = this.titleLabel?.isConnected
           ? this.titleLabel
-          : title?.querySelector<HTMLElement>(".yore-title-label");
+          : title.querySelector<HTMLElement>(".yore-title-label");
         label?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
       }
       this.lastTitleClick = insideTitle ? { timeStamp: pointer.timeStamp } : null;
@@ -1211,10 +1220,11 @@ export class DomWindowFrameAttachment {
 
   private bindResize(handle: HTMLElement): void {
     this.listen(handle, "pointerdown", (event) => {
-      const pointer = event as PointerEvent;
+      const pointer = event;
+      const capabilities: Partial<Pick<PointerEvent, "isPrimary">> = pointer;
       if (
         pointer.button !== 0 ||
-        pointer.isPrimary === false ||
+        capabilities.isPrimary === false ||
         this.resize ||
         this.drag ||
         this.disposed
@@ -1256,20 +1266,24 @@ export class DomWindowFrameAttachment {
           };
       }
       this.resizeMetrics = { minWidth, minHeight, maxWidth, maxHeight, aspect };
+      const stillResizing = () => this.resize === gesture && !this.disposed;
       this.eventSink({ type: "resize-start", gesture: { frame: this.resize.frame } });
-      if (this.resize === gesture && !this.disposed) handle.setPointerCapture?.(pointer.pointerId);
+      const capture: Partial<HTMLElement> = handle;
+      if (stillResizing()) capture.setPointerCapture?.(pointer.pointerId);
       event.preventDefault();
     });
     this.listen(handle, "pointermove", (event) => {
-      const pointer = event as PointerEvent;
+      const pointer = event;
       if (!this.resize || this.resize.pointerId !== pointer.pointerId) return;
       if (pointer.pointerType === "mouse" && pointer.buttons === 0) {
         this.releaseResize();
         return;
       }
+      const metrics = this.resizeMetrics;
+      if (!metrics) throw new TypeError("Window resize metrics are unavailable");
       const { width, height } = windowResizeGeometry(
         this.resize.frame,
-        this.resizeMetrics!,
+        metrics,
         pointer.clientX - this.resize.x,
         pointer.clientY - this.resize.y,
         !!this.options.resizeY,
@@ -1277,13 +1291,13 @@ export class DomWindowFrameAttachment {
       );
       setGeometry(this.element, { width, height });
       if (this.options.resizeY && this.bodyHost)
-        this.bodyHost.style.height = `${height - (this.titlebar?.offsetHeight ?? 0)}px`;
+        this.bodyHost.style.height = `${String(height - (this.titlebar?.offsetHeight ?? 0))}px`;
       this.eventSink({ type: "resize-move", gesture: { frame: layoutFrameOf(this.element) } });
       event.preventDefault();
     });
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
       this.listen(handle, type, (event) => {
-        const pointer = event as PointerEvent;
+        const pointer = event;
         if (this.resize?.pointerId === pointer.pointerId) this.releaseResize();
       });
     }
@@ -1317,7 +1331,8 @@ export class DomWindowFrameAttachment {
       } catch (error) {
         failures.push(error);
       }
-      if (!this.disposed && !this.resize) {
+      const canPublishGeometry = () => !this.disposed && !this.resize;
+      if (canPublishGeometry()) {
         try {
           this.eventSink({ type: "geometry-settled", frame: layoutFrameOf(this.element) });
         } catch (error) {
@@ -1486,7 +1501,7 @@ export class DomWindowFrameAttachment {
         !!target &&
         this.titlebar.contains(target) &&
         !target.closest(WINDOW_CONTROL_HOST_SELECTOR);
-      const titleIcon = titlebar && !!target?.closest("[data-window-title-icon]");
+      const titleIcon = titlebar && !!target.closest("[data-window-title-icon]");
       const response = handler({ x: event.clientX, y: event.clientY, titlebar, titleIcon });
       if (response?.type === "consume") {
         event.preventDefault();
@@ -1494,7 +1509,9 @@ export class DomWindowFrameAttachment {
       } else if (response?.type === "prevent-default") event.preventDefault();
     };
     this.element.addEventListener("contextmenu", listener);
-    return () => this.element.removeEventListener("contextmenu", listener);
+    return () => {
+      this.element.removeEventListener("contextmenu", listener);
+    };
   }
 
   private listen<T extends keyof HTMLElementEventMap>(
@@ -1504,7 +1521,9 @@ export class DomWindowFrameAttachment {
     capture = false,
   ): void {
     target.addEventListener(type, listener as EventListener, capture);
-    this.listeners.push(() => target.removeEventListener(type, listener as EventListener, capture));
+    this.listeners.push(() => {
+      target.removeEventListener(type, listener as EventListener, capture);
+    });
   }
 
   command(command: WindowFrameCommand): WindowFrameCommandResult {
@@ -1782,9 +1801,9 @@ export class DomWindowFrameAttachment {
       // Height lives on the HOST when wrapped. A transition on the window
       // child never moves the composite box — collapse then snaps the
       // backing store to the titlebar on the first setFrame.
-      frame.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`;
+      frame.style.transition = `height ${String(WINDOW_FRAME_MOTION.collapseMs)}ms ease`;
       if (frame !== this.element)
-        this.element.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`;
+        this.element.style.transition = `height ${String(WINDOW_FRAME_MOTION.collapseMs)}ms ease`;
       void frame.offsetHeight;
       void this.element.offsetHeight;
     };
@@ -1811,8 +1830,8 @@ export class DomWindowFrameAttachment {
             : body.scrollHeight;
       body.style.height = "0px";
       void body.offsetHeight;
-      body.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`;
-      body.style.height = `${target}px`;
+      body.style.transition = `height ${String(WINDOW_FRAME_MOTION.collapseMs)}ms ease`;
+      body.style.height = `${String(target)}px`;
       if (expandedHeight !== null) {
         startHeightTransition();
         setGeometry(this.element, {
@@ -1846,11 +1865,11 @@ export class DomWindowFrameAttachment {
     }
     const fullHeight = this.element.offsetHeight;
     const oldHeight = body.offsetHeight;
-    body.style.height = `${oldHeight}px`;
+    body.style.height = `${String(oldHeight)}px`;
     void body.offsetHeight;
     this.element.classList.add("collapsed");
     body.inert = true;
-    body.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`;
+    body.style.transition = `height ${String(WINDOW_FRAME_MOTION.collapseMs)}ms ease`;
     body.style.height = "0px";
     if (hadHeight) {
       this.collapsedExpandedHeight = cssLength(authoredFrameHeight);
@@ -1897,7 +1916,7 @@ export class DomWindowFrameAttachment {
     const easing = `cubic-bezier(${WINDOW_MOVE_CURVE.join(", ")})`;
     frame.style.setProperty(
       "transition",
-      `left ${duration}ms ${easing}, top ${duration}ms ${easing}`,
+      `left ${String(duration)}ms ${easing}, top ${String(duration)}ms ${easing}`,
     );
     requestAnimationFrame(() => {
       if (this.motionGeneration === generation) setGeometry(this.element, { left, top });

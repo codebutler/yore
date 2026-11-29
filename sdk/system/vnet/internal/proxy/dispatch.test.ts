@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { toIpv6, IDENTITY_YORE } from "../yore6-addr.ts";
 import { dispatchProxyConnection } from "./dispatch.ts";
@@ -15,11 +17,14 @@ describe("lwIP proxy dispatch", () => {
         proxy: {
           identity: IDENTITY_YORE,
           listen: [{ port: 80, protocol: "http" }],
-          module: async () => ({
-            async handleConnection(conn) {
-              destAddr = conn.destAddr;
-            },
-          }),
+          module: () =>
+            fixturePromise(() => ({
+              handleConnection(conn) {
+                return fixturePromise(() => {
+                  destAddr = conn.destAddr;
+                });
+              },
+            })),
         },
       },
     });
@@ -31,7 +36,7 @@ describe("lwIP proxy dispatch", () => {
         readable: new ReadableStream(),
         writable: new WritableStream(),
       },
-      getProxyBinding(80)!,
+      requireFixture(getProxyBinding(80), "dispatch.test.ts:34: expected getProxyBinding(80)"),
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(destAddr).toBe(address);

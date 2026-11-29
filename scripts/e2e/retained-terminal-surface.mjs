@@ -11,7 +11,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 900, height: 650 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   await page.goto(`${base}/?user=Retained%20Terminal&saver=0&welcome=0`, {
@@ -22,10 +22,23 @@ try {
     await page.reload({ waitUntil: "domcontentloaded" });
   }
 
+  await page.goto(
+    `${base}/scripts/e2e/fixtures/dom-host.html?user=Retained%20Terminal&saver=0&welcome=0`,
+    { waitUntil: "domcontentloaded" },
+  );
+  await page.waitForFunction(() => window.__fixtureDomReady === true);
+
   const initialSize = await page.evaluate(async () => {
-    const [{ TerminalSurface, rgbColor }, { DomWidgetRenderer }] = await Promise.all([
+    const [
+      { TerminalSurface, rgbColor },
+      { createFixtureDomEnvironment },
+      { bindWorkerHost },
+      { browserWorkerHost },
+    ] = await Promise.all([
       import("/sdk/gui/toolkit.ts"),
-      import("/sdk/platform/renderer/dom/dom-renderer.ts"),
+      import("/scripts/e2e/fixtures/dom-owner.ts"),
+      import("/sdk/platform/worker-host.ts"),
+      import("/sdk/platform/browser-worker-host.ts"),
     ]);
     const shell = document.createElement("div");
     shell.id = "retained-terminal-shell";
@@ -47,11 +60,22 @@ try {
     })
       .absolute()
       .inset(0)
-      .bg(rgbColor(0, 0, 0))
+      .background(rgbColor(0, 0, 0))
       .p(4)
       .boxBorder()
-      .onData((bytes) => window.__retainedTerminalInput.push(...bytes));
-    window.__retainedTerminalMount = terminal.mount(new DomWidgetRenderer(), target);
+      .onData((bytes) => {
+        window.__retainedTerminalInput?.push(...bytes);
+      });
+    const releaseWorkers = bindWorkerHost(browserWorkerHost);
+    const environment = createFixtureDomEnvironment(target);
+    const mounted = environment.mount(terminal);
+    window.__retainedTerminalMount = {
+      async dispose() {
+        mounted.dispose();
+        environment.dispose();
+        await releaseWorkers();
+      },
+    };
     terminal.write(new TextEncoder().encode("TinyEMU retained terminal\r\n# "));
     terminal.focusTerminal();
     return terminal.fit();
@@ -70,7 +94,7 @@ try {
     );
   });
   await page.keyboard.type("a");
-  await page.waitForFunction(() => window.__retainedTerminalInput.includes(97));
+  await page.waitForFunction(() => window.__retainedTerminalInput?.includes(97));
 
   const geometry = await page.evaluate(() => {
     const root = document.querySelector("#retained-terminal-shell")?.shadowRoot;
@@ -93,7 +117,7 @@ try {
   });
   assert.deepEqual(errors, []);
   await page.locator("#retained-terminal-shell").screenshot({ path: shot, animations: "disabled" });
-  await page.evaluate(() => window.__retainedTerminalMount.dispose());
+  await page.evaluate(() => window.__retainedTerminalMount?.dispose());
   console.log(`PASS retained terminal input, geometry, stylesheet, and lifecycle\nSHOT ${shot}`);
 } finally {
   await browser.close();

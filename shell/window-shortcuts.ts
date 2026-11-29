@@ -1,3 +1,4 @@
+import { promiseFrom } from "../sdk/std/promise.ts";
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Global window-level keyboard shortcuts. Owns Cmd/Ctrl-modifier combos
 // that should work regardless of which app is focused — minimizing.
@@ -133,7 +134,7 @@ export function toggleHelp() {
     closeHelp();
     return;
   }
-  openHelp();
+  desktopEnvironment().retirement.own(openHelp());
 }
 
 function closeHelp() {
@@ -150,7 +151,9 @@ function closeHelp() {
   // Fade the whole backdrop (panel + dim) out, then tear down — the classic
   // overlay removed itself instantly on click/Esc; this adds a brief exit
   // fade instead, matching quick-look's exit choreography.
-  void s.surface.exit({ opacity: 0 }, 120).then(() => teardownShell(s));
+  void s.surface.exit({ opacity: 0 }, 120).then(() => {
+    teardownShell(s);
+  });
 }
 
 function teardownShell(s: HelpShell) {
@@ -204,79 +207,81 @@ type HelpShell = Awaited<ReturnType<typeof buildShell>>;
 
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
-async function buildShell(tk: Engine) {
-  const { Box, Surface, accentColor, foregroundColor, rgbColor, windowColor } = tk;
+function buildShell(tk: Engine) {
+  return promiseFrom(() => {
+    const { Box, Surface, accentColor, foregroundColor, rgbColor, windowColor } = tk;
 
-  const surface = new Surface()
-    .fixed()
-    .z(HELP_Z)
-    .inset(0)
-    .flexCol()
-    .items("center")
-    .justify("center")
-    .background(rgbColor(0, 0, 0, 0.35))
-    .onClick(closeHelp);
-  // Click ANYWHERE dismisses — including the panel itself (parity with the
-  // classic `root.addEventListener("click", closeHelp)`, where the panel
-  // was a descendant of the full-viewport root so every click bubbled to
-  // it). A `click` on the Surface host fires for shadow-content clicks too
-  // (composed, bubbles across the shadow boundary), so one listener here
-  // covers backdrop AND panel.
-  const panel = new Box()
-    .flexCol()
-    .minW(320)
-    .maxW(480)
-    .padT(18)
-    .padX(22)
-    .padB(14)
-    .border(accentColor(0.55))
-    .background(windowColor())
-    .foreground(foregroundColor(0.85))
-    .shadow(accentColor(0.2), 4, 4, 0);
+    const surface = new Surface()
+      .fixed()
+      .z(HELP_Z)
+      .inset(0)
+      .flexCol()
+      .items("center")
+      .justify("center")
+      .background(rgbColor(0, 0, 0, 0.35))
+      .onClick(closeHelp);
+    // Click ANYWHERE dismisses — including the panel itself (parity with the
+    // classic `root.addEventListener("click", closeHelp)`, where the panel
+    // was a descendant of the full-viewport root so every click bubbled to
+    // it). A `click` on the Surface host fires for shadow-content clicks too
+    // (composed, bubbles across the shadow boundary), so one listener here
+    // covers backdrop AND panel.
+    const panel = new Box()
+      .flexCol()
+      .minW(320)
+      .maxW(480)
+      .padT(18)
+      .padX(22)
+      .padB(14)
+      .border(accentColor(0.55))
+      .background(windowColor())
+      .foreground(foregroundColor(0.85))
+      .shadow(accentColor(0.2), 4, 4, 0);
 
-  // The classic sheet declared `.yore-kb-help-title { margin-bottom: 6px }`,
-  // but the panel was a plain (non-flex) block container there, where
-  // adjacent-sibling margins COLLAPSE — the title's 6px never painted; only
-  // the first section header's own 10px margin-top did (max(6,10)=10). A
-  // toolkit Box panel is flexCol() (display:flex), where flex-children
-  // margins do NOT collapse, so keeping mB(6) here would paint a real
-  // 16px gap instead of the classic's rendered 10px. Omit it — the first
-  // section header's mT(10) below reproduces the painted spacing exactly
-  // (gui-apps.md: "port what painted, not what the stylesheet declares").
-  const title = new Box()
-    .size(16)
-    .letterSpacing(0.08)
-    .padB(10)
-    .borderBottom(accentColor(0.4))
-    .foreground(accentColor(0.95))
-    .text("KEYBOARD SHORTCUTS");
-  panel.child(title);
-
-  for (const [header, rows] of HELP_SECTIONS) {
-    const sectionHeader = new Box()
-      .mT(10)
-      .mB(4)
-      .size(11)
+    // The classic sheet declared `.yore-kb-help-title { margin-bottom: 6px }`,
+    // but the panel was a plain (non-flex) block container there, where
+    // adjacent-sibling margins COLLAPSE — the title's 6px never painted; only
+    // the first section header's own 10px margin-top did (max(6,10)=10). A
+    // toolkit Box panel is flexCol() (display:flex), where flex-children
+    // margins do NOT collapse, so keeping mB(6) here would paint a real
+    // 16px gap instead of the classic's rendered 10px. Omit it — the first
+    // section header's mT(10) below reproduces the painted spacing exactly
+    // (gui-apps.md: "port what painted, not what the stylesheet declares").
+    const title = new Box()
+      .size(16)
       .letterSpacing(0.08)
-      .foreground(foregroundColor(0.55))
-      .text(header);
-    panel.child(sectionHeader);
-    for (const [key, label] of rows) panel.child(buildRow(tk, key, label));
-  }
+      .padB(10)
+      .borderBottom(accentColor(0.4))
+      .foreground(accentColor(0.95))
+      .text("KEYBOARD SHORTCUTS");
+    panel.child(title);
 
-  const foot = new Box()
-    .mT(12)
-    .padT(8)
-    .borderTop(accentColor(0.25), 1, "dashed")
-    .size(12)
-    .foreground(foregroundColor(0.45))
-    .align("center")
-    .text("click anywhere or press Esc to dismiss");
-  panel.child(foot);
+    for (const [header, rows] of HELP_SECTIONS) {
+      const sectionHeader = new Box()
+        .mT(10)
+        .mB(4)
+        .size(11)
+        .letterSpacing(0.08)
+        .foreground(foregroundColor(0.55))
+        .text(header);
+      panel.child(sectionHeader);
+      for (const [key, label] of rows) panel.child(buildRow(tk, key, label));
+    }
 
-  surface.child(panel).open(desktopEnvironment());
+    const foot = new Box()
+      .mT(12)
+      .padT(8)
+      .borderTop(accentColor(0.25), 1, "dashed")
+      .size(12)
+      .foreground(foregroundColor(0.45))
+      .align("center")
+      .text("click anywhere or press Esc to dismiss");
+    panel.child(foot);
 
-  return { surface, panel };
+    surface.child(panel).open(desktopEnvironment());
+
+    return { surface, panel };
+  });
 }
 
 function buildRow(tk: Engine, key: string, label: string) {

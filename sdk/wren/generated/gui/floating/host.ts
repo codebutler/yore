@@ -41,96 +41,28 @@ export const membersOverlay = (o: M.Overlay): ClassImpl<typeof D.Overlay> => {
         o.onBackdropPress((p0) => {
           fire({
             e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onBackdropPress event");
-                return value;
-              })(p0.id),
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onBackdropPress event");
-                return value;
-              })(p0.type),
-              button: ((value) => {
-                if (value === undefined) throw new Error("Missing button in onBackdropPress event");
-                return value;
-              })(p0.button),
-              clientX: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clientX in onBackdropPress event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clientY in onBackdropPress event");
-                return value;
-              })(p0.clientY),
-              clickCount: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clickCount in onBackdropPress event");
-                return value;
-              })(p0.clickCount),
-              activatedWindow: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing activatedWindow in onBackdropPress event");
-                return value;
-              })(p0.activatedWindow),
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
               pointerType: nul(p0.pointerType),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onBackdropPress event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onBackdropPress event");
-                return value;
-              })(p0.modifiers),
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onBackdropPress event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onBackdropPress event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onBackdropPress event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onBackdropPress event");
-                return value;
-              })(p0.bottom),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onBackdropPress event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onBackdropPress event");
-                return value;
-              })(p0.height),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onBackdropPress event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onBackdropPress event");
-                return value;
-              })(p0.y),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onBackdropPress event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onBackdropPress event");
-                return value;
-              })(p0.meta),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onBackdropPress event");
-                return value;
-              })(p0.alt),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onBackdropPress event");
-                return value;
-              })(p0.shift),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
             },
           });
         });
@@ -164,14 +96,7 @@ export const membersPopover = (o: M.Popover): ClassImpl<typeof D.Popover> => {
       ...base.events,
       Dismiss: (fire) => {
         o.onDismiss((p0) => {
-          fire({
-            e: {
-              reason: ((value) => {
-                if (value === undefined) throw new Error("Missing reason in onDismiss event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { reason: p0 } });
         });
       },
     },
@@ -200,9 +125,9 @@ export const bindings: readonly ServiceBinding[] = [
           ((r) => ({
             ...compact(r),
             anchor: compact(r.anchor),
-            boundary: r?.boundary == null ? undefined : compact(r.boundary),
+            boundary: r.boundary == null ? undefined : compact(r.boundary),
             content: wrapWidget.unwrap(r.content),
-            trigger: r?.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
+            trigger: r.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
           }))(a.options),
         ),
       ),

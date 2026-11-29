@@ -128,7 +128,7 @@ export async function captureLive(
   const vid = await store.addVersion({
     recordId: live.id,
     ts: live.modifiedAt || now,
-    size: payloadSize(live as never),
+    size: payloadSize(live),
     snapshot: { ...live },
     session: state.lastSid,
     reason,
@@ -210,7 +210,7 @@ export async function recordWrite(
     await store.putSession({ ...session, writes: session.writes + 1, lastWriteAt: now });
     return { captured: null };
   }
-  if (!contentChanged(prior as never, next as never)) return { captured: null };
+  if (!contentChanged(prior, next)) return { captured: null };
   const state = await stateFor(store, prior);
   const input = {
     state,
@@ -226,7 +226,7 @@ export async function recordWrite(
     captured = await store.addVersion({
       recordId: prior.id,
       ts: prior.modifiedAt || now,
-      size: payloadSize(prior as never),
+      size: payloadSize(prior),
       snapshot: { ...prior },
       session: state.lastSid,
       reason: opts.force ? (opts.reason ?? "restore") : "burst",
@@ -364,7 +364,8 @@ export async function sweepSessions(
 ) {
   const ends = sessionsToSweep(sessions, opts.now, opts.aliveTabs);
   for (const e of ends) {
-    const row = sessions.find((s) => s.sid === e.sid)!;
+    const row = sessions.find((s) => s.sid === e.sid);
+    if (!row) throw new Error("Session sweep selected an unknown session");
     const live = row.implicit ? null : await opts.liveOf(row.recordId);
     await endSession(store, e.sid, live, {
       now: opts.now,

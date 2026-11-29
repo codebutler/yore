@@ -1,5 +1,16 @@
-import { test, expect } from "bun:test";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { beforeAll, afterAll, test, expect } from "bun:test";
 import { resolvePackageEntry } from "./channel.ts";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 const ROW = {
   pkgId: "omnia",
@@ -31,7 +42,7 @@ function jsonResp(
   // A fake Response — only `ok`/`status`/`json()` are exercised by
   // resolvePackageEntry, so the rest of the (large) Response interface is
   // deliberately unimplemented here.
-  return { ok, status, json: async () => body } as unknown as Response;
+  return { ok, status, json: () => fixturePromise(() => body) } as unknown as Response;
 }
 
 test("non-channel package returns the static row unchanged", async () => {
@@ -51,7 +62,7 @@ test("channel package overlays live version/url/bytes/sha256 from latest.json", 
   };
   const entry = await resolvePackageEntry("omnia", {
     getPackage: () => ROW,
-    fetchImpl: async () => jsonResp(latest),
+    fetchImpl: () => fixturePromise(() => jsonResp(latest)),
   });
   expect(entry.version).toBe(3);
   expect(entry.url).toBe("https://host/packages/omnia/3.iso");
@@ -65,10 +76,12 @@ test("channel package overlays live version/url/bytes/sha256 from latest.json", 
 test("offline with an installed disc reuses the installed version/sha", async () => {
   const entry = await resolvePackageEntry("omnia", {
     getPackage: () => ROW,
-    fetchImpl: async () => {
-      throw new Error("offline");
+    fetchImpl: () => {
+      return fixturePromise(() => {
+        throw new Error("offline");
+      });
     },
-    stat: async () => ({ pkgVersion: 2, size: 555, sha256: "c".repeat(64) }),
+    stat: () => fixturePromise(() => ({ pkgVersion: 2, size: 555, sha256: "c".repeat(64) })),
   });
   expect(entry.version).toBe(2);
   expect(entry.bytes).toBe(555);
@@ -78,19 +91,74 @@ test("offline with an installed disc reuses the installed version/sha", async ()
 test("no pointer and nothing installed → seed from the static row", async () => {
   const entry = await resolvePackageEntry("omnia", {
     getPackage: () => ROW,
-    fetchImpl: async () => jsonResp(null, false, 404),
-    stat: async () => null,
+    fetchImpl: () => fixturePromise(() => jsonResp(null, false, 404)),
+    stat: () => fixturePromise(() => null),
   });
   expect(entry).toEqual(ROW);
 });
 
-test("malformed latest.json falls back (does not crash)", async () => {
+test("an empty seed with no pointer and nothing installed is unpublished", async () => {
+  const EMPTY = { ...ROW, bytes: 0, sha256: "0".repeat(64) };
+  // Only a real 404 says so (the host's 404 carries CORS, so it is read).
+  const entry = await resolvePackageEntry("omnia", {
+    getPackage: () => EMPTY,
+    fetchImpl: () => fixturePromise(() => jsonResp(null, false, 404)),
+    stat: () => fixturePromise(() => null),
+  });
+  expect(entry).toEqual({ ...EMPTY, unpublished: true });
+  // A disc already installed for it is what resolves, never unpublished.
+  const installed = await resolvePackageEntry("omnia", {
+    getPackage: () => EMPTY,
+    fetchImpl: () => fixturePromise(() => jsonResp(null, false, 404)),
+    stat: () => fixturePromise(() => ({ pkgVersion: 1, size: 7, sha256: "d".repeat(64) })),
+  });
+  expect(installed.unpublished).toBeUndefined();
+  expect(installed.version).toBe(1);
+  // Published: the pointer's image, never unpublished.
+  const live = await resolvePackageEntry("omnia", {
+    getPackage: () => EMPTY,
+    fetchImpl: () =>
+      fixturePromise(() =>
+        jsonResp({ version: 2, image: { url: "u", bytes: 9, sha256: "e".repeat(64) } }),
+      ),
+  });
+  expect(live.unpublished).toBeUndefined();
+});
+
+test("malformed latest.json falls back (does not crash), published unknown", async () => {
   const entry = await resolvePackageEntry("omnia", {
     getPackage: () => ROW,
-    fetchImpl: async () => jsonResp({ nope: true }),
-    stat: async () => null,
+    fetchImpl: () => fixturePromise(() => jsonResp({ nope: true })),
+    stat: () => fixturePromise(() => null),
   });
-  expect(entry).toEqual(ROW);
+  expect(entry).toEqual({ ...ROW, unreachable: true });
+});
+
+test("a host that cannot be reached is unreachable, never unpublished", async () => {
+  const EMPTY = { ...ROW, bytes: 0, sha256: "0".repeat(64) };
+  for (const fetchImpl of [
+    // Offline, or a cross-origin answer the page may not read.
+    () => fixturePromise<Response>(() => Promise.reject(new TypeError("Failed to fetch"))),
+    // The host answered, but not with a pointer or a 404.
+    () => fixturePromise(() => jsonResp(null, false, 503)),
+  ]) {
+    for (const seed of [EMPTY, ROW]) {
+      const entry = await resolvePackageEntry("omnia", {
+        getPackage: () => seed,
+        fetchImpl,
+        stat: () => fixturePromise(() => null),
+      });
+      expect(entry).toEqual({ ...seed, unreachable: true });
+    }
+  }
+  // An installed disc resolves as itself, whatever the host does.
+  const installed = await resolvePackageEntry("omnia", {
+    getPackage: () => EMPTY,
+    fetchImpl: () => fixturePromise<Response>(() => Promise.reject(new TypeError("offline"))),
+    stat: () => fixturePromise(() => ({ pkgVersion: 1, size: 7, sha256: "d".repeat(64) })),
+  });
+  expect(installed.unreachable).toBeUndefined();
+  expect(installed.unpublished).toBeUndefined();
 });
 
 test("channel latest.json minEngine is carried onto the resolved entry (#401)", async () => {
@@ -105,14 +173,16 @@ test("channel latest.json minEngine is carried onto the resolved entry (#401)", 
   };
   const entry = await resolvePackageEntry("linux", {
     getPackage: () => ({ ...ROW, pkgId: "linux" }),
-    fetchImpl: async () => jsonResp(latest),
+    fetchImpl: () => fixturePromise(() => jsonResp(latest)),
   });
   expect(entry.minEngine).toBe(9);
   // Channels that don't publish minEngine stay untouched.
   const plain = await resolvePackageEntry("omnia", {
     getPackage: () => ROW,
-    fetchImpl: async () =>
-      jsonResp({ version: 3, image: { url: "u", bytes: 1, sha256: "e".repeat(64) } }),
+    fetchImpl: () =>
+      fixturePromise(() =>
+        jsonResp({ version: 3, image: { url: "u", bytes: 1, sha256: "e".repeat(64) } }),
+      ),
   });
   expect("minEngine" in plain).toBe(false);
 });

@@ -20,7 +20,9 @@ export async function closePickerSources(
   sources: readonly DirectoryUploadFile["source"][],
 ): Promise<void> {
   await Promise.all(
-    sources.map((source) => (source instanceof Blob ? undefined : source.close().catch(() => {}))),
+    sources.map((source) =>
+      source instanceof Blob ? Promise.resolve() : source.close().catch(() => {}),
+    ),
   );
 }
 
@@ -30,7 +32,7 @@ function safeSegment(name: string): boolean {
     name !== "." &&
     name !== ".." &&
     !/[\\/]/.test(name) &&
-    ![...name].some((char) => {
+    !Array.from(name).some((char) => {
       const code = char.charCodeAt(0);
       return code < 32 || code === 127;
     })
@@ -45,9 +47,9 @@ export async function collectDirectoryUpload(
 ): Promise<DirectoryUploadFile[]> {
   const files: DirectoryUploadFile[] = [];
   async function visit(folder: string, relative: string): Promise<void> {
-    if (signal.aborted) throw signal.reason;
+    signal.throwIfAborted();
     for (const entry of await listEntries(folder)) {
-      if (signal.aborted) throw signal.reason;
+      signal.throwIfAborted();
       const name = entry.name;
       const entryPath = entry.path;
       if (!name || !safeSegment(name) || !entryPath)
@@ -56,7 +58,7 @@ export async function collectDirectoryUpload(
       if (entry.type === "folder") await visit(entryPath, path);
       else {
         files.push({ path, source: await readFile(entry, signal) });
-        if (signal.aborted) throw signal.reason;
+        signal.throwIfAborted();
       }
     }
   }

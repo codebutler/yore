@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // The four definers and the implementation contract they infer
 // (docs/superpowers/plans/2026-09-23-wren-bindings-generation.md §5.1).
 //
@@ -34,6 +35,9 @@ import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import type { DrawingThread } from "../../platform/drawing/thread.ts";
 import type { ProgramContext } from "../../std/program-context.ts";
 import type { ArgsOf, HostOf, Params, WrenType } from "./types.ts";
+
+/** Empty descriptor key set: an identity in member-record intersections. */
+type NoMembers = Record<never, never>;
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -140,6 +144,9 @@ export interface PropDesc<
    *  Computed or Fn binds it, so the setter also takes those (its typed
    *  head says so). */
   readonly bind?: string;
+  /** What reading the property gives back, when narrower than `type` (what
+   *  the setter takes): the reader's result. A read is typed by it. */
+  readonly reads?: WrenType;
 }
 
 export interface MethodDesc<
@@ -169,6 +176,11 @@ export interface MethodDesc<
    *  fiber does not park (a setter; a `@wren-nowait` member). A failure
    *  is reported asynchronously, by member name. */
   readonly nowait?: boolean;
+  /** A fluent host method's VM half: Wren statements run after the host
+   *  call (its parameters in scope), before the receiver is returned. For
+   *  state the VM keeps beside the host's that the call changes (a list's
+   *  pick made in code, which no event reports). */
+  readonly after?: string;
 }
 
 /** A constructor. Each entry is one arity: a constructor cannot delegate to
@@ -188,7 +200,7 @@ export interface CtorDesc<P extends Params = Params, W extends "host" | "vm" = "
   readonly docs?: string;
 }
 
-export interface EventDesc<A extends Params = Params> {
+export interface EventDesc<A extends Params = Params, Awaited extends boolean = boolean> {
   readonly kind: "event";
   /** The fields a handler's block receives, in parameter order. */
   readonly args: A;
@@ -209,7 +221,7 @@ export interface EventDesc<A extends Params = Params> {
    *  A fire inside a parked host call answers that call early with its
    *  blocks, as a borrowed one does, so a call that awaits it cannot wait
    *  for itself. */
-  readonly awaited?: boolean;
+  readonly awaited?: Awaited;
   readonly hold?: "key";
 }
 
@@ -239,6 +251,7 @@ type PropOptions = {
   readonly internal?: boolean;
   readonly docs?: string;
   readonly bind?: string;
+  readonly reads?: WrenType;
 };
 
 type PropWhere<O> = O extends { readonly wren: VmProp }
@@ -247,7 +260,7 @@ type PropWhere<O> = O extends { readonly wren: VmProp }
     ? "design"
     : "host";
 
-export function prop<T extends WrenType, const O extends PropOptions = {}>(
+export function prop<T extends WrenType, const O extends PropOptions = NoMembers>(
   type: T,
   description: string,
   options?: O,
@@ -264,6 +277,7 @@ export function prop<T extends WrenType, const O extends PropOptions = {}>(
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.bind ? { bind: options.bind } : {}),
+    ...(options?.reads ? { reads: options.reads } : {}),
   };
 }
 
@@ -274,12 +288,13 @@ type MethodOptions = {
   readonly fluent?: boolean;
   readonly typeParams?: readonly TypeParamDesc[];
   readonly nowait?: boolean;
+  readonly after?: string;
 };
 
 export function method<
   const P extends Params,
   R extends WrenType,
-  const O extends MethodOptions = {},
+  const O extends MethodOptions = NoMembers,
 >(
   params: P,
   returns: R,
@@ -298,10 +313,11 @@ export function method<
     ...(options?.fluent ? { fluent: true } : {}),
     ...(options?.typeParams?.length ? { typeParams: options.typeParams } : {}),
     ...(options?.nowait ? { nowait: true } : {}),
+    ...(options?.after ? { after: options.after } : {}),
   };
 }
 
-export function ctor<const P extends Params, const O extends CtorOptions = {}>(
+export function ctor<const P extends Params, const O extends CtorOptions = NoMembers>(
   params: P,
   description: string,
   options?: O,
@@ -323,17 +339,34 @@ type CtorOptions = {
   readonly docs?: string;
 };
 
+interface EventOptions {
+  readonly subscribable?: boolean;
+  readonly docs?: string;
+  readonly coalesce?: EventCoalesce;
+  readonly borrowed?: boolean;
+  readonly awaited?: boolean;
+  readonly hold?: "key";
+}
+
 export function event<const A extends Params>(
   args: A,
   description: string,
-  options?: {
-    readonly subscribable?: boolean;
-    readonly docs?: string;
-    readonly coalesce?: EventCoalesce;
-    readonly borrowed?: boolean;
-    readonly awaited?: boolean;
-    readonly hold?: "key";
-  },
+  options?: EventOptions & { readonly awaited?: false },
+): EventDesc<A, false>;
+export function event<const A extends Params>(
+  args: A,
+  description: string,
+  options: EventOptions & { readonly awaited: true },
+): EventDesc<A, true>;
+export function event<const A extends Params>(
+  args: A,
+  description: string,
+  options: EventOptions,
+): EventDesc<A>;
+export function event<const A extends Params>(
+  args: A,
+  description: string,
+  options?: EventOptions,
 ): EventDesc<A> {
   return {
     kind: "event",
@@ -343,7 +376,7 @@ export function event<const A extends Params>(
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.coalesce ? { coalesce: options.coalesce } : {}),
     ...(options?.borrowed ? { borrowed: true } : {}),
-    ...(options?.awaited ? { awaited: true } : {}),
+    ...(options?.awaited ? { awaited: options.awaited } : {}),
     ...(options?.hold ? { hold: options.hold } : {}),
   };
 }
@@ -504,8 +537,8 @@ export interface TopicDesc<P extends Params = Params> {
 export type AnyDesc = ServiceDesc | ClassDesc | ValueDesc | TopicDesc;
 
 export function defineService<
-  const M extends Members<MethodDesc> = {},
-  const P extends Members<PropDesc> = {},
+  const M extends Members<MethodDesc> = NoMembers,
+  const P extends Members<PropDesc> = NoMembers,
 >(
   name: string,
   spec: {
@@ -536,12 +569,12 @@ export function defineService<
 }
 
 export function defineClass<
-  const P extends Members<PropDesc> = {},
-  const M extends Members<MethodDesc> = {},
-  const E extends Members<EventDesc> = {},
+  const P extends Members<PropDesc> = NoMembers,
+  const M extends Members<MethodDesc> = NoMembers,
+  const E extends Members<EventDesc> = NoMembers,
   X extends ClassDesc | null = null,
   const L extends Listeners = "host",
-  const K extends Ctors = {},
+  const K extends Ctors = NoMembers,
 >(
   name: string,
   spec: {
@@ -626,11 +659,11 @@ type Merge<A, B> = {
 export function defineValue<
   const F extends Params,
   X extends ValueDesc | null = null,
-  const S extends Members<MethodDesc> = {},
-  const C extends Ctors = {},
-  const P extends Members<PropDesc> = {},
-  const M extends Members<MethodDesc> = {},
-  const SP extends Members<PropDesc> = {},
+  const S extends Members<MethodDesc> = NoMembers,
+  const C extends Ctors = NoMembers,
+  const P extends Members<PropDesc> = NoMembers,
+  const M extends Members<MethodDesc> = NoMembers,
+  const SP extends Members<PropDesc> = NoMembers,
 >(
   name: string,
   spec: {
@@ -693,7 +726,7 @@ export function lineage(cls: ClassDesc): ClassDesc[] {
 /** The event `name` of a class or one of its ancestors. */
 export function eventOf(cls: ClassDesc, name: string): EventDesc | undefined {
   for (let c: ClassDesc | null = cls; c; c = c.extends) {
-    const e = c.events[name];
+    const e = propertyAt(c.events, name);
     if (e) return e;
   }
   return undefined;
@@ -701,7 +734,9 @@ export function eventOf(cls: ClassDesc, name: string): EventDesc | undefined {
 
 /** A constructor entry's arities, as a list. */
 export function ctorList(entry: CtorDesc | readonly CtorDesc[]): readonly CtorDesc[] {
-  return Array.isArray(entry) ? entry : [entry as CtorDesc];
+  const isList = (value: CtorDesc | readonly CtorDesc[]): value is readonly CtorDesc[] =>
+    Array.isArray(value);
+  return isList(entry) ? entry : [entry];
 }
 
 // ── The inferred implementation contract ─────────────────────────────────
@@ -722,7 +757,9 @@ type Outgoing<T> = T extends readonly (infer U)[]
         ? { readonly [K in keyof T]: Outgoing<T[K]> }
         : T;
 
-type ReturnOf<R> = R extends { readonly type: "void" } ? void : Outgoing<HostOf<R>>;
+type ReturnOf<R> = ReturnType<
+  R extends { readonly type: "void" } ? () => void : () => Outgoing<HostOf<R>>
+>;
 
 type MethodImpl<D> =
   D extends MethodDesc<infer P, infer R>
@@ -752,26 +789,32 @@ type Parent<C> = C extends { readonly extends: infer X } ? X : null;
 // of ClassDesc from an EMPTY record (`{}`) yields its constraint, a string
 // index that turns every key lookup below into `never`.
 type AllProps<C, D extends number = 8> = [D] extends [never]
-  ? {}
+  ? NoMembers
   : C extends ClassDesc & { readonly props: infer P }
-    ? (Parent<C> extends ClassDesc ? AllProps<Parent<C>, Depth[D]> : {}) & P
-    : {};
+    ? (Parent<C> extends ClassDesc ? AllProps<Parent<C>, Depth[D]> : NoMembers) & P
+    : NoMembers;
+// A class's own member of an inherited member's name decides that name's
+// kind (a VM `items(source, render)` over a widget's host `items(value)`):
+// the inherited host member's implementation still serves its own wire,
+// through the superclass's members a subclass's spread.
 type AllMethods<C, D extends number = 8> = [D] extends [never]
-  ? {}
+  ? NoMembers
   : C extends ClassDesc & { readonly methods: infer M }
-    ? (Parent<C> extends ClassDesc ? AllMethods<Parent<C>, Depth[D]> : {}) & M
-    : {};
+    ? (Parent<C> extends ClassDesc ? Omit<AllMethods<Parent<C>, Depth[D]>, keyof M> : NoMembers) & M
+    : NoMembers;
 type AllEvents<C, D extends number = 8> = [D] extends [never]
-  ? {}
+  ? NoMembers
   : C extends ClassDesc & { readonly events: infer E }
-    ? (Parent<C> extends ClassDesc ? AllEvents<Parent<C>, Depth[D]> : {}) & E
-    : {};
+    ? (Parent<C> extends ClassDesc ? AllEvents<Parent<C>, Depth[D]> : NoMembers) & E
+    : NoMembers;
 
 /** `fire.Click({})`, `fire.MouseDown({ button, x, y })`. */
 export type Fire<E> = {
   // Readonly like a return (`Outgoing`): the binding only reads a sample.
-  readonly [K in keyof E]: E[K] extends EventDesc<infer A>
-    ? (args: Outgoing<ArgsOf<A>>) => void
+  readonly [K in keyof E]: E[K] extends EventDesc<infer A, infer Awaited>
+    ? Awaited extends true
+      ? (args: Outgoing<ArgsOf<A>>) => Promise<void>
+      : (args: Outgoing<ArgsOf<A>>) => void
     : never;
 };
 
@@ -780,10 +823,33 @@ export type PropsImpl<P> = { readonly [K in HostKeys<P>]: PropImpl<P[K]> };
 /** The host members of one record of methods. */
 export type MethodsImpl<M> = { readonly [K in HostKeys<M>]: MethodImpl<M[K]> };
 
+/** A service's static prop: like a class's, and told who reads it (an
+ *  app's service asks the reader's permission). */
+type ServicePropImpl<D> =
+  D extends PropDesc<infer T, infer RO>
+    ? RO extends true
+      ? { readonly get: (caller: Caller) => Awaitable<HostOf<T>>; readonly set?: never }
+      : {
+          readonly get: (caller: Caller) => Awaitable<HostOf<T>>;
+          readonly set: (value: HostOf<T>, caller: Caller) => Awaitable<void>;
+        }
+    : never;
+
 /** A service's host implementation: one function per host method, and a
  *  getter (and setter) per host static prop. */
 export type ServiceImpl<S extends ServiceDesc> = MethodsImpl<S["methods"]> &
-  ([HostKeys<S["props"]>] extends [never] ? {} : { readonly props: PropsImpl<S["props"]> });
+  ([HostKeys<S["props"]>] extends [never]
+    ? NoMembers
+    : { readonly props: { readonly [K in HostKeys<S["props"]>]: ServicePropImpl<S["props"][K]> } });
+
+/** What an app's service member returns, as its generated adapter reads it
+ *  from the app's `wrenService` (the generator checked the app's type). */
+export type AppServiceReturn<M> =
+  M extends MethodDesc<infer _P, infer R> ? Awaitable<ReturnOf<R>> : never;
+
+/** An app's service bus property's value, as its adapter reads the
+ *  topic's cell (sdk/system/bus.ts) without loading the app. */
+export type AppServicePropertyValue<P> = P extends PropDesc<infer T, infer _RO> ? HostOf<T> : never;
 
 /** A value's fields as the host sees them. */
 export type FieldsOf<V extends ValueDesc> = ArgsOf<V["allFields"]>;
@@ -806,7 +872,7 @@ type HostCtorKeys<C> = {
 export type StaticsImpl<V extends ValueDesc> = {
   readonly statics: { readonly [K in keyof V["statics"]]: MethodImpl<V["statics"][K]> };
 } & ([HostKeys<V["staticProps"]>] extends [never]
-  ? {}
+  ? NoMembers
   : {
       readonly staticProps: {
         readonly [K in HostKeys<V["staticProps"]>]: () => Awaitable<
@@ -815,21 +881,21 @@ export type StaticsImpl<V extends ValueDesc> = {
       };
     }) &
   ([HostCtorKeys<V["constructors"]>] extends [never]
-    ? {}
+    ? NoMembers
     : {
         readonly constructors: {
           readonly [K in HostCtorKeys<V["constructors"]>]: CtorImpl<V, V["constructors"][K]>;
         };
       }) &
   ([HostKeys<V["methods"]>] extends [never]
-    ? {}
+    ? NoMembers
     : {
         readonly methods: {
           readonly [K in HostKeys<V["methods"]>]: SelfMethodImpl<V, V["methods"][K]>;
         };
       }) &
   ([HostKeys<V["props"]>] extends [never]
-    ? {}
+    ? NoMembers
     : {
         readonly props: {
           readonly [K in HostKeys<V["props"]>]: (
@@ -856,7 +922,7 @@ export type ClassImpl<C extends ClassDesc> = {
     // ClassDesc (either kind) may be.
     [C["listeners"]] extends ["host"]
     ? // Wired at once (`wire`), or lazily per event (`events`).
-        | { readonly wire: (fire: Fire<AllEvents<C>>) => void | (() => void) }
+        | { readonly wire: (fire: Fire<AllEvents<C>>) => undefined | (() => void) }
         | {
             readonly wire?: never;
             readonly events: {
@@ -871,7 +937,7 @@ export type ClassImpl<C extends ClassDesc> = {
       : // Method syntax, so a concrete class's wire (its own events) fits the
         // erased one: a class naming itself (`classRef`, `Menu.items`) has
         // an erased ClassDesc as its return type.
-        { wire?(fire: Fire<AllEvents<C>>): void | (() => void) });
+        { wire?(fire: Fire<AllEvents<C>>): undefined | (() => void) });
 
 const INSTANCE: unique symbol = Symbol("wren-binding-instance");
 

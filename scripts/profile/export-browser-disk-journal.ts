@@ -24,9 +24,12 @@ function existingDatabase(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name);
     request.onupgradeneeded = () => request.transaction?.abort();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
       reject(request.error || new Error("Linux disk database is unavailable"));
+    };
   });
 }
 
@@ -34,9 +37,15 @@ function read<T>(db: IDBDatabase, run: (store: IDBObjectStore) => IDBRequest<T>)
   return new Promise((resolve, reject) => {
     const tx = db.transaction("chunks", "readonly");
     const request = run(tx.objectStore("chunks"));
-    tx.oncomplete = () => resolve(request.result);
-    tx.onabort = () => reject(tx.error || new Error("Linux disk read aborted"));
-    tx.onerror = () => reject(tx.error || new Error("Linux disk read failed"));
+    tx.oncomplete = () => {
+      resolve(request.result);
+    };
+    tx.onabort = () => {
+      reject(tx.error || new Error("Linux disk read aborted"));
+    };
+    tx.onerror = () => {
+      reject(tx.error || new Error("Linux disk read failed"));
+    };
   });
 }
 
@@ -62,7 +71,7 @@ async function* chunks(): AsyncGenerator<DiskJournalChunk> {
       const paths = keys.filter((key): key is string => typeof key === "string");
       if (paths.length !== keys.length) throw new TypeError("Linux disk key is not a path");
       for (const key of paths.sort()) {
-        const blob = await read(db, (store) => store.get(key));
+        const blob: unknown = await read(db, (store) => store.get(key));
         if (!(blob instanceof Blob)) throw new TypeError("Linux disk chunk changed during export");
         yield { mode, path: key, blob };
       }

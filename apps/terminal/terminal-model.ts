@@ -35,7 +35,7 @@ export function providerById(id: string): ProviderMeta | undefined {
   return PROVIDER_META.find((p) => p.id === id);
 }
 
-export function isProvider(id: string | undefined | null): boolean {
+export function isProvider(id: unknown): id is string {
   return PROVIDER_META.some((p) => p.id === id);
 }
 
@@ -44,9 +44,10 @@ export function isProvider(id: string | undefined | null): boolean {
  *  localStorage string and hands it in. */
 export function parseTabDefaults(raw: string | null): TabDefaults {
   try {
-    const d = JSON.parse(raw || "{}");
+    const d: unknown = JSON.parse(raw || "{}");
+    const candidate = d !== null && typeof d === "object" && "shell" in d ? d.shell : undefined;
     // `remote` needs a peer pubkey — never a persisted default.
-    const shell = d.shell === "remote" || !isProvider(d.shell) ? "ash" : d.shell;
+    const shell = candidate === "remote" || !isProvider(candidate) ? "ash" : candidate;
     return {
       shell,
     };

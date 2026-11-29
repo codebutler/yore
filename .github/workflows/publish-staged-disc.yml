@@ -1,0 +1,129 @@
+# Publish a disc package that was built outside CI.
+#
+# Some discs are built from sources only a local machine can read (the 1980
+# DIME files and the phone-directory dumps live on a NAS), and that machine
+# has no R2 credentials. The built ISO and its build report are attached to a
+# prerelease of this repository; this workflow downloads both, checks the
+# ISO's length and sha256 against the report, uploads it to R2 as the next
+# channel version, and flips `latest.json`, exactly as the disc workflows do.
+#
+# Staging (local):
+#   gh release create disc-<pkg> --prerelease --title "Staged disc <pkg>" \
+#     --notes "staging only" <pkg>.iso <pkg>.iso.json
+#   gh workflow run publish-staged-disc.yml -f package=<pkg>
+# The asset names must be exactly `<pkg>.iso` and `<pkg>.iso.json` (the report
+# written by the disc's build script: { bytes, sha256, … }). Delete the
+# release once the run has published.
+name: Publish staged disc
+
+on:
+  # Manual only: publishing a disc changes every user's install.
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Package id (e.g. atlas-1980); the release tag is disc-<package>"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: publish-staged-disc-${{ inputs.package }}
+
+jobs:
+  publish:
+    runs-on: [self-hosted, linux, ARM64, lima]
+    timeout-minutes: 30
+    steps:
+      # The pointer step runs `node -e`; the runner's ambient node is v20.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check the package id
+        env:
+          PKG: ${{ inputs.package }}
+        run: |
+          [[ "$PKG" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "bad package id: $PKG"; exit 1; }
+
+      - name: Download the staged disc
+        env:
+          PKG: ${{ inputs.package }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p staged
+          api="https://api.github.com/repos/$REPO"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$api/releases/tags/disc-$PKG" > staged/release.json
+          for name in "$PKG.iso" "$PKG.iso.json"; do
+            id=$(NAME="$name" node -pe 'const r = JSON.parse(require("fs").readFileSync("staged/release.json", "utf8")); const a = r.assets.find((x) => x.name === process.env.NAME); if (!a) throw new Error("no asset " + process.env.NAME); a.id')
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
+              "$api/releases/assets/$id" -o "staged/$name"
+          done
+          ls -l staged
+
+      - name: Verify against the build report
+        env:
+          PKG: ${{ inputs.package }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const pkg = process.env.PKG;
+            const r = JSON.parse(fs.readFileSync(`staged/${pkg}.iso.json`, "utf8"));
+            const bytes = fs.statSync(`staged/${pkg}.iso`).size;
+            const hash = crypto.createHash("sha256");
+            const fd = fs.openSync(`staged/${pkg}.iso`, "r");
+            const buf = Buffer.alloc(1 << 24);
+            for (let n; (n = fs.readSync(fd, buf)) > 0; ) hash.update(buf.subarray(0, n));
+            const sha256 = hash.digest("hex");
+            if (bytes !== r.bytes || sha256 !== r.sha256)
+              throw new Error(`mismatch: got ${bytes} ${sha256}, report says ${r.bytes} ${r.sha256}`);
+            console.log(`verified ${pkg}: ${bytes} bytes, sha256 ${sha256}`);
+          '
+
+      - name: Resolve channel version
+        id: params
+        env:
+          PKG: ${{ inputs.package }}
+        run: |
+          current=$(curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$PKG/latest.json" 2>/dev/null \
+            | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null || echo 0)
+          echo "version=$(( current + 1 ))" >> "$GITHUB_OUTPUT"
+          echo "publishing $PKG v$(( current + 1 ))"
+
+      # The apt rclone is too old for R2 (501s), so install the upstream build.
+      - name: Install rclone (S3 → R2)
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Upload to R2 + publish channel pointer
+        env:
+          PKG: ${{ inputs.package }}
+          VERSION: ${{ steps.params.outputs.version }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+        run: |
+          # --no-check-dest: a first publish of a new key 403s on rclone's HEAD
+          # (see .claude/rules/disc-packages.md). --s3-no-check-bucket: the R2
+          # token can't HeadBucket.
+          rclone copyto "staged/$PKG.iso" "r2:pc-packages/$PKG/$VERSION.iso" \
+            --no-check-dest --s3-no-check-bucket --s3-chunk-size 64M -v
+          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/$PKG/$VERSION.iso" \
+            | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
+          node -e '
+            const fs = require("node:fs");
+            const pkg = process.env.PKG;
+            const { bytes, sha256 } = JSON.parse(fs.readFileSync(`staged/${pkg}.iso.json`, "utf8"));
+            const version = Number(process.env.VERSION);
+            const url = `https://pc-previews.eric-c6b.workers.dev/packages/${pkg}/${version}.iso`;
+            fs.writeFileSync("staged/latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
+          '
+          rclone copyto staged/latest.json "r2:pc-packages/$PKG/latest.json" \
+            --no-check-dest --s3-no-check-bucket -v
+          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$PKG/latest.json" | tee -a "$GITHUB_STEP_SUMMARY"

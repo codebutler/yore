@@ -41,6 +41,8 @@ export function serveCtlVsock(
   opts: { port?: number } = {},
 ): () => void {
   const port = opts.port ?? CTL_PORT;
-  device.listen(port, (conn) => handleCtlConnection(conn, seams));
+  device.listen(port, (conn) => {
+    handleCtlConnection(conn, seams);
+  });
   return () => device.unlisten?.(port);
 }

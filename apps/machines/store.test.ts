@@ -1,5 +1,9 @@
 import { test, expect } from "bun:test";
 import {
+  bindFileSystem,
+  type FileSystemHost,
+} from "../../sdk/system/files/internal/files-binding.ts";
+import {
   dedupeName,
   isVmRecord,
   makeVmRecord,
@@ -9,7 +13,8 @@ import {
   vmJsonPath,
   vmSnapshotPath,
   vmDiskPath,
-  VMS_DIR,
+  vmNvramPath,
+  vmsDir,
 } from "./store.ts";
 
 test("dedupeName returns base when free", () => {
@@ -90,12 +95,21 @@ test("makeVmRecord builds a full record", () => {
   });
 });
 
-test("vm paths nest under /Home/Library/Machines/vms", () => {
-  expect(VMS_DIR).toBe("/Home/Library/Machines/vms");
-  expect(vmDir("abc")).toBe("/Home/Library/Machines/vms/abc");
-  expect(vmJsonPath("abc")).toBe("/Home/Library/Machines/vms/abc/vm.json");
-  expect(vmSnapshotPath("abc")).toBe("/Home/Library/Machines/vms/abc/snapshot");
-  expect(vmDiskPath("abc")).toBe("/Home/Library/Machines/vms/abc/disks/hda");
+test("vm paths nest under Machines' data folder", () => {
+  const release = bindFileSystem({
+    appDataFolder: (id: string) => `/Home/Library/${id}`,
+    invalidate() {},
+  } as unknown as FileSystemHost);
+  try {
+    expect(vmsDir()).toBe("/Home/Library/machines/vms");
+    expect(vmDir("abc")).toBe("/Home/Library/machines/vms/abc");
+    expect(vmJsonPath("abc")).toBe("/Home/Library/machines/vms/abc/vm.json");
+    expect(vmSnapshotPath("abc")).toBe("/Home/Library/machines/vms/abc/snapshot");
+    expect(vmDiskPath("abc")).toBe("/Home/Library/machines/vms/abc/disks/hda");
+    expect(vmNvramPath("abc")).toBe("/Home/Library/machines/vms/abc/nvram");
+  } finally {
+    release();
+  }
 });
 
 test("isVmRecord accepts a full record and rejects junk", () => {

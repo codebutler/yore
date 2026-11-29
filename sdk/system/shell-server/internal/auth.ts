@@ -13,9 +13,45 @@ import {
 
 const SIG_RE = /^[0-9a-f]{128}$/;
 
+function isHelloPayload(value: unknown): value is HelloPayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    typeof value.v === "number" &&
+    "hostname" in value &&
+    typeof value.hostname === "string" &&
+    "pubkey" in value &&
+    typeof value.pubkey === "string" &&
+    "serving" in value &&
+    typeof value.serving === "boolean" &&
+    "ts" in value &&
+    typeof value.ts === "number" &&
+    "sig" in value &&
+    typeof value.sig === "string"
+  );
+}
+
+function isDecidePayload(value: unknown): value is DecidePayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    typeof value.v === "number" &&
+    "reqId" in value &&
+    typeof value.reqId === "string" &&
+    "ok" in value &&
+    typeof value.ok === "boolean" &&
+    (!("sid" in value) || value.sid === undefined || typeof value.sid === "string") &&
+    (!("error" in value) || value.error === undefined || typeof value.error === "string") &&
+    "sig" in value &&
+    typeof value.sig === "string"
+  );
+}
+
 /** Verify an announcement before it can identify a serving host. */
 export async function verifyHello(
-  payload: HelloPayload,
+  payload: unknown,
   transportPeerId: string,
   seen: Map<string, number>,
   now = Date.now(),
@@ -26,14 +62,11 @@ export async function verifyHello(
     dbg("hello reject", transportPeerId, reason);
     return false;
   };
-  if (!payload || typeof payload !== "object") return reject("malformed");
+  if (!isHelloPayload(payload)) return reject("malformed");
   if (payload.v !== PROTOCOL_VERSION) return reject("version");
   if (
-    typeof payload.hostname !== "string" ||
     !PUBKEY_RE.test(payload.pubkey) ||
-    typeof payload.serving !== "boolean" ||
     !Number.isSafeInteger(payload.ts) ||
-    typeof payload.sig !== "string" ||
     !SIG_RE.test(payload.sig) ||
     !transportPeerId
   )
@@ -64,7 +97,7 @@ export async function verifyHello(
 
 /** Verify a reply against the host chosen for this pending request. */
 export async function verifyDecision(
-  payload: DecidePayload,
+  payload: unknown,
   from: string,
   to: string,
   expectedHostPubkey: string,
@@ -74,13 +107,10 @@ export async function verifyDecision(
     dbg("decide reject", from, reason);
     return false;
   };
-  if (!payload || typeof payload !== "object") return reject("malformed");
+  if (!isDecidePayload(payload)) return reject("malformed");
   if (payload.v !== PROTOCOL_VERSION) return reject("version");
   if (
     payload.reqId !== expectedReqId ||
-    typeof payload.ok !== "boolean" ||
-    (payload.sid !== undefined && typeof payload.sid !== "string") ||
-    (payload.error !== undefined && typeof payload.error !== "string") ||
     (payload.ok && !payload.sid) ||
     !SIG_RE.test(payload.sig) ||
     !from ||

@@ -1,12 +1,12 @@
+import { TestWidgetNode } from "../../gui/internal/test-widget-node.ts";
 import { expect, test } from "bun:test";
-import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import type { WidgetId } from "./types.ts";
 
 test("scene applies real kernel batches and preserves identities during reorder", () => {
-  const root = new WidgetNode("column");
-  const a = new WidgetNode("label").content({ text: "A" });
-  const b = new WidgetNode("label").content({ text: "B" });
+  const root = new TestWidgetNode("column");
+  const a = new TestWidgetNode("text").content({ text: "A" });
+  const b = new TestWidgetNode("text").content({ text: "B" });
   root.append(a);
   root.append(b);
   const scene = new RetainedScene(root.snapshot());
@@ -26,10 +26,10 @@ test("scene applies real kernel batches and preserves identities during reorder"
 });
 
 test("moving between parents survives disposal of the old owner", () => {
-  const root = new WidgetNode("column"),
-    a = new WidgetNode("row"),
-    b = new WidgetNode("row"),
-    leaf = new WidgetNode("label");
+  const root = new TestWidgetNode("column"),
+    a = new TestWidgetNode("row"),
+    b = new TestWidgetNode("row"),
+    leaf = new TestWidgetNode("text");
   a.append(leaf);
   root.append(a);
   root.append(b);
@@ -47,16 +47,18 @@ test("moving between parents survives disposal of the old owner", () => {
 });
 
 test("subtree structure revisions ignore sibling edits and follow moved children", () => {
-  const root = new WidgetNode("column");
-  const left = new WidgetNode("row");
-  const right = new WidgetNode("row");
-  const leaf = new WidgetNode("label");
+  const root = new TestWidgetNode("column");
+  const left = new TestWidgetNode("row");
+  const right = new TestWidgetNode("row");
+  const leaf = new TestWidgetNode("text");
   left.append(leaf);
   root.append(left);
   root.append(right);
   const scene = new RetainedScene(root.snapshot());
   const beforeLeft = scene.structureRevisionFor(left.id);
-  scene.apply([{ type: "children", id: right.id, children: [new WidgetNode("label").snapshot()] }]);
+  scene.apply([
+    { type: "children", id: right.id, children: [new TestWidgetNode("text").snapshot()] },
+  ]);
   expect(scene.structureRevisionFor(left.id)).toBe(beforeLeft);
   const beforeRight = scene.structureRevisionFor(right.id);
   scene.apply([{ type: "children", id: right.id, children: [leaf.snapshot()] }]);
@@ -66,8 +68,8 @@ test("subtree structure revisions ignore sibling edits and follow moved children
 });
 
 test("detached nodes remain reusable but leave traversal until reattached", () => {
-  const root = new WidgetNode("column"),
-    leaf = new WidgetNode("label");
+  const root = new TestWidgetNode("column"),
+    leaf = new TestWidgetNode("text");
   root.append(leaf);
   const scene = new RetainedScene(root.snapshot());
   const original = scene.get(leaf.id);
@@ -83,28 +85,30 @@ test("detached nodes remain reusable but leave traversal until reattached", () =
   expect(scene.size).toBe(0);
   scene.dispose();
   scene.dispose();
-  expect(() => scene.apply([])).toThrow("disposed");
+  expect(() => {
+    scene.apply([]);
+  }).toThrow("disposed");
 });
 
 test("invalid child graphs fail before modifying parentage", () => {
-  const root = new WidgetNode("column"),
-    leaf = new WidgetNode("label");
+  const root = new TestWidgetNode("column"),
+    leaf = new TestWidgetNode("text");
   root.append(leaf);
   const scene = new RetainedScene(root.snapshot());
-  expect(() =>
-    scene.apply([{ type: "children", id: root.id, children: [leaf.snapshot(), leaf.snapshot()] }]),
-  ).toThrow("Duplicate");
-  expect(() =>
-    scene.apply([{ type: "children", id: leaf.id, children: [root.snapshot()] }]),
-  ).toThrow("cyclic");
+  expect(() => {
+    scene.apply([{ type: "children", id: root.id, children: [leaf.snapshot(), leaf.snapshot()] }]);
+  }).toThrow("Duplicate");
+  expect(() => {
+    scene.apply([{ type: "children", id: leaf.id, children: [root.snapshot()] }]);
+  }).toThrow("cyclic");
   expect(scene.get(root.id).children).toEqual([leaf.id]);
   scene.dispose();
 });
 
 test("the revision advances only when a patch changes the scene", () => {
-  const root = new WidgetNode("column");
-  const handle = new WidgetNode("row").paint({ opacity: 0, pointerEvents: "none" });
-  const label = new WidgetNode("label").content({ text: "A" });
+  const root = new TestWidgetNode("column");
+  const handle = new TestWidgetNode("row").paint({ opacity: 0, pointerEvents: "none" });
+  const label = new TestWidgetNode("text").content({ text: "A" });
   root.append(handle);
   root.append(label);
   const scene = new RetainedScene(root.snapshot());
@@ -124,10 +128,10 @@ test("the revision advances only when a patch changes the scene", () => {
 });
 
 test("a re-sent unchanged child keeps its state and children objects; a changed one does not", () => {
-  const root = new WidgetNode("column"),
-    a = new WidgetNode("row"),
-    leaf = new WidgetNode("label").content({ text: "A" }),
-    b = new WidgetNode("label").content({ text: "B" });
+  const root = new TestWidgetNode("column"),
+    a = new TestWidgetNode("row"),
+    leaf = new TestWidgetNode("text").content({ text: "A" }),
+    b = new TestWidgetNode("text").content({ text: "B" });
   a.append(leaf);
   root.append(a);
   root.append(b);
@@ -170,15 +174,17 @@ test("a re-sent unchanged child keeps its state and children objects; a changed 
 });
 
 test("the change log names what each batch touched, and admits when it no longer reaches", () => {
-  const root = new WidgetNode("column"),
-    a = new WidgetNode("label").content({ text: "A" }),
-    b = new WidgetNode("label").content({ text: "B" }),
-    c = new WidgetNode("label").content({ text: "C" });
+  const root = new TestWidgetNode("column"),
+    a = new TestWidgetNode("text").content({ text: "A" }),
+    b = new TestWidgetNode("text").content({ text: "B" }),
+    c = new TestWidgetNode("text").content({ text: "C" });
   root.append(a);
   root.append(b);
   const scene = new RetainedScene(root.snapshot());
-  const ids = (revision: number) => [...(scene.changesSince(revision) ?? [])].sort();
-  const sorted = (...list: WidgetId[]) => [...list].sort();
+  const compareIds = (a: WidgetId, b: WidgetId) =>
+    String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
+  const ids = (revision: number) => [...(scene.changesSince(revision) ?? [])].sort(compareIds);
+  const sorted = (...list: WidgetId[]) => [...list].sort(compareIds);
   expect(ids(scene.revision)).toEqual([]);
   expect(scene.changesSince(scene.revision + 1)).toBeNull();
   // A state patch touches its node.
@@ -211,7 +217,7 @@ test("the change log names what each batch touched, and admits when it no longer
   // Past the log's reach a reader is told to look at everything.
   const early = scene.revision;
   for (let i = 0; i < 300; i++)
-    scene.apply([{ type: "content", id: c.id, changes: { text: `C${i}` } }]);
+    scene.apply([{ type: "content", id: c.id, changes: { text: `C${String(i)}` } }]);
   expect(scene.changesSince(early)).toBeNull();
   expect(ids(scene.revision - 1)).toEqual([c.id]);
   scene.dispose();

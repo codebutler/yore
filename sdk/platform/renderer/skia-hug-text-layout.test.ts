@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -29,7 +30,10 @@ const card = (...children: (Text | Box)[]) =>
 const body = (value: string) => new Text(value).style("inline").preWrap();
 
 function layOut(container: Box) {
-  const surface = kit.MakeSurface(800, 600)!;
+  const surface = requireFixture(
+    kit.MakeSurface(800, 600),
+    "skia-hug-text-layout.test.ts:32: expected kit.MakeSurface(800, 600)",
+  );
   const text = new SkiaText(kit, { ui: font, mono: font });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({ frame: { name: "toasts", noTitlebar: true, width: 800, height: 600 } });

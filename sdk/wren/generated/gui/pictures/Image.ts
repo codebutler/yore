@@ -11,7 +11,7 @@ export const Image = defineClass("Image", {
   module: "gui/pictures",
   wire: "gui/pictures.Image",
   description:
-    "A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.",
+    "A picture, from an address (a file path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.",
   docs: '```wren\nimport "gui/pictures" for Image\nvar logo = Image.new().source("img/icons/pixelarticons/brush.svg").lazy().pixelated()\nSystem.print(logo.fit) //> contain\n```',
   extends: Widget,
   constructors: {
@@ -28,18 +28,22 @@ export const Image = defineClass("Image", {
     }),
     file: prop(
       t.optional(t.string),
-      "Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.",
+      "Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.",
       { wren: { get: "return this.getFile()", set: "this.file(value)" } },
     ),
     lazy: prop(
       t.bool,
       "Loads the picture only once it is near the view (or, given false, at once).",
-      { wren: { get: "return this.isLazy()", set: "this.lazy(value)" } },
+      { wren: { get: "return this.isLazy()", set: "this.lazy(value)" }, reads: t.bool },
     ),
     fit: prop(
       t.enum(["contain", "cover", "fill"]),
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
-      { wren: { get: "return this.getFit()", set: "this.fit(value)" }, bind: "bindFit" },
+      {
+        wren: { get: "return this.getFit()", set: "this.fit(value)" },
+        bind: "bindFit",
+        reads: t.enum(["contain", "cover", "fill"]),
+      },
     ),
   },
   methods: {
@@ -53,7 +57,7 @@ export const Image = defineClass("Image", {
     file: method(
       { path: t.optional(t.string) },
       t.void,
-      "Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.",
+      "Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.",
       { fluent: true, nowait: true },
     ),
     getFile: method({}, t.optional(t.string), "The picture file shown, or null."),

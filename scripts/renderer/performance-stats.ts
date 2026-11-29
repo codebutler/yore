@@ -3,14 +3,14 @@ export function summarize(values: readonly number[]) {
   if (!values.length || values.some((value) => !Number.isFinite(value) || value < 0))
     throw new Error("Expected nonempty, finite, nonnegative samples");
   const sorted = [...values].sort((a, b) => a - b);
-  const percentile = (p: number) => sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)]!;
+  const percentile = (p: number) => sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
   return {
     count: values.length,
-    min: sorted[0]!,
+    min: sorted[0],
     median: percentile(0.5),
     p95: percentile(0.95),
     p99: percentile(0.99),
-    max: sorted.at(-1)!,
+    max: sorted[sorted.length - 1],
     mean: values.reduce((sum, value) => sum + value, 0) / values.length,
   };
 }
@@ -75,11 +75,11 @@ export function frameCadence(timestamps: readonly number[], refreshHz: number) {
     throw new Error("Expected a positive refresh rate");
   if (
     timestamps.length < 2 ||
-    timestamps.some((time, i) => !Number.isFinite(time) || (i > 0 && time <= timestamps[i - 1]!))
+    timestamps.some((time, i) => !Number.isFinite(time) || (i > 0 && time <= timestamps[i - 1]))
   )
     throw new Error("Expected at least two increasing frame timestamps");
   const interval = 1000 / refreshHz;
-  const gaps = timestamps.slice(1).map((time, i) => time - timestamps[i]!);
+  const gaps = timestamps.slice(1).map((time, i) => time - timestamps[i]);
   return {
     refreshHz,
     gaps: summarize(gaps),

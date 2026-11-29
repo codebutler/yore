@@ -1,4 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
+import { registerWindowSystemAdapter } from "../../../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../../../gui/internal/testing/window-system-double.ts";
+import { afterEach, describe, expect, test } from "bun:test";
 import { Input, Window } from "../../../gui/toolkit.ts";
 import { recordingEnvironment, recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
@@ -24,6 +28,11 @@ function callbacks() {
     changed: () => changed,
   };
 }
+
+const adapterReleases: Array<() => void> = [];
+afterEach(() => {
+  for (const release of adapterReleases.splice(0).reverse()) release();
+});
 
 function fakeWindow(options: {
   app: string;
@@ -60,7 +69,7 @@ function fakeWindow(options: {
     input?: (value: boolean) => void;
     dispose?: () => void;
   } = {};
-  const window = {
+  const facade = {
     _presentationAlive: () => lifecycle !== "disposed",
     get lifecycle() {
       return lifecycle;
@@ -106,7 +115,9 @@ function fakeWindow(options: {
       lifecycle = "disposed";
       hooks.dispose?.();
     },
-  } as unknown as Window;
+  };
+  const window: Window = facade as unknown as Window;
+  adapterReleases.push(registerWindowSystemAdapter(window, windowSystemDouble(facade)));
   return {
     window,
     hooks,
@@ -116,7 +127,9 @@ function fakeWindow(options: {
     released: () => released,
     state: () => state,
     zIndex: () => zIndex,
-    dispose: () => window.dispose(),
+    dispose: () => {
+      window.dispose();
+    },
   };
 }
 
@@ -278,7 +291,9 @@ describe("DesktopWindowSystem", () => {
     try {
       system.bringToFront(dialog.window);
       system.bringToFront(owner.window);
-      expect(owner.zIndex()).toBeLessThan(dialog.zIndex()!);
+      expect(owner.zIndex()).toBeLessThan(
+        requireFixture(dialog.zIndex(), "activation.test.ts:281: expected dialog.zIndex()"),
+      );
       expect(owner.state().active).toBe(true);
     } finally {
       system.dispose();
@@ -310,6 +325,58 @@ describe("DesktopWindowSystem", () => {
       expect(text.released()).toBe(before.text + 1);
       expect(tools.released()).toBe(before.tools + 1);
       expect(calc.released()).toBe(before.calc + 1);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  // A tool window (a dock panel's float) is part of its owner, as a sheet
+  // is: pressing it does not paint the owner inactive, and it is active
+  // exactly while its owner is.
+  test("an owned tool window shares its owner's active look", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const burst = fakeWindow({ app: "burst", left: 0 });
+    const tools = fakeWindow({ app: "burst", left: 220 });
+    const calc = fakeWindow({ app: "calc", left: 440 });
+    system.register(burst.window);
+    system.register(tools.window);
+    system.register(calc.window);
+    system.setOwner(tools.window, burst.window, { tool: true });
+    try {
+      system.bringToFront(burst.window);
+      expect(burst.state().active).toBe(true);
+      expect(tools.state().active).toBe(true);
+      // A press in the tool window: the owner keeps its look.
+      system.activateFromPress(tools.window, 1);
+      expect(burst.state().active).toBe(true);
+      expect(tools.state().active).toBe(true);
+      // Another app's window: both go inactive, and come back together.
+      system.bringToFront(calc.window);
+      expect(burst.state().active).toBe(false);
+      expect(tools.state().active).toBe(false);
+      system.bringToFront(burst.window);
+      expect(tools.state().active).toBe(true);
+      expect(calc.state().active).toBe(false);
+      system.deactivateDesktop();
+      expect(burst.state().active).toBe(false);
+      expect(tools.state().active).toBe(false);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  test("an owned window that is not a tool window still takes the active look", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const text = fakeWindow({ app: "text", left: 0 });
+    const editor = fakeWindow({ app: "text", left: 220 });
+    system.register(text.window);
+    system.register(editor.window);
+    system.setOwner(editor.window, text.window);
+    try {
+      system.bringToFront(text.window);
+      system.bringToFront(editor.window);
+      expect(text.state().active).toBe(false);
+      expect(editor.state().active).toBe(true);
     } finally {
       system.dispose();
     }
@@ -350,17 +417,17 @@ describe("DesktopWindowSystem", () => {
     system.register(member);
     try {
       system.bringToFront(member);
-      recording.renderer.mounts[1]!.inputs.observeFocus({ id: field.id, focused: true });
+      recording.renderer.mounts[1].inputs.observeFocus({ id: field.id, focused: true });
       system.bringToFront(lead);
       expect(recording.renderer.focusRequests.at(-1)?.id).toBeNull();
-      recording.renderer.mounts[1]!.inputs.observeFocus({ id: field.id, focused: false });
+      recording.renderer.mounts[1].inputs.observeFocus({ id: field.id, focused: false });
       recording.renderer.focusRequests.length = 0;
       system.bringToFront(member);
       recording.scheduler.advance(0);
       expect(recording.renderer.focusRequests.map((request) => request.id)).toEqual([field.id]);
     } finally {
       system.dispose();
-      recording.environment.dispose?.();
+      recording.environment.dispose();
     }
   });
 
@@ -399,8 +466,12 @@ describe("DesktopWindowSystem", () => {
     const receipt = system.bringToFront(sibling.window);
 
     expect(receipt?.current()).toBe(true);
-    expect(owner.zIndex()).toBeLessThan(lead.zIndex()!);
-    expect(lead.zIndex()).toBeLessThan(sibling.zIndex()!);
+    expect(owner.zIndex()).toBeLessThan(
+      requireFixture(lead.zIndex(), "activation.test.ts:402: expected lead.zIndex()"),
+    );
+    expect(lead.zIndex()).toBeLessThan(
+      requireFixture(sibling.zIndex(), "activation.test.ts:403: expected sibling.zIndex()"),
+    );
     expect(lead.state().active).toBe(true);
     expect(sibling.state().active).toBe(true);
     expect(unrelated.state().active).toBe(false);
@@ -564,7 +635,9 @@ describe("DesktopWindowSystem", () => {
       if (!selected) throw new Error("input cleanup failed");
     };
 
-    expect(() => registration.unregister()).toThrow("input cleanup failed");
+    expect(() => {
+      registration.unregister();
+    }).toThrow("input cleanup failed");
     expect(system.windows()).toEqual([]);
     expect(system.activeWindow()).toBeNull();
     expect(system.registration(target.window)).toBeNull();
@@ -574,7 +647,9 @@ describe("DesktopWindowSystem", () => {
 
     scheduler.advance(20);
     expect(delayed).toBe(0);
-    expect(() => registration.unregister()).not.toThrow();
+    expect(() => {
+      registration.unregister();
+    }).not.toThrow();
     system.dispose();
     scheduler.dispose();
   });
@@ -650,7 +725,9 @@ describe("DesktopWindowSystem", () => {
       throw new Error("disposed state must not be read");
     };
 
-    expect(() => system.focusPrevious()).not.toThrow();
+    expect(() => {
+      system.focusPrevious();
+    }).not.toThrow();
     expect(fallback.state().active).toBe(true);
     system.dispose();
     scheduler.dispose();
@@ -683,7 +760,9 @@ describe("DesktopWindowSystem", () => {
       leadRegistration.unregister();
       system.show(later.window, { bringToFront: false });
     };
-    later.hooks.dispose = () => laterRegistration.unregister();
+    later.hooks.dispose = () => {
+      laterRegistration.unregister();
+    };
 
     expect(await system.close(lead.window)).toBe(false);
     expect(lead.window.lifecycle).toBe("disposed");
@@ -702,14 +781,16 @@ describe("DesktopWindowSystem", () => {
       windowClosing: () => accepted++,
     });
     const registration = system.register(target.window);
-    target.hooks.dispose = () => registration.unregister();
-    setWindowClosePrompt(target.window, async () => false);
+    target.hooks.dispose = () => {
+      registration.unregister();
+    };
+    setWindowClosePrompt(target.window, () => fixturePromise(() => false));
 
     expect(await system.close(target.window)).toBe(false);
     expect(accepted).toBe(0);
     expect(target.window.lifecycle).toBe("mounted");
 
-    setWindowClosePrompt(target.window, async () => true);
+    setWindowClosePrompt(target.window, () => fixturePromise(() => true));
     expect(await system.close(target.window)).toBe(true);
     expect(accepted).toBe(1);
     expect(target.window.lifecycle).toBe("disposed");

@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { RecordingSurface, replayCommands } from "./recording-surface.ts";
-import type { PaintSpec } from "./surfaces.ts";
+import {
+  replayPicture,
+  type DrawingBackend,
+  type PaintSpec,
+  type PathSpec,
+  type PictureCommand,
+} from "./surfaces.ts";
 
 const paint = (color: string): PaintSpec => ({
   color,
@@ -73,4 +79,59 @@ test("an image recorded as a byte count alone cannot be replayed and is skipped"
   const second = new RecordingSurface();
   replayCommands(second.begin(1), first.end(1));
   expect(second.end(1)).toEqual([]);
+});
+
+test("picture replay preserves method lookup order, receiver and optional argument count", () => {
+  const surface = new RecordingSurface();
+  const backend = surface.begin(1);
+  const calls: string[] = [];
+  const path: PathSpec = { kind: "verbs", verbs: [0, 1, 2], fill: "winding" };
+  const failure = new Error("clip failed");
+  Object.defineProperty(backend, "clipPath", {
+    get() {
+      calls.push("method");
+      return function (this: DrawingBackend, ...args: Parameters<DrawingBackend["clipPath"]>) {
+        expect(this).toBe(backend);
+        expect(args[0]).toBe(path);
+        calls.push(String(args.length));
+        if (args[2] === "stop") throw failure;
+      };
+    },
+  });
+  const command = (args: Parameters<DrawingBackend["clipPath"]>): PictureCommand => ({
+    get op(): "clipPath" {
+      calls.push("op");
+      return "clipPath";
+    },
+    get args() {
+      calls.push("args");
+      return args;
+    },
+  });
+  let caught: unknown;
+  try {
+    replayPicture(backend, [
+      command([path, false]),
+      command([path, true, undefined]),
+      command([path, true, "stop"]),
+      command([path, false]),
+    ]);
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+  expect(calls).toEqual([
+    "op",
+    "method",
+    "args",
+    "2",
+    "op",
+    "method",
+    "args",
+    "3",
+    "op",
+    "method",
+    "args",
+    "3",
+  ]);
 });

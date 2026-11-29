@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -100,7 +101,10 @@ function fixture(fonts?: LoadedCoreFonts, missing?: readonly number[]) {
     },
   };
   const text = new SkiaText(tracked, fonts ?? { ui: face });
-  const surface = kit.MakeSurface(240, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(240, 80),
+    "skia-paragraph-cache.test.ts:103: expected kit.MakeSurface(240, 80)",
+  );
   const canvas = surface.getCanvas();
   const paint = new kit.Paint();
   paint.setColor(kit.WHITE);
@@ -109,13 +113,16 @@ function fixture(fonts?: LoadedCoreFonts, missing?: readonly number[]) {
   const pixels = () => {
     const image = surface.makeImageSnapshot();
     try {
-      return image.readPixels(0, 0, {
-        width: 240,
-        height: 80,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return requireFixture(
+        image.readPixels(0, 0, {
+          width: 240,
+          height: 80,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-paragraph-cache.test.ts:112: expected image.readPixels(0, 0, { width: 240, height: 80, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+      );
     } finally {
       image.delete();
     }
@@ -145,9 +152,9 @@ function fixture(fonts?: LoadedCoreFonts, missing?: readonly number[]) {
 
 function intercept(canvas: SkiaCanvas, draw: SkiaCanvas["drawParagraph"]): SkiaCanvas {
   return new Proxy(canvas, {
-    get(target, key) {
+    get(target, key): unknown {
       if (key === "drawParagraph") return draw;
-      const value = Reflect.get(target, key);
+      const value: unknown = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
@@ -313,7 +320,7 @@ test("a counted frame keeps the working set of the current and previous frame", 
     // spreadsheet's visible cells): none is reshaped after the first frame.
     const frame = (prefix: string) => {
       f.text.beginFrame();
-      for (let i = 0; i < 400; i++) f.draw(prefix + i);
+      for (let i = 0; i < 400; i++) f.draw(prefix + String(i));
     };
     frame("a");
     expect(f.counts.builds).toBe(400);
@@ -341,7 +348,7 @@ test("a counted frame still evicts past the hard retained text bound", () => {
     f.text.beginFrame();
     // Each entry costs about 60k code units (text plus key): the hard bound
     // of 1M holds seventeen, even when all are in the frame's working set.
-    for (let i = 0; i < 20; i++) f.draw("a".repeat(30_000) + i, ellipsis);
+    for (let i = 0; i < 20; i++) f.draw("a".repeat(30_000) + String(i), ellipsis);
     expect(f.counts.builds).toBe(20);
     expect(f.counts.deleted).toBe(3);
     expect(f.text.resourceCount).toBe(18);
@@ -354,7 +361,7 @@ test("retained text/key budget evicts large entries and leaves oversized input t
   const f = fixture();
   try {
     const ellipsis = { ...style, ellipsis: true };
-    for (let i = 0; i < 7; i++) f.draw("a".repeat(6000) + i, ellipsis);
+    for (let i = 0; i < 7; i++) f.draw("a".repeat(6000) + String(i), ellipsis);
     expect(f.counts).toEqual({ builds: 7, layouts: 14, deleted: 2 });
     expect(f.text.resourceCount).toBe(6);
     for (let i = 0; i < 2; i++) f.draw("a".repeat(40_000), ellipsis);
@@ -571,7 +578,9 @@ test("disposal attempts every paragraph and the font owner despite delete failur
     f.failures.set(f.paragraphs[0], first);
     f.failures.set(f.paragraphs[1], undefined); // A thrown undefined must also be preserved.
     f.failures.set(f.providers[0], fontError);
-    const failure = caught(() => f.text.dispose());
+    const failure = caught(() => {
+      f.text.dispose();
+    });
     expect(failure).toBeInstanceOf(AggregateError);
     const errors = (failure as AggregateError).errors;
     expect(errors).toHaveLength(2);
@@ -660,7 +669,9 @@ test("a collection release failure still releases the provider, and both failure
     f.draw();
     f.failures.set(f.collections[0], collectionError);
     f.failures.set(f.providers[0], providerError);
-    const failure = caught(() => f.text.dispose());
+    const failure = caught(() => {
+      f.text.dispose();
+    });
     expect(f.cleanup).toMatchObject({ collections: 1, providers: 1 });
     const flat = (error: unknown): unknown[] =>
       error instanceof AggregateError ? error.errors.flatMap(flat) : [error];

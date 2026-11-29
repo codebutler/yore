@@ -17,7 +17,9 @@ afterStorageTest(() => {
   releaseStorage();
 });
 
-beforeEach(() => mem.clear());
+beforeEach(() => {
+  mem.clear();
+});
 
 test("newChat({ tools: true }) turns tools on", () => {
   const store = createButlerStore();
@@ -56,4 +58,40 @@ test("resetting a chat must pass the NEW tools flag — stale toolsOn() stays fa
   expect(store.toolsOn()).toBe(true);
   store.savePrefs({ tools: store.toolsOn() });
   expect(store.loadPrefs().tools).toBe(true);
+});
+
+test("stored preferences admit declared fields and retain unrelated metadata", () => {
+  const saved = {
+    model: "test",
+    voice: false,
+    tools: true,
+    engine: "webllm",
+    proactive: "tray" as const,
+    proactiveVoice: false,
+    dismissedTips: ["intro"],
+    legacy: { version: 1 },
+  };
+  mem.set("butler:prefs", JSON.stringify(saved));
+  expect(createButlerStore().loadPrefs()).toEqual(saved);
+});
+
+test("malformed stored preference fields use the existing empty preference fallback", () => {
+  for (const stored of [
+    null,
+    [],
+    0,
+    "prefs",
+    { tools: "false" },
+    { model: 2 },
+    { engine: null },
+    { voice: 0 },
+    { proactive: "other" },
+    { proactiveVoice: 1 },
+    { dismissedTips: ["ok", 2] },
+  ]) {
+    mem.set("butler:prefs", JSON.stringify(stored));
+    expect(createButlerStore().loadPrefs()).toEqual({});
+  }
+  mem.set("butler:prefs", "{");
+  expect(createButlerStore().loadPrefs()).toEqual({});
 });

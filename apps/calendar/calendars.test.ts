@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   eventFromText,
@@ -20,17 +21,22 @@ test("a sync-down byte file loads as a calendar event", () => {
 });
 
 test("subscribed calendars reject writes", () => {
-  expect(() =>
+  expect(() => {
     assertWritableCalendar({
       subscription: { source: "/Neighbors/A/Shared/a.ics", host: "A", fetchedAt: 1 },
-    }),
-  ).toThrow("read-only");
-  expect(() => assertWritableCalendar({})).not.toThrow();
+    });
+  }).toThrow("read-only");
+  expect(() => {
+    assertWritableCalendar({});
+  }).not.toThrow();
 });
 
 test("event bytes remain stable across parse and save, without derived fields", () => {
   const body = '{"title":"Soccer","dtStart":1,"dtEnd":2,"id":"soccer","createdAt":3}';
-  const parsed = eventFromText(body)!;
+  const parsed = requiredFixtureValue(
+    eventFromText(body),
+    "event bytes remain stable across parse and save, without derived fields requires eventFromText(body)",
+  );
   expect(serializeEvent(parsed)).toBe(body);
   expect(
     serializeEvent({
@@ -122,7 +128,14 @@ test("conflicting copies collapse to one newest event and keep both versions", (
   const result = collapseById(slots);
   expect(result.shown?.path).toBe(slots[1].path);
   expect(result.conflict?.versions).toHaveLength(2);
-  expect(parseConflictName(slots[1].path.split("/").pop()!)).toEqual({
+  expect(
+    parseConflictName(
+      requiredFixtureValue(
+        slots[1].path.split("/").pop(),
+        'conflicting copies collapse to one newest event and keep both versions requires slots[1].path.split("/").pop()',
+      ),
+    ),
+  ).toEqual({
     base: "Soccer",
     host: "Eli",
     date: "2003-10-29",
@@ -142,4 +155,28 @@ test("calendar links round trip into sync invites and valid mail payloads", () =
 test("updatedAt alone does not advance invite sequence", () => {
   const before = { id: "x", title: "Soccer", dtStart: 1, dtEnd: 2, updatedAt: 3 };
   expect(shouldAdvanceSequence(before, { ...before, updatedAt: 4 })).toBe(false);
+});
+
+test("imported event titles retain String coercion receiver, hint and failure identity", () => {
+  const title = {
+    [Symbol.toPrimitive](hint: string): string {
+      expect(this).toBe(title);
+      expect(hint).toBe("string");
+      return "Imported/Title";
+    },
+  };
+  expect(fileNameFor(title, "one", false)).toBe("Imported Title");
+  const failure = new Error("original imported-title failure");
+  const rejectedTitle = {
+    [Symbol.toPrimitive](): never {
+      throw failure;
+    },
+  };
+  let rejected: unknown;
+  try {
+    fileNameFor(rejectedTitle, "one", false);
+  } catch (error) {
+    rejected = error;
+  }
+  expect(rejected).toBe(failure);
 });

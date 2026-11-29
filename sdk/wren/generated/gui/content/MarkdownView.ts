@@ -26,7 +26,7 @@ export const MarkdownView = defineClass("MarkdownView", {
     markdown: prop(
       t.string,
       "Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.",
-      { wren: { get: "return this.getMarkdown()", set: "this.markdown(value)" } },
+      { wren: { get: "return this.getMarkdown()", set: "this.markdown(value)" }, reads: t.string },
     ),
   },
   methods: {

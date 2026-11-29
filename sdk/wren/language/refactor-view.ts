@@ -87,11 +87,12 @@ export function renamePrompt(opts: RenamePromptOptions): Popover {
     });
   const summary = computed(() => {
     const plan = result.get();
-    if (error.get()) return error.get()!;
+    const problem = error.get();
+    if (problem) return problem;
     if (!plan.ok) return name.get() === symbol.name ? "Type the new name." : plan.error;
     const edits = plan.units.reduce((n, u) => n + u.edits.length, 0);
     const files = plan.units.length;
-    return `${edits} ${edits === 1 ? "edit" : "edits"} in ${files} ${files === 1 ? "file" : "files"}${plan.leftAlone.length ? ` · ${plan.leftAlone.length} untyped ${plan.leftAlone.length === 1 ? "send" : "sends"} left alone` : ""}`;
+    return `${String(edits)} ${edits === 1 ? "edit" : "edits"} in ${String(files)} ${files === 1 ? "file" : "files"}${plan.leftAlone.length ? ` · ${String(plan.leftAlone.length)} untyped ${plan.leftAlone.length === 1 ? "send" : "sends"} left alone` : ""}`;
   });
   const bad = computed(
     () => error.get() !== null || (!result.get().ok && name.get() !== symbol.name),
@@ -104,7 +105,7 @@ export function renamePrompt(opts: RenamePromptOptions): Popover {
       out.push({ unit: u.unit, text: opts.unitLabel(u.unit) });
       const lines = [...new Set(u.edits.map((e) => e.line))];
       for (const line of lines)
-        out.push({ unit: null, text: `${line}: ${previewLine(plan, u.unit, line)}` });
+        out.push({ unit: null, text: `${String(line)}: ${previewLine(plan, u.unit, line)}` });
     }
     return out;
   });
@@ -163,7 +164,9 @@ export function renamePrompt(opts: RenamePromptOptions): Popover {
   });
 
   const renameButton = new Button("Rename")
-    .onClick(() => run())
+    .onClick(() => {
+      run();
+    })
     .bindEnabled(computed(() => result.get().ok));
   const content = new Box()
     .flexCol()
@@ -234,7 +237,9 @@ export function notePopover(opts: {
     offKeys();
     opts.onClose?.();
   });
-  setTimeout(() => handle.close(), 4000);
+  setTimeout(() => {
+    handle.close();
+  }, 4000);
   return handle;
 }
 
@@ -283,7 +288,7 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
     const n = r.references.length;
     const files = new Set(r.references.map((x) => x.unit)).size;
     const where = r.symbol.definition?.kind === "provider" ? " · declared in the designer" : "";
-    return `${r.symbol.name} — ${n} ${n === 1 ? "reference" : "references"} in ${files} ${files === 1 ? "file" : "files"}${where}`;
+    return `${r.symbol.name} — ${String(n)} ${n === 1 ? "reference" : "references"} in ${String(files)} ${files === 1 ? "file" : "files"}${where}`;
   });
   const tree = new Tree().grow().minH(0);
   const nodes = computed((): TreeNode[] => {
@@ -302,14 +307,14 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
       icon: "file-text",
       count: refs.length,
       children: refs.map((ref, i) => {
-        const id = `r:${unit}:${i}`;
+        const id = `r:${unit}:${String(i)}`;
         byId.set(id, ref);
         const text = ref.lineText.trim();
         const shown = text.length > MAX_LINE ? `${text.slice(0, MAX_LINE - 1)}…` : text;
         const note = ref.declaration ? " — declaration" : ref.possible ? " — untyped send" : "";
         return {
           id,
-          label: `${ref.line}: ${shown}${note}`,
+          label: `${String(ref.line)}: ${shown}${note}`,
           icon: ref.declaration ? "flag" : "arrow-right",
           muted: ref.possible,
         };
@@ -343,7 +348,9 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
     ]);
   /** The places a result lists, for telling a real change from none. */
   const places = (r: ReferencesResult) =>
-    r.references.map((x) => `${x.unit}:${x.start}:${x.end}:${x.lineText}`).join("\n");
+    r.references
+      .map((x) => `${x.unit}:${String(x.start)}:${String(x.end)}:${x.lineText}`)
+      .join("\n");
   function refresh(): void {
     const r = current.get();
     if (!r || !opts.query) return;

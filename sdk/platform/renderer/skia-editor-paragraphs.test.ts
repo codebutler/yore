@@ -1,4 +1,6 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
 import type { SkiaText } from "./skia-text.ts";
 const noHitRange = () => {
@@ -31,13 +33,13 @@ test("paragraph cache reshapes only edited blocks and draws only intersecting bl
       },
     };
   };
-  const source = Array.from({ length: 400 }, (_, line) => `line ${line}`).join("\n");
+  const source = Array.from({ length: 400 }, (_, line) => `line ${String(line)}`).join("\n");
   layout.update(source, [], "theme", create);
   expect(created).toHaveLength(4);
   const original = [...created];
   created.length = 0;
   layout.update(source + "!", [], "theme", create);
-  expect(created).toEqual([original[3] + "!"]);
+  expect(created).toEqual([required(original[3], "expected last cached paragraph") + "!"]);
   expect(disposed).toEqual([original[3]]);
   layout.draw({} as Parameters<ReturnType<SkiaText["editingLayout"]>["draw"]>[0], 0, 0, 2600, 2800);
   expect(drawn).toEqual([original[1]]);
@@ -45,7 +47,9 @@ test("paragraph cache reshapes only edited blocks and draws only intersecting bl
   expect(disposed).toHaveLength(5);
   expect(() => layout.caret(0)).toThrow("disposed");
   expect(() => layout.ranges(0, 1)).toThrow("disposed");
-  expect(() => layout.update("again", [], "theme", create)).toThrow("disposed");
+  expect(() => {
+    layout.update("again", [], "theme", create);
+  }).toThrow("disposed");
   layout.dispose();
   expect(disposed).toHaveLength(5);
 });
@@ -71,10 +75,17 @@ test("failed paragraph replacement keeps the previous layout and releases partia
   let calls = 0,
     caught: unknown;
   try {
-    layout.update(Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n"), [], "new", () => {
-      if (++calls === 2) throw failure;
-      return create();
-    });
+    layout.update(
+      Array.from({ length: 300 }, (_, i) => `line ${String(i)}`).join("\n"),
+      [],
+      "new",
+      () => {
+        // Preserve the deliberately non-Error failure identity asserted by this oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
+        if (++calls === 2) throw failure;
+        return create();
+      },
+    );
   } catch (error) {
     caught = error;
   }
@@ -89,7 +100,7 @@ test("failed paragraph replacement keeps the previous layout and releases partia
 test("viewport selection includes separators and queries only intersecting paragraph blocks", () => {
   const layout = new SkiaEditorParagraphs();
   const queried: string[] = [];
-  const source = Array.from({ length: 400 }, (_, i) => `row ${i}`).join("\n");
+  const source = Array.from({ length: 400 }, (_, i) => `row ${String(i)}`).join("\n");
   layout.update(source, [], "plain", (value) => ({
     width: 100,
     height: value.split("\n").length * 20,
@@ -122,7 +133,7 @@ test("fixed-strut layout measures only requested blocks and keeps exact vertical
   const layout = new SkiaEditorParagraphs();
   const created: string[] = [],
     disposed: string[] = [];
-  const source = Array.from({ length: 10000 }, (_, i) => `line ${i}`).join("\n");
+  const source = Array.from({ length: 10000 }, (_, i) => `line ${String(i)}`).join("\n");
   const create = (value: string): ReturnType<SkiaText["editingLayout"]> => {
     created.push(value);
     return {
@@ -173,6 +184,8 @@ test("failed deferred shaping preserves failure identity and permits an exact re
     (value) => {
       if (value && !failed) {
         failed = true;
+        // Preserve the deliberately non-Error failure identity asserted by this oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw failure;
       }
       return {
@@ -223,6 +236,8 @@ test("lazy paragraph disposal retires every owner and preserves even undefined f
       draw: () => {},
       dispose: () => {
         disposed.push(value);
+        // Preserve the deliberately non-Error failure identity asserted by this oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
         if (!value) throw undefined;
       },
     }),
@@ -296,7 +311,7 @@ test("wrapped estimates preserve the viewport and hit position when repeated blo
 
 test("visiting a large wrapped document bounds native owners without discarding measured extents", () => {
   const layout = new SkiaEditorParagraphs();
-  const source = Array.from({ length: 10000 }, (_, i) => `line ${i}`).join("\n");
+  const source = Array.from({ length: 10000 }, (_, i) => `line ${String(i)}`).join("\n");
   let live = 0,
     created = 0;
   const create = (value: string): ReturnType<SkiaText["editingLayout"]> => {
@@ -319,7 +334,7 @@ test("visiting a large wrapped document bounds native owners without discarding 
   try {
     layout.update(source, [], "wrapped", create, true, "wrapped");
     for (let line = 0; line < 10000; line += 128) {
-      expect(layout.caret(source.indexOf(`line ${line}\n`)).top).toBe(line * 40);
+      expect(layout.caret(source.indexOf(`line ${String(line)}\n`)).top).toBe(line * 40);
       expect(live).toBeLessThanOrEqual(16);
     }
     expect(layout.heightEstimated).toBe(false);
@@ -345,7 +360,7 @@ test("visiting a large wrapped document bounds native owners without discarding 
 
 test("eviction preserves disposal failure identity and does not retry the retired owner", () => {
   const layout = new SkiaEditorParagraphs();
-  const source = Array.from({ length: 2304 }, (_, i) => `row ${i}`).join("\n");
+  const source = Array.from({ length: 2304 }, (_, i) => `row ${String(i)}`).join("\n");
   const failure = { retirement: "failed" };
   let live = 0,
     emptyDisposals = 0;
@@ -368,6 +383,8 @@ test("eviction preserves disposal failure identity and does not retry the retire
           live--;
           if (!value) {
             emptyDisposals++;
+            // Preserve the deliberately non-Error failure identity asserted by this oracle.
+            // oxlint-disable-next-line typescript/only-throw-error
             throw failure;
           }
         },
@@ -378,7 +395,8 @@ test("eviction preserves disposal failure identity and does not retry the retire
   );
   let caught: unknown;
   try {
-    for (let line = 0; line < 2048; line += 128) layout.caret(source.indexOf(`row ${line}\n`));
+    for (let line = 0; line < 2048; line += 128)
+      layout.caret(source.indexOf(`row ${String(line)}\n`));
   } catch (error) {
     caught = error;
   }
@@ -518,11 +536,13 @@ test("disposal waits for admitted jobs and preserves late cleanup failure identi
   expect(done).toBe(false);
   pending.resolve(
     asyncFixtureShape(20, () => {
+      // Preserve the deliberately non-Error failure identity asserted by this oracle.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw failure;
     }),
   );
-  expect(await work.catch((error) => error)).toBe(failure);
-  expect(await retirement.catch((error) => error)).toBe(failure);
+  expect(await work.catch((error: unknown) => error)).toBe(failure);
+  expect(await retirement.catch((error: unknown) => error)).toBe(failure);
   expect(done).toBe(true);
 });
 
@@ -551,12 +571,15 @@ test("native queued cancellation is expected retirement but unrelated failures r
       await layout.settled();
     } else {
       let rejected = false;
-      await work.catch((error) => {
+      await work.catch((error: unknown) => {
         rejected = true;
         expect(error).toBeUndefined();
       });
       expect(rejected).toBe(true);
-      await expect(layout.settled()).rejects.toBeUndefined();
+      {
+        expect(layout.settled()).rejects.toBeUndefined();
+        await Promise.resolve();
+      }
     }
   }
 });
@@ -595,7 +618,7 @@ test("synchronous geometry wins a race without leaking the late async owner", as
 
 test("async wrapped preparation preserves a block-local viewport through earlier height changes", async () => {
   const layout = new SkiaEditorParagraphs();
-  const source = Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n");
+  const source = Array.from({ length: 300 }, (_, i) => `line ${String(i)}`).join("\n");
   layout.update(
     source,
     [],
@@ -603,7 +626,7 @@ test("async wrapped preparation preserves a block-local viewport through earlier
     () => asyncFixtureShape(),
     true,
     "wrapped",
-    async (value) => asyncFixtureShape(value.split("\n").length * 40),
+    (value) => fixturePromise(() => asyncFixtureShape(value.split("\n").length * 40)),
   );
   const top = 128 * 20 + 7;
   expect(await layout.prepareAsync(top, top + 50, [0])).toBe(128 * 40 + 7);
@@ -625,9 +648,11 @@ test("unsplit async paragraphs defer eager shaping and replace estimated extents
     },
     false,
     false,
-    async (value) => {
-      expect(value).toBe(source);
-      return asyncFixtureShape(80);
+    (value) => {
+      return fixturePromise(() => {
+        expect(value).toBe(source);
+        return asyncFixtureShape(80);
+      });
     },
   );
   expect(created).toEqual([""]);
@@ -644,7 +669,10 @@ test("unsplit async paragraphs defer eager shaping and replace estimated extents
 
 test("prepared carets survive native owner eviction without repeated background shaping", async () => {
   const layout = new SkiaEditorParagraphs();
-  const pieces = Array.from({ length: 20 }, (_, block) => `block ${block}: ${"x".repeat(17000)}`);
+  const pieces = Array.from(
+    { length: 20 },
+    (_, block) => `block ${String(block)}: ${"x".repeat(17000)}`,
+  );
   const source = pieces.join("\n");
   const offsets: number[] = [];
   let offset = 0,
@@ -670,9 +698,11 @@ test("prepared carets survive native owner eviction without repeated background 
       }),
     };
   };
-  layout.update(source, [], "style", shape, true, true, async (value) => {
-    background++;
-    return shape(value);
+  layout.update(source, [], "style", shape, true, true, (value) => {
+    return fixturePromise(() => {
+      background++;
+      return shape(value);
+    });
   });
   expect(layout.requiresAsync(0, 100, offsets)).toBe(true);
   await layout.prepareAsync(0, 100, offsets);
@@ -706,8 +736,10 @@ test("dense ordinary lines stay synchronous despite a large 128-line group", () 
     (value) => asyncFixtureShape(value.split("\n").length * 20),
     true,
     true,
-    async () => {
-      throw new Error("ordinary lines reached worker");
+    () => {
+      return fixturePromise(() => {
+        throw new Error("ordinary lines reached worker");
+      });
     },
   );
   expect(layout.requiresAsync(0, 100, [0])).toBe(false);

@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { TerminalSurface } from "./terminal-surface.ts";
@@ -18,7 +19,7 @@ test("TerminalSurface exposes byte I/O, geometry, readiness, and errors as value
     .onReady((size) => events.push(["ready", size]))
     .onError((message) => events.push(["error", message]));
 
-  surface.mount(renderer, "terminal");
+  widgetKernel(surface).mount(renderer, "terminal");
   renderer.commandResults.push(
     { type: "none" },
     { type: "none" },
@@ -67,12 +68,31 @@ test("TerminalSurface exposes byte I/O, geometry, readiness, and errors as value
 });
 
 test("TerminalSurface defaults to an interactive terminal", () => {
-  expect(new TerminalSurface().snapshot()).toMatchObject({
+  expect(widgetKernel(new TerminalSurface()).snapshot()).toMatchObject({
     state: { content: { terminalSurface: { mode: "interactive" } } },
   });
 });
 
-test("TerminalSurface ignores ordinary commands before mount and rejects synchronous fit", () => {
+test("TerminalSurface shows output written before mount once it is ready, in order", () => {
+  const renderer = new RecordingRenderer();
+  const surface = new TerminalSurface(options);
+  surface.write(new Uint8Array([65])).write(new Uint8Array([66]));
+  surface.mount(renderer, "terminal");
+  expect(renderer.commands).toEqual([]);
+  renderer.emit({
+    type: "terminal-ready",
+    id: surface.id,
+    state: { cols: 80, rows: 24, imageProtocol: "none" },
+  });
+  surface.write(new Uint8Array([67]));
+  expect(renderer.commands.map((c) => c.type === "terminal-surface" && c.action)).toEqual([
+    { type: "write", bytes: new Uint8Array([65]) },
+    { type: "write", bytes: new Uint8Array([66]) },
+    { type: "write", bytes: new Uint8Array([67]) },
+  ]);
+});
+
+test("TerminalSurface does nothing else before mount and rejects synchronous fit", () => {
   const surface = new TerminalSurface(options);
 
   expect(surface.write(new Uint8Array([65]))).toBe(surface);
@@ -84,7 +104,7 @@ test("TerminalSurface ignores stale renderer events after disposal", () => {
   const renderer = new RecordingRenderer();
   const events: unknown[] = [];
   const surface = new TerminalSurface(options).onReady((size) => events.push(size));
-  const mounted = surface.mount(renderer, "terminal");
+  const mounted = widgetKernel(surface).mount(renderer, "terminal");
   const tree = renderer.mounts[0];
 
   surface.dispose();
@@ -117,7 +137,7 @@ test("TerminalSurface exposes interactive terminal policy as values", () => {
       if (key.code === "KeyT") key.consume();
     });
 
-  surface.mount(renderer, "terminal");
+  widgetKernel(surface).mount(renderer, "terminal");
   const marks = [{ line: 10 }, { line: 20, exit: 1, running: false }];
   const viewport = { top: 8, rows: 24, cellHeight: 17 };
   renderer.commandResults.push(

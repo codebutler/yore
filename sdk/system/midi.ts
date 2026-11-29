@@ -13,7 +13,7 @@
  * ```wren
  * import "system/files" for Files
  * import "system/midi" for Midi
- * var song = Midi.parse(Files.readBlob("/Home/Music/theme.mid"))
+ * var song = Midi.parse(Files.readBlob(Files.folder("music") + "/theme.mid"))
  * System.print(song.tracks.count > 0) //> true
  * ```
  *
@@ -73,7 +73,7 @@ export interface MidiFile {
  * ```wren
  * import "system/files" for Files
  * import "system/midi" for Midi
- * var song = Midi.parse(Files.readBlob("/Home/Music/theme.mid"))
+ * var song = Midi.parse(Files.readBlob(Files.folder("music") + "/theme.mid"))
  * var first = song.tracks[0].notes[0]
  * System.print(first.note >= 0 && first.note <= 127) //> true
  * ```

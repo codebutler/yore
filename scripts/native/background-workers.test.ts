@@ -18,21 +18,31 @@ function observeNativeWorkers() {
   const release = bindWorkerHost({
     createModuleWorker(url) {
       const worker = nativeWorkerHost.createModuleWorker(url);
+      if (!("threadId" in worker) || typeof worker.threadId !== "number")
+        throw new Error("Native worker has no Bun thread id");
       const threadId = worker.threadId;
       threads.push(threadId);
       trace("spawn", threadId);
-      worker.addEventListener("message", (event) => {
-        trace("reply", threadId, event.data.type);
-        replies.push(event.data.type);
+      worker.addEventListener("message", (event: MessageEvent<unknown>) => {
+        const data = event.data;
+        if (
+          data === null ||
+          typeof data !== "object" ||
+          !("type" in data) ||
+          typeof data.type !== "string"
+        )
+          throw new TypeError("Native worker reply has no message type");
+        trace("reply", threadId, data.type);
+        replies.push(data.type);
       });
       closed.push(
-        new Promise((resolve) =>
+        new Promise<void>((resolve) => {
           worker.addEventListener("close", () => {
             closedThreads.push(threadId);
             trace("close", threadId);
             resolve();
-          }),
-        ),
+          });
+        }),
       );
       return worker;
     },
@@ -88,7 +98,11 @@ test("releasing a native host cancels an in-flight hash and awaits thread exit b
   const progress = new Promise<void>((resolve) => {
     started = resolve;
   });
-  const pending = verifyBlob(blob, "unused", { onProgress: () => started() });
+  const pending = verifyBlob(blob, "unused", {
+    onProgress: () => {
+      started();
+    },
+  });
   const outcome = pending.then(
     () => null,
     (error: unknown) => error,
@@ -184,13 +198,16 @@ test("native baseline gunzips and replays sectors in a real Bun worker", async (
 test("baseline worker errors reject and its thread exits", async () => {
   const host = observeNativeWorkers();
   try {
-    await expect(
-      applyLinuxStateBaseline(
-        new Uint8Array(new SharedArrayBuffer(1024)),
-        new Blob([Bun.gzipSync(new Uint8Array(8))]),
-        512,
-      ),
-    ).rejects.toThrow();
+    {
+      expect(
+        applyLinuxStateBaseline(
+          new Uint8Array(new SharedArrayBuffer(1024)),
+          new Blob([Bun.gzipSync(new Uint8Array(8))]),
+          512,
+        ),
+      ).rejects.toThrow();
+      await Promise.resolve();
+    }
     expect(host.replies).toEqual(["error"]);
   } finally {
     await host.dispose();
@@ -199,17 +216,26 @@ test("baseline worker errors reject and its thread exits", async () => {
 
 test("missing or failed worker hosts never fall back to hashing on the caller", async () => {
   const blob = new Blob(["abc"]);
-  await expect(verifyBlob(blob, "unused")).rejects.toThrow("not bound");
+  {
+    expect(verifyBlob(blob, "unused")).rejects.toThrow("not bound");
+    await Promise.resolve();
+  }
   const release = bindWorkerHost({
     createModuleWorker() {
       throw new Error("Worker startup failed");
     },
   });
   try {
-    await expect(verifyBlob(blob, "unused")).rejects.toThrow("Worker startup failed");
-    await expect(
-      applyLinuxStateBaseline(new Uint8Array(new SharedArrayBuffer(1024)), blob, 512),
-    ).rejects.toThrow("Worker startup failed");
+    {
+      expect(verifyBlob(blob, "unused")).rejects.toThrow("Worker startup failed");
+      await Promise.resolve();
+    }
+    {
+      expect(
+        applyLinuxStateBaseline(new Uint8Array(new SharedArrayBuffer(1024)), blob, 512),
+      ).rejects.toThrow("Worker startup failed");
+      await Promise.resolve();
+    }
   } finally {
     await release();
   }

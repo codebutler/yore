@@ -1,3 +1,4 @@
+import { objectContaining } from "./testing/matchers.test.ts";
 import { describe, expect, test } from "bun:test";
 import {
   lineEndpoints,
@@ -40,8 +41,10 @@ describe("Shape and Line geometry", () => {
     );
     expect(commands).toHaveLength(1);
     expect(commands[0]).toMatchObject({ op: "oval", x: 0, y: 0, width: 100, height: 60 });
-    expect(commands[0]!.paint.color).toBe("accent");
-    expect(commands[0]!.paint.mode).toBe("fill");
+    const command = commands[0];
+    if (command.op !== "oval") throw new Error("expected oval drawing command");
+    expect(command.paint.color).toBe("accent");
+    expect(command.paint.mode).toBe("fill");
   });
 
   test("a stroked rounded rectangle picture is one 'rrect' command, inset for the border", () => {
@@ -52,7 +55,7 @@ describe("Shape and Line geometry", () => {
     );
     expect(commands).toHaveLength(1);
     expect(commands[0]).toMatchObject({ op: "rrect", x: 2, y: 2, width: 96, height: 56 });
-    expect(commands[0]!.paint).toMatchObject({ color: "#336699", mode: "stroke", strokeWidth: 4 });
+    expect(commands[0].paint).toMatchObject({ color: "#336699", mode: "stroke", strokeWidth: 4 });
   });
 
   test("a filled AND stroked circle picture emits both commands over the same box", () => {
@@ -79,7 +82,7 @@ describe("Shape and Line geometry", () => {
         y0: 5,
         x1: 100,
         y1: 5,
-        paint: expect.objectContaining({ color: "foreground", mode: "stroke", strokeWidth: 2 }),
+        paint: objectContaining({ color: "foreground", mode: "stroke", strokeWidth: 2 }),
       },
     ]);
   });

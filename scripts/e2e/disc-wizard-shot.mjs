@@ -13,6 +13,7 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
 await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
 
+/** @param {string} name */
 async function snap(name) {
   const png = `${OUT_DIR}/${name}-tmp.png`;
   const webp = `${OUT_DIR}/${name}.webp`;
@@ -28,8 +29,8 @@ async function snap(name) {
 
 // Start begin() (shows Welcome, waits for Next) — don't await; stash on window.
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/sdk/system/apps.ts");
-  const installer = await loadAppModule("installer");
+  const { loadInstallerApp } = await import("/scripts/e2e/lib/installer-app.ts");
+  const installer = await loadInstallerApp();
   window.__ui = installer.installerUI();
   window.__begin = window.__ui.begin({ title: "Sample Disc", totalBytes: 1_000_000 });
 });
@@ -45,12 +46,12 @@ await page.locator(`${WIN} [aria-label="Installer next"]`).click({ timeout: 10_0
 await page.waitForSelector(`${WIN} [aria-label="Installer progress"]:not([hidden])`, {
   timeout: 10_000,
 });
-await page.evaluate(() => window.__ui.progress(620_000));
+await page.evaluate(() => window.__ui?.progress(620_000));
 await snap("setup-wizard");
 
 // 3. Finish page.
 await page.evaluate(() => {
-  window.__finish = window.__ui.finish();
+  window.__finish = window.__ui?.finish();
 });
 await page.waitForSelector(`${WIN} [aria-label="Installer finish"]:not([hidden])`, {
   timeout: 10_000,

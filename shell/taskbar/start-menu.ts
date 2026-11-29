@@ -1,6 +1,12 @@
 // Browser services for the shared, owned Start menu.
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-import { list as vfsList, stat as vfsStat, mkAlias, isSharedPath } from "../../sdk/system/files.ts";
+import {
+  folder,
+  list as vfsList,
+  stat as vfsStat,
+  mkAlias,
+  isSharedPath,
+} from "../../sdk/system/files.ts";
 import { APPS, appContextItems } from "../../sdk/system/apps.ts";
 import { glyphForEntry } from "../../sdk/system/icons.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
@@ -27,6 +33,7 @@ export const startMenuDependencies = {
   },
   vfsList,
   vfsStat,
+  desktopFolder: () => folder("desktop"),
   mkAlias,
   isSharedPath,
   appContextItems,
@@ -36,7 +43,9 @@ export const startMenuDependencies = {
   showLogOffDialog,
   openRunDialog,
   onMetaTap: (callback) => busOn(TOPIC_META_TAP, callback),
-  onOpened: () => busEmit(TOPIC_START_MENU_OPENED),
+  onOpened: () => {
+    busEmit(TOPIC_START_MENU_OPENED);
+  },
   isAppInputCaptured,
   onGlobalKeys,
   isMobile,

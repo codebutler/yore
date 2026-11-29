@@ -25,6 +25,7 @@ export const StatTile = defineClass("StatTile", {
     value: prop(t.string, "Shows `text` as the figure.", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
       bind: "bindValue",
+      reads: t.string,
     }),
   },
   methods: {

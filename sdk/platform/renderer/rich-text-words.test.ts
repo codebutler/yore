@@ -48,7 +48,10 @@ test("exact steps retain Unicode context at every offset and skip long whitespac
       boundaries.find((value) => value > at) ?? null,
     );
     expect(richTextStep(text, at, -1, "character")).toBe(
-      boundaries.findLast((value) => value < at) ?? null,
+      boundaries
+        .slice()
+        .reverse()
+        .find((value) => value < at) ?? null,
     );
   }
   const gap = " \r\n\t".repeat(25000);
@@ -59,12 +62,14 @@ test("exact steps retain Unicode context at every offset and skip long whitespac
 });
 
 test("long-paragraph navigation and word selection never enumerate all segments", () => {
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const original = Intl.Segmenter.prototype.segment;
   Intl.Segmenter.prototype.segment = function (input) {
     return new Proxy(original.call(this, input), {
-      get(target, property) {
+      get(target, property): unknown {
         if (property === Symbol.iterator) throw new Error("whole-paragraph segment enumeration");
-        const value = Reflect.get(target, property);
+        const value: unknown = Reflect.get(target, property);
         return typeof value === "function" ? value.bind(target) : value;
       },
     });

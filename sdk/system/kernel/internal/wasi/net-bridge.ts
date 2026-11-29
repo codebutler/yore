@@ -22,6 +22,7 @@
 
 import { NET_ERR, POLL_READABLE, POLL_CLOSED, type NetHandlers } from "../../futex.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
+import { promiseFrom } from "../../../../std/promise.ts";
 
 /** One live upstream connection, as the bridge drives it. `onData`/`onClose`
  *  are assigned by the bridge; the backend calls them. Structurally identical
@@ -178,11 +179,13 @@ export function createNetBridge(backend: NetBackend): NetBridge {
       }
     },
 
-    async send(fd, bytes) {
-      const s = fds.get(fd);
-      if (!s || !s.stream || s.closed) return -NET_ERR.ENOTCONN;
-      s.stream.send(bytes.slice());
-      return bytes.length;
+    send(fd, bytes) {
+      return promiseFrom(() => {
+        const s = fds.get(fd);
+        if (!s || !s.stream || s.closed) return -NET_ERR.ENOTCONN;
+        s.stream.send(bytes.slice());
+        return bytes.length;
+      });
     },
 
     async recv(fd, maxlen, nonblock) {
@@ -207,7 +210,7 @@ export function createNetBridge(backend: NetBackend): NetBridge {
           .join(" ");
         const text = new TextDecoder().decode(bytes).replace(/[^\x20-\x7e\r\n]/g, ".");
         console.log(
-          `[net-bridge] recv fd=${fd} n=${bytes.length} head=${head} text=${JSON.stringify(text)}`,
+          `[net-bridge] recv fd=${String(fd)} n=${String(bytes.length)} head=${head} text=${JSON.stringify(text)}`,
         );
       }
       return { bytes, status: bytes.length };

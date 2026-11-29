@@ -36,7 +36,8 @@ export type TestVM = {
   reset: () => void;
   /** Reseed unseeded `Random.new()`s (WrenVM.setRandomSeed). */
   setRandomSeed: (seed: number) => Promise<void>;
-  dispose: () => void;
+  /** Settles after the actual main-thread or worker VM has retired. */
+  dispose: () => Promise<void>;
   /** Present when the VM was made with `debug` (a worker VM). */
   debugger?: WrenDebugger;
   /** The worker's drawing channel, for transport-order regressions. */
@@ -133,7 +134,8 @@ export async function until(
 ): Promise<void> {
   const deadline = performance.now() + ms;
   while (!(await ready())) {
-    if (performance.now() >= deadline) throw new Error(`until: ${what} (not after ${ms} ms)`);
+    if (performance.now() >= deadline)
+      throw new Error(`until: ${what} (not after ${String(ms)} ms)`);
     await tick();
   }
 }

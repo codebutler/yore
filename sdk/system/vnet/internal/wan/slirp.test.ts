@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import {
   Slirp,
@@ -103,7 +104,11 @@ function tcpFrame(o: {
   return new Uint8Array(makePacket(enc, spec));
 }
 
-const lastTcp = (rx: ParsedPacket[]) => rx.filter((p) => p.tcp).at(-1)!;
+const lastTcp = (rx: ParsedPacket[]) =>
+  requireFixture(
+    rx.filter((p) => p.tcp).at(-1),
+    "slirp.test.ts:106: expected rx.filter((p) => p.tcp).at(-1)",
+  );
 
 test("TCP handshake: SYN → SYN/ACK, then guest ACK confirms ESTABLISHED", () => {
   const { slirp, rx, events } = harness();
@@ -221,7 +226,10 @@ test("UDP datagram is extracted, and a reply is delivered back to the guest", ()
 
   const answer = new Uint8Array([0x12, 0x34, 0x81, 0x80]);
   slirp.deliverUdp(dg, answer);
-  const reply = rx.filter((p) => p.udp).at(-1)!;
+  const reply = requireFixture(
+    rx.filter((p) => p.udp).at(-1),
+    "slirp.test.ts:224: expected rx.filter((p) => p.udp).at(-1)",
+  );
   expect(reply.udp?.sport).toBe(53); // from the remote
   expect(reply.udp?.dport).toBe(40000); // back to the guest port
   expect([...(reply.udp?.data ?? [])]).toEqual([...answer]);
@@ -269,7 +277,10 @@ test("ARP for the gateway IP is answered; other IPs are ignored", () => {
   };
 
   slirp.handleFrame(arpFor(GW_IP));
-  const reply = rx.filter((p) => p.arp).at(-1)!;
+  const reply = requireFixture(
+    rx.filter((p) => p.arp).at(-1),
+    "slirp.test.ts:272: expected rx.filter((p) => p.arp).at(-1)",
+  );
   expect(reply.arp?.oper).toBe(2);
   expect([...(reply.arp?.spa ?? [])]).toEqual([...GW_IP]); // "10.0.2.2 is at GW_MAC"
   expect([...(reply.arp?.sha ?? [])]).toEqual([...GW_MAC]);
@@ -318,7 +329,10 @@ test("IPv6 TCP handshake: SYN → SYN/ACK over ethertype 0x86DD", () => {
   expect(events.connects).toHaveLength(1);
   expect(events.connects[0].destIp).toBe("2001:db8::53");
   expect(events.connects[0].destPort).toBe(443);
-  const reply = rx.filter((p) => p.tcp).at(-1)!;
+  const reply = requireFixture(
+    rx.filter((p) => p.tcp).at(-1),
+    "slirp.test.ts:321: expected rx.filter((p) => p.tcp).at(-1)",
+  );
   expect(reply.eth?.ethertype).toBe(ETHERTYPE_IPV6);
   expect(reply.tcp?.syn).toBe(true);
   expect(reply.tcp?.ack).toBe(true);
@@ -360,7 +374,10 @@ test("NDP Neighbor Solicitation for the router is answered", () => {
     icmp: { type: ICMPV6_NEIGHBOR_SOLICIT, code: 0, data: nsBody },
   };
   slirp.handleFrame(new Uint8Array(makePacket(enc, ns)));
-  const na = rx.filter((p) => p.icmp).at(-1)!;
+  const na = requireFixture(
+    rx.filter((p) => p.icmp).at(-1),
+    "slirp.test.ts:363: expected rx.filter((p) => p.icmp).at(-1)",
+  );
   expect(na.icmp?.type).toBe(ICMPV6_NEIGHBOR_ADVERT);
   expect([...(na.icmp?.data.subarray(4, 20) ?? [])]).toEqual([...GW_IP6]);
   expect([...(na.icmp?.data.subarray(22, 28) ?? [])]).toEqual([...GW_MAC]);

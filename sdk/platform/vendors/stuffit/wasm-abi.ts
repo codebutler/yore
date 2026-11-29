@@ -62,6 +62,35 @@ export function stuffitExports(exports: WebAssembly.Exports): StuffitExports {
   return exports;
 }
 
+/** Retain the decoder boundary's detailed refusal before any C export runs. */
+function assertArchiveExports(value: WebAssembly.Exports): asserts value is StuffitExports {
+  if (!(value.memory instanceof WebAssembly.Memory))
+    throw new Error("StuffIt module is missing its memory export");
+  // Keep the original decoder's check order and first-missing-export message.
+  for (const name of [
+    "sit_alloc",
+    "sit_free",
+    "sit_open",
+    "sit_close",
+    "sit_count",
+    "sit_fork",
+    "sit_out_len",
+    "sit_error_ptr",
+    "sit_error_len",
+    "sit_name_ptr",
+    "sit_name_len",
+    "sit_is_folder",
+    "sit_type",
+    "sit_creator",
+    "sit_flags",
+    "sit_data_ulen",
+    "sit_rsrc_ulen",
+    "sit_mtime",
+  ]) {
+    if (typeof value[name] !== "function") throw new Error(`StuffIt module is missing ${name}`);
+  }
+}
+
 /** One archive entry's metadata, as the decoder reports it. */
 export interface SitEntryMeta {
   name: string;
@@ -99,7 +128,8 @@ function ostype(u: number): string {
  * @param x - the wasm instance's exports (sit_alloc/sit_open/…)
  * @param bytes - the whole archive
  */
-export function openWasmArchive(x: StuffitExports, bytes: Uint8Array): WasmArchive {
+export function openWasmArchive(x: WebAssembly.Exports, bytes: Uint8Array): WasmArchive {
+  assertArchiveExports(x);
   const mem = () => new Uint8Array(x.memory.buffer);
   const readStr = (ptr: number, len: number) =>
     len ? new TextDecoder().decode(mem().subarray(ptr, ptr + len)) : "";

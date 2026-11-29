@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { WinButton } from "./frame-button.ts";
 
@@ -12,7 +13,7 @@ test("WinButton preserves each semantic window-control state", () => {
   } as const;
   for (const kind of kinds) {
     const button = new WinButton(kind, 11);
-    expect(button.snapshot()).toMatchObject({
+    expect(widgetKernel(button).snapshot()).toMatchObject({
       kind: widgetKinds[kind],
       state: {
         layout: {
@@ -46,7 +47,7 @@ test("WinButton preserves each semantic window-control state", () => {
 });
 
 test("paper close control is a tint of the paper's accent in each colour scheme", () => {
-  expect(new WinButton("close", 8, true).snapshot().state.paint).toMatchObject({
+  expect(widgetKernel(new WinButton("close", 8, true)).snapshot().state.paint).toMatchObject({
     border: { color: { token: "accent", opacity: 0.75 } },
     background: {
       light: {

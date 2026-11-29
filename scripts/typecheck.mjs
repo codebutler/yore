@@ -14,22 +14,31 @@ import { readFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import { shouldRetryHeavyResult } from "./typecheck-retry.mjs";
 
-/** @param {string} cmd @param {string[]} args */
+/** @param {string} cmd @param {string[]} args @returns {Promise<{code:number,signal:NodeJS.Signals | null,out:string,cmd:string,args:string[]}>} */
 function run(cmd, args) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
-    child.stdout.on("data", (d) => {
-      out += d;
+    child.stdout.on(
+      "data",
+      /** @param {Buffer} d */ (d) => {
+        out += d.toString();
+      },
+    );
+    child.stderr.on(
+      "data",
+      /** @param {Buffer} d */ (d) => {
+        out += d.toString();
+      },
+    );
+    child.on("close", (code, signal) => {
+      resolve({ code: code ?? 1, signal, out, cmd, args });
     });
-    child.stderr.on("data", (d) => {
-      out += d;
-    });
-    child.on("close", (code, signal) => resolve({ code: code ?? 1, signal, out, cmd, args }));
   });
 }
 
 /** Run at most `limit` promises from `factories` at a time. */
+/** @param {(()=>ReturnType<typeof run>)[]} factories @param {number} limit */
 async function pool(factories, limit) {
   /** @type {Awaited<ReturnType<typeof run>>[]} */
   const results = [];
@@ -61,9 +70,15 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.terminal.json"]),
   // Strict indexed reads across the native audio pipeline and its imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
+  // The Atlas TIGER disc build (scripts/atlas/tiger) and the shared formats it imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.atlas-tiger.json"]),
+  // The macOS app platform root: product code under shell/ that needs node types.
+  () => run("bun", ["--bun", "tsc", "-p", "scripts/native/scriptc/standalone/tsconfig.json"]),
 ];
 
+/** @type {[string,string[]][]} */
 const light = [
+  ["bun", ["scripts/native/scriptc/glyphs-graph.mjs"]],
   ["bun", ["scripts/check-app-nodom.mjs"]],
   ["bun", ["scripts/check-dom-css-boundary.mjs"]],
   ["bun", ["scripts/check-calculator-imports.mjs"]],
@@ -80,6 +95,9 @@ const light = [
   ["bun", ["scripts/check-icon-contract.mjs"]],
   ["bun", ["scripts/check-no-native-color-input.mjs"]],
   ["bun", ["scripts/check-titlebar-menus.mjs"]],
+  ["bun", ["scripts/check-home-paths.mjs"]],
+  // The Wren/Wrench runtime names no widget or tray kind (.claude/rules/wren.md).
+  ["bun", ["scripts/check-wren-runtime-widget-names.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
   ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
@@ -100,6 +118,9 @@ const light = [
   // Renderer-boundary rule 4 (.claude/rules/platform-layering.md): shared
   // services and shell chrome stay off the DOM renderer.
   ["bun", ["scripts/check-renderer-dom-imports.mjs"]],
+  // Every host seam has an entry in the platform roots' registry
+  // (shell/platforms/seams.ts).
+  ["bun", ["scripts/check-platform-seams.mjs"]],
   ["bun", ["scripts/migrate-tree.mjs", "--check"]],
 ];
 
@@ -157,7 +178,9 @@ for (const r of heavyResults) {
   if (r.out) process.stdout.write(r.out);
   if (r.code !== 0) {
     failed = true;
-    const how = r.signal ? `was killed by ${r.signal} (likely out of memory)` : `exited ${r.code}`;
+    const how = r.signal
+      ? `was killed by ${r.signal} (likely out of memory)`
+      : `exited ${String(r.code)}`;
     console.error(`✗ ${r.cmd} ${r.args.join(" ")} ${how}`);
   }
 }
@@ -167,7 +190,7 @@ for (const [cmd, args] of light) {
   const r = await run(cmd, args);
   if (r.out) process.stdout.write(r.out);
   if (r.code !== 0) {
-    console.error(`✗ ${cmd} ${args.join(" ")} exited ${r.code}`);
+    console.error(`✗ ${cmd} ${args.join(" ")} exited ${String(r.code)}`);
     process.exit(r.code);
   }
 }

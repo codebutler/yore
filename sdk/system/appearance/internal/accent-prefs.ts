@@ -53,7 +53,7 @@ export function accentId(): AccentId {
 }
 
 /** Changes the accent colour everywhere at once (remembered); an unknown id is blue. */
-export function setAccent(id: AccentId | string): AccentId {
+export function setAccent(id: string): AccentId {
   const next = parseAccentId(id);
   writeLocalStorage(ACCENT_KEY, next);
   return next;

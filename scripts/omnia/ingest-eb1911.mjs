@@ -45,22 +45,25 @@ async function download() {
   const res = await fetch(DUMP_URL, {
     headers: { "User-Agent": "pc-omnia-ingest/1.0 (offline reference corpus build)" },
   });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok || !res.body) throw new Error(`HTTP ${String(res.status)}`);
   const total = Number(res.headers.get("content-length")) || 0;
   let got = 0;
   let lastPct = -1;
   const out = createWriteStream(DUMP);
   const reader = Readable.fromWeb(res.body);
-  reader.on("data", (chunk) => {
-    got += chunk.length;
-    if (total) {
-      const pct = Math.floor((got / total) * 100);
-      if (pct !== lastPct) {
-        lastPct = pct;
-        process.stdout.write(`\rdownloading… ${pct}% (${(got / 1e9).toFixed(2)} GB)`);
+  reader.on(
+    "data",
+    /** @param {Buffer} chunk */ (chunk) => {
+      got += chunk.length;
+      if (total) {
+        const pct = Math.floor((got / total) * 100);
+        if (pct !== lastPct) {
+          lastPct = pct;
+          process.stdout.write(`\rdownloading… ${String(pct)}% (${(got / 1e9).toFixed(2)} GB)`);
+        }
       }
-    }
-  });
+    },
+  );
   await new Promise((resolve, reject) => {
     reader.pipe(out);
     out.on("finish", resolve);
@@ -74,6 +77,7 @@ async function download() {
 // EB1911 leans on a few templates. We drop the navigation/boilerplate
 // templates and keep the text-bearing ones, then convert common inline
 // markup. Intentionally lossy-but-readable, not a full MediaWiki parser.
+/** @param {string} wt */
 function stripTemplates(wt) {
   let out = "";
   for (let i = 0; i < wt.length; i++) {
@@ -94,17 +98,17 @@ function stripTemplates(wt) {
       const name = inner.split("|")[0].trim().toLowerCase();
       if (/^(sc|smallcaps|lang|nowrap)$/.test(name)) {
         const parts = inner.split("|");
-        out += parts[parts.length - 1];
+        out += parts.at(-1) ?? "";
       }
       i = j - 1;
     } else {
-      out += wt[i];
+      out += wt.charAt(i);
     }
   }
   return out;
 }
 
-function esc(t) {
+/** @param {string} t */ function esc(t) {
   return t
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -112,6 +116,7 @@ function esc(t) {
     .replace(/"/g, "&quot;");
 }
 
+/** @param {string} wt @param {(ref:{file:string,name:string})=>void} collect */
 function wikiToHtml(wt, collect) {
   let s = wt;
   s = s.replace(/<!--[\s\S]*?-->/g, ""); // HTML comments
@@ -128,14 +133,20 @@ function wikiToHtml(wt, collect) {
   s = s.replace(/<\/?pages\b[^>]*>/gi, "");
   s = s.replace(/<section\s+(?:begin|end)\s*=\s*"?[^"/>]+"?\s*\/>/gi, "");
   s = s.replace(/__[A-Z]+__/g, "");
-  s = s.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, (_m, t, l) => {
-    if (/^(file|image|category):/i.test(t)) return "";
-    return `<a data-xref="${esc(t.trim())}">${esc(l)}</a>`;
-  });
-  s = s.replace(/\[\[([^\]]+)\]\]/g, (_m, t) => {
-    if (/^(file|image|category):/i.test(t)) return "";
-    return `<a data-xref="${esc(t.trim())}">${esc(t)}</a>`;
-  });
+  s = s.replace(
+    /\[\[([^\]|]+)\|([^\]]+)\]\]/g,
+    /** @param {string} _m @param {string} t @param {string} l */ (_m, t, l) => {
+      if (/^(file|image|category):/i.test(t)) return "";
+      return `<a data-xref="${esc(t.trim())}">${esc(l)}</a>`;
+    },
+  );
+  s = s.replace(
+    /\[\[([^\]]+)\]\]/g,
+    /** @param {string} t */ (_m, t) => {
+      if (/^(file|image|category):/i.test(t)) return "";
+      return `<a data-xref="${esc(t.trim())}">${esc(t)}</a>`;
+    },
+  );
   s = s.replace(/'''([^']+)'''/g, "<strong>$1</strong>");
   s = s.replace(/''([^']+)''/g, "<em>$1</em>");
   s = s.replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, "");
@@ -157,28 +168,30 @@ function wikiToHtml(wt, collect) {
   s = s.replace(/[ \t]+([,.;:)])/g, "$1");
   const paras = s
     .split(/\n{2,}/)
-    .map((p) => p.replace(/\n/g, " ").trim())
+    .map(/** @param {string} p */ (p) => p.replace(/\n/g, " ").trim())
     .filter(Boolean);
   return paras.map((p) => `<p>${p}</p>`).join("\n");
 }
 
-function articleTitle(full) {
+/** @param {string} full */ function articleTitle(full) {
   return full.startsWith(PREFIX) ? full.slice(PREFIX.length) : full;
 }
+/** @param {string} t */
 function isStructural(t) {
   return /^(Volume|Index|Classified|Preface|Initials|Contributors|Maps|Errata|List of|Notice)/i.test(
     t,
   );
 }
+/** @param {string} t */
 function bucketOf(t) {
-  const c = t[0]?.toLowerCase() ?? "_";
+  const c = t.at(0)?.toLowerCase() ?? "_";
   if (c >= "a" && c <= "z") {
-    const c2 = (t[1] ?? "").toLowerCase();
+    const c2 = (t.at(1) ?? "").toLowerCase();
     return c2 >= "a" && c2 <= "z" ? c + c2 : c + "_";
   }
   return "_misc";
 }
-function slug(t) {
+/** @param {string} t */ function slug(t) {
   return t
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -194,7 +207,7 @@ function slug(t) {
 // <section> markers (onlysection / fromsection / tosection) that delimit
 // each article within a page.
 
-function unescapeXml(s) {
+/** @param {string} s */ function unescapeXml(s) {
   return s
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
@@ -204,20 +217,22 @@ function unescapeXml(s) {
 
 // The slice of a Page: text that actually gets transcluded (drop the
 // noinclude header/footer; unwrap includeonly). Section markers are kept.
-function transcludable(pageText) {
+/** @param {string} pageText */ function transcludable(pageText) {
   return pageText
     .replace(/<noinclude>[\s\S]*?<\/noinclude>/gi, "")
     .replace(/<\/?includeonly>/gi, "");
 }
 
+/** @param {string} tag */ /** @param {string} tag @param {string} name */
 function attr(tag, name) {
   // Values may be quoted with spaces (index="EB1911 - Volume 15.djvu") or a
   // bare token (include=879). Try the quoted form first.
   const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|([^\\s/>]+))`, "i"));
-  return m ? (m[1] ?? m[2]) : null;
+  return m ? (m.at(1) ?? m.at(2)) : null;
 }
 
 // Expand an include="879,881-883" spec into [879,881,882,883].
+/** @param {string} spec */
 function parsePageList(spec) {
   const out = [];
   for (const part of spec.split(",")) {
@@ -231,6 +246,7 @@ function parsePageList(spec) {
   return out;
 }
 
+/** @param {string} text */ /** @param {string} text @param {string} label */
 function sectionBody(text, label) {
   const m = text.match(
     new RegExp(
@@ -240,19 +256,22 @@ function sectionBody(text, label) {
   );
   return m ? m[1] : null;
 }
+/** @param {string} text */ /** @param {string} text @param {string} label */
 function fromSection(text, label) {
   const m = text.match(new RegExp(`<section\\s+begin\\s*=\\s*"?${label}"?\\s*/>([\\s\\S]*)$`, "i"));
   return m ? m[1] : text;
 }
+/** @param {string} text */ /** @param {string} text @param {string} label */
 function toSection(text, label) {
   const m = text.match(new RegExp(`^([\\s\\S]*?)<section\\s+end\\s*=\\s*"?${label}"?\\s*/>`, "i"));
   return m ? m[1] : text;
 }
-function stripSectionTags(text) {
+/** @param {string} text */ function stripSectionTags(text) {
   return text.replace(/<section\s+(?:begin|end)\s*=\s*"?[^"/>]+"?\s*\/>/gi, "");
 }
 
 // Resolve one article stub's <pages> tags into concatenated wikitext.
+/** @param {string} stub */ /** @param {string} stub @param {Map<string,string>} pageMap */
 function resolveTransclusions(stub, pageMap) {
   const tags = stub.match(/<pages\b[^>]*>/gi);
   if (!tags) return null;
@@ -273,7 +292,7 @@ function resolveTransclusions(stub, pageMap) {
       for (let n = from; n <= to && n; n++) nums.push(n);
     }
     for (let i = 0; i < nums.length; i++) {
-      const raw = pageMap.get(`${index}/${nums[i]}`);
+      const raw = pageMap.get(`${index}/${String(nums[i])}`);
       if (!raw) continue;
       let body = raw;
       if (only) {
@@ -297,7 +316,9 @@ async function build() {
   // Article stubs (main ns) keyed by display title; Page: texts keyed by
   // "EB1911 - Volume N.djvu/<n>". Both live in the same dump, so we gather
   // them in one streaming pass and resolve afterward.
+  /** @type {{art:string,wt:string}[]} */
   const stubs = [];
+  /** @type {Map<string,string>} */
   const pageMap = new Map();
   let scanned = 0;
 
@@ -310,54 +331,59 @@ async function build() {
   let buf = "";
   await new Promise((resolve, reject) => {
     bz.stdout.setEncoding("utf8");
-    bz.stdout.on("data", (chunk) => {
-      buf += chunk;
-      let end;
-      while ((end = buf.indexOf("</page>")) !== -1) {
-        const start = buf.lastIndexOf("<page>", end);
-        if (start === -1) {
+    bz.stdout.on(
+      "data",
+      /** @param {string} chunk */ (chunk) => {
+        buf += chunk;
+        let end;
+        while ((end = buf.indexOf("</page>")) !== -1) {
+          const start = buf.lastIndexOf("<page>", end);
+          if (start === -1) {
+            buf = buf.slice(end + 7);
+            continue;
+          }
+          const block = buf.slice(start, end + 7);
           buf = buf.slice(end + 7);
-          continue;
+          scanned++;
+          if (scanned % 200000 === 0)
+            process.stdout.write(
+              `\rscanned ${String(scanned)} pages, stubs ${String(stubs.length)}, pages ${String(pageMap.size)}…`,
+            );
+
+          const tm = block.match(/<title>([^<]*)<\/title>/);
+          if (!tm) continue;
+          const title = unescapeXml(tm[1]);
+
+          const isArticle = title.startsWith(PREFIX);
+          const isPage = title.startsWith("Page:EB1911 - Volume");
+          if (!isArticle && !isPage) continue;
+
+          const txtm = block.match(/<text[^>]*>([\s\S]*?)<\/text>/);
+          if (!txtm) continue;
+          const wt = unescapeXml(txtm[1]);
+
+          if (isArticle) {
+            const art = articleTitle(title);
+            if (isStructural(art) || art.includes("/")) continue;
+            stubs.push({ art, wt });
+          } else {
+            // "Page:EB1911 - Volume 15.djvu/879" → "EB1911 - Volume 15.djvu/879"
+            pageMap.set(title.slice("Page:".length), transcludable(wt));
+          }
         }
-        const block = buf.slice(start, end + 7);
-        buf = buf.slice(end + 7);
-        scanned++;
-        if (scanned % 200000 === 0)
-          process.stdout.write(
-            `\rscanned ${scanned} pages, stubs ${stubs.length}, pages ${pageMap.size}…`,
-          );
-
-        const tm = block.match(/<title>([^<]*)<\/title>/);
-        if (!tm) continue;
-        const title = unescapeXml(tm[1]);
-
-        const isArticle = title.startsWith(PREFIX);
-        const isPage = title.startsWith("Page:EB1911 - Volume");
-        if (!isArticle && !isPage) continue;
-
-        const txtm = block.match(/<text[^>]*>([\s\S]*?)<\/text>/);
-        if (!txtm) continue;
-        const wt = unescapeXml(txtm[1]);
-
-        if (isArticle) {
-          const art = articleTitle(title);
-          if (isStructural(art) || art.includes("/")) continue;
-          stubs.push({ art, wt });
-        } else {
-          // "Page:EB1911 - Volume 15.djvu/879" → "EB1911 - Volume 15.djvu/879"
-          pageMap.set(title.slice("Page:".length), transcludable(wt));
-        }
-      }
-      if (buf.length > 50_000_000) buf = buf.slice(-1_000_000);
-    });
+        if (buf.length > 50_000_000) buf = buf.slice(-1_000_000);
+      },
+    );
     bz.stdout.on("end", resolve);
     bz.stdout.on("error", reject);
   });
 
   // ── resolve stubs → articles, shard, index ──
+  /** @type {Map<string,{id:string,title:string,html:string}[]>} */
   const buckets = new Map();
   const index = [];
   const seenIds = new Set();
+  /** @type {Map<string,string>} */
   const images = new Map(); // on-disc name → canonical Commons file
   let kept = 0;
   for (const { art, wt } of stubs) {
@@ -366,11 +392,12 @@ async function build() {
     if (!html) continue;
     let id = slug(art);
     if (!id) continue;
-    if (seenIds.has(id)) id = `${id}-${kept}`;
+    if (seenIds.has(id)) id = `${id}-${String(kept)}`;
     seenIds.add(id);
     const bucket = bucketOf(art);
-    if (!buckets.has(bucket)) buckets.set(bucket, []);
-    buckets.get(bucket).push({ id, title: art, html });
+    const articles = buckets.get(bucket) ?? [];
+    articles.push({ id, title: art, html });
+    buckets.set(bucket, articles);
     index.push({ id, title: art, bucket });
     kept++;
   }
@@ -390,9 +417,9 @@ async function build() {
   writeFileSync(`${OUT_DIR}/_images.json`, JSON.stringify(imageList));
 
   console.log(
-    `\nbuilt ${kept} articles across ${buckets.size} buckets ` +
-      `(scanned ${scanned} pages, ${pageMap.size} Page: texts, ` +
-      `${imageList.length} plate refs) → ${OUT_DIR}`,
+    `\nbuilt ${String(kept)} articles across ${String(buckets.size)} buckets ` +
+      `(scanned ${String(scanned)} pages, ${String(pageMap.size)} Page: texts, ` +
+      `${String(imageList.length)} plate refs) → ${OUT_DIR}`,
   );
 }
 

@@ -32,8 +32,8 @@ async function uniqueName(parentPath: string, base: string) {
   const ext = base.includes(".") ? (base.match(/(\.[^.]+)?$/)?.[0] ?? "") : "";
   const stem = base.replace(/(\.[^.]+)?$/, "");
   let n = 2;
-  while (names.has(`${stem} ${n}${ext}`)) n++;
-  return `${stem} ${n}${ext}`;
+  while (names.has(`${stem} ${String(n)}${ext}`)) n++;
+  return `${stem} ${String(n)}${ext}`;
 }
 
 // Create a new file from a registry `creates:` spec.

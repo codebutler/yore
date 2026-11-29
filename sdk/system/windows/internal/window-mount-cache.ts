@@ -188,7 +188,7 @@ export class WindowMountCache<Key, Value> {
           } else this.#reportLate(failure);
         }
       },
-      (error) => {
+      (error: unknown) => {
         this.#pending.delete(entry);
         if (this.#entries.get(key) === entry) this.#entries.delete(key);
         if (!publicSettled) {

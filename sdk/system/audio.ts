@@ -1,19 +1,16 @@
 // Audio POLICY: the desktop-wide master volume/mute preference (persisted +
 // mirrored on the bus) and the system beep.
 //
-// The Web Audio MECHANISM — the single AudioContext, the master gain, the
-// analysers, the DOM-free readers over them, worklet-module loading, and the
-// PCM/mix/DAC scheduling buses — lives one layer down in
-// `sdk/platform/audio.ts`, so that nothing under `sdk/` has to import upward
-// to reach an AudioContext (see that file's header for the full
-// mechanism/policy line). Import the plumbing from there; import the
-// preferences and the beep from here. The volume state and its bus property
-// are audio/internal/volume.ts.
+// Portable playback operations live in sdk/platform/audio.ts. The selected
+// output host owns native PCM; browser and graph-worker composition explicitly
+// bind the Web Audio realization in sdk/platform/web-audio.ts. This policy
+// module keeps preferences and public playback lifetimes without importing a
+// graph implementation. The volume state and its bus property are
+// audio/internal/volume.ts.
 //
-// All backend-specific synthesis logic (instrument loading, drum synthesis,
-// GM patch mapping, FluidSynth/SoundFont init) lives in the MIDI backend
-// modules (js/midi-fluidsynth.ts + apps/amp/backend-*.ts) — neither this
-// module nor the platform one knows anything about them.
+// MIDI implementations are supplied through the platform synth factory. The
+// public Synth owns song and note lifetimes; the bound implementation owns
+// SoundFont loading and its graph resources.
 
 /**
  * The desktop's sound: the master volume every program plays at, mute, and
@@ -29,6 +26,7 @@
  * @wren-service
  */
 
+import { requiredValue as checkedInvariant } from "../platform/required-value.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import {
   audioNow,
@@ -41,7 +39,7 @@ import {
   readWaveData,
   type SoundPlayback,
 } from "../platform/audio.ts";
-import { FluidSynthBackend } from "../platform/vendors/fluid-synth.ts";
+import { createMidiSynthBackend, type MidiSynthBackend } from "../platform/midi-synth.ts";
 import { ensureMidiParser, parseMidi } from "../platform/vendors/midi-parser.ts";
 import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi-playback.ts";
 import { mutedNow, storeMuted, storeVolume, volumeNow } from "./audio/internal/volume.ts";
@@ -304,7 +302,7 @@ let sound: (playback: SoundPlayback) => Sound;
  * ```wren
  * import "system/files" for Files
  * import "system/audio" for Audio
- * var s = Audio.play(Files.readBlob("/Home/Music/chime.wav"))
+ * var s = Audio.play(Files.readBlob(Files.folder("music") + "/chime.wav"))
  * s.onEnded {|e| System.print("done") }
  * System.print(s.duration > 0) //> true
  * s.stop()
@@ -358,7 +356,7 @@ export class Sound {
  * ```wren
  * import "system/files" for Files
  * import "system/audio" for Audio
- * var s = Audio.play(Files.readBlob("/Home/Music/chime.wav"), {"volume": 0.5})
+ * var s = Audio.play(Files.readBlob(Files.folder("music") + "/chime.wav"), {"volume": 0.5})
  * System.print(s.playing) //> true
  * s.stop()
  * ```
@@ -367,7 +365,14 @@ export async function play(bytes: Uint8Array, options: PlayOptions = {}): Promis
   const { signal, ...rest } = options;
   const playback = await playEncodedSound(bytes, rest);
   if (signal?.aborted) playback.stop();
-  else signal?.addEventListener("abort", () => playback.stop(), { once: true });
+  else
+    signal?.addEventListener(
+      "abort",
+      () => {
+        playback.stop();
+      },
+      { once: true },
+    );
   return sound(playback);
 }
 
@@ -403,7 +408,13 @@ export class SoundStream {
       throw new Error("Audio.stream takes 1 (mono) or 2 (stereo) channels.");
     this.#rate = sampleRate;
     this.#channels = channels;
-    signal?.addEventListener("abort", () => this.close(), { once: true });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        this.close();
+      },
+      { once: true },
+    );
   }
 
   /** Samples per second. */
@@ -428,7 +439,10 @@ export class SoundStream {
     const channels = Array.from({ length: this.#channels }, () => new Float32Array(n));
     for (let i = 0; i < n; i++)
       for (let c = 0; c < this.#channels; c++)
-        channels[c]![i] = Math.max(-1, Math.min(1, samples[i * this.#channels + c] ?? 0));
+        checkedInvariant(channels[c], "required channels[c]")[i] = Math.max(
+          -1,
+          Math.min(1, samples[i * this.#channels + c] ?? 0),
+        );
     this.#player.play(this.#rate, channels);
   }
 
@@ -457,7 +471,7 @@ export interface SongOptions {
   readonly fromSeconds?: number;
 }
 
-let makeSynth: (backend: FluidSynthBackend) => Synth;
+let makeSynth: (backend: MidiSynthBackend) => Synth;
 
 /**
  * A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or a whole MIDI song.
@@ -477,7 +491,7 @@ let makeSynth: (backend: FluidSynthBackend) => Synth;
  * ```
  */
 export class Synth {
-  readonly #backend: FluidSynthBackend;
+  readonly #backend: MidiSynthBackend;
   #song: { duration: number; skip: number; loop: boolean } | null = null;
   #watch: { stop(): void } | null = null;
   readonly #ended: (() => void)[] = [];
@@ -488,7 +502,7 @@ export class Synth {
     makeSynth = (backend) => new Synth(backend);
   }
 
-  private constructor(backend: FluidSynthBackend) {
+  private constructor(backend: MidiSynthBackend) {
     this.#backend = backend;
   }
 
@@ -520,7 +534,7 @@ export class Synth {
    * import "system/files" for Files
    * import "system/audio" for Audio
    * var s = Audio.synth()
-   * s.playSong(Files.readBlob("/Home/Music/theme.mid"), {"loop": true})
+   * s.playSong(Files.readBlob(Files.folder("music") + "/theme.mid"), {"loop": true})
    * System.print(s.playing) //> true
    * s.stopSong()
    * ```
@@ -528,15 +542,16 @@ export class Synth {
   async playSong(song: Uint8Array, options: SongOptions = {}): Promise<void> {
     if (this.#closed) throw new Error("This synthesizer is closed.");
     const request = ++this.#request;
+    const isClosed = () => this.#closed;
     this.#watch?.stop();
     this.#backend.stop();
     await ensureMidiParser();
-    if (request !== this.#request || this.#closed) return;
+    if (request !== this.#request || isClosed()) return;
     const buffer = unwrapRiffMidi(new Uint8Array(song).buffer);
     const midi = parseMidi(buffer);
     this.#song = { duration: midi.duration, skip: firstNoteSec(midi), loop: !!options.loop };
     await this.#backend.loadMidi(midi, buffer);
-    if (request !== this.#request || this.#closed) return;
+    if (request !== this.#request || isClosed()) return;
     const from = options.fromSeconds;
     await this.#start(
       from === undefined || !Number.isFinite(from)
@@ -548,12 +563,13 @@ export class Synth {
   async #start(from?: number): Promise<void> {
     const song = this.#song;
     if (!song) return;
+    const isClosed = () => this.#closed;
     this.#watch?.stop();
     // A context the browser suspended until a click plays once it resumes.
     await resumeAudio().catch(() => {});
-    if (this.#song !== song || this.#closed) return;
+    if (this.#song !== song || isClosed()) return;
     await this.#backend.play(from ?? song.skip);
-    if (this.#song !== song || this.#closed) return;
+    if (this.#song !== song || isClosed()) return;
     this.#watch = startPlaybackLoop({
       backend: this.#backend,
       midi: song,
@@ -625,7 +641,7 @@ export class Synth {
  * Starts a General MIDI synthesizer; loading its SoundFont takes a moment the first time.
  */
 export async function synth(options: { signal?: AbortSignal } = {}): Promise<Synth> {
-  const backend = new FluidSynthBackend(soundFontUrl());
+  const backend = createMidiSynthBackend(soundFontUrl());
   try {
     await backend.init();
   } catch (error) {
@@ -634,7 +650,14 @@ export async function synth(options: { signal?: AbortSignal } = {}): Promise<Syn
   }
   const s = makeSynth(backend);
   if (options.signal?.aborted) s.close();
-  else options.signal?.addEventListener("abort", () => s.close(), { once: true });
+  else
+    options.signal?.addEventListener(
+      "abort",
+      () => {
+        s.close();
+      },
+      { once: true },
+    );
   return s;
 }
 

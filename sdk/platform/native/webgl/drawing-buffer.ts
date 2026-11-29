@@ -87,7 +87,7 @@ export function openDrawingBuffer(options: {
   });
   const s = bridge.symbols;
   const checked = (value: number): number => {
-    if (!value) throw new Error(String(s.yw_error()) || "native WebGL failure");
+    if (!value) throw new Error(s.yw_error() || "native WebGL failure");
     return value;
   };
   const a = options.attributes;
@@ -131,7 +131,7 @@ export function openDrawingBuffer(options: {
     readEnd: () => void checked(s.yw_read_end(live())),
     isLost() {
       const status = s.yw_status(live());
-      if (status < 0) throw new Error(String(s.yw_error()));
+      if (status < 0) throw new Error(s.yw_error());
       return status === 1;
     },
     lose: () => void checked(s.yw_lose(live())),

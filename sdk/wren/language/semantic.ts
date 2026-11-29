@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Semantic tokens for one Wren unit — pure, headless, bun-tested
 // (semantic.test.ts). What each identifier IS, as the symbol index resolved
 // it: a class (the program's, the core's, an imported binding), a method or
@@ -97,7 +98,7 @@ export function semanticTokens(host: SemanticHost, unitId: string): SemanticToke
   }
 
   function kindOf(key: string): Kind | null {
-    if (kinds.has(key)) return kinds.get(key)!;
+    if (kinds.has(key)) return kinds.get(key) ?? null;
     const info = host.symbolIn(unitId, key);
     let kind: Kind | null = null;
     if (info) {
@@ -144,7 +145,7 @@ export function semanticTokens(host: SemanticHost, unitId: string): SemanticToke
   const tokens = scopes.tokens;
   for (const [start, role] of scopes.typeNames) {
     if (role !== "use") continue;
-    const t = tokens[tokenIndexFrom(tokens, start)];
+    const t = itemAt(tokens, tokenIndexFrom(tokens, start));
     if (
       t?.start === start &&
       (t.text === "Any" || t.text in REFINEMENTS) &&
@@ -155,7 +156,7 @@ export function semanticTokens(host: SemanticHost, unitId: string): SemanticToke
   // An import's module path is a name, not text: it reads as structure.
   for (const imp of parseImports(tokens)) {
     const k = tokenIndexFrom(tokens, imp.first.start);
-    const path = tokens[k + 1];
+    const path = itemAt(tokens, k + 1);
     if (path?.kind === "string")
       push(path.start, path.end, { type: "module", modifiers: ["imported"] }, false);
   }

@@ -10,6 +10,7 @@
 
 import { SamJs } from "../../../../../vendor/sam/sam.mjs";
 import { stripMarkup } from "./text.ts";
+import { promiseFrom } from "../../../../std/promise.ts";
 
 const DEFAULT_VOICE = { speed: 72, pitch: 64, throat: 128, mouth: 128 };
 const SAMPLE_RATE = 22050;
@@ -46,22 +47,24 @@ export default {
     sam = null;
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number, lowpass?: number } | null>} */
-  async render(
+  render(
     text: string,
   ): Promise<{ pcm: Float32Array; sampleRate: number; lowpass?: number } | null> {
-    const clean = sanitizeForSam(text);
-    if (!clean) return null;
-    if (!sam) sam = new SamJs(voice);
-    const pcm = sam.buf32(clean) as Float32Array | boolean;
+    return promiseFrom(() => {
+      const clean = sanitizeForSam(text);
+      if (!clean) return null;
+      if (!sam) sam = new SamJs(voice);
+      const pcm = sam.buf32(clean) as Float32Array | boolean;
 
-    // buf32 returns false on failure; guard non-arrays + empties too.
-    if (!pcm || !(pcm instanceof Float32Array) || !pcm.length) {
-      return null;
-    }
-    return {
-      pcm: pcm as Float32Array,
-      sampleRate: SAMPLE_RATE,
-      lowpass: LOWPASS_HZ,
-    };
+      // buf32 returns false on failure; guard non-arrays + empties too.
+      if (!pcm || !(pcm instanceof Float32Array) || !pcm.length) {
+        return null;
+      }
+      return {
+        pcm: pcm,
+        sampleRate: SAMPLE_RATE,
+        lowpass: LOWPASS_HZ,
+      };
+    });
   },
 };

@@ -6,9 +6,12 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 
+/** @type {Error[]} */
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
-page.on("console", (m) => console.log("[page]", m.text()));
+page.on("console", (m) => {
+  console.log("[page]", m.text());
+});
 
 function checkErrors() {
   if (pageErrors.length) {
@@ -60,7 +63,7 @@ const hashtagSpan = firstPost.locator(".chirp-hashtag");
 await hashtagSpan.waitFor({ timeout: 3000 });
 const spanText = await hashtagSpan.textContent();
 if (spanText !== "#p2p") {
-  console.error("FAIL — hashtag span text wrong, got: " + spanText);
+  console.error("FAIL — hashtag span text wrong, got: " + String(spanText));
   await browser.close();
   process.exit(1);
 }
@@ -83,7 +86,7 @@ console.log("hashtag view opened ✓");
 const titleEl = hashtagView.locator(".chirp-hashtag-title");
 const titleText = await titleEl.textContent({ timeout: 3000 });
 if (titleText !== "#p2p") {
-  console.error("FAIL — hashtag title wrong, got: " + titleText);
+  console.error("FAIL — hashtag title wrong, got: " + String(titleText));
   await browser.close();
   process.exit(1);
 }
@@ -93,8 +96,8 @@ console.log("hashtag title: " + titleText + " ✓");
 const hashtagFeedPost = hashtagView.locator('.chirp-feed[data-feed="hashtag"] .chirp-post').first();
 await hashtagFeedPost.waitFor({ timeout: 3000 });
 const postText = await hashtagFeedPost.locator(".chirp-post-text").textContent();
-if (!postText.includes("hello") || !postText.includes("p2p")) {
-  console.error("FAIL — hashtag feed post text wrong, got: " + postText);
+if (postText === null || !postText.includes("hello") || !postText.includes("p2p")) {
+  console.error("FAIL — hashtag feed post text wrong, got: " + String(postText));
   await browser.close();
   process.exit(1);
 }
@@ -141,13 +144,19 @@ console.log("Back button returns to Firehose ✓");
 // Confirm the active tab reverted to Firehose. Toolkit tabs are role="tab"
 // divs; the active one carries aria-selected="true" + data-value.
 const tabValue = await win.evaluate((w) => {
-  const root = w.$root || w.shadowRoot;
+  /** @type {unknown} */ const legacyRoot = Reflect.get(w, "$root");
+  if (legacyRoot && !(legacyRoot instanceof Element) && !(legacyRoot instanceof DocumentFragment))
+    throw new TypeError("Chirp probe requires a DOM window root");
+  const root =
+    legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+      ? legacyRoot
+      : w.shadowRoot;
   if (!root) return null;
   const active = root.querySelector('[role="tab"][aria-selected="true"]');
   return active ? active.getAttribute("data-value") : null;
 });
 if (tabValue !== "firehose") {
-  console.error("FAIL — active tab not 'firehose' after Back, got: " + tabValue);
+  console.error("FAIL — active tab not 'firehose' after Back, got: " + String(tabValue));
   await browser.close();
   process.exit(1);
 }

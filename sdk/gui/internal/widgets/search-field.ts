@@ -13,6 +13,9 @@ import { Widget, foregroundColor, transparentColor } from "./widget.ts";
 export interface SearchFieldOptions {
   /** The hint shown while it is empty. Default "Find". */
   readonly placeholder?: string;
+  /** Whether it shows its magnifier. Default true; false where something
+   *  beside it already says "search" (a panel titled Find with its own). */
+  readonly magnifier?: boolean;
 }
 
 /**
@@ -34,15 +37,20 @@ export interface SearchFieldOptions {
  */
 export class SearchField extends Widget {
   readonly #input: Input;
+  // Overridden typography setters also run during base construction.
+  #constructionInput(): Input | undefined {
+    return this.#input;
+  }
   readonly #value = signal("");
   readonly #onInput: ((value: string) => void)[] = [];
 
-  /** An empty search box; `placeholder` is its hint (default "Find"). */
+  /** An empty search box; `placeholder` is its hint (default "Find"), and
+   *  `magnifier: false` leaves its magnifier out. */
   constructor(opts: SearchFieldOptions = {}) {
     super("box");
     const placeholder = opts.placeholder ?? "Find";
     this.flexRow().gap(6).padX(8).padY(4).items("center").focusWithin(new Style().focusRing());
-    this.child(new Icon("search").w(14).h(14).opacity(0.6));
+    if (opts.magnifier !== false) this.child(new Icon("search").w(14).h(14).opacity(0.6));
     this.#input = new Input({ bare: true })
       .grow()
       .minW(0)
@@ -55,7 +63,9 @@ export class SearchField extends Widget {
       .placeholder(placeholder)
       .ariaLabel(placeholder)
       .bindValue(this.#value)
-      .onInput((next) => this.#typed(next));
+      .onInput((next) => {
+        this.#typed(next);
+      });
     this.child(this.#input);
     this.child(
       new Button()
@@ -143,14 +153,14 @@ export class SearchField extends Widget {
   /** Sets the text size, the field's included. */
   override size(value: number | Length | "inherit"): this {
     super.size(value);
-    this.#input?.size(value);
+    this.#constructionInput()?.size(value);
     return this;
   }
 
   /** Sets the text, the field's included, in the code face. */
   override codeFont(): this {
     super.codeFont();
-    this.#input?.codeFont();
+    this.#constructionInput()?.codeFont();
     return this;
   }
 

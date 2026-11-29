@@ -127,10 +127,13 @@ export class LineDiscipline {
     // shim can't provide. Splitting raw input per byte is exactly what degraded
     // arrows to their component keys (#112). Canonical mode stays per-byte (it
     // cooks the line, handling Backspace/^U/^W as it goes).
-    if (!this.canonical) return this._raw(bytes);
+    if (!this.canonical) {
+      this._raw(bytes);
+      return;
+    }
     for (let i = 0; i < bytes.length; i++) {
       const value = typeof bytes === "string" ? bytes.charCodeAt(i) : bytes[i];
-      if (value === undefined) throw new RangeError(`Terminal input byte ${i} is missing`);
+      if (value === undefined) throw new RangeError(`Terminal input byte ${String(i)} is missing`);
       this._byte(value);
     }
   }
@@ -161,24 +164,43 @@ export class LineDiscipline {
   _byte(b: number) {
     // Signals fire when ISIG is set (on by default in canonical mode).
     if (this.isig) {
-      if (b === CC.INTR) return this._signal("SIGINT", "^C");
-      if (b === CC.SUSP) return this._signal("SIGTSTP", "^Z");
-      if (b === CC.QUIT) return this._signal("SIGQUIT", "^\\");
+      if (b === CC.INTR) {
+        this._signal("SIGINT", "^C");
+        return;
+      }
+      if (b === CC.SUSP) {
+        this._signal("SIGTSTP", "^Z");
+        return;
+      }
+      if (b === CC.QUIT) {
+        this._signal("SIGQUIT", "^\\");
+        return;
+      }
     }
 
     switch (b) {
       case CC.CR:
-      case CC.LF:
-        return this._endLine();
-      case CC.EOF:
-        return this._eof();
+      case CC.LF: {
+        this._endLine();
+        return;
+      }
+      case CC.EOF: {
+        this._eof();
+        return;
+      }
       case CC.ERASE:
-      case CC.ERASE_BS:
-        return this._erase();
-      case CC.KILL:
-        return this._kill();
-      case CC.WERASE:
-        return this._werase();
+      case CC.ERASE_BS: {
+        this._erase();
+        return;
+      }
+      case CC.KILL: {
+        this._kill();
+        return;
+      }
+      case CC.WERASE: {
+        this._werase();
+        return;
+      }
       default:
         this._line.push(b);
         if (this.echo) this._onEcho(Uint8Array.of(b));

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -24,13 +25,16 @@ test("observed widgets hear whether they meet the scroller's viewport, grown by 
       .observeVisibility(
         root,
         20,
-        () => seen.push(`show ${i}`),
-        () => seen.push(`hide ${i}`),
+        () => seen.push(`show ${String(i)}`),
+        () => seen.push(`hide ${String(i)}`),
       ),
   );
   root.flexCol();
   for (const row of rows) root.child(row);
-  const surface = kit.MakeSurface(100, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-visibility.test.ts:33: expected kit.MakeSurface(100, 100)",
+  );
   const renderer = new SkiaWidgetRenderer();
   root.mount(renderer, {
     kit,
@@ -70,7 +74,7 @@ test("observed widgets hear whether they meet the scroller's viewport, grown by 
     await Promise.resolve();
     expect(seen).toEqual([]); // nothing changed, nothing reported
   } finally {
-    renderer.dispose?.();
+    root.dispose();
     surface.delete();
   }
 });
@@ -93,7 +97,10 @@ test("a transform transition that carries an observed box out of view reports it
       () => seen.push("hide"),
     );
   root.child(box);
-  const surface = kit.MakeSurface(100, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-visibility.test.ts:96: expected kit.MakeSurface(100, 100)",
+  );
   const renderer = new SkiaWidgetRenderer();
   const clock = { time: 1000, now: () => clock.time };
   root.mount(renderer, {
@@ -131,7 +138,7 @@ test("a transform transition that carries an observed box out of view reports it
     await Promise.resolve();
     expect(seen).toEqual(["show", "hide"]);
   } finally {
-    renderer.dispose?.();
+    root.dispose();
     surface.delete();
   }
 });

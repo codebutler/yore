@@ -40,7 +40,7 @@ function eventOf(s: DesktopPointerSample): ScreenPointerEvent {
 export function screenPointerAdapter(
   deliver: (e: ScreenPointerEvent) => void,
   nextFrame: (fn: () => void) => () => void,
-): (sample: DesktopPointerSample) => void {
+): (sample: DesktopPointerSample) => undefined {
   let pending: DesktopPointerSample | null = null;
   let cancel: (() => void) | null = null;
   const flush = () => {

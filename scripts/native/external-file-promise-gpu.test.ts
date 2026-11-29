@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // Inbound file promises through the real drag server (#1394): an independent
 // AppKit source app (file-promise-source.test.mm) offers files that do not
 // exist yet, OS-queued pointer events drag them onto Yore's Desktop, and the
@@ -30,8 +31,8 @@ function input(path: string) {
 const SOURCE = { x: 150, yFromBottom: 230 }; // the source window's centre
 
 if (import.meta.main && process.argv[2] === "target") {
-  const root = process.argv[3]!;
-  const mode = process.argv[4]!;
+  const root = required(process.argv[3], "scripts/native/external-file-promise-gpu.test.ts:33");
+  const mode = required(process.argv[4], "scripts/native/external-file-promise-gpu.test.ts:34");
   const { createNativeStorage, startNativeDesktop } = await import("./desktop.ts");
   const profile = join(root, "profile");
   await mkdir(profile);
@@ -46,7 +47,7 @@ if (import.meta.main && process.argv[2] === "target") {
     consoleError(...args);
   };
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/external-file-promise-gpu.test.ts:49"),
     profile,
     bootUser: "Promise Test",
     rtcLibrary: join(profile, "missing-rtc.dylib"),
@@ -95,7 +96,9 @@ if (import.meta.main && process.argv[2] === "target") {
     assert.equal(await source.exited, 0);
     const added = async () =>
       (await files.list("/Home/Desktop")).filter(
-        (entry) => !before.has(entry.name) && !entry.name.startsWith(".import-"),
+        (entry) =>
+          !before.has(required(entry.name, "Imported entry name missing")) &&
+          !required(entry.name, "Imported entry name missing").startsWith(".import-"),
       );
     if (mode === "files" || mode === "folder") {
       const want = mode === "files" ? 2 : 1;
@@ -104,30 +107,44 @@ if (import.meta.main && process.argv[2] === "target") {
         await Bun.sleep(20);
         entries = await added();
       }
-      assert.equal(entries.length, want, `imported ${entries.map((e) => e.name)}`);
+      assert.equal(entries.length, want, `imported ${entries.map((e) => e.name).join(",")}`);
       if (mode === "files") {
         const byOrig = new Map<string, Awaited<ReturnType<typeof files.read>>>();
         for (const entry of entries) {
-          const record = await files.read(`/Home/Desktop/${entry.name}`);
-          byOrig.set(record.origName ?? entry.name, record);
+          const record = await files.read(`/Home/Desktop/${String(entry.name)}`);
+          byOrig.set(
+            record.origName ?? required(entry.name, "Imported entry name missing"),
+            record,
+          );
         }
         const binary = byOrig.get("promised-é.bin");
-        assert.ok(binary, `no promised-é.bin among ${[...byOrig.keys()]}`);
+        assert.ok(binary, `no promised-é.bin among ${[...byOrig.keys()].join(",")}`);
         assert.deepEqual(
-          new Uint8Array(await (await files.readBlob(binary.path!)).arrayBuffer()),
+          new Uint8Array(
+            await (
+              await files.readBlob(
+                required(binary.path, "scripts/native/external-file-promise-gpu.test.ts:117"),
+              )
+            ).arrayBuffer(),
+          ),
           new Uint8Array([0, 255, 17]),
         );
         const empty = byOrig.get("empty.txt");
         assert.ok(empty, "no empty.txt");
         assert.equal(empty.body ?? "", "");
       } else {
-        assert.equal(entries[0]!.name, "Promised Folder");
+        assert.equal(
+          required(entries[0], "scripts/native/external-file-promise-gpu.test.ts:124").name,
+          "Promised Folder",
+        );
         const inner = await files.list("/Home/Desktop/Promised Folder");
         assert.equal(inner.length, 1);
         assert.deepEqual(
           new Uint8Array(
             await (
-              await files.readBlob(`/Home/Desktop/Promised Folder/${inner[0]!.name}`)
+              await files.readBlob(
+                `/Home/Desktop/Promised Folder/${String(required(inner[0], "scripts/native/external-file-promise-gpu.test.ts:130").name)}`,
+              )
             ).arrayBuffer(),
           ),
           new Uint8Array([9, 8, 7]),
@@ -142,7 +159,7 @@ if (import.meta.main && process.argv[2] === "target") {
       if (mode === "failure")
         assert.ok(
           reported.some((line) => line.includes("the source could not write")),
-          `a failed promise must be reported: ${reported}`,
+          `a failed promise must be reported: ${reported.join(",")}`,
         );
     }
     // The directory the host made for the drop is gone once it was read.
@@ -213,7 +230,7 @@ if (import.meta.main && process.argv[2] === "target") {
             new Response(target.stdout).text(),
           ]);
           if (code !== 0)
-            throw new Error(`target exited ${code}:
+            throw new Error(`target exited ${String(code)}:
 ${output}`);
           expect(output).toContain(`PROMISE_CLOSED ${mode}`);
         } finally {

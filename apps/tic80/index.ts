@@ -58,8 +58,9 @@ export function create(
     },
     (window) => {
       const view = dependencies.buildView(window);
-      driver = dependencies.createDriver(view.host);
-      return { driver: () => driver! };
+      const createdDriver = dependencies.createDriver(view.host);
+      driver = createdDriver;
+      return { driver: () => createdDriver };
     },
     {
       onShow: (inst) => {

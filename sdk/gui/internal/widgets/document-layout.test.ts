@@ -1,3 +1,6 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { computed, signal } from "../../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
@@ -58,7 +61,8 @@ function findAll(root: WidgetNode, match: (node: WidgetNode) => boolean): Widget
   return out;
 }
 
-const tabRows = (root: WidgetNode) => findAll(root, (n) => n.state.semantics.role === "tab");
+const tabRows = (root: WidgetNode) =>
+  findAll(root, (n) => widgetKernel(n).state.semantics.role === "tab");
 
 test("a group frame renders a tab row per tab and reports activation and close requests", () => {
   const tabs = signal<readonly DocumentLayoutTab[]>([
@@ -73,11 +77,11 @@ test("a group frame renders a tab row per tab and reports activation and close r
     .onActivate((id) => events.push(`activate:${id}`))
     .onClose((id) => events.push(`close:${id}`));
   const renderer = new RecordingRenderer();
-  frame.mount(renderer, "root");
+  widgetKernel(frame).mount(renderer, "root");
   const rows = tabRows(frame);
   expect(rows.length).toBe(2);
-  expect(rows[0]!.state.semantics.selected).toBe(true);
-  renderer.emit(pointer(rows[1]!.id, "down", 100, 10, 1)); // middle-click closes
+  expect(widgetKernel(rows[0]).state.semantics.selected).toBe(true);
+  renderer.emit(pointer(rows[1].id, "down", 100, 10, 1)); // middle-click closes
   expect(events).toEqual(["close:b"]);
 });
 
@@ -89,17 +93,17 @@ test("a frame reports grip samples from a tab and none from its close button", (
     .bindActive(signal("a"))
     .onGrip((sample) => grips.push(sample));
   const renderer = new RecordingRenderer();
-  frame.mount(renderer, "root");
-  const row = tabRows(frame)[0]!;
+  widgetKernel(frame).mount(renderer, "root");
+  const row = tabRows(frame)[0];
   renderer.emit(pointer(row.id, "down", 10, 10));
   renderer.emit(pointer(row.id, "move", 40, 12));
   renderer.emit(pointer(row.id, "up", 40, 12));
-  expect(grips.map((g) => `${g.phase}:${g.tab}:${g.x}`)).toEqual([
+  expect(grips.map((g) => `${g.phase}:${g.tab}:${String(g.x)}`)).toEqual([
     "down:a:10",
     "move:a:40",
     "up:a:40",
   ]);
-  const close = findAll(row, (n) => n.state.semantics.label === "Close tab")[0]!;
+  const close = findAll(row, (n) => widgetKernel(n).state.semantics.label === "Close tab")[0];
   grips.length = 0;
   renderer.emit(pointer(close.id, "down", 70, 10));
   expect(grips).toEqual([]);
@@ -110,7 +114,7 @@ test("a frame measures its strip, pane and tabs", () => {
     .bindTabs(signal<readonly DocumentLayoutTab[]>([{ id: "a", title: "A" }]))
     .bindActive(signal("a"));
   const renderer = new RecordingRenderer();
-  frame.mount(renderer, "root");
+  widgetKernel(frame).mount(renderer, "root");
   renderer.commandResults.push(rect(0, 0, 400, 24), rect(0, 24, 400, 276), rect(0, 0, 80, 24));
   expect(frame.stripRect()).toEqual({ left: 0, top: 0, width: 400, height: 24 });
   expect(frame.paneRect()).toEqual({ left: 0, top: 24, width: 400, height: 276 });
@@ -159,7 +163,7 @@ function setup(ids: string[]) {
     layout.paneContent(id, pane);
   });
   const renderer = new RecordingRenderer();
-  layout.mount(renderer, "root");
+  widgetKernel(layout).mount(renderer, "root");
   return { list, active, built, panes, closes, layout, renderer };
 }
 
@@ -167,7 +171,7 @@ test("onPaneNeeded asks once per shown tab, and paneContent answers it", () => {
   const asked: string[] = [];
   const layout = new DocumentLayout();
   layout.onPaneNeeded((id) => asked.push(id)).tabs([doc("a"), doc("b")]);
-  layout.mount(new RecordingRenderer(), "root");
+  widgetKernel(layout).mount(new RecordingRenderer(), "root");
   // A new tab joins the focused group in front: "b" shows first.
   expect(asked).toEqual(["b"]);
   const pane = new Box();
@@ -186,7 +190,7 @@ test("onPaneNeeded asks once per shown tab, and paneContent answers it", () => {
 test("a late paneContent for a tab that has gone is dropped", () => {
   const layout = new DocumentLayout().onPaneNeeded(() => {});
   layout.tabs([doc("a")]);
-  layout.mount(new RecordingRenderer(), "root");
+  widgetKernel(layout).mount(new RecordingRenderer(), "root");
   const late = new Box();
   layout.paneContent("gone", late);
   expect(layout.paneFor("gone")).toBeNull();
@@ -198,12 +202,13 @@ test("a tab whose icon follows a signal repaints its row's icon", () => {
   const list = signal<readonly DocumentLayoutTab[]>([{ id: "a", title: "A", icon }]);
   const layout: DocumentLayout = new DocumentLayout().bindTabs(list);
   layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
-  layout.mount(new RecordingRenderer(), "root");
+  widgetKernel(layout).mount(new RecordingRenderer(), "root");
   // The row's own icon is its first (the close button and strip chevron follow).
-  const icon0 = () => String(findAll(layout, (n) => n instanceof Icon)[0]!.state.content.icon);
-  expect(icon0()).toBe(String(new Icon("globe").state.content.icon));
+  const icon0 = () =>
+    String(widgetKernel(findAll(layout, (n) => n instanceof Icon)[0]).state.content.icon);
+  expect(icon0()).toBe(String(widgetKernel(new Icon("globe")).state.content.icon));
   icon.set("loader");
-  expect(icon0()).toBe(String(new Icon("loader").state.content.icon));
+  expect(icon0()).toBe(String(widgetKernel(new Icon("loader")).state.content.icon));
 });
 
 test("groups report their active tab and follow activation", () => {
@@ -249,11 +254,19 @@ test("an unsplit layout shows one frame and builds only the active pane", () => 
 test("splitting moves the live pane — the same widget — into the new group", () => {
   const { layout, active, panes, built } = setup(["a", "b"]);
   active.set("b");
-  const paneB = panes.get("b")!;
+  const paneB = requiredFixtureValue(
+    panes.get("b"),
+    'splitting moves the live pane — the same widget — into the new group requires panes.get("b")',
+  );
   layout.splitTab("b", "right");
   expect(shapeOf(layout.value().root)).toEqual({ x: ["g1:a*", "g2:b*"] });
   expect(findAll(layout, (n) => n instanceof DocumentGroupFrame).length).toBe(2);
-  expect(layout.paneFor("b")!.contains(paneB) || layout.paneFor("b") === paneB).toBe(true);
+  expect(
+    requiredFixtureValue(
+      layout.paneFor("b"),
+      'splitting moves the live pane — the same widget — into the new group requires layout.paneFor("b")',
+    ).contains(paneB) || layout.paneFor("b") === paneB,
+  ).toBe(true);
   expect(paneB.lifecycle).toBe("mounted");
   expect(built).toEqual(["a", "b"]);
   expect(active.get()).toBe("b");
@@ -283,7 +296,10 @@ test("closing the active tab of a split group activates its group neighbour", ()
 test("a pane is disposed once, when its tab leaves the list", () => {
   const { list, panes, active } = setup(["a", "b"]);
   active.set("b");
-  const paneB = panes.get("b")!;
+  const paneB = requiredFixtureValue(
+    panes.get("b"),
+    'a pane is disposed once, when its tab leaves the list requires panes.get("b")',
+  );
   list.set([doc("a")]);
   expect(paneB.lifecycle).toBe("disposed");
 });
@@ -295,7 +311,7 @@ test("the empty state shows when the last tab goes, and onEmpty fires once", asy
   layout.emptyState(empty).onEmpty(() => emptied++);
   list.set([]);
   expect(shapeOf(layout.value().root)).toBe("g1:");
-  expect(empty.state.layout?.hidden ?? false).toBe(false);
+  expect(widgetKernel(empty).state.layout.hidden ?? false).toBe(false);
   // onEmpty waits one microtask (a last tab may be moving to another window).
   expect(emptied).toBe(0);
   await Promise.resolve();
@@ -316,23 +332,26 @@ test("a new tab lands in the focused group and becomes active", () => {
 
 test("a drag under the threshold is a click; past it, a drop on a region moves the tab", () => {
   const { layout, renderer, active } = setup(["a", "b"]);
-  const rowB = tabRows(layout).find((n) => n.state.semantics.label === "B" || true)!;
+  const rowB = requiredFixtureValue(
+    tabRows(layout).at(0),
+    "a drag under the threshold is a click; past it, a drop on a region moves the tab requires tabRows(layout).at(0)",
+  );
   const rows = tabRows(layout);
-  renderer.emit(pointer(rows[1]!.id, "down", 100, 10));
-  renderer.emit(pointer(rows[1]!.id, "move", 102, 11));
-  renderer.emit(pointer(rows[1]!.id, "up", 102, 11));
+  renderer.emit(pointer(rows[1].id, "down", 100, 10));
+  renderer.emit(pointer(rows[1].id, "move", 102, 11));
+  renderer.emit(pointer(rows[1].id, "up", 102, 11));
   expect(shapeOf(layout.value().root)).toBe("g1:a*,b");
   // Lift and drop on the right band of the only group's pane: split right.
-  renderer.emit(pointer(rows[1]!.id, "down", 100, 10));
+  renderer.emit(pointer(rows[1].id, "down", 100, 10));
   renderer.commandResults.push(
     rect(0, 0, 800, 24), // strip
     rect(0, 24, 800, 576), // pane
     rect(0, 0, 80, 24), // tab a
     rect(80, 0, 80, 24), // tab b
   );
-  renderer.emit(pointer(rows[1]!.id, "move", 400, 300));
-  renderer.emit(pointer(rows[1]!.id, "move", 780, 300));
-  renderer.emit(pointer(rows[1]!.id, "up", 780, 300));
+  renderer.emit(pointer(rows[1].id, "move", 400, 300));
+  renderer.emit(pointer(rows[1].id, "move", 780, 300));
+  renderer.emit(pointer(rows[1].id, "up", 780, 300));
   expect(shapeOf(layout.value().root)).toEqual({ x: ["g1:a*", "g2:b*"] });
   expect(active.get()).toBe("b");
   void rowB;
@@ -345,21 +364,21 @@ test("the empty state survives a group collapsing and still shows when the last 
   const layout = new DocumentLayout<Doc>().bindTabs(list).bindActiveTab(active).emptyState(empty);
   layout.onPaneNeeded((id) => layout.paneContent(id, new Box()));
   const renderer = new RecordingRenderer();
-  layout.mount(renderer, "root");
+  widgetKernel(layout).mount(renderer, "root");
   layout.splitTab("b", "right");
   list.set([doc("a")]);
   expect(empty.lifecycle).not.toBe("disposed");
   expect(active.get()).toBe("a");
   list.set([]);
   expect(empty.lifecycle).not.toBe("disposed");
-  expect(empty.state.layout?.hidden ?? false).toBe(false);
+  expect(widgetKernel(empty).state.layout.hidden ?? false).toBe(false);
   expect(active.get()).toBeNull();
 });
 
 test("a tab removed mid-drag ends the drag, and its group can drag again", () => {
   const { layout, renderer, list } = setup(["a", "b", "c"]);
   const rows = tabRows(layout);
-  renderer.emit(pointer(rows[1]!.id, "down", 100, 10));
+  renderer.emit(pointer(rows[1].id, "down", 100, 10));
   renderer.commandResults.push(
     rect(0, 0, 800, 24),
     rect(0, 24, 800, 576),
@@ -367,9 +386,9 @@ test("a tab removed mid-drag ends the drag, and its group can drag again", () =>
     rect(80, 0, 80, 24),
     rect(160, 0, 80, 24),
   );
-  renderer.emit(pointer(rows[1]!.id, "move", 400, 300));
+  renderer.emit(pointer(rows[1].id, "move", 400, 300));
   list.set([doc("a"), doc("c")]);
-  const rowC = tabRows(layout)[1]!;
+  const rowC = tabRows(layout)[1];
   renderer.emit(pointer(rowC.id, "down", 120, 10));
   renderer.commandResults.push(
     rect(0, 0, 800, 24),
@@ -387,7 +406,12 @@ test("each group is a labelled group named by its position", () => {
   const { layout } = setup(["a", "b"]);
   layout.splitTab("b", "right");
   const frames = findAll(layout, (n) => n instanceof DocumentGroupFrame);
-  expect(frames.map((f) => [f.state.semantics.role, f.state.semantics.label])).toEqual([
+  expect(
+    frames.map((f) => [
+      widgetKernel(f).state.semantics.role,
+      widgetKernel(f).state.semantics.label,
+    ]),
+  ).toEqual([
     ["group", "Group 1"],
     ["group", "Group 2"],
   ]);
@@ -403,9 +427,9 @@ test("groups() read in a computed follows the arrangement", () => {
 
 test("a group's tabs never pan or select text under a drag", () => {
   const { layout } = setup(["a"]);
-  const row = tabRows(layout)[0]!;
-  expect(row.state.paint?.ownsTouch).toBe(true);
-  expect(row.state.paint?.selectableText).toBe(false);
+  const row = tabRows(layout)[0];
+  expect(widgetKernel(row).state.paint.ownsTouch).toBe(true);
+  expect(widgetKernel(row).state.paint.selectableText).toBe(false);
 });
 
 // ── Across windows ──────────────────────────────────────────────────────────
@@ -479,7 +503,7 @@ function twoWindows(options: { host?: boolean; refuse?: boolean } = {}) {
       side.layout,
       (n) => n instanceof DocumentGroupFrame,
     )[0] as DocumentGroupFrame;
-    rects.set(frame.childNodes[0]!.id as number, rect(left, 0, 800, 24));
+    rects.set(frame.childNodes[0].id as number, rect(left, 0, 800, 24));
     rects.set(frame.body.id as number, rect(left, 24, 800, 576));
     tabRows(frame).forEach((row, index) =>
       rects.set(row.id as number, rect(left + index * 80, 0, 80, 24)),
@@ -505,7 +529,10 @@ function twoWindows(options: { host?: boolean; refuse?: boolean } = {}) {
 
 test("a record moved remove-then-add hands the same live pane to the other window", async () => {
   const t = twoWindows();
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'a record moved remove-then-add hands the same live pane to the other window requires t.a.panes.get("x")',
+  );
   t.a.list.set([doc("y")]);
   t.b.list.set([doc("z"), doc("x")]);
   await Promise.resolve();
@@ -518,7 +545,10 @@ test("a record moved remove-then-add hands the same live pane to the other windo
 
 test("a record moved add-then-remove hands the pane over too", async () => {
   const t = twoWindows();
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'a record moved add-then-remove hands the pane over too requires t.a.panes.get("x")',
+  );
   t.b.list.set([doc("z"), doc("x")]);
   t.a.list.set([doc("y")]);
   await Promise.resolve();
@@ -531,7 +561,7 @@ test("a record moved add-then-remove hands the pane over too", async () => {
 
 function drag(t: ReturnType<typeof twoWindows>, from: Side, row: number, to: [number, number]) {
   const rows = tabRows(from.layout);
-  const id = rows[row]!.id;
+  const id = rows[row].id;
   // The recording renderer emits into the LAST mounted tree by default; each
   // window is its own tree, so aim at the source window's (mounted A, then B).
   const tree = t.env.renderer.mounts[from === t.a ? 0 : 1];
@@ -549,7 +579,10 @@ test("dropping on another window's layout asks that app to adopt, then places th
     t.a.list.set(t.a.list.get().filter((tab) => tab.id !== request.tab));
     t.b.list.set([...t.b.list.get(), doc(request.tab)]);
   });
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'dropping on another window\'s layout asks that app to adopt, then places the tab there requires t.a.panes.get("x")',
+  );
   drag(t, t.a, 0, [1580, 300]); // B's right band: split right
   await Promise.resolve();
   await Promise.resolve();
@@ -562,7 +595,10 @@ test("dropping on another window's layout asks that app to adopt, then places th
 
 test("a refused adoption leaves the tab and its pane where they were", async () => {
   const t = twoWindows();
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'a refused adoption leaves the tab and its pane where they were requires t.a.panes.get("x")',
+  );
   drag(t, t.a, 0, [1200, 300]); // B's middle: join — but B's app does nothing
   await Promise.resolve();
   await Promise.resolve();
@@ -601,7 +637,10 @@ test("without a window host, a drop on the bare desktop does nothing", () => {
 test("the only tab of a split group moves to another window alive (remove-then-add)", async () => {
   const t = twoWindows();
   t.a.layout.splitTab("x", "right");
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'the only tab of a split group moves to another window alive (remove-then-add) requires t.a.panes.get("x")',
+  );
   t.a.list.set([doc("y")]);
   expect(paneX.lifecycle).not.toBe("disposed");
   t.b.list.set([doc("z"), doc("x")]);
@@ -615,7 +654,10 @@ test("the only tab of a split group moves to another window alive (remove-then-a
 test("the only tab of a split group moves alive (add-then-remove)", async () => {
   const t = twoWindows();
   t.a.layout.splitTab("x", "right");
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'the only tab of a split group moves alive (add-then-remove) requires t.a.panes.get("x")',
+  );
   t.b.list.set([doc("z"), doc("x")]);
   t.a.list.set([doc("y")]);
   await Promise.resolve();
@@ -628,8 +670,13 @@ test("the only tab of a split group moves alive (add-then-remove)", async () => 
 test("a source window closed from onEmpty does not kill the pane moving out of it", async () => {
   const t = twoWindows();
   t.a.list.set([doc("x")]);
-  const paneX = t.a.panes.get("x")!;
-  t.a.layout.onEmpty(() => t.a.win.dispose());
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'a source window closed from onEmpty does not kill the pane moving out of it requires t.a.panes.get("x")',
+  );
+  t.a.layout.onEmpty(() => {
+    t.a.win.dispose();
+  });
   t.a.list.set([]);
   t.b.list.set([doc("z"), doc("x")]);
   await Promise.resolve();
@@ -643,8 +690,14 @@ test("a source window closed from onEmpty does not kill the pane moving out of i
 
 test("a parked pane waits at the size it had, not the layout's", async () => {
   const t = twoWindows();
-  const paneX = t.a.panes.get("x")!;
-  const host = paneX.parent!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'a parked pane waits at the size it had, not the layout\'s requires t.a.panes.get("x")',
+  );
+  const host = requiredFixtureValue(
+    paneX.parent,
+    "a parked pane waits at the size it had, not the layout's requires paneX.parent",
+  );
   // The pane's host measures 400×300 when its tab leaves.
   const original = t.env.renderer.command.bind(t.env.renderer);
   t.env.renderer.command = (tree, command) => {
@@ -657,8 +710,12 @@ test("a parked pane waits at the size it had, not the layout's", async () => {
   };
   t.a.list.set([doc("y")]);
   const holder = host.parent as Box;
-  expect(holder.state.layout?.width).toEqual(new Box().w(400).state.layout?.width);
-  expect(holder.state.layout?.height).toEqual(new Box().h(300).state.layout?.height);
+  expect(widgetKernel(holder).state.layout.width).toEqual(
+    widgetKernel(new Box().w(400)).state.layout.width,
+  );
+  expect(widgetKernel(holder).state.layout.height).toEqual(
+    widgetKernel(new Box().h(300)).state.layout.height,
+  );
   t.b.list.set([doc("z"), doc("x")]);
   await Promise.resolve();
   await Promise.resolve();
@@ -669,7 +726,10 @@ test("a parked pane waits at the size it had, not the layout's", async () => {
 
 test("Move to New Window asks onTearOff; the window it opens takes the live pane", async () => {
   const t = twoWindows({ host: true });
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'Move to New Window asks onTearOff; the window it opens takes the live pane requires t.a.panes.get("x")',
+  );
   expect(
     t.a.layout
       .tabMenu("x")
@@ -710,17 +770,36 @@ test("onTabMenu adds the program's rows after the layout's own, on the live menu
   const menu = t.a.layout.tabMenu("y");
   const rows = menu.items();
   expect(asked).toEqual(["y"]);
-  expect(rows.at(-1)!.getText()).toBe("Rename…");
-  expect(rows.at(-2)!.isSeparator()).toBe(true);
+  expect(
+    requiredFixtureValue(
+      rows.at(-1),
+      "onTabMenu adds the program's rows after the layout's own, on the live menu requires rows.at(-1)",
+    ).getText(),
+  ).toBe("Rename…");
+  expect(
+    requiredFixtureValue(
+      rows.at(-2),
+      "onTabMenu adds the program's rows after the layout's own, on the live menu requires rows.at(-2)",
+    ).isSeparator(),
+  ).toBe(true);
   // Rows added later (a worker VM's answer) land on the same menu.
   menu.add(new Menu("Later"));
-  expect(menu.items().at(-1)!.getText()).toBe("Later");
+  expect(
+    requiredFixtureValue(
+      menu.items().at(-1),
+      "onTabMenu adds the program's rows after the layout's own, on the live menu requires menu.items().at(-1)",
+    ).getText(),
+  ).toBe("Later");
   t.dispose();
 });
 
 test("a layout not mounted yet (a window still opening) takes the live pane when the holder lets go", async () => {
+  const pendingOperations: Promise<unknown>[] = [];
   const t = twoWindows();
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'a layout not mounted yet (a window still opening) takes the live pane when the holder lets go requires t.a.panes.get("x")',
+  );
   // A program's new window: its layout lists the tab before the window shows.
   const built: string[] = [];
   const list = signal<readonly Doc[]>([doc("x")]);
@@ -733,7 +812,9 @@ test("a layout not mounted yet (a window still opening) takes the live pane when
   // Shown in the same environment, whose host mounts it later (the
   // recording host keeps the request; the desktop's mounts asynchronously).
   const win = new Window({ frame: { name: "C" } }).child(fresh);
-  win.show(null, undefined, undefined, undefined, t.env.environment);
+  pendingOperations.push(
+    Promise.resolve(win.show(null, undefined, undefined, undefined, t.env.environment)),
+  );
   t.a.list.set([doc("y")]);
   expect(fresh.paneFor("x")).toBe(paneX);
   t.env.environment.mount(win);
@@ -743,17 +824,24 @@ test("a layout not mounted yet (a window still opening) takes the live pane when
   expect(paneX.lifecycle).not.toBe("disposed");
   expect(built).toEqual([]);
   t.dispose();
+
+  await Promise.all(pendingOperations);
 });
 
-test("a layout listing a tab another holds claims its live pane when it mounts", async () => {
-  const t = twoWindows();
-  const paneX = t.a.panes.get("x")!;
-  const fresh = new DocumentLayout<Doc>({ key: "k" }).bindTabs(signal([doc("x")]));
-  t.env.environment.mount(new Window({ frame: { name: "C" } }).child(fresh));
-  t.env.scheduler.flush();
-  // The holder released it to the claim.
-  expect(fresh.paneFor("x")).toBe(paneX);
-  t.dispose();
+test("a layout listing a tab another holds claims its live pane when it mounts", () => {
+  return fixturePromise(() => {
+    const t = twoWindows();
+    const paneX = requiredFixtureValue(
+      t.a.panes.get("x"),
+      'a layout listing a tab another holds claims its live pane when it mounts requires t.a.panes.get("x")',
+    );
+    const fresh = new DocumentLayout<Doc>({ key: "k" }).bindTabs(signal([doc("x")]));
+    t.env.environment.mount(new Window({ frame: { name: "C" } }).child(fresh));
+    t.env.scheduler.flush();
+    // The holder released it to the claim.
+    expect(fresh.paneFor("x")).toBe(paneX);
+    t.dispose();
+  });
 });
 
 // The hand-over never crosses UI environments (the Tests-panel sandbox
@@ -772,7 +860,10 @@ function sandboxLayout(ids: string[]) {
 
 test("a layout not shown anywhere never takes a pane another layout lets go", async () => {
   const t = twoWindows();
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'a layout not shown anywhere never takes a pane another layout lets go requires t.a.panes.get("x")',
+  );
   const trap = sandboxLayout(["x"]);
   t.a.list.set([doc("y")]);
   await Promise.resolve();
@@ -786,11 +877,21 @@ test("a layout not shown anywhere never takes a pane another layout lets go", as
 });
 
 test("a layout in another environment never takes this one's pane", async () => {
+  const pendingOperations: Promise<unknown>[] = [];
   const t = twoWindows();
-  const paneX = t.a.panes.get("x")!;
+  const paneX = requiredFixtureValue(
+    t.a.panes.get("x"),
+    'a layout in another environment never takes this one\'s pane requires t.a.panes.get("x")',
+  );
   const sandbox = createSandboxEnvironment();
   const other = sandboxLayout(["x"]);
-  new Window().child(other.layout).show(null, undefined, undefined, undefined, sandbox.environment);
+  pendingOperations.push(
+    Promise.resolve(
+      new Window()
+        .child(other.layout)
+        .show(null, undefined, undefined, undefined, sandbox.environment),
+    ),
+  );
   sandbox.scheduler.flush();
   t.a.list.set([doc("y")]);
   await Promise.resolve();
@@ -800,21 +901,37 @@ test("a layout in another environment never takes this one's pane", async () => 
   expect(paneX.parent).toBeNull();
   sandbox.environment.dispose();
   t.dispose();
+
+  await Promise.all(pendingOperations);
 });
 
 test("a pane is never handed into another environment's opening window", async () => {
+  const pendingOperations: Promise<unknown>[] = [];
   const t = twoWindows();
   // A sandbox layout holds x.
   const sandbox = createSandboxEnvironment();
   const holder = sandboxLayout(["x"]);
-  new Window()
-    .child(holder.layout)
-    .show(null, undefined, undefined, undefined, sandbox.environment);
+  pendingOperations.push(
+    Promise.resolve(
+      new Window()
+        .child(holder.layout)
+        .show(null, undefined, undefined, undefined, sandbox.environment),
+    ),
+  );
   sandbox.scheduler.flush();
-  const paneX = holder.layout.paneFor("x")!;
+  const paneX = requiredFixtureValue(
+    holder.layout.paneFor("x"),
+    'a pane is never handed into another environment\'s opening window requires holder.layout.paneFor("x")',
+  );
   // The desktop opens a window (not mounted yet) whose layout lists x.
   const fresh = sandboxLayout(["x"]);
-  new Window().child(fresh.layout).show(null, undefined, undefined, undefined, t.env.environment);
+  pendingOperations.push(
+    Promise.resolve(
+      new Window()
+        .child(fresh.layout)
+        .show(null, undefined, undefined, undefined, t.env.environment),
+    ),
+  );
   holder.list.set([]);
   await Promise.resolve();
   await Promise.resolve();
@@ -822,9 +939,12 @@ test("a pane is never handed into another environment's opening window", async (
   expect(paneX.lifecycle).toBe("disposed");
   sandbox.environment.dispose();
   t.dispose();
+
+  await Promise.all(pendingOperations);
 });
 
 test("a released pane is never given to a layout whose window failed to mount", async () => {
+  const pendingOperations: Promise<unknown>[] = [];
   // An environment whose window host never mounts what it is shown: its
   // answer settles (the desktop logs the failure) with nothing mounted.
   const host = recordingEnvironment(320, true, { host: null });
@@ -835,9 +955,18 @@ test("a released pane is never given to a layout whose window failed to mount", 
   const holder = sandboxLayout(["x"]);
   host.environment.mount(new Window().child(holder.layout));
   host.scheduler.flush();
-  const paneX = holder.layout.paneFor("x")!;
+  const paneX = requiredFixtureValue(
+    holder.layout.paneFor("x"),
+    'a released pane is never given to a layout whose window failed to mount requires holder.layout.paneFor("x")',
+  );
   const fresh = sandboxLayout(["x"]);
-  new Window().child(fresh.layout).show(null, undefined, undefined, undefined, host.environment);
+  pendingOperations.push(
+    Promise.resolve(
+      new Window()
+        .child(fresh.layout)
+        .show(null, undefined, undefined, undefined, host.environment),
+    ),
+  );
   expect(windowsOpeningIn(host.environment)).toHaveLength(1);
   settle();
   await Promise.resolve();
@@ -849,6 +978,8 @@ test("a released pane is never given to a layout whose window failed to mount", 
   expect(fresh.layout.paneFor("x")).not.toBe(paneX);
   expect(paneX.lifecycle).toBe("disposed");
   host.environment.dispose();
+
+  await Promise.all(pendingOperations);
 });
 
 test("an unmounted layout builds a tab no other layout holds once it is mounted", () => {

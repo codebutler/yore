@@ -23,6 +23,7 @@ export const IconGrid = defineClass("IconGrid", {
     empty: prop(t.string, 'The note shown while it has no tiles ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
   },
   methods: {

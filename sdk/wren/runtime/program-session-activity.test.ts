@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../std/promise.ts";
+import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createSandboxEnvironment } from "../../gui/internal/sandbox-environment.ts";
 import { blankProject } from "./project-model.ts";
@@ -9,16 +11,18 @@ for (const thread of ["main", "worker"] as const) {
   test(`${thread}: session activity spans opening, startup phases, and every queued execute`, async () => {
     const { environment } = createSandboxEnvironment();
     const owner = new ProgramSession({ environment, program: { title: "Activity", path: "" } });
-    const prepared = await prepareProgram(blankProject(), { readLibrary: async () => null });
+    const prepared = await prepareProgram(blankProject(), {
+      readLibrary: () => promiseFrom(() => null),
+    });
     if (!prepared.ok) throw new Error("fixture preparation failed");
-    const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const entered = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
     const release = [Promise.withResolvers<null>(), Promise.withResolvers<null>()];
     let calls = 0;
     const fakes = createFakes({
       apps: () => {
         const i = calls++;
-        entered[i]!.resolve();
-        return release[i]!.promise;
+        strictFixture(entered[i], "expected entered[i]").resolve(undefined);
+        return strictFixture(release[i], "expected release[i]").promise;
       },
     });
     try {
@@ -61,14 +65,14 @@ for (const thread of ["main", "worker"] as const) {
         'import "system/scripting/apps" for Apps\nApps.tell("probe", "first", null)',
       );
       const second = owner.execute('Apps.tell("probe", "second", null)');
-      await entered[0]!.promise;
+      await strictFixture(entered[0], "expected entered[0]").promise;
       expect(calls).toBe(1);
       expect(owner.busy).toBe(true);
-      release[0]!.resolve(null);
+      strictFixture(release[0], "expected release[0]").resolve(null);
       expect((await first).rc).toBe(0);
       expect(owner.busy).toBe(true);
-      await entered[1]!.promise;
-      release[1]!.resolve(null);
+      await strictFixture(entered[1], "expected entered[1]").promise;
+      strictFixture(release[1], "expected release[1]").resolve(null);
       expect((await second).rc).toBe(0);
       expect(owner.busy).toBe(false);
     } finally {
@@ -82,7 +86,9 @@ for (const thread of ["main", "worker"] as const) {
 test("session startup activity clears when an adapter option or observer throws", async () => {
   const { environment } = createSandboxEnvironment();
   const owner = new ProgramSession({ environment, program: { title: "Activity", path: "" } });
-  const prepared = await prepareProgram(blankProject(), { readLibrary: async () => null });
+  const prepared = await prepareProgram(blankProject(), {
+    readLibrary: () => promiseFrom(() => null),
+  });
   if (!prepared.ok) throw new Error("fixture preparation failed");
   try {
     await owner.open(prepared.program, { thread: "main" });

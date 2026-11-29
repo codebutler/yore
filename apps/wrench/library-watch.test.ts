@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../sdk/std/signal.ts";
 import {
@@ -40,9 +42,11 @@ test("resolves, reads again when the imports or a library file change, and stops
   const watch = watchLibraries({
     project,
     path: signal("/Home/Apps/app.wrench"),
-    read: async (p) => {
-      reads.push(p);
-      return files.get(p) ?? null;
+    read: (p) => {
+      return fixturePromise(() => {
+        reads.push(p);
+        return files.get(p) ?? null;
+      });
     },
     watch: (p, changed) => {
       watchers.set(p, changed);
@@ -68,7 +72,10 @@ test("resolves, reads again when the imports or a library file change, and stops
 
   // Another window saves the library: it is read again.
   files.set(LIB, lib("class Contacts {}\nclass Card {}"));
-  watchers.get(LIB)!();
+  requiredFixtureValue(
+    watchers.get(LIB),
+    "resolves, reads again when the imports or a library file change, and stops requires watchers.get(LIB)",
+  )();
   await tick();
   expect(watch.resolved.get()?.problems).toEqual([]);
 
@@ -101,8 +108,8 @@ test("the Controls folder's packs: projects with UserControls, read again on a c
   ]);
   let changed = () => {};
   const packs = watchControlPacks({
-    list: async () => [...files.keys()],
-    read: async (p) => files.get(p) ?? null,
+    list: () => fixturePromise(() => [...files.keys()]),
+    read: (p) => fixturePromise(() => files.get(p) ?? null),
     watch: (fn) => {
       changed = fn;
       return () => {};
@@ -128,7 +135,7 @@ test("placing a pack's UserControl needs its import once, on the form that place
   if ("error" in pack) throw new Error(pack.error);
   const path = "/Home/Documents/Dinner.wrench";
   const bare = program("class Form1 is Form {}");
-  const form = bare.forms[0]!.id;
+  const form = bare.forms[0].id;
   expect(packImport(bare, path, form, "Rating", [pack])).toEqual({ path: STARS, name: "Rating" });
   // A Toolbox control, or one nothing provides: none.
   expect(packImport(bare, path, form, "Button", [pack])).toBeNull();

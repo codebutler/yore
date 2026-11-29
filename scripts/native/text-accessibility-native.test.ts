@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen } from "bun:ffi";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -43,7 +44,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
     });
     try {
       const host = await createNativeRenderer({
-        library: process.env.YORE_SKIA_FFI_LIBRARY!,
+        library: required(
+          process.env.YORE_SKIA_FFI_LIBRARY,
+          "scripts/native/text-accessibility-native.test.ts:46",
+        ),
         repository: fileURLToPath(new URL("../../", import.meta.url)),
         preferences: {
           read: () => ({
@@ -69,19 +73,24 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         const id = host.window.windowInfo().id;
         const lineRange = new Float64Array(2);
         const frame = new Float64Array(4);
-        const caret = host.host.renderer.editingTarget()!.caret;
+        const caret = required(
+          host.host.renderer.editingTarget(),
+          "scripts/native/text-accessibility-native.test.ts:72",
+        ).caret;
         expect(probe.symbols.ax_frame(id, 7, 0, frame, frame)).toBe(1);
-        expect(frame[0]).toBeCloseTo(caret.left, 5);
-        expect(frame[1]).toBeCloseTo(caret.top, 5);
-        expect(frame[2]).toBe(caret.width);
-        expect(frame[3]).toBe(caret.height);
+        expect(required(frame[0], "expected accessibility frame slot")).toBeCloseTo(caret.left, 5);
+        expect(required(frame[1], "expected accessibility frame slot")).toBeCloseTo(caret.top, 5);
+        expect(required(frame[2], "expected accessibility frame slot")).toBe(caret.width);
+        expect(required(frame[3], "expected accessibility frame slot")).toBe(caret.height);
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(1);
         for (const fraction of [0.2, 0.8]) {
           expect(
             probe.symbols.ax_hit(
               id,
-              frame[0] + frame[2] * fraction,
-              frame[1] + frame[3] / 2,
+              required(frame[0], "expected accessibility frame slot") +
+                required(frame[2], "expected accessibility frame slot") * fraction,
+              required(frame[1], "expected accessibility frame slot") +
+                required(frame[3], "expected accessibility frame slot") / 2,
               lineRange,
               lineRange,
             ),
@@ -96,7 +105,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         // In-process AppKit selector calls exercise the real peer/queue/FFI.
         // This is synthetic acceptance, not VoiceOver or physical input.
         expect(probe.symbols.ax_select(id, 4, 3)).toBe(1);
-        const selected = host.window.events().find((event) => event.values[0] === 17)!;
+        const selected = required(
+          host.window.events().find((event) => event.values[0] === 17),
+          "scripts/native/text-accessibility-native.test.ts:99",
+        );
         expect(selected).toBeDefined();
         expect(host.accessibility.event(selected.values, selected.text)).toBe(true);
         expect(input.textSelection()).toEqual({ start: 4, end: 7, direction: "forward" });
@@ -105,7 +117,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         const replacement = "three\0" + "tail".repeat(100);
         const bytes = new TextEncoder().encode(replacement);
         expect(probe.symbols.ax_replace(id, bytes, bytes)).toBe(1);
-        const event = host.window.events().find((value) => value.values[0] === 18)!;
+        const event = required(
+          host.window.events().find((value) => value.values[0] === 18),
+          "scripts/native/text-accessibility-native.test.ts:108",
+        );
         expect(event).toBeDefined();
         expect(event.text).toBe(replacement);
         expect(host.accessibility.event(event.values, event.text)).toBe(true);
@@ -115,7 +130,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(input.getValue()).toBe("one two");
         host.accessibility.update(true);
         expect(probe.symbols.ax_select_multiple(id)).toBe(1);
-        const multiple = host.window.events().find((value) => value.values[0] === 19)!;
+        const multiple = required(
+          host.window.events().find((value) => value.values[0] === 19),
+          "scripts/native/text-accessibility-native.test.ts:118",
+        );
         expect(multiple).toBeDefined();
         expect(host.accessibility.event(multiple.values, multiple.text)).toBe(true);
         host.accessibility.update(true);
@@ -124,7 +142,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect([...ranges]).toEqual([4, 3, 0, 3]);
         const insert = new TextEncoder().encode("X");
         expect(probe.symbols.ax_replace(id, insert, insert)).toBe(1);
-        const multiEdit = host.window.events().find((value) => value.values[0] === 18)!;
+        const multiEdit = required(
+          host.window.events().find((value) => value.values[0] === 18),
+          "scripts/native/text-accessibility-native.test.ts:127",
+        );
         expect(host.accessibility.event(multiEdit.values, multiEdit.text)).toBe(true);
         expect(input.getValue()).toBe("X X");
         host.host.renderer.textInput({ type: "command", action: { type: "undo" } });
@@ -138,7 +159,7 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         const editor = new CodeEditor().grow().lineWrap(true);
         const source =
           Array.from({ length: 270 }, (_, i) =>
-            `${i}:\talpha café e\u0301 😀 אבג gamma delta `.repeat(3),
+            `${String(i)}:\talpha café e\u0301 😀 אבג gamma delta `.repeat(3),
           ).join("\r\n") + "\r\n";
         editor.doc(source).inlayHints([{ line: 1, col: 5, kind: "parameter", label: "value:" }]);
         const codeWindow = new Window({
@@ -162,10 +183,18 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(probe.symbols.ax_line(id, 0, lineRange, lineRange)).toBe(-2);
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
         for (let step = 0; step < 4; step++) host.accessibility.update(true);
-        const rows = host.host.renderer.editingAccessibility()!.lines!;
+        const rows = required(
+          required(
+            host.host.renderer.editingAccessibility(),
+            "scripts/native/text-accessibility-native.test.ts:165",
+          ).lines,
+          "scripts/native/text-accessibility-native.test.ts:165",
+        );
         expect(rows.length).toBeGreaterThan(271);
         for (let index = 0; index < rows.length; index++) {
-          const [from, to] = rows[index];
+          const row = required(rows[index], "expected accessibility row");
+          const from = required(row[0], "expected row start"),
+            to = required(row[1], "expected row end");
           expect(probe.symbols.ax_line(id, from, lineRange, lineRange)).toBe(index);
           expect([...lineRange]).toEqual([from, to - from]);
         }
@@ -176,8 +205,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(
           probe.symbols.ax_hit(
             id,
-            frame[0] + frame[2] * 0.8,
-            frame[1] + frame[3] / 2,
+            required(frame[0], "expected accessibility frame slot") +
+              required(frame[2], "expected accessibility frame slot") * 0.8,
+            required(frame[1], "expected accessibility frame slot") +
+              required(frame[3], "expected accessibility frame slot") / 2,
             lineRange,
             lineRange,
           ),
@@ -194,8 +225,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
             expect(
               probe.symbols.ax_hit(
                 id,
-                frame[0] + frame[2] * fraction,
-                frame[1] + frame[3] / 2,
+                required(frame[0], "expected accessibility frame slot") +
+                  required(frame[2], "expected accessibility frame slot") * fraction,
+                required(frame[1], "expected accessibility frame slot") +
+                  required(frame[3], "expected accessibility frame slot") / 2,
                 lineRange,
                 lineRange,
               ),
@@ -203,12 +236,14 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
             expect([...lineRange]).toEqual([start, length]);
           }
         }
-        const published = host.host.renderer.editingAccessibility()!;
-        const expectedFrame = host.host.renderer.editingAccessibilityFrame(
-          published,
-          3,
-          source.length - 3,
-        )!;
+        const published = required(
+          host.host.renderer.editingAccessibility(),
+          "scripts/native/text-accessibility-native.test.ts:206",
+        );
+        const expectedFrame = required(
+          host.host.renderer.editingAccessibilityFrame(published, 3, source.length - 3),
+          "scripts/native/text-accessibility-native.test.ts:207",
+        );
         expect(probe.symbols.ax_frame(id, 3, source.length - 6, frame, frame)).toBe(1);
         expect([...frame]).toEqual([
           expectedFrame.left,
@@ -219,12 +254,21 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(probe.symbols.ax_frame(id, source.length + 1, 0, frame, frame)).toBe(0);
         editor.doc("changed before the next AX publication");
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
-        expect(probe.symbols.ax_hit(id, frame[0], frame[1], lineRange, lineRange)).toBe(0);
+        expect(
+          probe.symbols.ax_hit(
+            id,
+            required(frame[0], "expected accessibility frame slot"),
+            required(frame[1], "expected accessibility frame slot"),
+            lineRange,
+            lineRange,
+          ),
+        ).toBe(0);
         host.accessibility.update(true);
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(1);
         // A callback must never unwind through Objective-C. The next host
         // boundary propagates the exact failure, even a thrown undefined.
         host.window.textAccessibilityGeometry(() => {
+          // oxlint-disable-next-line typescript/only-throw-error -- Verify the native boundary preserves an explicitly thrown undefined.
           throw undefined;
         });
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);

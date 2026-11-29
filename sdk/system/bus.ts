@@ -60,6 +60,8 @@ const anyHandlers = new Set<AnyHandler>(); // fn(topic, payload, kind)
 
 // ── Signals ──────────────────────────────────────────────────────────
 
+// A topic is the runtime key; subscribers supply its known payload type at the call site.
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 export function on<T = unknown>(topic: string, fn: (payload: T) => void) {
   assertAvailable();
   let set = signalHandlers.get(topic);
@@ -100,7 +102,7 @@ export interface BusProperty<T> {
   set(next: T | Loosened<T>): void;
   /** Hears every change as (next, prev), and once at once with the current
    *  value (prev undefined); returns the unsubscribe. */
-  on(fn: (next: T, prev: T) => void): () => boolean;
+  on(fn: (next: T, prev: T | undefined) => void): () => boolean;
 }
 
 export function property<T = unknown>(topic: string, initial: T): BusProperty<T> {
@@ -130,9 +132,8 @@ export function property<T = unknown>(topic: string, initial: T): BusProperty<T>
       }
       fireAny(topic, next, "property");
     },
-    // prev is T at the type level for subscriber ergonomics; the immediate
-    // bootstrap fire below passes undefined (documented in the header).
-    on(fn: (next: T, prev: T) => void) {
+    // Initial delivery has no previous value; later deliveries retain T.
+    on(fn: (next: T, prev: T | undefined) => void) {
       const handler = fn as PropertyHandler;
       cell.handlers.add(handler);
       // Fire immediately with current value so subscribers don't have

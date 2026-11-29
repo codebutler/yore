@@ -39,7 +39,13 @@ export function create() {
       },
       { signal: pointerAbort.signal },
     );
-    offs = [onViewportResize(area), busOn(TOPIC_EDGE, area), () => pointerAbort.abort()];
+    offs = [
+      onViewportResize(area),
+      busOn(TOPIC_EDGE, area),
+      () => {
+        pointerAbort.abort();
+      },
+    ];
   }
 
   return desktopVisual({

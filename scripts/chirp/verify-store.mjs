@@ -6,7 +6,9 @@ import { chromium } from "playwright";
 const PORT = process.env.PORT || "8099";
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
-page.on("console", (m) => console.log("[page]", m.text()));
+page.on("console", (m) => {
+  console.log("[page]", m.text());
+});
 await page.goto(`http://localhost:${PORT}/?user=Tester`);
 // Wait for the app boot sequence (which includes vfs.init) to settle
 // before exercising VFS-backed modules. Store tests use their own IDB

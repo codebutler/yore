@@ -7,7 +7,7 @@
 export function nearestSurfaceRoot(
   path: readonly unknown[],
   surfaceRoots: ReadonlySet<unknown>,
-): unknown | null {
+): unknown {
   for (const value of path) {
     if (surfaceRoots.has(value)) return value;
   }

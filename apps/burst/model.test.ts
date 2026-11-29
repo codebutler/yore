@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { test, expect } from "bun:test";
 import {
   objectStepName,
@@ -208,6 +209,7 @@ test("convertFill preserves a representative color across types", () => {
   const solid = { type: "solid", color: "#ff0000" };
   const lin = convertFill(solid, "linear");
   expect(lin.type).toBe("linear");
+  if (lin.type === "solid") throw new Error("linear-fill fixture must have gradient stops");
   expect(lin.stops[0].color).toBe("#ff0000");
   const back = convertFill(lin, "solid");
   expect(back).toEqual({ type: "solid", color: "#ff0000" });
@@ -360,7 +362,10 @@ test("createSymbolFromSelection normalizes children to origin + makes an instanc
   const doc = newDoc();
   const a = createRect(doc, 30, 40, 20, 20);
   const b = createRect(doc, 60, 50, 20, 20); // union: x30 y40 w50 h30
-  const { symbol, instance } = createSymbolFromSelection(doc, [a, b], "Btn");
+  const { symbol, instance } = requiredFixtureValue(
+    createSymbolFromSelection(doc, [a, b], "Btn"),
+    "two rectangles create a symbol",
+  );
   expect(symbol.name).toBe("Btn");
   expect(symbol.w).toBe(50);
   expect(symbol.h).toBe(30);

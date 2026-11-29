@@ -10,6 +10,7 @@
 // on main, webworker lib in the worker) and by bun tests — keep it free of
 // runtime code and DOM-only types (OffscreenCanvas exists in both libs).
 
+import type { WineIniValue, WineRegistryValue } from "../catalog.ts";
 import type { UplinkEvent, UplinkRequest } from "./uplink.ts";
 
 export type WineRunMode = "managed" | "native";
@@ -60,6 +61,38 @@ export type AudioOp =
 
 // ── main → worker ──────────────────────────────────────────────────────────
 
+/** A catalog file the engine mounts itself, beyond its place at c:\<rel>:
+ *  every alias it is installed at, and an image it decodes for the program. */
+export interface WineMount {
+  /** Its path in the program folder (= a BootSibling relPath). */
+  rel: string;
+  /** Every guest path, "c:\\…" (its own one included). */
+  guestPaths: string[];
+  decodeImage?: boolean;
+}
+
+/** What a program's installer would have left on the machine, applied
+ *  before the program starts (catalog launches; a plain Open… has none). */
+export interface WineLaunchSetup {
+  mounts?: WineMount[];
+  registry?: WineRegistryValue[];
+  /** A storage.js registry export the media's installer wrote. */
+  registryStore?: Record<string, string>;
+  ini?: WineIniValue[];
+  environment?: Record<string, string>;
+  /** Win16 modules an NE program links beside its own. */
+  win16Modules?: string[];
+  desktopColorDepth?: 8;
+  ansiCodePage?: number;
+  /** Map an imported DLL from the program's folder only when the engine's
+   *  registry lists it as loadable (lib/dll-registry.js), as berrry-wine's own
+   *  boot does; the engine's handlers answer the rest. The catalog's
+   *  programs were set up for that rule. Without it every sibling DLL an
+   *  import names is mapped, which a program opened from the user's own
+   *  files expects. */
+  registryDlls?: boolean;
+}
+
 export interface BootMessage {
   type: "boot";
   /** Guest-visible exe name, e.g. "mspaint.exe". */
@@ -69,6 +102,7 @@ export interface BootMessage {
   args?: string;
   winver?: number;
   dlls?: string[];
+  setup?: WineLaunchSetup;
   /** Write guest C:\ mutations straight through to YoreFS (the exe's folder
    *  is writable). Paired with `sab` — the write-through servicer's SAB. */
   mirror: boolean;
@@ -77,10 +111,10 @@ export interface BootMessage {
    *  async VFS. Absent for a read-only exe location (transient C:\, no persist).
    *  Shared by structured clone (a SharedArrayBuffer isn't transferable). */
   sab?: SharedArrayBuffer;
-  /** #660: the Z:\ (host) drive's SAB — a live window onto Yore's /Home, always
-   *  present (browse the host from inside Windows apps). The worker's Z: client
-   *  lists/reads/writes /Home through it; the shell services it against a
-   *  vfsSyncBacking rooted at /Home. */
+  /** #660: the Z:\ (host) drive's SAB — a live window onto Yore's whole VFS,
+   *  always present (browse the host from inside Windows apps). The worker's Z:
+   *  client lists/reads/writes it; the shell services it against a
+   *  vfsSyncBacking rooted at "/". */
   hostSab?: SharedArrayBuffer;
   mode: WineRunMode;
   /** This machine's name as Yore knows it (net-fs identity) — what the guest's
@@ -96,7 +130,7 @@ export interface BootMessage {
   /** Snapshot of localStorage "reg:*" / "ini:*" keys — seeds the worker-local
    *  registry store; writes stream back via storage-set. */
   storageSeed: Record<string, string>;
-  /** Absolute URL base of vendor/wine-assembly/ (trailing slash). */
+  /** Absolute URL base of vendor/berrry-wine/ (trailing slash). */
   vendorBase: string;
   /** Absolute URL base of vendor/wine-runtime/ (bundled DLL fallback). */
   runtimeDllBase: string;

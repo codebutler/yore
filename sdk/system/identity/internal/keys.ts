@@ -15,7 +15,14 @@ import {
 // Buzz's sign-on flow) fills it in via setScreenName.
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
-import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
+import {
+  getIdentity,
+  onIdentityChange,
+  setIdentity,
+  updateIdentityFields,
+  type IdentityPatch,
+  type IdentityRecord,
+} from "./identity-storage.ts";
 import { migrateLegacyBuzzPrefs } from "./legacy-buzz-prefs.ts";
 import { getAppValue, setAppValue } from "../../prefs.ts";
 import {
@@ -23,6 +30,7 @@ import {
   getSharedSecret,
   utils as secpUtils,
 } from "../../../../vendor/noble-secp/noble-secp.mjs";
+import { promiseFrom } from "../../../std/promise.ts";
 
 // The rehydrated in-memory identity. `signing*` / `ecdh*` names are kept
 // so Trystero apps that already pass those fields keep compiling; both
@@ -49,6 +57,8 @@ export type PrefValue = string | boolean | Record<string, unknown>;
 let cached: Identity | null = null;
 let loadPromise: Promise<Identity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
 
+let stopFollowing: (() => void) | null = null; // the stored identity's change watch
+
 let cacheRevision = identityPersistenceRevision();
 function syncIdentityLifetime(): void {
   const revision = identityPersistenceRevision();
@@ -56,6 +66,45 @@ function syncIdentityLifetime(): void {
   cacheRevision = revision;
   cached = null;
   loadPromise = null;
+  stopFollowing?.();
+  stopFollowing = null;
+}
+
+/** Copies the stored fields another app may change onto the loaded
+ *  identity (the same object: callers hold it). */
+function adoptFields(identity: Identity, rec: IdentityRecord): void {
+  identity.screenName = rec.screenName;
+  identity.profile = rec.profile || "";
+  identity.prefs = { ...(rec.prefs ?? DEFAULT_PREFS) };
+}
+
+/** Keeps the loaded identity's fields current when another process (another
+ *  standalone app sharing the store) changes the stored record. */
+function followStoredIdentity(revision: number): void {
+  stopFollowing?.();
+  stopFollowing = onIdentityChange(() => {
+    void getIdentity().then(
+      (rec) => {
+        if (revision !== cacheRevision || !cached || !rec) return;
+        if (rec.nostrPubkey === cached.nostrPubkey) adoptFields(cached, rec);
+      },
+      (error: unknown) => {
+        console.error("[identity] could not re-read the changed identity", error);
+      },
+    );
+  });
+}
+
+/** Writes the patch onto the stored identity and adopts what was stored. */
+async function updateFields(patch: IdentityPatch): Promise<void> {
+  syncIdentityLifetime();
+  const revision = cacheRevision;
+  const cur = cached ?? (await loadOrCreate());
+  assertIdentityPersistenceRevision(revision);
+  const rec = await updateIdentityFields(patch);
+  assertIdentityPersistenceRevision(revision);
+  if (!rec) throw new Error("identity record missing"); // loadOrCreate() always writes one first
+  adoptFields(cur, rec);
 }
 
 /** Mint a throwaway secp keypair (tests / one-shot). Not persisted. */
@@ -111,6 +160,11 @@ export async function loadOrCreate() {
         createdTs: Date.now(),
       };
       await setIdentity(rec);
+      // Another process sharing the store may have created its keypair at
+      // the same moment, and a store that keeps the first one dropped this
+      // one: hold what was stored.
+      rec = (await getIdentity()) ?? rec;
+      assertIdentityPersistenceRevision(revision);
     } else if (!rec.prefs) {
       rec.prefs = { ...DEFAULT_PREFS };
     } else {
@@ -122,46 +176,29 @@ export async function loadOrCreate() {
     }
     assertIdentityPersistenceRevision(revision);
     cached = toIdentity(rec);
+    followStoredIdentity(revision);
     return cached;
   })();
   return loadPromise;
 }
 
-async function currentRecord(): Promise<IdentityRecord> {
-  const rec = await getIdentity();
-  if (!rec) throw new Error("identity record missing"); // loadOrCreate() always writes one first
-  return rec;
-}
-
 /** Saves screen name and/or profile on the identity (the public
- *  setScreenName / setProfile call this). */
+ *  setScreenName / setProfile call this). Only these fields are written, so
+ *  another app's change to a different field stays. */
 export async function saveIdentityFields(fields: {
   screenName?: string;
   profile?: string;
 }): Promise<void> {
-  syncIdentityLifetime();
-  const revision = cacheRevision;
-  const cur = cached ?? (await loadOrCreate());
-  assertIdentityPersistenceRevision(revision);
-  const rec = await currentRecord();
-  assertIdentityPersistenceRevision(revision);
-  if (fields.screenName !== undefined) cur.screenName = rec.screenName = fields.screenName;
-  if (fields.profile !== undefined) cur.profile = rec.profile = fields.profile;
-  await setIdentity(rec);
+  await updateFields({
+    ...(fields.screenName !== undefined ? { screenName: fields.screenName } : {}),
+    ...(fields.profile !== undefined ? { profile: fields.profile } : {}),
+  });
 }
 
 /** Stores one desktop preference on the identity record (the script
  *  permission grants live here). Programs keep their values with Prefs. */
 export async function setPref(key: string, value: PrefValue) {
-  syncIdentityLifetime();
-  const revision = cacheRevision;
-  const cur = cached ?? (await loadOrCreate());
-  assertIdentityPersistenceRevision(revision);
-  cur.prefs[key] = value;
-  const rec = await currentRecord();
-  assertIdentityPersistenceRevision(revision);
-  rec.prefs = { ...rec.prefs, [key]: value };
-  await setIdentity(rec);
+  await updateFields({ prefs: { [key]: value } });
 }
 
 /** The loaded identity, private key included, or null before loadOrCreate. */
@@ -193,7 +230,8 @@ export async function verifyBytes(
   sig: Uint8Array,
 ): Promise<boolean> {
   try {
-    return await schnorr.verifyAsync(sig, message, hexToBytes(pubkeyHex));
+    const verified: unknown = await schnorr.verifyAsync(sig, message, hexToBytes(pubkeyHex));
+    return verified === true;
   } catch {
     return false;
   }
@@ -204,17 +242,19 @@ export async function verifyBytes(
  * and a peer's x-only pubkey. Used by Buzz invite sealing; Chirp DMs
  * use NIP-44 (Buzz invites) or NDK messages (Chirp DMs) instead.
  */
-export async function ecdhSharedSecret(
+export function ecdhSharedSecret(
   ourPrivKey: Uint8Array,
   theirPubHex: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const xOnly = hexToBytes(theirPubHex);
-  if (xOnly.byteLength !== 32) throw new Error("ecdh: peer pubkey must be 32 bytes");
-  // BIP-340 even-Y lift → compressed SEC1 point for noble getSharedSecret.
-  const compressed = new Uint8Array(33);
-  compressed[0] = 0x02;
-  compressed.set(xOnly, 1);
-  const shared = getSharedSecret(ourPrivKey, compressed);
-  // noble returns 33-byte compressed point; drop the prefix byte.
-  return shared.slice(1) as Uint8Array<ArrayBuffer>;
+  return promiseFrom(() => {
+    const xOnly = hexToBytes(theirPubHex);
+    if (xOnly.byteLength !== 32) throw new Error("ecdh: peer pubkey must be 32 bytes");
+    // BIP-340 even-Y lift → compressed SEC1 point for noble getSharedSecret.
+    const compressed = new Uint8Array(33);
+    compressed[0] = 0x02;
+    compressed.set(xOnly, 1);
+    const shared = getSharedSecret(ourPrivKey, compressed);
+    // noble returns 33-byte compressed point; drop the prefix byte.
+    return shared.slice(1);
+  });
 }

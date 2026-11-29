@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "./required-value.ts";
 // sdk/platform/text-offsets.ts — the DOM↔offset mapping leaf (#627 Phase 5
 // stage 2, ticket #862; design: docs/superpowers/specs/2026-08-12-627-phase5-
 // text-input.md, Decision 2).
@@ -194,7 +195,8 @@ export function buildOffsetMap(root: OffsetNode, opts: OffsetMapOpts = {}): Offs
     }
     const kids = node.childNodes;
     if (kids) {
-      for (let i = 0; i < kids.length; i++) visit(kids[i]!, node, i);
+      for (let i = 0; i < kids.length; i++)
+        visit(checkedInvariant(kids[i], "required kids[i]"), node, i);
     }
     // Exactly one newline per block boundary — but never a second one when the
     // subtree already closed with one (nested blocks: li inside ul).
@@ -206,7 +208,8 @@ export function buildOffsetMap(root: OffsetNode, opts: OffsetMapOpts = {}): Offs
 
   const rootKids = root.childNodes;
   if (rootKids) {
-    for (let i = 0; i < rootKids.length; i++) visit(rootKids[i]!, root, i);
+    for (let i = 0; i < rootKids.length; i++)
+      visit(checkedInvariant(rootKids[i], "required rootKids[i]"), root, i);
   }
   spans.set(root, { start: 0, end: text.length });
 
@@ -239,19 +242,22 @@ export function buildOffsetMap(root: OffsetNode, opts: OffsetMapOpts = {}): Offs
         for (const leaf of leaves) {
           if (pos >= leaf.start && pos <= leaf.end) return pointForLeaf(leaf, pos);
         }
-        return pointForLeaf(leaves[leaves.length - 1]!, pos);
+        return pointForLeaf(
+          checkedInvariant(leaves[leaves.length - 1], "required leaves[leaves.length - 1]"),
+          pos,
+        );
       }
       for (let i = leaves.length - 1; i >= 0; i--) {
-        const leaf = leaves[i]!;
+        const leaf = checkedInvariant(leaves[i], "required leaves[i]");
         if (leaf.kind === "text" && pos > leaf.start && pos <= leaf.end) {
           return pointForLeaf(leaf, pos);
         }
       }
       for (let i = leaves.length - 1; i >= 0; i--) {
-        const leaf = leaves[i]!;
+        const leaf = checkedInvariant(leaves[i], "required leaves[i]");
         if (pos >= leaf.start && pos <= leaf.end) return pointForLeaf(leaf, pos);
       }
-      return pointForLeaf(leaves[0]!, pos);
+      return pointForLeaf(checkedInvariant(leaves[0], "required leaves[0]"), pos);
     },
 
     offsetOf(node: OffsetNode, offset: number): number | null {
@@ -262,7 +268,10 @@ export function buildOffsetMap(root: OffsetNode, opts: OffsetMapOpts = {}): Offs
       }
       const kids = node.childNodes;
       if (kids && offset < kids.length) {
-        const child = kids[Math.max(0, offset)]!;
+        const child = checkedInvariant(
+          kids[Math.max(0, offset)],
+          "required kids[Math.max(0, offset)]",
+        );
         return spans.get(child)?.start ?? span.start;
       }
       return span.end;

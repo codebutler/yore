@@ -1,4 +1,7 @@
+import type { EditorSyntaxInput, EditorSyntaxReply } from "./editor-worker-contract.ts";
+import { controlledEditorWorker } from "./editor-worker-host.fixture.ts";
 import { expect, test } from "bun:test";
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { EditorSyntax } from "./editor-syntax.ts";
 import { EditorSyntaxTask } from "./editor-syntax-task.ts";
 
@@ -21,24 +24,14 @@ test("retained syntax worker matches direct parsing across edits and language ch
 });
 
 const controlledWorker = () => {
-  const sent: { id: number; document: string; language: string | null }[] = [];
-  const worker = {
-    onmessage: null as Worker["onmessage"],
-    onerror: null as Worker["onerror"],
-    onmessageerror: null as Worker["onmessageerror"],
-    postMessage(value: (typeof sent)[number]) {
-      sent.push(value);
-    },
-    terminate: () => {},
+  const host = controlledEditorWorker<EditorSyntaxInput, EditorSyntaxReply>();
+  const respond = (index: number) => {
+    host.deliver({
+      id: requiredFixtureValue(host.sent[index], "syntax request").id,
+      result: { ranges: [], literals: [], comments: [], nodes: [] },
+    });
   };
-  const respond = (index: number) =>
-    worker.onmessage?.call(
-      worker as unknown as Worker,
-      {
-        data: { id: sent[index].id, result: { ranges: [], literals: [], comments: [], nodes: [] } },
-      } as MessageEvent,
-    );
-  return { worker, sent, respond, spawn: () => worker as unknown as Worker };
+  return { ...host, respond };
 };
 
 test("rapid edits retain only the running parse and the latest queued request", async () => {
@@ -65,7 +58,7 @@ test("worker death preserves failure identity and the next request creates a fre
   const task = new EditorSyntaxTask(() => (++starts === 1 ? first.spawn() : second.spawn()));
   const pending = task.run("source", "wren").catch((error: unknown) => error);
   const failure = { workerFailed: true };
-  first.worker.onerror?.call(first.worker as unknown as Worker, { error: failure } as ErrorEvent);
+  first.fail(failure);
   expect(await pending).toBe(failure);
   const next = task.run("recovered", "json");
   second.respond(0);
@@ -76,11 +69,13 @@ test("worker death preserves failure identity and the next request creates a fre
 
 test("cancellation and awaited idempotent disposal preserve exact failure identities", async () => {
   const { worker, spawn } = controlledWorker();
-  const failure = { retirementFailed: true };
+  const failure = new Error("retirement failed");
   let finish!: () => void;
   worker.terminate = () =>
     new Promise<void>((_resolve, reject) => {
-      finish = () => reject(failure);
+      finish = () => {
+        reject(failure);
+      };
     });
   const task = new EditorSyntaxTask(spawn);
   const pending = task.run("source", "wren").catch((error: unknown) => error);
@@ -98,5 +93,11 @@ test("cancellation and awaited idempotent disposal preserve exact failure identi
   expect(settled).toBe(false);
   finish();
   expect(await rejected).toBe(failure);
-  await expect(task.run("late", "wren")).rejects.toThrow("disposed");
+  const lateError = await task.run("late", "wren").then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(lateError).toBeInstanceOf(Error);
+  if (!(lateError instanceof Error)) throw new Error("expected a disposed task error");
+  expect(lateError.message).toContain("disposed");
 });

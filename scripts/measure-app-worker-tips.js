@@ -3,6 +3,9 @@
 // Reload after setting localStorage["yore.apps.workerApps"] to "0" for the
 // main-thread control, or "1" for the worker. Use ?user=Eric&saver=0&welcome=0
 // and optionally &renderer=skia. Record host load beside each result.
+/** @import {WidgetNode} from "/sdk/gui/widget-kernel.ts" */
+// agent-browser eval consumes this promise as the completed measurement.
+// oxlint-disable-next-line typescript/no-floating-promises
 (async () => {
   const apps = await import("/sdk/system/apps.ts");
   const { widgetKernel } = await import("/sdk/gui/internal/widget-kernel-access.ts");
@@ -10,7 +13,9 @@
     await apps.openApp("tips");
     await new Promise((resolve) => setTimeout(resolve, 1200));
   }
-  const win = apps.appWindows("tips")[0];
+  const win = apps.appWindows("tips").at(0);
+  if (!win) throw new Error("Tips window is absent");
+  /** @param {WidgetNode} node @param {(node:WidgetNode)=>boolean} test @returns {WidgetNode|null} */
   const find = (node, test) => {
     if (test(node)) return node;
     for (const child of node.childNodes) {
@@ -43,6 +48,7 @@
   };
   const target = canvas ?? domTarget();
   if (!target) throw new Error("No input target at the Next Tip button");
+  /** @param {string} type */
   const fire = (type) =>
     target.dispatchEvent(
       new PointerEvent(type, {
@@ -80,17 +86,20 @@
   const content = widgetKernel(tip).state.content;
   const original = Object.getOwnPropertyDescriptor(content, "text");
   let text = content.text;
+  /** @type {((time:number)=>void)|null} */
   let changed = null;
   Object.defineProperty(content, "text", {
     configurable: true,
     enumerable: true,
     get: () => text,
+    /** @param {string|undefined} value */
     set(value) {
       const before = text;
       text = value;
       if (value !== before) changed?.(performance.now());
     },
   });
+  /** @type {number[]} */
   const tasks = [];
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) tasks.push(entry.duration);
@@ -106,28 +115,37 @@
     if (ticking) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  /** @type {Array<{dispatch:number,update:number,paint:number}|null>} */
   const samples = [];
   const start = performance.now();
   try {
     for (let i = 0; i < 40; i++) {
+      /** @type {Promise<number>} */
       const update = new Promise((resolve) => {
         changed = resolve;
       });
       const clickAt = performance.now();
       click();
       const dispatch = performance.now() - clickAt;
-      const changedAt = await Promise.race([
-        update,
-        new Promise((resolve) => setTimeout(() => resolve(null), 1000)),
-      ]);
+      /** @type {Promise<null>} */
+      const timeout = new Promise((resolve) => {
+        setTimeout(() => {
+          resolve(null);
+        }, 1000);
+      });
+      const changedAt = await Promise.race([update, timeout]);
       changed = null;
       if (changedAt === null) {
         samples.push(null);
         continue;
       }
-      const paintedAt = await new Promise((resolve) =>
-        requestAnimationFrame(() => resolve(performance.now())),
-      );
+      /** @type {Promise<number>} */
+      const paint = new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          resolve(performance.now());
+        });
+      });
+      const paintedAt = await paint;
       samples.push({
         dispatch,
         update: changedAt - clickAt,
@@ -144,12 +162,14 @@
     else if (original) Object.defineProperty(content, "text", original);
     else Object.defineProperty(content, "text", { value: text, writable: true, enumerable: true });
   }
-  const valid = samples.filter(Boolean);
+  const valid = samples.filter((sample) => sample !== null);
+  /** @param {readonly number[]} values @param {number} fraction */
   const quantile = (values, fraction) => {
     if (!values.length) return null;
     const sorted = [...values].sort((a, b) => a - b);
     return +sorted[Math.min(sorted.length - 1, Math.floor(fraction * sorted.length))].toFixed(2);
   };
+  /** @param {"dispatch"|"update"|"paint"} key */
   const stats = (key) => ({
     p50: quantile(
       valid.map((sample) => sample[key]),

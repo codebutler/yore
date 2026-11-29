@@ -46,16 +46,22 @@ export class DomUiScheduler implements UiScheduler {
           timestamp = time;
           run();
         });
-        return () => this.view.cancelAnimationFrame(id);
+        return () => {
+          this.view.cancelAnimationFrame(id);
+        };
       },
-      () => callback(timestamp),
+      () => {
+        callback(timestamp);
+      },
     );
   }
   delay(milliseconds: number, callback: () => void): () => void {
     if (!Number.isFinite(milliseconds) || milliseconds < 0) throw new Error("Invalid UI delay");
     return this.#schedule((run) => {
       const id = this.view.setTimeout(run, milliseconds);
-      return () => this.view.clearTimeout(id);
+      return () => {
+        this.view.clearTimeout(id);
+      };
     }, callback);
   }
   dispose(): void {

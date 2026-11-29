@@ -138,7 +138,7 @@ function windowModel(win: Window): ToolbarCustomizerModel {
  */
 export class ToolbarCustomizer extends Box {
   readonly #model: ToolbarCustomizerModel;
-  readonly #mime = `application/x-yore-toolbar-${++serial}`;
+  readonly #mime = `application/x-yore-toolbar-${String(++serial)}`;
   readonly #wellSelection = signal<string | null>(null);
   readonly #barSelection = signal<number | null>(null);
   /** The well: every offer, grouped (a drop on it removes an entry). */
@@ -176,7 +176,9 @@ export class ToolbarCustomizer extends Box {
       .focusStop()
       .focusStyle(focusRing)
       .reorderable({ axis: "x", mime: this.#mime })
-      .onItemAdopt((move) => this.#adoptIntoWell(move.item))
+      .onItemAdopt((move) => {
+        this.#adoptIntoWell(move.item);
+      })
       .onKeyStroke((key) => this.#wellKey(key.kind, key.key))
       .onFocusChange((focused) => {
         this.#wellFocused = focused;
@@ -194,8 +196,12 @@ export class ToolbarCustomizer extends Box {
       .focusStop()
       .focusStyle(focusRing)
       .reorderable({ axis: "x", mime: this.#mime })
-      .onItemReorder((move) => this.#reorderInBar(move.item, move.target, move.after))
-      .onItemAdopt((move) => this.#adoptIntoBar(move.item, move.target, move.after))
+      .onItemReorder((move) => {
+        this.#reorderInBar(move.item, move.target, move.after);
+      })
+      .onItemAdopt((move) => {
+        this.#adoptIntoBar(move.item, move.target, move.after);
+      })
       .onKeyStroke((key) => this.#barKey(key.kind, key.key, key.alt));
 
     widgetKernel(this.well).semantics({
@@ -218,7 +224,9 @@ export class ToolbarCustomizer extends Box {
       .flexNone()
       .w(240)
       .bindValue(model.labels)
-      .onChange((value) => model.onChange({ labels: value }));
+      .onChange((value) => {
+        model.onChange({ labels: value });
+      });
     const reset = new Button("Reset")
       .tooltip("Put the toolbar back the way the app made it")
       .onClick(() => void this.reset());
@@ -493,7 +501,7 @@ export class ToolbarCustomizer extends Box {
     entries.forEach((entry, index) => {
       const offer = byId.get(entry) ?? { id: entry, label: entry, icon: null, group: "" };
       const chip = this.#barChip(offer, labels, index === selected)
-        .reorderItem(`${BAR_PREFIX}${index}`)
+        .reorderItem(`${BAR_PREFIX}${String(index)}`)
         .onClick(() => {
           this.#barSelection.set(index);
           this.bar.focus(true);

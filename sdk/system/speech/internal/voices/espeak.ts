@@ -18,11 +18,12 @@ export default {
   id: "espeak",
   label: "eSpeak — classic synth",
   configure(cfg: Readonly<Record<string, string | number | undefined>>) {
-    opts = cfg || {};
+    opts = cfg;
   },
   // Pull in the heavy meSpeak bundle once, on first use.
   async load() {
-    if (!speakToWav) {
+    const isLoaded = () => speakToWav !== null;
+    if (!isLoaded()) {
       ({ speakToWav } = await import("../../../../../vendor/mespeak/mespeak.mjs"));
     }
   },

@@ -2,6 +2,7 @@
 import { listen } from "/sdk/net/socket.ts";
 
 const encoder = new TextEncoder();
+/** @param {Uint8Array} bytes */
 const headerEnd = (bytes) => {
   for (let i = 0; i + 3 < bytes.length; i++) {
     if (bytes[i] === 13 && bytes[i + 1] === 10 && bytes[i + 2] === 13 && bytes[i + 3] === 10)
@@ -12,7 +13,14 @@ const headerEnd = (bytes) => {
 
 export function startUploadReceiver(port = 18959) {
   const listener = listen(port, { label: "Gecko upload probe" });
-  const receiver = { port, request: null, error: null, close: () => listener.close() };
+  const receiver = {
+    port,
+    request: null,
+    error: null,
+    close: () => {
+      listener.close();
+    },
+  };
   listener.onConnection(({ connection }) => {
     let received = new Uint8Array(0);
     let finished = false;
@@ -41,7 +49,9 @@ export function startUploadReceiver(port = 18959) {
           'HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"ok":true}',
         ),
       );
-      setTimeout(() => connection.close(), 100);
+      setTimeout(() => {
+        connection.close();
+      }, 100);
     });
     connection.onClose(() => {
       if (!finished) receiver.error = "Upload connection closed before the request completed";

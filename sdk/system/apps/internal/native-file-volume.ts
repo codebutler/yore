@@ -1,5 +1,6 @@
 // Native providers expose read-only app files independently of the live
 // registry. Boot can enumerate these files before registering any app.
+import { promiseFrom } from "../../../std/promise.ts";
 import { staticFs } from "../../files/internal/static-fs.ts";
 import { appEntries, wpEntry, saverEntry } from "./native-file-entries.ts";
 import { appsInCategory, type CategorizedApp } from "./app-categories.ts";
@@ -22,7 +23,7 @@ export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside })
 export function nativeFileVolumes(
   catalog: NativeFileCatalog,
   listCategory?: (category: string) => CategorizedApp[],
-  extraApps: (sub: string) => Promise<FileEntry[]> = async () => [],
+  extraApps: (sub: string) => Promise<FileEntry[]> = () => promiseFrom(() => []),
   dynamicApps?: (sub: string) => Promise<FileEntry[] | null>,
 ) {
   const byCategory =

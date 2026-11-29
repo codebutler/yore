@@ -1,6 +1,8 @@
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { describe, expect, test } from "bun:test";
 import { Color } from "../std/color.ts";
-import { icon, markdown, plainText, run, Run, ICON_CHARACTER } from "./styled-text.ts";
+import { badge, icon, markdown, plainText, run, Run, ICON_CHARACTER } from "./styled-text.ts";
 import { resolveRun, toRun, formatRunValue } from "./internal/run-access.ts";
 import { lowerStyledText, raiseStyledText } from "./internal/styled-text-state.ts";
 import { Text } from "./internal/widgets/text.ts";
@@ -70,7 +72,18 @@ describe("Run", () => {
 
   test("offsets count UTF-16 units, so astral characters keep ranges aligned", () => {
     const { text, styled } = lowerStyledText(["𝄞 ", run("clef").italic()]);
-    expect(text.slice(styled!.ranges[0].start, styled!.ranges[0].end)).toBe("clef");
+    expect(
+      text.slice(
+        requiredFixtureValue(
+          styled,
+          "offsets count UTF-16 units, so astral characters keep ranges aligned requires styled",
+        ).ranges[0].start,
+        requiredFixtureValue(
+          styled,
+          "offsets count UTF-16 units, so astral characters keep ranges aligned requires styled",
+        ).ranges[0].end,
+      ),
+    ).toBe("clef");
   });
 
   test("relative size, baseline, font and opacity lower to range fields", () => {
@@ -95,6 +108,77 @@ describe("Run", () => {
     expect(plainText([icon("warning"), " Low disk"])).toBe(" Low disk");
     expect(String(run(icon("warning"), " x"))).toBe("[warning] x");
     expect(() => icon("⚠")).toThrow();
+  });
+
+  test("badge plainText is its label", () => {
+    expect(plainText(["Take ", badge("shield-us", "30"), " west"])).toBe("Take 30 west");
+    expect(plainText(badge("shield-us", "30"))).toBe("30");
+    expect(String(run("Take ", badge("shield-us", "30")))).toBe("Take 30");
+  });
+
+  test("badge rejects a bad icon name", () => {
+    expect(() => badge("⚠", "1")).toThrow();
+    expect(() => badge("Shield", "1")).toThrow();
+    expect(() => badge("shield-us", "")).toThrow();
+  });
+
+  test("a badge is one U+FFFC carrying its icon, label and spoken text", () => {
+    const { text, styled } = lowerStyledText([
+      badge("shield-interstate", "80", {
+        spoken: "Interstate 80",
+        labelColor: Color.hex("#ffffff"),
+      }),
+      " west",
+    ]);
+    expect(text).toBe(`${ICON_CHARACTER} west`);
+    expect(styled?.ranges).toEqual([
+      {
+        start: 0,
+        end: 1,
+        format: {},
+        icon: "shield-interstate",
+        badge: {
+          label: "80",
+          spoken: "Interstate 80",
+          labelColor: { rgb: [255, 255, 255], opacity: 1 },
+        },
+      },
+    ]);
+    // Spoken defaults to the label; a badge survives the round trip.
+    const plain = requiredFixtureValue(
+      lowerStyledText(badge("shield-us", "30")).styled,
+      'expected lowerStyledText(badge("shield-us", "30")).styled',
+    );
+    expect(requiredFixtureValue(plain.ranges[0], "expected plain.ranges[0]").badge).toEqual({
+      label: "30",
+      spoken: "30",
+    });
+    expect(
+      lowerStyledText(raiseStyledText(requiredFixtureValue(styled, "expected styled"))).styled,
+    ).toEqual(styled);
+  });
+
+  test("a badge's and an icon's range format survive the round trip", () => {
+    const { styled } = lowerStyledText([
+      run(badge("shield-us", "30")).color(Color.hex("#336699")).bold().opacity(0.5),
+      " and ",
+      run(icon("warning-diamond")).color(Color.hex("#aa0000")),
+    ]);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(styled, "expected styled").ranges[0],
+        'expected requiredFixtureValue(styled, "expected styled").ranges[0]',
+      ).format,
+    ).not.toEqual({});
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(styled, "expected styled").ranges.at(-1),
+        'expected requiredFixtureValue(styled, "expected styled").ranges.at(-1)',
+      ).format,
+    ).not.toEqual({});
+    expect(
+      lowerStyledText(raiseStyledText(requiredFixtureValue(styled, "expected styled"))).styled,
+    ).toEqual(styled);
   });
 
   test("links index into a shared table; hover styles ride the link", () => {
@@ -185,29 +269,47 @@ describe("markdown", () => {
 describe("Label", () => {
   test("parts compose into content state", () => {
     const label = new Text("Saved ", run("report.txt").bold());
-    expect(label.state.content.text).toBe("Saved report.txt");
-    expect(label.state.content.styledText?.ranges).toEqual([
+    expect(widgetKernel(label).state.content.text).toBe("Saved report.txt");
+    expect(widgetKernel(label).state.content.styledText?.ranges).toEqual([
       { start: 6, end: 16, format: { weight: "bold" } },
     ]);
   });
 
   test("a plain label keeps the plain path", () => {
     const label = new Text("Close");
-    expect(label.state.content.text).toBe("Close");
-    expect(label.state.content.styledText).toBeUndefined();
+    expect(widgetKernel(label).state.content.text).toBe("Close");
+    expect(widgetKernel(label).state.content.styledText).toBeUndefined();
   });
 
   test("bindText follows a signal of runs", () => {
     const n = signal(3);
     const label = new Text().bindText(computed(() => [run(String(n.get())).bold(), " items left"]));
-    expect(label.state.content.text).toBe("3 items left");
+    expect(widgetKernel(label).state.content.text).toBe("3 items left");
     n.set(12);
-    expect(label.state.content.text).toBe("12 items left");
-    expect(label.state.content.styledText?.ranges[0]).toEqual({
+    expect(widgetKernel(label).state.content.text).toBe("12 items left");
+    expect(widgetKernel(label).state.content.styledText?.ranges[0]).toEqual({
       start: 0,
       end: 2,
       format: { weight: "bold" },
     });
+    label.dispose();
+  });
+
+  test("a change to only a badge's label reaches the renderer", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const n = signal("80");
+    const label = new Text().bindText(computed(() => [badge("shield-us", n.get()), " west"]));
+    environment.mount(label);
+    renderer.batches.length = 0;
+    n.set("90");
+    label.flush();
+    const content = renderer.batches
+      .flat()
+      .filter((p) => p.type === "content")
+      .at(-1) as
+      | { changes: { styledText?: { ranges: { badge?: { label: string } }[] } } }
+      | undefined;
+    expect(content?.changes.styledText?.ranges[0]?.badge?.label).toBe("90");
     label.dispose();
   });
 

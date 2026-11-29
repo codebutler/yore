@@ -1,0 +1,6 @@
+{
+  "extends": "../../../../../tsconfig.json",
+  "include": [],
+  "exclude": [],
+  "files": ["main.ts", "oracle.ts", "policy.ts"]
+}

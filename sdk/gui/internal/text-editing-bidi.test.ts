@@ -44,10 +44,11 @@ test("pointer preparation rejects obsolete document geometry and awaits close", 
   try {
     const pending = host.session.pointerRuns(4);
     host.apply({ type: "text", text: "!" });
-    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await Promise.resolve();
     const closing = host.session.pointerRuns(4).then(
       () => ({ ok: true }),
-      (error) => ({ ok: false, error }),
+      (error: unknown) => ({ ok: false, error }),
     );
     await host.dispose();
     expect(await closing).toMatchObject({ ok: false, error: { name: "AbortError" } });
@@ -106,7 +107,8 @@ test("selection changes reject a pending navigation snapshot", async () => {
   try {
     const pending = host.session.prepareNavigation(true, false);
     host.apply({ type: "select", anchor: 4, focus: 4 });
-    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await Promise.resolve();
     expect(host.apply({ type: "read" }).state.selection).toEqual({ anchor: 4, focus: 4 });
   } finally {
     await host.dispose();
@@ -118,11 +120,12 @@ test("document edits and close cancel pending preparation without publishing sel
   try {
     const pending = host.session.prepareNavigation(true, false);
     host.apply({ type: "text", text: "!" });
-    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await Promise.resolve();
     const closing = host.session.prepareNavigation(true, false);
     const closed = closing.then(
       () => ({ ok: true }),
-      (error) => ({ ok: false, error }),
+      (error: unknown) => ({ ok: false, error }),
     );
     await host.dispose();
     expect(await closed).toMatchObject({ ok: false, error: { name: "AbortError" } });
@@ -153,7 +156,8 @@ test("preparation preserves selection reads and rejects composition ownership", 
     const moved = host.apply({ type: "key", key: "ArrowRight", modifiers });
     expect(moved.state.selection.focus).toBe(6);
     host.apply({ type: "preedit", text: "pending", start: 0, length: 7 });
-    await expect(host.session.prepareNavigation(true, false)).rejects.toThrow("during composition");
+    expect(host.session.prepareNavigation(true, false)).rejects.toThrow("during composition");
+    await Promise.resolve();
   } finally {
     await host.dispose();
   }

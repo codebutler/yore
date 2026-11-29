@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Quick Look — a transient HUD that previews a VFS entry's contents
@@ -97,6 +98,7 @@ export function isQuickLookOpen() {
 export function closeQuickLook() {
   if (!shell) return;
   const s = shell;
+  const environment = desktopEnvironment();
   shell = null;
   shellPromise = null;
   currentEntry = null;
@@ -105,13 +107,17 @@ export function closeQuickLook() {
   keyOff = null;
   // Fade the whole backdrop (panel + dim) out, then tear down — mirrors the
   // classic backdrop closing 120ms fade-out.
-  void s.surface.exit({ opacity: 0 }, 120).then(() => teardownShell(s));
+  environment.retirement.own(
+    s.surface.exit({ opacity: 0 }, 120).then(() => {
+      teardownShell(s);
+    }),
+  );
 }
 
 // Open (or repaint) Quick Look for `entry`. Re-uses the existing panel
 // when one is up — the body is rebuilt against the new entry without
 // re-running the open animation, which keeps arrow-key flipping snappy.
-export async function openQuickLook(entry: QlEntry) {
+export async function openQuickLook(entry: QlEntry | null | undefined) {
   if (!entry) return;
   currentEntry = entry;
   const myToken = sessionToken;
@@ -145,17 +151,17 @@ export async function openQuickLook(entry: QlEntry) {
   await swapBody(s, entry, tk);
 }
 
-export function toggleQuickLook(entry: QlEntry) {
+export function toggleQuickLook(entry: QlEntry | null | undefined) {
+  if (!entry) return;
   if (
     shell &&
-    entry &&
     currentEntry &&
     (entry.id ? entry.id === currentEntry.id : entry.path === currentEntry.path)
   ) {
     closeQuickLook();
     return;
   }
-  openQuickLook(entry);
+  desktopEnvironment().retirement.own(openQuickLook(entry));
 }
 
 function teardownShell(s: Shell) {
@@ -197,72 +203,76 @@ function buildEnginePromise() {
 
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
-async function buildShell(tk: Engine): Promise<Shell> {
-  const { Box, Icon, Overlay, accent, fg, bgWindow, rgb, viewportWidth } = tk;
+function buildShell(tk: Engine): Promise<Shell> {
+  return promiseFrom(() => {
+    const { Box, Icon, Overlay, accent, fg, bgWindow, rgb, viewportWidth } = tk;
 
-  const surface = new Overlay()
-    .backdrop(0.18, 0.45)
-    .controlId("yore-quick-look")
-    .z(800)
-    .flexCol()
-    .items("center")
-    .justify("center")
-    .onBackdropPress(() => closeQuickLook())
-    .open(desktopEnvironment());
+    const surface = new Overlay()
+      .backdrop(0.18, 0.45)
+      .controlId("yore-quick-look")
+      .z(800)
+      .flexCol()
+      .items("center")
+      .justify("center")
+      .onBackdropPress(() => {
+        closeQuickLook();
+      })
+      .open(desktopEnvironment());
 
-  const panel = new Box()
-    .flexCol()
-    .background(bgWindow())
-    .foreground(fg())
-    .w(viewportWidth(80))
-    .maxW(720)
-    .maxH("78vh")
-    .border(accent(), 2)
-    .shadows([
-      { color: rgb(0, 0, 0, 0.25), offsetX: 0, offsetY: 24, blur: 64, spread: 0 },
-      { color: accent(0.18), offsetX: 8, offsetY: 8, blur: 0, spread: 0 },
-    ]);
+    const panel = new Box()
+      .flexCol()
+      .background(bgWindow())
+      .foreground(fg())
+      .w(viewportWidth(80))
+      .maxW(720)
+      .maxH("78vh")
+      .border(accent(), 2)
+      .shadows([
+        { color: rgb(0, 0, 0, 0.25), offsetX: 0, offsetY: 24, blur: 64, spread: 0 },
+        { color: accent(0.18), offsetX: 8, offsetY: 8, blur: 0, spread: 0 },
+      ]);
 
-  // Structural rules come from .yore-glyph in base.css — only size vars are
-  // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
-  // retired Quick Look stylesheet's glyph block.
-  const glyphBox = new Icon("px-file", {
-    box: 28,
-    icon: 28,
-    overlay: 14,
-    overlayOffset: -3,
-    accent: 1,
+    // Structural rules come from .yore-glyph in base.css — only size vars are
+    // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
+    // retired Quick Look stylesheet's glyph block.
+    const glyphBox = new Icon("px-file", {
+      box: 28,
+      icon: 28,
+      overlay: 14,
+      overlayOffset: -3,
+      accent: 1,
+    });
+
+    const title = new Box().size(18).foreground(fg()).ellipsis().lineHeight(1.1);
+    const sub = new Box().size(13).foreground(fg(0.6)).ellipsis().lineHeight(1.1);
+    const titleWrap = new Box().flexCol().minW(0).grow(1);
+    titleWrap.children([title, sub]);
+
+    const header = new Box()
+      .flexRow()
+      .gap(10)
+      .padX(12)
+      .padY(10)
+      .flexNone()
+      .borderBottom(accent(0.4))
+      .background(accent(0.08));
+    header.children([glyphBox, titleWrap]);
+
+    // growAuto() (flex-basis: auto), not grow() (flex-basis: 0 — a DEFINITE
+    // zero basis): the panel has no fixed height (only a max-height cap), so
+    // its main size is indefinite. A percentage/auto flex-basis falls back to
+    // content-based sizing in that case (CSS Flexbox §9.2.3); a definite 0
+    // basis does not, and body would clip to its own min-height (120px)
+    // instead of growing to fit a taller min-height child (e.g. the folder/
+    // detect-card wraps), overflowing silently. growAuto() still shrinks
+    // (flex-shrink:1) when the panel hits its max-height cap on tall content.
+    const body = new Box().p(14).growAuto().minH(120).size(16).overflow("auto");
+
+    panel.children([header, body]);
+    surface.child(panel);
+
+    return { surface, panel, glyphBox, title, sub, body, bodyContent: null };
   });
-
-  const title = new Box().size(18).foreground(fg()).ellipsis().lineHeight(1.1);
-  const sub = new Box().size(13).foreground(fg(0.6)).ellipsis().lineHeight(1.1);
-  const titleWrap = new Box().flexCol().minW(0).grow(1);
-  titleWrap.children([title, sub]);
-
-  const header = new Box()
-    .flexRow()
-    .gap(10)
-    .padX(12)
-    .padY(10)
-    .flexNone()
-    .borderBottom(accent(0.4))
-    .background(accent(0.08));
-  header.children([glyphBox, titleWrap]);
-
-  // growAuto() (flex-basis: auto), not grow() (flex-basis: 0 — a DEFINITE
-  // zero basis): the panel has no fixed height (only a max-height cap), so
-  // its main size is indefinite. A percentage/auto flex-basis falls back to
-  // content-based sizing in that case (CSS Flexbox §9.2.3); a definite 0
-  // basis does not, and body would clip to its own min-height (120px)
-  // instead of growing to fit a taller min-height child (e.g. the folder/
-  // detect-card wraps), overflowing silently. growAuto() still shrinks
-  // (flex-shrink:1) when the panel hits its max-height cap on tall content.
-  const body = new Box().p(14).growAuto().minH(120).size(16).overflow("auto");
-
-  panel.children([header, body]);
-  surface.child(panel);
-
-  return { surface, panel, glyphBox, title, sub, body, bodyContent: null };
 }
 
 function paintHeader(s: Shell, entry: QlEntry) {
@@ -274,7 +284,7 @@ function paintHeader(s: Shell, entry: QlEntry) {
   s.sub.text(subtitleFor(entry));
 }
 
-function subtitleFor(entry: QlEntry) {
+function subtitleFor(entry: QlEntry | null | undefined) {
   if (!entry) return "";
   if (entry.type === "folder") return entry.path || "Folder";
   if (entry.type === "alias") return "Alias → " + (entry.target || "?");
@@ -300,7 +310,7 @@ function formatDuration(ms: number | undefined) {
   const s = Math.round(ms / 1000);
   const m = Math.floor(s / 60);
   const sec = String(s % 60).padStart(2, "0");
-  return `${m}:${sec}`;
+  return `${String(m)}:${sec}`;
 }
 
 // Byte size of a record body. Notes documents store text (1 byte per
@@ -326,7 +336,7 @@ function byteSize(body: string) {
 
 function formatSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
-  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024) return String(bytes) + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / 1024 / 1024).toFixed(1) + " MB";
 }
@@ -563,7 +573,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
   if (/\.md$/i.test(entry.file)) {
     try {
       const res = await fetch(entry.file);
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      if (!res.ok) throw new Error("HTTP " + String(res.status));
       const text = await res.text();
       const pre = new Box();
       pre.preWrap();
@@ -591,7 +601,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     frame.background(Color.rgb(255, 255, 255));
     try {
       const res = await fetch(entry.file);
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      if (!res.ok) throw new Error("HTTP " + String(res.status));
       frame.document(await res.text(), { desktopChrome: true });
     } catch {
       frame.source(entry.file);
@@ -608,11 +618,11 @@ async function renderFolder(entry: QlEntry, tk: Engine) {
   try {
     entries = await vfsList(entry.path as string);
   } catch (err) {
-    wrap.text("Cannot list " + entry.path + ": " + (err as Error).message);
+    wrap.text("Cannot list " + String(entry.path) + ": " + (err as Error).message);
     return wrap;
   }
   const count = new Box().size(24).foreground(fg(0.8));
-  count.text(entries.length + " item" + (entries.length === 1 ? "" : "s"));
+  count.text(String(entries.length) + " item" + (entries.length === 1 ? "" : "s"));
   wrap.child(count);
   return wrap;
 }

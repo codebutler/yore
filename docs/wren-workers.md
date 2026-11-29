@@ -127,9 +127,14 @@ machine): 10–125 ms a load, 3 of 19 sample programs loaded `gui/drawing`,
   class no events: nothing in that thread can call the VM back.
 
 **Drawing.** A Canvas with a Paint handler hands its surface to the
-program's worker (`worker-client.ts`'s `DrawingThread`: `attach` posts the
-transferred canvas with the site root, since the Blob-shim worker has no
-base URL of its own). `sdk/platform/drawing/canvaskit-surface.ts` loads
+program's worker (`worker-client.ts`'s `DrawingThread`). Shared `attach` sends
+its closed drawing target, size, appearance and site root through the owned
+worker protocol. Browser/Bun factory adapters resolve that target immediately
+before posting: the concrete wire carries the OffscreenCanvas and any private
+frame port, or the existing command-stream `canvas: null`. No native canvas or
+raw worker lookup enters the shared client. The site root remains explicit
+because a Blob-shim worker has no base URL of its own.
+`sdk/platform/drawing/canvaskit-surface.ts` loads
 CanvasKit there on the first surface, and a frame's draws land on it
 directly. Work that follows an attach waits for it, so a Paint always finds
 its surface. When a request finishes, the worker flushes the surfaces it
@@ -137,6 +142,12 @@ drew and names them on the result (`committed`); the page reports each as
 the Canvas's `workerFrameCommitted()` when display-paced, and tells every
 canvas the worker is free (`idle`), which is how the Canvas knows its
 Update, then its Paint, has run.
+
+This client boundary does not admit a scriptc drawing worker. The concrete
+browser/Bun runtime still reaches `surface-host` and CanvasKit vendor glue;
+a lazy import does not remove that compiler dependency. A scriptc worker needs
+its own literal entry, Wasmtime binding, real static-Skia drawing realization
+and frame-port transport before it can implement this service.
 
 Measured (2026-09-26, Chromium via agent-browser, SwiftShader, dpr 1,
 Apple M-series): a `drawCircle` with a reused paint ~3 µs end to end

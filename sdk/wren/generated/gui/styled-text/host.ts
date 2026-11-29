@@ -7,7 +7,7 @@ import {
   type ClassImpl,
   type ServiceBinding,
 } from "../../../bindings/define.ts";
-import { handleClass, opt, revive } from "../../../bindings/marshal.ts";
+import { compact, handleClass, opt, revive } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/styled-text.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
@@ -88,7 +88,7 @@ export const bindings: readonly ServiceBinding[] = [
     run: (a, _c) => {
       const r = M.run(
         ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
-          typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
+          typeof x === "object" ? wrapRun.unwrap(x) : x,
         ),
       );
       return wrapRun.wrap(r);
@@ -97,11 +97,25 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.icon(a.name);
       return wrapRun.wrap(r);
     },
+    badge: (a, _c) => {
+      const r = M.badge(
+        a.icon,
+        a.label,
+        ((r) =>
+          r == null
+            ? undefined
+            : {
+                ...compact(r),
+                labelColor: r.labelColor == null ? undefined : revive(T_Color, r.labelColor),
+              })(a.options),
+      );
+      return wrapRun.wrap(r);
+    },
     plainText: (a, _c) =>
       M.plainText(
         Array.isArray(a.content)
-          ? a.content.map((x) => (typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x))
-          : typeof a.content === "object" && a.content !== null && !Array.isArray(a.content)
+          ? a.content.map((x) => (typeof x === "object" ? wrapRun.unwrap(x) : x))
+          : typeof a.content === "object" && !Array.isArray(a.content)
             ? wrapRun.unwrap(a.content)
             : a.content,
       ),
@@ -115,7 +129,7 @@ export const bindings: readonly ServiceBinding[] = [
       wrapRun.wrap(
         new M.Run(
           ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
-            typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
+            typeof x === "object" ? wrapRun.unwrap(x) : x,
           ),
         ),
       ),

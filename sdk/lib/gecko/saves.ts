@@ -20,7 +20,8 @@ export async function chooseSave(
     debug("error", message);
     if (!signal.aborted) await alertDialog(message, { title: "Save Failed", parent, signal });
   };
-  if (signal.aborted) return null;
+  const isAborted = () => signal.aborted;
+  if (isAborted()) return null;
   try {
     const suggested = Array.from(request.name.replace(/^.*[\\/]/, ""))
       .filter((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127)
@@ -33,13 +34,13 @@ export async function chooseSave(
       parent,
       signal,
     });
-    if (!path || signal.aborted) return null;
+    if (!path || isAborted()) return null;
     const existing = await stat(path);
     if (existing?.type === "folder")
       throw new Error("A folder already uses that name. Choose a different file name.");
     if (existing) {
       if (
-        !(await confirmDialog(`Replace “${existing.name}”?`, {
+        !(await confirmDialog(`Replace “${String(existing.name)}”?`, {
           title: "Replace File",
           okLabel: "Replace",
           parent,
@@ -48,12 +49,12 @@ export async function chooseSave(
       )
         return null;
     }
-    if (signal.aborted) return null;
+    if (isAborted()) return null;
     debug("destination selected", path);
     return {
       name: path.slice(path.lastIndexOf("/") + 1),
       async write(data) {
-        if (signal.aborted) return;
+        if (isAborted()) return;
         // A different download or app may have created/edited this path while
         // Gecko was fetching. The earlier choice did not authorize replacing it.
         const current = await stat(path);
@@ -64,7 +65,7 @@ export async function chooseSave(
           (current.id !== existing?.id || current.modifiedAt !== existing?.modifiedAt)
         ) {
           if (
-            !(await confirmDialog(`Replace “${current.name}”?`, {
+            !(await confirmDialog(`Replace “${String(current.name)}”?`, {
               title: "File Changed",
               okLabel: "Replace",
               parent,
@@ -73,7 +74,7 @@ export async function chooseSave(
           )
             return;
         }
-        if (signal.aborted) return;
+        if (isAborted()) return;
         debug("write", path, data.size);
         const mime =
           data.type && data.type !== "application/octet-stream" ? data.type : mimeForName(path);

@@ -1,3 +1,5 @@
+import { loadTcpipTestModule, type TcpipTestModule } from "../tcpip-test.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 // forward-checksum.test.ts — the pc#714 forwarded-checksum regression, proven
 // against the REAL downstream-fork tcpip.wasm.
 //
@@ -32,7 +34,7 @@ const GUEST_MAC = "52:54:00:cb:02:01";
 const GUEST_IP = "10.0.2.100";
 const hexMac = (m: string) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
 const ip = (s: string) => Uint8Array.from(s.split(".").map((b) => parseInt(b, 10)));
-const d4 = (a: Uint8Array) => `${a[0]}.${a[1]}.${a[2]}.${a[3]}`;
+const d4 = (a: Uint8Array) => `${String(a[0])}.${String(a[1])}.${String(a[2])}.${String(a[3])}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Tap = {
@@ -40,20 +42,10 @@ type Tap = {
   writable: WritableStream<Uint8Array>;
   addAddress(cidr: string): Promise<void>;
 };
-interface TestStack {
-  interfaces: {
-    createTap(o: { mac: string }): Promise<Tap>;
-    createTun(o: object): Promise<Tap>;
-    createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<unknown>;
-  };
-  routes: {
-    add(o: { destination: string; via: Tap }): unknown;
-  };
-}
-let tcpip: { createStack: () => Promise<TestStack> };
+let tcpip: TcpipTestModule;
 
 beforeAll(async () => {
-  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
+  tcpip = await loadTcpipTestModule();
 });
 
 class FakeStream implements WispStream {
@@ -79,7 +71,7 @@ class FakeClient implements WispClientLike {
   destroy(): void {}
 }
 const noTimers: WanDeps = {
-  setInterval: () => 0 as unknown as ReturnType<typeof setInterval>,
+  setInterval: () => 0,
   clearInterval: () => {},
 };
 const enc = createEthEncoderBuf();
@@ -109,17 +101,20 @@ function tcpCkOk(p: Uint8Array): boolean {
 function guestNic(tap: Tap) {
   const w = tap.writable.getWriter();
   const got: Uint8Array[] = [];
-  (async () => {
+  void (async () => {
     const r = tap.readable.getReader();
     for (;;) {
       const { value, done } = await r.read();
       if (done) break;
-      if (!value) continue;
       const p = parseEthernet(value);
       if (p.arp && p.arp.oper === 1 && d4(p.arp.tpa) === GUEST_IP) {
         await w.write(
           makePacket(enc, {
-            eth: { ethertype: ETHERTYPE_ARP, src: hexMac(GUEST_MAC), dest: p.eth!.src },
+            eth: {
+              ethertype: ETHERTYPE_ARP,
+              src: hexMac(GUEST_MAC),
+              dest: requireFixture(p.eth, "forward-checksum.test.ts:122: expected p.eth").src,
+            },
             arp: {
               htype: 1,
               ptype: ETHERTYPE_IPV4,
@@ -185,12 +180,23 @@ test("the forwarded SYN/ACK the guest receives has valid IP + TCP checksums (pc#
   // The regression: before patch 0005 both were 0x0000 (lwIP zeroed them on
   // forward for a hardware-offload NIC that does not exist here) and the guest
   // dropped the frame. The forward path must deliver valid checksums.
-  expect(ipCkOk(synack!)).toBe(true);
-  expect(tcpCkOk(synack!)).toBe(true);
+  expect(ipCkOk(requireFixture(synack, "forward-checksum.test.ts:188: expected synack"))).toBe(
+    true,
+  );
+  expect(tcpCkOk(requireFixture(synack, "forward-checksum.test.ts:189: expected synack"))).toBe(
+    true,
+  );
   // Explicitly guard against the exact failure signature (both fields non-zero).
-  const ihl = (synack![0] & 0x0f) * 4;
-  expect((synack![10] << 8) | synack![11]).not.toBe(0); // IP checksum field
-  expect((synack![ihl + 16] << 8) | synack![ihl + 17]).not.toBe(0); // TCP checksum field
+  const ihl =
+    (requireFixture(synack, "forward-checksum.test.ts:191: expected synack")[0] & 0x0f) * 4;
+  expect(
+    (requireFixture(synack, "forward-checksum.test.ts:192: expected synack")[10] << 8) |
+      requireFixture(synack, "forward-checksum.test.ts:192: expected synack")[11],
+  ).not.toBe(0); // IP checksum field
+  expect(
+    (requireFixture(synack, "forward-checksum.test.ts:193: expected synack")[ihl + 16] << 8) |
+      requireFixture(synack, "forward-checksum.test.ts:193: expected synack")[ihl + 17],
+  ).not.toBe(0); // TCP checksum field
 
   wan.disable();
 }, 15000);

@@ -1,9 +1,9 @@
-// @ts-nocheck
 // Tests for the pure VT-protocol helpers (term-protocol.js). Notification
 // parsing is the trickiest part (three conventions, kitty chunking/base64), so
 // it carries the bulk of the coverage. Leaf module — no DOM/IDB at import.
 import { test, expect } from "bun:test";
 import {
+  createTerminalProtocol,
   parseSimpleNotification,
   createKittyNotifications,
   createOscScanner,
@@ -11,7 +11,7 @@ import {
   textFromOsc52,
 } from "./term-protocol.ts";
 
-const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 
 test("OSC 9 → body-only notification", () => {
   expect(parseSimpleNotification("9", "Build finished")).toEqual({ body: "Build finished" });
@@ -93,7 +93,7 @@ test("kitty notifications don't bleed across identifiers", () => {
 // The BEL that *terminates* an OSC must not ring the bell; only a bare BEL in
 // the output stream is audible. (Regression: the shell's per-prompt OSC 0/7
 // title+cwd reports made the terminal beep+flash the moment it opened.)
-const bytes = (s) => new TextEncoder().encode(s);
+const bytes = (s: string) => new TextEncoder().encode(s);
 
 test("BEL terminating an OSC does not ring the bell", () => {
   const oscs = [];
@@ -171,4 +171,27 @@ test("pathFromOsc7 unwraps a file URL", () => {
 test("textFromOsc52 decodes set, refuses read query", () => {
   expect(textFromOsc52(`c;${b64("hi")}`)).toBe("hi");
   expect(textFromOsc52("c;?")).toBeNull();
+});
+
+test("terminal notification and bell callbacks retain their event receiver", () => {
+  const seen: string[] = [];
+  const events = {
+    title() {},
+    cwd() {},
+    clipboard() {},
+    prompt: () => null,
+    notify() {
+      expect(this).toBe(events);
+      seen.push("notify");
+    },
+    bell() {
+      expect(this).toBe(events);
+      seen.push("bell");
+    },
+  };
+  const protocol = createTerminalProtocol(events);
+  const bell = protocol.bell;
+  bell();
+  protocol.osc("99", "i=receiver;hello");
+  expect(seen).toEqual(["bell", "notify"]);
 });

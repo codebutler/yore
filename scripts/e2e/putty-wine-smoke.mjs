@@ -1,4 +1,5 @@
 // Smoke: inject putty.exe into VFS, launch via Wine, screenshot + log.
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -12,6 +13,8 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await page.addInitScript(installBrowserInspection);
+/** @type {string[]} */
 const logs = [];
 page.on("pageerror", (e) => {
   logs.push("[pageerror] " + e.message);
@@ -31,7 +34,7 @@ page.on("console", (m) => {
 });
 
 await page.goto(BASE + "/?user=PuttyTest&mocknet=1");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.evaluate(() => {
@@ -43,7 +46,7 @@ await page.evaluate(() => {
   localStorage.setItem("yore.tips.showOnStartup", "0");
 });
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 
@@ -53,7 +56,10 @@ const dismissTips = async () => {
       const app = w.getAttribute("app") || "";
       const label = w.querySelector(".yore-title-label")?.textContent || "";
       if (app === "stickies" || /tip of the day/i.test(label)) {
-        w.querySelector(".yore-close, .yore-close")?.click();
+        const close = w.querySelector(".yore-close, .yore-close");
+        if (close !== null && !(close instanceof HTMLElement))
+          throw new Error("Wine close action is not an HTML element");
+        close?.click();
         for (const b of w.querySelectorAll("button")) {
           if (/close/i.test(b.textContent || "")) b.click();
         }
@@ -91,14 +97,14 @@ await page.evaluate(
 console.log("Launching via wine.openExe…");
 const launchResult = await page.evaluate(
   async ({ name }) => {
-    const reg = await import("/sdk/system/apps.ts");
-    const wine = await reg.loadAppModule("wine");
+    const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+    const wine = await loadWineApp();
     const p = "/Home/Programs/PuTTY/" + name;
     try {
       await wine.openExe(p);
       return { ok: true };
     } catch (e) {
-      return { ok: false, err: String(e?.stack || e) };
+      return { ok: false, err: String(e instanceof Error && e.stack ? e.stack : e) };
     }
   },
   { name: exeName },
@@ -111,23 +117,26 @@ for (let i = 0; i < 45; i++) {
     const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
     const dlg = document.querySelector("dialog.yore-dialog, .yore-dialog");
     return {
-      wins: wins.map((w) => ({
-        title: w.getAttribute("name") || w.querySelector(".yore-title-label")?.textContent || "",
-        minimized: w.classList.contains("minimized"),
-        w: w.offsetWidth,
-        h: w.offsetHeight,
-        visible: !!(w.offsetWidth && w.offsetHeight) && !w.classList.contains("minimized"),
-        label: w.querySelector(".yore-title-label")?.textContent || "",
-      })),
+      wins: wins.map((w) => {
+        if (!(w instanceof HTMLElement)) throw new Error("Wine window is not an HTML element");
+        return {
+          title: w.getAttribute("name") || w.querySelector(".yore-title-label")?.textContent || "",
+          minimized: w.classList.contains("minimized"),
+          w: w.offsetWidth,
+          h: w.offsetHeight,
+          visible: !!(w.offsetWidth && w.offsetHeight) && !w.classList.contains("minimized"),
+          label: w.querySelector(".yore-title-label")?.textContent || "",
+        };
+      }),
       dlg: dlg
         ? {
             text: (dlg.textContent || "").replace(/\s+/g, " ").slice(0, 180),
-            open: dlg.open ?? true,
+            open: dlg instanceof HTMLDialogElement ? dlg.open : true,
           }
         : null,
     };
   });
-  console.log(`t=${i + 1}s`, JSON.stringify(state));
+  console.log(`t=${String(i + 1)}s`, JSON.stringify(state));
   await dismissTips();
   if (state.wins.some((w) => w.visible && w.w > 200 && w.h > 150)) {
     console.log("Visible wine window adopted");
@@ -137,6 +146,7 @@ for (let i = 0; i < 45; i++) {
     // Dismiss freeze/"not responding" if a prior wedge left one up.
     await page.evaluate(() => {
       for (const b of document.querySelectorAll("dialog.yore-dialog button, .yore-dialog button")) {
+        if (!(b instanceof HTMLElement)) throw new Error("Dialog action is not an HTML element");
         if (/wait|end|ok|close/i.test(b.textContent || "")) b.click();
       }
     });
@@ -145,6 +155,7 @@ for (let i = 0; i < 45; i++) {
   if (state.dlg) {
     await page.evaluate(() => {
       for (const b of document.querySelectorAll("dialog.yore-dialog button, .yore-dialog button")) {
+        if (!(b instanceof HTMLElement)) throw new Error("Dialog action is not an HTML element");
         if (/ok|close|cancel/i.test(b.textContent || "")) {
           b.click();
           break;
@@ -160,14 +171,16 @@ console.log("Screenshot →", path.join(SHOTS, "putty-after-launch.png"));
 const info = await page.evaluate(() => {
   const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
   return wins.map((w) => {
-    const root = w.$root || w.shadowRoot;
+    if (!(w instanceof HTMLElement)) throw new Error("Wine window is not an HTML element");
+    const root = window.__pcE2E?.root(w);
     const canvas = root?.querySelector("canvas");
+    /** @type {null|{w:number,h:number,nonZero?:number,transferred?:boolean,err?:string}} */
     let sample = null;
     if (canvas) {
       try {
         const ctx = canvas.getContext("2d");
         // Offscreen transferred — getContext may fail; try anyway
-        const img = ctx?.getImageData?.(
+        const img = ctx?.getImageData(
           0,
           0,
           Math.min(40, canvas.width),

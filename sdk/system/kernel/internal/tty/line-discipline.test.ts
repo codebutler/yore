@@ -1,16 +1,16 @@
-// @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import { LineDiscipline } from "./line-discipline.ts";
 
-const enc = (s) => new TextEncoder().encode(s);
-const dec = (b) => new TextDecoder().decode(b);
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
+type LineDisciplineOptions = NonNullable<ConstructorParameters<typeof LineDiscipline>[0]>;
 
 /** Build a discipline that captures all outputs into arrays. */
-function harness(opts = {}) {
-  const echo = [];
-  const lines = [];
-  const raw = [];
-  const signals = [];
+function harness(opts: LineDisciplineOptions = {}) {
+  const echo: string[] = [];
+  const lines: string[] = [];
+  const raw: string[] = [];
+  const signals: string[] = [];
   let eof = 0;
   const ld = new LineDiscipline({
     onEcho: (b) => echo.push(dec(b)),
@@ -22,8 +22,12 @@ function harness(opts = {}) {
   });
   return {
     ld,
-    type: (s) => ld.write(enc(s)),
-    byte: (n) => ld.write(Uint8Array.of(n)),
+    type: (s: string) => {
+      ld.write(enc(s));
+    },
+    byte: (n: number) => {
+      ld.write(Uint8Array.of(n));
+    },
     echo: () => echo.join(""),
     lines,
     raw: () => raw.join(""),
@@ -231,7 +235,9 @@ describe("raw mode", () => {
 describe("setMode validation", () => {
   test("unknown mode throws", () => {
     const h = harness();
-    expect(() => h.ld.setMode("bogus")).toThrow();
+    expect(() => {
+      h.ld.setMode("bogus");
+    }).toThrow();
   });
 });
 

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +21,7 @@ test("staged local media serves only the original URL, verifies bytes, and prese
     const parts: Uint8Array[] = [];
     for await (const part of exportLocalMediaTransfer(
       "https://browser.example",
+      // oxlint-disable-next-line typescript/require-await -- Streaming fixture preserves asynchronous iteration and rejection scheduling.
       (async function* () {
         yield { url, mime: "image/png", blob: new Blob([bytes]) };
       })(),
@@ -27,7 +29,10 @@ test("staged local media serves only the original URL, verifies bytes, and prese
       parts.push(part);
     const valid = new Uint8Array(await new Blob(parts).arrayBuffer());
     await writeFile(source, new TextDecoder().decode(valid).replace("AP8C", "AP8A"));
-    await expect(stageLocalMediaTransfer(source, stage)).rejects.toThrow("bytes or digest differ");
+    {
+      expect(stageLocalMediaTransfer(source, stage)).rejects.toThrow("bytes or digest differ");
+      await Promise.resolve();
+    }
     expect(await Bun.file(stage).exists()).toBe(false);
 
     await writeFile(source, valid);
@@ -35,22 +40,32 @@ test("staged local media serves only the original URL, verifies bytes, and prese
     const requests: string[] = [];
     const assets = checkoutAssets(
       scratch,
-      async (requested) => {
-        requests.push(requested);
-        return new Response(new Uint8Array([9]));
+      (requested) => {
+        return promiseFrom(() => {
+          requests.push(requested);
+          return new Response(new Uint8Array([9]));
+        });
       },
       stage,
     );
     expect([...(await assets.read(url))]).toEqual([0, 255, 2]);
     expect([...(await assets.read("https://other.example/media/" + sha))]).toEqual([9]);
     expect(requests).toEqual(["https://other.example/media/" + sha]);
-    const receipt = JSON.parse(
+    const receipt: unknown = JSON.parse(
       await readFile(join(stage, "local-media-import-receipt.json"), "utf8"),
     );
+    if (receipt === null || typeof receipt !== "object" || !("entries" in receipt))
+      throw new Error("Local media receipt has no entries");
     expect(receipt.entries).toEqual([{ url, sha256: sha, mime: "image/png", size: 3 }]);
-    await expect(stageLocalMediaTransfer(source, stage)).rejects.toThrow();
+    {
+      expect(stageLocalMediaTransfer(source, stage)).rejects.toThrow();
+      await Promise.resolve();
+    }
     await writeFile(join(stage, "local-media", sha), new Uint8Array([3, 2, 1]));
-    await expect(assets.read(url)).rejects.toThrow("differs from its receipt");
+    {
+      expect(assets.read(url)).rejects.toThrow("differs from its receipt");
+      await Promise.resolve();
+    }
     expect(requests).toHaveLength(1);
   } finally {
     await rm(scratch, { recursive: true, force: true });

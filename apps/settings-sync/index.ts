@@ -17,12 +17,19 @@ export function create(context: AppFactoryContext) {
       noMaximize: true,
       noResize: true,
     },
-    (window) => buildSyncView(window, { requestHide: () => app.hide() }),
+    (window) =>
+      buildSyncView(window, {
+        requestHide: () => {
+          app.hide();
+        },
+      }),
     {
       onShow: async (view) => {
         await view.refresh();
       },
-      onQuit: (view) => view.dispose(),
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
 

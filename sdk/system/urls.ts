@@ -1,3 +1,4 @@
+import { propertyAt } from "../std/record.ts";
 // Custom URL-scheme dispatcher. Every app in the registry implicitly
 // claims a scheme matching its id (so `notes:foo`, `paint:foo`,
 // `mail:foo` all route to their respective apps for free). An app
@@ -64,8 +65,8 @@ export function parseSchemeUrl(raw: unknown) {
 //      silently — that's the whole point of letting `serpent-app` claim
 //      `serpent:` from the wallpaper twin.
 function schemeIndex() {
-  const idx = new Map();
-  const explicit = new Set();
+  const idx = new Map<string, string>();
+  const explicit = new Set<string>();
   for (const [id, entry] of Object.entries(APPS)) {
     const decls = ([] as string[]).concat(entry.scheme || [], entry.schemes || []);
     for (const s of decls) {
@@ -119,7 +120,8 @@ export async function dispatchUrl(raw: string) {
   if (!appId) {
     // Screen modal: a yore: URL can be dispatched from anywhere (a link, a
     // script, the Run box) — there is no owning window.
-    alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: "Can’t open" });
+    // The screen modal outlives this failed routing attempt.
+    void alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: "Can’t open" });
     return false;
   }
   const mod = await loadAppModule(appId);
@@ -130,7 +132,7 @@ export async function dispatchUrl(raw: string) {
   // Default: launch the app. Apps that need to consume the payload
   // export openUrl explicitly; this covers the "just open the app"
   // case so every registry entry participates for free.
-  const entry = APPS[appId];
+  const entry = propertyAt(APPS, appId);
   if (entry?.kind === "app" && typeof mod.show === "function") {
     mod.show();
     return true;

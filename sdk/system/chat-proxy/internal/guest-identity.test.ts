@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   mintGuestIdentity,
@@ -31,12 +32,29 @@ describe("mintGuestIdentity", () => {
     const wire = serializeGuestIdentity(id);
     const back = restoreGuestIdentity(wire);
     expect(back).not.toBeNull();
-    expect(back!.signingPubkey).toBe(id.signingPubkey);
-    expect(back!.screenName).toBe("Cookie");
-    expect(bytesToHex(back!.signingPrivateKey)).toBe(wire.privHex);
+    expect(requireFixture(back, "guest-identity.test.ts:34: expected back").signingPubkey).toBe(
+      id.signingPubkey,
+    );
+    expect(requireFixture(back, "guest-identity.test.ts:35: expected back").screenName).toBe(
+      "Cookie",
+    );
+    expect(
+      bytesToHex(
+        requireFixture(back, "guest-identity.test.ts:36: expected back").signingPrivateKey,
+      ),
+    ).toBe(wire.privHex);
     const msg = hexToBytes("abcd");
-    const sig = await signBytes(back!.signingPrivateKey, msg);
-    expect(await verifyBytes(back!.signingPubkey, msg, sig)).toBe(true);
+    const sig = await signBytes(
+      requireFixture(back, "guest-identity.test.ts:38: expected back").signingPrivateKey,
+      msg,
+    );
+    expect(
+      await verifyBytes(
+        requireFixture(back, "guest-identity.test.ts:39: expected back").signingPubkey,
+        msg,
+        sig,
+      ),
+    ).toBe(true);
   });
 
   test("restore rejects bad material", () => {

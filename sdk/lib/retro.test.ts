@@ -1,11 +1,21 @@
-import { expect, test } from "bun:test";
+import { beforeAll, afterAll, expect, test } from "bun:test";
 import { RETRO_KEYS, retroSavePath, retroSaveRecords } from "./retro.ts";
+import { bindVfsFolders } from "../system/testing/internal/folders.ts";
 
-test("battery saves map into /Home/Library/Retro/saves and nowhere else", () => {
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
+
+test("battery saves map into /Home/Library/retro/saves and nowhere else", () => {
   expect(retroSavePath("/data/saves/Gambatte/tobu tobu girl.srm")).toBe(
-    "/Home/Library/Retro/saves/Gambatte/tobu tobu girl.srm",
+    "/Home/Library/retro/saves/Gambatte/tobu tobu girl.srm",
   );
-  expect(retroSavePath("/data/saves/game.srm")).toBe("/Home/Library/Retro/saves/game.srm");
+  expect(retroSavePath("/data/saves/game.srm")).toBe("/Home/Library/retro/saves/game.srm");
   expect(retroSavePath("/data/saves/../escape")).toBeNull();
   expect(retroSavePath("/data/saves/")).toBeNull();
   expect(retroSavePath("/1-quick.state")).toBeNull();

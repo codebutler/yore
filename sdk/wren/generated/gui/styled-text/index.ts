@@ -8,9 +8,18 @@ import { StyledTextState } from "./StyledTextState.ts";
 import { TextRangeState } from "./TextRangeState.ts";
 import { TextLinkState } from "./TextLinkState.ts";
 import { TextRangeFormat } from "./TextRangeFormat.ts";
-export { StyledText, Run, StyledTextState, TextRangeState, TextLinkState, TextRangeFormat };
+import { TextBadgeState } from "./TextBadgeState.ts";
+export {
+  StyledText,
+  Run,
+  StyledTextState,
+  TextRangeState,
+  TextLinkState,
+  TextRangeFormat,
+  TextBadgeState,
+};
 
-/** `import "gui/styled-text" for StyledText, Run, StyledTextState, TextRangeState, TextLinkState, TextRangeFormat` */
+/** `import "gui/styled-text" for StyledText, Run, StyledTextState, TextRangeState, TextLinkState, TextRangeFormat, TextBadgeState` */
 export const MODULE = {
   path: "gui/styled-text",
   file: "sdk/gui/styled-text.ts",
@@ -21,5 +30,6 @@ export const MODULE = {
     TextRangeState,
     TextLinkState,
     TextRangeFormat,
+    TextBadgeState,
   ] as readonly AnyDesc[],
 } as const;

@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { ParagraphLayoutQueue } from "./paragraph-layout-queue.ts";
 
@@ -21,17 +22,17 @@ test("layout factories enter in FIFO order within the job limit", async () => {
     }),
   );
   expect(started).toEqual([0, 1]);
-  gates[1]!.resolve();
+  gates[1].resolve();
   await pending[1];
   expect(started).toEqual([0, 1, 2]);
-  gates[0]!.resolve();
+  gates[0].resolve();
   await pending[0];
   expect(started).toEqual([0, 1, 2, 3]);
-  gates[2]!.resolve();
+  gates[2].resolve();
   await pending[2];
   expect(started).toEqual([0, 1, 2, 3, 4]);
-  gates[3]!.resolve();
-  gates[4]!.resolve();
+  gates[3].resolve();
+  gates[4].resolve();
   expect(await Promise.all(pending)).toEqual([0, 1, 2, 3, 4]);
 });
 
@@ -42,17 +43,21 @@ test("queued cancellation allocates nothing and preserves the exact reason", asy
   const controller = new AbortController();
   const reason = { obsolete: true };
   let called = false;
-  const cancelled = queue.run(async () => {
-    called = true;
+  const cancelled = queue.run(() => {
+    return fixturePromise(() => {
+      called = true;
+    });
   }, controller.signal);
   controller.abort(reason);
-  expect(await cancelled.catch((error) => error)).toBe(reason);
+  expect(await cancelled.catch((error: unknown) => error)).toBe(reason);
   expect(
     await queue
-      .run(async () => {
-        called = true;
+      .run(() => {
+        return fixturePromise(() => {
+          called = true;
+        });
       }, controller.signal)
-      .catch((error) => error),
+      .catch((error: unknown) => error),
   ).toBe(reason);
   gate.resolve();
   await active;
@@ -69,8 +74,10 @@ test("active cancellation waits for retirement and preserves its result", async 
     return result;
   }, controller.signal);
   let entered = false;
-  const next = queue.run(async () => {
-    entered = true;
+  const next = queue.run(() => {
+    return fixturePromise(() => {
+      entered = true;
+    });
   });
   controller.abort();
   await Promise.resolve();
@@ -86,8 +93,12 @@ test("factory failures retain identity and release admission", async () => {
   for (const reason of [undefined, { failed: true }]) {
     for (const operation of [
       () => {
+        // Preserve the deliberately non-Error failure identity asserted by this oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw reason;
       },
+      // Exercise rejection with the exact non-Error sentinel asserted by the oracle.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       () => Promise.reject(reason),
     ]) {
       let rejected = false;
@@ -95,13 +106,13 @@ test("factory failures retain identity and release admission", async () => {
         () => {
           throw new Error("Expected rejection");
         },
-        (error) => {
+        (error: unknown) => {
           rejected = true;
           expect(error).toBe(reason);
         },
       );
       expect(rejected).toBe(true);
-      expect(await queue.run(async () => "next")).toBe("next");
+      expect(await queue.run(() => fixturePromise(() => "next"))).toBe("next");
     }
   }
 });
@@ -113,6 +124,8 @@ test("a queued burst of synchronous failures drains without recursive admission"
   const reason = {};
   const pending = Array.from({ length: 10000 }, () =>
     queue.run(() => {
+      // Preserve the deliberately non-Error failure identity asserted by this oracle.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw reason;
     }),
   );
@@ -123,5 +136,5 @@ test("a queued burst of synchronous failures drains without recursive admission"
   expect(results.every((result) => result.status === "rejected" && result.reason === reason)).toBe(
     true,
   );
-  expect(await queue.run(async () => "retired")).toBe("retired");
+  expect(await queue.run(() => fixturePromise(() => "retired"))).toBe("retired");
 });

@@ -9,6 +9,7 @@
 // the live model (which recalc mutates in place) and the Y.Map never share
 // references.
 
+import { isRecord } from "../../sdk/std/record.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import {
   snapshotUnits,
@@ -18,20 +19,6 @@ import {
   type ModelUnit,
 } from "../../sdk/net/yorelink/internal/model-diff.ts";
 import { type Y } from "../../vendor/yjs/yjs.mjs";
-
-// model-diff.ts's readUnits/pushUnits are typed against a plain array-like
-// (`any[]`) though callers always pass a Y.Map — the yjs `.forEach(value, key)`
-// shape both satisfy. Cast through the declared param type at the seam rather
-// than widening model-diff.ts's signature (shared by slide/share.ts too, which
-// casts the same way).
-type ReadUnitsMap = Parameters<typeof readUnits>[0];
-type PushUnitsMap = Parameters<typeof pushUnits>[0];
-
-interface SheetMeta {
-  cols?: UnitMap;
-  rows?: UnitMap;
-  images?: unknown[];
-}
 
 // Structural slice of SheetEntry (apps/sheet/sheet-window.ts) this binding
 // needs. `state`'s fields are kept as the loose model-diff `UnitMap` shape
@@ -47,7 +34,18 @@ interface SheetShareEntry {
   applyCollab: () => void;
 }
 
-const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+function cloneUnits(value: unknown): UnitMap {
+  const cloned: unknown = JSON.parse(JSON.stringify(value));
+  if (!isRecord(cloned)) throw new TypeError("Sheet collaboration requires a unit map");
+  return cloned;
+}
+
+function cloneImages(value: unknown[]): unknown[] {
+  const cloned: unknown = JSON.parse(JSON.stringify(value));
+  if (!Array.isArray(cloned)) throw new TypeError("Sheet collaboration requires an image array");
+  const images: unknown[] = cloned;
+  return images;
+}
 const metaOf = (state: { cols: UnitMap; rows: UnitMap; images: unknown[] }) => ({
   cols: state.cols,
   rows: state.rows,
@@ -69,11 +67,11 @@ const collab = createYoreLink<SheetShareEntry>({
       trace("apply", { origin: "remote" });
       applyingRemote = true;
       try {
-        entry.state.cells = cloneJson(readUnits(yCells as unknown as ReadUnitsMap));
-        const meta = readUnits(yMeta as unknown as ReadUnitsMap) as SheetMeta;
-        entry.state.cols = meta.cols ? cloneJson(meta.cols) : {};
-        entry.state.rows = meta.rows ? cloneJson(meta.rows) : {};
-        entry.state.images = Array.isArray(meta.images) ? cloneJson(meta.images) : [];
+        entry.state.cells = cloneUnits(readUnits(yCells));
+        const meta = readUnits(yMeta);
+        entry.state.cols = meta.cols ? cloneUnits(meta.cols) : {};
+        entry.state.rows = meta.rows ? cloneUnits(meta.rows) : {};
+        entry.state.images = Array.isArray(meta.images) ? cloneImages(meta.images) : [];
         entry.applyCollab(); // recalc + re-render (no save)
         // Snapshot AFTER recalc so recomputed formula values don't read as
         // local changes on the next push.
@@ -89,34 +87,30 @@ const collab = createYoreLink<SheetShareEntry>({
     function queueApply() {
       if (applyQueued) return;
       applyQueued = true;
-      Promise.resolve().then(() => {
-        applyQueued = false;
-        applyRemote();
-      });
+      Promise.resolve()
+        .then(() => {
+          applyQueued = false;
+          applyRemote();
+        })
+        .catch((error: unknown) => {
+          console.error("[sheet/share] remote update failed:", error);
+        });
     }
     const onRemote = (_event: Y.YMapEvent<ModelUnit>, transaction: { origin: string }) => {
-      if (transaction?.origin === "local") return; // ignore our own writes
+      if (transaction.origin === "local") return; // ignore our own writes
       queueApply();
     };
 
     return {
       seed() {
-        cellsSnap = pushUnits(yCells as unknown as PushUnitsMap, {}, cloneJson(entry.state.cells));
-        metaSnap = pushUnits(yMeta as unknown as PushUnitsMap, {}, cloneJson(metaOf(entry.state)));
+        cellsSnap = pushUnits(yCells, {}, cloneUnits(entry.state.cells));
+        metaSnap = pushUnits(yMeta, {}, cloneUnits(metaOf(entry.state)));
       },
       push() {
         if (applyingRemote) return;
         trace("publish", { cells: Object.keys(entry.state.cells).length });
-        cellsSnap = pushUnits(
-          yCells as unknown as PushUnitsMap,
-          cellsSnap,
-          cloneJson(entry.state.cells),
-        );
-        metaSnap = pushUnits(
-          yMeta as unknown as PushUnitsMap,
-          metaSnap,
-          cloneJson(metaOf(entry.state)),
-        );
+        cellsSnap = pushUnits(yCells, cellsSnap, cloneUnits(entry.state.cells));
+        metaSnap = pushUnits(yMeta, metaSnap, cloneUnits(metaOf(entry.state)));
       },
       observe() {
         yCells.observe(onRemote);

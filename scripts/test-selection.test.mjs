@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { z } from "zod";
 import { readFileSync } from "node:fs";
 import { selectTestPaths } from "./test-selection.mjs";
 
@@ -42,13 +43,28 @@ test("changed inputs and missing or unexpected filter outputs keep all tests", (
     expect(selectTestPaths(paths, { ...unrelatedPR, CI_MIGRATION_TESTS: changed })).toEqual(paths);
 });
 
-const workflow = Bun.YAML.parse(
-  readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"),
+const workflowSchema = z.object({
+  jobs: z.object({
+    checks: z.object({
+      steps: z.array(
+        z.object({
+          id: z.string().optional(),
+          with: z.object({ filters: z.string().optional() }).optional(),
+        }),
+      ),
+    }),
+  }),
+});
+const workflow = workflowSchema.parse(
+  Bun.YAML.parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")),
 );
 const filterStep = workflow.jobs.checks.steps.find((step) => step.id === "migrations");
-const patterns = Bun.YAML.parse(filterStep.with.filters).migrations.map(
-  (pattern) => new Bun.Glob(pattern),
-);
+if (!filterStep?.with?.filters) throw new Error("expected migration filter step");
+const patterns = z
+  .object({ migrations: z.array(z.string()) })
+  .parse(Bun.YAML.parse(filterStep.with.filters))
+  .migrations.map((pattern) => new Bun.Glob(pattern));
+/** @param {string} path */
 const triggersMigrations = (path) => patterns.some((pattern) => pattern.match(path));
 
 test("the workflow selects migration fixtures when tooling or compiler inputs change", () => {
@@ -80,7 +96,9 @@ test("the workflow selects migration fixtures when tooling or compiler inputs ch
 });
 
 test("the default suite includes both the selector and the unconditional live-tree contracts", () => {
-  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const pkg = z
+    .object({ scripts: z.object({ test: z.string() }) })
+    .parse(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")));
   const selected = selectTestPaths(pkg.scripts.test.split(" ").slice(2), unrelatedPR);
   expect(selected).toContain("scripts/toolkit-migration-contract.test.js");
   expect(selected).toContain("scripts/test-selection.test.mjs");

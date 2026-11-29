@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -24,7 +25,10 @@ const uiFont = new Uint8Array(
 
 function fixture(children: readonly Widget[]) {
   const root = new Box().flow("column").w(360).h(240).children(children);
-  const surface = kit.MakeSurface(360, 240)!;
+  const surface = requireFixture(
+    kit.MakeSurface(360, 240),
+    "skia-button-recipes.test.ts:27: expected kit.MakeSurface(360, 240)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {

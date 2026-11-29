@@ -1,4 +1,5 @@
-import { ensureAudio, getAudioCtx, getMasterGain, primeAudioForGesture } from "./audio.ts";
+import { ensureAudio, primeAudioForGesture } from "./audio.ts";
+import { getAudioCtx, getMasterGain } from "./web-audio.ts";
 import type { SpeechAudio, SpeechPlayback } from "./speech.ts";
 
 export function createBrowserSpeechAudio(): SpeechAudio {
@@ -26,7 +27,9 @@ export function createBrowserSpeechAudio(): SpeechAudio {
     gain.gain.value = 1;
     filter.connect(analyser);
     analyser.connect(gain);
-    gain.connect(getMasterGain()!);
+    const master = getMasterGain();
+    if (!master) throw new Error("Web Audio master gain is unavailable");
+    gain.connect(master);
     return context;
   };
 

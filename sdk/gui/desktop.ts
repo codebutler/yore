@@ -14,4 +14,4 @@ export { IconGridLabel, beginIconGridLabelRenameAt } from "./internal/widgets/ic
 
 // Shell-owned file operations settle storage before accepting the edited label.
 export { commitIconGridLabelRename } from "./internal/widgets/icon-grid-label.ts";
-export { commitFileTileRename, makeFileTile } from "./internal/widgets/file-tile.ts";
+export { commitFileTileRename, fileTileWidth, makeFileTile } from "./internal/widgets/file-tile.ts";

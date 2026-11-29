@@ -52,6 +52,10 @@ class TestForm {
   // as its live widget; aborts when absent.
   [name as String] as Widget
 
+  // The form's command `name`: whether it is enabled or checked, and its
+  // label and icon, as the form has them now.
+  command(name as String) as Command
+
   // Clicks the named control.
   click(name as String)
 
@@ -68,11 +72,16 @@ class TestForm {
   // Presses a key on the form, with the modifier keys given held down.
   press(key as String, modifiers as DriverModifiers)
 
-  // Picks the item `value` in the named list or drop-down.
+  // Picks the item `value` in the named list (pressing the row that shows
+  // that text, as its user would) or drop-down.
   select(name as String, value as String)
 
   // Drags the control named `from` onto the control named `to`.
   drag(from as String, to as String)
+
+  // What the user will do in the dialog form `form` the program shows next,
+  // while its `showDialog()` waits.
+  nextDialog(form as String) as TestDialog
 
   // Sends one pointer event ("down", "move" or "up") at x, y inside the named
   // control.
@@ -158,6 +167,20 @@ class TestApp {
   open(form as String) as TestForm
 }
 
+// The steps a test gives for a dialog form the program will show
+// (`TestForm.nextDialog`).
+class TestDialog {
+  // Types text into the dialog's named control, replacing what it held, as
+  // pasting it would.
+  type(name as String, text as String) as TestDialog
+
+  // Clicks the dialog's named control.
+  click(name as String) as TestDialog
+
+  // Presses a key on the dialog (on the control a step last touched there).
+  press(key as String) as TestDialog
+}
+
 // The fake desktop the program under test talks to: arrange it before, read
 // it after.
 class Fake {
@@ -215,6 +238,18 @@ class FakeFiles {
 
   // The paths directly inside folder, sorted.
   list(folder as String) as List(of String)
+
+  // Takes the file at path away, as another program deleting it would (no
+  // watch hears it).
+  remove(path as String)
+
+  // Runs `fn` while the program's next file call of this kind is in flight:
+  // what another program does meanwhile.
+  onNext(operation as "read" or "write" or "remove" or "uniqueName" or "list", fn as Fn())
+
+  // Makes the program's next file call of this kind fail with `message`, as a
+  // full disk or a vanished file would.
+  failNext(operation as "read" or "write" or "remove" or "uniqueName" or "list", message as String)
 }
 
 // The web of a test: what each URL answers, and which URLs the program asked
@@ -344,7 +379,7 @@ class FakeSharing {
 
   // Shares the folder at path (sharing it again changes nothing), and waits
   // until the program has heard it; aborts for a folder that cannot be shared
-  // (the Trash, the Desktop, /Home/Library).
+  // (the Trash, the Desktop, the programs' data folders).
   shareFolder(path as String)
 
   // Stops sharing the folder at path, and waits until the program has heard

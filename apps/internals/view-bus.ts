@@ -60,7 +60,9 @@ export function buildBusTab(): Box {
     { variant: "subtle" },
   )
     .bindValue(sub)
-    .onChange((value) => sub.set(value));
+    .onChange((value) => {
+      sub.set(value);
+    });
 
   const log = signal<BusLogEvent[]>([]);
   const paused = signal(false);
@@ -75,7 +77,7 @@ export function buildBusTab(): Box {
       const list = log.get();
       const ft = filterText.get();
       const visible = ft ? list.filter((e) => busEventMatchesFilter(e, ft)).length : list.length;
-      return `${visible}/${list.length} events · ${d.signals.length} signals · ${d.properties.length} properties`;
+      return `${String(visible)}/${String(list.length)} events · ${String(d.signals.length)} signals · ${String(d.properties.length)} properties`;
     }),
   );
 
@@ -119,7 +121,9 @@ function buildEventsSub(
       monToggleIconBtn(
         computed(() => (paused.get() ? "play" : "pause")),
         computed(() => (paused.get() ? "Resume" : "Pause")),
-        () => paused.set(!paused.get()),
+        () => {
+          paused.set(!paused.get());
+        },
         paused,
       ),
     )
@@ -166,7 +170,9 @@ function buildEventsSub(
 function buildLogRow(evt: BusLogEvent, selectedId: Signal<number | null>): Widget {
   return monSelectableRow(
     computed(() => selectedId.get() === evt.id),
-    () => selectedId.set(evt.id),
+    () => {
+      selectedId.set(evt.id);
+    },
   )
     .gridTracks([px(64), px(40), autoLength(), fr(1)])
     .gap(6)
@@ -191,7 +197,7 @@ function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
   const selectedTopic = signal<string | null>(null);
   const snap = computed(() => {
     propsVersion.get();
-    return snapshotProperties() as Record<string, unknown>;
+    return snapshotProperties();
   });
   const topics = computed(() => Object.keys(snap.get()).sort());
 
@@ -241,7 +247,9 @@ function buildPropRow(
 ): Widget {
   return monSelectableRow(
     computed(() => selectedTopic.get() === topic),
-    () => selectedTopic.set(topic),
+    () => {
+      selectedTopic.set(topic);
+    },
   )
     .padY(4)
     .child(new Text().foreground(fg(0.95)).weight(600).lineHeight(1.2).text(topic))

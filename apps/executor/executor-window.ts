@@ -41,8 +41,9 @@ import {
   executorBootArgs,
   executorDecorations,
   executorPrefs,
-  MAC_DIR,
-  MAC_DISKS_DIR,
+  executorDataDir,
+  macDir,
+  macDisksDir,
 } from "./settings.ts";
 import {
   createMacVolumeServicer,
@@ -59,10 +60,16 @@ import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
 
 /** The pointer details a guest mouse event carries, from either the canvas
  *  or the page-wide release. */
@@ -98,13 +105,9 @@ function rootlessEnabled(): boolean {
 
 const SCREEN_W = 640;
 const SCREEN_H = 480;
-// The Mac's disk (MAC_DIR in settings.ts) lives under Library — an
-// app-managed location like /Home/Library/Discs, shell-writable via the
-// user-writable /Home/Library policy in sdk/system/files.ts so Filer drops
-// keep working. Pre-#632 installs used /Home/Mac; migrateLegacyMacDir()
-// moves it on boot.
-const USER_DIR = MAC_DIR;
-const LEGACY_USER_DIR = "/Home/Mac";
+// The Mac's disk (macDir() in settings.ts) lives in Executor's data folder,
+// writable so Filer drops keep working. Pre-#632 installs used Mac in the
+// home folder; migrateLegacyMacDir() moves it on boot.
 // The ONE guest mount: Yore's ENTIRE VFS appears at /yore (a VFSFS root mount).
 // No keyhole — a Mac app reads and writes exactly where a native Yore app can,
 // and the VFS's own policy decides writability (EROFS outside /Home + its
@@ -114,11 +117,9 @@ const GUEST_ROOT = "/yore";
 const IDBFS_DIR = "/home/web_user/.executor";
 // HFS disk images dropped in the Mac folder's Disks/ mount as real Mac volumes:
 // MacVolumes (env override, see fileMisc.cpp InitPaths) points at the guest
-// path of /Home/Library/Mac/Disks under the root mount; the Browser's File >
+// path of macDisksDir() under the root mount; the Browser's File >
 // Check For Disk (patched to rescan MacVolumes) picks up images dropped while
 // the Mac is running.
-const DISKS_DIR = MAC_DISKS_DIR;
-const GUEST_DISKS = GUEST_ROOT + MAC_DISKS_DIR;
 
 // ── worker message protocol (must match executor-worker.ts) ───────────────
 interface RingsMsg {
@@ -216,7 +217,7 @@ export function createExecutorDriver(
   const idbfsDir = opts.idbfsDir ?? IDBFS_DIR;
   const nativeProfileDir =
     workerPersistentStore() === "vfs"
-      ? "/Home/Library/Executor/Profiles/" +
+      ? `${executorDataDir()}/Profiles/` +
         idbfsDir.replace(/[^a-zA-Z0-9._-]/g, (char) => `_${char.charCodeAt(0).toString(16)}_`)
       : null;
   const appLabel = opts.appLabel ?? "Executor";
@@ -261,7 +262,9 @@ export function createExecutorDriver(
   let exited = false;
   const cleanups: Dispose[] = [];
   const pcmPlayer = createPcmPlayer();
-  cleanups.push(() => pcmPlayer.close());
+  cleanups.push(() => {
+    pcmPlayer.close();
+  });
 
   type VfsModule = typeof VfsModuleNamespace;
 
@@ -505,27 +508,29 @@ export function createExecutorDriver(
   }
 
   // One-time migration: a pre-#632 install's /Home/Mac moves (inode-
-  // preserving folder rename) to /Home/Library/Mac. If the destination
+  // preserving folder rename) to /Home/Library/executor/Mac. If the destination
   // already exists (fresh install ran first), children move over
   // individually and the emptied legacy folder is removed.
   async function migrateLegacyMacDir(): Promise<void> {
     const vfs = await import("../../sdk/system/files.ts");
-    const legacy = await vfs.stat(LEGACY_USER_DIR).catch(() => null);
+    const legacyDir = `${vfs.folder("home")}/Mac`;
+    const userDir = macDir();
+    const legacy = await vfs.stat(legacyDir).catch(() => null);
     if (!legacy || legacy.type !== "folder") return;
-    const dest = await vfs.stat(USER_DIR).catch(() => null);
+    const dest = await vfs.stat(userDir).catch(() => null);
     if (!dest) {
-      await ensureVfsDir("/Home/Library");
-      await vfs.move(LEGACY_USER_DIR, USER_DIR);
+      await ensureVfsDir(executorDataDir());
+      await vfs.move(legacyDir, userDir);
       return;
     }
-    const kids = (await vfs.list(LEGACY_USER_DIR).catch(() => [])) as MacEntry[];
+    const kids = (await vfs.list(legacyDir).catch(() => [])) as MacEntry[];
     for (const k of kids) {
       await vfs
-        .move(k.path, USER_DIR + "/" + k.name)
+        .move(k.path, userDir + "/" + k.name)
         .catch((e: unknown) => console.warn("[executor] migrate failed:", k.path, e));
     }
-    const left = await vfs.list(LEGACY_USER_DIR).catch(() => null);
-    if (left && left.length === 0) await vfs.remove(LEGACY_USER_DIR).catch(() => {});
+    const left = await vfs.list(legacyDir).catch(() => null);
+    if (left && left.length === 0) await vfs.remove(legacyDir).catch(() => {});
   }
 
   // The env the engine reads at InitPaths (worker applies it onto Module.ENV
@@ -551,7 +556,7 @@ export function createExecutorDriver(
     // Mount HFS disk images from the mirrored Disks folder as Mac volumes
     // (boot scan + the Check For Disk rescan). The instance's own images dir
     // stays first so IDBFS-side images still work.
-    env.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
+    env.MacVolumes = idbfsDir + "/images:" + GUEST_ROOT + macDisksDir();
     // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
     // narrates every socket call it services ([mactcp] lines, #711).
     if (debugFlag("yore.executor.netDebug")) env.YORE_MACTCP_DEBUG = "1";
@@ -579,8 +584,8 @@ export function createExecutorDriver(
       // the drop folders are discoverable in Filer and the MacVolumes scan
       // finds them through the servicer).
       const vfsMod: VfsModule = await import("../../sdk/system/files.ts");
-      await ensureVfsDir(USER_DIR).catch(() => {});
-      await ensureVfsDir(DISKS_DIR).catch(() => {});
+      await ensureVfsDir(macDir()).catch(() => {});
+      await ensureVfsDir(macDisksDir()).catch(() => {});
       if (nativeProfileDir) await ensureVfsDir(nativeProfileDir);
 
       // Host provided → framed (the canvas IS the Mac screen), even when the
@@ -605,8 +610,8 @@ export function createExecutorDriver(
       const bppPref = executorPrefs().bpp;
       const rootlessBpp = bppPref !== "auto" ? bppPref : (opts.appBpp?.() ?? "32");
       const args = rootless
-        ? ["--size", `${deskW}x${deskH}`, "--bpp", rootlessBpp]
-        : ["--size", `${SCREEN_W}x${SCREEN_H}`];
+        ? ["--size", `${String(deskW)}x${String(deskH)}`, "--bpp", rootlessBpp]
+        : ["--size", `${String(SCREEN_W)}x${String(SCREEN_H)}`];
       // Hub Settings shortlist (appearance / system / applzone / refresh /
       // sticky / sound) — see settings.ts. Applied every boot so a prefs
       // change takes effect on the next Mac launch without a rebuild.
@@ -641,7 +646,9 @@ export function createExecutorDriver(
         bootResolve = res;
         bootReject = rej;
         // First boot self-extracts a System Folder — generous timeout.
-        setTimeout(() => rej(new Error("executor: worker never became ready")), 120_000);
+        setTimeout(() => {
+          rej(new Error("executor: worker never became ready"));
+        }, 120_000);
       });
 
       w.onmessage = (e: { data: WorkerMsg }) => {

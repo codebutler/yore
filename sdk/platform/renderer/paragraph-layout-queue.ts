@@ -12,6 +12,8 @@ export class ParagraphLayoutQueue {
   run<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (signal?.aborted) {
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(signal.reason);
         return;
       }
@@ -20,6 +22,8 @@ export class ParagraphLayoutQueue {
         if (index < 0) return;
         this.#waiting.splice(index, 1);
         signal?.removeEventListener("abort", abort);
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(signal?.reason);
       };
       const start = () => {
@@ -31,6 +35,8 @@ export class ParagraphLayoutQueue {
           try {
             resolve(await operation());
           } catch (error) {
+            // Preserve the original native cancellation or operation failure identity for the owner.
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors
             reject(error);
           } finally {
             this.#active--;
@@ -48,7 +54,11 @@ export class ParagraphLayoutQueue {
     if (this.#draining) return;
     this.#draining = true;
     try {
-      while (this.#active < this.limit && this.#waiting.length) this.#waiting.shift()!();
+      while (this.#active < this.limit && this.#waiting.length) {
+        const start = this.#waiting.shift();
+        if (!start) throw new Error("Paragraph layout queue lost its waiting operation");
+        start();
+      }
     } finally {
       this.#draining = false;
     }

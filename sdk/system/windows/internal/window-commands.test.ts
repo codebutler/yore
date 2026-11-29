@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Box, type Window } from "../../../gui/toolkit.ts";
 import {
@@ -67,7 +69,10 @@ function fixture(transients = false, customizeToolbar?: WindowHost["customizeToo
 }
 
 function desktops(count: number): DesktopInfo[] {
-  return Array.from({ length: count }, (_, index) => ({ index, label: `Desktop ${index + 1}` }));
+  return Array.from({ length: count }, (_, index) => ({
+    index,
+    label: `Desktop ${String(index + 1)}`,
+  }));
 }
 
 /** Window command actions that record what ran. */
@@ -88,7 +93,7 @@ function fakeActions(count = 1) {
     desktops: () => desktops(count),
     windowDesktop: () => desk.get(),
     moveToDesktop: (_win, index) => {
-      calls.push(`desktop:${index}`);
+      calls.push(`desktop:${String(index)}`);
       desk.set(index);
     },
   };
@@ -199,7 +204,10 @@ test("tile left snaps the window", async () => {
     for (const command of win.commands()) win.removeCommand(command.id);
     const { actions, calls } = fakeActions();
     const stop = addWindowCommands(win, actions);
-    const tile = win.command("window.tile")!;
+    const tile = requireFixture(
+      win.command("window.tile"),
+      'window-commands.test.ts:202: expected win.command("window.tile")',
+    );
     const children = tile.getChildren();
     expect(children.map((child) => child.id)).toEqual(
       TILE_REGIONS.map(({ region }) => `window.tile-${region}`),
@@ -242,8 +250,14 @@ test("Maximize reads Restore while maximized", async () => {
   const host = fixture();
   try {
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
-    const maximize = win.command("window.maximize")!;
-    const rollUp = win.command("window.roll-up")!;
+    const maximize = requireFixture(
+      win.command("window.maximize"),
+      'window-commands.test.ts:245: expected win.command("window.maximize")',
+    );
+    const rollUp = requireFixture(
+      win.command("window.roll-up"),
+      'window-commands.test.ts:246: expected win.command("window.roll-up")',
+    );
     expect(maximize.getLabel()).toBe("Maximize");
     windowSystem(win).applyFrameState({ maximized: true });
     expect(maximize.getLabel()).toBe("Restore");
@@ -261,13 +275,18 @@ test("the Maximize right-click menu is the tile submenu", async () => {
   const host = fixture();
   try {
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
-    const menu = windowSnapMenu(win)!;
+    const menu = requireFixture(
+      windowSnapMenu(win),
+      "window-commands.test.ts:264: expected windowSnapMenu(win)",
+    );
     const rows = menu.items();
     expect(rows[0].getText()).toBe("Maximize");
     expect(rows[1].isSeparator()).toBe(true);
     expect(rows.slice(2).map((row) => row.getText())).toEqual(
-      win
-        .command("window.tile")!
+      requireFixture(
+        win.command("window.tile"),
+        'window-commands.test.ts:269: expected win .command("window.tile")',
+      )
         .getChildren()
         .map((child) => child.getLabel()),
     );
@@ -297,7 +316,10 @@ test("move-to-desktop appears only with two desktops", async () => {
       "window.close",
       "window.command-palette",
     ]);
-    const rows = two.command("window.move-to-desktop")!.getChildren();
+    const rows = requireFixture(
+      two.command("window.move-to-desktop"),
+      'window-commands.test.ts:300: expected two.command("window.move-to-desktop")',
+    ).getChildren();
     expect(rows.map((row) => row.getLabel())).toEqual(["Desktop 1", "Desktop 2"]);
     expect(rows.map((row) => row.isChecked())).toEqual([true, false]);
     rows[1].run();
@@ -331,7 +353,10 @@ test("move-to-desktop follows the desktops starting after the window mounted", a
       "window.command-palette",
     ]);
     expect(win.command("window.close")).toBe(close);
-    const rows = win.command("window.move-to-desktop")!.getChildren();
+    const rows = requireFixture(
+      win.command("window.move-to-desktop"),
+      'window-commands.test.ts:334: expected win.command("window.move-to-desktop")',
+    ).getChildren();
     expect(rows.map((row) => row.getLabel())).toEqual([
       "Desktop 1",
       "Desktop 2",
@@ -383,7 +408,10 @@ test("the titlebar menu lists the Window commands, then later groups", async () 
   const host = fixture();
   try {
     const win: Window = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
-    const rows = windowFrameMenu(win)!.items();
+    const rows = requireFixture(
+      windowFrameMenu(win),
+      "window-commands.test.ts:386: expected windowFrameMenu(win)",
+    ).items();
     expect(rows.map((row) => row.getText())).toEqual([
       "Minimize",
       "Maximize",
@@ -394,7 +422,10 @@ test("the titlebar menu lists the Window commands, then later groups", async () 
     expect(rows[3].items().map((row) => row.getText())).toHaveLength(8);
     const { Command } = await import("../../../gui/commands.ts");
     win.addCommand(new Command("toolbar.show", "Hide Toolbar").group("Toolbar"));
-    const grouped = windowFrameMenu(win, ["Window", "Toolbar"])!.items();
+    const grouped = requireFixture(
+      windowFrameMenu(win, ["Window", "Toolbar"]),
+      'window-commands.test.ts:397: expected windowFrameMenu(win, ["Window", "Toolbar"])',
+    ).items();
     expect(grouped.map((row) => (row.isSeparator() ? "—" : row.getText()))).toEqual([
       "Minimize",
       "Maximize",
@@ -419,7 +450,10 @@ test("no Toolbar commands without a declared toolbar, in the palette or the titl
     expect(win.command("toolbar.show")).toBeNull();
     expect(win.command("toolbar.customize")).toBeNull();
     expect(
-      windowFrameMenu(win, ["Window", "Toolbar"])!
+      requireFixture(
+        windowFrameMenu(win, ["Window", "Toolbar"]),
+        'window-commands.test.ts:422: expected windowFrameMenu(win, ["Window", "Toolbar"])',
+      )
         .items()
         .map((row) => row.getText()),
     ).not.toContain("Hide Toolbar");
@@ -429,7 +463,9 @@ test("no Toolbar commands without a declared toolbar, in the palette or the titl
     expect(win.command("toolbar.show")).toBeNull();
     expect(win.command("toolbar.customize")).not.toBeNull();
     const rows = (menu: ReturnType<typeof windowFrameMenu>) =>
-      menu!.items().map((row) => (row.isSeparator() ? "—" : row.getText()));
+      requireFixture(menu, "window-commands.test.ts:432: expected menu")
+        .items()
+        .map((row) => (row.isSeparator() ? "—" : row.getText()));
     expect(rows(windowFrameMenu(win, ["Window", "Toolbar"]))).not.toContain("Hide Toolbar");
     expect(rows(windowToolbarMenu(win))).toEqual(["Customize Toolbar…"]);
     // Only spacers is no more to show.
@@ -444,7 +480,10 @@ test("no Toolbar commands without a declared toolbar, in the palette or the titl
       "Customize Toolbar…",
     ]);
     // Hidden, it still holds something: Show Toolbar stays.
-    win.command("toolbar.show")!.run();
+    requireFixture(
+      win.command("toolbar.show"),
+      'window-commands.test.ts:447: expected win.command("toolbar.show")',
+    ).run();
     expect(win.command("toolbar.show")?.getLabel()).toBe("Show Toolbar");
     win.setToolbarHidden(false);
     // Emptied again, the row goes.
@@ -460,7 +499,7 @@ test("no Toolbar commands without a declared toolbar, in the palette or the titl
 test("the Toolbar commands come with a declared toolbar, and toggle the strip", async () => {
   const release = bindTestStorage(new Map());
   const opened: unknown[] = [];
-  const host = fixture(true, async (win) => void opened.push(win));
+  const host = fixture(true, (win) => fixturePromise(() => void opened.push(win)));
   try {
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
     // Only the frame's commands: no toolbar to show or customize.
@@ -472,8 +511,14 @@ test("the Toolbar commands come with a declared toolbar, and toggle the strip", 
     expect(win.command("toolbar.show")).toBeNull();
 
     win.toolbar(["bold"], { id: "main" });
-    const show = win.command("toolbar.show")!;
-    const customize = win.command("toolbar.customize")!;
+    const show = requireFixture(
+      win.command("toolbar.show"),
+      'window-commands.test.ts:475: expected win.command("toolbar.show")',
+    );
+    const customize = requireFixture(
+      win.command("toolbar.customize"),
+      'window-commands.test.ts:476: expected win.command("toolbar.customize")',
+    );
     expect(show.getGroup()).toBe("Toolbar");
     expect(customize.getGroup()).toBe("Toolbar");
     expect(customize.getLabel()).toBe("Customize Toolbar…");
@@ -501,13 +546,19 @@ test("the Toolbar commands come with a declared toolbar, and toggle the strip", 
 
     // Both rows are in the titlebar menu and the strip's menu.
     expect(
-      windowFrameMenu(win)!
+      requireFixture(
+        windowFrameMenu(win),
+        "window-commands.test.ts:504: expected windowFrameMenu(win)",
+      )
         .items()
         .map((row) => (row.isSeparator() ? "—" : row.getText()))
         .slice(-3),
     ).toEqual(["—", "Hide Toolbar", "Customize Toolbar…"]);
     expect(
-      windowToolbarMenu(win)!
+      requireFixture(
+        windowToolbarMenu(win),
+        "window-commands.test.ts:510: expected windowToolbarMenu(win)",
+      )
         .items()
         .map((row) => row.getText()),
     ).toEqual(["Hide Toolbar", "Customize Toolbar…"]);
@@ -528,7 +579,10 @@ test("a failed sheet warns, and so does a window host with no Customize Toolbar"
     const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
     win.addCommand(new Command("bold", "Bold"));
     win.toolbar(["bold"], { id: "main" });
-    win.command("toolbar.customize")!.run();
+    requireFixture(
+      win.command("toolbar.customize"),
+      'window-commands.test.ts:531: expected win.command("toolbar.customize")',
+    ).run();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(warnings).toHaveLength(1);
     expect(String(warnings[0][0])).toContain("Customize Toolbar");
@@ -538,7 +592,10 @@ test("a failed sheet warns, and so does a window host with no Customize Toolbar"
     const plain = await bare.mounts.mountWindow({ app: "probe", title: "Plain" }, null);
     plain.addCommand(new Command("bold", "Bold"));
     plain.toolbar(["bold"], { id: "main" });
-    plain.command("toolbar.customize")!.run();
+    requireFixture(
+      plain.command("toolbar.customize"),
+      'window-commands.test.ts:541: expected plain.command("toolbar.customize")',
+    ).run();
     expect(warnings).toHaveLength(2);
     expect(String(warnings[1][0])).toContain("has no Customize Toolbar");
   } finally {

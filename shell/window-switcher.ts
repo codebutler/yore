@@ -52,6 +52,7 @@ import {
   type SwitcherHold,
 } from "./window-switcher-model.ts";
 import { previewCaptureEnabled } from "../sdk/system/windows/internal/window-preview.ts";
+import { itemAt } from "../sdk/std/array.ts";
 
 /** A press released sooner than this switches without showing the panel. */
 const SHOW_DELAY = 150;
@@ -116,7 +117,7 @@ export function initWindowSwitcher(): () => void {
   const commit = (win?: Window) => {
     const s = session;
     if (!s) return;
-    const target = win ?? s.windows[s.index.get()];
+    const target = win ?? itemAt(s.windows, s.index.get());
     dbg("commit", { title: target ? titleOf(target) : null, shown: !!s.surface });
     teardown();
     if (target) bringUp(target);
@@ -173,7 +174,7 @@ export function initWindowSwitcher(): () => void {
           // reports that spot once the panel is laid out. Only a pointer that
           // then really moves picks a tile, or a resting mouse would steal
           // the highlight from the keys.
-          const at = `${i}:${Math.round(e.x)},${Math.round(e.y)}`;
+          const at = `${String(i)}:${String(Math.round(e.x))},${String(Math.round(e.y))}`;
           if (!s.pointerLive) {
             s.firstPointer ??= at;
             if (at === s.firstPointer) return;
@@ -181,7 +182,9 @@ export function initWindowSwitcher(): () => void {
           }
           s.index.set(i);
         })
-        .onClick(() => commit(win));
+        .onClick(() => {
+          commit(win);
+        });
       tile.own(
         effect(() => {
           const selected = s.index.get() === i;
@@ -213,7 +216,7 @@ export function initWindowSwitcher(): () => void {
     // A mirror needs its canvas mounted, so they start once the panel is up.
     if (previewCaptureEnabled()) {
       s.windows.forEach((win, i) => {
-        const thumb = s.thumbnails[i];
+        const thumb = itemAt(s.thumbnails, i);
         // The mirror sizes the canvas to the window's shape; a window that
         // cannot be mirrored keeps the blank box.
         if (thumb) mirrorWindowOnCanvas(thumb, windowSystem(win).frameId(), THUMB_W, THUMB_H);
@@ -225,12 +228,13 @@ export function initWindowSwitcher(): () => void {
 
   const start = (hold: SwitcherHold, direction: 1 | -1): boolean => {
     const windows = recentSemanticWindows().filter(switchable);
-    if (windows.length === 0) return false;
+    const firstWindow = windows[0];
+    if (firstWindow === undefined) return false;
     const s: Session = {
       hold,
       windows,
       index: signal(
-        firstIndex(direction, windows.length, windowSystem(windows[0]!).frameState().active),
+        firstIndex(direction, windows.length, windowSystem(firstWindow).frameState().active),
       ),
       showTimer: undefined,
       surface: null,
@@ -311,7 +315,7 @@ export function initWindowSwitcher(): () => void {
     if (remaining.length === s.windows.length) return;
     // A window went away mid-switch: drop its tile, keep the highlight on
     // the same window when it survives.
-    const current = s.windows[s.index.get()];
+    const current = itemAt(s.windows, s.index.get());
     if (remaining.length === 0) {
       cancel("no windows");
       return;

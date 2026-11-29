@@ -8,7 +8,7 @@
 // MULTI-MOUNT (#660 "run from anywhere"): the guest client (the worker's
 // per-mount VFSFS wrapper, apps/executor/executor-worker.ts) sends FULL
 // guest paths, and a mount table dispatches each to the right VFS root.
-// "/mac" ↔ /Home/Library/Mac (the writable Mac disk) is mounted at boot;
+// "/mac" ↔ /Home/Library/executor/Mac (the writable Mac disk) is mounted at boot;
 // launching a classic app in place from elsewhere adds a READ-ONLY mount of
 // its containing folder (an ISO, /Neighbors, /Home/Documents) at a fresh guest
 // prefix, so the app runs without being copied into the Mac folder first.
@@ -49,7 +49,7 @@ type WaitAsync = (
 export interface MacMount {
   /** Guest path the mount appears at, e.g. "/mac" or "/ext-0". */
   prefix: string;
-  /** Absolute VFS path it serves, e.g. "/Home/Library/Mac" or "/Home/Documents". */
+  /** Absolute VFS path it serves, e.g. the Mac folder or the user's Documents. */
   rootDir: string;
   /** Reject guest writes with EROFS (in-place launches from ISO/Neighbors/read-only). */
   readOnly?: boolean;
@@ -206,6 +206,7 @@ export function createMacVolumeServicer(
   (opts.mounts ?? [{ prefix: "/mac", rootDir: "/mac" }]).forEach(addMount);
 
   let stopped = false;
+  const readStopped = () => stopped;
   const waitAsync = (Atomics as unknown as { waitAsync?: WaitAsync }).waitAsync;
 
   async function drain(): Promise<void> {
@@ -216,7 +217,7 @@ export function createMacVolumeServicer(
         const r = await w.value;
         if (r === "timed-out") continue;
       }
-      if (stopped) break;
+      if (readStopped()) break;
       // The slot is now TURN_SERVICER (a real request) — anything else was a
       // stop() notify already handled by the `stopped` check above.
       try {

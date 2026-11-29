@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { sign as identitySign } from "../../sdk/system/identity.ts";
 import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
@@ -30,8 +32,8 @@ import {
 const alice = "a".repeat(64),
   bob = "b".repeat(64),
   sig = "c".repeat(128);
-const verify = async (_key: string, bytes: Uint8Array, signature: string) =>
-  signature === sig && bytes.length > 0;
+const verify = (_key: string, bytes: Uint8Array, signature: string) =>
+  fixturePromise(() => signature === sig && bytes.length > 0);
 const request = (patch: Partial<Request> = {}): Request => ({
   v: 1,
   type: "req",
@@ -51,7 +53,8 @@ const context = (patch: Partial<RequestContext> = {}): RequestContext => ({
   now: 1_500_000,
   verify,
   policy: "anyone",
-  lists: async () => ({ correspondents: new Set(), buddies: new Set(), blocked: new Set() }),
+  lists: () =>
+    fixturePromise(() => ({ correspondents: new Set(), buddies: new Set(), blocked: new Set() })),
   seen: new Map(),
   recent: new Map(),
   globalRecent: [],
@@ -77,9 +80,10 @@ describe("free/busy wire", () => {
     const messages = [helloBytes("peer-a"), requestBytes(request()), replyBytes(reply())];
     for (const bytes of messages) {
       expect(new TextDecoder().decode(bytes).startsWith("yore-system:calendar/")).toBe(true);
-      await expect(identitySign(bytes, { program: {} as never })).rejects.toThrow(
+      expect(identitySign(bytes, { program: {} as never })).rejects.toThrow(
         "a program may not sign a system credential",
       );
+      await Promise.resolve();
     }
   });
   test("program-domain signatures cannot authenticate a request or answer", async () => {
@@ -127,7 +131,10 @@ describe("free/busy wire", () => {
     expect(new TextDecoder().decode(replyBytes(reply()))).toContain("peer-b");
   });
   test("hello and request bind to sender peer id, request needs no hello", async () => {
-    const hello = parseHello({ v: 1, pubkey: alice, peerId: "peer-a", sig })!;
+    const hello = requiredFixtureValue(
+      parseHello({ v: 1, pubkey: alice, peerId: "peer-a", sig }),
+      'hello and request bind to sender peer id, request needs no hello requires parseHello({ v: 1, pubkey: alice, peerId: "peer-a", sig })',
+    );
     expect(await checkHello(hello, "peer-a", verify)).toBe(true);
     expect(await checkHello(hello, "replayer", verify)).toBe(false);
     expect((await checkRequest(request(), context())).action).toBe("answer");
@@ -160,13 +167,17 @@ describe("free/busy wire", () => {
     let verified = 0,
       loaded = 0;
     const ctx = context({
-      verify: async () => {
-        verified++;
-        return false;
+      verify: () => {
+        return fixturePromise(() => {
+          verified++;
+          return false;
+        });
       },
-      lists: async () => {
-        loaded++;
-        return { correspondents: new Set(), buddies: new Set(), blocked: new Set() };
+      lists: () => {
+        return fixturePromise(() => {
+          loaded++;
+          return { correspondents: new Set(), buddies: new Set(), blocked: new Set() };
+        });
       },
     });
     expect((await checkRequest(request({ to: alice }), ctx)).reason).toBe("wrong recipient");
@@ -293,7 +304,14 @@ describe("availability", () => {
     const answer = cachedAnswerFrom(cache, id(1), 0, QUARTER_MS);
     expect(answer?.status).toBe("refused");
     expect(answer?.busy).toEqual([]);
-    expect(allAnswered([answer!])).toBe(false);
+    expect(
+      allAnswered([
+        requiredFixtureValue(
+          answer,
+          "cache preserves refusals and bounds age and size requires answer",
+        ),
+      ]),
+    ).toBe(false);
     const many = Object.fromEntries(
       Array.from({ length: 55 }, (_, n) => [id(n), { ...refused, fetchedAt: now - n }]),
     );

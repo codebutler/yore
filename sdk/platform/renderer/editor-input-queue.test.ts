@@ -33,7 +33,11 @@ test("layout retries retain navigation, typing and clipboard order", async () =>
   let revision = 0;
   const events: string[] = [];
   const navigation = () => {
+    // Exercise the pending-token retry protocol without changing its non-Error identity.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (revision === 0) throw new EditorInputPending(first.promise);
+    // Exercise the pending-token retry protocol without changing its non-Error identity.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (revision === 1) throw new EditorInputPending(second.promise);
     events.push("navigate");
   };
@@ -59,6 +63,8 @@ test("closing cancels undelivered actions but awaits the layout lifetime", async
     committed = 0,
     retired = false;
   queue.dispatch(() => {
+    // Exercise the pending-token retry protocol without changing its non-Error identity.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (!ready) throw new EditorInputPending(layout.promise);
     committed++;
   });
@@ -83,13 +89,15 @@ test("deferred failures retain identity and stop later edits", async () => {
     let changed = false,
       rejected = false;
     queue.dispatch(() => {
+      // Exercise the pending-token retry protocol without changing its non-Error identity.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw new EditorInputPending(layout.promise);
     });
     queue.dispatch(() => {
       changed = true;
     });
     layout.reject(reason);
-    await queue.settled().catch((error) => {
+    await queue.settled().catch((error: unknown) => {
       rejected = true;
       expect(error).toBe(reason);
     });
@@ -104,6 +112,8 @@ test("queued results read after navigation and before subsequent input", async (
   let ready = false;
   let selection = 4;
   queue.dispatch(() => {
+    // Exercise the pending-token retry protocol without changing its non-Error identity.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (!ready) throw new EditorInputPending(ordering.promise);
     selection = 6;
   });
@@ -124,18 +134,20 @@ test("queued results retry only before effects and fail with the original reason
     const ordering = gate();
     let reads = 0;
     queue.dispatch(() => {
+      // Exercise the pending-token retry protocol without changing its non-Error identity.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw new EditorInputPending(ordering.promise);
     });
     const result = queue
       .result(() => ++reads)
       .then(
         (value) => ({ ok: true, value }),
-        (error) => ({ ok: false, error }),
+        (error: unknown) => ({ ok: false, error }),
       );
     ordering.reject(reason);
     expect(await result).toEqual({ ok: false, error: reason });
     expect(reads).toBe(0);
-    await queue.settled().catch((error) => {
+    await queue.settled().catch((error: unknown) => {
       expect(error).toBe(reason);
     });
   }
@@ -145,13 +157,15 @@ test("close rejects undelivered results while retirement still awaits active wor
   const queue = new EditorInputQueue();
   const ordering = gate();
   queue.dispatch(() => {
+    // Exercise the pending-token retry protocol without changing its non-Error identity.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw new EditorInputPending(ordering.promise);
   });
   const result = queue
     .result(() => "must not read")
     .then(
       (value) => ({ ok: true, value }),
-      (error) => ({ ok: false, error }),
+      (error: unknown) => ({ ok: false, error }),
     );
   queue.dispose();
   expect(await result).toMatchObject({ ok: false, error: { name: "AbortError" } });
@@ -172,15 +186,19 @@ test("a result attempt can suspend and a later result failure stops queued edits
   let ready = false;
   let edits = 0;
   const first = queue.result(() => {
+    // Exercise the pending-token retry protocol without changing its non-Error identity.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (!ready) throw new EditorInputPending(ordering.promise);
     return 42;
   });
   const failure = { read: "failed" };
   const second = queue
     .result(() => {
+      // Preserve the deliberately non-Error failure identity asserted by this oracle.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw failure;
     })
-    .catch((error) => error);
+    .catch((error: unknown) => error);
   queue.dispatch(() => {
     edits++;
   });
@@ -189,7 +207,7 @@ test("a result attempt can suspend and a later result failure stops queued edits
   expect(await first).toBe(42);
   expect(await second).toBe(failure);
   expect(edits).toBe(0);
-  await queue.settled().catch((error) => {
+  await queue.settled().catch((error: unknown) => {
     expect(error).toBe(failure);
   });
 });

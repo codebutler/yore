@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   dropdownsAt,
@@ -46,15 +47,20 @@ describe("tokenize", () => {
 
   test("raw strings and ranges", () => {
     const toks = tokenize(`var s = """a { " b"""\nfor (i in 1..3) {}`);
-    expect(toks[3]!.text).toBe(`"""a { " b"""`);
+    expect(toks[3].text).toBe(`"""a { " b"""`);
     expect(toks.map((t) => t.text)).toContain("..");
-    expect(toks.find((t) => t.text === "for")!.line).toBe(2);
+    expect(
+      requireFixture(
+        toks.find((t) => t.text === "for"),
+        'code-model.test.ts:51: expected toks.find((t) => t.text === "for")',
+      ).line,
+    ).toBe(2);
   });
 
   test("an unterminated string ends at its line", () => {
     const toks = tokenize(`var s = "oops\nclass A {}`);
     expect(toks.map((t) => t.text)).toEqual(["var", "s", "=", `"oops`, "class", "A", "{", "}"]);
-    expect(toks[4]!.line).toBe(2);
+    expect(toks[4].line).toBe(2);
   });
 });
 
@@ -64,7 +70,7 @@ describe("outline", () => {
     expect(o.classes.map((c) => [c.name, c.superclass, c.startLine, c.endLine])).toEqual([
       ["Form1", "Form", 1, 14],
     ]);
-    const members = o.classes[0]!.members.map((m) => [
+    const members = o.classes[0].members.map((m) => [
       m.name,
       m.kind,
       m.params.join(","),
@@ -79,7 +85,7 @@ describe("outline", () => {
       ["make", "static", "", 12, 12],
       ["new", "constructor", "", 13, 13],
     ]);
-    expect(o.classes[0]!.members[1]!.signature).toBe("greet(_)");
+    expect(o.classes[0].members[1].signature).toBe("greet(_)");
   });
 
   test("operators, subscripts and foreign members", () => {
@@ -90,7 +96,7 @@ describe("outline", () => {
   foreign static now
   - { this }
 }`);
-    expect(o.classes[0]!.members.map((m) => [m.name, m.kind, m.foreign])).toEqual([
+    expect(o.classes[0].members.map((m) => [m.name, m.kind, m.foreign])).toEqual([
       ["+", "method", false],
       ["[]", "method", false],
       ["[]=", "setter", false],
@@ -107,8 +113,8 @@ describe("outline", () => {
   Text1_Change() {`;
     const o = outline(partial);
     expect(o.classes).toHaveLength(1);
-    expect(o.classes[0]!.close).toBeNull();
-    expect(o.classes[0]!.members[0]!.name).toBe("Button1_Click");
+    expect(o.classes[0].close).toBeNull();
+    expect(o.classes[0].members[0].name).toBe("Button1_Click");
     for (const junk of ["class", "class {", "class A is", "}}}{{", "class A { foo(", '"'])
       expect(() => outline(junk)).not.toThrow();
   });
@@ -213,7 +219,7 @@ describe("handlers", () => {
     expect(setter.source).toContain("  total=(n) {\n");
     const stat = ensureMember(setter.source, "Form1", "static", "helper", ["a", "b"]);
     expect(stat.source).toContain("  static helper(a, b) {\n");
-    const kinds = outline(stat.source).classes[0]!.members.map((m) => m.kind);
+    const kinds = outline(stat.source).classes[0].members.map((m) => m.kind);
     expect(kinds).toEqual(["getter", "setter", "static"]);
   });
 });

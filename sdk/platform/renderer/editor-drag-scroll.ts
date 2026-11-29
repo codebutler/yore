@@ -11,17 +11,19 @@ interface Bounds {
 
 /** One active selection drag owns this work. Hosts scroll, hit-test the new
  * viewport, and invalidate normally; this helper never paints or edits text. */
-export class EditorDragScroll {
+export class EditorDragScroll<TBounds extends Bounds = Bounds> {
   #point: Point | null = null;
   #cancel: (() => void) | null = null;
   #generation = 0;
   #disposed = false;
   constructor(
-    private readonly bounds: () => Bounds,
+    private readonly bounds: () => TBounds,
     private readonly step: (point: Point, dx: number, dy: number) => boolean,
     private readonly schedule: (callback: () => void) => () => void = (callback) => {
       const timer = setTimeout(callback, 16);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+      };
     },
   ) {}
   #delta(point: Point) {
@@ -45,6 +47,8 @@ export class EditorDragScroll {
   }
   #arm(): void {
     const generation = this.#generation;
+    const canContinue = () =>
+      !this.#disposed && generation === this.#generation && this.#point !== null;
     this.#cancel = this.schedule(() => {
       if (this.#disposed || generation !== this.#generation || !this.#point) return;
       this.#cancel = null;
@@ -53,7 +57,7 @@ export class EditorDragScroll {
         this.stop();
         return;
       }
-      if (!this.#disposed && generation === this.#generation && this.#point) this.#arm();
+      if (canContinue()) this.#arm();
     });
   }
   stop(): void {

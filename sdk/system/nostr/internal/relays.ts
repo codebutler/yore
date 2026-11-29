@@ -24,7 +24,7 @@ export function userRelays(): string[] {
   try {
     const raw = readLocalStorage(RELAY_PREF_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string") && parsed.length) {
         return parsed;
       }
@@ -37,7 +37,7 @@ export function userRelays(): string[] {
 
 /** Sets the relays the user's account reads and publishes through (the defaults when empty). */
 export function setUserRelays(urls: string[]): void {
-  const cleaned = urls.map((u) => String(u || "").trim()).filter(Boolean);
+  const cleaned = urls.map((u) => (u || "").trim()).filter(Boolean);
   writeLocalStorage(RELAY_PREF_KEY, JSON.stringify(cleaned.length ? cleaned : [...DEFAULT_RELAYS]));
 }
 

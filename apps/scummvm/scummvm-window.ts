@@ -173,10 +173,8 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
   async function boot(): Promise<boolean> {
     if (bootStarted) return true;
 
-    let acquired = false;
     try {
       acquireSlot("scummvm", "ScummVM");
-      acquired = true;
     } catch (e) {
       if (e instanceof EngineBusyError) {
         await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
@@ -262,7 +260,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         return false;
       }
     } finally {
-      if (acquired && !running && generation === bootGeneration) releaseSlot("scummvm");
+      if (!running && generation === bootGeneration) releaseSlot("scummvm");
     }
   }
 

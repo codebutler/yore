@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { Ghostty } from "../../../vendor/ghostty/ghostty.mjs";
 
@@ -15,6 +16,10 @@ const create = async () => {
   return term;
 };
 
+function isCellArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 describe("source-built libghostty-vt", () => {
   test("decodes chunked PNG in WASM, reports placements, replaces and deletes images", async () => {
     const term = await create();
@@ -22,8 +27,14 @@ describe("source-built libghostty-vt", () => {
       term.write(command("a=T,f=100,i=42,p=7,c=8,r=4,m=1", png.slice(0, 40)));
       term.write(command("m=0", png.slice(40)));
       expect(term.readResponse()).toBe(command("i=42,p=7", "OK"));
-      let graphics = term.getKittyGraphics()!;
-      const image = term.getKittyImagePixels(graphics, 42)!;
+      let graphics = requireFixture(
+        term.getKittyGraphics(),
+        "ghostty.test.ts:25: expected term.getKittyGraphics()",
+      );
+      const image = requireFixture(
+        term.getKittyImagePixels(graphics, 42),
+        "ghostty.test.ts:26: expected term.getKittyImagePixels(graphics, 42)",
+      );
       expect([image.width, image.height]).toEqual([2, 2]);
       expect([...image.data]).toEqual([
         255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 255, 255, 255, 0, 255,
@@ -38,10 +49,21 @@ describe("source-built libghostty-vt", () => {
       });
       const generation = image.generation;
       term.write(command("a=t,f=100,i=42", png));
-      graphics = term.getKittyGraphics()!;
-      expect(term.getKittyImagePixels(graphics, 42)!.generation).not.toBe(generation);
+      graphics = requireFixture(
+        term.getKittyGraphics(),
+        "ghostty.test.ts:41: expected term.getKittyGraphics()",
+      );
+      expect(
+        requireFixture(
+          term.getKittyImagePixels(graphics, 42),
+          "ghostty.test.ts:42: expected term.getKittyImagePixels(graphics, 42)",
+        ).generation,
+      ).not.toBe(generation);
       term.write(command("a=d,d=I,i=42"));
-      graphics = term.getKittyGraphics()!;
+      graphics = requireFixture(
+        term.getKittyGraphics(),
+        "ghostty.test.ts:44: expected term.getKittyGraphics()",
+      );
       expect([...term.iterPlacements(graphics, false)]).toEqual([]);
       expect(term.getKittyImagePixels(graphics, 42)).toBeNull();
     } finally {
@@ -56,9 +78,25 @@ describe("source-built libghostty-vt", () => {
       expect(term.readResponse()).toBe(command("i=9", "OK"));
       term.write(command("a=T,f=24,s=1,v=1,i=1,q=2", "/wAA"));
       term.write("\x1b[?1049h");
-      expect([...term.iterPlacements(term.getKittyGraphics()!, false)]).toEqual([]);
+      expect([
+        ...term.iterPlacements(
+          requireFixture(
+            term.getKittyGraphics(),
+            "ghostty.test.ts:59: expected term.getKittyGraphics()",
+          ),
+          false,
+        ),
+      ]).toEqual([]);
       term.write("\x1b[?1049l");
-      expect([...term.iterPlacements(term.getKittyGraphics()!, false)]).toHaveLength(1);
+      expect([
+        ...term.iterPlacements(
+          requireFixture(
+            term.getKittyGraphics(),
+            "ghostty.test.ts:61: expected term.getKittyGraphics()",
+          ),
+          false,
+        ),
+      ]).toHaveLength(1);
     } finally {
       term.free();
     }
@@ -71,12 +109,22 @@ describe("source-built libghostty-vt", () => {
       term.write(text.subarray(0, 2));
       term.write(text.subarray(2));
       term.update();
-      expect(
-        term
-          .getLine(0)!
-          .slice(0, 5)
-          .map((cell) => cell.codepoint),
-      ).toEqual([104, 233, 108, 108, 111]);
+      const rawLine: unknown = term.getLine(0);
+      const line = requireFixture(rawLine, "ghostty.test.ts:75: expected term .getLine(0)");
+      if (!isCellArray(line)) throw new Error("Ghostty line fixture is not an array");
+      const codepoints: number[] = [];
+      for (const value of line.slice(0, 5)) {
+        if (
+          value === null ||
+          typeof value !== "object" ||
+          !("codepoint" in value) ||
+          typeof value.codepoint !== "number"
+        ) {
+          throw new Error("Ghostty cell fixture has no numeric codepoint");
+        }
+        codepoints.push(value.codepoint);
+      }
+      expect(codepoints).toEqual([104, 233, 108, 108, 111]);
       term.write("\x1b[?1006h");
       expect(term.getMode(1006)).toBe(true);
       term.write("\x1b[?1006l");

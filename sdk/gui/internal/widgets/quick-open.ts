@@ -25,7 +25,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Popover, type PopoverOptions } from "./popover.ts";
-import { type ListViewItem, ListView } from "./list-view.ts";
+import { type ListViewItem, type ListView, makePaletteList } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
 import { Text } from "./text.ts";
 import {
@@ -35,6 +35,7 @@ import {
   windowColor,
   type Widget,
 } from "./widget.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** One row of a quick-open palette. */
 export interface QuickOpenItem {
@@ -141,8 +142,8 @@ function markedLabel(label: string, marks: readonly number[]): Text {
   for (let i = 0; i < label.length; i++) {
     const marked = set.has(i);
     const last = runs.at(-1);
-    if (last && last.marked === marked) last.text += label[i];
-    else runs.push({ text: label[i]!, marked });
+    if (last && last.marked === marked) last.text += label.charAt(i);
+    else runs.push({ text: label.charAt(i), marked });
   }
   return text.replaceChildren(
     runs.map((run) =>
@@ -284,12 +285,12 @@ export function quickOpenFrame(width: number, label: string, input: Input, list:
  *  an empty list of no height. */
 const QUICK_OPEN_LIST_MIN_HEIGHT = 32;
 
-/** The palette's list: rows filled by `fill`, as tall as 320px, scrolling;
- *  never so short its empty note cannot show. */
+/** The palette's list, as tall as 320px and tall enough for its empty note. */
 export function quickOpenList(fill: (index: number, row: ListViewRow) => void): ListView<string> {
-  return new ListView<string>()
+  return makePaletteList(({ index, row }) => {
+    fill(index, row);
+  })
     .noBorder()
-    .onRowNeeded(({ index, row }) => fill(index, row))
     .size(16)
     .maxH(320)
     .scrollY()
@@ -377,13 +378,15 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
     firePick(palette, hit.item.id);
   };
   const list = quickOpenList((index, row) => {
-    const hit = matches.get()[index];
+    const hit = itemAt(matches.get(), index);
     if (hit) fillQuickOpenRow(row, hit.item, hit.marks);
   });
   list
     .bindRows(rows)
     .bindValue(computed(() => rows.get()[chosen.get() ?? -1]?.id ?? null))
-    .onChange((key) => pick(list.indexOfKey(key)))
+    .onChange((key) => {
+      pick(list.indexOfKey(key));
+    })
     .bindEmpty(empty);
   const input = quickOpenInput(options.placeholder)
     .value(initial)
@@ -397,7 +400,7 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
     const now = chosen.get() ?? -1;
     const next = Math.max(0, Math.min(count - 1, now + by));
     chosen.set(next);
-    list.childNodes[next]?.scrollIntoView();
+    list.revealIndex(next);
   };
   const offKeys = environment.services.keyboard.push("quick-open", (e) => {
     if (e.kind !== "down") return;

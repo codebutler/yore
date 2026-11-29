@@ -41,7 +41,7 @@ import { windowsOpeningIn } from "./window-presenter.ts";
 
 /** An environment whose window host keeps each window it is shown, to be
  *  mounted (or failed) by the test. */
-function deferredHost(answer: () => void | Promise<unknown> = () => {}) {
+function deferredHost(answer: (() => void) | (() => Promise<unknown>) = () => {}) {
   const made = recordingEnvironment(320, true, { host: null });
   attachHostServices(made.environment, { windows: { present: () => answer() } });
   return made;

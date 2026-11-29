@@ -68,14 +68,22 @@ function holdRequested(): boolean {
  * The print choreography: apply, ask the browser to print, revert on
  * `afterprint` / the next tick / a throw. Under the `yore.print.hold` flag the
  * applied state is left standing for inspection and `yorePrint.release()`
- * reverts it.
+ * reverts it. Resolves once the print has ended and the live UI is back.
  */
-function runPrint(apply: () => () => void): void {
+function runPrint(apply: () => () => void): Promise<void> {
   if (held) {
     held();
     held = null;
   }
-  const revert = apply();
+  let ended = (): void => {};
+  const end = new Promise<void>((resolve) => {
+    ended = resolve;
+  });
+  const applied = apply();
+  const revert = () => {
+    applied();
+    ended();
+  };
   if (holdRequested()) {
     held = () => {
       revert();
@@ -88,7 +96,7 @@ function runPrint(apply: () => () => void): void {
       held: () => held !== null,
     });
     console.info("[print] held — call yorePrint.release() to restore the live UI");
-    return;
+    return end;
   }
   let done = false;
   const cleanup = () => {
@@ -105,6 +113,7 @@ function runPrint(apply: () => () => void): void {
     cleanup();
   }
   setTimeout(cleanup, 0);
+  return end;
 }
 
 // One constructed sheet, adopted into every shadow root that has ever hosted a
@@ -138,8 +147,8 @@ export function printSubtree(
   node: HTMLElement,
   options: PrintOptions = {},
   release?: () => void,
-): void {
-  runPrint(() => {
+): Promise<void> {
+  return runPrint(() => {
     injectDocumentStyle(PRINT_STYLE_ID, `${printSubtreeDocumentCss()}\n${printPageCss(options)}`);
 
     const marked: Element[] = [];
@@ -191,7 +200,7 @@ export function printCanvasSnapshot(node: HTMLCanvasElement, options: PrintOptio
   node.style.top = "0";
   node.setAttribute("aria-hidden", "true");
   node.ownerDocument.body.appendChild(node);
-  printSubtree(node, options, () => {
+  void printSubtree(node, options, () => {
     node.remove();
   });
 }

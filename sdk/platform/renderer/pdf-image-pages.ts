@@ -90,41 +90,41 @@ export function pdfFromImagePages(
   };
   const object = (id: number, body: (string | Uint8Array)[]) => {
     offsets[id] = length;
-    write(`${id} 0 obj\n`);
+    write(`${String(id)} 0 obj\n`);
     body.forEach(write);
     write("\nendobj\n");
   };
   const fixed = (value: number) => String(Math.round(value * 1000) / 1000);
   write("%PDF-1.4\n%\xff\xff\xff\xff\n");
   // 1 catalog, 2 pages, then per page: page, contents, image.
-  const kids = pages.map((_, index) => `${3 + index * 3} 0 R`).join(" ");
+  const kids = pages.map((_, index) => `${String(3 + index * 3)} 0 R`).join(" ");
   object(1, ["<< /Type /Catalog /Pages 2 0 R >>"]);
-  object(2, [`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`]);
+  object(2, [`<< /Type /Pages /Kids [${kids}] /Count ${String(pages.length)} >>`]);
   const available = PAGE.width - MARGIN * 2;
   pages.forEach((page, index) => {
     const id = 3 + index * 3;
     const ratio = available / Math.max(1, page.width);
     const height = page.height * ratio;
-    const content = `q ${fixed(available)} 0 0 ${fixed(height)} ${MARGIN} ${fixed(
+    const content = `q ${fixed(available)} 0 0 ${fixed(height)} ${String(MARGIN)} ${fixed(
       PAGE.height - MARGIN - height,
     )} cm /Im0 Do Q`;
     object(id, [
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE.width} ${PAGE.height}] ` +
-        `/Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${String(PAGE.width)} ${String(PAGE.height)}] ` +
+        `/Resources << /XObject << /Im0 ${String(id + 2)} 0 R >> >> /Contents ${String(id + 1)} 0 R >>`,
     ]);
-    object(id + 1, [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`]);
+    object(id + 1, [`<< /Length ${String(content.length)} >>\nstream\n${content}\nendstream`]);
     object(id + 2, [
-      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} ` +
-        `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.length} >>\nstream\n`,
+      `<< /Type /XObject /Subtype /Image /Width ${String(page.width)} /Height ${String(page.height)} ` +
+        `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${String(page.jpeg.length)} >>\nstream\n`,
       page.jpeg,
       "\nendstream",
     ]);
   });
   const count = 3 + pages.length * 3;
   const xref = length;
-  write(`xref\n0 ${count}\n0000000000 65535 f \n`);
+  write(`xref\n0 ${String(count)}\n0000000000 65535 f \n`);
   for (let id = 1; id < count; id++) write(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);
-  write(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  write(`trailer\n<< /Size ${String(count)} /Root 1 0 R >>\nstartxref\n${String(xref)}\n%%EOF\n`);
   const out = new Uint8Array(length);
   let at = 0;
   for (const chunk of chunks) {

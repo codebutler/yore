@@ -17,6 +17,7 @@ export function createAsyncOperationQueue(): AsyncOperationQueue {
         try {
           run = op();
         } catch (err) {
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Match queued failures by preserving the operation's original rejection reason.
           run = Promise.reject(err);
         }
       }

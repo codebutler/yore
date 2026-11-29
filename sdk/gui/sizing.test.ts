@@ -1,3 +1,4 @@
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { resolveSizing, Sizing, type SizingContext } from "./sizing.ts";
 import { Color } from "../std/color.ts";
@@ -5,6 +6,7 @@ import { Box } from "./internal/widgets/box.ts";
 import { Text } from "./internal/widgets/text.ts";
 import { Image } from "./internal/widgets/image.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
 import { RetainedScene } from "../platform/renderer/retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "../platform/renderer/scene-layout.ts";
 
@@ -100,17 +102,17 @@ test("the kernel re-resolves when the child moves or the container turns", () =>
   const container = new Box().flexRow();
   container.child(child);
   const renderer = new RecordingRenderer();
-  container.mount(renderer, "root");
-  expect(child.state.layout.grow).toBe(1);
+  widgetKernel(container).mount(renderer, "root");
+  expect(widgetKernel(child).state.layout.grow).toBe(1);
   container.flexCol();
   // Width is now across a column: stretched, not grown.
-  expect(child.state.layout.alignSelf).toBe("stretch");
+  expect(widgetKernel(child).state.layout.alignSelf).toBe("stretch");
   const other = new Box().absolute();
   other.child(child);
   container.child(child);
-  expect(child.state.layout.alignSelf).toBe("stretch");
+  expect(widgetKernel(child).state.layout.alignSelf).toBe("stretch");
   child.absolute();
-  expect(child.state.layout.width).toEqual({ unit: "auto" });
+  expect(widgetKernel(child).state.layout.width).toEqual({ unit: "auto" });
 });
 
 // ── Real geometry (the Yoga layout the Skia renderer uses) ─────────────────
@@ -140,7 +142,7 @@ const environment: SceneLayoutEnvironment = {
 };
 
 function laidOut(root: Box, widgets: readonly Box[] | readonly Text[]) {
-  const scene = new RetainedScene(root.snapshot());
+  const scene = new RetainedScene(widgetKernel(root).snapshot());
   const layout = new SceneLayout();
   try {
     layout.flush(scene, environment);
@@ -174,8 +176,8 @@ test("layout: min and max clamp Fill", () => {
   const root = new Box().flexRow().w(400).h(20);
   root.children([a, b]);
   const [ra, rb] = laidOut(root, [a, b]);
-  expect(ra!.w).toBe(50);
-  expect(rb!.w).toBe(350);
+  expect(ra.w).toBe(50);
+  expect(rb.w).toBe(350);
 });
 
 test("layout: a Hug container sizes to its children; nested Fill fills a Fill column", () => {
@@ -204,8 +206,8 @@ test("layout: a Fill child of a Hug row Hugs instead of collapsing", () => {
   const root = new Box().flexRow().items("start").w(300).h(100);
   root.child(hugRow);
   const [r, t] = laidOut(root, [hugRow, text]);
-  expect(t!.w).toBe(50);
-  expect(r!.w).toBe(50);
+  expect(t.w).toBe(50);
+  expect(r.w).toBe(50);
 });
 
 test("layout: a Hug child of a stretching grid keeps its content height, as in a column", () => {
@@ -255,8 +257,9 @@ test("layout: Fill controls retain text, padding and borders in tight rows, colu
     control.child(label);
     const root = new Box().flow(mode).w(20).h(10).child(control);
     const [rect] = laidOut(root, [control]);
-    expect(rect!.w).toBe(120);
-    expect(rect!.h).toBe(30);
+    const measured = requiredFixtureValue(rect, "fill control rect");
+    expect(measured.w).toBe(120);
+    expect(measured.h).toBe(30);
   }
 });
 
@@ -270,6 +273,35 @@ test("layout: explicit Fill minima permit a scrolling viewport to shrink", () =>
     .child(content);
   const root = new Box().flexRow().w(20).h(10).child(viewport);
   expect(laidOut(root, [viewport])[0]).toMatchObject({ w: 20, h: 10 });
+});
+
+test("layout: a Fill viewport that scrolls itself has no content floor", () => {
+  // A long list (Tasks with thousands of rows) Fills a column above a status
+  // bar: it scrolls, so it must shrink to the room left, not push the bar out.
+  const rows = Array.from({ length: 50 }, (_, i) => new Text(`Row ${String(i)}`).h(20));
+  const list = new Box().flexCol().scrollY().heightSizing("fill").widthSizing("fill");
+  for (const row of rows) list.child(row);
+  const footer = new Box().h(26).child(new Text("5000 tasks left"));
+  const root = new Box().flexCol().w(100).h(200).child(list).child(footer);
+  const [listRect, footerRect] = laidOut(root, [list, footer]);
+  expect(listRect).toMatchObject({ h: 174 });
+  expect(footerRect).toMatchObject({ y: 174, h: 26 });
+});
+
+test("Fill text cut with an ellipsis has no content floor across, whichever is set first", () => {
+  // DOM's min-content of a no-wrap line is the whole line: a floor there
+  // pushed a long task title's due date out of its row.
+  const minWidth = (t: Text) =>
+    (t as unknown as { state: { layout: { minWidth?: unknown } } }).state.layout.minWidth;
+  const before = new Text("A long title").nowrap().ellipsis().widthSizing("fill");
+  const after = new Text("A long title").nowrap().widthSizing("fill");
+  new Box().flexRow().child(before).child(after);
+  expect(minWidth(before)).toEqual({ unit: "px", value: 0 });
+  expect(minWidth(after)).toEqual({ unit: "min-content" });
+  after.ellipsis();
+  expect(minWidth(after)).toEqual({ unit: "px", value: 0 });
+  after.ellipsis(false);
+  expect(minWidth(after)).toEqual({ unit: "min-content" });
 });
 
 test("layout: content minima update after caption edits, removal and container resize", () => {

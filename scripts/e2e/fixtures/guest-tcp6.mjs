@@ -31,10 +31,16 @@ import {
   ICMPV6_NEIGHBOR_ADVERT,
 } from "../../../sdk/system/vnet/internal/wan/codecs.ts";
 
+/** @typedef {ReturnType<typeof parseEthernet>} Packet */
+/** @typedef {{role: string, localPort: number, remoteB: Uint8Array, remotePort: number, seq: number, ackn: number, est: boolean, recv: Uint8Array[], echo?: boolean, events: {syn?: boolean,ack?: boolean,fin?: boolean,rst?: boolean,len:number}[], opened?: Promise<void>, closed?: Promise<string>, _close?: (reason:string) => void, _openResolve?: () => void, _openReject?: (error:Error) => void, rstSeen?: boolean, finSeen?: boolean}} TcpState */
+/** @typedef {{seq?:number,ackn?:number,syn?:boolean,ack?:boolean,psh?:boolean,fin?:boolean,rst?:boolean,mss?:number}} TcpFlags */
+
 const GW_MAC = "52:54:00:cb:00:01"; // the lwIP bridge/gateway MAC (sdk/system/vnet.ts)
 
+/** @param {string} m */
 const hexMac = (m) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
 
+/** @param {Uint8Array[]} arrs */
 function concat(arrs) {
   let n = 0;
   for (const a of arrs) n += a.length;
@@ -52,6 +58,7 @@ function concat(arrs) {
  * Returns [{ prefix, prefixLen, valid, preferred }] — prefix as compressed
  * text of the option's 16 prefix bytes.
  */
+/** @param {Packet} p */
 export function raPrefixInfos(p) {
   if (!p.icmp || p.icmp.type !== ICMPV6_ROUTER_ADVERT) return [];
   const body = p.icmp.data;
@@ -80,6 +87,7 @@ export function raPrefixInfos(p) {
  * its MAC. Returns { stream, ras, packets, solicitRouters, solicitGateway,
  * connect, listen } — pass `stream` to vnet.addPort(stream, { mac }).
  */
+/** @param {{mac:string,addr:string}} options */
 export function makeGuest({ mac, addr }) {
   const enc = createEthEncoderBuf();
   const macB = hexMac(mac);
@@ -87,22 +95,40 @@ export function makeGuest({ mac, addr }) {
   const addrB = parseIpv6Text(addr);
   const addrText = formatIp(addrB);
 
+  /** @type {((frame: Uint8Array) => void) | null} */
   let push = null;
   const readable = new ReadableStream({
+    /** @param {ReadableStreamDefaultController<Uint8Array>} c */
     start(c) {
-      push = (f) => c.enqueue(f);
+      push = (f) => {
+        c.enqueue(f);
+      };
     },
   });
+  /** @type {Packet[]} */
   const packets = [];
-  const ras = []; // [{ prefixes: raPrefixInfos(p) }]
+  /** @type {{prefixes: ReturnType<typeof raPrefixInfos>, routerLifetime: number}[]} */
+  const ras = [];
+  /** @type {Map<string, TcpState>} */
   const conns = new Map(); // `${local}|${remoteIp}|${remotePort}` → state
+  /** @type {Map<number, {echo:boolean}>} */
   const listeners = new Map(); // port → { echo }
+  /** @type {Set<number>} */
   const udpListeners = new Set();
+  /** @type {Map<number, (data:Uint8Array) => void>} */
   const udpPending = new Map();
+  /** @type {Map<string, (ok:boolean) => void>} */
   const icmpPending = new Map();
 
-  const send = (spec) => push(makePacket(enc, spec));
+  /** @param {Parameters<typeof makePacket>[1]} spec */
+  const send = (spec) => {
+    if (!push) throw new Error("Guest NIC readable stream did not initialize");
+    push(makePacket(enc, spec));
+  };
 
+  /** @param {Uint8Array} dest6
+   * @param {number} type
+   * @param {Uint8Array} data */
   function icmpTo(dest6, type, data, hopLimit = 255) {
     send({
       eth: { ethertype: ETHERTYPE_IPV6, src: macB, dest: gwMacB },
@@ -111,6 +137,9 @@ export function makeGuest({ mac, addr }) {
     });
   }
 
+  /** @param {TcpState} st
+   * @param {TcpFlags} flags
+   * @param {Uint8Array} [data] */
   function sendTcp(st, flags, data) {
     send({
       eth: { ethertype: ETHERTYPE_IPV6, src: macB, dest: gwMacB },
@@ -132,6 +161,10 @@ export function makeGuest({ mac, addr }) {
     });
   }
 
+  /** @param {Uint8Array} dest
+   * @param {number} sport
+   * @param {number} dport
+   * @param {Uint8Array} data */
   function sendUdp(dest, sport, dport, data) {
     send({
       eth: { ethertype: ETHERTYPE_IPV6, src: macB, dest: gwMacB },
@@ -140,10 +173,12 @@ export function makeGuest({ mac, addr }) {
     });
   }
 
+  /** @param {TcpState} st */
   function makeHandle(st) {
     return {
       opened: st.opened,
       closed: st.closed,
+      /** @param {Uint8Array} bytes */
       send(bytes) {
         sendTcp(st, { psh: true, ack: true }, bytes);
         st.seq = (st.seq + bytes.length) >>> 0;
@@ -158,10 +193,12 @@ export function makeGuest({ mac, addr }) {
     };
   }
 
+  /** @param {Packet} p */
   function handleTcp(p) {
+    if (!p.tcp || !p.ipv6) return;
     const t = p.tcp;
     const srcText = formatIp(p.ipv6.src);
-    const key = `${t.dport}|${srcText}|${t.sport}`;
+    const key = `${String(t.dport)}|${srcText}|${String(t.sport)}`;
     let st = conns.get(key);
     if (!st && t.syn && !t.ack && listeners.has(t.dport)) {
       // Passive open on a listener.
@@ -174,7 +211,7 @@ export function makeGuest({ mac, addr }) {
         ackn: (t.seq + 1) >>> 0,
         est: false,
         recv: [],
-        echo: !!listeners.get(t.dport).echo,
+        echo: listeners.get(t.dport).echo,
         events: [],
       };
       st.closed = new Promise((r) => (st._close = r));
@@ -226,6 +263,7 @@ export function makeGuest({ mac, addr }) {
     }
   }
 
+  /** @param {Uint8Array} frame */
   function handleFrame(frame) {
     let p;
     try {
@@ -256,9 +294,9 @@ export function makeGuest({ mac, addr }) {
       } else if (p.icmp.type === ICMPV6_ECHO_REQUEST && formatIp(p.ipv6.dest) === addrText) {
         icmpTo(p.ipv6.src, ICMPV6_ECHO_REPLY, p.icmp.data, 64);
       } else if (p.icmp.type === ICMPV6_ECHO_REPLY && formatIp(p.ipv6.dest) === addrText) {
-        const key = `${(p.icmp.data[0] << 8) | p.icmp.data[1]}:${
-          (p.icmp.data[2] << 8) | p.icmp.data[3]
-        }`;
+        const key = `${String((p.icmp.data[0] << 8) | p.icmp.data[1])}:${String(
+          (p.icmp.data[2] << 8) | p.icmp.data[3],
+        )}`;
         const pending = icmpPending.get(key);
         if (pending) {
           icmpPending.delete(key);
@@ -283,6 +321,7 @@ export function makeGuest({ mac, addr }) {
   }
 
   const writable = new WritableStream({
+    /** @param {Uint8Array} f */
     write(f) {
       handleFrame(f);
     },
@@ -316,6 +355,7 @@ export function makeGuest({ mac, addr }) {
       });
     },
     /** NS (with SLLAO) for the gateway address so lwIP learns our MAC. */
+    /** @param {string} gw6 */
     solicitGateway(gw6) {
       const body = new Uint8Array(28); // reserved(4) target(16) SLLAO(8)
       body.set(parseIpv6Text(gw6), 4);
@@ -325,9 +365,11 @@ export function makeGuest({ mac, addr }) {
       icmpTo(parseIpv6Text(gw6), ICMPV6_NEIGHBOR_SOLICIT, body);
     },
     /** Active TCP open to [dst]:dport. Returns a handle; await handle.opened. */
+    /** @param {{dst:string,dport:number,sport?:number}} options */
     connect({ dst, dport, sport }) {
       const local = sport || 49000 + Math.floor(Math.random() * 5000);
       const remoteB = parseIpv6Text(dst);
+      /** @type {TcpState} */
       const st = {
         role: "client",
         localPort: local,
@@ -344,17 +386,20 @@ export function makeGuest({ mac, addr }) {
         st._openReject = rej;
       });
       st.closed = new Promise((r) => (st._close = r));
-      conns.set(`${local}|${formatIp(remoteB)}|${dport}`, st);
+      conns.set(`${String(local)}|${formatIp(remoteB)}|${String(dport)}`, st);
       sendTcp(st, { seq: 1000, ackn: 0, syn: true, mss: 1460 });
       return makeHandle(st);
     },
     /** Passive echo listener: every payload byte is written straight back. */
+    /** @param {number} port */
     listen(port) {
       listeners.set(port, { echo: true });
     },
+    /** @param {number} port */
     listenUdp(port) {
       udpListeners.add(port);
     },
+    /** @param {{dst:string,dport:number,sport?:number}} options */
     udpEcho({ dst, dport, sport }) {
       const local = sport || 49000 + Math.floor(Math.random() * 5000);
       const reply = new Promise((resolve) => udpPending.set(local, resolve));
@@ -362,6 +407,7 @@ export function makeGuest({ mac, addr }) {
       return reply;
     },
     /** Send one real ICMPv6 echo request and resolve true on its matching reply. */
+    /** @param {{dst:string,timeoutMs?:number}} options */
     ping({ dst, timeoutMs = 2000 }) {
       const identifier = 0xcb06;
       const sequence = 1 + Math.floor(Math.random() * 0xfffe);
@@ -371,7 +417,7 @@ export function makeGuest({ mac, addr }) {
       data[2] = sequence >> 8;
       data[3] = sequence & 0xff;
       data.set(new TextEncoder().encode("guest-v6"), 4);
-      const key = `${identifier}:${sequence}`;
+      const key = `${String(identifier)}:${String(sequence)}`;
       return new Promise((resolve) => {
         const timer = setTimeout(() => {
           icmpPending.delete(key);

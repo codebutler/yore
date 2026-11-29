@@ -1,3 +1,4 @@
+/** @import { WrenCallbacks, WrenWasm } from "../sdk/wren/wasm.ts" */
 // What the W2 line hook and the W3 watchdog cost a Wren program, measured in
 // wasm (the engine pc actually ships). Compares, in one process:
 //
@@ -68,13 +69,14 @@ for (s in joined.split(",")) if (s == "99") count = count + 1`,
 const unused = () => {
   throw new Error("not used by the benchmark");
 };
+/** @type {WrenCallbacks} */
 const callbacks = {
   write() {},
   error(_id, _type, _module, _line, message) {
     throw new Error(message);
   },
-  call: async () => "",
-  callBin: async () => new Uint8Array(0),
+  call: () => Promise.resolve(""),
+  callBin: () => Promise.resolve(new Uint8Array(0)),
   callSync: unused,
   callBinSync: unused,
   loadModule: () => null,
@@ -87,10 +89,12 @@ const callbacks = {
   debugPause: () => 1,
 };
 
+/** @param {URL} url */
 function load(url) {
   return loadWren(engineWasmHost, callbacks, url);
 }
 
+/** @param {WrenWasm} module @param {string} source @param {boolean} arm @param {boolean} [watchdog] @param {boolean} [breakpoint] */
 async function time(module, source, arm, watchdog = false, breakpoint = false) {
   const id = module.wren_vm_new(0);
   const bytes = module.utf8Length(source) + 1;
@@ -106,7 +110,7 @@ async function time(module, source, arm, watchdog = false, breakpoint = false) {
     const started = performance.now();
     const rc = await module.interpret(id, ptr);
     const elapsed = performance.now() - started;
-    if (rc !== 0) throw new Error(`interpret failed: ${rc}`);
+    if (rc !== 0) throw new Error(`interpret failed: ${String(rc)}`);
     return elapsed;
   } finally {
     module.free(ptr);
@@ -116,6 +120,7 @@ async function time(module, source, arm, watchdog = false, breakpoint = false) {
 
 const baseline = await load(pathToFileURL(resolve(baselinePath)));
 const vendored = await load(WREN_WASM_URL);
+/** @type {Record<string, (src: string) => Promise<number>>} */
 const variants = {
   baseline: (src) => time(baseline, src, false),
   "hook off": (src) => time(vendored, src, false),
@@ -125,20 +130,22 @@ const variants = {
 };
 
 console.log(
-  `runtime: ${typeof Bun !== "undefined" ? `bun ${Bun.version}` : `node ${process.version}`}, fastest of ${RUNS}`,
+  `runtime: ${typeof Bun !== "undefined" ? `bun ${Bun.version}` : `node ${process.version}`}, fastest of ${String(RUNS)}`,
 );
 for (const [name, source] of Object.entries(PROGRAMS)) {
   const best = Object.fromEntries(Object.keys(variants).map((v) => [v, Infinity]));
   for (let run = 0; run < RUNS; run++) {
     for (const [variant, fn] of Object.entries(variants)) {
-      best[variant] = Math.min(best[variant], await fn(source));
+      best[variant] = Math.min(best[variant] ?? Infinity, await fn(source));
     }
   }
-  const pct = (v) => `${((best[v] / best.baseline - 1) * 100).toFixed(1).padStart(6)}%`;
+  /** @param {string} v */
+  const pct = (v) =>
+    `${(((best[v] ?? Infinity) / (best.baseline ?? Infinity) - 1) * 100).toFixed(1).padStart(6)}%`;
   console.log(
-    `${name.padEnd(8)} baseline ${best.baseline.toFixed(1).padStart(7)} ms` +
+    `${name.padEnd(8)} baseline ${(best.baseline ?? Infinity).toFixed(1).padStart(7)} ms` +
       ["hook off", "watchdog", "armed", "hook on"]
-        .map((v) => `  ${v} ${best[v].toFixed(1).padStart(7)} ms ${pct(v)}`)
+        .map((v) => `  ${v} ${(best[v] ?? Infinity).toFixed(1).padStart(7)} ms ${pct(v)}`)
         .join(""),
   );
 }

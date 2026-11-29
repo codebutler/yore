@@ -86,7 +86,7 @@ function stripStringsAndComments(s: string) {
         i += 2;
       }
     } else {
-      out += c;
+      out += s.charAt(i);
       i++;
     }
   }
@@ -129,7 +129,7 @@ export function looksLikeExpression(src: string) {
 // trip Wren's "Variable is already declared" error in the module.
 export function buildInterpretSource(src: string, counter: number) {
   if (!looksLikeExpression(src)) return src;
-  const v = `replR${counter}`;
+  const v = `replR${String(counter)}`;
   return `var ${v} = (${src})\nif (${v} != null) System.print(${v})\n`;
 }
 

@@ -13,7 +13,9 @@ const URL = `http://localhost:${PORT}/index.html?user=anim&mocknet=1`;
 
 const browser = await chromium.launch({ args: ["--no-sandbox"], headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERR>", e.message);
+});
 await page.addInitScript(() => {
   window.__linuxWlDebug = true;
 });
@@ -23,7 +25,9 @@ await page.waitForTimeout(2000);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
-  const sess = await linux.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!linux.openConsole) throw new Error("Linux app has no openConsole intent");
+  const sess = admitLinuxProbeConsole(await linux.openConsole());
   let buf = "";
   sess.onData((b) => {
     buf += typeof b === "string" ? b : new TextDecoder().decode(b);
@@ -33,8 +37,13 @@ await page.evaluate(async () => {
   window.__wlOut = "";
 });
 
+/** @param {string} line @param {number} [waitMs] */
 async function sh(line, waitMs = 1200) {
-  await page.evaluate((l) => window.__wlSess.write(l + "\n"), line);
+  await page.evaluate((l) => {
+    const sess = window.__wlSess;
+    if (!sess) throw new Error("Linux console session is absent");
+    sess.write(l + "\n");
+  }, line);
   await page.waitForTimeout(waitMs);
 }
 const frameCount = () =>
@@ -42,7 +51,7 @@ const frameCount = () =>
 const lastFrame = () =>
   page.evaluate(() => {
     const m = (window.__wlOut || "").match(/wl-anim: frame (\d+)/g) || [];
-    return m.length ? parseInt(m[m.length - 1].split(" ").pop(), 10) : -1;
+    return m.length ? parseInt(m[m.length - 1].split(" ").pop() ?? "", 10) : -1;
   });
 
 await page.waitForTimeout(6000);
@@ -64,13 +73,15 @@ for (let i = 0; i < 4; i++) {
 // counter advances here, the render loop is self-sustaining on self-wake alone.
 const f0 = await lastFrame();
 const c0 = await frameCount();
-console.log(`IDLE-START: lastFrame=${f0} frameLines=${c0}  (now going silent for 8s, no pumps)`);
+console.log(
+  `IDLE-START: lastFrame=${String(f0)} frameLines=${String(c0)}  (now going silent for 8s, no pumps)`,
+);
 await page.waitForTimeout(8000);
 const f1 = await lastFrame();
 const c1 = await frameCount();
-console.log(`IDLE-END:   lastFrame=${f1} frameLines=${c1}`);
+console.log(`IDLE-END:   lastFrame=${String(f1)} frameLines=${String(c1)}`);
 console.log(
-  `IDLE-DELTA: frame counter advanced ${f1 - f0} (${c1 - c0} new frame-log lines) during 8s of ZERO shell activity`,
+  `IDLE-DELTA: frame counter advanced ${String(f1 - f0)} (${String(c1 - c0)} new frame-log lines) during 8s of ZERO shell activity`,
 );
 console.log(
   f1 - f0 > 0
@@ -89,7 +100,7 @@ try {
   await wlWin.screenshot({ path: OUT });
   console.log("window screenshot:", OUT);
 } catch (e) {
-  console.log("no window screenshot:", e.message);
+  console.log("no window screenshot:", String(e instanceof Error ? e.message : e));
 }
 
 await browser.close();

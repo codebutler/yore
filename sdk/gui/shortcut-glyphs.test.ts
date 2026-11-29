@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,8 +15,10 @@ const kit = await init({
 // every glyph a Mac shortcut hint can show must be in the bundled ui stack —
 // a missing one draws as a box.
 test("the core ui stack draws every Mac shortcut hint", async () => {
-  const fonts = await loadCoreFontAssets(
-    async (path) => new Uint8Array(readFileSync(new URL(`../../${path}`, import.meta.url))).buffer,
+  const fonts = await loadCoreFontAssets((path) =>
+    fixturePromise(
+      () => new Uint8Array(readFileSync(new URL(`../../${path}`, import.meta.url))).buffer,
+    ),
   );
   const missing: number[] = [];
   const text = new SkiaText(kit, fonts, {

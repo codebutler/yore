@@ -30,8 +30,8 @@ function distanceToPolyline(
 ) {
   let best = Infinity;
   for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1]!;
-    const b = line[i]!;
+    const a = line[i - 1];
+    const b = line[i];
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const t = Math.max(
@@ -72,8 +72,8 @@ describe("stepRope", () => {
     expect(points[0]).toEqual(from);
     expect(points[rope.n]).toEqual(to);
     for (let i = 1; i <= rope.n; i++) {
-      const a = points[i - 1]!;
-      const b = points[i]!;
+      const a = points[i - 1];
+      const b = points[i];
       expect(Math.abs(Math.hypot(b.x - a.x, b.y - a.y) - rope.rest)).toBeLessThan(0.5);
     }
     // The physics agrees with the closed form to within a few pixels (the
@@ -131,7 +131,7 @@ describe("bounce and pulse", () => {
   test("a bounce wakes a settled rope and moves its middle", () => {
     const rope = createRope(from, to);
     run(rope, 240);
-    const mid = rope.y[Math.floor(rope.n / 2)]!;
+    const mid = rope.y[Math.floor(rope.n / 2)];
     bounceRope(rope);
     expect(rope.asleep).toBe(false);
     stepRope(rope, FRAME);

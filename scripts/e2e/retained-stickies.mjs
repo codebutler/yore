@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Stickies ${Date.now().toString(36)}`;
@@ -31,7 +31,9 @@ try {
     return { path: stickyPath, id: entry.id };
   });
 
-  const win = page.locator(`.yore-window[app="stickies"][data-instance-key="${sticky.id}"]`);
+  const win = page.locator(
+    `.yore-window[app="stickies"][data-instance-key="${String(sticky.id)}"]`,
+  );
   const area = win.getByRole("textbox");
   await area.waitFor();
   await area.click();
@@ -51,7 +53,7 @@ try {
 
   await page.evaluate(async () => {
     const registry = await import("/sdk/system/apps.ts");
-    registry.quitApp("stickies");
+    void registry.quitApp("stickies");
   });
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);

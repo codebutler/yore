@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { parseColor, readRichDocument } from "./rich-text-blocks-read.ts";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -29,7 +30,7 @@ test("blocks read from nodes: headings, lists, quotes, code, rules, tables", () 
     "rule",
     "table",
   ]);
-  const paragraph = blocks[1];
+  const paragraph = required(blocks[1], "expected paragraph block");
   if (paragraph.kind !== "paragraph") throw new Error("expected a paragraph");
   expect(paragraph.text.text).toBe("Some bold, it, big mark");
   expect(paragraph.text.ranges).toEqual([
@@ -38,8 +39,8 @@ test("blocks read from nodes: headings, lists, quotes, code, rules, tables", () 
     { start: 15, end: 18, format: { foreground: { rgb: [51, 102, 153], opacity: 1 }, scale: 1.5 } },
     { start: 19, end: 23, format: { background: { rgb: [255, 255, 0], opacity: 1 } } },
   ]);
-  expect(blocks[4]).toEqual({ kind: "code", text: "code  kept" });
-  const table = blocks[6];
+  expect(required(blocks[4], "expected code block")).toEqual({ kind: "code", text: "code  kept" });
+  const table = required(blocks[6], "expected table block");
   if (table.kind !== "table") throw new Error("expected a table");
   expect(table.header.map((cell) => cell.text)).toEqual(["H"]);
   expect(table.rows.map((row) => row.map((cell) => cell.text))).toEqual([["c"]]);

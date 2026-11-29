@@ -23,11 +23,13 @@ import type { Widget } from "./widget.ts";
 /** `localStorage["yore.tabs.overflowDebug"]="1"` traces every reflow: why it
  *  ran, what it measured, which tabs it hid (`[tabs-overflow]`). */
 export const TABS_OVERFLOW_DEBUG = "yore.tabs.overflowDebug";
-const dbg = (...values: unknown[]) => flagLog(TABS_OVERFLOW_DEBUG, "tabs-overflow", ...values);
+const dbg = (...values: unknown[]) => {
+  flagLog(TABS_OVERFLOW_DEBUG, "tabs-overflow", ...values);
+};
 
 function requiredAt<T>(items: readonly T[], index: number, label: string): T {
   const item = items[index];
-  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
   return item;
 }
 

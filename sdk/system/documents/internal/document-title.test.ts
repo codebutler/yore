@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../../../gui/commands.ts";
 import { Window } from "../../../gui/toolkit.ts";
@@ -28,10 +30,13 @@ function fixture(frame: { document?: boolean } = {}) {
     request.type === "measure" ? { type: "rect", rect: box } : command(tree, request);
   const win = new Window({ frame: { name: "notes.txt", ...frame } });
   win.addCommand(new Command("window.close", "Close").group("Window"));
-  const title = find(windowFrameNode(win), "window-title")!;
+  const title = requireFixture(
+    find(windowFrameNode(win), "window-title"),
+    'document-title.test.ts:31: expected find(windowFrameNode(win), "window-title")',
+  );
   host.environment.mount(win);
   win.setVisibility(true).activate();
-  const tree = host.renderer.mounts[0]!;
+  const tree = host.renderer.mounts[0];
   const press = (clickCount: number) =>
     host.renderer.emit(
       {
@@ -59,7 +64,7 @@ test("double-click closes the palette and starts the rename", async () => {
       return () => {};
     };
     const vfs = {
-      pathFor: async () => "/Home/Documents/Text/notes.txt",
+      pathFor: () => fixturePromise(() => "/Home/Documents/Text/notes.txt"),
       isWritablePath: () => true,
     } as unknown as AppVfs;
     installDocumentRename(win, {
@@ -75,7 +80,9 @@ test("double-click closes the palette and starts the rename", async () => {
     expect(edits).toEqual([]);
     press(2);
     // The second closes it and starts the rename.
-    expect(palette!.lifecycle).toBe("disposed");
+    expect(requireFixture(palette, "document-title.test.ts:78: expected palette").lifecycle).toBe(
+      "disposed",
+    );
     expect(windowSystem(win).commandPalette()).toBeNull();
     await tick();
     expect(edits.map((edit) => edit.initial)).toEqual(["notes.txt"]);

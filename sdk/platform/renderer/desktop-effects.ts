@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../std/promise.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 export interface DesktopEffectsHost {
   enabled(): boolean;
@@ -14,7 +15,7 @@ interface Registration {
 let installed: Registration | null = null;
 const disabled: DesktopEffectsHost = {
   enabled: () => false,
-  cube: async () => false,
+  cube: () => promiseFrom(() => false),
   warm: () => {},
 };
 export function desktopEffects(): DesktopEffectsHost {

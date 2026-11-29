@@ -1,7 +1,5 @@
-// Import engines with runtime JavaScript generation disabled, then draw with
-// the real CanvasKit WASM. This runs in the same Bun worker realm as native.
-// YORE_ENGINE_MODULE_DEBUG=1 traces each import/initialization handoff.
-const nativeScope = globalThis as typeof globalThis & {
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+const nativeScope = globalThis as {
   process?: { env: Readonly<Record<string, string | undefined>> };
 };
 const trace = (stage: string) => {
@@ -54,7 +52,10 @@ try {
     kitModule,
     trace,
   });
-  const surface = kit.MakeSurface(2, 2)!;
+  const surface = requiredFixtureValue(
+    kit.MakeSurface(2, 2),
+    "Expected fixture value in engine-modules.worker.fixture.ts",
+  );
   surface.getCanvas().clear(kit.Color(12, 34, 56, 1));
   surface.flush();
   const pixels = surface.getCanvas().readPixels(0, 0, {
@@ -83,8 +84,12 @@ try {
     autostart: false,
   });
   await new Promise<void>((resolve, reject) => {
-    emulator.add_listener("emulator-loaded", () => resolve());
-    emulator.add_listener("download-error", (error) => reject(new Error(JSON.stringify(error))));
+    emulator.add_listener("emulator-loaded", () => {
+      resolve();
+    });
+    emulator.add_listener("download-error", (error) => {
+      reject(new Error(JSON.stringify(error)));
+    });
   });
   emulator.destroy?.();
   trace("v86 loaded; returning result");
@@ -95,7 +100,12 @@ try {
     factories: engines.every((engine) => typeof engine.default === "function"),
     v86: typeof createV86,
     ruffle: typeof ruffleExport,
-    pixel: Array.from(pixels!.slice(0, 4)),
+    pixel: Array.from(
+      requiredFixtureValue(
+        pixels,
+        "Expected fixture value in engine-modules.worker.fixture.ts",
+      ).slice(0, 4),
+    ),
     v86Ready: true,
   });
 } catch (error) {

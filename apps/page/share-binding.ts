@@ -93,6 +93,7 @@ export function createPageBinding(
       try {
         snapshot = capture();
       } catch (error) {
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Synchronous checkpoint failures retain the same reason as asynchronous failures.
         snapshot = Promise.reject(error);
       }
       // Observe rejection immediately even while another capture is pending.

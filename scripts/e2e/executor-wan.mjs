@@ -30,9 +30,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @param {string} n @param {string} d */
 const arg = (n, d) => {
   const i = process.argv.indexOf("--" + n);
-  return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : d;
+  const value = i > 0 ? process.argv[i + 1] : undefined;
+  return value || d;
 };
 const BASE = arg("base", "http://localhost:8822");
 const SHOTS = arg("shots", path.join(tmpdir(), "executor-wan-shots"));
@@ -55,11 +57,14 @@ const relay = spawn("bun", [path.join(HERE, "wisp-local-relay.mjs"), "--port", "
     RELAY_STATIC_MAP: "198.51.100.9=example.com",
   },
 });
-const relayPort = await new Promise((res, rej) => {
+/** @type {Promise<number>} */
+const relayPortPromise = new Promise((res, rej) => {
   let buf = "";
-  const t = setTimeout(() => rej(new Error("relay never came up")), 10000);
-  relay.stdout.on("data", (d) => {
-    buf += d;
+  const t = setTimeout(() => {
+    rej(new Error("relay never came up"));
+  }, 10000);
+  relay.stdout.on("data", (/** @type {Buffer} */ d) => {
+    buf += d.toString();
     const m = buf.match(/RELAY LISTENING (\d+)/);
     if (m) {
       clearTimeout(t);
@@ -68,7 +73,8 @@ const relayPort = await new Promise((res, rej) => {
   });
   relay.on("error", rej);
 });
-console.log(`[e2e] local Wisp relay on ws://127.0.0.1:${relayPort}`);
+const relayPort = await relayPortPromise;
+console.log(`[e2e] local Wisp relay on ws://127.0.0.1:${String(relayPort)}`);
 const cleanup = () => {
   try {
     relay.kill("SIGKILL");
@@ -78,8 +84,11 @@ process.on("exit", cleanup);
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+/** @type {string[]} */
 const trace = [];
-page.on("pageerror", (e) => console.log("[pageerror]", e.message.slice(0, 200)));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message.slice(0, 200));
+});
 page.on("console", (m) => {
   const t = m.text();
   if (/mactcp|SELFTEST/i.test(t)) {
@@ -91,7 +100,7 @@ page.on("console", (m) => {
 
 console.log("[e2e] boot pc…");
 await page.goto(BASE + "/?user=E2E");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 30000,
 });
 
@@ -112,10 +121,10 @@ await page.evaluate(
     localStorage.setItem("yore.executor.netSelfTest", selftest);
     localStorage.setItem("yore.executor.netDebug", "1");
   },
-  { selftest: SELFTEST, relayUrl: `ws://127.0.0.1:${relayPort}/` },
+  { selftest: SELFTEST, relayUrl: `ws://127.0.0.1:${String(relayPort)}/` },
 );
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 30000,
 });
 
@@ -124,7 +133,7 @@ await page.evaluate(async () => {
   const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable();
   for (let i = 0; i < 60; i++) {
-    if (vnet.getStatus()?.wan?.connected) return;
+    if (vnet.getStatus().wan?.connected) return;
     await new Promise((r) => setTimeout(r, 300));
   }
 });
@@ -136,13 +145,13 @@ console.log("[e2e] boot the Executor engine via TeachText (self-test fires in yo
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const executor = await reg.loadAppModule("executor");
-  executor.show(); // opens the hub → seeds /Home/Library/Mac/TeachText
+  executor.show(); // opens the hub → seeds /Home/Library/executor/Mac/TeachText
   const vfs = await import("/sdk/system/files.ts");
   for (let i = 0; i < 40; i++) {
-    if (await vfs.stat("/Home/Library/Mac/TeachText").catch(() => null)) break;
+    if (await vfs.stat("/Home/Library/executor/Mac/TeachText").catch(() => null)) break;
     await new Promise((r) => setTimeout(r, 250));
   }
-  await executor.openFile("/Home/Library/Mac/TeachText"); // cold-boots the engine
+  await executor.openFile("/Home/Library/executor/Mac/TeachText"); // cold-boots the engine
 });
 
 // Wait for the SELFTEST to finish (PASS/FAIL line) or time out. First boot
@@ -177,7 +186,7 @@ const ok = connected && gotResponse;
 console.log(
   ok
     ? "RESULT: PASS — Executor MacTCP .IPP driver reached the real internet ✓"
-    : "RESULT: FAIL — connected=" + connected + " gotResponse=" + gotResponse,
+    : "RESULT: FAIL — connected=" + String(connected) + " gotResponse=" + String(gotResponse),
 );
 await browser.close();
 cleanup();

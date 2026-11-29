@@ -42,7 +42,7 @@ export function appEntry(row: RegistryRow) {
 /** Current app entry plus unlisted aliases for native app former labels. */
 export function appEntries(row: RegistryRow): FileEntry[] {
   const current = appEntry(row);
-  return [current, ...formerAppAliases(row, current.path as string)];
+  return [current, ...formerAppAliases(row, current.path)];
 }
 
 function appAlias(row: RegistryRow, label: string, target: string, extension: string): FileEntry {
@@ -80,8 +80,8 @@ export function formerAppPathRewrites(row: RegistryRow): Array<{
   newFile: string;
 }> {
   const current = appEntry(row);
-  const to = current.path as string;
-  const newFile = current.name as string;
+  const to = current.path;
+  const newFile = current.name;
   return formerAppAliases(row, to).map((alias) => ({
     from: alias.path as string,
     to,

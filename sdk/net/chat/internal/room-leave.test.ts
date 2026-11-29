@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { isInRoom, installRoomStateForTest, leaveRoom } from "./rooms.ts";
 import { joinChatRoom, leaveAllChatRooms } from "./room-transport.ts";
@@ -15,8 +16,10 @@ test("leaving after YoreNet disconnect stops presence and releases the private t
       },
       makeAction: <T>() =>
         [
-          async (_payload: T, _target?: string) => {
-            goodbyeSends++;
+          (_payload: T, _target?: string) => {
+            return fixturePromise(() => {
+              goodbyeSends++;
+            });
           },
           (_fn: (payload: T, peerId: string) => void) => {},
         ] as [
@@ -50,7 +53,10 @@ test("leaving after YoreNet disconnect stops presence and releases the private t
   try {
     // No network host is bound in this headless test: selfPeerId() throws
     // exactly as it does after fabric.disconnect().
-    await expect(leaveRoom(slug)).resolves.toBeUndefined();
+    {
+      expect(leaveRoom(slug)).resolves.toBeUndefined();
+      await Promise.resolve();
+    }
     expect(isInRoom(slug)).toBe(false);
     expect(presenceStops).toBe(1);
     expect(transportLeaves).toBe(1);

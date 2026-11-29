@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // A form's designed controls as Wren — pure source generation, no DOM/VFS
 // at load (it reads the generated designer metadata and the layout rules).
 //
@@ -20,6 +21,7 @@
 
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import type { DesignerControl } from "../bindings/designer.ts";
+import { CONTAINER_DESIGN } from "./controls/catalog.ts";
 import { builtinControlType, controlShape } from "./controls/registry.ts";
 import type { ControlSpec } from "./form-model.ts";
 import { parentMap, slotNames } from "./control-tree.ts";
@@ -32,7 +34,14 @@ import {
   realizedModes,
   type FlowProps,
 } from "./layout.ts";
-import { REPEATER_TYPE, templateControls, templateExtent, templateMap } from "./repeater-model.ts";
+import {
+  holdsTemplate,
+  templateControls,
+  templateExtent,
+  templateMap,
+  rowsRunAcross,
+  templateOf,
+} from "./repeater-model.ts";
 import { STATE_NAMES, lowerStateLook, stateField } from "./state-looks.ts";
 import type { PropValue } from "./controls/types.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
@@ -42,7 +51,51 @@ import { wrenLiteral, wrenString } from "./wren-literal.ts";
 export const COLOR_CLASS = "WrenchColor_";
 export const FONT_CLASS = "WrenchFont_";
 export const STYLE_CLASS = "WrenchStyle_";
-export const BOX_CLASS = widgetClass("Box");
+/** The plain container's class (`@wren-role container`). */
+export const CONTAINER_CLASS = widgetClass(CONTAINER_DESIGN.widget);
+
+/** The call that puts a control of a set of exclusive options
+ *  (`@wren-exclusive-group`, a Radio) in its set, `name` (one per form and
+ *  container); none for any other control. */
+
+/** Each control type's own answer to its template's `picks` row: what a
+ *  widget of it built from nothing reads, whether or not the type shows the
+ *  row (a ListView picks unless told otherwise, with no Selectable row). */
+const PICKS_BY_DEFAULT = new Map<string, boolean>();
+function picksByDefault(type: string, picks: string): boolean {
+  const known = PICKS_BY_DEFAULT.get(type);
+  if (known !== undefined) return known;
+  const kind = builtinControlType(type);
+  let answer = false;
+  if (kind) {
+    const probe = kind.build("run", {});
+    try {
+      answer = probe.get(picks) === true;
+    } finally {
+      probe.dispose();
+    }
+  }
+  PICKS_BY_DEFAULT.set(type, answer);
+  return answer;
+}
+
+/** Whether a template control's rows may be picked (its template's `picks`
+ *  row): bound, stored, or its widget's own answer. No `picks`: never. */
+function rowsPicked(spec: ControlSpec): boolean {
+  const picks = templateOf(spec.type)?.picks;
+  if (picks === undefined) return false;
+  if (spec.binds?.[picks] !== undefined) return true;
+  const stored = spec.props[picks];
+  return stored !== undefined && stored !== null
+    ? stored === true
+    : picksByDefault(spec.type, picks);
+}
+
+export function exclusiveGroupCalls(design: DesignerControl, name: string): string[] {
+  return design.exclusiveGroup !== undefined
+    ? [`.${design.exclusiveGroup}(${wrenString(name)})`]
+    : [];
+}
 
 /** The name a widget class is imported under (`WrenchWButton_`). */
 export function widgetClass(widget: string): string {
@@ -51,8 +104,15 @@ export function widgetClass(widget: string): string {
 
 const DESIGNS = new Map<string, DesignerControl>(DESIGNER_CONTROLS.map((d) => [d.widget, d]));
 
+/** Source generation must reference controls and variables already admitted into its scope. */
+function sourceEntry<V>(entries: ReadonlyMap<string, V>, key: string): V {
+  const value = entries.get(key);
+  if (value === undefined) throw new Error(`Wren source: missing entry ${key}.`);
+  return value;
+}
+
 /** The import lines emitted source needs: every widget class `types` names
- *  (Box always), Color, Font and Style. */
+ *  (the plain container always), Color, Font and Style. */
 export function controlImports(types: Iterable<string>): string[] {
   const byModule = new Map<string, Set<string>>();
   const add = (module: string, cls: string) => {
@@ -60,7 +120,7 @@ export function controlImports(types: Iterable<string>): string[] {
     if (!set) byModule.set(module, (set = new Set()));
     set.add(cls);
   };
-  add(DESIGNS.get("Box")!.module, "Box");
+  add(CONTAINER_DESIGN.module, CONTAINER_DESIGN.widget);
   for (const type of types) {
     const design = DESIGNS.get(type);
     if (design) add(design.module, type);
@@ -106,7 +166,11 @@ export interface ControlScope {
 
 /** The value of one state look's field as a Style call, or null when it
  *  does not lower (lowerStateLook skips it). */
-function styleCall(key: string, value: PropValue): string | null {
+function styleCall(
+  key: string,
+  value: PropValue,
+  fields: Readonly<Record<string, PropValue>>,
+): string | null {
   const field = stateField(key);
   if (!field || value === null) return null;
   if (Object.keys(lowerStateLook({ [key]: value })).length === 0) return null;
@@ -117,6 +181,11 @@ function styleCall(key: string, value: PropValue): string | null {
       return `${key}(${color()})`;
     case "border":
       return `border(${color()}, 1, "solid")`;
+    case "outline": {
+      // Its pattern is Outline Style's (lowerStateLook's rule).
+      const pattern = lowerStateLook(fields).outline?.pattern ?? "solid";
+      return `outline(${color()}, 1, 0, ${wrenString(pattern)})`;
+    }
     case "shadow":
       return `shadow(${color()}, 0, 2, 8, 0)`;
     case "opacity":
@@ -145,7 +214,7 @@ function stateCalls(spec: ControlSpec): string[] {
     const fields = looks[state];
     if (!fields) continue;
     const calls = Object.entries(fields).flatMap(([k, v]) => {
-      const call = styleCall(k, v);
+      const call = styleCall(k, v, fields);
       return call ? [call] : [];
     });
     if (calls.length) out.push(`.${member[state]}(${STYLE_CLASS}.new().${calls.join(".")})`);
@@ -162,19 +231,20 @@ function sizingLiteral(sizing: unknown): string {
 function flowCalls(flow: FlowProps): string {
   const head =
     flow.direction === "grid"
-      ? `.gridCols(${flow.columns})`
+      ? `.gridCols(${String(flow.columns)})`
       : flow.direction === "row"
         ? ".flexRow()"
         : ".flexCol()";
   // A grid's Row Sizes are the Box's own row (gridRowSizes, which the
   // control's stored values already set): nothing more to say here.
-  return `${head}.items(${wrenString(flow.align)}).justify(${wrenString(flow.justify)}).gap(${flow.gap}).p(${flow.padding})`;
+  return `${head}.items(${wrenString(flow.align)}).justify(${wrenString(flow.justify)}).gap(${String(flow.gap)}).p(${String(flow.padding)})`;
 }
 
 /** A container's own flow, or null (it places its children). */
 function ownFlowOf(spec: ControlSpec): FlowProps | null {
-  const direction = controlShape(spec.type).flow ?? flowDirection(spec.props);
-  return direction ? flowOf(direction, spec.props) : null;
+  const shape = controlShape(spec.type);
+  const direction = shape.flow ?? flowDirection(spec.props, shape.flowBy);
+  return direction ? flowOf(direction, spec.props, shape.flowBy) : null;
 }
 
 /** The source of one scope: `lines` makes and places every control, and
@@ -186,7 +256,7 @@ export function scopeSource(scope: ControlScope): string[] {
   const lines: string[] = [];
   const parents = parentMap([...controls]);
   const byId = new Map(controls.map((c) => [c.id, c]));
-  const v = new Map(controls.map((c, i) => [c.id, `w${i}`]));
+  const v = new Map(controls.map((c, i) => [c.id, `w${String(i)}`]));
   /** Each keyed slot made so far: container id → slot name → var. */
   const keyed = new Map<string, Map<string, string>>();
   /** Each named slot's var: container id → slot name → var. */
@@ -197,19 +267,21 @@ export function scopeSource(scope: ControlScope): string[] {
   const slotIn = (spec: ControlSpec): string | null => {
     const up = parents.get(spec.id) ?? null;
     if (up === null) return null;
-    const container = byId.get(up)!;
+    const container = sourceEntry(byId, up);
     const design = designOf(container.type);
     // A UserControl's slots are its own (F15.6): the one stored, its first
     // by default — the UserControl's slot_ decides.
     if (!design) return spec.slot ?? null;
     const names = slotNames(container);
     if (!names.length) return null;
-    return spec.slot !== undefined && names.includes(spec.slot) ? spec.slot : names[0]!;
+    return spec.slot !== undefined && names.includes(spec.slot)
+      ? spec.slot
+      : checkedInvariant(names[0], "required names[0]");
   };
   const parentFlow = (spec: ControlSpec): FlowProps | null => {
     const up = parents.get(spec.id) ?? null;
     if (up === null || slotIn(spec) !== null) return null;
-    return ownFlowOf(byId.get(up)!);
+    return ownFlowOf(sourceEntry(byId, up));
   };
   /** The frame a control was drawn against (null: a slot, whose size only
    *  its layout knows). */
@@ -217,20 +289,20 @@ export function scopeSource(scope: ControlScope): string[] {
     const up = parents.get(spec.id) ?? null;
     if (up === null) return scope.frame;
     if (slotIn(spec) !== null) return null;
-    const parent = byId.get(up)!;
+    const parent = sourceEntry(byId, up);
     return { width: parent.width, height: parent.height };
   };
   const slotBox = (part: boolean) => {
-    const name = `s${slotSerial++}`;
+    const name = `s${String(slotSerial++)}`;
     lines.push(
-      `    var ${name} = ${BOX_CLASS}.new().relative().overflow("hidden")${part ? ".grow().minW(0).minH(0)" : `.widthSizing("fill").heightSizing("fill")`}`,
+      `    var ${name} = ${CONTAINER_CLASS}.new().relative().overflow("hidden")${part ? ".grow().minW(0).minH(0)" : `.widthSizing("fill").heightSizing("fill")`}`,
     );
     return name;
   };
 
   // 1. Every control, in document order (its z-order).
   controls.forEach((spec, z) => {
-    const w = v.get(spec.id)!;
+    const w = sourceEntry(v, spec.id);
     const design = designOf(spec.type);
     const shape = controlShape(spec.type);
     const placement: string[] = [];
@@ -244,7 +316,7 @@ export function scopeSource(scope: ControlScope): string[] {
       if (flow.direction === "grid") {
         const span = spec.props.colSpan;
         const n = typeof span === "number" && Number.isInteger(span) && span > 1 ? span : 1;
-        placement.push(`.colSpan(${n})`);
+        placement.push(`.colSpan(${String(n)})`);
       }
     } else {
       const frame = designFrame(spec);
@@ -273,7 +345,7 @@ export function scopeSource(scope: ControlScope): string[] {
         )})`,
       );
     }
-    placement.push(`.z(${z})`);
+    placement.push(`.z(${String(z)})`);
     if (!design) {
       // A UserControl: its object, which builds its own surface.
       lines.push(
@@ -286,7 +358,7 @@ export function scopeSource(scope: ControlScope): string[] {
       return;
     }
     // Its constructor's slots (a SplitView's panes) exist before it.
-    const args: string[] = [];
+    const args: (string | undefined)[] = [];
     const slots = new Map<string, string>();
     for (const s of design.slots)
       if (s.via.kind === "constructor") {
@@ -294,12 +366,16 @@ export function scopeSource(scope: ControlScope): string[] {
         slots.set(s.name, box);
         args[s.via.index] = box;
       }
-    const kind = builtinControlType(spec.type)!;
-    const calls = kind.sourceCalls!(spec.props, { color: COLOR_CLASS, font: FONT_CLASS });
-    const radio = spec.type === "Radio" || design.widget === "Radio";
-    const group = radio
-      ? [`.group(${wrenString(`wrench-${scope.formName}-${parents.get(spec.id) ?? "form"}`)})`]
-      : [];
+    const kind = checkedInvariant(
+      builtinControlType(spec.type),
+      "required builtinControlType(spec.type)",
+    );
+    if (!kind.sourceCalls) throw new Error(`Wren source: ${spec.type} has no source generator.`);
+    const calls = kind.sourceCalls(spec.props, { color: COLOR_CLASS, font: FONT_CLASS });
+    const group = exclusiveGroupCalls(
+      design,
+      `wrench-${scope.formName}-${parents.get(spec.id) ?? "form"}`,
+    );
     const own = ownFlowOf(spec);
     const tail = [
       ...calls,
@@ -307,7 +383,9 @@ export function scopeSource(scope: ControlScope): string[] {
       ...stateCalls(spec),
       ...placement,
       ...(own && !shape.ownFlow ? [flowCalls(own)] : []),
-      ...(shape.container ? ['.overflow("hidden")'] : []),
+      // A container clips what is placed in it; a template container places
+      // nothing (its template is its rows' pattern) and scrolls its own rows.
+      ...(shape.container && !holdsTemplate(spec.type) ? ['.overflow("hidden")'] : []),
       `.controlId(${scope.controlId(spec.id)})`,
     ];
     lines.push(
@@ -338,9 +416,9 @@ export function scopeSource(scope: ControlScope): string[] {
     const up = parents.get(spec.id) ?? null;
     if (up === null) return scope.root;
     const slot = slotIn(spec);
-    const pw = v.get(up)!;
+    const pw = sourceEntry(v, up);
     if (slot === null) return pw;
-    const container = byId.get(up)!;
+    const container = sourceEntry(byId, up);
     const design = designOf(container.type);
     if (!design) return `(${pw}p.slot_(${wrenString(slot)}) || ${pw})`;
     const own = named.get(up)?.get(slot);
@@ -348,7 +426,10 @@ export function scopeSource(scope: ControlScope): string[] {
     // A keyed page (a TabbedPane's tab): made the first time a control
     // goes in it.
     let pages = keyed.get(up);
-    if (!pages) keyed.set(up, (pages = new Map()));
+    if (!pages) {
+      pages = new Map();
+      keyed.set(up, pages);
+    }
     let page = pages.get(slot);
     if (!page) {
       page = `WrenchPlace_.slot_(${scope.made}, ${pw}, ${wrenString(slot)})`;
@@ -364,7 +445,7 @@ export function scopeSource(scope: ControlScope): string[] {
     .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex || a.z - b.z);
   const watched = new Map<string, string[]>();
   for (const { spec } of byTab) {
-    const w = v.get(spec.id)!;
+    const w = sourceEntry(v, spec.id);
     const frame = frameOf(spec);
     lines.push(`    ${frame}.child(${w})`);
     lines.push(`    ${scope.made}["list"].add(${designOf(spec.type) ? w : `${w}p`})`);
@@ -402,10 +483,10 @@ function keyedMaker(design: DesignerControl, w: string): string {
     .map((s) => s.via)
     .find((x): x is Extract<typeof x, { kind: "keyed" }> => x.kind === "keyed");
   if (!via) return "null";
-  const args: string[] = [];
+  const args: (string | undefined)[] = [];
   args[via.keyIndex] = "name";
   args[via.widgetIndex] = "box";
-  return `Fn.new {|name|\n      var box = ${BOX_CLASS}.new().relative().overflow("hidden").grow().minW(0).minH(0)\n      ${w}.${via.member}(${Array.from(args, (a) => a ?? "null").join(", ")})\n      return box\n    }`;
+  return `Fn.new {|name|\n      var box = ${CONTAINER_CLASS}.new().relative().overflow("hidden").grow().minW(0).minH(0)\n      ${w}.${via.member}(${Array.from(args, (a) => a ?? "null").join(", ")})\n      return box\n    }`;
 }
 
 /** The controls a form or UserControl builds itself: every one but a
@@ -425,7 +506,7 @@ export function rowControls(
   const templates = templateControls([...controls], repeater.id);
   const ids = new Set(templates.map((c) => c.id));
   const extent = templateExtent([...controls], repeater);
-  const across = repeater.props.direction === "row";
+  const across = rowsRunAcross(repeater);
   const size = across
     ? { width: extent.width, height: repeater.height }
     : { width: repeater.width, height: extent.height };
@@ -450,7 +531,7 @@ export function rowBuilderName(id: string): string {
   // Injective: `_` doubles and any other non-alphanumeric is its code, so
   // `c_1` and `c-1` are two names.
   const spelled = id.replace(/[^A-Za-z0-9]/g, (ch) =>
-    ch === "_" ? "__" : `_x${ch.codePointAt(0)!.toString(16)}_`,
+    ch === "_" ? "__" : `_x${(ch.codePointAt(0) ?? 0).toString(16)}_`,
   );
   return `row_${spelled}_`;
 }
@@ -498,8 +579,8 @@ export function buildClassSource(unit: BuildUnit): string {
     // window's height is its content's, and every control in it is placed,
     // so a box that only filled would print as nothing.
     unit.kind === "form"
-      ? `    var root = ${BOX_CLASS}.new().relative().clip().z(0).widthSizing("fill").growAuto().h(${unit.frame.height}).minH(0)`
-      : `    var root = ${BOX_CLASS}.new().relative().flexNone().clip().z(0)`,
+      ? `    var root = ${CONTAINER_CLASS}.new().relative().clip().z(0).widthSizing("fill").growAuto().h(${String(unit.frame.height)}).minH(0)`
+      : `    var root = ${CONTAINER_CLASS}.new().relative().flexNone().clip().z(0)`,
     `    ${self}.surface_ = root`,
     ...(unit.kind === "form"
       ? [
@@ -518,17 +599,37 @@ export function buildClassSource(unit: BuildUnit): string {
     }),
     "  }",
   ];
-  for (const repeater of unit.controls.filter((c) => c.type === REPEATER_TYPE)) {
+  for (const repeater of unit.controls.filter((c) => holdsTemplate(c.type))) {
     const row = rowControls(unit.controls, repeater);
+    // No template: the widget draws its own default row (prelude.ts's
+    // block-less `items`), so there is no row to build.
+    if (!row.controls.length && templateOf(repeater.type)?.default !== undefined) continue;
     const { width, height } = row.size;
+    const across = rowsRunAcross(repeater);
+    // A list whose rows may be picked shows the pick and the pointer the
+    // way every list does (ListViewRow's washes): the Repeater marks the
+    // picked row selected, and this row box draws it.
+    const picking = rowsPicked(repeater)
+      ? `.hover(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.1"))).selectedStyle(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.2")))`
+      : "";
     lines.push(
       `  static ${rowBuilderName(repeater.id)}(${self}, item, index) {`,
-      "    var key = WrenchRepeat_.next_()",
+      "    var built = System.clock",
+      // The row's place now (std/signal's rows_ keeps it as its row moves):
+      // its handlers and the formulas that read `index` follow it.
+      "    var at = Signal.rowIndex_",
+      "    var key = WrenchPlace_.next_()",
       "    var made = WrenchPlace_.made_()",
-      // The row is one box its size, painting the form's background, that
-      // its controls sit on as on a form (a host call per setting, so the
-      // fewer the better: a long list makes a row per item).
-      `    var root = ${BOX_CLASS}.new().relative().flexNone().width(${width}).height(${height}).minW(0).minH(0).clip().z(0).background(${backgroundOf(unit.backColor)}).foreground(${COLOR_CLASS}.foreground)`,
+      // The row is one box its controls sit on as on a form (a host call per
+      // setting, so the fewer the better: a long list makes a row per item).
+      // It spans the list across (a column's rows are as wide as the list,
+      // so the pick's wash is too) and paints nothing of its own: the list
+      // shows through, whatever it sits on.
+      `    var root = ${CONTAINER_CLASS}.new().relative().flexNone()${across ? `.width(${String(width)})` : `.widthSizing("fill")`}.height(${String(height)}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
+      // The row is drawn as it was designed: the list's own row around it
+      // (a ListView's, which pads its content) adds no padding, and keeps
+      // its hover and pick washes.
+      "    Signal.row_.padX(0).padY(0)",
       ...scopeSource({
         controls: row.controls,
         frame: row.size,
@@ -546,8 +647,9 @@ export function buildClassSource(unit: BuildUnit): string {
       // it starts before the row's own wiring and bindings, as a form's
       // parts start before the form's.
       `    WrenchParts_.row_(${self}.fid_, made, root)`,
-      `    ${self}.rowWire_(${wrenString(repeater.id)}, named, item)`,
-      `    ${self}.rowBindings_(${wrenString(repeater.id)}, named, item, index)`,
+      `    ${self}.rowWire_(${wrenString(repeater.id)}, named, item, at)`,
+      `    ${self}.rowBindings_(${wrenString(repeater.id)}, named, item, at)`,
+      `    if (WrenchRowsDebug_.on) System.print("[wrench-rows] %(${wrenString(repeater.id)}): row %(index) built in %(((System.clock - built) * 10000).round / 10) ms")`,
       "    return root",
       "  }",
     );

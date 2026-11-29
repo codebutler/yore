@@ -1,605 +1,690 @@
 // scripts/atlas/build-tiger-edition.mjs
-// Builds a VINTAGE "annual edition" Atlas Data disc from legacy U.S. Census
-// TIGER/Line data — the throwback shelf (Atlas USA '92 / '00 / '06). Each year
-// is a separate disc package (atlas-1992 / atlas-2000 / atlas-2006) the user
-// installs on demand; data-source.js picks the active edition.
+// Builds a vintage "annual edition" Atlas Data disc (Atlas USA '92, '99,
+// '00, '02, '03, '05 and '06) from the U.S. Census Bureau's legacy
+// TIGER/Line record files, with routing data, and the TIGER/Line Shapefile
+// years 2007–2025 (one row each in scripts/atlas/tiger/shp-years.ts). Each year is a disc package of its own (atlas-<year>).
 //
-// Pre-2007 TIGER/Line is the legacy record-type (ASCII RT/F5x) format, read via
-// GDAL's OGR "TIGER" driver. NOTE: that driver was REMOVED from GDAL core in
-// 3.11 — needs GDAL ≤3.10 (e.g. conda-forge `gdal=3.8`) or the gdal-extra-drivers
-// plugin. A bare `apt install gdal-bin` on a current runner ships 3.12 → no
-// driver → every layer reads empty. ogrLayer() shells out to whatever `ogr2ogr`
-// is on PATH, so point PATH at a 3.10-or-older GDAL.
+// No GDAL: the record files are read by our own reader
+// (scripts/atlas/tiger/reader.ts) and assembled per county (county.ts; 1992
+// is shifted from NAD27 to NAD83, datum.ts). A shapefile year's EDGES,
+// FACES, FEATNAMES and ADDR layers are read per county by county-shp.ts
+// (names from the national COUNTY file, or each state's where a year has
+// none, and the per-state PLACE and COUSUB files, or each county's COUSUB)
+// into the same assembled county; everything after that is shared. Tools on PATH: `curl`, `unzip`
+// and `xorriso` (the ISO).
 //
-// OUTPUT FORMAT — streaming PMTiles (NOT a whole-array JSON disc). The national
-// street networks are FAR too dense to load as one array (1992 ≈ 29.5M road
-// segments); loading them whole froze the app. Instead this fetches each
-// county's zip, converts the CompleteChain (roads) + Landmarks (places) layers
-// with ogr2ogr, classifies roads by CFCC, and streams them out as full-
-// resolution GeoJSON NDJSON. tippecanoe then tiles that into a `roads.pmtiles`
-// vector-tile archive with per-class level-of-detail (interstates nationwide,
-// local streets only once you zoom into a city), packed into the disc ISO with
-// a `format:"pmtiles"` meta.json. The app (tiled-source.js) range-reads only the
-// handful of tiles in the current viewport, so RAM + draw cost are bounded by
-// the screen, never the country. Land context (state outlines + lakes) is
-// borrowed at runtime from the vendored base map, so the disc carries only the
-// tile archive + meta — no whole-array land shards.
+// The data stages live in scripts/atlas/tiger/disc.ts, buckets.ts and
+// street-pass.ts and run in bounded memory (external buckets on disk; see
+// disc.ts). This script lists and fetches the counties, feeds them in and
+// packs the ISO, in the compact "street" layout
+// (docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md):
 //
-//   Sample (one or more states, runnable locally — needs `gdal-bin`, tippecanoe
-//   and xorriso):
-//     bun scripts/atlas/build-tiger-edition.mjs --year 1992 --states 09 \
-//       --out data/atlas/_dist/atlas-1992-sample.iso
+//   /meta.json              gzip JSON: format "street", routing 1, datum NAD83,
+//                           tiger {year, tileDeg, bucketDeg, q, …, classes}
+//   /streets.bin            every road chain by 0.05° home tile, names per 0.5° bucket
+//   /routing/graph.bin      the long-distance graph, v3 ("ATG3")
+//   /routing/lines.bin      its edges' lines at two levels ("ATN1")
+//   /address/<ss>.bin       address shards, v3 ("ATA3")
+//   /places.json.gz         towns, counties, ZIPs and the RT7 landmarks
+//   /find/highways.json.gz  Find's highway rows
 //
-//   National (CI): --states all  (≈3200 counties — the publish workflow path)
+// Beside the ISO, `<out>.json` records the year, where the archives came
+// from (`source`: census, uchicago or dir), size, sha256, each part's bytes,
+// the counties' stats totals and the peak resident memory. A `--source
+// uchicago` build also writes `<out>.sources.json`, every archive it read
+// (path, bytes, sha256, where it came from), for tiger/build-oracle.mjs.
 //
-//   --ndjson <dir> keeps the intermediate NDJSON (roads-<year>.ndjson /
-//   places-<year>.ndjson + meta) in <dir> for inspection; otherwise it is
-//   written to a temp dir and removed after tippecanoe consumes it.
+//   bun scripts/atlas/build-tiger-edition.mjs \
+//     --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 --states 09 \
+//     [--out data/atlas/_dist/atlas-1992.iso] \
+//     [--dp-meters 4] [--allow-oversize] [--keep-work] \
+//     [--cache <dir>] [--work <dir>]
 //
-// CFCC road classes (legacy TIGER): A1=primary, A2=secondary, A3=arterial/
-// connecting, A4=local street, A0/other. EVERY class is kept — tippecanoe's
-// per-feature minzoom is the level-of-detail lever, not a class filter.
+//   --states all     every state and DC (≈3,200 counties; the CI path)
+//   --dp-meters N    the street pass's Douglas–Peucker
+//                    tolerance, meters (default: the year row's `dpMeters`
+//                    for a shapefile year, STREET_DP_METERS for a record
+//                    year); recorded as `levers` in `<iso>.json`
+//   --allow-oversize keep a disc over the 650 MiB CD (681,574,400
+//                    bytes). Without it such a build writes `<iso>.json`,
+//                    removes the ISO and exits 1. For measurement only: a
+//                    disc built with it is never published
+//   --source census|uchicago|dir:<path>
+//                    where the county archives come from: the Census archive
+//                    (the default), its UChicago R2 mirror (the vintage
+//                    workflow's default; a state listing or file UChicago
+//                    fails after its retries comes from Census, a file then
+//                    from the Wayback Machine, and after 3 such failures in
+//                    a row the rest come from Census; `<iso>.json` counts
+//                    the files in `sources`; no Census oracle during the
+//                    build — tiger/build-oracle.mjs runs one over
+//                    `<out>.sources.json` before a publish), or a local
+//                    source mirror filled by
+//                    tiger/mirror.mjs (on this Mac
+//                    dir:~/Library/Caches/pc/tiger-sources for 1992/2000/2006
+//                    and the NAS for the other years), every file checked
+//                    against its manifest. A mirror year with a recorded
+//                    Census mismatch, or with UChicago files none of which
+//                    Census has checked, is refused (sources.ts
+//                    `oracleRefusal`) before any county is read.
+//   --mirror <root>  the same as --source dir:<root>
+//
+// 1992, 2000 and 2006 build their county archive paths (sources.ts
+// `ARCHIVES`); 1999, 2002, 2003 and 2005 take them from the listing (or the
+// mirror's manifest). A shapefile year takes every path from its listing
+// (shp-paths.ts); `--source uchicago` lists and fetches UChicago first, then
+// Census, then the Wayback Machine, as for the RT years (a year whose row
+// is read from Census alone, 2025, refuses `--source uchicago`).
+//   --cache <dir>    keep downloaded zips at <dir>/<year>/<ss>/ and reuse them
+//   --keep-work      leave the intermediate files (NDJSON, buckets, spools)
+//
+// Strict: a county the archive lists but that cannot be fetched, a missing
+// required record file (RT1; RTC from 1999 on; the state's NAM in 1992,
+// checked for every state before any county is fetched) or a malformed
+// record fails the build. A chain with an unknown CFCC is left out, and
+// every such code is listed and recorded in `<iso>.json` (a shapefile
+// year's unknown road MTFCCs too, as `unknownCfcc`). Nothing is
+// skipped silently. Progress lines go to stdout and,
+// synchronously, to the file named by ATLAS_PROGRESS (with resident memory
+// every 150 counties). Never uploads anything.
 
-// @ts-nocheck — build-time Node script (GDAL + tippecanoe + xorriso shell-outs; not browser SDK).
+// A build-time CLI (curl / unzip / xorriso shell-outs); the
+// typed stages it drives are in scripts/atlas/tiger/ (tsconfig.atlas-tiger.json).
+/** @import {RecordType, Vintage} from "./tiger/reader.ts" */
+/** @import {Source} from "./tiger/sources.ts" */
+/** @import {DbfInput, ShpCountyFiles, ShpNames} from "./tiger/county-shp.ts" */
+/** @import {ShpCountyPaths} from "./tiger/shp-paths.ts" */
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
-import { buildIso } from "../../sdk/system/files/internal/iso-builder.ts";
-import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
-import { execFile } from "node:child_process";
+import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
+import { BUCKET_DEG } from "./tiger/buckets.ts";
+import { archiveGap } from "./tiger/expected-counties.ts";
 import {
-  mkdtempSync,
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  rmSync,
-  existsSync,
-  appendFileSync,
-} from "node:fs";
-import { gzipSync } from "node:zlib";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+  TigerDiscBuild,
+  cdVerdict,
+  cpuMs,
+  discMeta,
+  gzip,
+  peakRssMb,
+  sampleRss,
+} from "./tiger/disc.ts";
+import { assembleShpCounty, readShpNames } from "./tiger/county-shp.ts";
+import { shpStateCountyPath } from "./tiger/shp-paths.ts";
+import { STREET_DP_METERS } from "./tiger/quantize.ts";
+import { SHP_YEARS, isShpYear, shpYear } from "./tiger/shp-years.ts";
+import { memProbe } from "./tiger/mem-debug.ts";
+import { writeIsoReplacing } from "./tiger/iso-out.mjs";
+import { RELEASE_TYPES } from "./tiger/layouts.ts";
+import { recordFileName } from "./tiger/reader.ts";
+import { ALL_STATES, stateName } from "./tiger/states.ts";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import {
+  listsMember,
+  member,
+  memberBytes,
+  openArchive,
+  openShpArchive,
+  openShpUchicagoFirst,
+  openUchicagoFirst,
+  semaphore,
+  setStageClock,
+  sha256File,
+} from "./tiger/archive.mjs";
+import { isRtYear, namArchive, oracleRefusal, sourceFromArgs } from "./tiger/sources.ts";
 
-const execFileP = promisify(execFile);
-
-// Task concurrency for per-county work. ogr2ogr conversion is CPU-bound and runs
-// LOCALLY, so it can fan out wide (uses the cores); the census downloads must
-// stay gentle — census rate-limits a single IP on sustained volume. So POOL
-// drives the conversion fan-out, and a separate NET semaphore caps how many
-// curls hit census at once (the difference between a ~6h sequential build and a
-// ~15min one, without tripping the throttle).
+// Counties in flight, and concurrent connections to the Census archive (it
+// throttles a single IP on sustained volume).
 const POOL = Number(process.env.ATLAS_POOL || 6);
 const NET = Number(process.env.ATLAS_NET || 3);
+const LOG_EVERY = 150;
 
-// Run `worker` over `items` with at most `limit` in flight at a time.
+/** Runs `worker` over `items`, at most `limit` at a time.
+ * @template T
+ * @param {readonly T[]} items
+ * @param {number} limit
+ * @param {(item: T) => Promise<void>} worker */
 async function pool(items, limit, worker) {
   let next = 0;
   async function run() {
-    while (next < items.length) await worker(items[next++]);
+    while (next < items.length) {
+      const item = items[next++];
+      if (item !== undefined) await worker(item);
+    }
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
 }
 
-// Counting semaphore — caps concurrent census connections regardless of POOL.
-function semaphore(n) {
-  let active = 0;
-  const waiters = [];
-  return async function withSlot(fn) {
-    if (active >= n) await new Promise((r) => waiters.push(r));
-    active++;
-    try {
-      return await fn();
-    } finally {
-      active--;
-      waiters.shift()?.();
-    }
-  };
-}
 const net = semaphore(NET);
 
-// Progress written SYNCHRONOUSLY to ATLAS_PROGRESS — bun block-buffers stdout to
-// a pipe, so a file append is the only reliable live signal during a long build.
+// Progress written synchronously to ATLAS_PROGRESS: bun block-buffers stdout
+// to a pipe, so a file append is the only live signal during a long build.
 const progressFile = process.env.ATLAS_PROGRESS;
+/** @param {string} msg */
 function logp(msg) {
   console.log(msg);
-  if (progressFile) {
-    try {
-      appendFileSync(progressFile, msg + "\n");
-    } catch {
-      /* non-fatal */
-    }
-  }
+  if (progressFile) appendFileSync(progressFile, msg + "\n");
+}
+/** @param {number} n */
+const mb = (n) =>
+  n < 1048576 ? `${String(Math.round(n / 1024))} KB` : `${String(Math.round(n / 1048576))} MB`;
+
+/**
+ * The record types read from each county's zip: the release's types, less
+ * 1992's NAM, which is one file per state (read from OtherFiles.zip).
+ * @param {Vintage} year
+ * @returns {RecordType[]} */
+function countyTypes(year) {
+  const types = RELEASE_TYPES[year];
+  if (!types) throw new Error(`TIGER/Line ${String(year)} has no transcribed layouts`);
+  return types.filter((t) => t !== "NAM");
 }
 
-// FIPS state code → USPS abbreviation (the 2000/2006 archives are keyed by it).
-const FIPS_ABBR = {
-  "01": "al",
-  "02": "ak",
-  "04": "az",
-  "05": "ar",
-  "06": "ca",
-  "08": "co",
-  "09": "ct",
-  10: "de",
-  11: "dc",
-  12: "fl",
-  13: "ga",
-  15: "hi",
-  16: "id",
-  17: "il",
-  18: "in",
-  19: "ia",
-  20: "ks",
-  21: "ky",
-  22: "la",
-  23: "me",
-  24: "md",
-  25: "ma",
-  26: "mi",
-  27: "mn",
-  28: "ms",
-  29: "mo",
-  30: "mt",
-  31: "ne",
-  32: "nv",
-  33: "nh",
-  34: "nj",
-  35: "nm",
-  36: "ny",
-  37: "nc",
-  38: "nd",
-  39: "oh",
-  40: "ok",
-  41: "or",
-  42: "pa",
-  44: "ri",
-  45: "sc",
-  46: "sd",
-  47: "tn",
-  48: "tx",
-  49: "ut",
-  50: "vt",
-  51: "va",
-  53: "wa",
-  54: "wv",
-  55: "wi",
-  56: "wy",
-};
-
-// Legacy archive layout on the Census FTP, per year. The three vintages differ:
-//   1992 → TIGER1992/<statefp>/<countyfips>.zip
-//   2000 → tiger2k/<abbr-lower>/tgr<countyfips>.zip
-//   2006 → tiger2006se/<ABBR-UPPER>/TGR<countyfips>.ZIP
-const ARCHIVES = {
-  1992: {
-    base: "https://www2.census.gov/geo/tiger/TIGER1992",
-    stateDir: (st) => st,
-    countyUrl: (base, st, c) => `${base}/${st}/${c}.zip`,
-  },
-  2000: {
-    base: "https://www2.census.gov/geo/tiger/tiger2k",
-    stateDir: (st) => FIPS_ABBR[st],
-    countyUrl: (base, st, c) => `${base}/${FIPS_ABBR[st]}/tgr${c}.zip`,
-  },
-  2006: {
-    base: "https://www2.census.gov/geo/tiger/tiger2006se",
-    stateDir: (st) => FIPS_ABBR[st].toUpperCase(),
-    countyUrl: (base, st, c) => `${base}/${FIPS_ABBR[st].toUpperCase()}/TGR${c}.ZIP`,
-  },
-};
-
-// Census FTP rate-limits a single IP on sustained volume (the NET semaphore caps
-// concurrency; this is the per-request resilience). Retry the THROTTLE symptoms
-// (timeouts, 5xx, 429, refused) but NOT 404 — a genuinely-absent vintage county
-// must skip instantly, not retry for minutes. Short --max-time so a stalled
-// request fails fast and retries soon, riding out a throttle window within the
-// retry budget rather than hanging on one long attempt.
-const CURL_RETRY = ["--retry", "12", "--retry-delay", "4", "--retry-connrefused"];
-
-// FIPS state code → list of its county FIPS, scraped from the year's archive.
-// Throws (fails the build loudly) if the listing can't be fetched after retries
-// — never silently drop a whole state.
-async function countiesOf(year, st) {
-  const a = ARCHIVES[year];
-  const url = `${a.base}/${a.stateDir(st)}/`;
-  const { stdout } = await net(() =>
-    execFileP("curl", ["-sS", "--max-time", "25", ...CURL_RETRY, url], { maxBuffer: 1 << 24 }),
-  );
-  // county zips are 5-digit FIPS, optionally tgr-prefixed, any case (.zip/.ZIP)
-  const codes = new Set();
-  for (const m of stdout.matchAll(/(?:tgr)?(\d{5})\.zip/gi)) codes.add(m[1]);
-  return [...codes].sort();
+/** A value with every object's keys sorted, so `<iso>.json` does not depend on county order.
+ * @param {unknown} v
+ * @returns {unknown} */
+function sortKeys(v) {
+  if (Array.isArray(v)) return v.map((/** @type {unknown} */ x) => sortKeys(x));
+  if (v && typeof v === "object")
+    return Object.fromEntries(
+      Object.entries(v)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, x]) => [k, sortKeys(x)]),
+    );
+  return v;
 }
 
-// Download + unzip one county into a temp dir; return that dir, or null if the
-// county archive genuinely doesn't exist for this vintage (404 after retries).
-async function fetchCounty(year, st, cty, workRoot) {
-  const a = ARCHIVES[year];
-  const url = a.countyUrl(a.base, st, cty);
-  const dir = join(workRoot, cty);
-  mkdirSync(dir, { recursive: true });
-  const zip = join(dir, "c.zip");
-  try {
-    await net(() => execFileP("curl", ["-fsS", "--max-time", "25", ...CURL_RETRY, "-o", zip, url]));
-    await execFileP("unzip", ["-o", "-q", zip, "-d", dir]);
-    return dir;
-  } catch {
-    return null; // genuinely absent county (skip — bounded + asserted in main)
-  }
+/** @param {string} cmd
+ * @param {string[]} args */
+function toolOutput(cmd, args) {
+  const r = spawnSync(cmd, args, { encoding: "utf8" });
+  return `${r.stdout}${r.stderr}`;
 }
 
-// Convert one county dir's layer to GeoJSON via the OGR TIGER driver.
-async function ogrLayer(dir, layer) {
-  const out = join(dir, `${layer}.json`);
-  try {
-    await execFileP("ogr2ogr", ["-f", "GeoJSON", "-skipfailures", out, dir, layer]);
-    if (!existsSync(out)) return null;
-    return JSON.parse(readFileSync(out, "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-// ── Full-resolution NDJSON extraction (for the PMTiles pipeline) ──────────────
-// Keeps the RAW ogr2ogr geometry (only rounded to ~0.1m — lossless for TIGER, no
-// pre-simplification) so tippecanoe does the per-zoom generalization and tiles
-// can show real street detail at high zoom. Streamed per-county, never
-// accumulated in RAM.
-
-const r6 = (n) => Math.round(n * 1e6) / 1e6; // 6dp ≈ 0.1m — lossless for TIGER
-function roundGeom(g) {
-  const rl = (line) => line.map(([x, y]) => [r6(x), r6(y)]);
-  if (g.type === "LineString") g.coordinates = rl(g.coordinates);
-  else if (g.type === "MultiLineString") g.coordinates = g.coordinates.map(rl);
-  return g;
-}
-
-// Extend a [minLon,minLat,maxLon,maxLat] box in place by every coord of a geom.
-function extendBbox(box, g) {
-  const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
-  for (const line of lines)
-    for (const [lon, lat] of line) {
-      if (lon < box[0]) box[0] = lon;
-      if (lat < box[1]) box[1] = lat;
-      if (lon > box[2]) box[2] = lon;
-      if (lat > box[3]) box[3] = lat;
-    }
-}
-
-// CFCC road class → tile class letter. EVERY road (CFCC "A*") is kept — the
-// whole street network; the per-class level-of-detail (which classes appear at
-// which zoom) is applied at tiling time by ROAD_PLACE_FILTER below, NOT here.
-function roadClass(cfcc) {
-  if (cfcc[0] !== "A") return null;
-  switch (cfcc[1]) {
-    case "1":
-      return "P"; // primary / interstate
-    case "2":
-      return "S"; // secondary / US-state highway
-    case "3":
-      return "A"; // arterial / connecting
-    case "4":
-      return "L"; // local neighborhood street
-    default:
-      return "O"; // other (ramps, 4WD, trails…)
-  }
-}
-
-// Level-of-detail: the zoom each class first appears at — interstates
-// nationwide, local streets only once you zoom into a city. Applied as a
-// tippecanoe per-zoom feature-filter (-j), NOT as a per-feature
-// `tippecanoe.minzoom` member: that member silently collapses dense tiles to a
-// single feature (a tippecanoe quirk — verified at maxzoom, where nothing
-// should ever drop), whereas the filter is a pure per-zoom keep/drop predicate
-// that preserves every qualifying road. PLACE_MINZOOM gates the places layer.
-const ROAD_MINZOOM = { P: 4, S: 6, A: 8, L: 10, O: 11 };
-const PLACE_MINZOOM = 7;
-
-// tippecanoe `-j` filter: keep road `cls` at/above its ROAD_MINZOOM, places at
-// PLACE_MINZOOM. `$zoom` is tippecanoe's per-tile zoom variable.
-function roadPlaceFilter() {
-  return JSON.stringify({
-    roads: [
-      "any",
-      ...Object.entries(ROAD_MINZOOM).map(([c, z]) => [
-        "all",
-        ["==", "cls", c],
-        [">=", "$zoom", z],
-      ]),
-    ],
-    places: [">=", "$zoom", PLACE_MINZOOM],
-  });
-}
-
-// One county → NDJSON strings (one GeoJSON Feature per line) for roads + places,
-// plus the feature counts and a bbox covering its road geometry. Full geometry,
-// all road classes.
-async function ingestCountyRaw(dir, box) {
-  let roads = "";
-  let places = "";
-  let nRoads = 0;
-  let nPlaces = 0;
-  const cc = await ogrLayer(dir, "CompleteChain");
-  if (cc) {
-    for (const f of cc.features) {
-      if (!f.geometry) continue;
-      const cls = roadClass(String(f.properties.CFCC || ""));
-      if (!cls) continue;
-      const geometry = roundGeom(f.geometry);
-      extendBbox(box, geometry);
-      // No per-feature `tippecanoe.minzoom` — LOD is the -j filter at tiling
-      // time (see ROAD_MINZOOM); the member collapses dense tiles to 1 feature.
-      roads += JSON.stringify({ type: "Feature", properties: { cls }, geometry }) + "\n";
-      nRoads++;
-    }
-  }
-  const lm = await ogrLayer(dir, "Landmarks");
-  if (lm) {
-    for (const f of lm.features) {
-      if (!f.geometry || f.geometry.type !== "Point") continue;
-      const name = f.properties.LANAME || f.properties.FENAME;
-      if (!name) continue;
-      const [lon, lat] = f.geometry.coordinates;
-      places +=
-        JSON.stringify({
-          type: "Feature",
-          properties: { name, cls: "place" },
-          geometry: { type: "Point", coordinates: [r6(lon), r6(lat)] },
-        }) + "\n";
-      nPlaces++;
-    }
-  }
-  return { roads, places, nRoads, nPlaces };
-}
-
-// ── tippecanoe → PMTiles + ISO packing (shared with the fixture builder) ──────
-
-// Tile the roads/places NDJSON into a PMTiles vector-tile archive. The roads
-// layer MUST be named "roads" and places "places" — tiled-source.js reads
-// tile.layers.roads / tile.layers.places by those exact names.
-//
-// Level-of-detail is the per-zoom `-j` feature-filter (ROAD_MINZOOM): primary
-// roads from z4, local streets only from z10, etc. Everything that passes the
-// filter at a given zoom MUST be kept (no thinning), so:
-//   -j <filter>     class-based LOD as a keep/drop predicate (see roadPlaceFilter).
-//   --drop-rate=1   never probabilistically drop features below maxzoom. The
-//                   default (2.5) deletes most of a dense network at low zooms.
-//   -pf / -pk       no feature-count / tile-size cap (don't drop to fit a tile).
-// -Z0 lets the archive's real minimum zoom fall out of where features first
-// appear (primary roads at z4). Per-zoom line simplification (vertex thinning)
-// stays on — that shrinks geometry without dropping whole roads.
-export async function tippecanoeToPmtiles({ roadsNdjson, placesNdjson, out, maxZoom = 14 }) {
-  const args = [
-    "-o",
-    out,
-    "--force",
-    "-Z",
-    "0",
-    "-z",
-    String(maxZoom),
-    "-j",
-    roadPlaceFilter(),
-    "--drop-rate=1",
-    "--no-feature-limit",
-    "--no-tile-size-limit",
-    "--hilbert",
-    "-L",
-    `roads:${roadsNdjson}`,
-  ];
-  // Skip an empty places layer — tippecanoe errors on a zero-feature input file.
-  if (placesNdjson && existsSync(placesNdjson) && readFileSync(placesNdjson, "utf8").length > 0)
-    args.push("-L", `places:${placesNdjson}`);
-  await execFileP("tippecanoe", args, { maxBuffer: 1 << 28 });
-}
-
-// Pack a PMTiles archive + a streaming meta.json into a disc ISO. The disc
-// carries ONLY the tile archive and meta — the renderer borrows land context
-// (states/lakes) from the vendored base map at runtime, and reads the archive's
-// min/max zoom straight from the PMTiles header (so meta.bbox is informational).
-export function packPmtilesIso({ pmtilesBytes, bbox, builtFrom, volumeLabel = VOLUME_LABEL }) {
-  const meta = {
-    version: 1,
-    volumeLabel,
-    format: "pmtiles",
-    tiles: "/roads.pmtiles",
-    bbox,
-    builtFrom,
-  };
-  const files = {
-    "/roads.pmtiles": pmtilesBytes,
-    "/meta.json": new Uint8Array(gzipSync(Buffer.from(JSON.stringify(meta), "utf8"), { level: 9 })),
-  };
-  return buildIso({ volumeLabel, files, joliet: true, rockRidge: true });
-}
+/** The installed xorriso's version ("1.5.8.pl02"), for `<iso>.json`. */
+const xorrisoVersion = () =>
+  /xorriso (\S+)/.exec(toolOutput("xorriso", ["-version"]))?.[1] ?? "missing";
 
 async function main() {
   const argv = process.argv.slice(2);
-  const arg = (k, d) => {
-    const i = argv.indexOf(k);
+  /** @overload
+   * @param {string} k
+   * @param {string} d
+   * @returns {string} */
+  /** @overload
+   * @param {string} k
+   * @returns {string | undefined} */
+  /** @param {string} k
+   * @param {string} [d] */
+  function arg(k, d) {
+    const i = flagAt(k);
     return i !== -1 && argv[i + 1] ? argv[i + 1] : d;
-  };
+  }
+  /** Where flag `k` is in argv (-1 when absent): `arg` reads its value from here.
+   * @param {string} k */
+  function flagAt(k) {
+    return argv.indexOf(k);
+  }
   const year = Number(arg("--year"));
   const statesArg = arg("--states", "");
-  if (!ARCHIVES[year] || !statesArg) {
+  /** @type {Source} */
+  let source;
+  try {
+    source = sourceFromArgs({ source: arg("--source"), mirror: arg("--mirror") }, homedir());
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(2);
+  }
+  // A shapefile year builds only once it has a year row (shp-years.ts).
+  const shp = isShpYear(year) && SHP_YEARS[year] !== undefined;
+  if (!(isRtYear(year) || shp) || !statesArg) {
     console.error(
-      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--out <path>] [--ndjson <dir>]",
+      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 --states <fips,fips|all> [--source census|uchicago|dir:<path> | --mirror <root>] [--out <path>] [--dp-meters N] [--allow-oversize] [--keep-work] [--cache <dir>] [--work <dir>]",
     );
     process.exit(2);
   }
-  const states = statesArg === "all" ? allStateFips() : statesArg.split(",");
-
-  // NDJSON intermediate: kept in --ndjson <dir> for inspection, else a temp dir
-  // removed after tippecanoe consumes it.
-  const keepNdjson = arg("--ndjson", "");
-  const ndjsonDir = keepNdjson || mkdtempSync(join(tmpdir(), `tiger-ndjson-${year}-`));
-  mkdirSync(ndjsonDir, { recursive: true });
-  const roadsPath = join(ndjsonDir, `roads-${year}.ndjson`);
-  const placesPath = join(ndjsonDir, `places-${year}.ndjson`);
-  writeFileSync(roadsPath, "");
-  writeFileSync(placesPath, "");
-
-  const work = mkdtempSync(join(tmpdir(), `tiger-${year}-`));
-  const bbox = [Infinity, Infinity, -Infinity, -Infinity];
-  let skipped = 0;
-  let done = 0;
-  let totalRoads = 0;
-  let totalPlaces = 0;
-
-  // Enumerate every (state, county) up front — state listings via the NET
-  // semaphore (census-gentle) — then fetch+convert each county through the pool.
-  logp(`[${year}] listing ${states.length} states (net=${NET})…`);
-  const tasks = [];
-  let listed = 0;
-  await pool(states, POOL, async (st) => {
-    const counties = await countiesOf(year, st);
-    for (const cty of counties) tasks.push({ st, cty });
-    logp(
-      `[${year}] state ${st}: ${counties.length} counties (${++listed}/${states.length} states)`,
-    );
-  });
-  const attempted = tasks.length;
-  logp(`[${year}] fetching ${attempted} counties (pool=${POOL}, net=${NET})…`);
-
-  try {
-    await pool(tasks, POOL, async ({ st, cty }) => {
-      const dir = await fetchCounty(year, st, cty, work);
-      if (!dir) {
-        skipped++;
-        return;
-      }
-      try {
-        const r = await ingestCountyRaw(dir, bbox);
-        if (r.roads) appendFileSync(roadsPath, r.roads);
-        if (r.places) appendFileSync(placesPath, r.places);
-        totalRoads += r.nRoads;
-        totalPlaces += r.nPlaces;
-      } finally {
-        rmSync(dir, { recursive: true, force: true }); // keep disk bounded
-      }
-      done++;
-      if (done % 150 === 0 || done === attempted)
-        logp(
-          `[${year}]   …${done}/${attempted} counties (${totalRoads} roads, ${skipped} skipped)`,
-        );
-    });
-  } finally {
-    rmSync(work, { recursive: true, force: true });
+  // The street pass's Douglas–Peucker tolerance: the year row's for a
+  // shapefile year (ruling 11), the shared default for a record year.
+  const dpFlag = arg("--dp-meters");
+  const dpMeters =
+    dpFlag !== undefined ? Number(dpFlag) : shp ? shpYear(year).dpMeters : STREET_DP_METERS;
+  if (!(Number.isFinite(dpMeters) && dpMeters > 0)) {
+    console.error(`--dp-meters must be a positive number of meters, not ${String(dpFlag)}`);
+    process.exit(2);
   }
-
-  // Guard against a silently-incomplete disc: a handful of counties are
-  // legitimately absent in a given vintage, but a high skip rate means the
-  // Census FTP throttled the run — fail loudly rather than publish a map with
-  // whole regions missing. (Threshold is generous; real absences are rare.)
-  if (statesArg === "all" && (attempted === 0 || skipped / attempted > 0.02)) {
-    throw new Error(
-      `Too many county archives failed to download (${skipped}/${attempted}) — likely Census throttling. ` +
-        `Aborting rather than publish an incomplete ${year} disc.`,
-    );
-  }
-  if (totalRoads === 0)
-    throw new Error(
-      `No roads ingested for ${year} — check the OGR TIGER driver (needs GDAL ≤3.10).`,
-    );
-
-  logp(
-    `[${year}] counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped); tiling ${totalRoads} roads with tippecanoe…`,
-  );
-
-  const pmtilesOut = join(ndjsonDir, `roads-${year}.pmtiles`);
-  await tippecanoeToPmtiles({ roadsNdjson: roadsPath, placesNdjson: placesPath, out: pmtilesOut });
-  const pmtilesBytes = readFileSync(pmtilesOut);
-
-  const image = packPmtilesIso({
-    pmtilesBytes,
-    bbox,
-    builtFrom: `TIGER/Line ${year} (CFCC A1–A4 + other; states ${statesArg})`,
-    volumeLabel: `${VOLUME_LABEL} ${year}`,
-  });
-
+  const allowOversize = argv.includes("--allow-oversize");
+  const tools = { xorriso: xorrisoVersion() };
+  const states = statesArg === "all" ? [...ALL_STATES] : statesArg.split(",");
+  for (const st of states) stateName(st); // throws on a code that is not a state
+  const keepWork = argv.includes("--keep-work");
+  const cache = arg("--cache", "");
   const out = arg(
     "--out",
-    fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${year}.iso`, import.meta.url)),
+    fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
-  mkdirSync(join(out, ".."), { recursive: true });
-  writeFileSync(out, image);
-  const sha256 = await sha256Hex(image);
-  writeFileSync(
-    `${out}.json`,
-    JSON.stringify(
-      {
-        year,
-        bytes: image.length,
-        sha256,
-        roads: totalRoads,
-        places: totalPlaces,
-        format: "pmtiles",
-      },
-      null,
-      2,
-    ) + "\n",
-  );
+  // UChicago first: a file r2.dev cannot serve comes from Census, then the
+  // Wayback Machine, so one failure does not end a national build. The
+  // same for a shapefile year (its listings too).
+  if (shp && source.kind === "uchicago" && !shpYear(year).uchicago) {
+    console.error(
+      `${String(year)} is read from Census alone (shp-years.ts: its row has uchicago false); use --source census`,
+    );
+    process.exit(2);
+  }
+  const ucFirst =
+    !shp && source.kind === "uchicago" ? openUchicagoFirst({ year, net, log: logp }) : null;
+  const shpUcFirst =
+    shp && source.kind === "uchicago" ? openShpUchicagoFirst({ year, net, log: logp }) : null;
+  const shpArchive = shp ? (shpUcFirst ?? openShpArchive({ source, year, net, log: logp })) : null;
+  const fetchedFrom = ucFirst ?? shpUcFirst;
+  const archive = ucFirst ?? openArchive({ source, year, net, log: logp });
+  // A mirror year whose Census oracle found a difference, or never checked
+  // any of its UChicago files, is not built from (the oracle record mirror.mjs keeps).
+  const manifest = (shpArchive ?? archive).manifest();
+  const refusal = manifest && oracleRefusal(manifest);
+  if (refusal) {
+    console.error(`refusing to build: ${refusal}`);
+    process.exit(1);
+  }
+  const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${String(year)}-`)));
+  // A failed build leaves no work directory behind (or says where it kept
+  // it) and no partial disc: see the guard at the bottom of this file.
+  // The disc and its records are removed only once this run has begun
+  // writing them: an earlier failure leaves a previous build's disc alone.
+  let writingOut = false;
+  cleanUpFailure = () => {
+    if (writingOut)
+      for (const p of [out, `${out}.json`, `${out}.sources.json`]) rmSync(p, { force: true });
+    if (keepWork) console.error(`[${String(year)}] build failed; kept ${work}`);
+    else {
+      rmSync(work, { recursive: true, force: true });
+      console.error(`[${String(year)}] build failed; removed ${work}`);
+    }
+  };
+  /** @param {string} st */
+  const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
+  const sourceName = source.kind === "dir" ? `dir:${source.path}` : source.kind;
   logp(
-    `[${year}] WROTE ${out} ${(image.length / 1048576).toFixed(1)}MB — roads:${totalRoads} places:${totalPlaces} sha:${sha256.slice(0, 12)}`,
+    `[${String(year)}] work ${work}; format street; states ${states.join(",")}; source ${sourceName}; pool ${String(POOL)}, net ${String(NET)}`,
   );
 
-  if (!keepNdjson) rmSync(ndjsonDir, { recursive: true, force: true });
+  const tileDeg = TILE_DEG;
+  const build = new TigerDiscBuild({
+    year,
+    work: join(work, "stages"),
+    bucketDeg: BUCKET_DEG,
+    tileDeg,
+    keepStages: keepWork,
+    codes: shp ? "mtfcc" : "cfcc",
+    dpMeters,
+  });
+  // Per-stage wall/CPU/peak RSS (<iso>.json's `stages`); children report theirs too.
+  const clock = build.clock;
+  setStageClock(clock);
+  /** @template T
+   * @param {string} name
+   * @param {() => T | Promise<T>} fn
+   * @returns {Promise<T>} */
+  const elapsed = async (name, fn) => {
+    const w = performance.now();
+    const c = cpuMs();
+    const r = await fn();
+    clock.add(`${name} (elapsed)`, performance.now() - w, cpuMs() - c);
+    return r;
+  };
+
+  /** Every county built, `{st, c}` with `c` the five-digit FIPS. */
+  /** @type {{st: string, c: string}[]} */
+  const tasks = [];
+  /** Per-state names a shapefile county reads (place, county subdivision, county). */
+  /** @type {Map<string, ShpNames>} */
+  const shpNames = new Map();
+  /** A state's PLACE table, kept when its counties carry their own COUSUB files. */
+  /** @type {Map<string, DbfInput>} */
+  const shpPlaces = new Map();
+  /** Unknown MTFCCs on road edges (a shapefile year), code → edges left out. */
+  /** @type {Record<string, number>} */
+  const unknownMtfcc = {};
+  /** Prints a county's progress line every LOG_EVERY counties and at the last. */
+  let done = 0;
+  const countyDone = () => {
+    if (++done % LOG_EVERY === 0 || done === tasks.length)
+      logp(
+        `[${String(year)}]   ${String(done)}/${String(tasks.length)} counties; rss ${mb(sampleRss())}`,
+      );
+  };
+
+  // A record year: list every county, and for 1992 read every state's NAM,
+  // before any county; then one zip of RT files per county.
+  const rtPass = async () => {
+    /** @type {Partial<Record<string, string>>} */
+    const nam = {};
+    await elapsed("listing", () =>
+      pool(states, POOL, async (st) => {
+        if (year === 1992)
+          await archive
+            .get(namArchive(st), join(zipDir(st), "OtherFiles.zip"), async (z) => {
+              nam[st] = await member(z, `TGR92S${st}.NAM`);
+              if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no TGR92S${st}.NAM`);
+            })
+            .catch((/** @type {unknown} */ e) => {
+              throw new Error(`1992 ${st}: ${e instanceof Error ? e.message : String(e)}`);
+            });
+        const counties = await archive.counties(st);
+        for (const c of counties) tasks.push({ st, c });
+        logp(`[${String(year)}] state ${st}: ${String(counties.length)} counties`);
+      }),
+    );
+    tasks.sort((a, b) => (a.c < b.c ? -1 : 1));
+
+    await elapsed("county pass", () =>
+      pool(tasks, POOL, async ({ st, c }) => {
+        // A rejection page or a truncated body (HTTP 200) is no zip with an RT1:
+        // drop it and fetch again past the edge cache. A county still without
+        // one after the tries fails the build here, naming it.
+        const rt1 = recordFileName("1", year, st, c.slice(2));
+        const zip = await archive.get(
+          archive.path(st, c),
+          join(zipDir(st), `${c}.zip`),
+          async (z) => {
+            if ((await member(z, rt1)) === undefined) throw new Error(`zip has no ${rt1}`);
+          },
+        );
+        /** @type {Partial<Record<RecordType, string>>} */
+        const files = {};
+        for (const t of countyTypes(year)) {
+          const text = await member(zip, recordFileName(t, year, st, c.slice(2)));
+          if (text !== undefined) files[t] = text;
+          else if (t !== "1" && t !== "C")
+            logp(
+              `[${String(year)}]   ${c}: no ${recordFileName(t, year, st, c.slice(2))} (0 records)`,
+            );
+        }
+        if (year === 1992) files.NAM = nam[st] ?? "";
+        build.addCounty(st, c.slice(2), files);
+        if (!cache && !archive.inPlace) rmSync(zip, { force: true });
+        countyDone();
+      }),
+    );
+  };
+
+  // A shapefile year: list the states, read the national COUNTY file once
+  // and each state's PLACE and COUSUB files before its counties; then per
+  // county its EDGES, FACES, FEATNAMES and ADDR zips (shp-paths.ts).
+  /** @param {NonNullable<typeof shpArchive>} sa */
+  const shpPass = async (sa) => {
+    const spec = shpYear(year);
+    /** A fetched zip (checked to hold the layer's `.dbf`) and its member stem.
+     * @param {string} st
+     * @param {string} path */
+    const fetchLayer = async (st, path) => {
+      const stem = basename(path).replace(/\.zip$/i, "");
+      const zip = await sa.get(path, join(zipDir(st), basename(path)), async (z) => {
+        if (!(await listsMember(z, `${stem}.dbf`))) throw new Error(`zip has no ${stem}.dbf`);
+      });
+      return { zip, stem };
+    };
+    /** Drops a fetched zip unless it is cached or the mirror's own file.
+     * @param {string} zip */
+    const dropZip = (zip) => {
+      if (!cache && !sa.inPlace) rmSync(zip, { force: true });
+    };
+    /** A zip member's bytes; throws when the zip has none.
+     * @param {string} zip
+     * @param {string} name */
+    const need = async (zip, name) => {
+      const b = await memberBytes(zip, name);
+      if (b === undefined) throw new Error(`${zip}: no ${name}`);
+      return b;
+    };
+    /** A zip member as text (UTF-8, which the ASCII .cpg and .prj files are), or null.
+     * @param {string} zip
+     * @param {string} name */
+    const text = async (zip, name) => {
+      const b = await memberBytes(zip, name);
+      return b === undefined ? null : new TextDecoder().decode(b);
+    };
+    /** A layer's table: its `.dbf` and `.cpg`.
+     * @param {string} st
+     * @param {string} path
+     * @returns {Promise<DbfInput>} */
+    const table = async (st, path) => {
+      const { zip, stem } = await fetchLayer(st, path);
+      const t = { dbf: await need(zip, `${stem}.dbf`), cpg: await text(zip, `${stem}.cpg`) };
+      dropZip(zip);
+      return t;
+    };
+
+    /** Each state's COUNTY table: the national one, or (a year with none) the state's own.
+     * @type {Map<string, DbfInput>} */
+    const countyTables = new Map();
+    await elapsed("listing", async () => {
+      const national = await sa.countyFile();
+      const nationalTable = national === null ? null : await table("us", national);
+      await pool(states, POOL, async (st) => {
+        const found = await sa.counties(st);
+        const s = sa.state(st);
+        const counties = nationalTable ?? (await table(st, shpStateCountyPath(spec, st, null, s)));
+        countyTables.set(st, counties);
+        const place = await table(st, s.place);
+        // A state with no COUSUB file of its own (the nested years) reads
+        // each county's, so its names are read per county below.
+        if (s.cousub !== null)
+          shpNames.set(
+            st,
+            readShpNames(spec, st, { place, cousub: await table(st, s.cousub), county: counties }),
+          );
+        else shpPlaces.set(st, place);
+        for (const c of found) tasks.push({ st, c });
+        logp(`[${String(year)}] state ${st}: ${String(found.length)} counties`);
+      });
+    });
+    tasks.sort((a, b) => (a.c < b.c ? -1 : 1));
+
+    await elapsed("county pass", () =>
+      pool(tasks, POOL, async ({ st, c }) => {
+        /** @type {ShpCountyPaths} */
+        const l = sa.layers(st, c);
+        const e = await fetchLayer(st, l.edges);
+        const edges = {
+          dbf: await need(e.zip, `${e.stem}.dbf`),
+          cpg: await text(e.zip, `${e.stem}.cpg`),
+          shp: await need(e.zip, `${e.stem}.shp`),
+          prj: (await text(e.zip, `${e.stem}.prj`)) ?? "(no .prj)",
+        };
+        dropZip(e.zip);
+        /** @type {ShpCountyFiles} */
+        const files = {
+          edges,
+          faces: await table(st, l.faces),
+          featnames: l.featnames === null ? null : await table(st, l.featnames),
+          addr: l.addr === null ? null : await table(st, l.addr),
+        };
+        if (l.featnames === null) logp(`[${String(year)}]   ${c}: no FEATNAMES file (0 records)`);
+        if (l.addr === null) logp(`[${String(year)}]   ${c}: no ADDR file (0 records)`);
+        let names = shpNames.get(st);
+        if (names === undefined) {
+          const place = shpPlaces.get(st);
+          const county = countyTables.get(st);
+          if (place === undefined || l.cousub === null || county === undefined)
+            throw new Error(`${String(year)} ${c}: no COUSUB file for the state or the county`);
+          names = readShpNames(spec, st, { place, cousub: await table(st, l.cousub), county });
+        }
+        const a = build.clock.time("county assembly (shapefile read + assemble)", () =>
+          assembleShpCounty(files, spec, st, c.slice(2), names, { unknownCfcc: unknownMtfcc }),
+        );
+        build.addAssembled(st, c.slice(2), a);
+        countyDone();
+      }),
+    );
+  };
+
+  if (shpArchive) await shpPass(shpArchive);
+  else await rtPass();
+  const unknownCfcc = Object.fromEntries(
+    Object.entries({ ...build.endCounties(), ...unknownMtfcc }).sort((a, b) =>
+      a[0] < b[0] ? -1 : 1,
+    ),
+  );
+  for (const [code, n] of Object.entries(unknownCfcc))
+    logp(
+      `[${String(year)}] unknown ${shp ? "MTFCC" : "CFCC"} ${code}: ${String(n)} ${shp ? "edges" : "chains"} left out`,
+    );
+
+  const disc = join(work, "disc");
+  rmSync(disc, { recursive: true, force: true });
+  mkdirSync(disc, { recursive: true });
+  const volumeLabel = `${VOLUME_LABEL} ${String(year)}`;
+  const builtFrom = shp
+    ? `TIGER/Line Shapefiles ${String(year)}, states ${statesArg} (our reader; NAD83)`
+    : `TIGER/Line ${String(year)}, states ${statesArg} (our reader; NAD83)`;
+  logp(`[${String(year)}] street data…`);
+  const r = await elapsed("street data", () => build.buildStreets(disc, states, logp));
+  logp(
+    `[${String(year)}] streets: ${String(r.pass.tiles)} tiles, streets.bin ${mb(r.parts.streets)} (names ${mb(r.parts.streetsNames)}), graph.bin ${mb(r.parts.graph)}, lines.bin ${mb(r.parts.lines)}, address ${mb(r.parts.address)}; rss ${mb(sampleRss())}`,
+  );
+  for (const [st, n] of Object.entries(r.addressDropped))
+    logp(
+      `[${String(year)}]   ${String(n)} address entries in state ${st} left out (not on this disc)`,
+    );
+  const meta = discMeta({
+    format: "street",
+    year,
+    volumeLabel,
+    bbox: build.bbox,
+    builtFrom,
+    states,
+    classes: r.classes,
+    ...(shp ? { codes: /** @type {const} */ ("mtfcc") } : {}),
+  });
+  writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
+  /** The parts and counts in `<iso>.json`. */
+  const made = {
+    parts: r.parts,
+    classDisagree: r.pass.merge.classDisagree,
+    counts: {
+      routableChains: r.pass.chains - r.pass.drawnOnly,
+      drawnOnlyChains: r.pass.drawnOnly,
+      duplicatesMerged: r.pass.merge.duplicates,
+      provisionalMerged: r.pass.merge.provisionalMerged,
+      mergeResolved: r.pass.merge.mergeResolved,
+      graphNodes: r.graph.nodes,
+      graphEdges: r.graph.edges,
+      streetTiles: r.pass.tiles,
+      nudges: r.pass.nudges,
+      visitors: r.pass.visitors,
+      interiorNodePoints: r.pass.interiorNodePoints,
+      addressEntries: r.addressEntries,
+      addressDropped: r.addressDropped,
+      highways: r.highways,
+    },
+  };
+
+  mkdirSync(dirname(out), { recursive: true });
+  writingOut = true;
+  // This run's records replace an earlier build's: a stale sources list
+  // (from a UChicago-first build to the same path) would otherwise be what
+  // build-oracle.mjs checks against this disc.
+  for (const p of [`${out}.json`, `${out}.sources.json`]) rmSync(p, { force: true });
+  memProbe("before ISO");
+  // xorriso runs synchronously: its CPU is not this process's, so only wall
+  // time. The ISO replaces any at `out` (xorriso would append a session to
+  // it: iso-out.mjs).
+  clock.time("xorriso (ISO)", () => {
+    writeIsoReplacing({ volumeLabel, dir: disc, out });
+  });
+  const bytes = statSync(out).size;
+  const sha256 = clock.time("sha256", () => sha256File(out));
+  memProbe("ISO written");
+  // Accepted dictionary quirks (`CountyStats.quirks`), listed only when a
+  // county had one, so the record of a release without them is unchanged.
+  const { quirks: countyQuirks, byCfcc, ...rest } = build.totals;
+  // A shapefile disc's code counts are MTFCCs (ruling 2): `byMtfcc`.
+  const totals = { ...rest, [shp ? "byMtfcc" : "byCfcc"]: byCfcc };
+  // Boundary copies whose classes disagreed (county.ts `majorClassCode`)
+  // are quirks too, though only the bucket pass can see them.
+  /** @type {Record<string, number>} */
+  const quirks = { ...countyQuirks, ...made.classDisagree };
+  // The known archive gaps this disc shipped with (expected-counties.ts),
+  // by state, listed only when there is one, so other records are unchanged.
+  /** @type {Record<string, string[]>} */
+  const archiveGaps = {};
+  const built = new Set(tasks.map((t) => t.c));
+  for (const st of states) {
+    const lacking = archiveGap(year, st).filter((c) => !built.has(c));
+    if (lacking.length) archiveGaps[st] = lacking;
+  }
+  const record = {
+    year,
+    source: source.kind,
+    // Per file, where a UChicago-first build's archives really came from.
+    ...(fetchedFrom ? { sources: fetchedFrom.tally } : {}),
+    // Written only on a shapefile disc (and `levers` on any street disc
+    // whose tolerance was chosen), so a record year's record is unchanged.
+    ...(shp ? { codes: "mtfcc" } : {}),
+    ...(shp || dpFlag !== undefined ? { levers: { dpMeters } } : {}),
+    bytes,
+    sha256,
+    parts: made.parts,
+    counts: sortKeys({
+      counties: tasks.length,
+      ...totals,
+      ...(Object.keys(quirks).length ? { quirks } : {}),
+      ...(Object.keys(archiveGaps).length ? { archiveGaps } : {}),
+      unknownCfcc,
+      ...made.counts,
+    }),
+    peakRssMb: peakRssMb(),
+    tools,
+    stages: clock.report(),
+    pool: POOL,
+  };
+  writeFileSync(`${out}.json`, JSON.stringify(record, null, 2) + "\n");
+  // A UChicago-first build lists every archive it read, as a source
+  // manifest, so tiger/build-oracle.mjs can check a sample against Census
+  // before the disc is published.
+  if (fetchedFrom) {
+    const files = [...fetchedFrom.files].sort((a, b) => (a.path < b.path ? -1 : 1));
+    writeFileSync(`${out}.sources.json`, JSON.stringify({ year, files }, null, 2) + "\n");
+  }
+  logp(
+    `[${String(year)}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
+  );
+  writingOut = false; // finished: the disc stands whatever happens next
+  // The CD gate: over 650 MiB, the record stays for the
+  // measurement and the ISO goes, unless --allow-oversize keeps it.
+  const cd = cdVerdict(bytes, allowOversize);
+  if (cd.line !== null && cd.ok)
+    logp(`${basename(out)} ${cd.line} (kept by --allow-oversize: never publish it)`);
+  if (!cd.ok) {
+    console.error(`${basename(out)} ${cd.line ?? ""}`);
+    rmSync(out, { force: true });
+    if (keepWork) logp(`[${String(year)}] kept ${work}`);
+    else rmSync(work, { recursive: true, force: true });
+    process.exit(1);
+  }
+  if (keepWork) logp(`[${String(year)}] kept ${work}`);
+  else rmSync(work, { recursive: true, force: true });
 }
 
-// 50 states + DC (FIPS), skipping territories for the vintage tiers.
-function allStateFips() {
-  return [
-    "01",
-    "02",
-    "04",
-    "05",
-    "06",
-    "08",
-    "09",
-    "10",
-    "11",
-    "12",
-    "13",
-    "15",
-    "16",
-    "17",
-    "18",
-    "19",
-    "20",
-    "21",
-    "22",
-    "23",
-    "24",
-    "25",
-    "26",
-    "27",
-    "28",
-    "29",
-    "30",
-    "31",
-    "32",
-    "33",
-    "34",
-    "35",
-    "36",
-    "37",
-    "38",
-    "39",
-    "40",
-    "41",
-    "42",
-    "44",
-    "45",
-    "46",
-    "47",
-    "48",
-    "49",
-    "50",
-    "51",
-    "53",
-    "54",
-    "55",
-    "56",
-  ];
-}
+/** What a failed build undoes; set once main() has made its work directory. */
+let cleanUpFailure = () => {};
 
-if (import.meta.main) await main();
+// Any failure exits 1 at once, after cleaning up. Exiting here, rather than
+// letting the rejection end the process, also stops the pool's other
+// counties, which would otherwise keep reading until they finished.
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(e);
+    try {
+      cleanUpFailure();
+    } catch (c) {
+      console.error(`cleaning up after the failure failed too: ${String(c)}`);
+    }
+    process.exit(1);
+  }
+}

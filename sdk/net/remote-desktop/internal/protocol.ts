@@ -209,11 +209,13 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
       return null;
     const modifiers = sample.modifiers;
     if (modifiers !== undefined && !mods(modifiers)) return null;
-    if (
-      sample.pointerType !== undefined &&
-      !["mouse", "touch", "pen", "unknown"].includes(String(sample.pointerType))
-    )
-      return null;
+    if (sample.pointerType !== undefined) {
+      if (
+        typeof sample.pointerType !== "string" ||
+        !["mouse", "touch", "pen", "unknown"].includes(sample.pointerType)
+      )
+        return null;
+    }
     if (sample.primary !== undefined && typeof sample.primary !== "boolean") return null;
     if (
       sample.pressure !== undefined &&
@@ -222,7 +224,7 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
       return null;
     if (
       [sample.movementX, sample.movementY].some(
-        (n) => n !== undefined && (!finite(n) || Math.abs(n as number) > 8192),
+        (n) => n !== undefined && (!finite(n) || Math.abs(n) > 8192),
       )
     )
       return null;
@@ -239,8 +241,8 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
         ...(sample.pointerType === undefined
           ? {}
           : { pointerType: sample.pointerType as DesktopPointerSample["pointerType"] }),
-        ...(sample.primary === undefined ? {} : { primary: sample.primary as boolean }),
-        ...(sample.pressure === undefined ? {} : { pressure: sample.pressure as number }),
+        ...(sample.primary === undefined ? {} : { primary: sample.primary }),
+        ...(sample.pressure === undefined ? {} : { pressure: sample.pressure }),
         ...(sample.movementX === undefined ? {} : { movementX: sample.movementX as number }),
         ...(sample.movementY === undefined ? {} : { movementY: sample.movementY as number }),
         ...(modifiers === undefined
@@ -264,7 +266,10 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
       !mods(sample.modifiers)
     )
       return null;
-    if (sample.unit !== undefined && !["pixel", "line", "page"].includes(String(sample.unit)))
+    if (
+      sample.unit !== undefined &&
+      (typeof sample.unit !== "string" || !["pixel", "line", "page"].includes(sample.unit))
+    )
       return null;
     if (
       sample.lineStep !== undefined &&
@@ -292,7 +297,7 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
           meta: modifiers.meta,
         },
         ...(sample.unit === undefined ? {} : { unit: sample.unit as DesktopWheelSample["unit"] }),
-        ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep as number }),
+        ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep }),
       },
     };
   }

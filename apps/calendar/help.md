@@ -36,9 +36,13 @@ Keep track of events and reminders, in month, week, day, or agenda views.
   in the Calendars list with its own color. Its events are read-only and do not
   affect your availability or meeting presence.
 - Calendar checks for updates when it opens, every 15 minutes, on **Refresh**,
-  and when a Neighbors folder change reaches this desktop. If the publisher is
-  offline or removes the file, Calendar keeps the last good copy and shows
-  when it was fetched. **Unsubscribe…** moves only your cached folder to Trash.
+  and when a Neighbors folder change reaches this desktop. To read the file it
+  mounts the publisher's shared folder when it opens and on **Refresh**
+  (it shows in Filer's sidebar while Calendar runs) and lets go when it quits.
+  If you eject that folder, updates pause until you open Calendar or choose
+  **Refresh**. If the publisher is offline or removes the file, Calendar keeps
+  the last good copy and shows when it was fetched. **Unsubscribe…** moves
+  only your cached folder to Trash.
 - A subscription follows the publisher's computer name and file path. If they
   rename the computer or move the file, subscribe to the new path again.
 
@@ -130,9 +134,9 @@ Calendar can be driven from scripts — see the
 
 ## Shared calendars
 
-- **My Calendar** stays private under `/Home/Library/Calendar`. Create another
+- **My Calendar** stays private under `/Home/Library/calendar`. Create another
   calendar with the plus beside **Calendars**. Its folder is visible in Filer
-  under `/Home/Library/Calendar/<Name>`; its event files are the calendar.
+  under `/Home/Library/calendar/<Name>`; its event files are the calendar.
 - Right-click a calendar to share it through YorePost, copy its invite link,
   change its color or name, or stop sharing. A recipient opens the YorePost
   card and chooses **Add to Calendar**. The folder then syncs over YoreNet,

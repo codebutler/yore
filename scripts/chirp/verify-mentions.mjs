@@ -9,6 +9,7 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 
+/** @type {Error[]} */
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
 page.on("console", (m) => {
@@ -33,6 +34,7 @@ async function checkBsod() {
   return false;
 }
 
+/** @param {string} msg */
 function fail(msg) {
   console.error("FAIL — " + msg);
   return true;
@@ -70,7 +72,7 @@ if (!mentionCount) {
 }
 const mentionText = await win.locator(".chirp-mention").first().textContent();
 if (mentionText.trim() !== "@Bob") {
-  fail("mention text wrong: " + mentionText);
+  fail("mention text wrong: " + String(mentionText));
   await browser.close();
   process.exit(1);
 }
@@ -85,7 +87,7 @@ if (!hashtagCount) {
 }
 const hashtagText = await win.locator(".chirp-hashtag").first().textContent();
 if (hashtagText.trim() !== "#p2p") {
-  fail("hashtag text wrong: " + hashtagText);
+  fail("hashtag text wrong: " + String(hashtagText));
   await browser.close();
   process.exit(1);
 }
@@ -127,7 +129,7 @@ await page.waitForTimeout(300);
 const ta = win.locator(".chirp-compose-text");
 await ta.fill(""); // clear
 await ta.click();
-await ta.type("@Al");
+await ta.pressSequentially("@Al");
 
 // Wait for the popover
 const pop = page.locator(".chirp-mention-pop");
@@ -143,7 +145,7 @@ if (!popVisible) {
   // In a real session with peers, autocomplete works.
 } else {
   const itemText = await pop.locator(".chirp-mention-pop-item").first().textContent();
-  console.log("popover item: " + itemText + " ✓");
+  console.log("popover item: " + String(itemText) + " ✓");
 
   // Click the first item and verify insertion
   await pop.locator(".chirp-mention-pop-item").first().click();

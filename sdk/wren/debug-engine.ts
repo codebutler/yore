@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "./invariants.ts";
 // The worker half of the Wren debugger (Wrench W2, F18). It runs on the VM's
 // own thread, inside the hooks of vendor/wren/wren_host.c: `poll` answers the
 // line hook's periodic check for pause requests and breakpoint edits, and
@@ -127,9 +128,9 @@ export function createDebugEngine(
 
   function variable(fields: string[]): WrenDebugVariable {
     return {
-      name: fields[0]!,
-      type: fields[1]!,
-      value: fields[2]!,
+      name: checkedInvariant(fields[0], "required fields[0]"),
+      type: checkedInvariant(fields[1], "required fields[1]"),
+      value: checkedInvariant(fields[2], "required fields[2]"),
       children: Number(fields[3]) || 0,
     };
   }
@@ -178,13 +179,21 @@ export function createDebugEngine(
     if (result !== "0") {
       // The value is the error: a compile message, or the runtime error
       // (a string, shown quoted).
-      const message = type === "String" ? value!.replace(/^"|"$/g, "") : value!;
+      const message =
+        type === "String"
+          ? checkedInvariant(value, "required value").replace(/^"|"$/g, "")
+          : checkedInvariant(value, "required value");
       return { ok: false, kind: result === "1" ? "compile" : "runtime", message };
     }
     const index = Number(handle);
     return {
       ok: true,
-      value: variable(["", type!, value!, children!]),
+      value: variable([
+        "",
+        checkedInvariant(type, "required type"),
+        checkedInvariant(value, "required value"),
+        checkedInvariant(children, "required children"),
+      ]),
       ref: index >= 0 ? { root: { kind: "result", handle: index }, path: [] } : null,
     };
   }
@@ -254,17 +263,17 @@ export function createDebugEngine(
       syncBreakpoints();
       module.wren_debug_arm(id, armed ? 1 : 0, armed && stepInto ? 1 : 0);
       lastPoll = -1;
-      trace(`arm(${armed}) stepInto=${stepInto} pauseWordWas=${pending}`);
+      trace(`arm(${String(armed)}) stepInto=${String(stepInto)} pauseWordWas=${String(pending)}`);
     },
     poll() {
       syncBreakpoints();
       const pause = Atomics.load(words, PAUSE);
-      if (pause !== lastPoll) trace(`poll pause=${pause}`);
+      if (pause !== lastPoll) trace(`poll pause=${String(pause)}`);
       lastPoll = pause;
       return pause;
     },
     stop(reason, line, context) {
-      trace(`stop reason=${STOP_REASONS[reason] ?? reason} line=${line}`);
+      trace(`stop reason=${String(STOP_REASONS[reason] ?? reason)} line=${String(line)}`);
       Atomics.store(words, PAUSE, 0);
       // Cleared before the report, so a resume can never be lost to it.
       Atomics.store(words, RESUME, 0);

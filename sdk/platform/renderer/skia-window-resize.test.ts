@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import type { WindowFrameOptions } from "./window-frame-contract.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,10 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 function fixture(options: Partial<WindowFrameOptions> = {}) {
-  const surface = kit.MakeSurface(80, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 80),
+    "skia-window-resize.test.ts:16: expected kit.MakeSurface(80, 80)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({

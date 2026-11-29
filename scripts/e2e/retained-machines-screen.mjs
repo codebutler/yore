@@ -11,12 +11,13 @@ const shot = process.env.YORE_E2E_SHOT || "/tmp/pc-950-retained-machines-screen.
 const windowShot =
   process.env.YORE_E2E_WINDOW_SHOT || "/tmp/pc-950-retained-machines-screen-window.png";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 async function launchMock() {
   await page.evaluate(async () => {
@@ -50,8 +51,13 @@ try {
   const canvas = vm.locator("canvas");
   await canvas.waitFor();
   const snapshot = await canvas.evaluate((element) => {
+    if (!(element instanceof HTMLCanvasElement))
+      throw new Error("VM canvas is not a canvas element");
     const canvasBox = element.getBoundingClientRect();
-    const windowElement = element.closest(".yore-window") || element.getRootNode().host;
+    const root = element.getRootNode();
+    const windowElement =
+      element.closest(".yore-window") || (root instanceof ShadowRoot ? root.host : null);
+    if (!windowElement) throw new Error("VM window is missing");
     const windowBox = windowElement.getBoundingClientRect();
     return {
       backing: { width: element.width, height: element.height },
@@ -73,7 +79,9 @@ try {
 
   if (!referenceOnly) {
     await page.evaluate(() =>
-      import("/sdk/system/apps.ts").then((registry) => registry.killApp("machines")),
+      import("/sdk/system/apps.ts").then((registry) => {
+        registry.killApp("machines");
+      }),
     );
     await vm.waitFor({ state: "hidden", timeout: 20_000 });
     vm = await launchMock();

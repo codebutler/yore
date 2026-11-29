@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "./testing/required.ts";
 import { test, expect } from "bun:test";
 import {
   tokenize,
@@ -43,7 +44,12 @@ test("shardKey buckets by first letter, non-letters into 0", () => {
 test("shardsForTerms groups deduped terms by shard", () => {
   const by = shardsForTerms(["apple", "art", "banana", "apple"]);
   expect([...by.keys()].sort()).toEqual(["a", "b"]);
-  expect(by.get("a")!.sort()).toEqual(["apple", "art"]);
+  expect(
+    requiredFixtureValue(
+      by.get("a"),
+      'shardsForTerms groups deduped terms by shard requires by.get("a")',
+    ).sort(),
+  ).toEqual(["apple", "art"]);
   expect(by.get("b")).toEqual(["banana"]);
 });
 
@@ -53,7 +59,7 @@ test("STOPWORDS contains common words but not content words", () => {
 });
 
 // ── rankDocs ────────────────────────────────────────────────────────────
-function postingsTable(map: Record<string, Record<number, number>>) {
+function postingsTable(map: Partial<Record<string, Record<number, number>>>) {
   // map: term → { docId: tf }
   return (term: string): Map<number, number> | undefined => {
     const e = map[term];

@@ -1,6 +1,14 @@
 import { Box, Checkbox, Radio, Text } from "../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
-import { mkdir, moveToTrash, readText, stat, uniqueName, write } from "../../sdk/system/files.ts";
+import {
+  mkdir,
+  moveToTrash,
+  readText,
+  stat,
+  uniqueName,
+  write,
+  folder as namedFolder,
+} from "../../sdk/system/files.ts";
 import { publicIdentity } from "../../sdk/system/identity.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
@@ -15,6 +23,7 @@ import { serializeCalendar, type IcsOptions } from "./ics.ts";
 import { getAllSync, type CalendarFolder } from "./store.ts";
 import { traceCalendar } from "./debug.ts";
 import { forgetPublication, stalePublicationIds } from "./publication-guards.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export interface Published {
   path: string;
@@ -38,7 +47,7 @@ export function published(): Record<string, Published> {
   return result;
 }
 
-const save = (value: Record<string, Published>) =>
+const save = (value: Record<string, Published>) => {
   setAppValue(
     "calendar",
     "published",
@@ -49,10 +58,14 @@ const save = (value: Record<string, Published>) =>
       ]),
     ),
   );
+};
 const safeName = (name: string) => name.replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() || "Calendar";
 
 export function publicationIsShared(path: string): boolean {
-  return fileSharing.get() && sharedFolders.get().some((root) => path.startsWith(`/Home${root}/`));
+  return (
+    fileSharing.get() &&
+    sharedFolders.get().some((root) => path.startsWith(`${namedFolder("home")}${root}/`))
+  );
 }
 
 export async function publishCalendar(folder: CalendarFolder): Promise<boolean> {
@@ -119,12 +132,13 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
   }
   if (!fileSharing.get()) await setFileSharing(true);
   if (!sharedFolders.get().length) {
-    await mkdir("/Home/Shared");
+    await mkdir(namedFolder("shared"));
     await shareFolder("/Shared");
   }
   const roots = sharedFolders.get();
   const root = roots.includes("/Shared") ? "/Shared" : roots[0];
-  const dir = `/Home${root}/Calendars`;
+  if (root === undefined) throw new Error("No shared folder is available for calendars");
+  const dir = `${namedFolder("home")}${root}/Calendars`;
   const existing = await stat(dir);
   if (existing && existing.type !== "folder")
     throw new Error(`${dir} is a file. Move or rename it before publishing.`);
@@ -185,7 +199,7 @@ export async function republishAll(folders: CalendarFolder[]): Promise<void> {
     }
   }
   for (const folder of folders) {
-    const setting = settings[folder.id];
+    const setting = propertyAt(settings, folder.id);
     if (setting && !folder.subscription) {
       try {
         await writePublication(folder, setting);
@@ -198,5 +212,7 @@ export async function republishAll(folders: CalendarFolder[]): Promise<void> {
 
 export async function stopPublishing(id: string): Promise<void> {
   const settings = published();
-  await forgetPublication(id, settings, moveToTrash, () => save(settings));
+  await forgetPublication(id, settings, moveToTrash, () => {
+    save(settings);
+  });
 }

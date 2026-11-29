@@ -11,7 +11,7 @@
 // the wire with NIP-01 via sdk/system/nostr.ts — this leaf stays for unit tests
 // until that cutover deletes the mesh path.)
 
-import { ChirpEvent } from "../store.js";
+import type { ChirpEvent } from "../store.ts";
 import { verify } from "../../../sdk/system/identity.ts";
 import { bytesToHex } from "../../../sdk/std/hex.ts";
 import { canonicalJson } from "../../../sdk/std/canonical.ts";
@@ -87,7 +87,7 @@ export async function makeEvent(
 
 // True iff `id` matches the canonical body AND `sig` is a valid Schnorr
 // signature by `author` over the canonical signed body.
-export async function verifyEvent(event: Record<string, unknown>) {
+export async function verifyEvent(event: Record<string, unknown> | null | undefined) {
   try {
     if (!event || typeof event.sig !== "string" || typeof event.author !== "string") return false;
     if (event.id !== (await eventId(event))) return false;
@@ -101,7 +101,7 @@ export async function verifyEvent(event: Record<string, unknown>) {
 // A mention/hashtag token: the sigil, then 1–32 word chars, not preceded
 // by a word char (so emails like a@b don't match). Returns lowercased
 // unique values in first-seen order.
-function parseTokens(text: string, sigil: string) {
+function parseTokens(text: unknown, sigil: string) {
   if (typeof text !== "string") return [];
   const re = new RegExp(`(^|[^\\w])\\${sigil}([A-Za-z0-9_]{1,32})`, "g");
   const out = [];
@@ -119,11 +119,11 @@ function parseTokens(text: string, sigil: string) {
   return out;
 }
 
-export function parseMentions(text: string) {
+export function parseMentions(text: unknown) {
   return parseTokens(text, "@");
 }
 
-export function parseHashtags(text: string) {
+export function parseHashtags(text: unknown) {
   return parseTokens(text, "#");
 }
 
@@ -133,19 +133,20 @@ export function parseHashtags(text: string) {
 // against the post text. Replies and non-post kinds never match (search is for
 // discovering posts, not threads). Pure → bun-testable, reused by the relay
 // store query and the in-app local search.
-export function matchesQuery(event: ChirpEvent, query: string) {
+// Cached rows can carry legacy text values. Search retains its existing native
+// String normalization; this view does not widen the signed event protocol.
+type SearchableEvent = Omit<ChirpEvent, "text"> & { text?: unknown };
+export function matchesQuery(event: SearchableEvent | null | undefined, query: unknown) {
   if (!event || event.kind !== EVENT_KINDS.POST || event.replyTo) return false;
-  const q = String(query || "")
-    .trim()
-    .toLowerCase();
+  const rawQuery: unknown = query || "";
+  const q = String(rawQuery).trim().toLowerCase();
   if (!q) return false;
   if (q.startsWith("#")) {
     const tag = q.slice(1);
     return tag.length > 0 && parseHashtags(event.text || "").includes(tag);
   }
-  return String(event.text || "")
-    .toLowerCase()
-    .includes(q);
+  const text: unknown = event.text || "";
+  return String(text).toLowerCase().includes(q);
 }
 
 // Clamp a raw profile object to the signed-and-stored shape. Pure: same input

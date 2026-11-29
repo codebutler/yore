@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { createTestVM } from "../../test-vm.ts";
 
@@ -23,7 +25,7 @@ describe("wren-testie/testie", () => {
     expect(out).toContain("[skip] later");
     expect(out).toContain("expect(received).toEqual(expected)");
     expect(out).toContain("Tests:  1 failed, 1 skipped, 1 passed, 3 total");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("with a runner bound, run() hands over the plan and TestieHost_ drives each test", async () => {
@@ -63,22 +65,27 @@ describe("wren-testie/testie", () => {
     expect(await vm.interpret("TestieHost_.finish_(0)", { library: true })).toBe(0);
     // The default reporter is silent under a runner: results stream from the host.
     expect(vm.output()).toBe("");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test('a {"timeout": ms} option reaches the plan; unknown options are ignored', async () => {
     const plans: { timeout: number | null }[] = [];
     const vm = await createTestVM({
       stdlib: true,
-      methods: { "testing.suite": (arg) => (plans.push(JSON.parse(arg)), "driven") },
+      methods: {
+        "testing.suite": (arg) => {
+          plans.push(z.looseObject({ timeout: z.number().nullable() }).parse(JSON.parse(arg)));
+          return "driven";
+        },
+      },
     });
     expect(
       await vm.interpret(`import "wren-testie/testie" for Testie
 Testie.test("Slow", {"timeout": 12000, "colour": "blue"}) {|it| it.test("x") {} }
 `),
     ).toBe(0);
-    expect(plans[0]!.timeout).toBe(12000);
-    vm.dispose();
+    expect(plans[0].timeout).toBe(12000);
+    await vm.dispose();
   });
 
   test("a user reporter receives upstream's call order with a String fiber.error", async () => {
@@ -117,7 +124,7 @@ s.run()
     await vm.interpret("TestieHost_.finish_(0)", { library: true });
     // start(n) counts skipped tests too, as upstream's run() does.
     expect(vm.output()).toBe("new S\nstart 3\nsection c\nsuccess a\nfail b true\nskip d\ndone\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("failed_(s, t) reads the failure from the host, so any message text arrives intact", async () => {
@@ -147,7 +154,7 @@ Testie.test("S", {"reporter": Rec}) {|it| it.test("a") { Fiber.abort("no") } }
     vm.reset();
     expect(await vm.interpret("TestieHost_.failed_(0, 0)", { library: true })).toBe(0);
     expect(vm.output()).toBe(`fail a [${message}] 7\n`);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("an Expect failure that toAbortWith/toNotAbort catches posts no record", async () => {
@@ -177,7 +184,7 @@ Testie.test("S") {|it|
         actual: "`expect(received).toEqual(expected)\n\nExpected: 2\nReceived: 1`",
       },
     ]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("an empty suite runs, locally and under a runner", async () => {
@@ -187,16 +194,21 @@ Testie.test("Empty") {|it| }
     const local = await createTestVM({ stdlib: true });
     expect(await local.interpret(source)).toBe(0);
     expect(local.output()).toContain("Tests:  0 passed, 0 total");
-    local.dispose();
+    await local.dispose();
     const plans: unknown[] = [];
     const vm = await createTestVM({
       stdlib: true,
-      methods: { "testing.suite": (arg) => (plans.push(JSON.parse(arg)), "driven") },
+      methods: {
+        "testing.suite": (arg) => {
+          plans.push(z.looseObject({ timeout: z.number().nullable() }).parse(JSON.parse(arg)));
+          return "driven";
+        },
+      },
     });
     expect(await vm.interpret(source)).toBe(0);
     expect(plans).toEqual([{ name: "Empty", timeout: null, tests: [] }]);
     expect(await vm.interpret("TestieHost_.finish_(0)", { library: true })).toBe(0);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("TapReporter prints TAP, with the failing line from the runner", async () => {
@@ -221,7 +233,13 @@ Testie.test("T", {"reporter": TapReporter}) {|do, skip|
     ).toBe(0);
     await vm.interpret("TestieHost_.run_(0, 0)", { library: true });
     expect(await vm.interpret("TestieHost_.run_(0, 1)", { library: true })).toBe(2);
-    failure = { message: vm.errors().find((e) => e.type === 1)!.message, line: 5 };
+    failure = {
+      message: requireFixture(
+        vm.errors().find((e) => e.type === 1),
+        "testie.test.ts:224: expected vm.errors().find((e) => e.type === 1)",
+      ).message,
+      line: 5,
+    };
     await vm.interpret("TestieHost_.failed_(0, 1)", { library: true });
     await vm.interpret("TestieHost_.run_(0, 2)", { library: true });
     await vm.interpret("TestieHost_.finish_(0)", { library: true });
@@ -241,6 +259,6 @@ Testie.test("T", {"reporter": TapReporter}) {|do, skip|
         "",
       ].join("\n"),
     );
-    vm.dispose();
+    await vm.dispose();
   });
 });

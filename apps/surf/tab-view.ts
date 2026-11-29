@@ -26,6 +26,7 @@
 // could; a typed address or a Reload fetches it from the desktop
 // (`fetchSourceText`).
 
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { after } from "../../sdk/std/timers.ts";
 import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
 import {
@@ -81,7 +82,7 @@ export interface SurfTabOptions {
   /** The tab's name in traces (its id). */
   readonly name: string;
   /** The page asked for a new window (target=_blank, a middle-click). */
-  openTab(url: string): void;
+  openTab(url: string): unknown;
   /** Wait for layout to settle before the engine reads its size (two frames
    *  in the browser; tests pass an immediate one). */
   readonly frames?: () => Promise<void>;
@@ -154,6 +155,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   // web becomes reachable (see the onReady / networkState subscriptions).
   let pendingReload: string | null = null;
   let disposed = false;
+  const readDisposed = () => disposed;
 
   const label = signal<string | null>(null);
   const loading = signal(false);
@@ -178,6 +180,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   /** The engine load waiting for this tab to be shown and mounted. */
   let queued: { url: string; pubkey: string | null } | null = null;
   let flushing = false;
+  const readQueued = () => queued;
 
   /** The page's own label, kept while its source is showing: the engine
    *  does not announce an unchanged title again when the page comes back. */
@@ -186,7 +189,9 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     label.set(value);
     if (untrack(() => showingPage.get())) pageLabel = value;
   };
-  const setLoading = (value: boolean) => loading.set(value);
+  const setLoading = (value: boolean) => {
+    loading.set(value);
+  };
 
   function paintAddress(): void {
     address.set(displayUrl(history.current()));
@@ -242,14 +247,18 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
         setLabel(cur?.hostname || cur?.url || null);
       }
     })
-    .onLocation(({ location, change }) => recordEngineLocation(location, change))
+    .onLocation(({ location, change }) => {
+      recordEngineLocation(location, change);
+    })
     .onTitle((title) => {
       if (showingPage.get() && title) setLabel(title);
     })
     .onNewWindow((url) => {
-      void openRequestedLink(url);
+      launch(() => openRequestedLink(url));
     })
-    .onConsole((level, text) => appendConsole(level, text))
+    .onConsole((level, text) => {
+      appendConsole(level, text);
+    })
     .park();
 
   const sourceView = new CodeEditor().readOnly(true).lineNumbers().absolute().inset(0).hidden();
@@ -262,9 +271,32 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     .child(messageView)
     .child(engineView)
     .child(sourceView);
-  pane.own(() => api.dispose());
+  pane.own(() => {
+    api.dispose();
+  });
 
-  async function openRequestedLink(url: string): Promise<void> {
+  function launch(operation: () => Promise<unknown>): void {
+    // Tab callbacks may move or dispose their pane synchronously; retain the
+    // actual environment before invoking them, including opaque openTab work.
+    const owner = mountedEnvironmentOf(pane);
+    const completion = operation();
+    if (owner) owner.retirement.own(completion);
+    else {
+      void completion.catch((error: unknown) => {
+        try {
+          console.error("[surf-tabs] detached operation failed:", error);
+        } catch {
+          /* diagnostic only */
+        }
+      });
+    }
+  }
+
+  function launchLoad(url: string): void {
+    launch(() => load(url));
+  }
+
+  async function openRequestedLink(url: string): Promise<unknown> {
     // A page may not open a view-source: tab (other browsers refuse it too):
     // only the user does, by typing one or choosing View Source.
     if (isViewSource(url)) return;
@@ -286,6 +318,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
       await alertDialog("This proof could not be loaded.", { title: "Signature Inspector" });
     }
+    return;
   }
 
   // Only a shown page's engine is unparked (laid out and on screen).
@@ -379,10 +412,10 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
       // placed (just shown, or just moved) gets a few more frames.
       for (let tries = 0; tries < 30; tries++) {
         await frames();
-        if (disposed || !shown.get()) return;
+        if (readDisposed() || !shown.get()) return;
         if (engineView.lifecycle === "mounted") break;
       }
-      const load = queued;
+      const load = readQueued();
       if (!load || engineView.lifecycle !== "mounted") {
         dbg(serial, "held", load?.url, "not mounted");
         return;
@@ -535,6 +568,12 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   // Native status screens are overlays, not documents in Gecko's history.
   // Back dismisses an unsuccessful address before stepping the engine. This
   // keeps POST bodies and scroll positions in the engine's session history.
+  function currentHistoryEntry(): Current {
+    const entry = history.current();
+    if (!entry) throw new TypeError("Surf history no longer contains the current page");
+    return entry;
+  }
+
   async function goBack(): Promise<void> {
     geckoDebug("Surf back", {
       current: history.current()?.url,
@@ -544,10 +583,10 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     });
     pendingReload = null;
     if (overPage()) {
-      requestedUrl = history.current()!.url;
+      requestedUrl = currentHistoryEntry().url;
       showPage();
       paintAddress();
-      setLabel(history.current()!.hostname || requestedUrl);
+      setLabel(currentHistoryEntry().hostname || requestedUrl);
       return;
     }
     const from = history.current();
@@ -615,7 +654,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   // a peer appeared).
   onCleanup(
     onReady(() => {
-      if (pendingReload) void load(pendingReload);
+      if (pendingReload) launchLoad(pendingReload);
     }),
   );
   // A cancelled/failed dial turns a pending "Connecting…" into a real offline
@@ -623,7 +662,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   onCleanup(
     networkState.on((next: string, prev: string | undefined) => {
       if (prev === undefined) return;
-      if (next === "online" && pendingReload) void load(pendingReload);
+      if (next === "online" && pendingReload) launchLoad(pendingReload);
       else if (next === "offline" && pendingReload) {
         pendingReload = null;
         showMessage("You're offline", "Connect to YoreNet to browse the peer web.");
@@ -661,13 +700,16 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     },
     async pageSource() {
       if (!showingPage.get()) throw new Error("No page is showing");
-      const answer = JSON.parse(await engineView.evaluate(PAGE_SOURCE)) as {
-        status?: number;
-        text?: string;
-        error?: string;
-      };
-      if (answer.error !== undefined || typeof answer.text !== "string")
-        throw new Error(answer.error ?? "The page did not answer");
+      const answer: unknown = JSON.parse(await engineView.evaluate(PAGE_SOURCE));
+      if (typeof answer !== "object" || answer === null)
+        throw new TypeError("The page returned an invalid source response");
+      if ("error" in answer && answer.error !== undefined) {
+        if (typeof answer.error !== "string")
+          throw new TypeError("The page returned a non-text source error");
+        throw new Error(answer.error);
+      }
+      if (!("text" in answer) || typeof answer.text !== "string")
+        throw new Error("The page did not answer");
       return answer.text;
     },
     viewSourceAddress() {
@@ -686,7 +728,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
       if (disposed || untrack(() => shown.get()) === next) return;
       dbg(serial, next ? "shown" : "hidden");
       shown.set(next);
-      if (next) void flushLoad();
+      if (next) launch(() => flushLoad());
     },
     dispose() {
       if (disposed) return;

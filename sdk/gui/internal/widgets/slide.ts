@@ -28,6 +28,7 @@ import {
   type KeyStrokeSample,
   type MotionFrame,
 } from "./widget.ts";
+import { itemAt } from "../../../std/array.ts";
 
 export type {
   SlideBackground,
@@ -409,7 +410,7 @@ export class Slide extends Widget {
   /** Puts a card's layers in `target`: the background's paint and objects,
    *  then the card's. */
   #fill(target: Box, document: SlideDocument, index: number): void {
-    const card = document.cards[index];
+    const card = itemAt(document.cards, index);
     const leaving = [...target.childNodes];
     const dispose = () => {
       for (const old of leaving) if (old.parent !== target) old.dispose();
@@ -433,7 +434,9 @@ export class Slide extends Widget {
           .top(object.y)
           .w(object.width)
           .h(object.height)
-          .onPress(() => this.#press(object.id, which)),
+          .onPress(() => {
+            this.#press(object.id, which);
+          }),
       ),
     ];
     target.replaceChildren([

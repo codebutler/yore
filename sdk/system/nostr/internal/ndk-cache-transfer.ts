@@ -82,8 +82,8 @@ function validRow(value: unknown): asserts value is NdkCacheRow {
     !Array.isArray(key) ||
     key.length !== 2 ||
     key.some((part) => typeof part !== "string" || !part) ||
-    row[keyPath[0]!] !== key[0] ||
-    row[keyPath[1]!] !== key[1]
+    row[keyPath[0]] !== key[0] ||
+    row[keyPath[1]] !== key[1]
   ) {
     throw new TypeError("NDK cache compound key differs from its row");
   }

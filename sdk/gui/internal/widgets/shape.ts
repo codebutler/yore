@@ -34,7 +34,7 @@ export type { ShapeFigure } from "../shape-geom.ts";
  * var rule = Shape.new("horizontalLine").strokeWidth(2)
  * ```
  *
- * @wren-control icon=wrench-shape size=80x60 min=4x4 omit=enabled,background,foreground,font,tooltip,Click,DoubleClick,MouseDown,MouseUp,MouseMove,KeyDown,KeyUp,Focus,Blur
+ * @wren-control icon=wrench-shape size=80x60 min=4x4 omit=enabled,background,foreground,font,tooltip,Click,DoubleClick,MouseDown,MouseUp,MouseMove,KeyDown,KeyUp,Focus,Blur order=160
  * @wren-category Pictures
  */
 export class Shape extends Drawn {

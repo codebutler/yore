@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   createUplink,
@@ -20,7 +21,12 @@ function harness() {
   const drain = () => {
     const out = [];
     for (let f = up.wire.peek(); f; f = up.wire.peek()) {
-      out.push(decodeFrame(f)!);
+      out.push(
+        requiredFixtureValue(
+          decodeFrame(f),
+          "apps/wine/worker/uplink.test.ts requires decodeFrame(f)",
+        ),
+      );
       up.wire.commit();
     }
     return out;

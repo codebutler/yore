@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // The native desktop's camera host (sdk/platform/camera.ts) over the native
 // library's camera (skia/camera.mm): SDL3 frames as RGBA copies, Apple
 // Vision's person mask computed off this thread. Every call is a short copy
@@ -17,6 +18,7 @@ import type {
   CameraSegmentation,
 } from "../camera.ts";
 import { nativeCameraError as named, waitForCameraPermission } from "./camera-permission.ts";
+import { promiseFrom } from "../../std/promise.ts";
 
 interface CameraSymbols {
   ys_error(): { toString(): string };
@@ -103,21 +105,35 @@ export function createNativeCameraHost(
       get loading() {
         return segmenting && !mask;
       },
-      async mask() {
-        if (!handle || !segmenting) return null;
-        const bytes = s.ys_camera_mask(handle, info, info);
-        if (bytes) mask = { width: info[0]!, height: info[1]!, data: take(bytes) };
-        else if (failure()) throw named(failure());
-        return mask;
+      mask() {
+        return promiseFrom(() => {
+          if (!handle || !segmenting) return null;
+          const bytes = s.ys_camera_mask(handle, info, info);
+          if (bytes)
+            mask = {
+              width: checkedInvariant(info[0], "camera width"),
+              height: checkedInvariant(info[1], "camera height"),
+              data: take(bytes),
+            };
+          else if (failure()) throw named(failure());
+          return mask;
+        });
       },
     };
     return {
-      async frame() {
-        if (!handle) return null;
-        const bytes = s.ys_camera_frame(handle, info, info);
-        if (bytes) last = { width: info[0]!, height: info[1]!, data: take(bytes) };
-        else if (failure()) throw named(failure());
-        return last;
+      frame() {
+        return promiseFrom(() => {
+          if (!handle) return null;
+          const bytes = s.ys_camera_frame(handle, info, info);
+          if (bytes)
+            last = {
+              width: checkedInvariant(info[0], "camera width"),
+              height: checkedInvariant(info[1], "camera height"),
+              data: take(bytes),
+            };
+          else if (failure()) throw named(failure());
+          return last;
+        });
       },
       segmentation,
       close: release,

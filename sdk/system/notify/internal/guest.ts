@@ -22,8 +22,23 @@ export function notifyGuest(
   });
   body.text(text);
   if (opts.actions?.length)
-    toast.child(actionRow(opts.actions, (_label, index) => onAction(index), dismiss));
+    toast.child(
+      actionRow(
+        opts.actions,
+        (_label, index) => {
+          onAction(index);
+        },
+        dismiss,
+      ),
+    );
   const timeout = opts.timeout ?? 4500;
-  if (timeout > 0) setTimeout(() => dismiss(1), timeout);
-  return { dismiss: () => dismiss(3) };
+  if (timeout > 0)
+    setTimeout(() => {
+      dismiss(1);
+    }, timeout);
+  return {
+    dismiss: () => {
+      dismiss(3);
+    },
+  };
 }

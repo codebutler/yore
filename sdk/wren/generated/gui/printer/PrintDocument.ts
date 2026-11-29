@@ -19,6 +19,7 @@ export const PrintDocument = defineClass("PrintDocument", {
     toString: prop(t.string, "The document, as text: how many pages it has.", { readOnly: true }),
     font: prop(t.value(Font), "Sets the Font the next lines are added in.", {
       wren: { get: "return this.getFont()", set: "this.font(value)" },
+      reads: t.value(Font),
       docs: '```wren\nimport "gui/printer" for PrintDocument\nimport "std/font" for Font\nvar doc = PrintDocument.new()\ndoc.font = Font.new("code", 12)\nSystem.print(doc.font.size) //> 12\n```',
     }),
     pageCount: prop(t.int, "How many pages the document has so far.", { readOnly: true }),

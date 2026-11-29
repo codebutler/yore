@@ -5,6 +5,7 @@ import { widgetKernel } from "./widget-kernel-access.ts";
 import type { UiEnvironment, UiMount } from "../../platform/ui-environment.ts";
 import type { Rect, WidgetEvent, TooltipHoverObservation } from "../../platform/renderer/types.ts";
 import { Z_LAYERS } from "../../platform/z-bands.ts";
+import { floatingArea } from "./floating-layer.ts";
 
 const controllers = new WeakMap<UiEnvironment, TooltipController>();
 const px = (value: number) => ({ unit: "px" as const, value });
@@ -82,8 +83,14 @@ class TooltipController {
   #cancel: (() => void) | null = null;
   #mount: UiMount | null = null;
   constructor(readonly environment: UiEnvironment) {
-    environment.own(() => this.hide());
-    environment.own(environment.services.geometry.subscribe(() => this.hide()));
+    environment.own(() => {
+      this.hide();
+    });
+    environment.own(
+      environment.services.geometry.subscribe(() => {
+        this.hide();
+      }),
+    );
   }
   hide(): void {
     this.target = null;
@@ -109,16 +116,33 @@ class TooltipController {
         !current() ||
         !text ||
         this.environment.services.pointer?.coarse?.()
-      )
-        return this.hide();
+      ) {
+        this.hide();
+        return;
+      }
       const viewport = this.environment.services.geometry.read();
       const anchor = hint?.bounds ?? target.measure();
-      const surface = tooltipSurface(text, viewport.width, () => this.hide());
+      const surface = tooltipSurface(text, viewport.width, () => {
+        this.hide();
+      });
       const mount = this.environment.mount(surface);
       this.#mount = mount;
       try {
         mount.flush();
-        const placed = tooltipPlacement(anchor, surface.measure(), viewport);
+        // Inside the area it may lie in, in its own coordinates.
+        const area = floatingArea(surface, this.environment);
+        const inArea = tooltipPlacement(
+          {
+            ...anchor,
+            left: anchor.left - area.left,
+            right: anchor.right - area.left,
+            top: anchor.top - area.top,
+            bottom: anchor.bottom - area.top,
+          },
+          surface.measure(),
+          area,
+        );
+        const placed = { left: inArea.left + area.left, top: inArea.top + area.top };
         widgetKernel(surface).layout({ left: px(placed.left), top: px(placed.top) });
         mount.flush();
       } catch (error) {

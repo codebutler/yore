@@ -1,3 +1,5 @@
+/** @import {TerminalSurfaceReady} from "../../sdk/platform/renderer/terminal-surface-contract.ts" */
+/** @import {openShSession as OpenShSession} from "../../sdk/lib/sh/internal/ash/sh-session.ts" */
 // Run in the repository-pinned agent-browser after opening the app with
 // ?user=ViuTest&saver=0&welcome=0:
 // (await import('/scripts/e2e/terminal-images.js')).verifyTerminalImages()
@@ -18,27 +20,31 @@ export async function verifyTerminalImages() {
     "/Home/Documents/viu-test.webp",
     new Uint8Array(await (await fetch("/img/comity.webp")).arrayBuffer()),
   );
+  /** @type {string[]} */
   const checks = [];
+  /** @param {boolean} ok @param {string} label */
   const assert = (ok, label) => {
     if (!ok) throw new Error(label);
     checks.push(label);
   };
+  /** @param {number} ms */
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  for (const [name, open] of [["ash", openShSession]]) {
+  /** @type {[string,typeof openShSession][]} */
+  const shells = [["ash", openShSession]];
+  for (const [name, open] of shells) {
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:0;top:0;width:640px;height:480px;z-index:20000";
     document.body.append(host);
-    let ready;
-    const opened = new Promise((resolve) => {
-      ready = resolve;
-    });
+    /** @type {PromiseWithResolvers<TerminalSurfaceReady>} */
+    const opened = Promise.withResolvers();
+    /** @type {Awaited<ReturnType<typeof OpenShSession>>|null} */
     let session = null;
     const noop = () => {};
     const term = new TerminalSurface(
       host,
       { fontSize: 16, cursorBlink: false, convertEol: true, scrollback: 2000 },
       {
-        onReady: ready,
+        onReady: opened.resolve,
         onData: (bytes) => session?.write(bytes),
         onResize: (size) => session?.resize(size.cols, size.rows),
         onError: (message) => {
@@ -56,21 +62,23 @@ export async function verifyTerminalImages() {
         onKey: () => true,
       },
     );
-    const size = await opened;
+    const size = await opened.promise;
     let output = "";
     const decoder = new TextDecoder();
-    session = await open({
+    const activeSession = await open({
       winsize: { cols: size.cols, rows: size.rows },
       cwd: "/Home/Documents",
       env: { TERM: "xterm-kitty", TERM_PROGRAM: "Yore", COLORTERM: "truecolor" },
     });
-    session.onData((bytes) => {
+    session = activeSession;
+    activeSession.onData((bytes) => {
       output += decoder.decode(bytes, { stream: true });
       term.command({ type: "write", bytes });
     });
+    /** @param {string} command */
     const run = async (command) => {
       output = "";
-      session.write(new TextEncoder().encode(command + "; printf '\\n__VIU_DONE__\\n'\r"));
+      activeSession.write(new TextEncoder().encode(command + "; printf '\\n__VIU_DONE__\\n'\r"));
       const deadline = performance.now() + 15000;
       while (!/\r?\n__VIU_DONE__\r?\n/.test(output)) {
         if (performance.now() > deadline) throw new Error(name + " timed out: " + output);
@@ -84,7 +92,10 @@ export async function verifyTerminalImages() {
       const file = await run("viu -w 12 viu-test.png");
       assert(file.includes("\x1b_Gf=32") && file.includes("m=0;"), name + " relative PNG file");
       const canvas = host.querySelector("canvas");
-      const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      if (!canvas) throw new Error("Terminal canvas is missing");
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Terminal canvas context is missing");
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
       let red = 0;
       for (let i = 0; i < pixels.length; i += 4)
         if (pixels[i] === 255 && pixels[i + 1] === 0 && pixels[i + 2] === 0) red++;
@@ -101,13 +112,13 @@ export async function verifyTerminalImages() {
         (await run("viu missing.png")).includes("NotFound"),
         name + " missing file returns to prompt",
       );
-      session.resize(10, 24);
+      activeSession.resize(10, 24);
       assert(
         (await run("viu viu-test.webp")).includes("c=10,r=5"),
         name + " resized terminal dimensions",
       );
     } finally {
-      session.kill();
+      activeSession.kill();
       term.dispose();
       host.remove();
     }

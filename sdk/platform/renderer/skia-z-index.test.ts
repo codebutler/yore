@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -20,7 +21,10 @@ test("an unwired label remains the pointer target instead of its interactive anc
   root.onPointer((event) => {
     if (event.phase === "down" || event.phase === "up") ids.push(event.id);
   });
-  const surface = kit.MakeSurface(60, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(60, 60),
+    "skia-z-index.test.ts:23: expected kit.MakeSurface(60, 60)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -71,7 +75,10 @@ test("sibling zIndex orders both Skia paint and pointer targets", () => {
     .h(30)
     .background(rgbColor(0, 0, 255));
   const root = new Box().relative().w(60).h(60).children([red, blue]);
-  const surface = kit.MakeSurface(60, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(60, 60),
+    "skia-z-index.test.ts:74: expected kit.MakeSurface(60, 60)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -106,13 +113,16 @@ test("sibling zIndex orders both Skia paint and pointer targets", () => {
     const image = surface.makeImageSnapshot();
     try {
       const pixel = Array.from(
-        image.readPixels(25, 25, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(25, 25, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-z-index.test.ts:109: expected image.readPixels(25, 25, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB",
+        ),
       );
       clicked = "";
       renderer.pointer(tree, { type: "down", x: 25, y: 25 });

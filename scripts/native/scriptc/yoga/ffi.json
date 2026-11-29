@@ -1,0 +1,644 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "sc_YGConfigNew",
+      "symbol": "YGConfigNew",
+      "params": [],
+      "returns": "pointer"
+    },
+    {
+      "name": "sc_YGConfigFree",
+      "symbol": "YGConfigFree",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGConfigSetPointScaleFactor",
+      "symbol": "YGConfigSetPointScaleFactor",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGConfigGetErrata",
+      "symbol": "YGConfigGetErrata",
+      "params": ["pointer"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_YGConfigSetErrata",
+      "symbol": "YGConfigSetErrata",
+      "params": ["pointer", "u32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeNewWithConfig",
+      "symbol": "YGNodeNewWithConfig",
+      "params": ["pointer"],
+      "returns": "pointer"
+    },
+    {
+      "name": "sc_YGNodeFree",
+      "symbol": "YGNodeFree",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeCopyStyle",
+      "symbol": "YGNodeCopyStyle",
+      "params": ["pointer", "pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeInsertChild",
+      "symbol": "YGNodeInsertChild",
+      "params": ["pointer", "pointer", "u64"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeRemoveChild",
+      "symbol": "YGNodeRemoveChild",
+      "params": ["pointer", "pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeIsDirty",
+      "symbol": "YGNodeIsDirty",
+      "params": ["pointer"],
+      "returns": "bool"
+    },
+    {
+      "name": "sc_YGNodeMarkDirty",
+      "symbol": "YGNodeMarkDirty",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetDisplay",
+      "symbol": "YGNodeStyleSetDisplay",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexDirection",
+      "symbol": "YGNodeStyleSetFlexDirection",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetBoxSizing",
+      "symbol": "YGNodeStyleSetBoxSizing",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetPositionType",
+      "symbol": "YGNodeStyleSetPositionType",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexWrap",
+      "symbol": "YGNodeStyleSetFlexWrap",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetAlignItems",
+      "symbol": "YGNodeStyleSetAlignItems",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetAlignSelf",
+      "symbol": "YGNodeStyleSetAlignSelf",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetAlignContent",
+      "symbol": "YGNodeStyleSetAlignContent",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetJustifyContent",
+      "symbol": "YGNodeStyleSetJustifyContent",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexGrow",
+      "symbol": "YGNodeStyleSetFlexGrow",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexShrink",
+      "symbol": "YGNodeStyleSetFlexShrink",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetAspectRatio",
+      "symbol": "YGNodeStyleSetAspectRatio",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetWidth",
+      "symbol": "YGNodeStyleSetWidth",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetWidthPercent",
+      "symbol": "YGNodeStyleSetWidthPercent",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetWidthAuto",
+      "symbol": "YGNodeStyleSetWidthAuto",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetWidthFitContent",
+      "symbol": "YGNodeStyleSetWidthFitContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetWidthMaxContent",
+      "symbol": "YGNodeStyleSetWidthMaxContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetWidthStretch",
+      "symbol": "YGNodeStyleSetWidthStretch",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetHeight",
+      "symbol": "YGNodeStyleSetHeight",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetHeightPercent",
+      "symbol": "YGNodeStyleSetHeightPercent",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetHeightAuto",
+      "symbol": "YGNodeStyleSetHeightAuto",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetHeightFitContent",
+      "symbol": "YGNodeStyleSetHeightFitContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetHeightMaxContent",
+      "symbol": "YGNodeStyleSetHeightMaxContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetHeightStretch",
+      "symbol": "YGNodeStyleSetHeightStretch",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinWidth",
+      "symbol": "YGNodeStyleSetMinWidth",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinWidthPercent",
+      "symbol": "YGNodeStyleSetMinWidthPercent",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinWidthFitContent",
+      "symbol": "YGNodeStyleSetMinWidthFitContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinWidthMaxContent",
+      "symbol": "YGNodeStyleSetMinWidthMaxContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinWidthStretch",
+      "symbol": "YGNodeStyleSetMinWidthStretch",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxWidth",
+      "symbol": "YGNodeStyleSetMaxWidth",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxWidthPercent",
+      "symbol": "YGNodeStyleSetMaxWidthPercent",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxWidthFitContent",
+      "symbol": "YGNodeStyleSetMaxWidthFitContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxWidthMaxContent",
+      "symbol": "YGNodeStyleSetMaxWidthMaxContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxWidthStretch",
+      "symbol": "YGNodeStyleSetMaxWidthStretch",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinHeight",
+      "symbol": "YGNodeStyleSetMinHeight",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinHeightPercent",
+      "symbol": "YGNodeStyleSetMinHeightPercent",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinHeightFitContent",
+      "symbol": "YGNodeStyleSetMinHeightFitContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinHeightMaxContent",
+      "symbol": "YGNodeStyleSetMinHeightMaxContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMinHeightStretch",
+      "symbol": "YGNodeStyleSetMinHeightStretch",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxHeight",
+      "symbol": "YGNodeStyleSetMaxHeight",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxHeightPercent",
+      "symbol": "YGNodeStyleSetMaxHeightPercent",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxHeightFitContent",
+      "symbol": "YGNodeStyleSetMaxHeightFitContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxHeightMaxContent",
+      "symbol": "YGNodeStyleSetMaxHeightMaxContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMaxHeightStretch",
+      "symbol": "YGNodeStyleSetMaxHeightStretch",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexBasis",
+      "symbol": "YGNodeStyleSetFlexBasis",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexBasisPercent",
+      "symbol": "YGNodeStyleSetFlexBasisPercent",
+      "params": ["pointer", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexBasisAuto",
+      "symbol": "YGNodeStyleSetFlexBasisAuto",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexBasisFitContent",
+      "symbol": "YGNodeStyleSetFlexBasisFitContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexBasisMaxContent",
+      "symbol": "YGNodeStyleSetFlexBasisMaxContent",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetFlexBasisStretch",
+      "symbol": "YGNodeStyleSetFlexBasisStretch",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMargin",
+      "symbol": "YGNodeStyleSetMargin",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMarginPercent",
+      "symbol": "YGNodeStyleSetMarginPercent",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetMarginAuto",
+      "symbol": "YGNodeStyleSetMarginAuto",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetPadding",
+      "symbol": "YGNodeStyleSetPadding",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetPaddingPercent",
+      "symbol": "YGNodeStyleSetPaddingPercent",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetPosition",
+      "symbol": "YGNodeStyleSetPosition",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetPositionPercent",
+      "symbol": "YGNodeStyleSetPositionPercent",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetPositionAuto",
+      "symbol": "YGNodeStyleSetPositionAuto",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetBorder",
+      "symbol": "YGNodeStyleSetBorder",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGap",
+      "symbol": "YGNodeStyleSetGap",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGapPercent",
+      "symbol": "YGNodeStyleSetGapPercent",
+      "params": ["pointer", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridAutoFillColumns",
+      "symbol": "YGNodeStyleSetGridAutoFillColumns",
+      "params": ["pointer", "f32", "bool"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateColumnsSubgrid",
+      "symbol": "YGNodeStyleSetGridTemplateColumnsSubgrid",
+      "params": ["pointer", "bool"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridColumnEndSpan",
+      "symbol": "YGNodeStyleSetGridColumnEndSpan",
+      "params": ["pointer", "i32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridColumnEndAuto",
+      "symbol": "YGNodeStyleSetGridColumnEndAuto",
+      "params": ["pointer"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateColumnsCount",
+      "symbol": "YGNodeStyleSetGridTemplateColumnsCount",
+      "params": ["pointer", "u64"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateColumn",
+      "symbol": "YGNodeStyleSetGridTemplateColumn",
+      "params": ["pointer", "u64", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateColumnCalculated",
+      "symbol": "YGNodeStyleSetGridTemplateColumnCalculated",
+      "params": ["pointer", "u64", "f32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateColumnMinMax",
+      "symbol": "YGNodeStyleSetGridTemplateColumnMinMax",
+      "params": ["pointer", "u64", "i32", "f32", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateRowsCount",
+      "symbol": "YGNodeStyleSetGridTemplateRowsCount",
+      "params": ["pointer", "u64"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateRow",
+      "symbol": "YGNodeStyleSetGridTemplateRow",
+      "params": ["pointer", "u64", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateRowCalculated",
+      "symbol": "YGNodeStyleSetGridTemplateRowCalculated",
+      "params": ["pointer", "u64", "f32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridTemplateRowMinMax",
+      "symbol": "YGNodeStyleSetGridTemplateRowMinMax",
+      "params": ["pointer", "u64", "i32", "f32", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridAutoRowsCount",
+      "symbol": "YGNodeStyleSetGridAutoRowsCount",
+      "params": ["pointer", "u64"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridAutoRow",
+      "symbol": "YGNodeStyleSetGridAutoRow",
+      "params": ["pointer", "u64", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridAutoRowCalculated",
+      "symbol": "YGNodeStyleSetGridAutoRowCalculated",
+      "params": ["pointer", "u64", "f32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeStyleSetGridAutoRowMinMax",
+      "symbol": "YGNodeStyleSetGridAutoRowMinMax",
+      "params": ["pointer", "u64", "i32", "f32", "i32", "f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetWidth",
+      "symbol": "YGNodeLayoutGetWidth",
+      "params": ["pointer"],
+      "returns": "f32"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetHeight",
+      "symbol": "YGNodeLayoutGetHeight",
+      "params": ["pointer"],
+      "returns": "f32"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetLeft",
+      "symbol": "YGNodeLayoutGetLeft",
+      "params": ["pointer"],
+      "returns": "f32"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetTop",
+      "symbol": "YGNodeLayoutGetTop",
+      "params": ["pointer"],
+      "returns": "f32"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetRight",
+      "symbol": "YGNodeLayoutGetRight",
+      "params": ["pointer"],
+      "returns": "f32"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetBottom",
+      "symbol": "YGNodeLayoutGetBottom",
+      "params": ["pointer"],
+      "returns": "f32"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetHadOverflow",
+      "symbol": "YGNodeLayoutGetHadOverflow",
+      "params": ["pointer"],
+      "returns": "bool"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetPadding",
+      "symbol": "YGNodeLayoutGetPadding",
+      "params": ["pointer", "i32"],
+      "returns": "f32"
+    },
+    {
+      "name": "sc_YGNodeLayoutGetBorder",
+      "symbol": "YGNodeLayoutGetBorder",
+      "params": ["pointer", "i32"],
+      "returns": "f32"
+    },
+    {
+      "name": "sc_yore_yoga_set_measure",
+      "symbol": "yore_yoga_set_measure",
+      "params": ["pointer", "bool"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_yore_yoga_measure_width",
+      "symbol": "yore_yoga_measure_width",
+      "params": ["f32"],
+      "returns": "void"
+    },
+    {
+      "name": "sc_yore_yoga_measure_abort",
+      "symbol": "yore_yoga_measure_abort",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "sc_yore_yoga_calculate",
+      "symbol": "yore_yoga_calculate",
+      "params": [
+        "pointer",
+        "f32",
+        "f32",
+        "i32",
+        {
+          "callback": {
+            "id": "measure",
+            "params": [
+              "pointer",
+              "f32",
+              "i32",
+              "f32",
+              "i32",
+              {
+                "context": "measure"
+              }
+            ],
+            "returns": "f64",
+            "lifetime": "call"
+          }
+        },
+        {
+          "context": "measure"
+        }
+      ],
+      "returns": "i32"
+    }
+  ],
+  "libraries": [],
+  "system_libraries": ["c++"]
+}

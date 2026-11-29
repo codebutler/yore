@@ -13,6 +13,13 @@ export function editorPrimaryModifier(
       : modifiers.meta || modifiers.ctrl;
 }
 
+/** Whether a key press is Windows' AltGr: Ctrl+Alt without ⌘ off a Mac,
+ *  which types a character (AltGr+B is "{" on a Hungarian keyboard), not a
+ *  chord. A Mac has no AltGr, so there Ctrl+Alt is a chord. */
+export function editorAltGr(modifiers: EventModifiers, platform?: EditorKeyboardPlatform) {
+  return modifiers.ctrl && modifiers.alt && !modifiers.meta && platform !== "mac";
+}
+
 export type EditorClipboardAction = "copy" | "cut" | "paste";
 
 /** The clipboard chord a key press is, if any: the platform's primary

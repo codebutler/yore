@@ -50,19 +50,19 @@ describe("quadCorners", () => {
     const flat = quadCorners(rect, vw, vh, 0);
     const tilted = quadCorners(rect, vw, vh, 6, 1200);
     // Top corners are untouched.
-    for (const i of [0, 1, 3, 4, 5, 7]) expect(tilted[i]).toBeCloseTo(flat[i] as number);
+    for (const i of [0, 1, 3, 4, 5, 7]) expect(tilted[i]).toBeCloseTo(flat[i]);
     // Bottom-right: farther away (w > 1), drawn higher and nearer the centre
     // line once divided by w.
-    const w = tilted[11] as number;
+    const w = tilted[11];
     expect(w).toBeGreaterThan(1);
-    const x = (tilted[8] as number) / w;
-    const y = (tilted[9] as number) / w;
-    expect(x).toBeLessThan(flat[8] as number); // right edge pulled left toward centre
-    expect(y).toBeGreaterThan(flat[9] as number); // NDC y up = screen y toward the top
+    const x = tilted[8] / w;
+    const y = tilted[9] / w;
+    expect(x).toBeLessThan(flat[8]); // right edge pulled left toward centre
+    expect(y).toBeGreaterThan(flat[9]); // NDC y up = screen y toward the top
     // Bottom-left mirrors: pulled right toward the centre.
     const bl = 20;
-    const wl = tilted[bl + 3] as number;
-    expect((tilted[bl] as number) / wl).toBeGreaterThan(flat[bl] as number);
+    const wl = tilted[bl + 3];
+    expect(tilted[bl] / wl).toBeGreaterThan(flat[bl]);
   });
 });
 

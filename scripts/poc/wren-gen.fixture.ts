@@ -21,7 +21,7 @@ export function itemAt(items: readonly string[], index: number): string | null {
 /** Waits, then answers. A Promise return parks the calling fiber. */
 export async function later(ms: number): Promise<string> {
   await new Promise((r) => setTimeout(r, ms));
-  return `waited ${ms}`;
+  return `waited ${String(ms)}`;
 }
 
 /** Internal plumbing scripts never need.

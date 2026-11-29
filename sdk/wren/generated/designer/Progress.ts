@@ -213,4 +213,5 @@ export const ProgressDesign: DesignerControl = {
       sample: "MouseSample",
     },
   ],
+  order: 130,
 };

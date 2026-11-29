@@ -19,7 +19,22 @@ interface PostedNetMessage {
 
 function fakeWorker() {
   const posted: PostedNetMessage[] = [];
-  return { posted, postMessage: (m: unknown) => posted.push(m as PostedNetMessage) };
+  return {
+    posted,
+    postMessage: (message: unknown) => {
+      if (
+        message === null ||
+        typeof message !== "object" ||
+        !("type" in message) ||
+        message.type !== "net-recv" ||
+        !("frame" in message) ||
+        !(message.frame instanceof Uint8Array)
+      ) {
+        throw new Error("Unexpected worker network message");
+      }
+      posted.push({ type: message.type, frame: message.frame });
+    },
+  };
 }
 
 test("guest→host: a worker net-send frame surfaces on the network stream's readable", async () => {
@@ -32,9 +47,24 @@ test("guest→host: a worker net-send frame surfaces on the network stream's rea
   const frame = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
   bridge.deliver(frame);
 
-  const { value, done } = await reader.read();
+  const readResult: unknown = await reader.read();
+  if (
+    readResult === null ||
+    typeof readResult !== "object" ||
+    !("done" in readResult) ||
+    typeof readResult.done !== "boolean" ||
+    !("value" in readResult)
+  ) {
+    throw new Error("Network stream returned an invalid read result");
+  }
+  const { value, done } = readResult;
   expect(done).toBe(false);
-  expect(Array.from(value)).toEqual([0xde, 0xad, 0xbe, 0xef]);
+  if (done) throw new Error("Network stream ended before delivering the frame");
+  const receivedFrame: unknown = value;
+  expect(receivedFrame).toBeInstanceOf(Uint8Array);
+  if (!(receivedFrame instanceof Uint8Array))
+    throw new Error("Network stream returned a non-byte frame");
+  expect(Array.from(receivedFrame)).toEqual([0xde, 0xad, 0xbe, 0xef]);
 });
 
 test("host→guest: writing to the stream posts a net-recv message to the worker", async () => {
@@ -55,7 +85,9 @@ test("deliver() before the stream is attached is a no-op (no crash, no listener 
   const worker = fakeWorker();
   const bridge = createNetBridge(worker);
   // No createV86NetworkStream call → add_listener never ran → onNetSend null.
-  expect(() => bridge.deliver(new Uint8Array([0]))).not.toThrow();
+  expect(() => {
+    bridge.deliver(new Uint8Array([0]));
+  }).not.toThrow();
   expect(worker.posted).toHaveLength(0);
 });
 

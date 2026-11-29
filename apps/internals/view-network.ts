@@ -69,7 +69,9 @@ export function buildNetworkTab(): Box {
     { variant: "subtle" },
   )
     .bindValue(sub)
-    .onChange((value) => sub.set(value));
+    .onChange((value) => {
+      sub.set(value);
+    });
 
   const log = signal<NetLogEvent[]>(getMessageLog() as NetLogEvent[]);
   const paused = signal(false);
@@ -83,9 +85,9 @@ export function buildNetworkTab(): Box {
       const ft = filterText.get();
       const visible = ft ? list.filter((e) => netEventMatchesFilter(e, ft)).length : list.length;
       return (
-        `${s.peerCount} peer${s.peerCount === 1 ? "" : "s"} · ` +
-        `${s.roomCount} room${s.roomCount === 1 ? "" : "s"} · ` +
-        `${visible}/${list.length} messages · tx ${s.txMsgs} · rx ${s.rxMsgs}`
+        `${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ` +
+        `${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · ` +
+        `${String(visible)}/${String(list.length)} messages · tx ${String(s.txMsgs)} · rx ${String(s.rxMsgs)}`
       );
     }),
   );
@@ -105,7 +107,9 @@ export function buildNetworkTab(): Box {
     if (next.length > NET_LOG_CAP) next.shift();
     log.set(next);
   });
-  const unsubStats = peerStats.on((next: PeerStats) => stats.set(next));
+  const unsubStats = peerStats.on((next: PeerStats) => {
+    stats.set(next);
+  });
   root.own(unsubMsg);
   root.own(unsubStats);
 
@@ -124,8 +128,8 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
     return [
       ["Status", ns.online ? "online" : "offline"],
       ["Type", ns.effectiveType || "—"],
-      ["Downlink", ns.downlink ? `${ns.downlink} Mbps` : "—"],
-      ["RTT", ns.rtt ? `${ns.rtt} ms` : "—"],
+      ["Downlink", ns.downlink ? `${String(ns.downlink)} Mbps` : "—"],
+      ["RTT", ns.rtt ? `${String(ns.rtt)} ms` : "—"],
       ["Peers", String(s.peerCount)],
       ["Rooms", String(s.roomCount)],
       ["TX msgs", String(s.txMsgs)],
@@ -136,7 +140,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   });
   const summaryTiles = each(
     summaryCells,
-    ([label, value]) => new StatTile(label, String(value)),
+    ([label, value]) => new StatTile(label, value),
     new Box().gridAutoColumns(120).gap(6),
   );
   const summary = new Box();
@@ -196,8 +200,14 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
     connections.set(getConnections() as Conn[]);
     now.set(Date.now());
   }, 1000);
-  root.own(() => clearInterval(tick));
-  root.own(onNetworkChange(() => netStatus.set(networkStatus())));
+  root.own(() => {
+    clearInterval(tick);
+  });
+  root.own(
+    onNetworkChange(() => {
+      netStatus.set(networkStatus());
+    }),
+  );
 
   return root;
 }
@@ -219,7 +229,7 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
         .bindText(
           computed(
             () =>
-              `${c.peers.length} peer${c.peers.length === 1 ? "" : "s"} · joined ${formatAgo(c.joinedAt, now.get())}`,
+              `${String(c.peers.length)} peer${c.peers.length === 1 ? "" : "s"} · joined ${formatAgo(c.joinedAt, now.get())}`,
           ),
         ),
     );
@@ -262,7 +272,9 @@ function buildMessagesSub(
       monToggleIconBtn(
         computed(() => (paused.get() ? "play" : "pause")),
         computed(() => (paused.get() ? "Resume" : "Pause")),
-        () => paused.set(!paused.get()),
+        () => {
+          paused.set(!paused.get());
+        },
         paused,
       ),
     )

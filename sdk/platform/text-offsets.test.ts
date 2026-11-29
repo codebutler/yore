@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // Unit tests for the DOM↔offset mapping leaf (#627 Phase 5 stage 2, #862).
 // Written against the structural node view with plain objects — no DOM, no
 // consumer. The design doc calls this "the file where a regression would be
@@ -58,8 +59,8 @@ describe("buildOffsetMap — the text space", () => {
     const m = buildOffsetMap(root(t("hi "), svg), embedOpts);
     expect(m.text).toBe("hi " + EMBED_CHAR);
     expect(m.embeds).toHaveLength(1);
-    expect(m.embeds[0]!.node).toBe(svg);
-    expect(m.embeds[0]!.start).toBe(3);
+    expect(m.embeds[0].node).toBe(svg);
+    expect(m.embeds[0].start).toBe(3);
   });
 
   it("descends into the same element when nothing recognizes it (back-compat proof)", () => {
@@ -170,7 +171,9 @@ describe("buildOffsetMap — pointAt (offset → DOM point)", () => {
     const m = buildOffsetMap(root(p), embedOpts);
     expect(m.text).toBe(EMBED_CHAR + "b\n");
     expect(m.pointAt(0, "start")).toEqual({ node: p, offset: 0 }); // before it
-    expect(m.pointAt(1, "start").node).toBe(p.childNodes![1]!); // start of "b"
+    expect(m.pointAt(1, "start").node).toBe(
+      requireFixture(p.childNodes, "text-offsets.test.ts:173: expected p.childNodes")[1],
+    ); // start of "b"
     expect(m.pointAt(1, "start").offset).toBe(0);
   });
 });

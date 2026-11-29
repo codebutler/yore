@@ -5,7 +5,9 @@ function file(name: string, bytes: Uint8Array): FileSystemEntry {
   return {
     name,
     isDirectory: false,
-    file: (resolve: (value: File) => void) => resolve(new File([bytes], name)),
+    file: (resolve: (value: File) => void) => {
+      resolve(new File([bytes], name));
+    },
   } as unknown as FileSystemEntry;
 }
 function directory(name: string, batches: FileSystemEntry[][]): FileSystemEntry {
@@ -15,8 +17,9 @@ function directory(name: string, batches: FileSystemEntry[][]): FileSystemEntry 
     createReader: () => {
       let index = 0;
       return {
-        readEntries: (resolve: (entries: FileSystemEntry[]) => void) =>
-          resolve(batches[index++] ?? []),
+        readEntries: (resolve: (entries: FileSystemEntry[]) => void) => {
+          resolve(batches[index++] ?? []);
+        },
       };
     },
   } as unknown as FileSystemEntry;
@@ -50,7 +53,9 @@ test("an unreadable directory child rejects the batch instead of delivering part
     name: "broken",
     isDirectory: true,
     createReader: () => ({
-      readEntries: (_resolve: unknown, reject: (error: Error) => void) => reject(failure),
+      readEntries: (_resolve: unknown, reject: (error: Error) => void) => {
+        reject(failure);
+      },
     }),
   } as unknown as FileSystemEntry;
   try {

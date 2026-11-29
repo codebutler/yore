@@ -1,3 +1,4 @@
+import type { SyncVfs } from "../../../../system/kernel/internal/wasi/sync-vfs.ts";
 // sdk/lib/sh/internal/ash/vfs-adapter.ts — bridge the desktop VFS (async,
 // IDB-backed, typed records) to `sync`, the async SyncVfs (stat/list/
 // read(range)/write(range)/truncate/mkdir/remove) the WASI servicer fulfils for
@@ -60,7 +61,7 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
   const resolvedSizes = new Map<string, number>();
   async function sizeOf(path: string, r: { id?: string; modifiedAt?: number; size?: number }) {
     if (typeof r.size === "number") return r.size;
-    const key = `${r.id ?? path}:${r.modifiedAt ?? ""}`;
+    const key = `${r.id ?? path}:${String(r.modifiedAt ?? "")}`;
     let size = resolvedSizes.get(key);
     if (size === undefined) {
       size = (await vfs.readBlob(path)).size;
@@ -69,7 +70,7 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     return size;
   }
 
-  const stat = async (path: string) => {
+  const stat = async (path: string): Promise<ReturnType<SyncVfs["stat"]>> => {
     if (path === DEV_NULL) return { type: TYPE_FILE, size: 0 };
     if (path === DEV_DIR) return { type: TYPE_DIR, size: 0 };
     const r = await vfs.stat(path);
@@ -82,13 +83,13 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     };
   };
 
-  const list = async (path: string) => {
+  const list = async (path: string): Promise<ReturnType<SyncVfs["list"]>> => {
     if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
     const entries = await vfs.list(path);
-    return entries.map((e) => ({
-      name: e.name,
-      type: e.type === "folder" ? TYPE_DIR : TYPE_FILE,
-    }));
+    return entries.map((e) => {
+      if (e.name === undefined) throw new TypeError("Directory entry has no name");
+      return { name: e.name, type: e.type === "folder" ? TYPE_DIR : TYPE_FILE };
+    });
   };
 
   const sync = {

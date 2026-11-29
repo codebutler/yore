@@ -1,0 +1,157 @@
+# Manually-triggered build + publish of the "Atlas History" overlay disc
+# (pkgId atlas-history, #2450): Atack's railroads, canals and steamboat
+# rivers, Newberry's historic county lines, Interstates by year (NBER PR-511
+# placed on NHPN v1995) and GNIS former places.
+#
+# One channel disc package. This job:
+#   1. fills a source mirror under $RUNNER_TEMP with the existing fetcher
+#      (scripts/atlas/history/fetch.mjs): its 12 sources one request at a
+#      time, as its generic User-Agent, refusing a redirect off the
+#      request's host, a non-200 (206 for NHPN's ranged read), an HTML body
+#      or bytes that disagree with scripts/atlas/history/sources.ts. NBER's
+#      files come from their Wayback Machine `id_` captures only;
+#      data.nber.org is never requested.
+#   2. builds data/atlas/_dist/atlas-history.iso deterministically
+#      (scripts/atlas/build-history-disc.mjs --mirror; same sources, same
+#      bytes) and puts its size, sha256 and build report in the step summary.
+#   3. (only with publish=true) uploads it to R2 at
+#      pc-packages/atlas-history/<version>.iso, and
+#   4. (only with publish=true) publishes the channel pointer
+#      pc-packages/atlas-history/latest.json, the version one past the live
+#      pointer's — so the app resolves the live version/digest at runtime (no
+#      commit-back, #297).
+# Publishing is OFF by default: a dispatch builds and reports only.
+#
+# Small: a national build is ~18 s, ~1.7 GB peak RSS and ~17.8 MB on disc
+# (measured locally, 2026-11-20). The fetch dominates (archive.org requests
+# are paced 5 s apart). It still runs on the heavy pool so it never holds a
+# PR-check slot.
+#
+# Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
+# R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
+
+name: Rebuild Atlas history disc
+
+on:
+  # Manual only: publishing a disc changes every user's install, so no merge
+  # to main publishes one; each publish needs an explicit go-ahead at the time.
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload to R2 and flip the channel pointer (needs an explicit go-ahead)"
+        type: boolean
+        default: false
+
+# Its own group: never shares (and so never cancels) atlas-vintage-disc's.
+concurrency: atlas-history-disc
+
+jobs:
+  rebuild:
+    runs-on: [self-hosted, linux, ARM64, lima, heavy] # the separate heavy pool, never a CI slot
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # The pointer step runs `node -e`, and the runner's ambient node is v20,
+      # so pin 22. See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+
+      # xorriso packs the ISO; curl fetches the sources.
+      - name: Install xorriso
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso curl
+
+      - name: Resolve channel version
+        if: inputs.publish
+        id: params
+        run: |
+          channel_version() {
+            curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$1/latest.json" 2>/dev/null \
+              | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null \
+              || echo 0
+          }
+          VERSION=$(( $(channel_version atlas-history) + 1 ))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publishing atlas-history v$VERSION"
+
+      - name: Fetch the sources
+        run: bun scripts/atlas/history/fetch.mjs --mirror "$RUNNER_TEMP/history-sources"
+
+      - name: Build the disc
+        run: |
+          mkdir -p data/atlas/_dist
+          bun scripts/atlas/build-history-disc.mjs --mirror "$RUNNER_TEMP/history-sources" \
+            --out data/atlas/_dist/atlas-history.iso
+
+      - name: Report
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          {
+            echo "### Atlas History disc (publish=${PUBLISH})"
+            node -e '
+              const r = require("./data/atlas/_dist/atlas-history.iso.json");
+              console.log(`- bytes: ${r.bytes} (${(r.bytes / 2 ** 20).toFixed(1)} MiB)`);
+              console.log(`- sha256: \`${r.sha256}\``);
+              console.log(`- parts: ${JSON.stringify(r.parts)}`);
+              console.log(`- counts: ${JSON.stringify(r.counts)}`);
+              console.log(`- on disc: ${JSON.stringify(r.onDisc)}`);
+              console.log(`- Interstate miles placed with a year: ${(r.interstates.sharePlacedWithYear * 100).toFixed(2)}%`);
+              console.log(`- refused: ${r.refused.length}, unplaced segments: ${r.unplaced.length}`);
+              console.log("");
+              console.log("| source | bytes | sha256 | capture |");
+              console.log("|---|---|---|---|");
+              for (const s of r.sources) console.log(`| ${s.id} | ${s.bytes} | \`${s.sha256.slice(0, 16)}…\` | ${s.capture ?? ""} |`);
+            '
+            echo
+            echo "<details><summary>Full build report</summary>"
+            echo
+            echo '```json'
+            cat data/atlas/_dist/atlas-history.iso.json
+            echo '```'
+            echo "</details>"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The apt rclone is too old for R2 (501s), so install the upstream build.
+      - name: Install rclone (S3 → R2)
+        if: inputs.publish
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Upload to R2 + publish channel pointer
+        if: inputs.publish
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+          VERSION: ${{ steps.params.outputs.version }}
+        run: |
+          # Content-Type comes from the serving Worker (by extension).
+          # --s3-no-check-bucket: the R2 token can't HeadBucket.
+          # --no-check-dest: a first publish of a new key 403s on rclone's HEAD
+          # (see .claude/rules/disc-packages.md).
+          rclone copyto data/atlas/_dist/atlas-history.iso \
+            "r2:pc-packages/atlas-history/${VERSION}.iso" \
+            --no-check-dest --s3-no-check-bucket -v
+          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/atlas-history/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
+          node -e '
+            const fs = require("node:fs");
+            const { bytes, sha256 } = require("./data/atlas/_dist/atlas-history.iso.json");
+            const version = Number(process.env.VERSION);
+            const url = `https://pc-previews.eric-c6b.workers.dev/packages/atlas-history/${version}.iso`;
+            fs.writeFileSync("data/atlas/_dist/latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
+          '
+          rclone copyto data/atlas/_dist/latest.json \
+            "r2:pc-packages/atlas-history/latest.json" \
+            --no-check-dest --s3-no-check-bucket -v
+          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/atlas-history/latest.json"

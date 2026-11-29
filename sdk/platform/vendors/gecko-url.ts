@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // gecko/url.ts — pure display↔engine URL translation for Surf's Gecko mode.
 //
 // Display URLs (what the URL bar / history stack show):
@@ -16,11 +17,9 @@
 const LOCAL_FILE_LABEL = "local";
 
 function normalizePubkeyHex(pubkeyHex: string, len: 64): string {
-  const hex = String(pubkeyHex || "")
-    .trim()
-    .toLowerCase();
-  if (!new RegExp(`^[0-9a-f]{${len}}$`).test(hex)) {
-    throw new Error(`gecko-url: pubkey must be ${len} hex chars`);
+  const hex = (pubkeyHex || "").trim().toLowerCase();
+  if (!new RegExp(`^[0-9a-f]{${String(len)}}$`).test(hex)) {
+    throw new Error(`gecko-url: pubkey must be ${String(len)} hex chars`);
   }
   return hex;
 }
@@ -31,7 +30,7 @@ function splitPubkeyDnsLabels(pubkeyHex: string): { a: string; b: string } {
 }
 
 function sanitizeDnsLabel(name: string): string {
-  return String(name || "")
+  return (name || "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
@@ -43,18 +42,24 @@ function pubkeyFromSplitDnsRest(rest: string): string | null {
   const labels = rest.split(".");
   if (
     labels.length === 2 &&
-    /^[0-9a-f]{32}$/i.test(labels[0]!) &&
-    /^[0-9a-f]{32}$/i.test(labels[1]!)
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[0], "required labels[0]")) &&
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[1], "required labels[1]"))
   ) {
-    return (labels[0]! + labels[1]!).toLowerCase();
+    return (
+      checkedInvariant(labels[0], "required labels[0]") +
+      checkedInvariant(labels[1], "required labels[1]")
+    ).toLowerCase();
   }
   if (
     labels.length === 3 &&
     labels[2] === "pk" &&
-    /^[0-9a-f]{32}$/i.test(labels[0]!) &&
-    /^[0-9a-f]{32}$/i.test(labels[1]!)
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[0], "required labels[0]")) &&
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[1], "required labels[1]"))
   ) {
-    return (labels[0]! + labels[1]!).toLowerCase();
+    return (
+      checkedInvariant(labels[0], "required labels[0]") +
+      checkedInvariant(labels[1], "required labels[1]")
+    ).toLowerCase();
   }
   const first = labels[0] || "";
   const dash = first.lastIndexOf("-");
@@ -62,9 +67,11 @@ function pubkeyFromSplitDnsRest(rest: string): string | null {
     labels.length === 2 &&
     dash > 0 &&
     /^[0-9a-f]{32}$/i.test(first.slice(dash + 1)) &&
-    /^[0-9a-f]{32}$/i.test(labels[1]!)
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[1], "required labels[1]"))
   ) {
-    return (first.slice(dash + 1) + labels[1]!).toLowerCase();
+    return (
+      first.slice(dash + 1) + checkedInvariant(labels[1], "required labels[1]")
+    ).toLowerCase();
   }
   return null;
 }
@@ -80,7 +87,7 @@ export type DisplayUrl =
 
 /** Parse a display (or already-engine) URL into a tagged form. */
 export function parseDisplayUrl(url: string): DisplayUrl {
-  const raw = String(url || "").trim();
+  const raw = (url || "").trim();
   if (!raw) return { kind: "other", url: raw };
 
   if (/^yore:\/\//i.test(raw)) {
@@ -171,7 +178,7 @@ export type ReverseUrl =
  * `zones` is the list of proxy DNS zones (e.g. from listProxyDnsZones()).
  */
 export function fromEngineUrl(engineUrl: string, zones: string[]): ReverseUrl {
-  const raw = String(engineUrl || "").trim();
+  const raw = (engineUrl || "").trim();
   if (!/^https?:\/\//i.test(raw)) return { kind: "unknown", url: raw };
 
   let u: URL;
@@ -221,20 +228,17 @@ function parseKeyRest(rest: string): { pubkey: string; display?: string } | null
   if (!rest.includes(".")) return null;
   const pubkey = pubkeyFromSplitDnsRest(rest);
   if (!pubkey) return null;
-  const left = rest.split(".")[0]!;
+  const left = checkedInvariant(rest.split(".")[0], 'required rest.split(".")[0]');
   const m = /^(.+)-[0-9a-f]{32}$/i.exec(left);
   return { pubkey, display: m?.[1]?.toLowerCase() };
 }
 
 function normalizeZone(zone: string): string {
-  return String(zone || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, "");
+  return (zone || "").trim().toLowerCase().replace(/\.$/, "");
 }
 
 function normalizePath(path: string): string {
-  let p = String(path || "/");
+  let p = path || "/";
   if (!p.startsWith("/")) p = "/" + p;
   return p || "/";
 }

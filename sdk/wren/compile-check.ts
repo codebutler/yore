@@ -1,3 +1,4 @@
+import { defined } from "./invariants.ts";
 // Compile-only service: each owner reuses a worker, never the run VM.
 // See docs/wren-compile-check.md for the deliberate-error technique and limits.
 import { createModuleWorker } from "../platform/make-worker.ts";
@@ -66,12 +67,16 @@ export function createWrenChecker(prelude: string | (() => Promise<string>) = ""
         event.preventDefault();
         stop(new Error(event.message || "Wren check worker failed"));
       };
-      worker.onmessageerror = () => stop(new Error("Wren check response could not be decoded"));
+      worker.onmessageerror = () => {
+        stop(new Error("Wren check response could not be decoded"));
+      };
     }
     const id = nextId++;
     return new Promise((resolve, reject) => {
       // Bounds pathological compiler inputs as well as worker startup failures.
-      const timer = setTimeout(() => stop(new Error("Wren check timed out")), 5000);
+      const timer = setTimeout(() => {
+        stop(new Error("Wren check timed out"));
+      }, 5000);
       pending.set(id, { resolve, reject, timer });
       void Promise.resolve()
         .then(() => (typeof prelude === "string" ? prelude : prelude()))
@@ -79,7 +84,11 @@ export function createWrenChecker(prelude: string | (() => Promise<string>) = ""
           (context) => {
             if (!pending.has(id)) return;
             try {
-              worker!.postMessage({ id, source, prelude: context } satisfies CheckRequest);
+              defined(worker, "worker must exist").postMessage({
+                id,
+                source,
+                prelude: context,
+              } satisfies CheckRequest);
             } catch (error) {
               stop(error instanceof Error ? error : new Error(String(error)));
             }

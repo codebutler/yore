@@ -119,7 +119,9 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
           try {
             driver.gain(handle, gain);
           } catch (error) {
-            failAfterCleanup(error, () => driver.close(handle));
+            failAfterCleanup(error, () => {
+              driver.close(handle);
+            });
           }
           owner.handle = handle;
           owner.rate = rate;
@@ -164,7 +166,9 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       try {
         producer.pump();
       } catch (error) {
-        failAfterCleanup(error, () => producer.close());
+        failAfterCleanup(error, () => {
+          producer.close();
+        });
       }
     };
     try {
@@ -177,7 +181,9 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       producer.finish();
       tones.add(tick);
     } catch (error) {
-      failAfterCleanup(error, () => producer.close());
+      failAfterCleanup(error, () => {
+        producer.close();
+      });
     }
   }
   const host: Omit<AudioHost, "createPlayer"> & {

@@ -10,7 +10,7 @@
 //   Upload to R2 (one-time, after a version bump) so the registry URL resolves:
 //     wrangler r2 object put pc-previews/packages/sample/1.iso --file test-fixtures/sample-disc.iso
 //   Then verify: curl -I https://pc-previews.eric-c6b.workers.dev/packages/sample/1.iso  (expect 200 + cross-origin-resource-policy: cross-origin)
-import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
+import { buildIso } from "./lib/iso-builder.ts";
 import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

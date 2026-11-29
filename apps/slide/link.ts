@@ -4,7 +4,7 @@ import type { SlideLink } from "./slide-types.ts";
 import { slideWindowInstanceKey, type SlideWin } from "./slide-window.ts";
 import { getWindowInstance } from "../../sdk/system/windows/internal/window-instance.ts";
 
-export async function executeLink(win: SlideWin, link: SlideLink) {
+export async function executeLink(win: SlideWin, link: SlideLink | null | undefined) {
   if (!link) return;
   const entry = getWindowInstance(win, slideWindowInstanceKey);
   if (!entry) return;
@@ -32,7 +32,9 @@ export async function executeLink(win: SlideWin, link: SlideLink) {
   if (link.kind === "script") {
     const { runScript } = await import("./script.ts");
     await runScript(link.src, {
-      go: (i: number) => entry.goto(i),
+      go: (i: number) => {
+        entry.goto(i);
+      },
       count: stack.cards.length,
       current: () => entry.stack?.current ?? 0,
     });
@@ -40,13 +42,13 @@ export async function executeLink(win: SlideWin, link: SlideLink) {
   }
   if (link.kind === "url" && link.url) {
     const { dispatchUrl } = await import("../../sdk/system/urls.ts");
-    dispatchUrl(link.url);
+    await dispatchUrl(link.url);
     return;
   }
   if (link.kind === "file" && link.path) {
     const { stat } = await import("../../sdk/system/files.ts");
     const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
     const entry = await stat(link.path);
-    if (entry) openEntry(entry);
+    if (entry) await openEntry(entry);
   }
 }

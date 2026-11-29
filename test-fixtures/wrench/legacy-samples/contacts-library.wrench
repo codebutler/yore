@@ -17,8 +17,6 @@ forms:
       text: Contacts (library)
       width: 280
       height: 200
-      handlers:
-        Load: formLoad
     controls:
       - id: c_cards
         type: ListView
@@ -28,15 +26,14 @@ forms:
         width: 260
         height: 180
         tabIndex: 0
+        binds:
+          items: Contacts.read(Contacts.file).map {|c as Map(of String, Any)| "%(c["name"]) — %(c["phone"])" }.toList
         props: {}
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      class Try is Form {
-        formLoad(e as FormLoadEvent) {
-          cards.options = Contacts.read(Contacts.file).map {|c as Map(of String, Any)| "%(c["name"]) — %(c["phone"])" }.toList
-        }
-      }
+      import "gui/form" for Form
+      // The list's Items formula reads the contact file: this form needs no code.
+      class Try is Form {}
 modules:
   - id: m_contacts
     name: Contacts
@@ -93,6 +90,6 @@ tests:
         it.should("read and show the contact file") {
           Fake.files.write("/Home/Documents/Contacts.json", "[{\"name\":\"Ada\",\"phone\":\"555-0101\"}]")
           var form = TestRun.start()
-          Expect.value(form["cards"].options).toEqual(["Ada — 555-0101"])
+          Expect.value(form["cards"].getRowWidgets().map {|row| row.childNodes[0].text }.toList).toEqual(["Ada — 555-0101"])
         }
       }

@@ -25,7 +25,9 @@ export function create(context: AppFactoryContext) {
     (window) => buildSecurityView(window),
     {
       onShow: (view) => view.refresh(),
-      onQuit: (view) => view.dispose(),
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
 }

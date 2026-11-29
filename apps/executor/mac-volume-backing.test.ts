@@ -1,11 +1,12 @@
-// @ts-nocheck
+import { required as requireFixture } from "../../sdk/std/testing/required.ts";
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 // Tests for the sidecar-aware /mac backing (#660 Strategy B). Two layers:
 //   • the backing driven directly (plain passthrough + .finf/.rsrc synthesis,
 //     read-your-write, and the debounced fold into record xattrs/forks), and
 //   • the backing behind the REAL futex transport (createServicer + a driven
 //     SAB), proving it plugs into the same servicer the guest pthread will use.
 import { test, expect, describe } from "bun:test";
-import { macVolumeBacking } from "./mac-volume-backing.ts";
+import { macVolumeBacking, type MacRecord } from "./mac-volume-backing.ts";
 import { createMacVolumeServicer } from "./mac-volume-servicer.ts";
 import {
   createSab,
@@ -21,90 +22,138 @@ import {
   decodeFInfo,
 } from "../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
 
-const enc = (s) => new TextEncoder().encode(s);
-const dec = (b) => new TextDecoder().decode(b);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: Parameters<TextDecoder["decode"]>[0]) => new TextDecoder().decode(b);
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // A tiny absolute-path in-memory VFS with the Mac-xattr + fork fields the
 // backing reads, and the stat/list/readBlob/write/patch/mkdir/remove/move/
 // subscribe surface it drives.
-function makeVfs(seed = {}) {
-  const store = new Map(); // absolute path -> record
-  const subs = [];
-  const parent = (p) => p.slice(0, p.lastIndexOf("/")) || "/";
-  const name = (p) => p.slice(p.lastIndexOf("/") + 1);
+interface StoredMacRecord extends MacRecord {
+  type: "file" | "folder";
+  bytes?: Uint8Array<ArrayBuffer>;
+}
+function validForks(value: unknown): value is Record<string, Blob | undefined> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((fork: unknown) => fork === undefined || fork instanceof Blob)
+  );
+}
+function makeVfs(seed: Record<string, StoredMacRecord> = {}) {
+  const store = new Map<string, StoredMacRecord>(); // absolute path -> record
+  const subs: ((event: { path: string }) => void)[] = [];
+  const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+  const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
   for (const [path, rec] of Object.entries(seed)) store.set(path, rec);
-  const notify = (path) => {
+  const notify = (path: string) => {
     for (const cb of subs) cb({ path });
   };
   return {
     _store: store,
-    async stat(path) {
-      const r = store.get(path);
-      if (!r) return null;
-      return {
-        type: r.type,
-        size: r.bytes?.length ?? 0,
-        macType: r.macType,
-        macCreator: r.macCreator,
-        finderFlags: r.finderFlags,
-        forks: r.forks ?? null,
-      };
+    stat(path: string) {
+      return fixturePromise(() => {
+        const r = store.get(path);
+        if (!r) return null;
+        return {
+          type: r.type,
+          size: r.bytes?.length ?? 0,
+          macType: r.macType,
+          macCreator: r.macCreator,
+          finderFlags: r.finderFlags,
+          forks: r.forks ?? null,
+        };
+      });
     },
-    async list(path) {
-      const out = [];
-      for (const [p, r] of store)
-        if (parent(p) === path)
-          out.push({
-            name: name(p),
-            type: r.type,
-            size: r.bytes?.length ?? 0,
-            macType: r.macType,
-            macCreator: r.macCreator,
-            finderFlags: r.finderFlags,
-            forks: r.forks ?? null,
-          });
-      return out;
+    list(path: string) {
+      return fixturePromise(() => {
+        const out = [];
+        for (const [p, r] of store)
+          if (parent(p) === path)
+            out.push({
+              name: name(p),
+              type: r.type,
+              size: r.bytes?.length ?? 0,
+              macType: r.macType,
+              macCreator: r.macCreator,
+              finderFlags: r.finderFlags,
+              forks: r.forks ?? null,
+            });
+        return out;
+      });
     },
-    async readBlob(path) {
-      const r = store.get(path);
-      if (!r || r.type !== "file") throw new Error("ENOENT: " + path);
-      return new Blob([r.bytes ?? new Uint8Array(0)]);
+    readBlob(path: string) {
+      return fixturePromise(() => {
+        const r = store.get(path);
+        if (!r || r.type !== "file") throw new Error("ENOENT: " + path);
+        return new Blob([r.bytes ?? new Uint8Array(0)]);
+      });
     },
-    async write(path, record) {
-      const bytes = new Uint8Array(await record.blob.arrayBuffer());
+    async write(path: string, record: object) {
+      const blob: unknown = Reflect.get(record, "blob");
+      if (!(blob instanceof Blob)) throw new TypeError("Mac VFS fixture writes require a Blob");
+      const bytes = new Uint8Array(await blob.arrayBuffer());
       const prev = store.get(path) ?? {};
       store.set(path, { ...prev, type: "file", bytes });
       notify(path);
     },
-    async patch(path, fields) {
-      const prev = store.get(path);
-      if (!prev) return;
-      const next = { ...prev };
-      if ("forks" in fields) next.forks = fields.forks ?? undefined;
-      if ("macType" in fields) next.macType = fields.macType;
-      if ("macCreator" in fields) next.macCreator = fields.macCreator;
-      if ("finderFlags" in fields) next.finderFlags = fields.finderFlags;
-      store.set(path, next);
-      notify(path);
+    patch(path: string, fields: object) {
+      return fixturePromise(() => {
+        const prev = store.get(path);
+        if (!prev) return;
+        const next = { ...prev };
+        if ("forks" in fields) {
+          const value = fields.forks;
+          if (value != null && !validForks(value))
+            throw new TypeError("Mac VFS fixture forks must contain Blobs");
+          next.forks = value ?? undefined;
+        }
+        if ("macType" in fields) {
+          const value = fields.macType;
+          if (value !== undefined && typeof value !== "string")
+            throw new TypeError("Invalid fixture macType");
+          next.macType = value;
+        }
+        if ("macCreator" in fields) {
+          const value = fields.macCreator;
+          if (value !== undefined && typeof value !== "string")
+            throw new TypeError("Invalid fixture macCreator");
+          next.macCreator = value;
+        }
+        if ("finderFlags" in fields) {
+          const value = fields.finderFlags;
+          if (value !== undefined && typeof value !== "number")
+            throw new TypeError("Invalid fixture finderFlags");
+          next.finderFlags = value;
+        }
+        store.set(path, next);
+        notify(path);
+      });
     },
-    async mkdir(path) {
-      store.set(path, { type: "folder" });
-      notify(path);
+    mkdir(path: string) {
+      return fixturePromise(() => {
+        store.set(path, { type: "folder" });
+        notify(path);
+      });
     },
-    async remove(path) {
-      store.delete(path);
-      notify(path);
+    remove(path: string) {
+      return fixturePromise(() => {
+        store.delete(path);
+        notify(path);
+      });
     },
-    async move(src, dst) {
-      const r = store.get(src);
-      if (r) {
-        store.delete(src);
-        store.set(dst, r);
-      }
-      notify(dst);
+    move(src: string, dst: string) {
+      return fixturePromise(() => {
+        const r = store.get(src);
+        if (r) {
+          store.delete(src);
+          store.set(dst, r);
+        }
+        notify(dst);
+      });
     },
-    subscribe(prefix, cb) {
+    subscribe(_prefix: string, cb: (event: { path?: string }) => void) {
       subs.push(cb);
       return () => {
         const i = subs.indexOf(cb);
@@ -126,7 +175,7 @@ describe("macVolumeBacking — plain passthrough", () => {
 });
 
 describe("macVolumeBacking — sidecar synthesis (read side)", () => {
-  const seed = () => ({
+  const seed = (): Record<string, StoredMacRecord> => ({
     "/mac": { type: "folder" },
     "/mac/App": {
       type: "file",
@@ -197,7 +246,7 @@ describe("macVolumeBacking — sidecar fold (write side, debounced)", () => {
     const info = decodeFInfo(await b.read(".finf/File", 0));
     expect(info).toEqual({ macType: "TEXT", macCreator: "ttxt", finderFlags: 1 });
     await sleep(350);
-    const rec = vfs._store.get("/mac/File");
+    const rec = requireFixture(vfs._store.get("/mac/File"), "Folded Mac file record is present");
     expect([rec.macType, rec.macCreator, rec.finderFlags]).toEqual(["TEXT", "ttxt", 1]);
   });
 
@@ -210,9 +259,14 @@ describe("macVolumeBacking — sidecar fold (write side, debounced)", () => {
     await b.write(".rsrc/File", 0, enc("NEW-FORK"));
     expect(dec(await b.read(".rsrc/File", 0))).toBe("NEW-FORK"); // pending
     await sleep(350);
-    const rsrc = vfs._store.get("/mac/File").forks?.rsrc;
+    const rsrc = requireFixture(vfs._store.get("/mac/File"), "Folded Mac file record is present")
+      .forks?.rsrc;
     expect(rsrc).toBeInstanceOf(Blob);
-    expect(dec(new Uint8Array(await rsrc.arrayBuffer()))).toBe("NEW-FORK");
+    expect(
+      dec(
+        new Uint8Array(await requireFixture(rsrc, "Folded resource fork is present").arrayBuffer()),
+      ),
+    ).toBe("NEW-FORK");
   });
 
   test("a chunked fork write coalesces into ONE fold (one patch)", async () => {
@@ -232,8 +286,13 @@ describe("macVolumeBacking — sidecar fold (write side, debounced)", () => {
     await b.write(".rsrc/File", 8, enc("CCCC"));
     await sleep(350);
     expect(patches).toBe(1);
-    const rsrc = vfs._store.get("/mac/File").forks?.rsrc;
-    expect(dec(new Uint8Array(await rsrc.arrayBuffer()))).toBe("AAAABBBBCCCC");
+    const rsrc = requireFixture(vfs._store.get("/mac/File"), "Folded Mac file record is present")
+      .forks?.rsrc;
+    expect(
+      dec(
+        new Uint8Array(await requireFixture(rsrc, "Folded resource fork is present").arrayBuffer()),
+      ),
+    ).toBe("AAAABBBBCCCC");
   });
 
   test("removing .rsrc clears the fork on the owning record", async () => {
@@ -244,7 +303,9 @@ describe("macVolumeBacking — sidecar fold (write side, debounced)", () => {
     const b = macVolumeBacking(vfs, "/mac");
     await b.remove(".rsrc/File");
     await sleep(350);
-    expect(vfs._store.get("/mac/File").forks).toBeFalsy();
+    expect(
+      requireFixture(vfs._store.get("/mac/File"), "Folded Mac file record is present").forks,
+    ).toBeFalsy();
   });
 
   test("truncate of a sidecar shrinks the folded fork", async () => {
@@ -255,8 +316,13 @@ describe("macVolumeBacking — sidecar fold (write side, debounced)", () => {
     const b = macVolumeBacking(vfs, "/mac");
     await b.truncate(".rsrc/File", 3);
     await sleep(350);
-    const rsrc = vfs._store.get("/mac/File").forks?.rsrc;
-    expect(dec(new Uint8Array(await rsrc.arrayBuffer()))).toBe("ABC");
+    const rsrc = requireFixture(vfs._store.get("/mac/File"), "Folded Mac file record is present")
+      .forks?.rsrc;
+    expect(
+      dec(
+        new Uint8Array(await requireFixture(rsrc, "Folded resource fork is present").arrayBuffer()),
+      ),
+    ).toBe("ABC");
   });
 });
 
@@ -264,7 +330,11 @@ describe("macVolumeBacking — through the real futex servicer", () => {
   // Drive the backing behind createServicer over a driven SAB (no waitAsync on
   // this side — encode request, service, decode response), the exact shape the
   // guest pthread's pc_vfs client will use.
-  async function round(backing, op, args) {
+  async function round(
+    backing: Parameters<typeof createServicer>[1],
+    op: Parameters<typeof encodeRequest>[1],
+    args?: Parameters<typeof encodeRequest>[2],
+  ) {
     const sab = createSab(64 * 1024);
     const v = viewsOf(sab);
     const servicer = createServicer(sab, backing);
@@ -359,20 +429,22 @@ describe("createMacVolumeServicer — wiring", () => {
     svc.stop();
   });
 
-  test("subscribes for invalidation and stop() unsubscribes", async () => {
-    let subCount = 0;
-    let prefix = null;
-    const vfs = makeVfs({ "/mac": { type: "folder" } });
-    const realSub = vfs.subscribe.bind(vfs);
-    vfs.subscribe = (p, cb) => {
-      subCount++;
-      prefix = p;
-      return realSub(p, cb);
-    };
-    const svc = createMacVolumeServicer(vfs, { autoDrain: false });
-    expect(subCount).toBe(1);
-    expect(prefix).toBe("/mac/");
-    svc.stop();
+  test("subscribes for invalidation and stop() unsubscribes", () => {
+    return fixturePromise(() => {
+      let subCount = 0;
+      const subscription: { prefix: string | null } = { prefix: null };
+      const vfs = makeVfs({ "/mac": { type: "folder" } });
+      const realSub = vfs.subscribe.bind(vfs);
+      vfs.subscribe = (p, cb) => {
+        subCount++;
+        subscription.prefix = p;
+        return realSub(p, cb);
+      };
+      const svc = createMacVolumeServicer(vfs, { autoDrain: false });
+      expect(subCount).toBe(1);
+      expect(subscription.prefix).toBe("/mac/");
+      svc.stop();
+    });
   });
 
   test("routes multiple mounts; read-only mount rejects writes (#660 run-from-anywhere)", async () => {
@@ -387,7 +459,10 @@ describe("createMacVolumeServicer — wiring", () => {
     });
     svc.addMount({ prefix: "/ext-0", rootDir: "/Home/Documents", readOnly: true });
     const v = viewsOf(svc.sab);
-    const call = async (op, args) => {
+    const call = async (
+      op: Parameters<typeof encodeRequest>[1],
+      args?: Parameters<typeof encodeRequest>[2],
+    ) => {
       encodeRequest(v, op, args);
       await svc.serviceOnce();
       return decodeResponse(v);

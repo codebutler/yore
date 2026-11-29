@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // Shared effect programs, timing, noise and geometry. Host modules only realize these values.
 
 /** Noise tile size (power of two — WebGL1 needs that for gl.REPEAT). */
@@ -101,7 +102,10 @@ export function noiseField(): (x: number, y: number) => number {
       const tx = fx - x0;
       const ty = fy - y0;
       const at = (ix: number, iy: number) =>
-        g[(((iy % cells) + cells) % cells) * cells + (((ix % cells) + cells) % cells)] as number;
+        checkedInvariant(
+          g[(((iy % cells) + cells) % cells) * cells + (((ix % cells) + cells) % cells)],
+          "Dissolve noise lattice",
+        );
       const sx = tx * tx * (3 - 2 * tx);
       const sy = ty * ty * (3 - 2 * ty);
       const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;

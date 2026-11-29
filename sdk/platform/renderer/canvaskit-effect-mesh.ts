@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // The browser's window-effect meshes: the same programs native Skia draws
 // (`sdk/platform/native/skia/bindings.cc`, `ys_effect_*`), through CanvasKit's
 // mesh binding (`vendor/canvaskit/patches/mesh.patch`). Checks mirror native's
@@ -107,8 +108,8 @@ export function canvasKitEffectMeshBackend(
       check(buffer instanceof EffectBuffer, "foreign effect buffer");
       check(parameters.length === PARAMETER_FLOATS, "invalid effect uniform span");
       for (const value of parameters) check(Number.isFinite(value), "nonfinite effect uniform");
-      const width = parameters[2]!,
-        height = parameters[3]!;
+      const width = checkedInvariant(parameters[2], "required parameters[2]"),
+        height = checkedInvariant(parameters[3], "required parameters[3]");
       check(width > 0 && height > 0, "invalid effect viewport");
       const { specification } = program;
       const children: Shader[] = [];

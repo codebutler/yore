@@ -24,6 +24,7 @@ const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 const WRITE_TOKEN = `tinyemu-658-${Math.random().toString(36).slice(2, 8)}`;
 const HOST_TOKEN = `host-says-${Math.random().toString(36).slice(2, 8)}`;
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -62,7 +63,8 @@ await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
-      await reg.killApp(id);
+      reg.killApp(id);
+      await Promise.resolve();
     } catch {
       /* not running */
     }
@@ -93,11 +95,13 @@ console.log("tinyemu worker constructed; waiting for guest boot…");
 // as the "shell is up AND /mnt/yore is mounted" gate.
 await page.waitForTimeout(4000);
 await term.click(); // activate the VM window; xterm's textarea takes the keys
+/** @param {string} cmd @param {number} [settleMs] */
 async function guestRun(cmd, settleMs = 800) {
   await page.keyboard.type(cmd, { delay: 12 });
   await page.keyboard.press("Enter");
   await page.waitForTimeout(settleMs);
 }
+/** @param {string} path */
 async function readHostFile(path) {
   return page.evaluate(async (p) => {
     const vfs = await import("/sdk/system/files.ts");
@@ -160,9 +164,9 @@ for (let i = 0; i < 10 && !lease; i++) {
 if (!lease) fail("eth0 never obtained an address");
 const last = Number(lease.split(".")[3]);
 if (last < 100 || last > 200) {
-  fail(`eth0 is ${lease} — outside the DHCP pool 10.0.2.100–200 (static fallback?)`);
+  fail(`eth0 is ${String(lease)} — outside the DHCP pool 10.0.2.100–200 (static fallback?)`);
 }
-console.log(`OK: DHCP lease from the pool → eth0 = ${lease}`);
+console.log(`OK: DHCP lease from the pool → eth0 = ${String(lease)}`);
 
 // ── 7. screenshot + cleanup ─────────────────────────────────────────────────
 await guestRun("mount | grep 9p; ifconfig eth0 | grep inet", 1200);

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../../std/promise.ts";
 // SyncVfs — the synchronous filesystem interface the WASI host codes against
 // (§13.2 of docs/terminal.md). The @bjorn3/browser_wasi_shim FS is sync
 // (fd_read/path_open return immediately), but the real VFS is async — so the
@@ -52,6 +53,11 @@ export const ERRNO = {
 /** number → code, for decoding a wire status back into a VfsError. */
 export const ERRNO_NAME = Object.fromEntries(Object.entries(ERRNO).map(([k, v]) => [v, k]));
 
+function errnoNumber(code: string): number {
+  const numbers: Readonly<Partial<Record<string, number>>> = ERRNO;
+  return numbers[code] ?? ERRNO.EIO;
+}
+
 /** The synchronous filesystem interface (see the module comment) — satisfied
  * by MemVfs here and by the futex bridge's SyncVfsClient (futex.js). */
 export interface SyncVfs {
@@ -66,6 +72,13 @@ export interface SyncVfs {
   sync?(): void;
 }
 
+/** The same operations when serviced by the host across a blocking worker bridge. */
+export type VfsService = {
+  [K in keyof SyncVfs]: (
+    ...args: Parameters<NonNullable<SyncVfs[K]>>
+  ) => ReturnType<NonNullable<SyncVfs[K]>> | Promise<ReturnType<NonNullable<SyncVfs[K]>>>;
+};
+
 /** A filesystem error carrying a POSIX-style `.code` (e.g. 'ENOENT'). */
 export class VfsError extends YoreError<keyof typeof ERRNO> {
   errno: number;
@@ -73,7 +86,7 @@ export class VfsError extends YoreError<keyof typeof ERRNO> {
   constructor(code: keyof typeof ERRNO, path?: string) {
     super(path ? `VFS operation failed for ${path}` : "VFS operation failed", code);
     this.name = "VfsError";
-    this.errno = ERRNO[code] ?? ERRNO.EIO;
+    this.errno = errnoNumber(code);
     if (path) this.path = path;
   }
 }
@@ -258,8 +271,8 @@ export class MemVfs {
 export function toAsyncVfs(sync: SyncVfs) {
   const wrap =
     <A extends unknown[], R>(fn: (...args: A) => R) =>
-    async (...args: A) =>
-      fn(...args);
+    (...args: A) =>
+      promiseFrom(() => fn(...args));
   return {
     stat: wrap(sync.stat.bind(sync)),
     list: wrap(sync.list.bind(sync)),

@@ -8,7 +8,14 @@ const scope = self as unknown as {
   postMessage(message: unknown, transfer?: Transferable[]): void;
 };
 
-scope.onmessage = async ({ data: { id, bytes, width, height } }) => {
+const decodeFrame = async ({
+  data: { id, bytes, width, height },
+}: MessageEvent<{
+  id: number;
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+}>): Promise<void> => {
   try {
     const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
     try {
@@ -26,4 +33,9 @@ scope.onmessage = async ({ data: { id, bytes, width, height } }) => {
   } catch (error) {
     scope.postMessage({ id, error: String(error) });
   }
+};
+
+// The worker protocol owns the completion: decodeFrame posts its result or error.
+scope.onmessage = (event) => {
+  void decodeFrame(event);
 };

@@ -1,5 +1,6 @@
-// @ts-nocheck
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
+import { required } from "../../sdk/std/testing/required.ts";
 import {
   STANDARD_ANIMATIONS,
   GESTURES,
@@ -13,7 +14,10 @@ test("every Standard Animation resolves to a known gesture category", () => {
   for (const name of STANDARD_ANIMATIONS) {
     const cat = resolveAnimation(name);
     expect(cat, `${name} should resolve`).not.toBeNull();
-    expect(GESTURES[cat], `${name} → ${cat} must be a defined gesture`).toBeDefined();
+    expect(
+      GESTURES[required(cat, `${name} must resolve`)],
+      `${name} → ${String(cat)} must be a defined gesture`,
+    ).toBeDefined();
   }
 });
 
@@ -60,8 +64,11 @@ test("MoveTo routes value geometry and motion without a native window", async ()
   const agent = createAgent({
     setGesture: (gesture) => gestures.push(gesture),
     windowRect: () => ({ left: 10, top: 20, width: 100, height: 40 }),
-    moveWindow: async (left, top, durationMs) => void moves.push({ left, top, durationMs }),
-    speak: async () => {},
+    moveWindow: (left, top, durationMs) =>
+      fixturePromise(() => {
+        moves.push({ left, top, durationMs });
+      }),
+    speak: () => fixturePromise(() => {}),
     think: () => {},
     stopSpeak: () => {},
   });

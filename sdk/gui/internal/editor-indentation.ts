@@ -85,7 +85,9 @@ export async function indentEditorSelection(
     if (indentation === null) continue;
     if (!line.text.trim()) indentation = 0;
     // CRLF and bare CR remain bytes, never part of the replaceable prefix.
-    const prefix = /^[^\S\r\n]*/.exec(line.text)![0];
+    const match = /^[^\S\r\n]*/.exec(line.text);
+    if (!match) throw new Error("Editor whitespace prefix did not match");
+    const prefix = match[0];
     const text = indentString(state, indentation);
     if (prefix !== text || selectedFrom < from + prefix.length) {
       updated.set(from, indentation);

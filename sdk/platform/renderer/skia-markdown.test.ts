@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -24,7 +26,10 @@ test("Markdown previews paint headings, prose, lists, code and tables with Skia"
     ),
   );
   view.w(600).h(800);
-  const surface = kit.MakeSurface(600, 800)!;
+  const surface = requireFixture(
+    kit.MakeSurface(600, 800),
+    "skia-markdown.test.ts:27: expected kit.MakeSurface(600, 800)",
+  );
   const text = new SkiaText(kit, {
     ui: face,
     prose: face,
@@ -32,17 +37,23 @@ test("Markdown previews paint headings, prose, lists, code and tables with Skia"
     mono: face,
     code: face,
   });
-  const imageSurface = kit.MakeSurface(24, 16)!;
+  const imageSurface = requireFixture(
+    kit.MakeSurface(24, 16),
+    "skia-markdown.test.ts:35: expected kit.MakeSurface(24, 16)",
+  );
   imageSurface.getCanvas().clear(kit.Color(255, 0, 0, 1));
   const bitmap = imageSurface.makeImageSnapshot();
-  const imageBytes = bitmap.encodeToBytes()!;
+  const imageBytes = requireFixture(
+    bitmap.encodeToBytes(),
+    "skia-markdown.test.ts:38: expected bitmap.encodeToBytes()",
+  );
   bitmap.delete();
   imageSurface.dispose();
   const renderer = new SkiaWidgetRenderer();
   const mounted = view.mount(renderer, {
     kit,
     surface,
-    assets: { read: async () => imageBytes },
+    assets: { read: () => fixturePromise(() => imageBytes) },
     text,
     scale: 1,
     palette: themePalette("light"),
@@ -74,7 +85,10 @@ test("Markdown previews paint headings, prose, lists, code and tables with Skia"
     }
     // A nonzero table rectangle alone also passed when cells were a vertical
     // stack. Check the actual header/body grid from the Markdown composition.
-    const table = view.childNodes.find((node) => node.state.semantics.role === "table")!;
+    const table = requireFixture(
+      view.childNodes.find((node) => node.state.semantics.role === "table"),
+      'skia-markdown.test.ts:77: expected view.childNodes.find((node) => node.state.semantics.role === "table")',
+    );
     const header = table.childNodes[0].childNodes[0].childNodes;
     const body = table.childNodes[1].childNodes[0].childNodes;
     expect(tree.rect(header[1].id).left).toBeGreaterThan(tree.rect(header[0].id).left);
@@ -86,7 +100,12 @@ test("Markdown previews paint headings, prose, lists, code and tables with Skia"
     }
     const snapshot = surface.makeImageSnapshot();
     try {
-      expect(snapshot.encodeToBytes()!.length).toBeGreaterThan(2000);
+      expect(
+        requireFixture(
+          snapshot.encodeToBytes(),
+          "skia-markdown.test.ts:89: expected snapshot.encodeToBytes()",
+        ).length,
+      ).toBeGreaterThan(2000);
     } finally {
       snapshot.delete();
     }

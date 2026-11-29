@@ -44,7 +44,8 @@ export function richTextStep(
     direction > 0 ? text.slice(offset).trimStart() : text.slice(0, offset).trimEnd();
   if (!remaining.length) return null;
   const at = direction > 0 ? text.length - remaining.length : remaining.length - 1;
-  const segment = containing(words.segment(text), text, at)!;
+  const segment = containing(words.segment(text), text, at);
+  if (!segment) throw new Error("Word segment is missing at an in-bounds text offset");
   return segment.index + (direction > 0 ? segment.segment.length : 0);
 }
 
@@ -58,7 +59,7 @@ export function richWordSelection(
   const source = new RichDocumentSource(richBlockFlow(root, isEmbed), isEmbed);
   const position = source.position(point, 1);
   const paragraph = source.paragraphs[position.block];
-  if (!paragraph) throw new RangeError(`Rich text block ${position.block} is out of range`);
+  if (!paragraph) throw new RangeError(`Rich text block ${String(position.block)} is out of range`);
   const text = paragraph.source.text;
   const run = containing(words.segment(text), text, Math.min(position.offset, text.length - 1));
   if (!run) return { anchor: point, focus: point };
@@ -77,7 +78,7 @@ export function richParagraphSelection(
   const source = new RichDocumentSource(richBlockFlow(root, isEmbed), isEmbed);
   const position = source.position(point, 1);
   const paragraph = source.paragraphs[position.block];
-  if (!paragraph) throw new RangeError(`Rich text block ${position.block} is out of range`);
+  if (!paragraph) throw new RangeError(`Rich text block ${String(position.block)} is out of range`);
   const text = paragraph.source.text;
   return {
     anchor: source.point({ block: position.block, offset: 0 }, 1),

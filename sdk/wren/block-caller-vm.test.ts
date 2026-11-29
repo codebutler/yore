@@ -1,3 +1,5 @@
+import { valueText } from "./value-text.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 // A block runs as the caller that handed it over (#1977 step 2): the
 // bindings record `BindContext.caller` when a block crosses to the host, and
 // answer the block's own host calls with it while the block runner says the
@@ -33,8 +35,8 @@ let answer: ((value: string) => void) | null = null;
 let kept: WidgetNode[] = [];
 let vm: TestVM | null = null;
 
-afterEach(() => {
-  vm?.dispose();
+afterEach(async () => {
+  await vm?.dispose();
   vm = null;
   kept = [];
   speaker = "program";
@@ -53,7 +55,7 @@ async function boot(): Promise<TestVM> {
             kept.push(wrapWidget.unwrap(widget));
           },
           // The caller's name rides its window slot, read when the call runs.
-          who: (_args, caller) => String(caller.window ?? "none"),
+          who: (_args, caller) => valueText(caller.window ?? "none"),
           wait: () => new Promise<string>((resolve) => (answer = resolve)),
         }),
       ],
@@ -93,7 +95,13 @@ function click(b: WidgetNode): void {
 }
 
 async function until(text: string): Promise<void> {
-  for (let i = 0; i < 40 && !vm!.output().includes(text); i++) await tick();
+  for (
+    let i = 0;
+    i < 40 &&
+    !requireFixture(vm, "block-caller-vm.test.ts:96: expected vm").output().includes(text);
+    i++
+  )
+    await tick();
 }
 
 test("a block's host calls are the caller's that handed it over", async () => {
@@ -107,7 +115,7 @@ b.onClick {|e| System.print("block: %(Probe.who())") }
 `);
   expect(v.errors()).toEqual([]);
   speaker = "Form2";
-  click(kept[0]!);
+  click(kept[0]);
   await until("block:");
   await v.interpret(`System.print("script: %(Probe.who())")`);
   expect(v.errors()).toEqual([]);
@@ -135,12 +143,12 @@ b.onClick {|e| System.print("b: %(Probe.who())") }
 `);
   expect(v.errors()).toEqual([]);
   speaker = "program";
-  click(kept[0]!);
+  click(kept[0]);
   for (let i = 0; i < 40 && !answer; i++) await tick();
   // A is parked in Probe.wait(): B's click is answered early into it.
-  click(kept[1]!);
+  click(kept[1]);
   await until("b:");
-  answer!("yes");
+  requireFixture(answer, "block-caller-vm.test.ts:144: expected answer")("yes");
   await until("a after:");
   expect(v.errors()).toEqual([]);
   expect(v.output()).toBe("a before: Form1\nb: Form2\na waited: yes\na after: Form1\n");
@@ -159,7 +167,7 @@ b.onClick {|e|
 }
 `);
   speaker = "Form2";
-  click(kept[0]!);
+  click(kept[0]);
   await until("block:");
   for (let i = 0; i < 5; i++) await tick();
   v.reset();
@@ -180,7 +188,7 @@ b.onClick {|e| System.print("clicked") }
   expect(v.errors()).toEqual([]);
   lifetime("Form1").abort();
   speaker = "Form2";
-  click(kept[0]!);
+  click(kept[0]);
   for (let i = 0; i < 10; i++) await tick();
   expect(v.output()).toBe("");
 });

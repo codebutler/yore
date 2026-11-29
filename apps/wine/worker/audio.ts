@@ -1,5 +1,5 @@
 // audio.ts — the worker half of Wine's audio bridge (issue #594 phase 3).
-// Dedicated workers have no AudioContext, but the vendored wine-assembly
+// Dedicated workers have no AudioContext, but the vendored berrry-wine
 // audio code (host-imports' voice manager, the MIDI oscillator synth, beeps,
 // PlaySound's decodeAudioData) only uses a narrow WebAudio slice — so the
 // shim installs THIS proxy as the worker-global `AudioContext`. Every graph
@@ -29,18 +29,10 @@ import type {
 } from "./protocol.ts";
 
 type PostFn = (msg: WorkerToMain, transfer?: Transferable[]) => void;
-export interface WorkerAudioContextValue {}
+export type WorkerAudio = ReturnType<typeof createWorkerAudio>;
+export type WorkerAudioContextValue = InstanceType<WorkerAudio["AudioContextClass"]>;
 
-export interface WorkerAudio {
-  /** Install as the worker-global `AudioContext` (shim.ts). */
-  AudioContextClass: new (opts?: { sampleRate?: number }) => WorkerAudioContextValue;
-  /** Protocol reply handlers (guest-main dispatch). */
-  onTime(ctxTime: number, state: "running" | "suspended"): void;
-  onEnded(node: number): void;
-  onDecoded(id: number, ok: boolean, duration: number): void;
-}
-
-export function createWorkerAudio(post: PostFn): WorkerAudio {
+export function createWorkerAudio(post: PostFn) {
   let nextId = 1; // node + buffer id space; 0 = the main-side master gain
   let queue: AudioOp[] = [];
   let transfers: Transferable[] = [];
@@ -186,7 +178,11 @@ export function createWorkerAudio(post: PostFn): WorkerAudio {
     }
   }
 
-  class DestinationProxy {}
+  class DestinationProxy {
+    // The runtime recognizes this constructor with instanceof; the type-only
+    // member preserves that nominal capability without adding wire fields.
+    declare private readonly destinationIdentity: undefined;
+  }
 
   class GainProxy extends NodeProxy {
     readonly gain: ParamProxy;
@@ -310,13 +306,13 @@ export function createWorkerAudio(post: PostFn): WorkerAudio {
 
   return {
     AudioContextClass: AudioContextProxy,
-    onTime(ctxTime, st) {
+    onTime(ctxTime: number, st: "running" | "suspended") {
       synced = true;
       baseCtxTime = ctxTime;
       baseAt = performance.now();
       state = st;
     },
-    onEnded(node) {
+    onEnded(node: number) {
       const cb = endedCbs.get(node);
       endedCbs.delete(node);
       if (cb) {
@@ -327,7 +323,7 @@ export function createWorkerAudio(post: PostFn): WorkerAudio {
         }
       }
     },
-    onDecoded(id, ok, duration) {
+    onDecoded(id: number, ok: boolean, duration: number) {
       const p = decodePending.get(id);
       decodePending.delete(id);
       if (!p) return;

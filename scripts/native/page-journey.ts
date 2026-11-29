@@ -1,3 +1,5 @@
+import type { WidgetId, ContentState } from "../../sdk/platform/renderer/types.ts";
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
 // Shared harness for Page journeys on the Skia renderer in the real SDL/Metal
 // desktop: SDL3 events pushed with SDL_PushEvent (mouse, keys, text input and
 // composition), and reads of the mounted rich-text editor's port. Physical
@@ -67,7 +69,7 @@ export async function startPageJourney(
   // Apps register from their installed files during boot (#1651).
   await desktop.ready;
   const sdl = dlopen(
-    JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")).sdl.path,
+    parseSdlBuildManifest(await readFile(join(dirname(library), "manifest.json"), "utf8")).sdl.path,
     {
       SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool },
       SDL_SetModState: { args: [FFIType.u16], returns: FFIType.void },
@@ -184,7 +186,8 @@ export async function startPageJourney(
   const openPage = async (path: string, body: string) => {
     await files.write(path, { type: "page", creator: "page", body });
     const page = await (await import("../../sdk/system/apps.ts")).loadAppModule("page");
-    await page.openFile!({ path });
+    if (!page.openFile) throw new Error("Page has no openFile handler");
+    await page.openFile({ path });
     await until("the editor", () => {
       try {
         return !!desktop.renderer.host.renderer.editingTarget()?.caret;
@@ -196,13 +199,15 @@ export async function startPageJourney(
     focusWindow();
   };
   /** Find a widget by a predicate over its retained content. */
-  const find = (match: (content: Record<string, unknown>) => boolean) => {
+  const find = (match: (content: ContentState) => boolean) => {
     for (const tree of trees()) {
-      let found: number | null = null;
+      let found: WidgetId | null = null;
       tree.scene.walk((node) => {
-        if (found === null && match(node.state.content as Record<string, unknown>)) found = node.id;
+        if (found === null && match(node.state.content)) found = node.id;
       });
-      if (found !== null) return { tree, id: found, rect: tree.rect(found) };
+      const readFound = (): WidgetId | null => found;
+      const id = readFound();
+      if (id !== null) return { tree, id, rect: tree.rect(id) };
     }
     return null;
   };
@@ -235,7 +240,9 @@ export async function startPageJourney(
     openPage,
     /** Holds modifiers (SHIFT/ALT/GUI) for mouse events, which read SDL's
      *  modifier state rather than any key event; 0 lets them go. */
-    holdModifiers: (mask: number) => sdl.symbols.SDL_SetModState(mask),
+    holdModifiers: (mask: number) => {
+      sdl.symbols.SDL_SetModState(mask);
+    },
     find,
     dispose,
   };

@@ -10,6 +10,8 @@ export const ICON_ASSETS = {
   eject: "img/icons/yore/eject.svg",
   pin: "img/icons/pixelarticons-pro/pin.picon",
   "pin-sideways": "img/icons/yore/pin-sideways.svg",
+  // A drag handle: the dots a row is dragged by (Atlas's stop rows).
+  grip: "img/icons/yore/grip.svg",
   "omnia-engraving": "img/icons/yore/omnia-engraving.svg",
   // The down-arrow a menu-opening toolbar button draws in its corner.
   "menu-caret": "img/icons/yore/menu-caret.svg",
@@ -43,6 +45,7 @@ export const ICON_ASSETS = {
   "check-double": "img/icons/pixelarticons/check-double.svg",
   checkbox: "img/icons/pixelarticons/checkbox.svg",
   "checkbox-on": "img/icons/pixelarticons/checkbox-on.svg",
+  "checkbox-mixed": "img/icons/yore/checkbox-mixed.svg",
   checklist: "img/icons/pixelarticons/v1/checklist.svg",
   clock: "img/icons/pixelarticons/clock.svg",
   "alarm-clock": "img/icons/pixelarticons/alarm-clock.svg",
@@ -182,8 +185,13 @@ export const ICON_ASSETS = {
   globe: "img/icons/pixelarticons/globe.svg",
   "external-link": "img/icons/pixelarticons/external-link.svg",
   server: "img/icons/pixelarticons/server.svg",
+  // A compact all-in-one computer: Neighbors hosts that are classic Macs.
+  "retro-pc": "img/icons/hackernoon/regular/retro-pc.svg",
   "cloud-server": "img/icons/pixelarticons/cloud-server.svg",
   database: "img/icons/pixelarticons/database.svg",
+  directions: "img/icons/pixelarticons/directions.svg",
+  "map-pin": "img/icons/pixelarticons/map-pin.svg",
+  map: "img/icons/pixelarticons/v1/map.svg",
   music: "img/icons/pixelarticons/music.svg",
   "audio-waveform": "img/icons/pixelarticons/audio-waveform.svg",
   cat: "img/icons/noun-project/cat.svg",
@@ -217,6 +225,9 @@ export const ICON_ASSETS = {
   ghost: "img/icons/noun-project/ghost.svg",
   gamepad: "img/icons/pixelarticons/gamepad.svg",
   target: "img/icons/pixelarticons/target.svg",
+  // Atlas's map menu: Center Map Here and Measure From Here.
+  gps: "img/icons/pixelarticons/gps.svg",
+  "pencil-ruler": "img/icons/hackernoon/regular/pencil-ruler.svg",
   node: "img/icons/pixelarticons/git-commit.svg",
   scissors: "img/icons/pixelarticons/scissors.svg",
   alien: "img/icons/pixelarticons-pro/alien.picon",
@@ -245,6 +256,10 @@ export const ICON_ASSETS = {
   "key-delete-left": "img/icons/yore/key-delete-left.svg",
   "key-delete-right": "img/icons/yore/key-delete-right.svg",
   "key-escape": "img/icons/yore/key-escape.svg",
+  // Road shields, set with a route number inside by a styled-text badge.
+  "shield-interstate": "img/icons/yore/shield-interstate.svg",
+  "shield-us": "img/icons/yore/shield-us.svg",
+  "shield-state": "img/icons/yore/shield-state.svg",
   "keyboard-music": "img/icons/pixelarticons/keyboard-music.svg",
   square: "img/icons/pixelarticons/square.svg",
   "square-cursor": "img/icons/pixelarticons/square-cursor.svg",

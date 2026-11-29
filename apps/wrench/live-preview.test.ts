@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { BoundPreview } from "../../sdk/wren/runtime/design-preview.ts";
 import { formAppProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
@@ -77,8 +79,8 @@ test("three requests inside the debounce boot once", async () => {
   expect(s.timers.count()).toBe(1);
   s.timers.fire();
   expect(s.calls).toHaveLength(1);
-  expect(s.calls[0]!.form).toBe("Form1");
-  s.calls[0]!.resolve({ values: values("a") });
+  expect(s.calls[0].form).toBe("Form1");
+  s.calls[0].resolve({ values: values("a") });
   await flush();
   expect(s.got).toHaveLength(1);
   expect(s.preview.values().get("c1")).toEqual({ text: "a" });
@@ -88,7 +90,7 @@ test("a row whose formula failed keeps its last good value; the other rows updat
   const s = setup();
   s.preview.request();
   s.timers.fire();
-  s.calls[0]!.resolve({
+  s.calls[0].resolve({
     values: new Map([
       ["c1", { text: "a" }],
       ["c2", { text: "b" }],
@@ -98,7 +100,7 @@ test("a row whose formula failed keeps its last good value; the other rows updat
   s.preview.request();
   s.timers.fire();
   const failed = new Map([["c1", { text: "status.Text: kaboom" }]]);
-  s.calls[1]!.resolve({ values: new Map([["c2", { text: "B" }]]), failed });
+  s.calls[1].resolve({ values: new Map([["c2", { text: "B" }]]), failed });
   await flush();
   expect(s.preview.values().get("c1")).toEqual({ text: "a" });
   expect(s.preview.values().get("c2")).toEqual({ text: "B" });
@@ -106,7 +108,7 @@ test("a row whose formula failed keeps its last good value; the other rows updat
   // Told once, not on every preview that fails the same way.
   s.preview.request();
   s.timers.fire();
-  s.calls[2]!.resolve({ values: new Map([["c2", { text: "C" }]]), failed });
+  s.calls[2].resolve({ values: new Map([["c2", { text: "C" }]]), failed });
   await flush();
   expect(s.errors).toEqual(["status.Text: kaboom"]);
   expect(s.preview.values().get("c1")).toEqual({ text: "a" });
@@ -119,12 +121,22 @@ test("a newer request supersedes an older one still in flight; the older result 
   s.preview.request();
   s.timers.fire();
   expect(s.calls).toHaveLength(2);
-  expect(s.calls[0]!.signal!.aborted).toBe(true);
-  expect(s.calls[1]!.signal!.aborted).toBe(false);
+  expect(
+    requiredFixtureValue(
+      s.calls[0].signal,
+      "a newer request supersedes an older one still in flight; the older result is dropped requires s.calls[0].signal",
+    ).aborted,
+  ).toBe(true);
+  expect(
+    requiredFixtureValue(
+      s.calls[1].signal,
+      "a newer request supersedes an older one still in flight; the older result is dropped requires s.calls[1].signal",
+    ).aborted,
+  ).toBe(false);
   // The newer one lands first, then the older one limps in late.
-  s.calls[1]!.resolve({ values: values("new") });
+  s.calls[1].resolve({ values: values("new") });
   await flush();
-  s.calls[0]!.resolve({ values: values("old") });
+  s.calls[0].resolve({ values: values("old") });
   await flush();
   expect(s.got).toHaveLength(1);
   expect(s.preview.values().get("c1")).toEqual({ text: "new" });
@@ -136,8 +148,8 @@ test("an aborted older preview that rejects is swallowed", async () => {
   s.timers.fire();
   s.preview.request();
   s.timers.fire();
-  s.calls[0]!.reject(new Error("the preview was cancelled"));
-  s.calls[1]!.resolve({ values: values("n") });
+  s.calls[0].reject(new Error("the preview was cancelled"));
+  s.calls[1].resolve({ values: values("n") });
   await flush();
   expect(s.errors).toEqual([]);
   expect(s.preview.values().get("c1")).toEqual({ text: "n" });
@@ -147,12 +159,15 @@ test("an error keeps the last good values and reports a distinct message once", 
   const s = setup();
   s.preview.request();
   s.timers.fire();
-  s.calls[0]!.resolve({ values: values("good") });
+  s.calls[0].resolve({ values: values("good") });
   await flush();
   for (const message of ["boom", "boom", "bang"]) {
     s.preview.request();
     s.timers.fire();
-    s.calls.at(-1)!.resolve({ values: new Map(), error: message });
+    requiredFixtureValue(
+      s.calls.at(-1),
+      "an error keeps the last good values and reports a distinct message once requires s.calls.at(-1)",
+    ).resolve({ values: new Map(), error: message });
     await flush();
   }
   expect(s.errors).toEqual(["boom", "bang"]);
@@ -165,7 +180,10 @@ test("an error that comes back after a success is reported again", async () => {
   const run = async (p: BoundPreview) => {
     s.preview.request();
     s.timers.fire();
-    s.calls.at(-1)!.resolve(p);
+    requiredFixtureValue(
+      s.calls.at(-1),
+      "an error that comes back after a success is reported again requires s.calls.at(-1)",
+    ).resolve(p);
     await flush();
   };
   await run({ values: new Map(), error: "boom" });
@@ -178,7 +196,7 @@ test("a preview that throws unexpectedly is an error, not a crash", async () => 
   const s = setup();
   s.preview.request();
   s.timers.fire();
-  s.calls[0]!.reject(new Error("worker spawn failed"));
+  s.calls[0].reject(new Error("worker spawn failed"));
   await flush();
   expect(s.errors).toEqual(["worker spawn failed"]);
 });
@@ -196,15 +214,20 @@ test("cancel() ends the pending request and the one in flight but keeps the valu
   const s = setup();
   s.preview.request();
   s.timers.fire();
-  s.calls[0]!.resolve({ values: values("kept") });
+  s.calls[0].resolve({ values: values("kept") });
   await flush();
   s.preview.request();
   s.timers.fire();
   s.preview.request();
   s.preview.cancel();
-  expect(s.calls[1]!.signal!.aborted).toBe(true);
+  expect(
+    requiredFixtureValue(
+      s.calls[1].signal,
+      "cancel() ends the pending request and the one in flight but keeps the values requires s.calls[1].signal",
+    ).aborted,
+  ).toBe(true);
   expect(s.timers.count()).toBe(0);
-  s.calls[1]!.resolve({ values: values("late") });
+  s.calls[1].resolve({ values: values("late") });
   await flush();
   expect(s.preview.values().get("c1")).toEqual({ text: "kept" });
 });
@@ -214,8 +237,13 @@ test("dispose() aborts an in-flight preview and silences everything after", asyn
   s.preview.request();
   s.timers.fire();
   s.preview.dispose();
-  expect(s.calls[0]!.signal!.aborted).toBe(true);
-  s.calls[0]!.resolve({ values: values("late") });
+  expect(
+    requiredFixtureValue(
+      s.calls[0].signal,
+      "dispose() aborts an in-flight preview and silences everything after requires s.calls[0].signal",
+    ).aborted,
+  ).toBe(true);
+  s.calls[0].resolve({ values: values("late") });
   await flush();
   expect(s.got).toHaveLength(0);
   s.preview.request();
@@ -227,9 +255,11 @@ test("the options getter supplies the file and libraries to each preview", async
   let seen: { file?: string; libraries?: ReadonlyMap<string, string> } | undefined;
   const s = setup({
     options: () => ({ file: "/p.wrench", libraries }),
-    preview: async (_p, _f, opts) => {
-      seen = opts;
-      return { values: new Map() };
+    preview: (_p, _f, opts) => {
+      return fixturePromise(() => {
+        seen = opts;
+        return { values: new Map() };
+      });
     },
   });
   s.preview.request();
@@ -247,12 +277,12 @@ test("stale() is set by a request, kept by cancel(), and cleared when a result l
   s.timers.fire();
   s.preview.cancel();
   expect(s.preview.stale()).toBe(true);
-  s.calls[0]!.resolve({ values: values("dropped") });
+  s.calls[0].resolve({ values: values("dropped") });
   await flush();
   expect(s.preview.stale()).toBe(true);
   s.preview.request();
   s.timers.fire();
-  s.calls[1]!.resolve({ values: new Map(), error: "boom" });
+  s.calls[1].resolve({ values: new Map(), error: "boom" });
   await flush();
   expect(s.preview.stale()).toBe(false);
 });
@@ -262,7 +292,7 @@ test("a result that lands while a newer request waits in its debounce leaves sta
   s.preview.request();
   s.timers.fire();
   s.preview.request();
-  s.calls[0]!.resolve({ values: values("first") });
+  s.calls[0].resolve({ values: values("first") });
   await flush();
   expect(s.preview.stale()).toBe(true);
   s.preview.cancel();
@@ -274,13 +304,13 @@ test("a rejection that lands while a newer request waits leaves stale() set; one
   s.preview.request();
   s.timers.fire();
   s.preview.request();
-  s.calls[0]!.reject(new Error("worker spawn failed"));
+  s.calls[0].reject(new Error("worker spawn failed"));
   await flush();
   expect(s.errors).toEqual(["worker spawn failed"]);
   expect(s.preview.stale()).toBe(true);
   // The waiting request boots; its own rejection settles it.
   s.timers.fire();
-  s.calls[1]!.reject(new Error("worker spawn failed again"));
+  s.calls[1].reject(new Error("worker spawn failed again"));
   await flush();
   expect(s.preview.stale()).toBe(false);
 });
@@ -296,7 +326,7 @@ test("samePreview compares values structurally, not by identity", () => {
 describe("previewNeeded: a geometry-only edit does not boot the preview", () => {
   function withButton(code?: string, formula = "Signal.new(1).value"): ProjectDoc {
     const base = formAppProject();
-    const form = base.forms[0]!;
+    const form = base.forms[0];
     let { doc } = addControl(form.doc, "Button", {
       rect: { x: 10, y: 10, width: 80, height: 30 },
       id: "b",
@@ -309,7 +339,7 @@ describe("previewNeeded: a geometry-only edit does not boot the preview", () => 
     return { ...base, forms: [{ ...form, doc }] };
   }
   function edit(p: ProjectDoc, change: (c: ControlSpec) => ControlSpec): ProjectDoc {
-    const form = p.forms[0]!;
+    const form = p.forms[0];
     return {
       ...p,
       forms: [{ ...form, doc: { ...form.doc, controls: form.doc.controls.map(change) } }],
@@ -330,7 +360,7 @@ describe("previewNeeded: a geometry-only edit does not boot the preview", () => 
         edit(before, (c) => ({ ...c, width: 200, height: 9 })),
       ),
     ).toBe(false);
-    const form = before.forms[0]!;
+    const form = before.forms[0];
     const wider = {
       ...before,
       forms: [{ ...form, doc: { ...form.doc, form: { ...form.doc.form, width: 999 } } }],
@@ -360,7 +390,7 @@ describe("previewNeeded: a geometry-only edit does not boot the preview", () => 
         edit(before, (c) => ({ ...c, x: 1, name: "renamed" })),
       ),
     ).toBe(true);
-    const form = before.forms[0]!;
+    const form = before.forms[0];
     const recoded = {
       ...before,
       forms: [{ ...form, doc: { ...form.doc, code: form.doc.code + "\n" } }],

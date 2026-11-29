@@ -11,6 +11,8 @@
 // Zoom scales the canvas's laid-out size with sharp pixels, its backing
 // unchanged. So every mode draws the same on every renderer.
 
+import { observeActionFailure } from "../action-completion.ts";
+import { itemAt } from "../../../std/array.ts";
 import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
@@ -77,8 +79,8 @@ export class ImageDiffView extends Widget {
   readonly #region = signal(-1);
   readonly #acceptLabel = signal("Accept");
   readonly #readout = signal("");
-  readonly #accept: Array<() => void> = [];
-  readonly #reject: Array<() => void> = [];
+  readonly #accept: Array<() => unknown> = [];
+  readonly #reject: Array<() => unknown> = [];
   readonly #offered = computed(() => {
     const value = this.#value.get();
     return value ? imageModes(value) : [];
@@ -114,7 +116,7 @@ export class ImageDiffView extends Widget {
         if (!value) return "";
         if (!value.expected) return "New snapshot";
         const n = value.differing;
-        return `${n} ${n === 1 ? "pixel differs" : "pixels differ"}`;
+        return `${String(n)} ${n === 1 ? "pixel differs" : "pixels differ"}`;
       }),
     );
     const mismatchText = computed(() => {
@@ -136,7 +138,9 @@ export class ImageDiffView extends Widget {
             offered.map((value) => ({ value, label: MODE_LABELS[value] })),
           )
             .bindValue(this.#shown)
-            .onChange((mode) => this.#pick(mode));
+            .onChange((mode) => {
+              this.#pick(mode);
+            });
           this.#replace(modes, [picker]);
         });
       }),
@@ -149,11 +153,15 @@ export class ImageDiffView extends Widget {
         .tooltip(label)
         .ariaLabel(label)
         .bindEnabled(hasRegions)
-        .onClick(() => this.#step(by));
-    const accept = new Button("")
-      .bindText(this.#acceptLabel)
-      .onClick(() => this.#accept.forEach((fn) => fn()));
-    const reject = new Button("Reject").onClick(() => this.#reject.forEach((fn) => fn()));
+        .onClick(() => {
+          this.#step(by);
+        });
+    const accept = new Button("").bindText(this.#acceptLabel).onClick(() => {
+      this.#request(this.#accept);
+    });
+    const reject = new Button("Reject").onClick(() => {
+      this.#request(this.#reject);
+    });
     const header = new Box()
       .flexRow()
       .gap(8)
@@ -174,7 +182,9 @@ export class ImageDiffView extends Widget {
     this.own(
       effect(() => {
         const mode = this.#shown.get();
-        untrack(() => this.#replace(controls, this.#controlsFor(mode)));
+        untrack(() => {
+          this.#replace(controls, this.#controlsFor(mode));
+        });
       }),
     );
     controls.bindVisible(
@@ -188,7 +198,9 @@ export class ImageDiffView extends Widget {
         const value = this.#value.get();
         const mode = this.#shown.get();
         const zoom = this.#zoom.get();
-        untrack(() => this.#build(value, mode, zoom));
+        untrack(() => {
+          this.#build(value, mode, zoom);
+        });
       }),
     );
     // The blended pictures follow their slider, and every picture outlines
@@ -198,7 +210,9 @@ export class ImageDiffView extends Widget {
         this.#opacity.get();
         this.#swipe.get();
         this.#region.get();
-        untrack(() => this.#schedulePaint());
+        untrack(() => {
+          this.#schedulePaint();
+        });
       }),
     );
     this.#stage.onResize(({ id, width, height }) => {
@@ -252,7 +266,7 @@ export class ImageDiffView extends Widget {
 
   /** The changed area Previous / Next Change last selected, or null. */
   selectedRegion(): Region | null {
-    return untrack(() => this.#regions.get()[this.#region.get()] ?? null);
+    return untrack(() => itemAt(this.#regions.get(), this.#region.get()) ?? null);
   }
 
   /** What the pointer's pixel reads in Zoom ("12, 4 — expected … — actual …"). */
@@ -267,15 +281,28 @@ export class ImageDiffView extends Widget {
   }
 
   /** Accept was pressed: keep the actual picture. */
-  onAccept(fn: () => void): this {
+  onAccept(fn: () => unknown): this {
     this.#accept.push(fn);
     return this;
   }
 
   /** Reject was pressed: throw the actual picture away. */
-  onReject(fn: () => void): this {
+  onReject(fn: () => unknown): this {
     this.#reject.push(fn);
     return this;
+  }
+
+  #request(handlers: readonly (() => unknown)[]): void {
+    // One request keeps its original owner even if a callback disposes the view.
+    const environment = mountedEnvironmentOf(this);
+    handlers.forEach((fn) => {
+      const completion = fn();
+      if (completion instanceof Promise) {
+        const pending: Promise<unknown> = completion;
+        if (environment) environment.retirement.own(pending);
+        else observeActionFailure(pending, "[image-diff] action rejected:");
+      }
+    });
   }
 
   #pick(mode: ImageDiffMode): void {
@@ -301,7 +328,9 @@ export class ImageDiffView extends Widget {
         )
           .w(160)
           .ariaLabel("Opacity")
-          .onInput((v) => this.#opacity.set(v)),
+          .onInput((v) => {
+            this.#opacity.set(v);
+          }),
       ];
     if (mode === "swipe")
       return [
@@ -313,15 +342,19 @@ export class ImageDiffView extends Widget {
         )
           .w(160)
           .ariaLabel("Divider")
-          .onInput((v) => this.#swipe.set(v)),
+          .onInput((v) => {
+            this.#swipe.set(v);
+          }),
       ];
     if (mode === "zoom")
       return [
         new Text("Zoom").style("inline"),
-        new Select(ZOOM_STEPS.map((n) => ({ value: String(n), label: `${n}×` })))
+        new Select(ZOOM_STEPS.map((n) => ({ value: String(n), label: `${String(n)}×` })))
           .value(String(untrack(() => this.#zoom.get())))
           .ariaLabel("Zoom")
-          .onChange((v) => this.#zoom.set(Number(v))),
+          .onChange((v) => {
+            this.#zoom.set(Number(v));
+          }),
       ];
     return [];
   }
@@ -386,7 +419,10 @@ export class ImageDiffView extends Widget {
         const zoomed = (caption: string, image: DiffImage) => {
           const canvas = this.#canvas(image, zoom, () => imagePixels(image));
           canvas.onPointer((e) => {
-            if (e.phase === "leave") return void this.#readout.set("");
+            if (e.phase === "leave") {
+              this.#readout.set("");
+              return;
+            }
             if (e.phase !== "move" && e.phase !== "down" && e.phase !== "enter") return;
             const x = Math.floor(((e.clientX - e.bounds.left) / e.bounds.width) * image.width);
             const y = Math.floor(((e.clientY - e.bounds.top) / e.bounds.height) * image.height);
@@ -413,8 +449,13 @@ export class ImageDiffView extends Widget {
     this.afterMount(() => {
       const environment = mountedEnvironmentOf(this);
       this.#watchTheme(environment);
-      if (!environment) return this.#paint();
-      this.#cancelPaint = environment.services.scheduler.frame(() => this.#paint());
+      if (!environment) {
+        this.#paint();
+        return;
+      }
+      this.#cancelPaint = environment.services.scheduler.frame(() => {
+        this.#paint();
+      });
     });
   }
 
@@ -422,7 +463,7 @@ export class ImageDiffView extends Widget {
     this.#paintQueued = false;
     this.#cancelPaint = null;
     const line = this.#tint();
-    const region = untrack(() => this.#regions.get()[this.#region.get()] ?? null);
+    const region = untrack(() => itemAt(this.#regions.get(), this.#region.get()) ?? null);
     for (const picture of this.#pictures) {
       const { canvas } = picture;
       if (canvas.lifecycle !== "mounted") continue;
@@ -443,7 +484,9 @@ export class ImageDiffView extends Widget {
     this.#unwatchTheme = null;
     this.#themeEnvironment = environment;
     if (environment)
-      this.#unwatchTheme = environment.services.preferences.subscribe(() => this.#schedulePaint());
+      this.#unwatchTheme = environment.services.preferences.subscribe(() => {
+        this.#schedulePaint();
+      });
   }
 
   /** The accent as RGB, resolved where the view is shown (so it is the
@@ -486,5 +529,5 @@ export class ImageDiffView extends Widget {
 function readout(value: ImageDiffValue, x: number, y: number): string {
   const show = (pixel: readonly number[] | null) => (pixel ? pixel.join(",") : "—");
   const expected = value.expected ? ` — expected ${show(pixelAt(value.expected, x, y))}` : "";
-  return `${x}, ${y}${expected} — actual ${show(pixelAt(value.actual, x, y))}`;
+  return `${String(x)}, ${String(y)}${expected} — actual ${show(pixelAt(value.actual, x, y))}`;
 }

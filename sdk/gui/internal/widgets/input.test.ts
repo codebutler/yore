@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
@@ -21,7 +22,7 @@ test("Input synchronizes native edits before notifying value observers", () => {
   const input = new Input().value("before");
   const observed: string[] = [];
   input.onInput(() => observed.push(input.getValue()));
-  const mounted = input.mount(renderer, "root");
+  const mounted = widgetKernel(input).mount(renderer, "root");
 
   renderer.emit({ type: "input", id: input.id, value: "after" });
 
@@ -35,8 +36,11 @@ test("every Input type keeps the shared one-line value contract", () => {
     const renderer = new RecordingRenderer();
     const initial = type === "date" ? "2024-02-29" : type === "time" ? "09:30" : "before";
     const input = new Input().type(type).value(initial);
-    const mounted = input.mount(renderer, "root");
-    expect(input.snapshot().state.control).toMatchObject({ inputType: type, value: initial });
+    const mounted = widgetKernel(input).mount(renderer, "root");
+    expect(widgetKernel(input).snapshot().state.control).toMatchObject({
+      inputType: type,
+      value: initial,
+    });
     renderer.emit({ type: "input", id: input.id, value: "after" });
     expect(input.getValue()).toBe("after");
     mounted.dispose();
@@ -51,7 +55,7 @@ test("date and time Inputs commit native-shaped values after editing", () => {
     const renderer = new RecordingRenderer();
     const commits: string[] = [];
     const input = new Input().type(type).onCommit((value) => commits.push(value));
-    const mounted = input.mount(renderer, "root");
+    const mounted = widgetKernel(input).mount(renderer, "root");
     expect(input.getPlaceholder()).toBe(hint);
     input.value(invalid);
     expect(input.getValue()).toBe("");
@@ -76,7 +80,7 @@ test("Input commits user edits once on Enter or blur, not programmatic values", 
   const renderer = new RecordingRenderer();
   const commits: string[] = [];
   const input = new Input().value("before").onCommit((value) => commits.push(value));
-  const mounted = input.mount(renderer, "root");
+  const mounted = widgetKernel(input).mount(renderer, "root");
 
   renderer.emit({ type: "focus", id: input.id, focused: true });
   input.value("programmatic");
@@ -107,7 +111,7 @@ test("Escape cancels only the current text draft", () => {
   const renderer = new RecordingRenderer();
   const commits: string[] = [];
   const input = new Input().value("before").onCommit((value) => commits.push(value));
-  const mounted = input.mount(renderer, "root");
+  const mounted = widgetKernel(input).mount(renderer, "root");
 
   renderer.emit({ type: "focus", id: input.id, focused: true });
   renderer.emit({ type: "input", id: input.id, value: "discard" });
@@ -138,7 +142,7 @@ test("Escape restores the latest program value without an input event", () => {
     .value("before")
     .onInput((value) => inputs.push(value))
     .onCommit((value) => commits.push(value));
-  const mounted = input.mount(renderer, "root");
+  const mounted = widgetKernel(input).mount(renderer, "root");
 
   renderer.emit({ type: "focus", id: input.id, focused: true });
   input.value("program");
@@ -154,7 +158,7 @@ test("Escape restores the latest program value without an input event", () => {
 test("Escape leaves multiline text alone", () => {
   const renderer = new RecordingRenderer();
   const area = new TextArea().value("before").onCommit(() => {});
-  const mounted = area.mount(renderer, "root");
+  const mounted = widgetKernel(area).mount(renderer, "root");
   renderer.emit({ type: "focus", id: area.id, focused: true });
   renderer.emit({ type: "input", id: area.id, value: "draft" });
   renderer.emit(key(area.id, "Escape", false));
@@ -171,7 +175,7 @@ test("Input preserves time and numeric bounds with shared commits", () => {
     .numericBounds({ min: 1, max: 20, step: 2 })
     .onCommit((value) => commits.push(value));
   const root = new Box().child(time).child(number);
-  const mounted = root.mount(renderer, "root");
+  const mounted = widgetKernel(root).mount(renderer, "root");
 
   renderer.emit({ type: "focus", id: time.id, focused: true });
   renderer.emit({ type: "input", id: time.id, value: "12:30" });
@@ -180,8 +184,13 @@ test("Input preserves time and numeric bounds with shared commits", () => {
   renderer.emit({ type: "input", id: number.id, value: "9" });
   renderer.emit(key(number.id, "Enter", false));
 
-  expect(time.state.control.inputType).toBe("time");
-  expect(number.state.control).toMatchObject({ inputType: "number", min: 1, max: 20, step: 2 });
+  expect(widgetKernel(time).state.control.inputType).toBe("time");
+  expect(widgetKernel(number).state.control).toMatchObject({
+    inputType: "number",
+    min: 1,
+    max: 20,
+    step: 2,
+  });
   expect(number.getValue()).toBe("9");
   expect(commits).toEqual(["12:30", "9"]);
   mounted.dispose();
@@ -195,7 +204,7 @@ test("text controls leave composing Enter and Escape to the native input method"
       .value("candidate")
       .onEnter((value) => actions.push(`enter:${value}`))
       .onEscape(() => actions.push("escape"));
-    const mounted = control.mount(renderer, "root");
+    const mounted = widgetKernel(control).mount(renderer, "root");
 
     expect(renderer.emit(key(control.id, "Enter", true))).toEqual({ type: "ignored" });
     expect(renderer.emit(key(control.id, "Escape", true))).toEqual({ type: "ignored" });

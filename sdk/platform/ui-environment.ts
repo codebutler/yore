@@ -5,12 +5,21 @@ import type { DesktopPointerSample, DesktopRightClickSample } from "./input-cont
 import type { ThemePalette } from "./theme-palette.ts";
 import type { TypographyState } from "./renderer/types.ts";
 import { AsyncRetirement } from "./async-retirement.ts";
+import type { TextCaretStyle } from "./renderer/text-caret.ts";
 
 export interface UiScheduler {
   now(): number;
   microtask(callback: () => void): Dispose;
   frame(callback: (time: number) => void): Dispose;
   delay(milliseconds: number, callback: () => void): Dispose;
+}
+
+/** A rectangle a floating root may lie in (`UiEnvironmentServices.geometry`). */
+export interface FloatingArea {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface UiMount {
@@ -23,14 +32,26 @@ export interface UiEnvironmentServices {
   /** Host can edit and select text in ordinary toolkit input controls. */
   readonly textInput?: boolean;
   readonly geometry: {
-    read(): { readonly width: number; readonly height: number; readonly scale: number };
-    subscribe(listener: () => void): Dispose;
+    read(this: void): { readonly width: number; readonly height: number; readonly scale: number };
+    subscribe(this: void, listener: () => void): Dispose;
+    /** Where the floating root `root` (a menu, a popover, a tooltip) may
+     *  lie, in its own coordinates, when that is not the viewport at (0, 0);
+     *  null for a root the host places as every other. A standalone app's
+     *  popup root lies in its opener window's coordinates, and its display
+     *  is somewhere else in them. */
+    floatingArea?(this: void, root: WidgetNode): FloatingArea | null;
+    /** The scale of the display root `root` is shown on, when the roots are
+     *  not all on one display (a standalone app's windows, each its own OS
+     *  window); null for a root the host does not know. `read().scale`
+     *  otherwise. A change is heard through `subscribe`. */
+    scaleOf?(this: void, root: WidgetNode): number | null;
   };
   readonly preferences: {
     read(): {
       readonly palette: ThemePalette;
       readonly colorScheme: "light" | "dark";
       readonly reducedMotion: boolean;
+      readonly textCaretStyle?: TextCaretStyle;
     };
     subscribe(listener: () => void): Dispose;
   };
@@ -66,10 +87,10 @@ export interface UiEnvironmentServices {
    *  default action before the next renderer event. */
   readonly pointerAction?: {
     subscribe(
-      listener: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+      listener: (sample: DesktopPointerSample) => "prevent-default" | "consume" | undefined,
       family?: "pointer" | "mouse",
     ): Dispose;
-    contextMenu(listener: (sample: DesktopRightClickSample) => "consume" | void): Dispose;
+    contextMenu(listener: (sample: DesktopRightClickSample) => "consume" | undefined): Dispose;
   };
 }
 
@@ -152,11 +173,17 @@ export class UiEnvironment {
       flush: () => {
         if (!closed) nativeMount.flush();
       },
-      unmount: () => finish(false),
-      dispose: () => finish(true),
+      unmount: () => {
+        finish(false);
+      },
+      dispose: () => {
+        finish(true);
+      },
     };
     this.#mounts.add(mount);
-    root.own(() => mount.unmount());
+    root.own(() => {
+      mount.unmount();
+    });
     return mount;
   }
 

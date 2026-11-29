@@ -1,8 +1,10 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { firstDeliveredRelay, probeRelayDelivery, type RelayProbeResult } from "./relay-probe.ts";
 
 const event = JSON.stringify(["EVENT", { id: "id-1", kind: 23456 }]);
-const makeEvent = async () => event;
+const makeEvent = () => fixturePromise(() => event);
 
 class FakeSocket extends EventTarget {
   readyState = 1;
@@ -79,12 +81,21 @@ test("background checks record results without overwriting online progress", asy
     ({ openCount }) => progress.push(openCount),
   );
   await Bun.sleep(0);
-  finish.get("a")!({ result: "error", ms: 1 });
+  requireFixture(
+    finish.get("a"),
+    'relay-probe.test.ts:83: expected finish.get("a")',
+  )({ result: "error", ms: 1 });
   await Bun.sleep(0);
   expect(progress).toEqual([0]);
-  finish.get("b")!({ result: "delivered", ms: 2 });
+  requireFixture(
+    finish.get("b"),
+    'relay-probe.test.ts:86: expected finish.get("b")',
+  )({ result: "delivered", ms: 2 });
   expect(await first).toBe(true);
-  finish.get("c")!({ result: "timeout", ms: 3 });
+  requireFixture(
+    finish.get("c"),
+    'relay-probe.test.ts:88: expected finish.get("c")',
+  )({ result: "timeout", ms: 3 });
   await Bun.sleep(0);
   expect(results).toEqual(["a", "b", "c"]);
   expect(progress).toEqual([0]);
@@ -93,7 +104,7 @@ test("background checks record results without overwriting online progress", asy
 test("a throwing progress callback cannot strand an all-failed probe", async () => {
   const result = await firstDeliveredRelay(
     ["a", "b"],
-    async () => ({ result: "timeout", ms: 1 }),
+    () => fixturePromise(() => ({ result: "timeout", ms: 1 })),
     () => {},
     () => {
       throw new Error("status view closed");

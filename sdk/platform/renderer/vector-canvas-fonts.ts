@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // Which bundled typeface a vector text shape's CSS family list means. Pure:
 // the Skia renderer draws a text shape in it, and the toolkit's in-place
 // text field (whose typography is a closed set of roles) edits in it.
@@ -42,7 +43,7 @@ export function vectorFontRole(fontFamily: string, has: (role: FontRole) => bool
       .trim()
       .replace(/^["']|["']$/g, "")
       .toLowerCase();
-    const named = NAMED_ROLES[name];
+    const named = propertyAt(NAMED_ROLES, name);
     if (named && has(named)) return named;
     for (const role of GENERIC_ROLES[name] ?? []) if (has(role)) return role;
   }

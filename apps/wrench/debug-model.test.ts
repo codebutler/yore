@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
 import {
   GLOBALS_NODE,
@@ -72,7 +73,7 @@ const PAUSE: RunPause = {
 const names: Record<string, string> = { f1: "Form1", m1: "Contacts" };
 
 test("the call stack collapses library frames and names each frame", () => {
-  expect(stackRows(PAUSE, (u) => names[u]!)).toEqual([
+  expect(stackRows(PAUSE, (u) => names[u])).toEqual([
     { id: "lib0", label: "[Library code]", frame: null },
     { id: "f2", label: "Form1.Button1_Click, line 7", frame: 2 },
     { id: "f3", label: "Contacts (top level), line 2", frame: 3 },
@@ -81,7 +82,7 @@ test("the call stack collapses library frames and names each frame", () => {
 });
 
 test("under Debug Test, a stop in the program ends with the waiting test, a row that selects nothing", () => {
-  const rows = stackRows({ ...PAUSE, waiting: "ScoreTest: A › one" }, (u) => names[u]!);
+  const rows = stackRows({ ...PAUSE, waiting: "ScoreTest: A › one" }, (u) => names[u]);
   expect(rows.at(-1)).toEqual({
     id: "waiting",
     label: "ScoreTest: A › one (waiting on the program)",
@@ -105,7 +106,7 @@ test("a frame in an imported project is a row of its own, but not where a stop s
       ...PAUSE.frames.slice(2),
     ],
   };
-  expect(stackRows(pause, (u) => names[u]!).slice(0, 3)).toEqual([
+  expect(stackRows(pause, (u) => names[u]).slice(0, 3)).toEqual([
     { id: "lib0", label: "[Library code]", frame: null },
     { id: "f1", label: "Contacts › Store.all, line 12", frame: 1 },
     { id: "f2", label: "Form1.Button1_Click, line 7", frame: 2 },
@@ -120,12 +121,12 @@ test("locals: the frame's variables, expandable, then Globals", () => {
     "n as Num = 3",
     "Globals",
   ]);
-  expect(collapsed[0]!.children?.map((c) => c.label)).toEqual(["…"]);
-  expect(collapsed[1]!.children).toBeUndefined();
-  expect(collapsed[2]!.id).toBe(GLOBALS_NODE);
+  expect(collapsed[0].children?.map((c) => c.label)).toEqual(["…"]);
+  expect(collapsed[1].children).toBeUndefined();
+  expect(collapsed[2].id).toBe(GLOBALS_NODE);
   // Swap classes are the debugger's temporaries, and the remaining global
   // keeps the index the VM handed it.
-  expect(collapsed[2]!.children?.map((c) => [c.id, c.label])).toEqual([
+  expect(collapsed[2].children?.map((c) => [c.id, c.label])).toEqual([
     [globalKey(1), "Contacts = Contacts"],
   ]);
 
@@ -139,7 +140,7 @@ test("locals: the frame's variables, expandable, then Globals", () => {
     ],
   ]);
   const open = localsNodes(PAUSE, 2, loaded);
-  expect(open[0]!.children?.map((c) => [c.id, c.label])).toEqual([
+  expect(open[0].children?.map((c) => [c.id, c.label])).toEqual([
     ["f2.0/0", "_count as Num = 1"],
     ["f2.0/1", "_items as List = [1]"],
   ]);
@@ -187,11 +188,13 @@ describe("Debug Test stops", () => {
     return {
       log,
       act: {
-        ask: async (message: string, where: string) => {
-          log.push(`ask:${message.split("\n").at(-1)}|${where}`);
-          return choice;
+        ask: (message: string, where: string) => {
+          return fixturePromise(() => {
+            log.push(`ask:${String(message.split("\n").at(-1))}|${where}`);
+            return choice;
+          });
         },
-        enterBreak: (p: RunPause) => log.push(`break:${p.line}`),
+        enterBreak: (p: RunPause) => log.push(`break:${String(p.line)}`),
         resume: () => log.push("resume"),
         end: () => log.push("end"),
         current: () => current,
@@ -201,27 +204,27 @@ describe("Debug Test stops", () => {
 
   test("a breakpoint enters break mode without asking", async () => {
     const { log, act } = actions("end");
-    await handleTestStop({ ...FAIL, reason: "breakpoint" }, (u) => testNames[u]!, act);
+    await handleTestStop({ ...FAIL, reason: "breakpoint" }, (u) => testNames[u], act);
     expect(log).toEqual(["break:9"]);
   });
 
   test("a failing Expect asks the Run-time error sheet with its message first", async () => {
     const where = "In Test1.test(_,_) block argument at line 9 of Test1.";
-    expect(stopWhere(FAIL, (u) => testNames[u]!)).toBe(where);
+    expect(stopWhere(FAIL, (u) => testNames[u])).toBe(where);
     for (const [choice, then] of [
       ["debug", "break:9"],
       ["continue", "resume"],
       ["end", "end"],
     ] as const) {
       const { log, act } = actions(choice);
-      await handleTestStop(FAIL, (u) => testNames[u]!, act);
+      await handleTestStop(FAIL, (u) => testNames[u], act);
       expect(log).toEqual([`ask:Received: 800|${where}`, then]);
     }
   });
 
   test("a sheet answered after the run ended does nothing", async () => {
     const { log, act } = actions("debug", false);
-    await handleTestStop(FAIL, (u) => testNames[u]!, act);
+    await handleTestStop(FAIL, (u) => testNames[u], act);
     expect(log).toHaveLength(1);
   });
 });

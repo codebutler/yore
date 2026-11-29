@@ -42,6 +42,24 @@ System.print(Object.same(a, 3))  //> false
 System.print(Object.same(a, a))  //> true
 ```
 
+### Object.hash(obj)
+
+Returns a number that agrees with `Object.same`: two objects that are the
+same give the same number. An object compared by reference (a list, a map,
+an instance of your class) has a number of its own for as long as it lives,
+so the number can stand for the object as a map key, which a map cannot
+take directly. A value type gives a hash of its value, which other values
+may share: check `Object.same` on a match.
+
+```wren
+var a = [1]
+var b = [1]
+var seen = {}
+seen[Object.hash(a)] = "a"
+System.print(seen[Object.hash(a)])            //> a
+System.print(seen.containsKey(Object.hash(b))) //> false
+```
+
 ### !
 
 Returns `false`. Every object is true in a condition except `false` and

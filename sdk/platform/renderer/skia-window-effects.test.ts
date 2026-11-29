@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -25,7 +27,10 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 test("a completed reveal requests a live frame after snapshot content changes", async () => {
-  const surface = kit.MakeSurface(100, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-window-effects.test.ts:21: expected kit.MakeSurface(100, 100)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Box().w(100).h(100);
@@ -65,8 +70,9 @@ test("a completed reveal requests a live frame after snapshot content changes", 
     () => now,
     () => false,
   );
-  const paint = () =>
+  const paint = () => {
     effects.paint(surface.getCanvas(), [tree], 1, 100, 100, () => painted.push(version));
+  };
   try {
     tree.flush();
     paint(); // Establish a frame target before asking for effects.
@@ -96,7 +102,10 @@ test("a wobble leaves out companions that are not shown, and drops one that clos
   // Amp's drag carries its whole docked tree, the closed Sequencer included.
   // Only the grabbed window is required; a hidden companion must not end the
   // wobble for the windows that are on screen.
-  const surface = kit.MakeSurface(300, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300, 100),
+    "skia-window-effects.test.ts:92: expected kit.MakeSurface(300, 100)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const mountBox = (left: number) => {
@@ -172,7 +181,10 @@ test("a wobble leaves out companions that are not shown, and drops one that clos
 });
 
 function mountTree(width = 100, height = 100) {
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-window-effects.test.ts:168: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Box().w(width).h(height);
@@ -230,10 +242,11 @@ test("a running genie reports full", () => {
   const view = mountTree();
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   try {
     paint();
     expect(effects.outputDamage()).toBe(NO_DAMAGE);
@@ -261,8 +274,18 @@ test("every run kind is held as a run and reads full while queued and running", 
   type Start = (effects: SkiaWindowEffects, id: number, paint: () => void) => Promise<void> | void;
   const kinds: [string, Start][] = [
     ["genie", (e, id) => void e.genieMinimize(id, target, [id])],
-    ["flip", (e, id) => void e.flip([id], target, "minimize", () => {})],
-    ["dissolve", (e, id) => void e.dissolve("burn", [id])],
+    [
+      "flip",
+      (e, id) => {
+        e.flip([id], target, "minimize", () => {});
+      },
+    ],
+    [
+      "dissolve",
+      (e, id) => {
+        e.dissolve("burn", [id]);
+      },
+    ],
     ["reveal", (e, id) => void e.reveal([id])],
     [
       "sheet",
@@ -279,18 +302,18 @@ test("every run kind is held as a run and reads full while queued and running", 
     [
       "close capture → dissolve",
       async (e, id, paint) => {
-        const captured = e.prepareCloseCapture!([id]);
+        const captured = e.prepareCloseCapture([id]);
         paint(); // Captures off screen; nothing runs yet.
         await captured;
         expect(e.animating).toBe(false);
-        void e.dissolve("fade", [id]);
+        e.dissolve("fade", [id]);
       },
     ],
     [
       "supersede",
       async (e, id) => {
         const first = e.genieMinimize(id, target, [id]);
-        void e.flip([id], target, "minimize", () => {});
+        e.flip([id], target, "minimize", () => {});
         // The second run of the window ends the first, unplayed.
         expect(await first).toBe(false);
       },
@@ -300,10 +323,11 @@ test("every run kind is held as a run and reads full while queued and running", 
     const view = mountTree();
     const clock = { now: 0 };
     const { effects } = effectsFor(view.tree, clock);
-    const paint = () =>
-      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-        tree.paintCached(canvas),
-      );
+    const paint = () => {
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
+    };
     try {
       paint(); // `hostsEnabled` needs a painted frame.
       expect(effects.animating).toBe(false);
@@ -335,7 +359,9 @@ async function settlesWithin<T>(promise: Promise<T>, ms: number, what: string): 
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${what}: not settled after ${ms} ms`)), ms);
+        timer = setTimeout(() => {
+          reject(new Error(`${what}: not settled after ${String(ms)} ms`));
+        }, ms);
       }),
     ]);
   } finally {
@@ -375,10 +401,11 @@ test("the frame after a run finishes repaints its last draw and window exactly o
   const view = mountTree();
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   try {
     paint();
     const revealed = effects.reveal([view.root.id]);
@@ -406,11 +433,12 @@ test("idle effects with a genie-minimized window report no damage", async () => 
   const clock = { now: 0 };
   const { effects, counts } = effectsFor(view.tree, clock);
   const painted: number[] = [];
-  const paint = () =>
+  const paint = () => {
     effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
       painted.push(tree.scene.rootId);
       tree.paintCached(canvas);
     });
+  };
   try {
     paint();
     const minimized = effects.genieMinimize(
@@ -450,13 +478,14 @@ test("a pending close capture is full; the held close snapshot damages nothing",
   const view = mountTree();
   const clock = { now: 0 };
   const { effects, counts } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   try {
     paint(); // `hostsEnabled` needs a painted frame.
-    const captured = effects.prepareCloseCapture!([view.root.id]);
+    const captured = effects.prepareCloseCapture([view.root.id]);
     expect(effects.outputDamage()).toBe(FULL_DAMAGE);
     paint(); // Captures off screen.
     const release = await captured;
@@ -476,13 +505,17 @@ test("a wobble cancelled between frames repaints its mesh once", () => {
   const view = mountTree();
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   try {
     paint();
-    const gesture = effects.wobble([view.root.id], { x: 10, y: 5 })!;
+    const gesture = requireFixture(
+      effects.wobble([view.root.id], { x: 10, y: 5 }),
+      "skia-window-effects.test.ts:353: expected effects.wobble([view.root.id], { x: 10, y: 5 })",
+    );
     expect(effects.outputDamage()).toBe(FULL_DAMAGE);
     paint(); // Draws the warped mesh.
     gesture.cancel();
@@ -511,8 +544,9 @@ test("cube reports full while running and once after", async () => {
     () => now,
     () => false,
   );
-  const paint = () =>
+  const paint = () => {
     desktop.paint(view.surface.getCanvas(), () => view.surface.makeImageSnapshot(), 100, 100, 1);
+  };
   try {
     paint();
     expect(desktop.outputDamage()).toBe(NO_DAMAGE);
@@ -551,16 +585,19 @@ function recordingBackend() {
       return resource;
     },
     draw(_canvas, _program, buffer) {
-      const data = vertices.get(buffer)!;
+      const data = requireFixture(
+        vertices.get(buffer),
+        "Expected benchmark fixture: vertices.get(buffer)",
+      );
       let left = Infinity,
         top = Infinity,
         right = -Infinity,
         bottom = -Infinity;
       for (let i = 0; i < data.length; i += 6) {
-        left = Math.min(left, data[i]!);
-        right = Math.max(right, data[i]!);
-        top = Math.min(top, data[i + 1]!);
-        bottom = Math.max(bottom, data[i + 1]!);
+        left = Math.min(left, data[i]);
+        right = Math.max(right, data[i]);
+        top = Math.min(top, data[i + 1]);
+        bottom = Math.max(bottom, data[i + 1]);
       }
       draws.push({ left, top, right, bottom, width: right - left, height: bottom - top });
     },
@@ -568,77 +605,78 @@ function recordingBackend() {
   return { backend, draws };
 }
 
-test("genie frame damage covers this and the previous mesh", async () => {
-  const view = mountTree(400, 300);
-  view.tree.effectGeometry = { left: 100, top: 60, width: 120, height: 100 };
-  view.tree.flush();
-  const clock = { now: 0 };
-  const { backend, draws } = recordingBackend();
-  const effects = new SkiaWindowEffects(
-    kit,
-    backend,
-    () => [view.tree],
-    () => {},
-    () => clock.now,
-    () => false,
-  );
-  const frame = () => {
-    effects.advance([view.tree]);
-    const damage = effects.outputDamage();
-    draws.length = 0;
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) =>
-      tree.paintCached(canvas),
+test("genie frame damage covers this and the previous mesh", () =>
+  fixturePromise(() => {
+    const view = mountTree(400, 300);
+    view.tree.effectGeometry = { left: 100, top: 60, width: 120, height: 100 };
+    view.tree.flush();
+    const clock = { now: 0 };
+    const { backend, draws } = recordingBackend();
+    const effects = new SkiaWindowEffects(
+      kit,
+      backend,
+      () => [view.tree],
+      () => {},
+      () => clock.now,
+      () => false,
     );
-    return { damage, mesh: draws.slice() };
-  };
-  const target = { left: 300, top: 280, width: 60, height: 20 };
-  try {
-    frame();
-    void effects.genieMinimize(view.root.id, target, [view.root.id]);
-    // The first frame captures the window: full.
-    let last = frame();
-    expect(last.damage).toBe(FULL_DAMAGE);
-    expect(last.mesh.length).toBe(1);
-    const capture = snapshotRect(view.tree);
-    let bounded = 0;
-    for (let t = 40; t < 480; t += 40) {
-      clock.now = t;
-      const next = frame();
-      expect(next.mesh.length).toBe(1);
-      if (next.damage.kind === "full") continue; // Its last frame settles inside paint.
-      bounded++;
-      expect(holds(next.damage, next.mesh[0]!)).toBe(true); // This frame's mesh.
-      expect(holds(next.damage, last.mesh[0]!)).toBe(true); // The last frame's.
-      expect(holds(next.damage, capture)).toBe(true);
-      expect(
-        holds(next.damage, {
-          ...target,
-          right: target.left + target.width,
-          bottom: target.top + target.height,
-        }),
-      ).toBe(true);
-      // Bounded, not the whole output.
-      const covered = next.damage.rects.reduce(
-        (box, r) => ({
-          left: Math.min(box.left, r.left),
-          top: Math.min(box.top, r.top),
-          right: Math.max(box.right, r.right),
-          bottom: Math.max(box.bottom, r.bottom),
-        }),
-        { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
-      );
-      expect(covered.left).toBeGreaterThan(60);
-      expect(covered.top).toBeGreaterThan(30);
-      expect(covered.right).toBeLessThan(370);
-      last = next;
+    const frame = () => {
+      effects.advance([view.tree]);
+      const damage = effects.outputDamage();
+      draws.length = 0;
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
+      return { damage, mesh: draws.slice() };
+    };
+    const target = { left: 300, top: 280, width: 60, height: 20 };
+    try {
+      frame();
+      void effects.genieMinimize(view.root.id, target, [view.root.id]);
+      // The first frame captures the window: full.
+      let last = frame();
+      expect(last.damage).toBe(FULL_DAMAGE);
+      expect(last.mesh.length).toBe(1);
+      const capture = snapshotRect(view.tree);
+      let bounded = 0;
+      for (let t = 40; t < 480; t += 40) {
+        clock.now = t;
+        const next = frame();
+        expect(next.mesh.length).toBe(1);
+        if (next.damage.kind === "full") continue; // Its last frame settles inside paint.
+        bounded++;
+        expect(holds(next.damage, next.mesh[0])).toBe(true); // This frame's mesh.
+        expect(holds(next.damage, last.mesh[0])).toBe(true); // The last frame's.
+        expect(holds(next.damage, capture)).toBe(true);
+        expect(
+          holds(next.damage, {
+            ...target,
+            right: target.left + target.width,
+            bottom: target.top + target.height,
+          }),
+        ).toBe(true);
+        // Bounded, not the whole output.
+        const covered = next.damage.rects.reduce(
+          (box, r) => ({
+            left: Math.min(box.left, r.left),
+            top: Math.min(box.top, r.top),
+            right: Math.max(box.right, r.right),
+            bottom: Math.max(box.bottom, r.bottom),
+          }),
+          { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
+        );
+        expect(covered.left).toBeGreaterThan(60);
+        expect(covered.top).toBeGreaterThan(30);
+        expect(covered.right).toBeLessThan(370);
+        last = next;
+      }
+      expect(bounded).toBeGreaterThan(5);
+      expect(effects.takeOverflow()).toBe(false);
+    } finally {
+      effects.dispose();
+      view.dispose();
     }
-    expect(bounded).toBeGreaterThan(5);
-    expect(effects.takeOverflow()).toBe(false);
-  } finally {
-    effects.dispose();
-    view.dispose();
-  }
-});
+  }));
 
 test("wobble damage covers displaced vertices", () => {
   const view = mountTree(400, 300);
@@ -658,19 +696,22 @@ test("wobble damage covers displaced vertices", () => {
     effects.advance([view.tree]);
     const damage = effects.outputDamage();
     draws.length = 0;
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
     return { damage, mesh: draws.slice() };
   };
   try {
     frame();
     const live = snapshotRect(view.tree);
-    const gesture = effects.wobble([view.root.id], { x: 110, y: 85 })!;
+    const gesture = requireFixture(
+      effects.wobble([view.root.id], { x: 110, y: 85 }),
+      "Expected benchmark fixture: effects.wobble([view.root.id], { x: 110, y: 85 })",
+    );
     let last = frame();
     // A new wobble replaces the live window: its place is repainted.
     expect(holds(last.damage, live)).toBe(true);
-    expect(holds(last.damage, last.mesh[0]!)).toBe(true);
+    expect(holds(last.damage, last.mesh[0])).toBe(true);
     let displaced = false;
     for (let step = 1; step <= 12; step++) {
       // Drag: the window moves, its springs lag behind.
@@ -685,11 +726,11 @@ test("wobble damage covers displaced vertices", () => {
       const next = frame();
       expect(next.damage.kind).toBe("rects");
       expect(next.mesh.length).toBe(1);
-      expect(holds(next.damage, next.mesh[0]!)).toBe(true);
-      expect(holds(next.damage, last.mesh[0]!)).toBe(true);
+      expect(holds(next.damage, next.mesh[0])).toBe(true);
+      expect(holds(next.damage, last.mesh[0])).toBe(true);
       // The mesh is not the rigid window: the vertices moved off it.
       const rigid = snapshotRect(view.tree);
-      const mesh = next.mesh[0]!;
+      const mesh = next.mesh[0];
       if (Math.abs(mesh.left - rigid.left) > 2 || Math.abs(mesh.bottom - rigid.bottom) > 2)
         displaced = true;
       last = next;
@@ -730,10 +771,11 @@ test("effects on a surface without meshes refuse to play and land their end stat
     () => 0,
     () => false,
   );
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   const target = { left: 0, top: 90, width: 10, height: 10 };
   try {
     paint();
@@ -754,7 +796,9 @@ test("effects on a surface without meshes refuse to play and land their end stat
     effects.dissolve("burn", [view.root.id]);
     expect(effects.wobble([view.root.id], { x: 10, y: 5 })).toBeNull();
     expect(effects.animating).toBe(false);
-    expect(() => paint()).not.toThrow();
+    expect(() => {
+      paint();
+    }).not.toThrow();
     expect(counts.meshes).toBe(0);
   } finally {
     effects.dispose();
@@ -775,10 +819,11 @@ test("effects running when the surface loses its meshes end at their end state",
     () => clock.now,
     () => false,
   );
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   const target = { left: 0, top: 90, width: 10, height: 10 };
   try {
     paint();
@@ -797,7 +842,9 @@ test("effects running when the surface loses its meshes end at their end state",
     gpu.on = false;
     clock.now = 100;
     effects.advance([view.tree]);
-    expect(() => paint()).not.toThrow();
+    expect(() => {
+      paint();
+    }).not.toThrow();
     expect(await genie).toBe(true);
     expect(minimized).toBe(1);
     expect(effects.animating).toBe(false);
@@ -821,8 +868,9 @@ test("the cube refuses a surface without meshes and ends unplayed when it loses 
     () => 0,
     () => false,
   );
-  const paint = () =>
+  const paint = () => {
     desktop.paint(view.surface.getCanvas(), () => view.surface.makeImageSnapshot(), 100, 100, 1);
+  };
   try {
     expect(desktop.enabled()).toBe(false);
     expect(await desktop.cube(1, () => {})).toBe(false);
@@ -830,7 +878,9 @@ test("the cube refuses a surface without meshes and ends unplayed when it loses 
     const turned = desktop.cube(1, () => {});
     paint(); // Captures the first face and advances.
     gpu.on = false;
-    expect(() => paint()).not.toThrow();
+    expect(() => {
+      paint();
+    }).not.toThrow();
     expect(await turned).toBe(false);
     expect(desktop.animating).toBe(false);
     expect(desktop.outputDamage()).toBe(FULL_DAMAGE);
@@ -856,10 +906,11 @@ test("a run waiting for its window's first layout keeps waiting, within its boun
   const view = mountTree();
   const clock = { now: 1000 };
   const { effects } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   const frame = () => {
     effects.advance([view.tree]);
     paint();
@@ -910,10 +961,11 @@ test("a sheet whose window never gets a first layout lands its end state after a
   const view = mountTree();
   const clock = { now: 1000 };
   const { effects, counts } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   const frame = () => {
     effects.advance([view.tree]);
     paint();
@@ -966,9 +1018,9 @@ test("a genie whose window never gets a first layout completes once, after a bou
   const { effects } = effectsFor(view.tree, clock);
   const frame = () => {
     effects.advance([view.tree]);
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
   };
   const laidOut = { on: true };
   let restore = () => {};
@@ -1029,7 +1081,9 @@ test("a restore that lands without a first layout releases the minimized snapsho
   };
   const frame = () => {
     effects.advance([view.tree]);
-    effects.paint(canvas, [view.tree], 1, 100, 100, (tree, target) => tree.paintCached(target));
+    effects.paint(canvas, [view.tree], 1, 100, 100, (tree, target) => {
+      tree.paintCached(target);
+    });
   };
   const target = { left: 0, top: 90, width: 10, height: 10 };
   const laidOut = { on: true };
@@ -1079,9 +1133,9 @@ test("a flip calls its completion exactly once, played or not", async () => {
     const { effects } = effectsFor(view.tree, clock);
     const frame = () => {
       effects.advance([view.tree]);
-      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-        tree.paintCached(canvas),
-      );
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
     };
     try {
       frame();
@@ -1104,9 +1158,9 @@ test("a flip calls its completion exactly once, played or not", async () => {
     const { effects } = effectsFor(view.tree, clock);
     const frame = () => {
       effects.advance([view.tree]);
-      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-        tree.paintCached(canvas),
-      );
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
     };
     try {
       frame();
@@ -1161,9 +1215,9 @@ test("a flip calls its completion exactly once, played or not", async () => {
     const clock = { now: 0 };
     const { effects } = effectsFor(view.tree, clock);
     try {
-      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-        tree.paintCached(canvas),
-      );
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
       let done = 0;
       effects.flip([view.root.id], target, "minimize", () => void done++);
       effects.dispose();
@@ -1180,15 +1234,15 @@ test("a wobble drawn before dispose leaves its settle damage", () => {
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
   try {
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
     expect(effects.wobble([view.root.id], { x: 10, y: 5 })).not.toBeNull();
     clock.now = 16;
     effects.advance([view.tree]);
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
     effects.dispose();
     // No plan of a disposed host's: what is left is its settle damage.
     effects.advance([view.tree]);

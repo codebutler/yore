@@ -179,7 +179,9 @@ export class MediaPlayer extends Widget {
    * @wren-design
    */
   onLoaded(handler: () => void): this {
-    return this.onMediaLoadedEvent(() => handler());
+    return this.onMediaLoadedEvent(() => {
+      handler();
+    });
   }
 
   /**
@@ -188,7 +190,9 @@ export class MediaPlayer extends Widget {
    * @wren-design
    */
   onTime(handler: (currentTime: number, duration: number) => void): this {
-    return this.onMediaTimeEvent((event) => handler(event.currentTime, event.duration));
+    return this.onMediaTimeEvent((event) => {
+      handler(event.currentTime, event.duration);
+    });
   }
 
   /**
@@ -197,6 +201,8 @@ export class MediaPlayer extends Widget {
    * @wren-design
    */
   onPlayingChange(handler: (playing: boolean) => void): this {
-    return this.onMediaPlayingEvent((event) => handler(event.playing));
+    return this.onMediaPlayingEvent((event) => {
+      handler(event.playing);
+    });
   }
 }

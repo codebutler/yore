@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { richOwnDecoration } from "./rich-text-decoration.ts";
 import { parseRichStyle, richSpecifiedValue } from "./rich-text-style.ts";
 import type { ThemeColor } from "./types.ts";
@@ -52,7 +53,7 @@ export function resolveRichTextPaint(
   },
 ): RichTextPaint {
   const tag = node.namespace === "http://www.w3.org/1999/xhtml" ? (node.tagName ?? "") : "";
-  const declarations = parseRichStyle(node.attributes.style ?? "");
+  const declarations = parseRichStyle(propertyAt(node.attributes, "style") ?? "");
   // Decorations propagate from the box that draws them, in its colour.
   const own = richOwnDecoration(tag, node.attributes);
   if (!own) throw new Error("Rich text decoration is not resolved");
@@ -60,7 +61,7 @@ export function resolveRichTextPaint(
   if (decoration.kind === "value")
     for (const word of decoration.declaration.value.toLowerCase().split(/\s+/))
       if (!lineNames.has(word)) throw new Error(`Rich text decoration is not implemented: ${word}`);
-  const link = tag === "A" && node.attributes.href !== undefined && !own.authored;
+  const link = tag === "A" && propertyAt(node.attributes, "href") !== undefined && !own.authored;
   const lines = link ? ["underline"] : own.lines;
   // An authored `none` does not remove a decoration an ancestor draws.
   const underline = lines.includes("underline") ? context.foreground : parent.underline;
@@ -113,7 +114,10 @@ export function richBlockBackground(
   attributes: Readonly<Record<string, string>>,
   css: (value: string) => ThemeColor,
 ): ThemeColor | null {
-  const specified = richSpecifiedValue(parseRichStyle(attributes.style ?? ""), "background-color");
+  const specified = richSpecifiedValue(
+    parseRichStyle(propertyAt(attributes, "style") ?? ""),
+    "background-color",
+  );
   if (specified.kind === "absent") return null;
   if (specified.kind === "unresolved")
     throw new Error(`Rich background is not resolved: ${specified.declaration.value}`);

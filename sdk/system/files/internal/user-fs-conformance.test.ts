@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 
 import type { UserFsBackend } from "./user-fs-contract.ts";
@@ -70,7 +71,10 @@ export function defineUserFsConformance(label: string, createBackend: () => User
         await fs.init();
         await fs.mkdir("/Documents");
         const created = await fs.write("/Documents/a.txt", { type: "file", body: "a" });
-        const version = (await fs.checkpointById(created.id))!;
+        const version = requireFixture(
+          await fs.checkpointById(created.id),
+          "user-fs-conformance.test.ts:73: expected (await fs.checkpointById(created.id))",
+        );
         await fs.writeById(created.id, { type: "file", body: "b" });
         await fs.renameById(created.id, { name: "b.txt" });
         const restored = await fs.restoreVersionById(created.id, version.vid);
@@ -111,9 +115,12 @@ export function defineUserFsConformance(label: string, createBackend: () => User
         await fs.init();
         await fs.mkdir("/A");
         const source = await fs.write("/A/source", { type: "file", body: "source" });
-        await expect(fs.move("/A/source", "/missing/destination")).rejects.toThrow(
-          "ENOENT: dst parent not found",
-        );
+        {
+          expect(fs.move("/A/source", "/missing/destination")).rejects.toThrow(
+            "ENOENT: dst parent not found",
+          );
+          await Promise.resolve();
+        }
         expect((await fs.stat("/A/source"))?.id).toBe(source.id);
       } finally {
         await fs.dispose();

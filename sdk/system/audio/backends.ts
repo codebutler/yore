@@ -11,3 +11,6 @@ export {
 } from "../../platform/audio-task.ts";
 export { readAudioAsset } from "../../platform/audio-assets.ts";
 export { loadSampleRuntime } from "../../platform/vendors/sample-loader.ts";
+
+// Raw graph access is for local backend realizations, never the portable Audio service.
+export { getAudioCtx, getMasterGain } from "../../platform/web-audio.ts";

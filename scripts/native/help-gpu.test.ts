@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { startPageJourney } from "./page-journey.ts";
 
@@ -7,7 +8,10 @@ const gpu = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.ski
 gpu(
   "Help opens, navigates and paints docs, a code example and the generated reference on native Skia",
   async () => {
-    const j = await startPageJourney(library!, "help-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/help-gpu.test.ts:10"),
+      "help-gpu",
+    );
     const shown = (text: string) => !!j.find((content) => content.text === text);
     const contains = (text: string) =>
       !!j.find((content) => typeof content.text === "string" && content.text.includes(text));
@@ -29,8 +33,10 @@ gpu(
       // Follow a visible Contents row with the real SDL pointer path.
       const row = j.find((content) => content.text === "App Classes");
       expect(row).not.toBeNull();
-      const x = row!.rect.left + 15;
-      const y = row!.rect.top + row!.rect.height / 2;
+      const x = required(row, "scripts/native/help-gpu.test.ts:32").rect.left + 15;
+      const y =
+        required(row, "scripts/native/help-gpu.test.ts:33").rect.top +
+        required(row, "scripts/native/help-gpu.test.ts:33").rect.height / 2;
       j.mouse(0x400, x, y);
       j.mouse(0x401, x, y);
       j.mouse(0x402, x, y);

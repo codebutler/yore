@@ -20,6 +20,8 @@ import {
   type RowWindow,
 } from "../row-window.ts";
 import { Box } from "./box.ts";
+import { Canvas, canvasPainting } from "./canvas.ts";
+import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon, type IconComposite, type IconName } from "./icon.ts";
 import { Input } from "./input.ts";
@@ -36,6 +38,7 @@ import {
   windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt, requiredItem } from "../../../std/array.ts";
 
 /** A small on/off button at the end of a row (a layer's lock or eye). */
 export interface TreeNodeToggle {
@@ -51,7 +54,9 @@ export interface TreeNodeToggle {
   readonly on: boolean;
 }
 
-/** One row of a tree, with its own rows under it (a branch) or none (a leaf). */
+/** A row checkbox's state. */
+export type TreeCheck = "on" | "off" | "mixed";
+
 /** A row glyph composed of icons (a folder with an emblem inside or over it),
  *  or an image; icon names as for `TreeNode.icon`. */
 export interface TreeNodeGlyph {
@@ -76,6 +81,7 @@ function treeGlyph(glyph: TreeNodeGlyph): IconComposite {
   };
 }
 
+/** One row of a tree, with its own rows under it (a branch) or none (a leaf). */
 export interface TreeNode {
   /** The row's id (what selection and events report). */
   readonly id: string;
@@ -93,6 +99,24 @@ export interface TreeNode {
   readonly muted?: boolean;
   /** On/off buttons at the row's end. */
   readonly toggles?: readonly TreeNodeToggle[];
+  /** A checkbox before the row's text: checked, unchecked, or partly
+   *  checked (a branch whose rows are some on, some off). A click on it, or
+   *  Space on the selected row, asks to change it through `onCheck`; the
+   *  tree never changes it itself. */
+  readonly check?: TreeCheck;
+  /** The checkbox is greyed and cannot be changed. */
+  readonly checkDisabled?: boolean;
+  /** Dim text at the row's end (a size, a state). */
+  readonly detail?: string;
+  /** The row's tooltip (why its checkbox is greyed, say). */
+  readonly tooltip?: string;
+  /**
+   * A small picture drawn in place of the glyph (a map legend's sample),
+   * 22 by 14 pixels, recorded with `recordPicture`.
+   *
+   * @wren-ts-only Pictures are recorded with recordPicture, a TypeScript-only seam (sdk/gui/canvas-surface.ts).
+   */
+  readonly legend?: readonly PictureCommand[];
   /** Opt this row out of rename when the tree has `onRename`. */
   readonly renamable?: boolean;
   /** A `sortable` tree cannot drag this row. */
@@ -116,7 +140,7 @@ export interface TreeKey {
    *
    * @wren-local
    */
-  preventDefault(): void;
+  preventDefault(this: void): void;
 }
 
 /** Where a sibling reorder drop lands: under `parent` (null = the top
@@ -157,6 +181,54 @@ interface TreePressModifiers {
   readonly range: boolean;
 }
 
+/** The state a branch shows over `children`: "on" when every row with a
+ *  checkbox that can be changed (at any depth, leaves only) is on, "off"
+ *  when none is, else "mixed". A branch with no such rows is "off". */
+export function treeCheckState(children: readonly TreeNode[]): TreeCheck {
+  let on = 0;
+  let total = 0;
+  for (const id of treeCheckLeaves(children)) {
+    total++;
+    if (id.check === "on") on++;
+  }
+  if (total === 0 || on === 0) return "off";
+  return on === total ? "on" : "mixed";
+}
+
+/** The rows with a checkbox that can be changed, at or under `nodes`,
+ *  leaves only. */
+function treeCheckLeaves(nodes: readonly TreeNode[]): TreeNode[] {
+  const out: TreeNode[] = [];
+  const visit = (list: readonly TreeNode[]): void => {
+    for (const n of list) {
+      if (n.checkDisabled) continue;
+      if (n.children && n.children.length > 0) visit(n.children);
+      else if (n.check !== undefined) out.push(n);
+    }
+  };
+  visit(nodes);
+  return out;
+}
+
+/** What checking the row `id` (at any depth in `nodes`) sets: the row
+ *  itself when it is a leaf, else the rows under it with a checkbox that can
+ *  be changed (leaves only); none when there is no such row. A program whose
+ *  branches stand for their rows applies `onCheck` to these. */
+export function treeCheckTargets(nodes: readonly TreeNode[], id: string): string[] {
+  const find = (list: readonly TreeNode[]): TreeNode | null => {
+    for (const n of list) {
+      if (n.id === id) return n;
+      const inner = n.children ? find(n.children) : null;
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const node = find(nodes);
+  if (!node) return [];
+  if (!node.children || node.children.length === 0) return [node.id];
+  return treeCheckLeaves(node.children).map((n) => n.id);
+}
+
 /** The ids of every node with children, at any depth (for a tree opened all the way). */
 export function treeBranchIds(nodes: readonly TreeNode[]): string[] {
   const result: string[] = [];
@@ -172,7 +244,9 @@ type TreeInsertion = { row: string; edge: "before" | "after" } & TreeReorder;
 /** `localStorage["yore.tree.selectDebug"]="1"` traces a selection from the
  *  app's values through the rows to the renderer's write (`[tree-select]`). */
 export const TREE_SELECT_DEBUG = "yore.tree.selectDebug";
-const dbg = (...values: unknown[]) => flagLog(TREE_SELECT_DEBUG, "tree-select", ...values);
+const dbg = (...values: unknown[]) => {
+  flagLog(TREE_SELECT_DEBUG, "tree-select", ...values);
+};
 const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
 type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
 /** One row the tree shows (its branch open all the way up), in order. */
@@ -198,12 +272,19 @@ export interface TreeContext {
 
 interface TreeRowActions {
   select(id: string, modifiers: TreePressModifiers): WidgetEventResponse;
-  toggle(id: string): WidgetEventResponse | void;
+  toggle(id: string): WidgetEventResponse | undefined;
   context(id: string, event: ContextPressSample): WidgetEventResponse;
-  drag(id: string, event: DragSample): WidgetEventResponse | void;
-  activate(id: string, modifiers: TreePressModifiers): WidgetEventResponse | void;
+  drag(id: string, event: DragSample): WidgetEventResponse | undefined;
+  activate(id: string, modifiers: TreePressModifiers): WidgetEventResponse | undefined;
   rowToggle(id: string, toggle: string, on: boolean): WidgetEventResponse;
+  check(id: string): WidgetEventResponse;
 }
+
+const CHECK_GLYPHS: Record<TreeCheck, string> = {
+  on: "checkbox-on",
+  off: "checkbox",
+  mixed: "checkbox-mixed",
+};
 
 class TreeRow extends Widget {
   readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
@@ -216,6 +297,10 @@ class TreeRow extends Widget {
   readonly #count = widgetKernel(
     new Text().style("inline").opacity(0.55).size(12).tabularNums().flexNone(),
   ).layout({ margin: insets(0, 0, 0, 2) });
+  readonly #check = new Icon("").w(16).h(16).flexNone().hidden();
+  readonly #detail = new Text().style("inline").opacity(0.6).tabularNums().flexNone().hidden();
+  #legend: Canvas | null = null;
+  #legendPicture: readonly PictureCommand[] | null = null;
   readonly #tools = new Box().flexRow().gap(2).flexNone().hidden();
   readonly #selected = signal(false);
   #toolsKey = "";
@@ -259,7 +344,17 @@ class TreeRow extends Widget {
       .hover(new Style().opacity(1))
       .noDrag()
       .onClick(() => this.actions.toggle(this.#node.id));
-    this.children([this.#twisty, this.#nodeIcon, this.#label, this.#count, this.#tools]);
+    // The box's own click changes the check and never selects the row.
+    this.#check.noDrag().onClick(() => this.actions.check(this.#node.id));
+    this.children([
+      this.#twisty,
+      this.#check,
+      this.#nodeIcon,
+      this.#label,
+      this.#count,
+      this.#detail,
+      this.#tools,
+    ]);
   }
 
   get nodeId(): string {
@@ -292,18 +387,56 @@ class TreeRow extends Widget {
       .weight(400)
       .opacity(node.muted ? 0.55 : 1);
     this.#count
-      .text(node.count === undefined ? "" : `(${node.count})`)
+      .text(node.count === undefined ? "" : `(${String(node.count)})`)
       .hidden(node.count === undefined);
+    const check = node.check;
+    widgetKernel(
+      this.#check
+        .name(check ? CHECK_GLYPHS[check] : "")
+        .hidden(check === undefined)
+        .opacity(node.checkDisabled ? 0.4 : 0.9)
+        .cursor(node.checkDisabled ? "default" : "pointer"),
+    ).semantics(
+      check
+        ? {
+            role: "checkbox",
+            label: node.label,
+            checked: check === "on",
+            valueText: check === "mixed" ? "partly checked" : undefined,
+            disabled: node.checkDisabled === true,
+          }
+        : {},
+    );
+    this.#detail.text(node.detail ?? "").hidden(!node.detail);
+    this.#updateLegend(node.legend ?? null, node.muted === true);
+    this.tooltip(node.tooltip ?? "");
     this.#updateTools(node.toggles ?? []);
+  }
+
+  /** The legend picture in place of the glyph: made on first need, drawn
+   *  again only when the picture itself changes. */
+  #updateLegend(picture: readonly PictureCommand[] | null, dim: boolean): void {
+    if (picture === null) {
+      this.#legend?.hidden();
+      return;
+    }
+    if (!this.#legend) {
+      this.#legend = new Canvas().w(22).h(14).flexNone();
+      this.insert(this.#legend, this.childNodes.indexOf(this.#label));
+    }
+    this.#legend.hidden(false).opacity(dim ? 0.45 : 1);
+    if (picture === this.#legendPicture) return;
+    this.#legendPicture = picture;
+    canvasPainting(this.#legend).picture(picture);
   }
 
   #updateTools(toggles: readonly TreeNodeToggle[]): void {
     const key = toggles
-      .map((t) => `${t.id}\0${t.icon}\0${t.offIcon}\0${t.label}\0${t.on}`)
+      .map((t) => `${t.id}\0${t.icon}\0${String(t.offIcon)}\0${t.label}\0${String(t.on)}`)
       .join("\n");
     if (key === this.#toolsKey) return;
     this.#toolsKey = key;
-    while (this.#tools.childNodes.length) this.#tools.childNodes[0]!.dispose();
+    while (this.#tools.childNodes.length) requiredItem(this.#tools.childNodes, 0).dispose();
     this.#tools.hidden(toggles.length === 0).children(
       toggles.map((toggle) =>
         widgetKernel(
@@ -360,9 +493,15 @@ class TreeRow extends Widget {
       finish(commit && next && next !== original ? next : null, refocus);
     };
     input
-      .onEnter(() => end(true, true))
-      .onEscape(() => end(false, true))
-      .onBlurValue(() => end(true, false));
+      .onEnter(() => {
+        end(true, true);
+      })
+      .onEscape(() => {
+        end(false, true);
+      })
+      .onBlurValue(() => {
+        end(true, false);
+      });
     input.focus().setTextSelection({ start: 0, end: original.length });
   }
 
@@ -407,12 +546,18 @@ class TreeRow extends Widget {
   }
 }
 
+function hasChecks(nodes: readonly TreeNode[]): boolean {
+  return nodes.some((node) => node.check !== undefined || hasChecks(node.children ?? []));
+}
+
 /** The keys a focused tree acts on itself: the roving keys, F2 (rename),
  *  and Enter (open) — Space (toggle) instead in a multi-select tree, which
  *  leaves Enter to the app. Every other plain key reaches the window's
  *  commands (Viewer's `+` and `-`). */
-function treeKeys(multi: boolean): readonly string[] {
+function treeKeys(multi: boolean, checks = false): readonly string[] {
   return [
+    // Space changes the selected row's checkbox in a tree that has them.
+    ...(checks && !multi ? [" "] : []),
     "ArrowUp",
     "ArrowDown",
     "ArrowLeft",
@@ -515,6 +660,8 @@ export class Tree extends Widget {
   #renameCallbacks: Array<(id: string, name: string) => void> = [];
   #activateCallbacks: Array<(id: string) => void> = [];
   #rowToggleCallbacks: Array<(id: string, toggle: string, on: boolean) => void> = [];
+  #checkCallbacks: Array<(id: string, on: boolean) => void> = [];
+  #hasChecks = false;
   #reorderCallbacks: Array<(move: TreeReorder) => void> = [];
   #selectionCallbacks: Array<(selection: TreeSelection) => void> = [];
 
@@ -550,16 +697,24 @@ export class Tree extends Widget {
         // A row's rename field owns its keys (Enter/Escape it consumes).
         if (this.#renaming()) return;
         let prevented = false;
+        const wasPrevented = () => prevented;
         const sample: TreeKey = { key: event.key, preventDefault: () => void (prevented = true) };
         for (const callback of this.#keyCallbacks) callback(sample);
         // The app acted on the key (Delete removes the selected row): it stops
         // here, so a window command on the same plain chord does not act too.
-        if (prevented) return { type: "consume" };
+        if (wasPrevented()) return { type: "consume" };
         if (event.composing) return;
         const { shift, alt, ctrl, meta } = event.modifiers;
         if (event.key === "F2" && !shift && !alt && !ctrl && !meta && this.#selected !== null)
           return this.beginRename(this.#selected) ? { type: "consume" } : undefined;
         if (this.#multi && this.#navigateMulti(event)) return { type: "consume" };
+        if (!this.#multi && event.key === " " && !shift && !alt && !ctrl && !meta) {
+          const node = this.#selected === null ? null : this.#find(this.#selected);
+          if (node?.check !== undefined) {
+            this.#requestCheck(node.id);
+            return { type: "consume" };
+          }
+        }
         return this.#navigate(event) ? { type: "consume" } : undefined;
       })
       .localKeys(treeKeys(false))
@@ -619,6 +774,11 @@ export class Tree extends Widget {
   /** The top-level rows (each with its own `children`). */
   nodes(value: readonly TreeNode[]): this {
     this.#nodes = value;
+    const checks = hasChecks(value);
+    if (checks !== this.#hasChecks) {
+      this.#hasChecks = checks;
+      this.localKeys(treeKeys(this.#multi, checks));
+    }
     this.#render();
     // A selection named before its node arrived (a path set at construction).
     if (this.#pendingReveal !== null) this.#revealPending();
@@ -848,6 +1008,20 @@ export class Tree extends Widget {
     return true;
   }
 
+  /** A row's checkbox was pressed, or Space on the selected row: `on` is
+   *  the state it asks for (a partly checked row asks for on). The tree does
+   *  not change the box; give it the new `check` through `nodes`. */
+  onCheck(callback: (id: string, on: boolean) => void): this {
+    this.#checkCallbacks.push(callback);
+    return this;
+  }
+
+  #requestCheck(id: string): void {
+    const node = this.#find(id);
+    if (!node || node.check === undefined || node.checkDisabled) return;
+    for (const callback of this.#checkCallbacks) callback(id, node.check !== "on");
+  }
+
   /** A row toggle was pressed: `on` is the state it asks for. */
   onRowToggle(callback: (id: string, toggle: string, on: boolean) => void): this {
     this.#rowToggleCallbacks.push(callback);
@@ -940,7 +1114,7 @@ export class Tree extends Widget {
     // every row's `selected` binding and freeze the highlight.
     detachedRoot(() => {
       for (let index = range.start; index < range.end; index++)
-        rows.push(this.#rowFor(this.#flat[index]!));
+        rows.push(this.#rowFor(requiredItem(this.#flat, index)));
     });
     this.#realized = rows;
     if (this.#windowed) {
@@ -991,6 +1165,10 @@ export class Tree extends Widget {
         },
         rowToggle: (id, toggle, on) => {
           for (const callback of this.#rowToggleCallbacks) callback(id, toggle, on);
+          return { type: "consume" };
+        },
+        check: (id) => {
+          this.#requestCheck(id);
           return { type: "consume" };
         },
       });
@@ -1083,7 +1261,8 @@ export class Tree extends Widget {
     const key = listNavigationKey(event);
     if (key) {
       const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
-      const next = this.#flat[listNavigationIndex(key, index, this.#flat.length, page)]?.node.id;
+      const next = itemAt(this.#flat, listNavigationIndex(key, index, this.#flat.length, page))
+        ?.node.id;
       // A clamped press at either end re-selects nothing (no duplicate
       // onSelect: Help would push history, Filer would re-navigate).
       if (next !== undefined && (next !== this.#selected || this.#collapsesSelection(next)))
@@ -1201,7 +1380,8 @@ export class Tree extends Widget {
     if (!key) return false;
     const index = this.#flatIndexOf(this.#selected);
     const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
-    const next = this.#flat[listNavigationIndex(key, index, this.#flat.length, page)]?.node.id;
+    const next = itemAt(this.#flat, listNavigationIndex(key, index, this.#flat.length, page))?.node
+      .id;
     if (next === undefined) return true;
     if (shift) this.#extend(next, false);
     else {
@@ -1285,7 +1465,7 @@ export class Tree extends Widget {
           end: Math.min(this.#flat.length, index + WINDOW_OVERSCAN + 1),
         });
       else this.#renderWindow();
-      const row = this.#rows.get(this.#flat[index]!.node.id);
+      const row = this.#rows.get(requiredItem(this.#flat, index).node.id);
       if (row?.lifecycle === "mounted" && this.#realized.includes(row)) row.scrollIntoView(block);
       return;
     }
@@ -1303,7 +1483,7 @@ export class Tree extends Widget {
     }
     // A tree that grows to its rows is scrolled by its pane instead:
     // its own scroll never moves, so the realized row scrolls that one in.
-    const row = this.#rows.get(this.#flat[index]!.node.id);
+    const row = this.#rows.get(requiredItem(this.#flat, index).node.id);
     if (row?.lifecycle === "mounted" && this.#realized.includes(row))
       row.scrollIntoView(moved ? "nearest" : block);
   }
@@ -1335,7 +1515,10 @@ export class Tree extends Widget {
         this.#revealing = false;
       }
       // A handler selected something else meanwhile: reveal that instead.
-      if (this.#pendingReveal !== id) return this.#revealPending();
+      if (this.#pendingReveal !== id) {
+        this.#revealPending();
+        return;
+      }
     }
     // Scrolled only now, with the rows the app finally left: an earlier
     // scroll would be clamped away while a partial set shortened the tree.
@@ -1415,7 +1598,7 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  #toggleTwisty(id: string): WidgetEventResponse | void {
+  #toggleTwisty(id: string): WidgetEventResponse | undefined {
     const node = this.#find(id);
     if (!node?.children) return;
     this.#toggle(node);
@@ -1446,7 +1629,7 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  #dragRow(id: string, event: DragSample): WidgetEventResponse | void {
+  #dragRow(id: string, event: DragSample): WidgetEventResponse | undefined {
     if (this.#reorder) return this.#reorderRow(id, event);
     if (!this.#dndEnabled) return;
     if (event.phase === "start") {
@@ -1480,7 +1663,7 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  #reorderRow(id: string, event: DragSample): WidgetEventResponse | void {
+  #reorderRow(id: string, event: DragSample): WidgetEventResponse | undefined {
     if (this.#renaming()) return;
     if (event.phase === "start") {
       this.#dragId = id;

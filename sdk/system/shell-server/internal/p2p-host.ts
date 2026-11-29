@@ -1,5 +1,6 @@
 // Host side of P2P remote shell: consent on offer, open ash, stream bytes.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
@@ -31,6 +32,29 @@ const seenOffers = new Map<string, number>();
 const PUBKEY = /^[0-9a-f]{64}$/;
 const SIG = /^[0-9a-f]{128}$/;
 
+function isOfferPayload(value: unknown): value is OfferPayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    typeof value.v === "number" &&
+    "reqId" in value &&
+    typeof value.reqId === "string" &&
+    "pubkey" in value &&
+    typeof value.pubkey === "string" &&
+    "sig" in value &&
+    typeof value.sig === "string" &&
+    "cols" in value &&
+    typeof value.cols === "number" &&
+    "rows" in value &&
+    typeof value.rows === "number" &&
+    (!("screenName" in value) ||
+      value.screenName === undefined ||
+      value.screenName === null ||
+      typeof value.screenName === "string")
+  );
+}
+
 export function start() {
   if (started) return;
   if (!getActions()) return;
@@ -50,22 +74,26 @@ export function stop() {
   hostLive.clear();
 }
 
-async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) {
+async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
   const actions = getActions();
   if (!actions) return;
-  if (!payload || payload.v !== PROTOCOL_VERSION || !validRequestId(payload.reqId)) {
-    dbg(
-      "offer reject",
-      peerId,
-      payload?.v !== PROTOCOL_VERSION ? "version" : "malformed request id",
-    );
+  if (!isOfferPayload(payload)) {
+    dbg("offer reject", peerId, "malformed offer");
+    return;
+  }
+  if (payload.v !== PROTOCOL_VERSION) {
+    dbg("offer reject", peerId, "version");
+    return;
+  }
+  if (!validRequestId(payload.reqId)) {
+    dbg("offer reject", peerId, "malformed request id");
     return;
   }
 
   const sendDecision = async (decision: Omit<DecidePayload, "sig">) => {
     const id = await loadOrCreate();
     const self = getTrystero().selfId;
-    const to = peerId === SELF ? self : String(peerId);
+    const to = peerId === SELF ? self : peerId;
     const sig = await signSystem(id.nostrPubkey, DECIDE_TAG, decideFields(decision, self, to));
     actions.sendDecide({ ...decision, sig }, peerId);
   };
@@ -91,7 +119,7 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
     return;
   }
   const self = getTrystero().selfId;
-  const from = peerId === SELF ? self : String(peerId);
+  const from = peerId === SELF ? self : peerId;
   const screenName =
     typeof payload.screenName === "string" ? payload.screenName.trim().slice(0, 64) : "";
   const signed = await verifySystem(
@@ -221,9 +249,13 @@ async function acceptP2pSession(opts: {
     name: opts.name,
     cols: opts.cols,
     rows: opts.rows,
-    wrapSurface: async (surf, session) => {
-      sessionResize = (cols, rows) => session.resize(cols, rows);
-      return surf;
+    wrapSurface: (surf, session) => {
+      return promiseFrom(() => {
+        sessionResize = (cols, rows) => {
+          session.resize(cols, rows);
+        };
+        return surf;
+      });
     },
   });
 }

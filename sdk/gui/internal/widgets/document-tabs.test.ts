@@ -2,6 +2,8 @@
 // per id, hidden (not disposed) when inactive, disposed when the id leaves —
 // and released alive for the cross-window move.
 
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -60,11 +62,13 @@ test("DocumentTabs renders one retained row per tab and activates on press", () 
   const tabs = new DocumentTabs()
     .bindTabs(list)
     .bindActiveTab(active)
-    .onActivate((id) => active.set(id))
+    .onActivate((id) => {
+      active.set(id);
+    })
     .onActivate((id) => activated.push(id));
 
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
 
   const rows = stripRows(tabs);
   expect(rows).toHaveLength(2);
@@ -88,11 +92,13 @@ test("DocumentTabs close and middle-click are requests, not removals", () => {
   const tabs = new DocumentTabs()
     .bindTabs(list)
     .bindActiveTab(active)
-    .onActivate((id) => active.set(id))
+    .onActivate((id) => {
+      active.set(id);
+    })
     .onClose((id) => closed.push(id));
 
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
 
   const row = stripRows(tabs)[0];
   const closeButton = row.childNodes[row.childNodes.length - 1] as Box;
@@ -125,25 +131,52 @@ test("DocumentTabs builds a pane once per id and hides rather than disposes it",
     })
     .bindTabs(list)
     .bindActiveTab(active)
-    .onActivate((id) => active.set(id));
+    .onActivate((id) => {
+      active.set(id);
+    });
 
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
 
   expect(built).toEqual(["a"]);
-  expect(panes.get("a")!.isHidden()).toBe(false);
+  expect(
+    requiredFixtureValue(
+      panes.get("a"),
+      'DocumentTabs builds a pane once per id and hides rather than disposes it requires panes.get("a")',
+    ).isHidden(),
+  ).toBe(false);
 
   active.set("b");
   expect(built).toEqual(["a", "b"]);
-  expect(panes.get("a")!.isHidden()).toBe(true);
-  expect(panes.get("a")!.lifecycle).not.toBe("disposed");
-  expect(panes.get("b")!.isHidden()).toBe(false);
+  expect(
+    requiredFixtureValue(
+      panes.get("a"),
+      'DocumentTabs builds a pane once per id and hides rather than disposes it requires panes.get("a")',
+    ).isHidden(),
+  ).toBe(true);
+  expect(
+    requiredFixtureValue(
+      panes.get("a"),
+      'DocumentTabs builds a pane once per id and hides rather than disposes it requires panes.get("a")',
+    ).lifecycle,
+  ).not.toBe("disposed");
+  expect(
+    requiredFixtureValue(
+      panes.get("b"),
+      'DocumentTabs builds a pane once per id and hides rather than disposes it requires panes.get("b")',
+    ).isHidden(),
+  ).toBe(false);
 
   // Switching back reuses the same pane — no rebuild, so a live session
   // survives a tab switch.
   active.set("a");
   expect(built).toEqual(["a", "b"]);
-  expect(panes.get("a")!.isHidden()).toBe(false);
+  expect(
+    requiredFixtureValue(
+      panes.get("a"),
+      'DocumentTabs builds a pane once per id and hides rather than disposes it requires panes.get("a")',
+    ).isHidden(),
+  ).toBe(false);
 
   mounted.dispose();
 });
@@ -161,11 +194,16 @@ test("DocumentTabs disposes a pane when its id leaves the list", () => {
     })
     .bindTabs(list)
     .bindActiveTab(active)
-    .onActivate((id) => active.set(id));
+    .onActivate((id) => {
+      active.set(id);
+    });
 
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
-  const pane = panes.get("a")!;
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
+  const pane = requiredFixtureValue(
+    panes.get("a"),
+    'DocumentTabs disposes a pane when its id leaves the list requires panes.get("a")',
+  );
   expect(pane.lifecycle).not.toBe("disposed");
 
   list.set([list.get()[1]]);
@@ -189,11 +227,16 @@ test("DocumentTabs releaseContent hands a live pane back without disposing it", 
     })
     .bindTabs(list)
     .bindActiveTab(active)
-    .onActivate((id) => active.set(id));
+    .onActivate((id) => {
+      active.set(id);
+    });
 
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
-  const pane = panes.get("a")!;
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
+  const pane = requiredFixtureValue(
+    panes.get("a"),
+    'DocumentTabs releaseContent hands a live pane back without disposing it requires panes.get("a")',
+  );
 
   expect(tabs.releaseContent("a")).toBe(pane);
   expect(tabs.paneFor("a")).toBeNull();
@@ -212,21 +255,23 @@ test("bindActive after bindTabs still updates the selected tab", () => {
   const tabs = new DocumentTabs()
     .bindTabs(list)
     .bindActiveTab(active)
-    .onActivate((id) => active.set(id));
+    .onActivate((id) => {
+      active.set(id);
+    });
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
   const rows = stripRows(tabs);
-  expect(rows[0]!.state.semantics.selected).toBe(true);
-  expect(rows[1]!.state.semantics.selected).toBe(false);
-  expect(rows[0]!.state.semantics).toMatchObject({ role: "tab", focusable: true });
+  expect(widgetKernel(rows[0]).state.semantics.selected).toBe(true);
+  expect(widgetKernel(rows[1]).state.semantics.selected).toBe(false);
+  expect(widgetKernel(rows[0]).state.semantics).toMatchObject({ role: "tab", focusable: true });
 
   active.set("b");
-  expect(rows[0]!.state.semantics.selected).toBe(false);
-  expect(rows[1]!.state.semantics.selected).toBe(true);
+  expect(widgetKernel(rows[0]).state.semantics.selected).toBe(false);
+  expect(widgetKernel(rows[1]).state.semantics.selected).toBe(true);
 
   renderer.emit({
     type: "key",
-    id: rows[0]!.id,
+    id: rows[0].id,
     kind: "down",
     key: "Enter",
     code: "Enter",
@@ -235,7 +280,7 @@ test("bindActive after bindTabs still updates the selected tab", () => {
     modifiers: { shift: false, alt: false, ctrl: false, meta: false },
   });
   expect(active.get()).toBe("a");
-  expect(rows[0]!.state.semantics.selected).toBe(true);
+  expect(widgetKernel(rows[0]).state.semantics.selected).toBe(true);
 
   mounted.dispose();
 });
@@ -247,11 +292,13 @@ test("DocumentTabs shows its empty state only while the list is empty", () => {
   const tabs = new DocumentTabs()
     .bindTabs(list)
     .bindActiveTab(active)
-    .onActivate((id) => active.set(id))
+    .onActivate((id) => {
+      active.set(id);
+    })
     .emptyState(empty);
 
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
   expect(empty.isHidden()).toBe(false);
 
   list.set([tab("a")]);
@@ -265,10 +312,10 @@ test("DocumentTabs shows its empty state only while the list is empty", () => {
 test("a new record for a tab id updates its row in place", () => {
   const list = signal<readonly DocumentTab[]>([{ id: "a", title: "One" }]);
   const tabs = new DocumentTabs().bindTabs(list);
-  const mounted = tabs.mount(new RecordingRenderer(), "root");
+  const mounted = widgetKernel(tabs).mount(new RecordingRenderer(), "root");
   const row = stripRows(tabs)[0];
   const texts = () =>
-    row.childNodes.map((node) => node.state.content.text).filter((text) => !!text);
+    row.childNodes.map((node) => widgetKernel(node).state.content.text).filter((text) => !!text);
   expect(texts()).toContain("One");
   list.set([{ id: "a", title: "Renamed", dirty: true }]);
   expect(stripRows(tabs)[0]).toBe(row);

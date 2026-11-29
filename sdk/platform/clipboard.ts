@@ -7,6 +7,8 @@ export interface ClipboardHost {
    *  rich form leaves this out, and a Paste command pastes text. */
   readRich?(): Promise<{ readonly text: string; readonly html: string } | null>;
   writeText(text: string): Promise<boolean>;
+  /** Optional exact host receipt: rejection is preserved rather than converted to false. */
+  writeTextOrThrow?(text: string): Promise<void>;
   readImage(): Promise<Uint8Array | null>;
   writeImage(png: Uint8Array): Promise<boolean>;
 }
@@ -33,6 +35,13 @@ function host(): ClipboardHost {
 }
 export async function writeClipboardText(text: string): Promise<boolean> {
   return host().writeText(text);
+}
+/** Keeps the original host Promise and rejection for callers that own completion. */
+export function writeClipboardTextOrThrow(text: string): Promise<void> {
+  const bound = host();
+  if (!bound.writeTextOrThrow)
+    throw new Error("Clipboard host does not support strict text writes");
+  return bound.writeTextOrThrow(text);
 }
 export async function readClipboardText(): Promise<string | null> {
   return host().readText();

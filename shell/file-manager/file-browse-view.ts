@@ -9,8 +9,8 @@
 //   rail sits in a resizable `SplitView` (persisted width) alongside the
 //   right pane — Eric's standing rule: any sidebar/rail is a real
 //   `SplitView`, never a fixed-width Box.
-// - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
-//   breadcrumb/type-a-path frame — see sdk/system/files/path-bar.ts) plus a list/icons/columns
+// - Toolbar: Back/Forward/Up commands, the shared path field (breadcrumb /
+//   type-a-path — see sdk/system/files/path-field.ts) and a list/icons/columns
 //   view-mode toggle (the toolkit's `Segmented` icons toggle). The view choice
 //   persists in localStorage under VIEW_KEY so the user's last pick
 //   survives across picker invocations.
@@ -21,8 +21,9 @@
 // it at boot through sdk/system/dialog/internal/file-picker-browse.ts. Tree reorganization: this file
 // becomes shell/file-manager/file-browse-view.ts (plan § 4.1 (7)).
 
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { createFolderView, type FolderViewMode } from "./folder-view.ts";
-import { PathBar } from "../../sdk/system/files/path-bar.ts";
+import { PathField } from "../../sdk/system/files/path-field.ts";
 import { createTreeStore } from "./places-tree.ts";
 import type {
   PickerBrowseOptions,
@@ -30,6 +31,8 @@ import type {
 } from "../../sdk/system/dialog/internal/file-picker-browse.ts";
 import {
   Box,
+  Command,
+  computed,
   SplitView,
   Toolbar,
   Tree,
@@ -50,6 +53,14 @@ function saveView(v: string) {
 }
 
 export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseView {
+  // The shell supplies this view after composing its desktop. Retain that
+  // owner even when a picker callback closes its dialog before returning.
+  const environment = desktopEnvironment();
+  let destroyed = false;
+  function ownAction(run: () => unknown): void {
+    const result = run();
+    if (result instanceof Promise) environment.retirement.own(result);
+  }
   let currentPath = opts.startPath || "/";
   const viewModeSig = signal(loadView());
 
@@ -107,33 +118,52 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // Shared by navigateTo and Back/Forward (which move the cursor within the
   // existing stack instead of pushing).
   function showCurrent() {
+    if (destroyed) return;
     opts.onNavigate(currentPath);
-    void treeStore.setCurrentPath(currentPath);
+    ownAction(() => treeStore.setCurrentPath(currentPath));
     syncTree();
-    pathBar.setPath(currentPath);
+    pathField.setPath(currentPath);
+    syncNav();
     view.navigate(currentPath);
   }
 
   // Places rail = the shared "Locations" tree (same store Filer drives).
   // navigateTo is hoisted; the store's async rebuild fires onChange after
   // this synchronous setup, so `tree` is always assigned by then.
-  const treeStore = createTreeStore({ onChange: () => syncTree() });
+  const treeStore = createTreeStore({
+    onChange: () => {
+      syncTree();
+    },
+    ...(opts.dialogParent ? { sheetParent: () => opts.dialogParent?.() ?? null } : {}),
+  });
   const tree = new Tree()
     .grow()
     .minH(0)
     .value(currentPath)
-    .onSelect(async (id) => {
-      // Normal nodes resolve to themselves; the Host slot picks + mounts a
-      // host folder and resolves to the new mount path.
-      const dest = await treeStore.activate(id);
-      if (dest) navigateTo(dest);
+    .onSelect((id) => {
+      ownAction(async () => {
+        // Normal nodes resolve to themselves; the Host slot picks + mounts a
+        // host folder and resolves to the new mount path.
+        const dest = await treeStore.activate(id);
+        if (!destroyed && dest) navigateTo(dest);
+      });
     })
-    .onToggle((id, expanded) => treeStore.toggle(id, expanded))
+    .onToggle((id, expanded) => {
+      ownAction(() => treeStore.toggle(id, expanded));
+    })
     .onContext((d) => {
-      if (d.kind !== "root" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
+      if (d.kind !== "root" && d.id) {
+        const id = d.id;
+        ownAction(() =>
+          treeStore.openNodeMenu(d.x, d.y, id, (p) => {
+            if (!destroyed) navigateTo(p);
+          }),
+        );
+      }
     });
 
   function syncTree() {
+    if (destroyed) return;
     tree
       .nodes(treeStore.roots())
       .expanded([...treeStore.expanded()])
@@ -157,20 +187,30 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // places rail and folder contents below it.
   const toolbar = new Toolbar().items("stretch");
 
-  // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
-  // view owns history, so we hand the bar our go*/canGo* + navigateTo.
-  const pathBar = new PathBar({
-    path: currentPath,
-    variant: "toolbar",
-    onNavigate: navigateTo,
-    goBack,
-    goForward,
-    goUp,
-    canGoBack,
-    canGoForward,
-    canGoUp,
-  });
-  toolbar.child(pathBar);
+  // Back/Forward/Up are commands, as in Filer; this view owns the history.
+  const navState = signal({ back: false, forward: false, up: false });
+  function syncNav() {
+    navState.set({ back: canGoBack(), forward: canGoForward(), up: canGoUp() });
+  }
+  const navCommands = [
+    new Command("picker.back", "Back")
+      .icon("arrow-left")
+      .bindEnabled(computed(() => navState.get().back))
+      .onRun(goBack),
+    new Command("picker.forward", "Forward")
+      .icon("arrow-right")
+      .bindEnabled(computed(() => navState.get().forward))
+      .onRun(goForward),
+    new Command("picker.up", "Enclosing Folder")
+      .icon("arrow-up")
+      .bindEnabled(computed(() => navState.get().up))
+      .onRun(goUp),
+  ];
+  for (const command of navCommands) toolbar.child(command.toolButton());
+
+  // The breadcrumb / type-a-path field, shared with Filer.
+  const pathField = new PathField({ path: currentPath, onNavigate: navigateTo });
+  toolbar.child(pathField);
 
   const viewToggle = new Segmented<FolderViewMode>(
     [
@@ -181,7 +221,9 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     { variant: "icons" },
   )
     .bindValue(viewModeSig)
-    .onChange((value) => viewModeSig.set(value))
+    .onChange((value) => {
+      viewModeSig.set(value);
+    })
     .onChange((v) => {
       saveView(v);
       view.setViewMode(v);
@@ -195,6 +237,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     selectableTypes: opts.selectableTypes ? [...opts.selectableTypes] : null,
     acceptFolders: opts.acceptFolders,
     fileAccept: opts.fileAccept,
+    ...(opts.dialogParent ? { dialogParent: () => opts.dialogParent?.() ?? null } : {}),
     onOpen: (entry: { type: string; path: string }) => {
       if (entry.type === "folder") {
         navigateTo(entry.path);
@@ -202,7 +245,9 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
       }
       opts.onOpenFile(entry);
     },
-    onSelectionChange: (paths: Set<string>) => opts.onSelectionChange(paths),
+    onSelectionChange: (paths: Set<string>) => {
+      opts.onSelectionChange(paths);
+    },
   });
 
   const viewHost = new Box().flexCol().growAuto().minH(0);
@@ -219,18 +264,23 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   }).growAuto();
   const root = new Box().flexCol().growAuto().minW(0).minH(0).child(toolbar).child(split);
 
-  // Initial paint. (Nav buttons + crumbs paint themselves in PathBar;
+  // Initial paint. (The crumbs paint themselves in PathField;
   // the places tree paints from its store's async rebuild via syncTree.)
   syncTree();
-  void treeStore.setCurrentPath(currentPath);
+  syncNav();
+  ownAction(() => treeStore.setCurrentPath(currentPath));
 
   return {
     root,
-    setSelection: (paths) => view.setSelection(paths),
+    setSelection: (paths) => {
+      view.setSelection(paths);
+    },
     entryType: (path) => view.getEntry(path)?.type,
     browsedFolder: () => view.browsedFolder(),
     handleArrowKey: (key) => view.handleArrowKey(key),
     destroy() {
+      if (destroyed) return;
+      destroyed = true;
       view.destroy();
       treeStore.destroy();
     },

@@ -1,8 +1,9 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { mediaElementPlayer } from "./media-element-player.ts";
 import { prepareCopiedText } from "../../clipboard.ts";
 import { InsetBackground } from "./inset-background.ts";
 import { paintIconMask } from "./icon-mask.ts";
-import { drawEdgeStrokes } from "./edge-strokes.ts";
+import { drawEdgeStrokes, hasVisibleEdgeStroke } from "./edge-strokes.ts";
 import { drawTitledFrame } from "./titled-frame.ts";
 import { domInputOwner } from "./input-owner.ts";
 import { snapshotExternalDrop } from "./external-drop.ts";
@@ -103,6 +104,9 @@ import { nextPointerPress } from "../pointer-press.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
 import { placeholderCss, progressCss } from "./recipe-css.ts";
+import { SLIDER_MARKS_ATTRIBUTE, SLIDER_WRAPPER_ATTRIBUTE } from "./native-controls-css.ts";
+import { projectSliderMarks, releaseSliderMarks } from "./slider-marks.ts";
+import { sliderNativeDomain, type SliderNativeDomain } from "../slider-scale.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
@@ -226,7 +230,6 @@ interface Attachment {
   visibilityObserver: IntersectionObserver | null;
   fileDragDisposer: (() => void) | null;
   fileDragBlobUrl: string | null;
-  titleLabelEditCancel: ((emit: boolean) => void) | null;
   nativeButtonPointerOperations?: Map<number, { operation: number; ready: boolean }>;
   nativeButtonKeyOperation?: { operation: number; key: " " | "Enter" };
   nativeButtonProgrammaticOperation?: number;
@@ -242,6 +245,12 @@ interface Attachment {
   };
   sliderIsolation?: { disabled: boolean; tabIndex: string | null };
   sliderIsolationApplied?: boolean;
+  /** Under a piecewise scale the native range runs in track positions
+   *  (`sliderNativeDomain`): the domain it was last given and the position
+   *  last written with the value it shows. Absent: the range runs in values. */
+  sliderNative?: { domain: SliderNativeDomain; position: string; value: string; step: number };
+  /** The range the native range was last given, so marks follow a change. */
+  sliderRange?: { min: number; max: number };
   nativeSliderOperations?: Map<
     number,
     {
@@ -336,12 +345,12 @@ ${SPIN_KEYFRAMES_CSS}
 ${placeholderCss()}
 ${progressCss()}
 @property --yore-progress-phase { syntax:"<length>"; inherits:true; initial-value:0px; }
-[data-yore-recipe^="progress"]:indeterminate, [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { background-image:linear-gradient(${PROGRESS_INDETERMINATE_RECIPE.angleDegrees}deg, rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}%, transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}%, rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.hatchOpacity}) ${PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100}% ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%, transparent ${PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100}%); background-position:var(--yore-progress-phase) 0; background-size:${PROGRESS_INDETERMINATE_RECIPE.tileSize}px ${PROGRESS_INDETERMINATE_RECIPE.tileSize}px; }
+[data-yore-recipe^="progress"]:indeterminate, [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { background-image:linear-gradient(${String(PROGRESS_INDETERMINATE_RECIPE.angleDegrees)}deg, rgb(var(--c-accent) / ${String(PROGRESS_INDETERMINATE_RECIPE.hatchOpacity)}) ${String(PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100)}%, transparent ${String(PROGRESS_INDETERMINATE_RECIPE.stops[0] * 100)}% ${String(PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100)}%, rgb(var(--c-accent) / ${String(PROGRESS_INDETERMINATE_RECIPE.hatchOpacity)}) ${String(PROGRESS_INDETERMINATE_RECIPE.stops[1] * 100)}% ${String(PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100)}%, transparent ${String(PROGRESS_INDETERMINATE_RECIPE.stops[2] * 100)}%); background-position:var(--yore-progress-phase) 0; background-size:${String(PROGRESS_INDETERMINATE_RECIPE.tileSize)}px ${String(PROGRESS_INDETERMINATE_RECIPE.tileSize)}px; }
 [data-yore-recipe^="progress"]:indeterminate { background-color:transparent; }
-[data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { background-color:rgb(var(--c-accent) / ${PROGRESS_INDETERMINATE_RECIPE.trackOpacity}); }
-[data-yore-recipe^="progress"]:indeterminate { animation:var(--yore-progress-animation, yore-retained-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite); }
+[data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { background-color:rgb(var(--c-accent) / ${String(PROGRESS_INDETERMINATE_RECIPE.trackOpacity)}); }
+[data-yore-recipe^="progress"]:indeterminate { animation:var(--yore-progress-animation, yore-retained-progress-march ${String(PROGRESS_INDETERMINATE_RECIPE.periodMs)}ms linear infinite); }
 [data-yore-recipe^="progress"]:indeterminate::-webkit-progress-bar { animation:none; }
-@keyframes yore-retained-progress-march { to { --yore-progress-phase:${PROGRESS_INDETERMINATE_RECIPE.travelX}px; } }
+@keyframes yore-retained-progress-march { to { --yore-progress-phase:${String(PROGRESS_INDETERMINATE_RECIPE.travelX)}px; } }
 `;
 
 let retainedStyleSheet: CSSStyleSheet | null = null;
@@ -389,7 +398,7 @@ function isWebViewMessage(value: unknown): value is WebViewMessage {
   if (value instanceof ArrayBuffer) return true;
   if (Array.isArray(value)) return value.every(isWebViewMessage);
   if (typeof value !== "object") return false;
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return false;
   return Object.values(value).every(isWebViewMessage);
 }
@@ -484,7 +493,7 @@ class DomTree {
 
   whenReady(id: WidgetId): Promise<void> {
     const attachment = this.attachments.get(id);
-    if (!attachment) return Promise.reject(new Error(`widget ${id} is not realized`));
+    if (!attachment) return Promise.reject(new Error(`widget ${String(id)} is not realized`));
     return attachment.canvasSurface?.whenReady() ?? Promise.resolve();
   }
 }
@@ -533,7 +542,7 @@ function adoptionSource(tree: DomTree, id: WidgetId): DomTree | null {
  *  where they are until the caller places the root. */
 function adoptSubtree(tree: DomTree, from: DomTree, id: WidgetId): Attachment {
   const moved = subtreeOf(from, id);
-  const root = moved[0]!;
+  const root = checkedInvariant(moved[0], "required moved[0]");
   if (root.parent !== null) {
     const oldParent = from.attachments.get(root.parent);
     if (oldParent) oldParent.children = oldParent.children.filter((child) => child !== id);
@@ -703,6 +712,11 @@ function restoreReportedNativeChecks(tree: DomTree, source: Attachment): void {
 type NativeSliderOperation =
   NonNullable<Attachment["nativeSliderOperations"]> extends Map<number, infer T> ? T : never;
 
+// A provisional event callback can install a settlement synchronously.
+function hasNativeCheckSettlement(attachment: Attachment): boolean {
+  return attachment.nativeCheckSettlement !== undefined;
+}
+
 function clearNativeSliderOperation(current: Attachment, operation: number): void {
   const pending = current.nativeSliderOperations?.get(operation);
   if (pending?.timer !== null && pending?.timer !== undefined) clearTimeout(pending.timer);
@@ -714,6 +728,125 @@ function clearNativeSliderOperation(current: Attachment, operation: number): voi
     current.nativeSliderPointers.delete(pending.pointerId);
   if (current.nativeSliderKeyDefault === operation) current.nativeSliderKeyDefault = undefined;
   if (current.nativeSliderLastInput === operation) current.nativeSliderLastInput = undefined;
+}
+
+/** The value a native range shows, in the slider's units. Under a scale the
+ *  range holds a position: the one last written reads back as exactly the
+ *  value written (never through the lossy inverse), any other converts. A
+ *  move that is not a drag (an assistive increment: one native step, which
+ *  is a sliver of a value on a wide segment) means at least one step of the
+ *  slider in that direction, or it would snap straight back. */
+function observedSliderValue(
+  current: Attachment,
+  control: HTMLInputElement,
+  cause: SliderInputCause = "pointer",
+): string {
+  const native = current.sliderNative;
+  if (!native) return control.value;
+  const position = Number(control.value);
+  if (control.value === native.position) return native.value;
+  const value = native.domain.fromNative(position);
+  if (cause === "pointer") return String(value);
+  const accepted = Number(native.value);
+  const direction = Math.sign(position - Number(native.position));
+  if (direction > 0 && value < accepted + native.step) return String(accepted + native.step);
+  if (direction < 0 && value > accepted - native.step) return String(accepted - native.step);
+  return String(value);
+}
+
+/** Show a value on the native range, converting it to a position under a
+ *  scale. */
+function showNativeSliderValue(
+  current: Attachment,
+  control: HTMLInputElement,
+  value: string,
+): void {
+  const native = current.sliderNative;
+  if (!native) {
+    if (control.value !== value) control.value = value;
+    return;
+  }
+  const position = String(native.domain.toNative(Number(value)));
+  if (control.value !== position) control.value = position;
+  current.sliderNative = { ...native, position, value };
+}
+
+/** After an observation under a scale, put the thumb back on the position of
+ *  the value the toolkit holds: a drag between two values' positions leaves
+ *  the thumb on the snapped value, as a stepped native range would. */
+function snapNativeSlider(current: Attachment): void {
+  const native = current.sliderNative;
+  const control = nativeControl(current);
+  if (native && control instanceof HTMLInputElement && control.value !== native.position)
+    control.value = native.position;
+}
+
+/** Write a projection onto the native range: its limits and value in values,
+ *  or in track positions under a scale. ARIA always carries the values. */
+function writeNativeSlider(
+  current: Attachment,
+  control: HTMLInputElement,
+  projection: Readonly<{ value: string; min: number; max: number; step: number }>,
+): void {
+  const domain = sliderNativeDomain(current.controlState.scale, projection.min, projection.max);
+  const valueMin = String(projection.min);
+  const valueMax = String(projection.max);
+  const min = domain ? String(domain.min) : valueMin;
+  const max = domain ? String(domain.max) : valueMax;
+  const step = domain ? String(domain.step) : String(projection.step);
+  const value = domain ? String(domain.toNative(Number(projection.value))) : projection.value;
+  current.sliderNative = domain
+    ? { domain, position: value, value: projection.value, step: projection.step }
+    : undefined;
+  // Native ranges sanitize each assignment: limits before the value.
+  if (control.min !== min) control.min = min;
+  if (control.max !== max) control.max = max;
+  if (control.step !== step) control.step = step;
+  if (control.value !== value) control.value = value;
+  if (control.getAttribute("aria-valuemin") !== valueMin)
+    control.setAttribute("aria-valuemin", valueMin);
+  if (control.getAttribute("aria-valuemax") !== valueMax)
+    control.setAttribute("aria-valuemax", valueMax);
+  if (control.getAttribute("aria-valuenow") !== projection.value)
+    control.setAttribute("aria-valuenow", projection.value);
+  // The range moved (a commit, or a rollback of one): marks follow it.
+  const drawn = current.sliderRange;
+  if (drawn?.min !== projection.min || drawn.max !== projection.max) {
+    current.sliderRange = { min: projection.min, max: projection.max };
+    projectSliderControl(current, { min: projection.min, max: projection.max }, projection);
+  }
+}
+
+/** Redraw a slider's marks and re-express its native range when its marks,
+ *  scale, range or orientation changed. */
+function projectSliderControl(
+  current: Attachment,
+  changes: Partial<ControlState>,
+  range: Readonly<{ min: number; max: number }> | null = current.sliderProjection?.accepted ?? null,
+): void {
+  if (
+    !("marks" in changes) &&
+    !("scale" in changes) &&
+    !("orientation" in changes) &&
+    !("min" in changes) &&
+    !("max" in changes)
+  )
+    return;
+  const layer = current.element.querySelector<HTMLElement>(`[${SLIDER_MARKS_ATTRIBUTE}]`);
+  // The range the native range was last given wins over control state that
+  // may not have caught up with it yet.
+  if (layer)
+    projectSliderMarks(
+      current.element,
+      layer,
+      range ? { ...current.controlState, min: range.min, max: range.max } : current.controlState,
+    );
+  // A scale arrives as control state, not a projection: re-express the
+  // accepted projection in the new domain.
+  const accepted = current.sliderProjection?.accepted;
+  const control = nativeControl(current);
+  if ("scale" in changes && accepted && control instanceof HTMLInputElement)
+    writeNativeSlider(current, control, accepted);
 }
 
 function applyNativeSliderResult(
@@ -732,8 +865,7 @@ function applyNativeSliderResult(
     )
       continue;
     const control = nativeControl(current);
-    if (control instanceof HTMLInputElement && control.value !== effect.value)
-      control.value = effect.value;
+    if (control instanceof HTMLInputElement) showNativeSliderValue(current, control, effect.value);
   }
   if (!event) return;
   if (result.nativeDefault === "suppress") event.preventDefault();
@@ -756,10 +888,11 @@ function settleNativeSlider(
     type: "slider-native-change",
     id: current.id,
     operation,
-    observedValue: control.value,
+    observedValue: observedSliderValue(current, control, pending.cause),
     notification,
   });
   applyNativeSliderResult(tree, current, event, result);
+  snapNativeSlider(current);
 }
 
 function scheduleNativeSliderNone(
@@ -779,7 +912,7 @@ function currentNativeSliderOperation(
   current: Attachment,
   preferLastInput = false,
 ): NativeSliderOperation {
-  const operations = (current.nativeSliderOperations ??= new Map());
+  const operations = (current.nativeSliderOperations ??= new Map<number, NativeSliderOperation>());
   const last = current.nativeSliderLastInput;
   if (preferLastInput && last !== undefined) {
     const pending = operations.get(last);
@@ -822,9 +955,10 @@ function nativeSliderInput(tree: DomTree, current: Attachment, event: Event): vo
       id: current.id,
       operation: pending.operation,
       cause: pending.cause,
-      observedValue: control.value,
+      observedValue: observedSliderValue(current, control, pending.cause),
     });
     applyNativeSliderResult(tree, current, event, result);
+    snapNativeSlider(current);
   } catch (error) {
     pending.phase = "failed";
     if (pending.cause !== "pointer") scheduleNativeSliderNone(tree, current, pending);
@@ -869,7 +1003,7 @@ function projectProgressMotion(root: HTMLElement, reducedMotion: boolean): void 
     "--yore-progress-animation",
     reducedMotion
       ? "none"
-      : `yore-retained-progress-march ${PROGRESS_INDETERMINATE_RECIPE.periodMs}ms linear infinite`,
+      : `yore-retained-progress-march ${String(PROGRESS_INDETERMINATE_RECIPE.periodMs)}ms linear infinite`,
   );
 }
 
@@ -940,9 +1074,20 @@ function elementFor(
       return label;
     }
     case "slider": {
+      // A wrapper holding the native range (the control element) and the
+      // marks layer, so marks and labels never re-realize the slider. The
+      // wrapper takes the range's box (native-controls-css.ts); the layer is
+      // empty and draws nothing until the slider has marks.
+      const wrapper = document.createElement("span");
+      wrapper.setAttribute(SLIDER_WRAPPER_ATTRIBUTE, "");
       const input = document.createElement("input");
       input.type = "range";
-      return input;
+      const marks = document.createElement("span");
+      marks.setAttribute(SLIDER_MARKS_ATTRIBUTE, "");
+      // Decoration: the range itself announces the value.
+      marks.setAttribute("aria-hidden", "true");
+      wrapper.append(marks, input);
+      return wrapper;
     }
     case "progress":
       return document.createElement("progress");
@@ -1001,7 +1146,9 @@ function observedBoxSize(
   entry: ResizeObserverEntry,
   element: HTMLElement,
 ): { width: number; height: number } {
-  const box = entry.borderBoxSize?.[0];
+  // Older hosts can omit the optional observation detail or report no boxes.
+  const dimensions: { readonly borderBoxSize?: readonly ResizeObserverSize[] } = entry;
+  const box = dimensions.borderBoxSize?.at(0);
   if (box && box.inlineSize > 0 && box.blockSize > 0)
     return { width: box.inlineSize, height: box.blockSize };
   if (entry.contentRect.width > 0 && entry.contentRect.height > 0)
@@ -1071,7 +1218,9 @@ function focusedWithin(attachment: Attachment): HTMLElement | null {
 
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
-  for (const [property, value] of layoutDeclarations(changes)) setStyle(style, property, value);
+  const traits = { contentMinimum: !(element instanceof HTMLCanvasElement) };
+  for (const [property, value] of layoutDeclarations(changes, traits))
+    setStyle(style, property, value);
   if ("verticalAlignment" in changes) applyVerticalAlignment(element, changes.verticalAlignment);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }
@@ -1123,8 +1272,8 @@ function layoutRect(element: HTMLElement): Rect {
   // must not be subtracted.
   let left = 0;
   let top = 0;
-  let current: HTMLElement | null = element;
-  while (current) {
+  let current = element;
+  for (;;) {
     left += current.offsetLeft;
     top += current.offsetTop;
     if (getComputedStyle(current).position === "fixed") break;
@@ -1268,7 +1417,9 @@ function ensureInteractionEvents(): void {
       if (interactionDebug())
         console.debug(
           "[dom-interaction] changed",
-          [...changed].map((a) => `${a.kind}#${a.id} ${JSON.stringify(interactions.observe(a))}`),
+          [...changed].map(
+            (a) => `${a.kind}#${String(a.id)} ${JSON.stringify(interactions.observe(a))}`,
+          ),
         );
       for (const attachment of changed) {
         restyle(attachment);
@@ -1389,6 +1540,7 @@ function restyle(attachment: Attachment): void {
     const child = tree.attachments.get(id);
     return child?.kind === "icon" && child.iconClass !== null;
   });
+  const windowActive = enclosingFrame(attachment)?.chromeEnvironment().active !== false;
   const context = widgetPaintContext(
     attachment.kind,
     {
@@ -1404,8 +1556,16 @@ function restyle(attachment: Attachment): void {
     },
     {
       ...interactions.observe(attachment),
+      ...(!windowActive
+        ? {
+            focused: false,
+            focusVisible: false,
+            focusWithin: false,
+            focusWithinVisible: false,
+          }
+        : {}),
       parentHovered: parent ? interactions.observe(parent).hovered : false,
-      focusMarkVisible: focusMarkVisible(attachment),
+      focusMarkVisible: focusMarkVisible(attachment) && windowActive,
     },
   );
   let resolved = resolveWidgetStyle(
@@ -1456,6 +1616,7 @@ function restyle(attachment: Attachment): void {
   let elementPaint = insetFill(attachment, nextPaint);
   // A code editor's layers cover its host, so it draws its outline itself.
   if (attachment.codeEditor) {
+    attachment.codeEditor.windowActive(windowActive);
     attachment.codeEditor.outline(elementPaint.outline);
     const { outline: _outline, ...rest } = elementPaint;
     elementPaint = rest;
@@ -1498,10 +1659,10 @@ function restyle(attachment: Attachment): void {
   )
     console.debug(
       "[dom-focus] restyle",
-      `${attachment.kind}#${attachment.id}`,
+      `${attachment.kind}#${String(attachment.id)}`,
       `set=${Object.keys(paintChanges.set).join(",")}`,
       `removed=${Object.keys(paintChanges.removed).join(",")}`,
-      `focused=${context.focused} visible=${context.focusVisible}`,
+      `focused=${String(context.focused)} visible=${String(context.focusVisible)}`,
     );
   if (paintChanges) {
     applyPaint(element, paintChanges.removed);
@@ -1583,16 +1744,16 @@ function syncMenuCaret(attachment: Attachment, caret: "corner" | "trailing" | nu
   const mask = `url("${new URL(`../../../../${ICON_ASSETS[geometry.icon]}`, import.meta.url).href}") center/contain no-repeat`;
   Object.assign(element.style, {
     position: "absolute",
-    right: `${geometry.right}px`,
-    width: `${geometry.width}px`,
-    height: `${geometry.height}px`,
+    right: `${String(geometry.right)}px`,
+    width: `${String(geometry.width)}px`,
+    height: `${String(geometry.height)}px`,
     backgroundColor: "currentColor",
     mask,
     webkitMask: mask,
     pointerEvents: "none",
   });
-  if (caret === "corner") element.style.bottom = `${MENU_CARET.bottom}px`;
-  else element.style.top = `calc(50% - ${MENU_CARET_TRAILING.height / 2}px)`;
+  if (caret === "corner") element.style.bottom = `${String(MENU_CARET.bottom)}px`;
+  else element.style.top = `calc(50% - ${String(MENU_CARET_TRAILING.height / 2)}px)`;
   host.append(element);
   menuCarets.set(attachment, { element, kind: caret });
 }
@@ -1639,7 +1800,7 @@ function syncControlMark(attachment: Attachment, paint: PaintState, hovered: boo
     if (mark.shape === "close" || mark.shape === "maximize") {
       const mask = `url("${frameMask(FRAME_CONTROL_PATHS[mark.shape])}") center/contain no-repeat`;
       Object.assign(style, {
-        inset: `${mark.inset - border}px`,
+        inset: `${String(mark.inset - border)}px`,
         backgroundColor: ink,
         mask,
         webkitMask: mask,
@@ -1647,12 +1808,15 @@ function syncControlMark(attachment: Attachment, paint: PaintState, hovered: boo
     } else {
       const rule = FRAME_CONTROL_RULE;
       Object.assign(style, {
-        left: `${rule.inset}px`,
-        right: `${rule.inset}px`,
-        height: `${rule.thickness}px`,
+        left: `${String(rule.inset)}px`,
+        right: `${String(rule.inset)}px`,
+        height: `${String(rule.thickness)}px`,
       });
       if (mark.shape === "rule-bottom")
-        Object.assign(style, { bottom: `${3 - border - rule.thickness}px`, background: ink });
+        Object.assign(style, {
+          bottom: `${String(3 - border - rule.thickness)}px`,
+          background: ink,
+        });
       else
         Object.assign(style, {
           top: "50%",
@@ -1660,7 +1824,7 @@ function syncControlMark(attachment: Attachment, paint: PaintState, hovered: boo
           background: mark.shape === "rule-double" ? "transparent" : ink,
           boxShadow:
             mark.shape === "rule-double"
-              ? `0 -${rule.collapsedOffset}px 0 ${ink}, 0 ${rule.collapsedOffset}px 0 ${ink}`
+              ? `0 -${String(rule.collapsedOffset)}px 0 ${ink}, 0 ${String(rule.collapsedOffset)}px 0 ${ink}`
               : "",
         });
     }
@@ -1685,7 +1849,14 @@ function enclosingFrame(attachment: Attachment): DomWindowFrameAttachment | null
 function restyleChrome(window: Attachment): void {
   restyle(window);
   const visit = (attachment: Attachment) => {
-    if (isFrameChromeKind(attachment.kind)) restyle(attachment);
+    const observed = interactions.observe(attachment);
+    if (
+      isFrameChromeKind(attachment.kind) ||
+      observed.focused ||
+      observed.focusWithin ||
+      attachment.paintState.focusMark
+    )
+      restyle(attachment);
     for (const id of attachment.children) {
       const child = attachment.home.attachments.get(id);
       if (child && !child.windowFrame) visit(child);
@@ -1701,7 +1872,7 @@ function restyleRelations(tree: DomTree, parent: Attachment): void {
     const child = tree.attachments.get(id);
     const defaults = child && recipeDefaults(child.paintState.recipe);
     if (defaults && (defaults.firstSibling || defaults.lastSibling || defaults.nonFirstSibling))
-      restyle(child!);
+      restyle(child);
   }
   if (recipeDefaults(parent.paintState.recipe)?.disabledDirectIcon) restyle(parent);
 }
@@ -1710,22 +1881,6 @@ function setLeadingText(element: HTMLElement, text: string): void {
   const first = element.firstChild;
   if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = text;
   else element.insertBefore(document.createTextNode(text), first);
-}
-
-function leadingText(element: HTMLElement): string {
-  const first = element.firstChild;
-  return first?.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
-}
-
-function selectLeadingText(element: HTMLElement): void {
-  const first = element.firstChild;
-  if (first?.nodeType !== Node.TEXT_NODE) return;
-  const selection = window.getSelection();
-  if (!selection) return;
-  const range = document.createRange();
-  range.selectNodeContents(first);
-  selection.removeAllRanges();
-  selection.addRange(range);
 }
 
 function applyContent(
@@ -1740,7 +1895,7 @@ function applyContent(
     const backdrop = changes.surface?.backdrop;
     if (backdrop) {
       attachment.surfaceBackdropRestore ??= element.style.backgroundColor;
-      element.style.backgroundColor = `light-dark(rgb(0 0 0 / ${backdrop.light}), rgb(0 0 0 / ${backdrop.dark}))`;
+      element.style.backgroundColor = `light-dark(rgb(0 0 0 / ${String(backdrop.light)}), rgb(0 0 0 / ${String(backdrop.dark)}))`;
     } else if (attachment.surfaceBackdropRestore !== undefined) {
       element.style.backgroundColor = attachment.surfaceBackdropRestore;
       attachment.surfaceBackdropRestore = undefined;
@@ -1767,7 +1922,7 @@ function applyContent(
   } else if (("text" in changes || "styledText" in changes) && attachment.children.length === 0) {
     // A styledText-only patch (styled → plain with unchanged text) keeps the
     // element's text; an explicit text patch replaces it.
-    const value = "text" in changes ? (changes.text ?? "") : (element.textContent ?? "");
+    const value = "text" in changes ? (changes.text ?? "") : element.textContent;
     if (element.textContent !== value || element.querySelector("[data-yore-run]"))
       element.textContent = value;
   }
@@ -1787,15 +1942,17 @@ function applyContent(
       if (value === undefined) element.style.removeProperty(name);
       else element.style.setProperty(name, String(value));
     };
-    metric("--yore-glyph-size", glyph && `${glyph.metrics.box}px`);
-    metric("--yore-glyph-icon", glyph && `${glyph.metrics.icon}px`);
-    metric("--yore-glyph-overlay", glyph?.metrics.overlay && `${glyph.metrics.overlay}px`);
+    metric("--yore-glyph-size", glyph && `${String(glyph.metrics.box)}px`);
+    metric("--yore-glyph-icon", glyph && `${String(glyph.metrics.icon)}px`);
+    metric("--yore-glyph-overlay", glyph?.metrics.overlay && `${String(glyph.metrics.overlay)}px`);
     metric(
       "--yore-glyph-overlay-offset",
-      glyph?.metrics.overlayOffset !== undefined ? `${glyph.metrics.overlayOffset}px` : undefined,
+      glyph?.metrics.overlayOffset !== undefined
+        ? `${String(glyph.metrics.overlayOffset)}px`
+        : undefined,
     );
-    metric("--yore-glyph-inside", glyph?.metrics.inside && `${glyph.metrics.inside}px`);
-    metric("--yore-glyph-badge", glyph?.metrics.badge && `${glyph.metrics.badge}px`);
+    metric("--yore-glyph-inside", glyph?.metrics.inside && `${String(glyph.metrics.inside)}px`);
+    metric("--yore-glyph-badge", glyph?.metrics.badge && `${String(glyph.metrics.badge)}px`);
     metric("--yore-glyph-accent", glyph?.metrics.accent);
     glyphBoxStyle(element.style, glyph);
     element.replaceChildren();
@@ -1876,7 +2033,7 @@ function autoGrowTextArea(element: HTMLTextAreaElement, maxRows: number): void {
     }
     return;
   }
-  element.style.height = `${Math.min(contentHeight, maxHeight)}px`;
+  element.style.height = `${String(Math.min(contentHeight, maxHeight))}px`;
   element.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
 }
 
@@ -1896,12 +2053,13 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     // A vertical range is laid out natively (vertical writing mode), so
     // hit testing, keys and the focus ring follow the real axis. The base
     // sheet keys its transposed track/thumb rules off this private hook.
-    if ("orientation" in changes)
-      setAttribute(
-        element,
-        "data-yore-orientation",
-        changes.orientation === "vertical" ? "vertical" : undefined,
-      );
+    if ("orientation" in changes) {
+      const orientation = changes.orientation === "vertical" ? "vertical" : undefined;
+      setAttribute(element, "data-yore-orientation", orientation);
+      // The wrapper takes the range's box, transposed when vertical.
+      if (attachment.element !== element)
+        setAttribute(attachment.element, "data-yore-orientation", orientation);
+    }
   }
   if ("value" in changes) {
     const value = changes.value ?? "";
@@ -2002,7 +2160,9 @@ function applySemantics(
   // Composite controls put ordinary semantics on their inner native peer;
   // inert belongs on the wrapper so labels and all descendants are covered.
   if ("inert" in changes)
-    perfPhase("inert-native", () => setInert(subtree, "semantic", changes.inert ?? false));
+    perfPhase("inert-native", () => {
+      setInert(subtree, "semantic", changes.inert ?? false);
+    });
   if ("capturesInput" in changes) {
     element.toggleAttribute("data-capture-input", changes.capturesInput ?? false);
   }
@@ -2063,13 +2223,15 @@ function anchorDesktopLayerToViewport(tree: DomTree, element: HTMLElement): void
   const left = parseFloat(computed.left) || 0;
   const bottom = parseFloat(computed.bottom) || 0;
   const place = (): void => {
-    element.style.left = `${left}px`;
+    element.style.left = `${String(left)}px`;
     element.style.bottom = "auto";
-    element.style.top = `${Math.max(0, (view.innerHeight || 0) - bottom - element.offsetHeight)}px`;
+    element.style.top = `${String(Math.max(0, (view.innerHeight || 0) - bottom - element.offsetHeight))}px`;
   };
   place();
   view.addEventListener("resize", place);
-  tree.listeners.push(() => view.removeEventListener("resize", place));
+  tree.listeners.push(() => {
+    view.removeEventListener("resize", place);
+  });
 }
 
 function applyInteractions(
@@ -2079,7 +2241,7 @@ function applyInteractions(
 ): void {
   for (const key of Object.keys(changes) as Array<keyof InteractionState>) {
     const value = changes[key];
-    if (value === undefined) delete attachment.interactions[key];
+    if (value === undefined) Reflect.deleteProperty(attachment.interactions, key);
     else Object.assign(attachment.interactions, { [key]: value });
   }
   if ("resize" in changes) {
@@ -2133,7 +2295,7 @@ function applyInteractions(
               visible: entry.isIntersecting,
             });
         },
-        { root: root.element, rootMargin: `${observation.marginPx}px` },
+        { root: root.element, rootMargin: `${String(observation.marginPx)}px` },
       );
       observer.observe(attachment.element);
       attachment.visibilityObserver = observer;
@@ -2183,10 +2345,7 @@ function projectEdgeStrokes(attachment: Attachment, changes: Partial<PaintState>
   attachment.edgeStrokesDisposer?.();
   attachment.edgeStrokesDisposer = undefined;
   attachment.edgeStrokesValue = changes.edgeStrokes;
-  if (
-    changes.edgeStrokes &&
-    Object.values(changes.edgeStrokes).some((stroke) => stroke && stroke.width > 0)
-  )
+  if (changes.edgeStrokes && hasVisibleEdgeStroke(changes.edgeStrokes))
     attachment.edgeStrokesDisposer = drawEdgeStrokes(
       attachment.element,
       changes.edgeStrokes,
@@ -2271,6 +2430,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
       ...ordinary
     } = snapshot.state.control;
     applyControl(attachment, ordinary);
+    projectSliderControl(attachment, ordinary);
     if (!attachment.sliderIsolationApplied)
       isolateSlider(attachment, { disabled: true, tabIndex: true });
     else if (attachment.sliderIsolation)
@@ -2357,7 +2517,10 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     resolvedLayout: {},
     resolvedPaint: {},
     home: tree,
-    controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
+    controlElement:
+      compoundControl || snapshot.kind === "slider"
+        ? element.querySelector<HTMLInputElement>("input")
+        : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     contentRoot,
     windowFrame: snapshot.state.content.windowFrame
@@ -2388,7 +2551,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     visibilityObserver: null,
     fileDragDisposer: null,
     fileDragBlobUrl: null,
-    titleLabelEditCancel: null,
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
@@ -2398,7 +2560,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   // (its focus ring goes round the box and caption, on the label).
   if (attachment.controlElement) attachmentOfElement.set(attachment.controlElement, attachment);
   if (attachment.windowFrame)
-    attachment.windowFrame.onChromeChange = () => restyleChrome(attachment);
+    attachment.windowFrame.onChromeChange = () => {
+      restyleChrome(attachment);
+    };
   if (attachment.windowFrame) {
     registerDomWindowEffectIdentity(windowHandle(attachment.element), snapshot.id);
   }
@@ -2494,24 +2658,26 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
       {
         prepareNavigation: tree.inputs.prepareEditingNavigation
-          ? (session, right, extend) =>
-              tree.ownerOf(attachment.id).inputs.prepareEditingNavigation!(
-                attachment.id,
-                session,
-                right,
-                extend,
-              )
+          ? (session, right, extend) => {
+              const inputs = tree.ownerOf(attachment.id).inputs;
+              if (!inputs.prepareEditingNavigation)
+                throw new Error("No editing navigation capability");
+              return inputs.prepareEditingNavigation(attachment.id, session, right, extend);
+            }
           : undefined,
         retire: tree.inputs.retireEditingWork
-          ? (work) => tree.ownerOf(attachment.id).inputs.retireEditingWork!(work)
+          ? (work) => {
+              const inputs = tree.ownerOf(attachment.id).inputs;
+              if (!inputs.retireEditingWork) throw new Error("No editing retirement capability");
+              inputs.retireEditingWork(work);
+            }
           : undefined,
         preparePointer: tree.inputs.prepareEditingPointer
-          ? (session, offset) =>
-              tree.ownerOf(attachment.id).inputs.prepareEditingPointer!(
-                attachment.id,
-                session,
-                offset,
-              )
+          ? (session, offset) => {
+              const inputs = tree.ownerOf(attachment.id).inputs;
+              if (!inputs.prepareEditingPointer) throw new Error("No editing pointer capability");
+              return inputs.prepareEditingPointer(attachment.id, session, offset);
+            }
           : undefined,
       },
     );
@@ -2519,7 +2685,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
     // Focus on the editor's input peer is the editor's own (its focus ring).
     attachmentOfElement.set(surface.focusPeer, attachment);
-    attachment.capabilityDisposers.push(() => surface.dispose());
+    attachment.capabilityDisposers.push(() => {
+      surface.dispose();
+    });
   }
   if (snapshot.kind === "vector-canvas") {
     const state = snapshot.state.content.vectorCanvas;
@@ -2539,7 +2707,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         }),
     });
     attachment.vectorCanvasSurface = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
+    attachment.capabilityDisposers.push(() => {
+      surface.dispose();
+    });
   }
   if (snapshot.kind === "terminal-surface") {
     const state = snapshot.state.content.terminalSurface;
@@ -2623,7 +2793,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       { highlight: (placement) => void tree.events({ type: "pdf-page-highlight", id, placement }) },
     );
     attachment.pdfPage = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
+    attachment.capabilityDisposers.push(() => {
+      surface.dispose();
+    });
   }
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
     const state = snapshot.state.content.canvasSurface;
@@ -2639,7 +2811,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       tree.loadCanvasKit,
     );
     attachment.canvasSurface = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
+    attachment.capabilityDisposers.push(() => {
+      surface.dispose();
+    });
     if (snapshot.state.interactions.textInput) {
       const field = document.createElement("textarea");
       field.tabIndex = -1;
@@ -2658,7 +2832,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       };
       attachField();
       attachment.textInputPeer = field;
-      attachment.capabilityFocus = () => field.focus({ preventScroll: true });
+      attachment.capabilityFocus = () => {
+        field.focus({ preventScroll: true });
+      };
       tree.elements.set(field, attachment.id);
       realizedWidgetIds.set(field, attachment.id);
       attachmentOfElement.set(field, attachment);
@@ -2729,7 +2905,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "media-player" && attachment.element instanceof HTMLMediaElement) {
     const player = mediaElementPlayer(attachment.element);
     player.bind(attachment.id, (event) => tree.events(event));
-    attachment.capabilityDisposers.push(() => player.dispose());
+    attachment.capabilityDisposers.push(() => {
+      player.dispose();
+    });
   }
 
   if (snapshot.kind === "image" && attachment.element instanceof HTMLImageElement) {
@@ -2819,7 +2997,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     surface.attachSharedInput(owner, reportFailure);
     surface.setEditable(snapshot.state.control.readOnly !== true);
     void owner.open(snapshot.state.content.richTextHtml ?? "").catch(reportFailure);
-    attachment.capabilityFocus = () => surface.focus();
+    attachment.capabilityFocus = () => {
+      surface.focus();
+    };
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {
         richTextDebug("renderer:input-event", {
@@ -2875,7 +3055,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
           geometry,
         });
       }),
-      () => surface.dispose(),
+      () => {
+        surface.dispose();
+      },
     );
   }
   complete(tree, attachment, snapshot);
@@ -2936,14 +3118,14 @@ function reconcileChildren(
     }
   }
   const realized = snapshots.map((snapshot) => realize(tree, snapshot));
-  realized.forEach((child, index) =>
-    projectSiblingPosition(child.element, index === 0, index === realized.length - 1),
-  );
+  realized.forEach((child, index) => {
+    projectSiblingPosition(child.element, index === 0, index === realized.length - 1);
+  });
   const inline = realized.filter((child) => child.kind !== "popover");
   let before: ChildNode | null = null;
   for (let index = inline.length - 1; index >= 0; index--) {
     const child = inline[index];
-    if (!child) throw new RangeError(`Inline child index ${index} is out of range`);
+    if (!child) throw new RangeError(`Inline child index ${String(index)} is out of range`);
     if (child.element.parentNode !== childParent || child.element.nextSibling !== before) {
       placeBefore(childParent, child.element, before);
     }
@@ -2955,7 +3137,7 @@ function reconcileChildren(
     before = null;
     for (let index = portaled.length - 1; index >= 0; index--) {
       const child = portaled[index];
-      if (!child) throw new RangeError(`Portaled child index ${index} is out of range`);
+      if (!child) throw new RangeError(`Portaled child index ${String(index)} is out of range`);
       if (child.element.parentNode !== portalRoot || child.element.nextSibling !== before) {
         placeBefore(portalRoot, child.element, before);
       }
@@ -2985,8 +3167,6 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.fileDragDisposer = null;
   if (attachment.fileDragBlobUrl) URL.revokeObjectURL(attachment.fileDragBlobUrl);
   attachment.fileDragBlobUrl = null;
-  attachment.titleLabelEditCancel?.(false);
-  attachment.titleLabelEditCancel = null;
   attachment.windowFrame?.dispose();
   interactions.forget(attachment);
   attachmentOfElement.delete(attachment.element);
@@ -3020,6 +3200,7 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.nativeSliderPointers?.clear();
   attachment.nativeSliderKeyDefault = undefined;
   attachment.nativeSliderLastInput = undefined;
+  if (attachment.kind === "slider") releaseSliderMarks(attachment.element);
   attachment.titledFrameDisposer?.();
   attachment.edgeStrokesDisposer?.();
   attachment.insetBackground?.dispose();
@@ -3339,7 +3520,7 @@ function attachment(tree: DomTree, id: WidgetId): Attachment {
     flagLog("yore.gui.patchDebug", "gui-patch", "missing attachment", tree.rootId, id, {
       present: Array.from(tree.attachments.keys()),
     });
-    throw new Error(`retained DOM attachment ${id} is unavailable`);
+    throw new Error(`retained DOM attachment ${String(id)} is unavailable`);
   }
   return found;
 }
@@ -3502,6 +3683,37 @@ function pointerType(value: string): "mouse" | "touch" | "pen" | "unknown" {
   return value === "mouse" || value === "touch" || value === "pen" ? value : "unknown";
 }
 
+/** What a pinch reads off Safari's GestureEvent, which lib.dom does not
+ *  declare: the scale since the gesture began, where the pointer is, and the
+ *  modifier keys. Null for an event without them. */
+function gestureReading(event: Event): {
+  scale: number;
+  clientX: number;
+  clientY: number;
+  modifiers: { shift: boolean; alt: boolean; ctrl: boolean; meta: boolean };
+} | null {
+  const number = (key: string): number => {
+    const value: unknown = Reflect.get(event, key);
+    return typeof value === "number" && Number.isFinite(value) ? value : NaN;
+  };
+  const flag = (key: string): boolean => Reflect.get(event, key) === true;
+  const scale = number("scale");
+  const clientX = number("clientX");
+  const clientY = number("clientY");
+  if (![scale, clientX, clientY].every(Number.isFinite)) return null;
+  return {
+    scale,
+    clientX,
+    clientY,
+    modifiers: {
+      shift: flag("shiftKey"),
+      alt: flag("altKey"),
+      ctrl: flag("ctrlKey"),
+      meta: flag("metaKey"),
+    },
+  };
+}
+
 function modifiers(event: MouseEvent | KeyboardEvent): {
   shift: boolean;
   alt: boolean;
@@ -3564,9 +3776,9 @@ function listen(
     listener(event);
   };
   root.addEventListener(type, routed, capture);
-  (disposers ?? tree.routingDisposers ?? tree.listeners).push(() =>
-    root.removeEventListener(type, routed, capture),
-  );
+  (disposers ?? tree.routingDisposers ?? tree.listeners).push(() => {
+    root.removeEventListener(type, routed, capture);
+  });
 }
 
 function installEventRouting(
@@ -3704,16 +3916,15 @@ function installEventRouting(
       if (
         tree.stopped ||
         tree.attachments.get(target.id) !== target ||
-        target.nativeCheckSettlement !== undefined
+        hasNativeCheckSettlement(target)
       )
         return;
       const pending = { operation, timer: null as number | null };
       target.nativeCheckSettlement = pending;
       if (cause !== "programmatic")
-        pending.timer = window.setTimeout(
-          () => settleNativeCheck(tree, target, operation, "none"),
-          0,
-        );
+        pending.timer = window.setTimeout(() => {
+          settleNativeCheck(tree, target, operation, "none");
+        }, 0);
       return;
     }
     if (target.kind === "button") {
@@ -3792,10 +4003,12 @@ function installEventRouting(
     // Prefer the caret in the event's shadow roots. A live selection is only
     // a fallback: nonselectable text has none even after a double-click.
     const path = event.composedPath();
-    const holder = path.find((value) => value instanceof Node) as Node | undefined;
-    const rootSelection = holder?.getRootNode() as ShadowRoot & {
-      getSelection?: () => Selection | null;
-    };
+    const holder = path.find((value) => value instanceof Node);
+    const rootSelection = holder?.getRootNode() as
+      | (Node & {
+          getSelection?: () => Selection | null;
+        })
+      | undefined;
     const word =
       wordAtPoint(
         event.clientX,
@@ -3891,7 +4104,9 @@ function installEventRouting(
     if (source.fileDragBlobUrl) {
       const url = source.fileDragBlobUrl;
       source.fileDragBlobUrl = null;
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 60_000);
     }
   });
   listen(tree, root, "dragover", (nativeEvent) => {
@@ -3915,7 +4130,9 @@ function installEventRouting(
     )
       return;
     event.preventDefault();
-    event.dataTransfer!.dropEffect = response.effect;
+    const transfer = event.dataTransfer;
+    if (!transfer) throw new Error("Accepted file drag has no transfer");
+    transfer.dropEffect = response.effect;
   });
   listen(tree, root, "dragleave", (nativeEvent) => {
     const event = nativeEvent as DragEvent;
@@ -3976,7 +4193,7 @@ function installEventRouting(
           drop: { type: "external", files },
         });
       }
-    })().catch((error) => {
+    })().catch((error: unknown) => {
       if (tree.attachments.get(target.id) === target)
         tree.events({
           type: "file-drop-error",
@@ -4011,7 +4228,9 @@ function installEventRouting(
   };
   if (installGlobal) {
     document.addEventListener("pointerdown", outsidePress);
-    tree.listeners.push(() => document.removeEventListener("pointerdown", outsidePress));
+    tree.listeners.push(() => {
+      document.removeEventListener("pointerdown", outsidePress);
+    });
     const finishNativeButtonPointer = (event: PointerEvent) => {
       const pending = tree.nativeButtonPointers.get(event.pointerId);
       if (!pending || event.composedPath().includes(pending.attachment.element)) return;
@@ -4073,7 +4292,7 @@ function installEventRouting(
     const target = eventAttachment(tree, event);
     if (!target) return;
     const element = nativeControl(target);
-    const value = "value" in element ? String((element as HTMLInputElement).value) : "";
+    const value = "value" in element ? (element as HTMLInputElement).value : "";
     const checked = element instanceof HTMLInputElement ? element.checked : null;
     if (target.kind === "checkbox" || target.kind === "radio") {
       const pending = target.nativeCheckSettlement;
@@ -4114,6 +4333,8 @@ function installEventRouting(
           kind,
           key: event.key,
           code: event.code,
+          // Legacy keyCode is part of the terminal/editor compatibility protocol.
+          // oxlint-disable-next-line typescript/no-deprecated
           keyCode: event.keyCode,
           location: event.location,
           repeat: event.repeat,
@@ -4123,8 +4344,12 @@ function installEventRouting(
           meta: event.metaKey,
           ...keyContextFromPath(event, event.composedPath()),
           composing: event.isComposing,
-          preventDefault: () => event.preventDefault(),
-          stopPropagation: () => event.stopPropagation(),
+          preventDefault: () => {
+            event.preventDefault();
+          },
+          stopPropagation: () => {
+            event.stopPropagation();
+          },
           consume: () => {
             event.preventDefault();
             event.stopPropagation();
@@ -4158,7 +4383,10 @@ function installEventRouting(
         let nativeCheckOperation: number | undefined;
         let nativeSliderOperation: NativeSliderOperation | undefined;
         if (target.kind === "button") {
-          const operations = (target.nativeButtonPointerOperations ??= new Map());
+          const operations = (target.nativeButtonPointerOperations ??= new Map<
+            number,
+            { operation: number; ready: boolean }
+          >());
           if (phase === "down" && event.isPrimary && event.button === 0) {
             nativeButtonOperation = tree.inputs.beginButtonOperation(target.id, "pointer");
             const pending = {
@@ -4185,7 +4413,10 @@ function installEventRouting(
         }
         const checkInputs = tree.inputs;
         if (target.kind === "checkbox" || target.kind === "radio") {
-          const operations = (target.nativeCheckPointerOperations ??= new Map());
+          const operations = (target.nativeCheckPointerOperations ??= new Map<
+            number,
+            { operation: number; ready: boolean }
+          >());
           if (phase === "down" && event.isPrimary && event.button === 0) {
             nativeCheckOperation = checkInputs.beginCheckOperation(target.id, "pointer");
             const pending = { operation: nativeCheckOperation, ready: false };
@@ -4208,8 +4439,11 @@ function installEventRouting(
           }
         }
         if (target.kind === "slider") {
-          const operations = (target.nativeSliderOperations ??= new Map());
-          const pointers = (target.nativeSliderPointers ??= new Map());
+          const operations = (target.nativeSliderOperations ??= new Map<
+            number,
+            NativeSliderOperation
+          >());
+          const pointers = (target.nativeSliderPointers ??= new Map<number, number>());
           if (phase === "down" && event.isPrimary && event.button === 0) {
             const operation = tree.inputs.beginSliderOperation(target.id, "pointer");
             nativeSliderOperation = {
@@ -4291,9 +4525,9 @@ function installEventRouting(
         } else {
           respond(
             event,
-            (target.kind === "button" || target.kind === "checkbox" || target.kind === "radio"
-              ? tree.inputs.event
-              : tree.events)(sample),
+            target.kind === "button" || target.kind === "checkbox" || target.kind === "radio"
+              ? tree.inputs.event(sample)
+              : tree.events(sample),
           );
         }
         if (
@@ -4406,6 +4640,38 @@ function installEventRouting(
       }),
     );
   });
+  // Safari reports a trackpad pinch as gesturestart/change/end with a scale
+  // since the gesture began, never as the ctrl-wheel Chromium and Firefox
+  // send. Each event becomes a wheel sample marked `pinch`, its `deltaY` in
+  // the ctrl-wheel's units (−100 × ln of this step's scale), so a widget
+  // reads one shape from every browser. A consumed sample prevents Safari's
+  // page zoom; one nobody handles leaves it alone.
+  let pinchScale = 1;
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+    listen(tree, root, type, (event) => {
+      const target = eventAttachment(tree, event);
+      const gesture = gestureReading(event);
+      if (!target || !gesture) return;
+      if (type === "gesturestart") pinchScale = 1;
+      const step = gesture.scale > 0 && pinchScale > 0 ? gesture.scale / pinchScale : 1;
+      if (gesture.scale > 0) pinchScale = gesture.scale;
+      respond(
+        event,
+        tree.events({
+          type: "wheel",
+          id: target.id,
+          deltaX: 0,
+          deltaY: type === "gesturechange" ? -100 * Math.log(step) : 0,
+          unit: "pixel",
+          clientX: gesture.clientX,
+          clientY: gesture.clientY,
+          bounds: rect(target.element),
+          modifiers: gesture.modifiers,
+          pinch: true,
+        }),
+      );
+    });
+  }
   const focus =
     (focused: boolean) =>
     (event: Event): void => {
@@ -4445,83 +4711,17 @@ function installEventRouting(
   tree.routingDisposers = previousDisposers;
 }
 
-function windowTitleLabelCommand(
-  tree: DomTree,
-  attachment: Attachment,
-  action: Extract<RenderCommand, { type: "window-title-label" }>["action"],
-): void {
-  if (attachment.kind !== "window-title-label") {
-    throw new Error("window-title-label command requires a window title label");
-  }
-  if (action.type === "cancel-edit") {
-    attachment.titleLabelEditCancel?.(true);
-    return;
-  }
-
-  attachment.titleLabelEditCancel?.(true);
-  const { element } = attachment;
-  const priorText = leadingText(element);
-  setLeadingText(element, action.initial);
-  element.setAttribute("contenteditable", "plaintext-only");
-
-  let done = false;
-  const restoreChildren = () => {
-    for (const id of attachment.children) {
-      const child = tree.attachments.get(id);
-      if (child) element.append(child.element);
-    }
-  };
-  const finish = (
-    outcome: { readonly type: "commit"; readonly value: string } | { readonly type: "cancel" },
-    emit: boolean,
-  ) => {
-    if (done) return;
-    done = true;
-    element.removeEventListener("keydown", onKeyDown);
-    element.removeEventListener("blur", onBlur);
-    element.removeAttribute("contenteditable");
-    restoreChildren();
-    if (outcome.type === "cancel") setLeadingText(element, priorText);
-    attachment.titleLabelEditCancel = null;
-    if (emit)
-      tree.events({
-        type: "window-title-label-edit",
-        id: attachment.id,
-        outcome,
-      });
-  };
-  const commit = () => finish({ type: "commit", value: leadingText(element).trim() }, true);
-  const cancel = (emit: boolean) => finish({ type: "cancel" }, emit);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      commit();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      cancel(true);
-    }
-  };
-  const onBlur = () => {
-    if (leadingText(element).trim() === action.initial) cancel(true);
-    else commit();
-  };
-
-  element.addEventListener("keydown", onKeyDown);
-  element.addEventListener("blur", onBlur);
-  attachment.titleLabelEditCancel = cancel;
-  selectLeadingText(element);
-  element.focus();
-}
-
 /** The type and ink every root on a mount target inherits when no widget
  *  names its own: the same `WINDOW_TYPOGRAPHY` a Skia scene starts its
  *  layout from and the `WINDOW_FOREGROUND` its painter seeds. Written on the
  *  target so window bodies in shadow roots inherit it through their hosts. */
 function applyRootDefaults(target: HTMLElement): void {
   const style = target.style;
-  style.fontFamily = domFontFamily(WINDOW_TYPOGRAPHY.family)!;
-  style.fontSize = `${WINDOW_TYPOGRAPHY.size}px`;
-  style.letterSpacing = `${WINDOW_TYPOGRAPHY.letterSpacing}em`;
+  const family = domFontFamily(WINDOW_TYPOGRAPHY.family);
+  if (family === undefined) throw new Error("Window typography requires a font family");
+  style.fontFamily = family;
+  style.fontSize = `${String(WINDOW_TYPOGRAPHY.size)}px`;
+  style.letterSpacing = `${String(WINDOW_TYPOGRAPHY.letterSpacing)}em`;
   style.color = color(WINDOW_FOREGROUND);
   setFauxBoldFace(style, WINDOW_TYPOGRAPHY.family);
 }
@@ -4604,11 +4804,12 @@ export class DomWidgetRenderer
       projectProgressMotion(rootAttachment.element, tree.reducedMotion);
       if (tree.portalRoot) projectProgressMotion(tree.portalRoot, tree.reducedMotion);
       if (this.preferences) {
+        const preferences = this.preferences;
         const attachment = rootAttachment;
         tree.listeners.push(
           this.preferences.subscribe(() => {
             if (tree?.stopped || tree?.attachments.get(admittedRoot.id) !== attachment) return;
-            tree.reducedMotion = this.preferences!.read().reducedMotion;
+            tree.reducedMotion = preferences.read().reducedMotion;
             projectProgressMotion(attachment.element, tree.reducedMotion);
             if (tree.portalRoot) projectProgressMotion(tree.portalRoot, tree.reducedMotion);
           }),
@@ -4619,7 +4820,7 @@ export class DomWidgetRenderer
       // desktop did. Keep it inside the capturable screen.
       const desktopLayer = admittedRoot.state.content.surface?.layer === "desktop";
       const desktopContent = desktopLayer
-        ? nativeTarget.ownerDocument?.getElementById("content")
+        ? nativeTarget.ownerDocument.getElementById("content")
         : null;
       if (desktopContent?.parentNode) desktopContent.before(rootAttachment.element);
       else nativeTarget.append(rootAttachment.element);
@@ -4650,7 +4851,7 @@ export class DomWidgetRenderer
     if (tree.stopped) throw new Error("cannot prepare a Window for an unmounted DOM tree");
     const current = tree.attachments.get(input.id);
     if (!current?.windowFrame)
-      throw new Error(`Window frame projection target ${input.id} is not realized`);
+      throw new Error(`Window frame projection target ${String(input.id)} is not realized`);
     const frame = current.windowFrame;
     return frame.prepareProjection(
       input,
@@ -4731,10 +4932,10 @@ export class DomWidgetRenderer
     const prepared = values.map((value) => {
       const current = tree.attachments.get(value.id);
       if (!current || (current.kind !== "checkbox" && current.kind !== "radio"))
-        throw new Error(`check projection target ${value.id} is not realized`);
+        throw new Error(`check projection target ${String(value.id)} is not realized`);
       const control = nativeControl(current);
       if (!(control instanceof HTMLInputElement))
-        throw new Error(`check projection target ${value.id} has no native input`);
+        throw new Error(`check projection target ${String(value.id)} has no native input`);
       return {
         value,
         current,
@@ -4755,7 +4956,7 @@ export class DomWidgetRenderer
         throw new Error("DOM check projection lifetime is stale");
       for (const entry of prepared)
         if (tree.attachments.get(entry.value.id) !== entry.current)
-          throw new Error(`check projection target ${entry.value.id} was replaced`);
+          throw new Error(`check projection target ${String(entry.value.id)} was replaced`);
     };
     const restore = (): void => {
       const reversed = [...prepared].reverse();
@@ -4766,8 +4967,7 @@ export class DomWidgetRenderer
       }
       for (const entry of reversed) {
         entry.control.checked = entry.checked;
-        if (entry.ariaChecked === null) entry.control.removeAttribute("aria-checked");
-        else entry.control.setAttribute("aria-checked", entry.ariaChecked);
+        entry.control.setAttribute("aria-checked", entry.ariaChecked);
         entry.current.reportedChecked = entry.checked;
       }
     };
@@ -4821,10 +5021,10 @@ export class DomWidgetRenderer
     if (tree.stopped) throw new Error("cannot prepare a Slider for an unmounted DOM tree");
     const current = tree.attachments.get(value.id);
     if (!current || current.kind !== "slider")
-      throw new Error(`Slider projection target ${value.id} is not realized`);
+      throw new Error(`Slider projection target ${String(value.id)} is not realized`);
     const control = nativeControl(current);
     if (!(control instanceof HTMLInputElement) || control.type !== "range")
-      throw new Error(`Slider projection target ${value.id} has no native range input`);
+      throw new Error(`Slider projection target ${String(value.id)} has no native range input`);
     const numericValue = Number(value.value);
     if (
       !Number.isFinite(value.min) ||
@@ -4843,6 +5043,8 @@ export class DomWidgetRenderer
     if (!Number.isSafeInteger(revision) || revision <= ledger.issuedRevision)
       throw new Error("DOM Slider projection revision is stale");
     const previousRevision = ledger.acceptedRevision;
+    // Never accepted: the range still holds what realization gave it, in
+    // values (no projection has put it in positions yet).
     const previous = ledger.accepted ?? {
       id: value.id,
       value: control.value,
@@ -4866,17 +5068,7 @@ export class DomWidgetRenderer
         throw new Error("DOM Slider projection lifetime is stale");
     };
     const apply = (projection: SliderProjectionValue): void => {
-      const min = String(projection.min);
-      const max = String(projection.max);
-      const step = String(projection.step);
-      if (control.min !== min) control.min = min;
-      if (control.max !== max) control.max = max;
-      if (control.step !== step) control.step = step;
-      if (control.value !== projection.value) control.value = projection.value;
-      if (control.getAttribute("aria-valuemin") !== min) control.setAttribute("aria-valuemin", min);
-      if (control.getAttribute("aria-valuemax") !== max) control.setAttribute("aria-valuemax", max);
-      if (control.getAttribute("aria-valuenow") !== projection.value)
-        control.setAttribute("aria-valuenow", projection.value);
+      writeNativeSlider(current, control, projection);
     };
     return {
       commit: () => {
@@ -4932,7 +5124,10 @@ export class DomWidgetRenderer
       inputSeen: false,
       timer: null,
     };
-    (current.nativeSliderOperations ??= new Map()).set(correlation.operation, pending);
+    (current.nativeSliderOperations ??= new Map<number, NativeSliderOperation>()).set(
+      correlation.operation,
+      pending,
+    );
     current.nativeSliderKeyDefault = correlation.operation;
     scheduleNativeSliderNone(tree, current, pending);
   }
@@ -5078,7 +5273,9 @@ export class DomWidgetRenderer
   }
 
   apply(tree: DomTree, patches: readonly RenderPatch[]): void {
-    return perfPhase("renderer-apply", () => this.#applyPatches(tree, patches));
+    perfPhase("renderer-apply", () => {
+      this.#applyPatches(tree, patches);
+    });
   }
 
   #applyPatches(tree: DomTree, patches: readonly RenderPatch[]): void {
@@ -5088,7 +5285,7 @@ export class DomWidgetRenderer
       "gui-patch",
       "renderer",
       tree.rootId,
-      patches.map((patch) => `${patch.type}:${patch.id}`),
+      patches.map((patch) => `${patch.type}:${String(patch.id)}`),
     );
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")
@@ -5134,17 +5331,17 @@ export class DomWidgetRenderer
     // that window adopts it (see preserveSubtree), so its old parent must not
     // detach it here.
     for (const patch of patches) {
-      if (patch.type === "release" && patch.preserve && !futureParents.has(patch.id))
+      if (patch.type === "release" && !futureParents.has(patch.id))
         futureParents.set(patch.id, patch.id);
     }
     const work = [...patches];
     const deferred = new Set<RenderPatch>();
     for (const patch of work) {
-      if (patch.type === "release" && patch.preserve) {
+      if (patch.type === "release") {
         preserveSubtree(tree, patch.id);
         continue;
       }
-      if (patch.type === "dispose" || patch.type === "release") {
+      if (patch.type === "dispose") {
         forget(tree, patch.id);
         continue;
       }
@@ -5199,6 +5396,7 @@ export class DomWidgetRenderer
           } else if (current.kind === "slider") {
             const { value: _value, min: _min, max: _max, step: _step, ...ordinary } = patch.changes;
             applyControl(current, ordinary);
+            projectSliderControl(current, patch.changes);
             if (current.sliderIsolation)
               isolateSlider(current, {
                 disabled: "enabled" in ordinary,
@@ -5336,8 +5534,7 @@ export class DomWidgetRenderer
         return { type: "scrolled", moved: owner.scrollTop !== beforeTop };
       }
       case "print":
-        printSubtree(element, command.options);
-        return { type: "none" };
+        return { type: "print-task", value: printSubtree(element, command.options) };
       case "read-text-selection": {
         const text = textControl(control);
         const start = text?.selectionStart;
@@ -5381,20 +5578,18 @@ export class DomWidgetRenderer
         if (tree.genericPointerCaptures.get(command.pointerId)?.attachment === current)
           tree.genericPointerCaptures.delete(command.pointerId);
         return { type: "none" };
-      case "write-clipboard":
-        if (!navigator.clipboard) {
+      case "write-clipboard": {
+        const host: { readonly clipboard?: Clipboard } = navigator;
+        const clipboard = host.clipboard;
+        if (!clipboard) {
           console.warn("[retained-renderer] clipboard is unavailable");
           return { type: "none" };
         }
-        void navigator.clipboard
-          .writeText(prepareCopiedText(command.text))
-          .catch((error: unknown) => {
-            console.warn("[retained-renderer] clipboard write failed:", error);
-          });
+        void clipboard.writeText(prepareCopiedText(command.text)).catch((error: unknown) => {
+          console.warn("[retained-renderer] clipboard write failed:", error);
+        });
         return { type: "none" };
-      case "window-title-label":
-        windowTitleLabelCommand(tree, current, command.action);
-        return { type: "none" };
+      }
       case "window-frame":
         if (!current.windowFrame)
           throw new Error("window-frame command requires an application window");
@@ -5594,9 +5789,11 @@ function remoteDomHoverAt(id: number, hit: RemoteDomHit | null, sample: DesktopP
     else owner.tree.events(event);
   };
   if (previous && !previous.tree.stopped)
-    for (let i = oldPath.length - 1; i >= common; i--) emit(previous, oldPath[i]!, "leave");
+    for (let i = oldPath.length - 1; i >= common; i--)
+      emit(previous, checkedInvariant(oldPath[i], "required oldPath[i]"), "leave");
   if (hit && !hit.tree.stopped)
-    for (let i = common; i < nextPath.length; i++) emit(hit, nextPath[i]!, "enter");
+    for (let i = common; i < nextPath.length; i++)
+      emit(hit, checkedInvariant(nextPath[i], "required nextPath[i]"), "enter");
   if (hit && !hit.tree.stopped) remoteDomHover.set(id, hit);
   else remoteDomHover.delete(id);
 }
@@ -5814,9 +6011,10 @@ export function domRemoteDesktopPointer(sample: DesktopPointerSample): boolean {
             id: target.id,
             operation,
             cause: "pointer",
-            observedValue: control.value,
+            observedValue: observedSliderValue(target, control),
           }),
         );
+        snapNativeSlider(target);
       }
       if (sample.type === "up") {
         applyNativeSliderResult(
@@ -5827,7 +6025,7 @@ export function domRemoteDesktopPointer(sample: DesktopPointerSample): boolean {
             type: "slider-native-change",
             id: target.id,
             operation,
-            observedValue: control.value,
+            observedValue: observedSliderValue(target, control),
             notification: "change",
           }),
         );
@@ -5928,8 +6126,11 @@ export function domRemoteDesktopWheel(sample: DesktopWheelSample): boolean {
     clientY: sample.y,
     bounds: rect(target.element),
     modifiers: sample.modifiers ?? { shift: false, alt: false, ctrl: false, meta: false },
+    ...(sample.pinch ? { pinch: true } : {}),
   });
   if (response.type === "prevent-default" || response.type === "consume") return true;
+  // A pinch nobody handled scrolls nothing.
+  if (sample.pinch) return false;
   const scale =
     sample.unit === "line"
       ? (sample.lineStep ?? 16)

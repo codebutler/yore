@@ -16,20 +16,30 @@ page.on("console", (m) => {
   const t = m.text();
   if (/wl-eyes|missing globals|closeClient|surfaceDestroyed/.test(t)) console.log("PAGE>", t);
 });
-page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERR>", e.message);
+});
 
 await page.goto(URL, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2000);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
-  const sess = await linux.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!linux.openConsole) throw new Error("Linux app has no openConsole intent");
+  const sess = admitLinuxProbeConsole(await linux.openConsole());
   window.__wlSess = sess;
 });
+/** @param {string} line @param {number} [waitMs] */
 async function sh(line, waitMs = 1500) {
-  await page.evaluate((l) => window.__wlSess.write(l + "\n"), line);
+  await page.evaluate((l) => {
+    const sess = window.__wlSess;
+    if (!sess) throw new Error("Linux console session is absent");
+    sess.write(l + "\n");
+  }, line);
   await page.waitForTimeout(waitMs);
 }
+/** @param {number} n @param {number} [ms] */
 async function pump(n, ms = 500) {
   for (let i = 0; i < n; i++) {
     await sh("true", 200);
@@ -56,18 +66,35 @@ await page.evaluate(async () => {
 for (let i = 0; i < 12; i++) {
   const ok = await page.evaluate(() => {
     const w = document.querySelector('.yore-window[app="linux"]');
-    const c = w && (w.$root || w.shadowRoot).querySelector("canvas");
+    const c =
+      w &&
+      (() => {
+        /** @type {unknown} */ const legacyRoot = Reflect.get(w, "$root");
+        const root = legacyRoot || w.shadowRoot;
+        if (!(root instanceof Element) && !(root instanceof DocumentFragment))
+          throw new TypeError("Diagnostic requires a DOM window root");
+        return root;
+      })().querySelector("canvas");
     return c && c.width > 1;
   });
   if (ok) break;
   await page.waitForTimeout(1000);
 }
 
+/** @param {number} fracX @param {number} fracY */
 async function pointAt(fracX, fracY) {
   await page.evaluate(
     ({ fracX, fracY }) => {
       const w = document.querySelector('.yore-window[app="linux"]');
-      const c = (w.$root || w.shadowRoot).querySelector("canvas");
+      const c = (() => {
+        if (!w) throw new Error("Diagnostic Linux DOM window is absent");
+        /** @type {unknown} */ const legacyRoot = Reflect.get(w, "$root");
+        const root = legacyRoot || w.shadowRoot;
+        if (!(root instanceof Element) && !(root instanceof DocumentFragment))
+          throw new TypeError("Diagnostic requires a DOM window root");
+        return root;
+      })().querySelector("canvas");
+      if (!c) throw new Error("Diagnostic Linux canvas is absent");
       const r = c.getBoundingClientRect();
       const cx = r.left + r.width * fracX;
       const cy = r.top + r.height * fracY;
@@ -115,8 +142,12 @@ const before = await page.evaluate(
 );
 await page.evaluate(() => {
   const w = document.querySelector('.yore-window[app="linux"]');
-  const close = w.querySelector(".yore-close");
-  if (close) close.click();
+  const close = w?.querySelector(".yore-close");
+  if (close) {
+    if (!(close instanceof HTMLElement))
+      throw new TypeError("Diagnostic close control requires HTMLElement");
+    close.click();
+  }
 });
 await pump(6, 700);
 await page.waitForTimeout(1500);

@@ -14,6 +14,8 @@ test("speech queue is bounded, cannot complete while stalled, and preserves pump
     gain() {},
     readGain: () => 0,
     put(_id, data) {
+      // Retain the original failure value in this propagation/cleanup regression.
+      // oxlint-disable-next-line typescript/only-throw-error
       if (failure) throw failure;
       queued += data.byteLength;
       writes++;

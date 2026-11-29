@@ -15,7 +15,7 @@ export function trashedDraftsNotice(messages: readonly string[]): string {
         ? "A draft from an older version of Wrench couldn't be opened and was"
         : "A draft couldn't be opened and was"
       : older
-        ? `${n} drafts from an older version of Wrench couldn't be opened and were`
-        : `${n} drafts couldn't be opened and were`;
+        ? `${String(n)} drafts from an older version of Wrench couldn't be opened and were`
+        : `${String(n)} drafts couldn't be opened and were`;
   return `${what} moved to the Trash.`;
 }

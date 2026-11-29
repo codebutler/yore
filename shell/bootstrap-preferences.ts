@@ -15,7 +15,9 @@ applyStoredAccent();
 const os = browserOsPreferences();
 const appearance = createAppearancePreferences(browserStorage, os.read());
 const unbind = bindPreferences(appearance);
-const stopOs = os.subscribe(() => appearance.updateOs(os.read()));
+const stopOs = os.subscribe(() => {
+  appearance.updateOs(os.read());
+});
 const stopProjection = projectBrowserPreferences(appearance);
 installAccentDevHook();
 export function releaseBrowserPreferences(): void {

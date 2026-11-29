@@ -1,5 +1,5 @@
-import { Icon } from "/sdk/gui/internal/widgets/icon.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
+import { Icon } from "../../../sdk/gui/internal/widgets/icon.ts";
+import { createFixtureDomEnvironment as createDomUiEnvironment } from "./dom-owner.ts";
 
 export async function mountBadgeGlyph(shared = false) {
   const host = document.createElement("div");

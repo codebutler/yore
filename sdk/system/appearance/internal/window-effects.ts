@@ -76,6 +76,7 @@ export function fxEnabled(name: FxName): boolean {
 
 /** Turns the effect `name` on or off (remembered); it answers the setting it stored. */
 export function setFxEnabled(name: FxName, on: boolean): boolean {
+  // oxlint-disable-next-line typescript/no-unnecessary-type-conversion -- scripting callers preserve JavaScript truthiness coercion at runtime.
   const v = !!on;
   writeLocalStorage(KEY_PREFIX + name, v ? "1" : "0");
   emit(TOPIC_FX_CHANGED, { name, on: v });

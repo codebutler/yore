@@ -23,7 +23,7 @@ describe("chartFrame", () => {
   test("marks the arcs under the hovered and selected folders", () => {
     const frame = chartFrame(arcs, tree, "/Home/Downloads", "/Home/readme.txt", false, 5);
     const flags = Object.fromEntries(
-      arcs.map((a, i) => [a.node.path, [frame.arcs[i]![7], frame.arcs[i]![8]]]),
+      arcs.map((a, i) => [a.node.path, [frame.arcs[i][7], frame.arcs[i][8]]]),
     );
     expect(flags).toEqual({
       "/Home/Downloads": [true, false],
@@ -47,7 +47,7 @@ describe("chartFrame", () => {
 
   test("a frame survives the trip as JSON", () => {
     const frame = chartFrame(arcs, tree, null, null, false, 5);
-    const back = JSON.parse(JSON.stringify(frame));
+    const back: unknown = JSON.parse(JSON.stringify(frame));
     expect(isChartFrame(back)).toBe(true);
     expect(back).toEqual(frame);
     expect(isChartFrame([1, 2])).toBe(false);

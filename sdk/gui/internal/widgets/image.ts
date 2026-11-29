@@ -5,7 +5,7 @@ import type { FileHost } from "../host-services.ts";
 import { Widget } from "./widget.ts";
 
 /**
- * A picture, from an address (a `/Home/…` path's URL, or a data: URL), or
+ * A picture, from an address (a file path's URL, or a data: URL), or
  * from a picture file (`file`). `lazy()` loads it only once it is near the
  * view.
  *
@@ -16,8 +16,9 @@ import { Widget } from "./widget.ts";
  * System.print(logo.fit) //> contain
  * ```
  *
- * @wren-control icon=image size=100x100 min=10x10 omit=KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=image size=100x100 min=10x10 omit=KeyDown,KeyUp,Focus,Blur event=Click order=120
  * @wren-category Pictures
+ * @wren-design-outline getFile
  */
 export class Image extends Widget {
   /** Makes an image from an address, with the text that describes it. */
@@ -42,7 +43,7 @@ export class Image extends Widget {
   #fileHooked = false;
 
   /**
-   * Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+   * Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
    *
    * @wren-design row=path label=Picture
    */
@@ -116,11 +117,15 @@ export class Image extends Widget {
 
   /** The picture finished loading. */
   onLoad(handler: () => void): this {
-    return this.onImageLoadEvent(() => handler());
+    return this.onImageLoadEvent(() => {
+      handler();
+    });
   }
 
   /** The picture could not be loaded. */
   onError(handler: () => void): this {
-    return this.onImageErrorEvent(() => handler());
+    return this.onImageErrorEvent(() => {
+      handler();
+    });
   }
 }

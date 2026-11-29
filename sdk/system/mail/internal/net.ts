@@ -1,5 +1,5 @@
 import { ensureOnline } from "../../yorenet.ts";
-import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
+import { getTrystero, SELF, type InstrumentedRoom } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { emit as busEmit } from "../../bus.ts";
 import {
@@ -45,19 +45,10 @@ export const TOPIC_OUTBOX = "yore.mail.outbox.changed";
 // `SELF` is the network module's loopback sentinel — accepted anywhere a
 // real peerId is, so every send target is either a peerId or SELF.
 type MailTarget = string | typeof SELF;
-type MailAction<T = unknown> = [
-  (data: T, target?: MailTarget) => void,
-  (fn: (data: T, peerId: string) => void) => void,
-];
-interface MailRoom {
-  makeAction: <T = unknown>(name: string) => MailAction<T>;
-  onPeerLeave: (fn: (peerId: string) => void) => void;
-  onPeerJoin: (fn: (peerId: string) => void) => void;
-  leave: () => void;
-}
+type MailRoom = Pick<InstrumentedRoom, "makeAction" | "onPeerLeave" | "onPeerJoin" | "leave">;
 interface MailActions {
-  sendMail: (envelope: SealedLetter, target?: MailTarget) => void;
-  sendAck: (payload: SignedAck, target?: MailTarget) => void;
+  sendMail: (envelope: SealedLetter, target?: MailTarget) => Promise<void>;
+  sendAck: (payload: SignedAck, target?: MailTarget) => Promise<void>;
 }
 interface RosterRec {
   peerId: string;
@@ -79,6 +70,10 @@ interface PendingAck {
 
 let room: MailRoom | null = null;
 let actions: MailActions | null = null;
+// Async delivery can resume after stop() has cleared the action handles.
+function currentActions(): MailActions | null {
+  return actions;
+}
 let presence: { stop: () => void } | null = null;
 let inboxLetters: Map<string, StoredEnvelope> | null = null;
 const roster = new Map<string, RosterRec>(); // peerId → { pubkey, screenName, lastSeen }
@@ -104,26 +99,30 @@ export async function start() {
   inboxLetters = await findInboxLetters();
   await ensureOnline();
   const trystero = getTrystero();
-  const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID) as unknown as MailRoom;
+  const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID);
   room = joinedRoom;
   const seenHellos = new Map<string, number>(); // scoped to this room join
   const warnedClockSkew = new Set<string>();
   const warnedOldBuild = new Set<string>();
 
-  const [sendMail, recvMail] = joinedRoom.makeAction<SealedLetter>("mail");
-  const [sendAck, recvAck] = joinedRoom.makeAction<SignedAck>("ack");
+  const [sendMail, recvMail] = joinedRoom.makeAction("mail");
+  const [sendAck, recvAck] = joinedRoom.makeAction("ack");
   actions = { sendMail, sendAck };
 
   recvMail((payload: unknown, peerId: string) =>
-    handleMail(payload, peerId).catch((e) => console.error("[mail] recv mail:", e)),
+    handleMail(payload, peerId).catch((e: unknown) => {
+      console.error("[mail] recv mail:", e);
+    }),
   );
   recvAck((payload: unknown, peerId: string) =>
-    handleAck(payload, peerId).catch((e) => console.error("[mail] recv ack:", e)),
+    handleAck(payload, peerId).catch((e: unknown) => {
+      console.error("[mail] recv ack:", e);
+    }),
   );
 
   presence = installPresenceProtocol(joinedRoom, {
     action: "presence",
-    build: () => signHello(currentIdentity(), String(trystero.selfId), ROOM_ID),
+    build: () => signHello(currentIdentity(), trystero.selfId, ROOM_ID),
     recv: (payload, peerId) => {
       void handlePresence(
         payload,
@@ -132,16 +131,19 @@ export async function start() {
         seenHellos,
         warnedClockSkew,
         warnedOldBuild,
-      ).catch((e) => console.error("[mail] recv presence:", e));
+      ).catch((e: unknown) => {
+        console.error("[mail] recv presence:", e);
+      });
     },
   });
 
   joinedRoom.onPeerLeave(handlePeerLeave);
   joinedRoom.onPeerJoin((peerId) => {
-    setTimeout(
-      () => retryOutboxFor(peerId).catch((e) => console.error("[mail] retry outbox:", e)),
-      250,
-    );
+    setTimeout(() => {
+      retryOutboxFor(peerId).catch((e: unknown) => {
+        console.error("[mail] retry outbox:", e);
+      });
+    }, 250);
   });
 }
 
@@ -154,6 +156,8 @@ export function stop() {
   }
   if (room) {
     try {
+      // Fabric retains this exact completion in leavingRooms; stop stays synchronous.
+      // oxlint-disable-next-line typescript/no-floating-promises
       room.leave();
     } catch {}
     room = null;
@@ -194,7 +198,9 @@ async function handlePresence(
   pubkeyIndex.set(pubkey, peerId);
   knownPeers.set(pubkey, { screenName, lastSeen: now });
   notifyRoster();
-  retryOutboxFor(peerId).catch((e) => console.error("[mail] retry on presence:", e));
+  retryOutboxFor(peerId).catch((e: unknown) => {
+    console.error("[mail] retry on presence:", e);
+  });
 }
 
 function handlePeerLeave(peerId: string) {
@@ -214,9 +220,9 @@ function handlePeerLeave(peerId: string) {
   }
   notifyRoster();
   if (fallback)
-    void retryOutboxFor(fallback.peerId).catch((e) =>
-      console.error("[mail] retry after peer leave:", e),
-    );
+    void retryOutboxFor(fallback.peerId).catch((e: unknown) => {
+      console.error("[mail] retry after peer leave:", e);
+    });
 }
 
 async function handleMail(payload: unknown, peerId: string) {
@@ -261,8 +267,11 @@ async function sendAckFor(envelope: SignedMailEnvelope, peerId: string) {
   if (!actions) return;
   try {
     const ack = await buildAckAsMe(envelope);
-    if (!actions) return;
-    actions.sendAck(ack, peerId);
+    const current = currentActions();
+    if (!current) return;
+    // Fabric's wrappedSend catches native send rejection; keep received-event timing.
+    // oxlint-disable-next-line typescript/no-floating-promises
+    current.sendAck(ack, peerId);
     mailNetDebug("ack sent", { msgId: envelope.msgId });
   } catch (e) {
     console.warn("[mail] sendAck threw:", e);
@@ -324,7 +333,8 @@ async function attemptDelivery(outboxId: string, envelope: SignedMailEnvelope) {
     if (envelope.v === 1) {
       const me = currentIdentity();
       outgoing = await upgradeOutboxLetter(envelope, me.signingPubkey, me.signingPrivateKey);
-      if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+      if (!currentActions() || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending)
+        return;
       if (
         !(await updateEnvelope(outboxId, {
           v: 2,
@@ -343,7 +353,8 @@ async function attemptDelivery(outboxId: string, envelope: SignedMailEnvelope) {
       pendingAcks.delete(envelope.msgId);
       return;
     }
-    if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+    if (!currentActions() || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending)
+      return;
     failure = "seal failed";
     const sealed = await sealLetter(outgoing);
     mailNetDebug("seal", {
@@ -351,17 +362,21 @@ async function attemptDelivery(outboxId: string, envelope: SignedMailEnvelope) {
       to: envelope.to.slice(0, 12),
       bytes: Math.floor((sealed.ct.length * 3) / 4),
     });
-    if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+    if (!currentActions() || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending)
+      return;
     failure = "delivery failed";
     await updateEnvelope(outboxId, {
       attempts: (envelope.attempts || 0) + 1,
       lastAttemptAt: Date.now(),
     });
-    if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+    const current = currentActions();
+    if (!current || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
     pending.timer = setTimeout(() => {
       if (pendingAcks.get(envelope.msgId) === pending) pendingAcks.delete(envelope.msgId);
     }, ACK_TIMEOUT_MS);
-    actions.sendMail(sealed, target);
+    // Fabric's wrappedSend catches native send rejection; keep retry completion timing.
+    // oxlint-disable-next-line typescript/no-floating-promises
+    current.sendMail(sealed, target);
     mailNetDebug("send", { msgId: envelope.msgId, target: String(target) });
   } catch (e) {
     mailNetDebug(failure, { msgId: envelope.msgId });
@@ -380,7 +395,9 @@ async function retryOutboxFor(peerId: string) {
     if (!isSignedMailEnvelope(item.envelope)) continue;
     if (item.envelope.to !== rec.pubkey) continue;
     if (pendingAcks.has(item.envelope.msgId)) continue;
-    attemptDelivery(item.id, item.envelope).catch((e) => console.error("[mail] retry:", e));
+    attemptDelivery(item.id, item.envelope).catch((e: unknown) => {
+      console.error("[mail] retry:", e);
+    });
   }
 }
 
@@ -391,7 +408,9 @@ export async function retryAllPending() {
     if (!isSignedMailEnvelope(item.envelope)) continue;
     if (pendingAcks.has(item.envelope.msgId)) continue;
     if (!resolveTarget(item.envelope.to)) continue;
-    attemptDelivery(item.id, item.envelope).catch((e) => console.error("[mail] retry all:", e));
+    attemptDelivery(item.id, item.envelope).catch((e: unknown) => {
+      console.error("[mail] retry all:", e);
+    });
   }
 }
 

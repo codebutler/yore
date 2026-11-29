@@ -28,7 +28,7 @@ import {
 } from "../corpus.test.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";
-import type { LangDiagnostic, LangUnit } from "./types.ts";
+import type { LangDiagnostic, SourceUnit } from "./types.ts";
 
 const IMPORT_CODES = new Set(["not-imported", "missing-import"]);
 
@@ -42,7 +42,7 @@ beforeAll(async () => {
 
 /** `text`'s import problems, with `context` units visible to it the way the
  *  runtime puts them in scope (a prelude, a page's classes). */
-function importProblems(text: CorpusText, context: readonly LangUnit[] = []): string[] {
+function importProblems(text: CorpusText, context: readonly SourceUnit[] = []): string[] {
   const svc = createWrenLanguageService({
     library: () => library,
     provider: {
@@ -52,7 +52,7 @@ function importProblems(text: CorpusText, context: readonly LangUnit[] = []): st
   return svc
     .diagnostics("text")
     .filter((d: LangDiagnostic) => IMPORT_CODES.has(d.code))
-    .map((d) => `${text.name}:${d.line}:${d.col} ${d.code} ${d.message}`);
+    .map((d) => `${text.name}:${String(d.line)}:${String(d.col)} ${d.code} ${d.message}`);
 }
 
 describe("every shipped Wren text imports what it uses", () => {
@@ -106,7 +106,8 @@ describe("every shipped Wren text imports what it uses", () => {
       });
       for (const [unit, list] of svc.problems())
         for (const d of list)
-          if (IMPORT_CODES.has(d.code)) found.push(`${file} ${unit}:${d.line} ${d.message}`);
+          if (IMPORT_CODES.has(d.code))
+            found.push(`${file} ${unit}:${String(d.line)} ${d.message}`);
     }
     expect(found).toEqual([]);
   });

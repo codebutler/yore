@@ -1,0 +1,176 @@
+version: 13
+project:
+  name: No-Code Lists
+  description: A ListView and a Repeater over one tray Store, picked together and edited in place, with no code.
+  defaultTarget: contacts
+  app:
+    entries:
+      - id: contacts
+        label: Contacts
+        kind: app
+        category: app
+        startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: ContactsForm
+      text: Contacts
+      width: 460
+      height: 260
+    controls:
+      - id: c_people
+        type: ListView
+        name: people
+        x: 16
+        y: 16
+        width: 200
+        height: 180
+        tabIndex: 0
+        binds:
+          items: contacts
+          selected:
+            formula: contacts.selection
+            twoWay: true
+        props: {}
+      - id: c_checklist
+        type: Repeater
+        name: checklist
+        x: 232
+        y: 16
+        width: 212
+        height: 180
+        tabIndex: 1
+        binds:
+          items: contacts
+          selected:
+            formula: contacts.selection
+            twoWay: true
+        props:
+          rowsSelectable: true
+      - id: c_done
+        type: Checkbox
+        name: doneBox
+        parent: c_checklist
+        x: 4
+        y: 3
+        width: 18
+        height: 18
+        tabIndex: 2
+        binds:
+          checked:
+            formula: item.done
+            twoWay: true
+        props:
+          text: ""
+      - id: c_name
+        type: Text
+        name: nameText
+        parent: c_checklist
+        x: 28
+        y: 0
+        width: 184
+        height: 24
+        tabIndex: 3
+        binds:
+          text: item.name
+        props:
+          verticalAlignment: middle
+      - id: c_nameInput
+        type: Input
+        name: nameInput
+        x: 16
+        y: 212
+        width: 428
+        height: 26
+        tabIndex: 4
+        binds:
+          enabled: contacts.selection.value != null
+          value:
+            formula: contacts.selection.value.name
+            twoWay: true
+        props: {}
+    tray:
+      - id: t_contacts
+        kind: Store
+        name: contacts
+        of: Contact
+        props:
+          persist: /Home/Documents/No-Code Contacts.json
+          initial: "[{\"name\": \"Ada\"}, {\"name\": \"Grace\"}, {\"name\": \"Katherine\"}]"
+    commands: []
+    code: |
+      import "gui/form" for Form
+
+      // Two lists over one tray Store of Contact records, with no code: a
+      // ListView showing each contact's own text, and a Repeater whose row is a
+      // Checkbox linked to item.done and a Text bound to item.name. Both link
+      // their Selected to contacts.selection, so picking in one picks in the
+      // other, and the field below edits the picked contact's name in place.
+      class ContactsForm is Form {}
+modules: []
+records:
+  - id: r_contact
+    name: Contact
+    fields:
+      - name: name
+        type: String
+      - name: done
+        type: Bool
+        default: "false"
+tests:
+  - id: t_1
+    name: NoCodeTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      // The text a ListView's default row shows, row by row.
+      var listed = Fn.new {|form|
+        return form["people"].getRowWidgets().map {|row| row.childNodes[0].text }.toList
+      }
+
+      Testie.test("Lists with no code") {|it|
+        it.should("show every record in both lists") {
+          var form = TestRun.open("ContactsForm")
+          Expect.value(form["people"].rowCount).toEqual(3)
+          Expect.value(form["checklist"].rowCount).toEqual(3)
+          Expect.value(listed.call(form)).toEqual([
+            "Contact(name: Ada, done: false)",
+            "Contact(name: Grace, done: false)",
+            "Contact(name: Katherine, done: false)"
+          ])
+          Expect.value(form["checklist[1].nameText"].text).toEqual("Grace")
+          Expect.value(form["nameInput"].enabled).toEqual(false)
+        }
+        it.should("pick in one list and the other follows") {
+          var form = TestRun.open("ContactsForm")
+          form.click("people")
+          form.press("ArrowDown")
+          Expect.value(form["people"].selectedIndex).toEqual(0)
+          Expect.value(form["checklist"].selectedIndex).toEqual(0)
+          Expect.value(form["nameInput"].value).toEqual("Ada")
+          form.click("checklist")
+          form.press("ArrowDown")
+          Expect.value(form["checklist"].selectedIndex).toEqual(1)
+          Expect.value(form["people"].selectedIndex).toEqual(1)
+          Expect.value(form["nameInput"].value).toEqual("Grace")
+        }
+        it.should("follow the detail field in both rows without building them again") {
+          var form = TestRun.open("ContactsForm")
+          form.click("people")
+          form.press("ArrowDown")
+          var listRow = form["people"].getRowWidgets()[0]
+          var templateText = form["checklist[0].nameText"]
+          form.type("nameInput", "Augusta")
+          Expect.value(listed.call(form)[0]).toEqual("Contact(name: Augusta, done: false)")
+          Expect.value(form["checklist[0].nameText"].text).toEqual("Augusta")
+          Expect.value(Object.same(form["people"].getRowWidgets()[0], listRow)).toEqual(true)
+          Expect.value(Object.same(form["checklist[0].nameText"], templateText)).toEqual(true)
+        }
+        it.should("write a row's Checkbox into its Record") {
+          var form = TestRun.open("ContactsForm")
+          form.click("checklist[2].doneBox")
+          Expect.value(form["checklist[2].doneBox"].checked).toEqual(true)
+          Expect.value(listed.call(form)[2]).toEqual("Contact(name: Katherine, done: true)")
+        }
+      }

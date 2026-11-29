@@ -37,8 +37,9 @@ export function createCursorPainter(options: {
     const key =
       typeof cursor === "string" || cursor === null
         ? `name:${cursor ?? "default"}`
-        : `${cursor.hotspot} ${cursor.image}`;
-    if (cache.has(key)) return cache.get(key)!;
+        : `${String(cursor.hotspot)} ${cursor.image}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
     let drawable: Drawable | null = null;
     try {
       if (cursor !== null && typeof cursor === "object") {
@@ -57,7 +58,7 @@ export function createCursorPainter(options: {
         if (!drawable) drawable = drawableFor(cursor.fallback);
       } else {
         const name = cursor && cursor in CURSOR_SET ? cursor : "default";
-        const entry = CURSOR_SET[name as keyof typeof CURSOR_SET];
+        const entry = CURSOR_SET[name];
         drawable = svgDrawable(
           new Uint8Array(readFileSync(fileURLToPath(cursorImageUrl(name, "light")))),
           entry.hotspot[0],

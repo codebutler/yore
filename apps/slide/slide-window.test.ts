@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { beforeEach as beforeFilesTest, afterEach as afterFilesTest } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -201,7 +202,9 @@ function deck(): SlideStack {
 
 async function editingDriver() {
   const entry = entryFor(deck(), null as unknown as SlideDesignView);
-  const author = authorDouble(() => entry.stack!);
+  const author = authorDouble(() =>
+    requiredFixtureValue(entry.stack, "apps/slide/slide-window.test.ts requires entry.stack"),
+  );
   entry.view = {
     ...entry.view,
     author: author.author,
@@ -216,7 +219,10 @@ async function editingDriver() {
 test("a new card commits the open text edit onto the card that was being typed", async () => {
   const { entry, driver } = await editingDriver();
   driver.newCard();
-  const stack = entry.stack!;
+  const stack = requiredFixtureValue(
+    entry.stack,
+    "a new card commits the open text edit onto the card that was being typed requires entry.stack",
+  );
   expect(stack.cards[0].objects[0].content).toBe("Hello!");
   expect(stack.current).toBe(1);
   expect(stack.cards[1].objects).toEqual([]);
@@ -224,7 +230,12 @@ test("a new card commits the open text edit onto the card that was being typed",
 
 test("the view hears when a card's text is being edited, and when it stops", async () => {
   const entry = entryFor(deck(), null as unknown as SlideDesignView);
-  const author = authorDouble(() => entry.stack!);
+  const author = authorDouble(() =>
+    requiredFixtureValue(
+      entry.stack,
+      "the view hears when a card's text is being edited, and when it stops requires entry.stack",
+    ),
+  );
   const editing: boolean[] = [];
   entry.view = {
     ...entry.view,
@@ -243,7 +254,10 @@ test("the view hears when a card's text is being edited, and when it stops", asy
 test("duplicating a card commits the open text edit onto the source card", async () => {
   const { entry, driver } = await editingDriver();
   driver.duplicateCard();
-  const stack = entry.stack!;
+  const stack = requiredFixtureValue(
+    entry.stack,
+    "duplicating a card commits the open text edit onto the source card requires entry.stack",
+  );
   expect(stack.cards[0].objects[0].content).toBe("Hello!");
   expect(stack.cards[0].objects[0].id).toBe("text");
   expect(stack.current).toBe(1);
@@ -254,11 +268,21 @@ test("duplicating a card commits the open text edit onto the source card", async
 test("play commits the open text edit before the author surface is hidden", async () => {
   const { entry, driver } = await editingDriver();
   driver.startPlay();
-  expect(entry.stack!.cards[0].objects[0].content).toBe("Hello!");
+  expect(
+    requiredFixtureValue(
+      entry.stack,
+      "play commits the open text edit before the author surface is hidden requires entry.stack",
+    ).cards[0].objects[0].content,
+  ).toBe("Hello!");
   expect(entry.playState).toBeTruthy();
   entry.playState?.stop();
   expect(entry.playState).toBeNull();
-  expect(entry.stack!.cards[0].objects[0].content).toBe("Hello!");
+  expect(
+    requiredFixtureValue(
+      entry.stack,
+      "play commits the open text edit before the author surface is hidden requires entry.stack",
+    ).cards[0].objects[0].content,
+  ).toBe("Hello!");
 });
 
 test("Play and Present turn the history off so Undo cannot rewrite the hidden deck", async () => {
@@ -266,36 +290,85 @@ test("Play and Present turn the history off so Undo cannot rewrite the hidden de
   const gate: boolean[] = [];
   entry.view.setAuthoringEnabled = (enabled: boolean) => void gate.push(enabled);
   entry.endText?.();
-  entry.stack!.cards[0].objects[0].x = 30;
-  entry.history!.commit();
-  expect(entry.history!.canUndo()).toBe(true);
+  requiredFixtureValue(
+    entry.stack,
+    "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.stack",
+  ).cards[0].objects[0].x = 30;
+  requiredFixtureValue(
+    entry.history,
+    "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+  ).commit();
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+    ).canUndo(),
+  ).toBe(true);
   let notified = 0;
-  entry.history!.subscribe(() => void notified++);
+  requiredFixtureValue(
+    entry.history,
+    "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+  ).subscribe(() => void notified++);
 
   driver.startPlay();
-  expect(entry.history!.canUndo()).toBe(false);
-  expect(entry.history!.undo()).toBe(false);
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+    ).canUndo(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+    ).undo(),
+  ).toBe(false);
   expect(notified).toBeGreaterThan(0);
   entry.playState?.stop();
-  expect(entry.history!.canUndo()).toBe(true);
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+    ).canUndo(),
+  ).toBe(true);
 
   notified = 0;
   gate.length = 0;
   driver.startPresentation();
-  expect(entry.history!.canUndo()).toBe(false);
-  expect(entry.history!.undo()).toBe(false);
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+    ).canUndo(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+    ).undo(),
+  ).toBe(false);
   expect(notified).toBeGreaterThan(0);
   // The Card commands are off under the fullscreen Present.
   expect(gate.at(-1)).toBe(false);
   driver.stopPresentation();
-  expect(entry.history!.canUndo()).toBe(true);
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "Play and Present turn the history off so Undo cannot rewrite the hidden deck requires entry.history",
+    ).canUndo(),
+  ).toBe(true);
   expect(gate.at(-1)).toBe(true);
 });
 
 test("a collab replace keeps the remote card after the local edit is finished", async () => {
   const { entry, driver } = await editingDriver();
   entry.endText?.();
-  expect(entry.stack!.cards[0].objects[0].content).toBe("Hello!");
+  expect(
+    requiredFixtureValue(
+      entry.stack,
+      "a collab replace keeps the remote card after the local edit is finished requires entry.stack",
+    ).cards[0].objects[0].content,
+  ).toBe("Hello!");
   entry.stack = deck();
   entry.stack.cards[0].objects[0].content = "Remote";
   await driver.applyCollab();
@@ -320,43 +393,99 @@ test("a collab replace drops an open edit when the object is gone", async () => 
 
 test("undo keeps the selection when the object is still there", async () => {
   const entry = entryFor(deck(), null as unknown as SlideDesignView);
-  const author = authorDouble(() => entry.stack!);
+  const author = authorDouble(() =>
+    requiredFixtureValue(
+      entry.stack,
+      "undo keeps the selection when the object is still there requires entry.stack",
+    ),
+  );
   entry.view = { ...entry.view, author: author.author } as SlideViewHandle;
   const driver = createSlideDriver(chainHost(), entry);
   await driver.ready;
   entry.stack = deck();
-  entry.history!.sync();
+  requiredFixtureValue(
+    entry.history,
+    "undo keeps the selection when the object is still there requires entry.history",
+  ).sync();
   const kept = slideObjectSurfaceId("card", 0, "text");
   author.author.selection.set([kept]);
   entry.stack.cards[0].objects[0].x = 30;
-  entry.history!.commit();
-  expect(entry.history!.undo()).toBe(true);
+  requiredFixtureValue(
+    entry.history,
+    "undo keeps the selection when the object is still there requires entry.history",
+  ).commit();
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "undo keeps the selection when the object is still there requires entry.history",
+    ).undo(),
+  ).toBe(true);
   expect(entry.stack.cards[0].objects[0].x).toBe(1);
   expect(author.author.selection.get()).toEqual([kept]);
 });
 
 test("the author surface answers Undo and Redo through the one history", async () => {
   const entry = entryFor(deck(), null as unknown as SlideDesignView);
-  const author = authorDouble(() => entry.stack!);
+  const author = authorDouble(() =>
+    requiredFixtureValue(
+      entry.stack,
+      "the author surface answers Undo and Redo through the one history requires entry.stack",
+    ),
+  );
   entry.view = { ...entry.view, author: author.author } as SlideViewHandle;
   const driver = createSlideDriver(chainHost(), entry);
   await driver.ready;
   entry.stack = deck();
-  entry.history!.sync();
+  requiredFixtureValue(
+    entry.history,
+    "the author surface answers Undo and Redo through the one history requires entry.history",
+  ).sync();
   const { operations, run } = author.edit;
-  expect(operations!.get()).toEqual([]);
+  expect(
+    requiredFixtureValue(
+      operations,
+      "the author surface answers Undo and Redo through the one history requires operations",
+    ).get(),
+  ).toEqual([]);
   entry.stack.cards[0].objects[0].x = 30;
-  entry.history!.commit();
-  expect(operations!.get()).toEqual(["undo"]);
-  run!("undo");
+  requiredFixtureValue(
+    entry.history,
+    "the author surface answers Undo and Redo through the one history requires entry.history",
+  ).commit();
+  expect(
+    requiredFixtureValue(
+      operations,
+      "the author surface answers Undo and Redo through the one history requires operations",
+    ).get(),
+  ).toEqual(["undo"]);
+  requiredFixtureValue(
+    run,
+    "the author surface answers Undo and Redo through the one history requires run",
+  )("undo");
   expect(entry.stack.cards[0].objects[0].x).toBe(1);
-  expect(operations!.get()).toEqual(["redo"]);
-  run!("redo");
+  expect(
+    requiredFixtureValue(
+      operations,
+      "the author surface answers Undo and Redo through the one history requires operations",
+    ).get(),
+  ).toEqual(["redo"]);
+  requiredFixtureValue(
+    run,
+    "the author surface answers Undo and Redo through the one history requires run",
+  )("redo");
   expect(entry.stack.cards[0].objects[0].x).toBe(30);
   // A read-only peer offers nothing and a stray command does nothing.
   driver.setAuthorEditable(false);
-  expect(operations!.get()).toEqual([]);
-  run!("undo");
+  expect(
+    requiredFixtureValue(
+      operations,
+      "the author surface answers Undo and Redo through the one history requires operations",
+    ).get(),
+  ).toEqual([]);
+  requiredFixtureValue(
+    run,
+    "the author surface answers Undo and Redo through the one history requires run",
+  )("undo");
   expect(entry.stack.cards[0].objects[0].x).toBe(30);
 });
 
@@ -435,7 +564,10 @@ test("a peer cannot author until a verified host is connected", async () => {
   // then sync once so the surface sees the object the move tries to drag.
   entry.stack = deck();
   driver.gotoCard(0);
-  const locked = author.updates.at(-1)!;
+  const locked = requiredFixtureValue(
+    author.updates.at(-1),
+    "a peer cannot author until a verified host is connected requires author.updates.at(-1)",
+  );
   expect(locked.tool).toEqual({ kind: "pointer" });
   expect(locked.items.filter((item) => item.kind === "object").every((item) => item.locked)).toBe(
     true,
@@ -444,31 +576,53 @@ test("a peer cannot author until a verified host is connected", async () => {
 
   driver.setTool("text");
   driver.newCard();
-  expect(entry.stack!.cards).toHaveLength(1);
-  expect(author.updates.at(-1)!.tool).toEqual({ kind: "pointer" });
+  expect(entry.stack.cards).toHaveLength(1);
+  expect(
+    requiredFixtureValue(
+      author.updates.at(-1),
+      "a peer cannot author until a verified host is connected requires author.updates.at(-1)",
+    ).tool,
+  ).toEqual({ kind: "pointer" });
 
   const objectId = slideObjectSurfaceId("card", 0, "text");
   author.emit({ type: "move", ids: [objectId], dx: 15, dy: 4 });
-  expect(entry.stack!.cards[0].objects[0].x).toBe(1);
+  expect(entry.stack.cards[0].objects[0].x).toBe(1);
 
   driver.setAuthorEditable(true);
   expect(enabled.at(-1)).toBe(true);
   expect(
-    author.updates
-      .at(-1)!
+    requiredFixtureValue(
+      author.updates.at(-1),
+      "a peer cannot author until a verified host is connected requires author.updates .at(-1)",
+    )
       .items.filter((item) => item.kind === "object")
       .every((item) => item.locked !== true),
   ).toBe(true);
   driver.setTool("shape");
-  expect(author.updates.at(-1)!.tool).toEqual({ kind: "create", token: "shape" });
+  expect(
+    requiredFixtureValue(
+      author.updates.at(-1),
+      "a peer cannot author until a verified host is connected requires author.updates.at(-1)",
+    ).tool,
+  ).toEqual({ kind: "create", token: "shape" });
   author.emit({ type: "move", ids: [objectId], dx: 15, dy: 0 });
-  expect(entry.stack!.cards[0].objects[0].x).toBe(16);
+  expect(entry.stack.cards[0].objects[0].x).toBe(16);
 
   driver.setAuthorEditable(false);
-  expect(author.updates.at(-1)!.tool).toEqual({ kind: "pointer" });
+  expect(
+    requiredFixtureValue(
+      author.updates.at(-1),
+      "a peer cannot author until a verified host is connected requires author.updates.at(-1)",
+    ).tool,
+  ).toEqual({ kind: "pointer" });
   driver.setTool("text");
-  expect(entry.stack!.cards).toHaveLength(1);
-  expect(author.updates.at(-1)!.tool).toEqual({ kind: "pointer" });
+  expect(entry.stack.cards).toHaveLength(1);
+  expect(
+    requiredFixtureValue(
+      author.updates.at(-1),
+      "a peer cannot author until a verified host is connected requires author.updates.at(-1)",
+    ).tool,
+  ).toEqual({ kind: "pointer" });
 });
 
 test("the stack-size handles resize the stack once, on commit, for authors only", async () => {
@@ -486,14 +640,26 @@ test("the stack-size handles resize the stack once, on commit, for authors only"
   } as SlideViewHandle;
   entry.shareMod = {
     isSharing: () => sharing,
-    pushLocal: () => void pushes++,
-  } as unknown as SlideEntry["shareMod"];
+    pushLocal: () => {
+      pushes++;
+      return Promise.resolve();
+    },
+    stopSharing: () => Promise.resolve(),
+  };
   const driver = createSlideDriver(chainHost(), entry);
   await driver.ready;
   entry.stack = deck();
-  entry.history!.sync();
+  requiredFixtureValue(
+    entry.history,
+    "the stack-size handles resize the stack once, on commit, for authors only requires entry.history",
+  ).sync();
   driver.gotoCard(0);
-  expect(author.updates.at(-1)!.resizable).toBe(true);
+  expect(
+    requiredFixtureValue(
+      author.updates.at(-1),
+      "the stack-size handles resize the stack once, on commit, for authors only requires author.updates.at(-1)",
+    ).resizable,
+  ).toBe(true);
   pushes = 0;
 
   // Preview and cancel leave the stack alone; the readout follows the drag.
@@ -508,7 +674,12 @@ test("the stack-size handles resize the stack once, on commit, for authors only"
   author.resize({ width: 320, height: 200, phase: "preview" });
   author.resize({ width: 320, height: 200, phase: "commit" });
   expect([entry.stack.width, entry.stack.height]).toEqual([320, 200]);
-  expect(author.updates.at(-1)!.size).toEqual({ width: 320, height: 200 });
+  expect(
+    requiredFixtureValue(
+      author.updates.at(-1),
+      "the stack-size handles resize the stack once, on commit, for authors only requires author.updates.at(-1)",
+    ).size,
+  ).toEqual({ width: 320, height: 200 });
   expect(entry.stack.cards[0].objects[0]).toMatchObject({ x: 1, y: 2, w: 80, h: 24 });
   expect(readouts.at(-1)).toBeNull();
   expect(pushes).toBe(1);
@@ -516,13 +687,26 @@ test("the stack-size handles resize the stack once, on commit, for authors only"
   // One history step: undo puts the old size back. (History is off while a
   // YoreLink session runs, as for every other edit.)
   sharing = false;
-  entry.history!.commit();
-  expect(entry.history!.undo()).toBe(true);
+  requiredFixtureValue(
+    entry.history,
+    "the stack-size handles resize the stack once, on commit, for authors only requires entry.history",
+  ).commit();
+  expect(
+    requiredFixtureValue(
+      entry.history,
+      "the stack-size handles resize the stack once, on commit, for authors only requires entry.history",
+    ).undo(),
+  ).toBe(true);
   expect([entry.stack.width, entry.stack.height]).toEqual([640, 400]);
 
   // A read-only peer has no handles, and a stray commit does nothing.
   driver.setAuthorEditable(false);
-  expect(author.updates.at(-1)!.resizable).toBe(false);
+  expect(
+    requiredFixtureValue(
+      author.updates.at(-1),
+      "the stack-size handles resize the stack once, on commit, for authors only requires author.updates.at(-1)",
+    ).resizable,
+  ).toBe(false);
   author.resize({ width: 500, height: 300, phase: "commit" });
   expect([entry.stack.width, entry.stack.height]).toEqual([640, 400]);
 });
@@ -534,24 +718,37 @@ test("Undo and Redo come back on the surface once a share stops and the history 
   entry.view = { ...entry.view, author: author.author, setSizeReadout() {} } as SlideViewHandle;
   entry.shareMod = {
     isSharing: () => sharing,
-    pushLocal: () => {},
-  } as unknown as SlideEntry["shareMod"];
+    pushLocal: () => Promise.resolve(),
+    stopSharing: () => Promise.resolve(),
+  };
   const driver = createSlideDriver(chainHost(), entry);
   await driver.ready;
   entry.stack = deck();
-  entry.history!.sync();
+  requiredFixtureValue(
+    entry.history,
+    "Undo and Redo come back on the surface once a share stops and the history is read again requires entry.history",
+  ).sync();
   driver.gotoCard(0);
   sharing = false;
   author.resize({ width: 320, height: 200, phase: "commit" });
-  entry.history!.commit();
+  requiredFixtureValue(
+    entry.history,
+    "Undo and Redo come back on the surface once a share stops and the history is read again requires entry.history",
+  ).commit();
   expect(author.editOperations()).toContain("undo");
   // A share starts: the history is off, and Slide's index reads it again
   // (showSharing → history.refresh()), so the surface stops offering Undo.
   sharing = true;
-  entry.history!.refresh();
+  requiredFixtureValue(
+    entry.history,
+    "Undo and Redo come back on the surface once a share stops and the history is read again requires entry.history",
+  ).refresh();
   expect(author.editOperations()).not.toContain("undo");
   sharing = false;
-  entry.history!.refresh();
+  requiredFixtureValue(
+    entry.history,
+    "Undo and Redo come back on the surface once a share stops and the history is read again requires entry.history",
+  ).refresh();
   expect(author.editOperations()).toContain("undo");
 });
 
@@ -603,4 +800,38 @@ test("a read-only peer can jump cards but not change background or transition", 
   openTransitions.find((item) => item.getText() === "Dissolve")?.click();
   expect(assigned).toEqual(["bg-two"]);
   expect(transitions).toEqual(["dissolve"]);
+});
+
+test("a shared deck without a persisted path publishes without scheduling a file save", async () => {
+  const author = recordingAuthor();
+  const entry = entryFor(deck(), author.author);
+  entry.path = null;
+  entry.id = "peer-deck";
+  entry.isPeer = true;
+  let pushes = 0;
+  entry.shareMod = {
+    isSharing: () => true,
+    pushLocal: () => {
+      pushes++;
+      return Promise.resolve();
+    },
+    stopSharing: () => Promise.resolve(),
+  };
+  const driver = createSlideDriver(chainHost(), entry);
+  await driver.ready;
+  driver.scheduleSave();
+  expect(pushes).toBe(1);
+  expect(entry.saveTimer).toBeNull();
+  expect(driver.flushSave()).toBeUndefined();
+});
+
+test("jump-menu hints keep the legacy coercion of imported text content", () => {
+  const stack = deck();
+  Reflect.set(stack.cards[0].objects[0], "content", 42);
+  const menu = jumpMenuItems(stack, () => true, {
+    goto() {},
+    assignBackground() {},
+    setTransition() {},
+  });
+  expect(menu[0].getText()).toBe("Card 1 — 42");
 });

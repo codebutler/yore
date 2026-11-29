@@ -50,6 +50,12 @@ import {
   update,
 } from "../../sdk/system/tray.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 const ID = "sharing";
 const IDLE = foregroundColor(0.75);
 const CONNECTED = shareColor(0.95);
@@ -154,7 +160,9 @@ function buildMenu(state: Snapshot): Menu {
 
   items.push(
     new Menu().separator(),
-    new Menu("Sharing Settings…").onClick(() => openSettings("status")),
+    new Menu("Sharing Settings…").onClick(() => {
+      openSettings("status");
+    }),
   );
   return new Menu().replaceItems(items);
 }
@@ -198,8 +206,12 @@ function refresh(): void {
   if (has(ID)) update(ID, look);
   else {
     add({ id: ID, icon: "px-share", ...look });
-    onClick(ID, (event) => openMenu(event.x, event.y));
-    onContextMenu(ID, (event) => openMenu(event.x, event.y));
+    onClick(ID, (event) => {
+      openMenu(event.x, event.y);
+    });
+    onContextMenu(ID, (event) => {
+      openMenu(event.x, event.y);
+    });
   }
   // A request stops counting RECENT_MS after it arrived: look again then.
   const oldest = state.recent.at(-1);

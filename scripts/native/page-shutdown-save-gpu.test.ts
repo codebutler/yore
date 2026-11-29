@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // Closing the native desktop right after typing in Page keeps what was typed:
 // the edit is still inside Page's save debounce when the desktop shuts down,
 // and shutdown lets each app finish quitting (Page's onQuit flushes the save)
@@ -26,7 +27,11 @@ gpu(
       original(...values);
     };
     try {
-      const first = await startPageJourney(library!, "page-shutdown", { profile });
+      const first = await startPageJourney(
+        required(library, "scripts/native/page-shutdown-save-gpu.test.ts:29"),
+        "page-shutdown",
+        { profile },
+      );
       await first.openPage(path, "<p>Before.</p>");
       const end = first.read("read-offset-text").indexOf(".");
       first.command({ type: "set-selection", selection: { from: end, to: end } });
@@ -37,7 +42,11 @@ gpu(
       await first.dispose();
       expect(errors.filter((line) => /retired/.test(String(line)))).toEqual([]);
 
-      const second = await startPageJourney(library!, "page-shutdown", { profile });
+      const second = await startPageJourney(
+        required(library, "scripts/native/page-shutdown-save-gpu.test.ts:40"),
+        "page-shutdown",
+        { profile },
+      );
       try {
         expect(
           decodeRichTextDocument(

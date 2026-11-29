@@ -199,7 +199,8 @@ export function bindProjectSync({
     }));
     apply(read, !local);
     if (!local && before) {
-      const fixed = repairMerge(before, synced!, role === "host", ydoc);
+      if (!synced) throw new Error("Applied project has no synchronized snapshot");
+      const fixed = repairMerge(before, synced, role === "host", ydoc);
       if (fixed !== synced) {
         writeProject(ydoc, synced, fixed, ORIGIN_REPAIR);
         apply(fixed, false);

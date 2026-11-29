@@ -6,7 +6,9 @@ import {
   resetOutputDamageDebug,
 } from "./output-damage-debug.ts";
 
-afterEach(() => resetOutputDamageDebug());
+afterEach(() => {
+  resetOutputDamageDebug();
+});
 
 /** Storage whose reads throw while `failing.on` (a denied or broken store). */
 function storage(values: Record<string, string>, failing: { on: boolean }): KeyValueStorage {

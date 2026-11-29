@@ -1,4 +1,3 @@
-// @ts-nocheck
 // sh-boot-smoke.test.js — boot the COMMITTED vendor/busybox binaries headless
 // (#181): catches a stale/corrupt sh.wasm or a JS↔wasm protocol drift at PR
 // time instead of in the browser. runWasi is synchronous over a MemVfs, so
@@ -10,7 +9,7 @@ import { MemVfs } from "./sync-vfs.ts";
 
 const dec = new TextDecoder();
 
-async function loadModule(rel) {
+async function loadModule(rel: string) {
   const bytes = await Bun.file(new URL(rel, import.meta.url).pathname).arrayBuffer();
   return WebAssembly.compile(bytes);
 }

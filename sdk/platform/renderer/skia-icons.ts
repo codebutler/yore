@@ -32,6 +32,9 @@ export class SkiaIcons {
   readonly #abort = new AbortController();
   readonly #masks: SkiaMasks<string>;
   #disposed = false;
+  #isDisposed(): boolean {
+    return this.#disposed;
+  }
   constructor(
     private readonly kit: CanvasKit,
     private readonly read: (source: string, signal: AbortSignal) => Promise<Uint8Array>,
@@ -50,9 +53,13 @@ export class SkiaIcons {
       read,
       host.makeSvg,
       host.rasterizeSvg,
-      () => this.invalidate(),
+      () => {
+        this.invalidate();
+      },
       rasterScale,
-      () => this.invalidate(),
+      () => {
+        this.invalidate();
+      },
     );
   }
   get resourceCount(): number {
@@ -103,7 +110,7 @@ export class SkiaIcons {
         artwork = { kind: "svg", document: this.host.makeSvg(bytes) };
       } else if (this.host.rasterizeSvg) {
         const pixels = await this.host.rasterizeSvg(bytes, this.#abort.signal);
-        if (this.#disposed) return;
+        if (this.#isDisposed()) return;
         const image = this.kit.MakeImage(
           {
             width: pixels.width,
@@ -120,7 +127,7 @@ export class SkiaIcons {
       } else {
         throw new Error("Skia host has no SVG renderer");
       }
-      if (this.#disposed) {
+      if (this.#isDisposed()) {
         if (artwork.kind === "svg") artwork.document.delete();
         if (artwork.kind === "raster") artwork.image.delete();
         return;
@@ -225,7 +232,9 @@ export class SkiaIcons {
             artwork,
             canvas,
             rect,
-            (source) => canvas.drawPath(this.#path(source), pathPaint),
+            (source) => {
+              canvas.drawPath(this.#path(source), pathPaint);
+            },
             this.rasterScale(),
           );
         }

@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { CodeEditor } from "./widgets/code-editor.ts";
 import { TextEditingSession } from "./text-editing.ts";
@@ -15,7 +17,10 @@ function fixture() {
       signatures: [{ label: "foo(size)", parameters: [{ start: 4, end: 8 }] }],
     })
     .highlights([{ line: 1, col: 1, endCol: 4, kind: "read" }]);
-  let code = editor.state.content.codeEditor!;
+  let code = requiredFixtureValue(
+    widgetKernel(editor).state.content.codeEditor,
+    "sdk/gui/internal/editor-annotations.test.ts requires widgetKernel(editor).state.content.codeEditor",
+  );
   const session = new TextEditingSession(code.document);
   const apply = (input: EditingInput) => {
     const result = session.apply({ input }, false, { codeState: code });
@@ -56,9 +61,14 @@ test("IME presentation maps labels and anchors without transferring replaced sem
 });
 
 test("writable inlay hints insert one undoable edit and reject stale or read-only requests", () => {
-  const codeState = new CodeEditor().inlayHints([
-    { line: 1, col: 6, label: " as Num", kind: "type", insert: " as Num" },
-  ]).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(
+      new CodeEditor().inlayHints([
+        { line: 1, col: 6, label: " as Num", kind: "type", insert: " as Num" },
+      ]),
+    ).state.content.codeEditor,
+    'writable inlay hints insert one undoable edit and reject stale or read-only requests requires widgetKernel(new CodeEditor().inlayHints([ { line: 1, col: 6, label: " as Num", kind: "type", insert',
+  );
   const session = new TextEditingSession("var n = 1");
   const apply = (input: EditingInput, readOnly = false) =>
     session.apply({ input }, readOnly, { codeState });
@@ -66,7 +76,7 @@ test("writable inlay hints insert one undoable edit and reject stale or read-onl
   const input: EditingInput = {
     type: "accept-inlay",
     document: view.document,
-    hint: view.inlayHints[0],
+    hint: requiredFixtureValue(view.inlayHints[0], "editor inlay hint"),
   };
   expect(apply(input, true).document).toBe("var n = 1");
   expect(apply(input).document).toBe("var n as Num = 1");

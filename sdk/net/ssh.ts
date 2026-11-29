@@ -82,7 +82,8 @@ export function createSshReadQueue(): {
       }
     },
     read() {
-      if (chunks.length) return Promise.resolve(chunks.shift()!);
+      const chunk = chunks.shift();
+      if (chunk) return Promise.resolve(chunk);
       if (closed) return Promise.resolve(null);
       return new Promise((resolve) => {
         wait = resolve;
@@ -110,13 +111,17 @@ export async function runSsh(ctx: SshCtx): Promise<number> {
     sock = await connect(host, port);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    ctx.stderr.write(enc.encode(`ssh: connect to host ${host} port ${port}: ${message}\n`));
+    ctx.stderr.write(enc.encode(`ssh: connect to host ${host} port ${String(port)}: ${message}\n`));
     return 255;
   }
 
   const tcpQ = createSshReadQueue();
-  sock.onData(({ bytes }) => tcpQ.feed(bytes));
-  sock.onClose(() => tcpQ.eof());
+  sock.onData(({ bytes }) => {
+    tcpQ.feed(bytes);
+  });
+  sock.onClose(() => {
+    tcpQ.eof();
+  });
 
   const ws = ctx.winsize?.() ?? { cols: 80, rows: 24 };
   try {
@@ -127,9 +132,15 @@ export async function runSsh(ctx: SshCtx): Promise<number> {
       cols: ws.cols,
       rows: ws.rows,
       read: () => tcpQ.read(),
-      write: (u8: Uint8Array) => sock.send(u8),
-      close: () => sock.close(),
-      onData: (u8: Uint8Array) => ctx.stdout.write(u8),
+      write: (u8: Uint8Array) => {
+        sock.send(u8);
+      },
+      close: () => {
+        sock.close();
+      },
+      onData: (u8: Uint8Array) => {
+        ctx.stdout.write(u8);
+      },
       onClose: () => {},
       stdinRead: () => ctx.stdin.read(),
     });

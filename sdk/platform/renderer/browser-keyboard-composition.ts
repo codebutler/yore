@@ -42,8 +42,12 @@ export class BrowserKeyboardComposition {
   readonly #keyboard = new UiKeyboard();
   readonly #locals = new Map<EventTarget, BindingRecord>();
   readonly #initialCalls = new Map<string, object>();
-  readonly #keyDown = (event: Event) => this.#route(event as KeyboardEvent, "down");
-  readonly #keyUp = (event: Event) => this.#route(event as KeyboardEvent, "up");
+  readonly #keyDown = (event: Event) => {
+    this.#route(event as KeyboardEvent, "down");
+  };
+  readonly #keyUp = (event: Event) => {
+    this.#route(event as KeyboardEvent, "up");
+  };
   readonly #blur = (event: Event) => {
     // Element blur does not bubble, but it still traverses a capture listener
     // on Window. Only loss of this composition's actual host is a session loss.
@@ -203,7 +207,9 @@ export class BrowserKeyboardComposition {
     return Object.freeze({
       registrations: record.lane.registrations,
       current: () => this.#recordCurrent(record),
-      dispose: () => this.#retire(record),
+      dispose: () => {
+        this.#retire(record);
+      },
     });
   }
 

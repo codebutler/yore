@@ -19,15 +19,15 @@ export function editingAccessibility(
     label: options.label,
     text,
     protected: password,
-    readOnly: field === "document" && options.readOnly,
+    readOnly: options.readOnly,
     composing: state.composing !== null,
     selection: Object.freeze({ ...selection }),
     selections: Object.freeze(
-      (field === "document" && !state.composing ? view.selections : [selection]).map((range) =>
+      (!state.composing ? view.selections : [selection]).map((range) =>
         Object.freeze({ ...range }),
       ),
     ),
-    primarySelection: field === "document" && !state.composing ? view.primarySelection : 0,
+    primarySelection: !state.composing ? view.primarySelection : 0,
     selectedText: text.slice(
       Math.min(selection.anchor, selection.focus),
       Math.max(selection.anchor, selection.focus),
@@ -53,9 +53,10 @@ export function editingAccessibilityInput(
   current: EditingAccessibilitySnapshot,
   action: EditingAccessibilityAction,
 ): EditingInput | null {
+  const expectedField: unknown = expected.field;
   if (
     expected.session !== current.session ||
-    expected.field !== current.field ||
+    expectedField !== current.field ||
     expected.revision !== current.revision ||
     current.composing
   )

@@ -27,13 +27,13 @@ for (const [name, descriptor] of Object.entries(symbols)) {
   const argumentsList = [];
   for (let i = 0; i < descriptor.args.length; i++) {
     const kind = descriptor.args[i];
-    const argument = `a${i}`;
+    const argument = `a${String(i)}`;
     if (kind === "buffer") {
       if (descriptor.args[i + 1] !== "buffer_length") throw new Error(`${name}: unmatched buffer`);
       params.push("mutable-bytes");
       declaration.push(`${argument}: Uint8Array`);
-      publicParams.push(`${argument}: NativeSkiaBuffer`, `a${i + 1}: NativeSkiaBuffer`);
-      argumentsList.push(`span(${argument}, a${i + 1})`);
+      publicParams.push(`${argument}: NativeSkiaBuffer`, `a${String(i + 1)}: NativeSkiaBuffer`);
+      argumentsList.push(`span(${argument}, a${String(i + 1)})`);
       i++;
     } else if (kind === "cstring") {
       params.push("string");
@@ -42,7 +42,7 @@ for (const [name, descriptor] of Object.entries(symbols)) {
       argumentsList.push(argument);
     } else {
       if (!["u32", "i32", "f32", "f64", "u64_fast"].includes(kind))
-        throw new Error(`${name}: ${kind}`);
+        throw new Error(`${name}: ${String(kind)}`);
       params.push(kind === "u64_fast" ? "u64" : kind);
       declaration.push(`${argument}: ${scalarType(kind)}`);
       publicParams.push(`${argument}: number`);
@@ -76,7 +76,7 @@ for (const [name, descriptor] of Object.entries(symbols)) {
     for (let i = 0; i < nativeParams.length; i++) {
       const native = nativeParams[i];
       const parameter = native.match(/([A-Za-z_]\w*)$/)?.[1];
-      if (!parameter) throw new Error(`Invalid C parameter: ${native}`);
+      if (!parameter) throw new Error(`Invalid C parameter: ${String(native)}`);
       if (descriptor.args[i] === "cstring") {
         shimParams.push(`const uint8_t *${parameter}, size_t ${parameter}_length`);
         setup.push(
@@ -90,7 +90,7 @@ for (const [name, descriptor] of Object.entries(symbols)) {
     }
     const fallback = descriptor.returns === "u32" ? "0" : "-1";
     wrappers.push(
-      `extern "C" ${match[1]} ysc_${name}(${shimParams.join(", ")}) noexcept {\n  return yore::skia::boundary<${match[1]}>(${fallback}, [&] {\n${setup.join("\n")}\n    return ${name}(${forwarded.join(", ")});\n  });\n}`,
+      `extern "C" ${String(match[1])} ysc_${name}(${shimParams.join(", ")}) noexcept {\n  return yore::skia::boundary<${String(match[1])}>(${fallback}, [&] {\n${setup.join("\n")}\n    return ${name}(${forwarded.join(", ")});\n  });\n}`,
     );
   }
 }

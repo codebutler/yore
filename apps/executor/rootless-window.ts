@@ -36,7 +36,8 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 
 function byteAt(bytes: Uint8Array, index: number): number {
   const value = bytes[index];
-  if (value === undefined) throw new RangeError(`Executor shared byte ${index} is out of range`);
+  if (value === undefined)
+    throw new RangeError(`Executor shared byte ${String(index)} is out of range`);
   return value;
 }
 import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
@@ -46,6 +47,7 @@ import { Color } from "../../sdk/std/color.ts";
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 /** Where a pointer event landed, in page pixels. */
 interface ClientPoint {
@@ -239,7 +241,7 @@ function convertRect1bit(
     let dst = ((dstY + y) * image.width + dstX) * 4;
     for (let x = 0; x < w; x++) {
       const sx = srcX + x;
-      const byte = byteAt(B, srcRow + (sx >> 3)) ?? 0;
+      const byte = B[srcRow + (sx >> 3)] ?? 0;
       const black = (byte & (0x80 >> (sx & 7))) !== 0;
       const v = black ? 0 : 255;
       out[dst] = v;
@@ -294,6 +296,7 @@ export function createRootlessCompositor(
   const views = new Map<number, GuestView>();
   let raf = 0;
   let disposed = false;
+  const isDisposed = (): boolean => disposed;
   type GuestCursor =
     | { readonly type: "named"; readonly value: "default" | "none" }
     | {
@@ -319,7 +322,8 @@ export function createRootlessCompositor(
 
   function wordAt(words: Uint32Array, index: number): number {
     const value = words[index];
-    if (value === undefined) throw new RangeError(`Executor shared word ${index} is out of range`);
+    if (value === undefined)
+      throw new RangeError(`Executor shared word ${String(index)} is out of range`);
     return value;
   }
 
@@ -523,7 +527,9 @@ export function createRootlessCompositor(
       // asynchronous engine teardown. Retire the mirror synchronously at
       // the window boundary so the next compositor tick cannot touch a
       // disposed retained widget (ordinary Quit/Kill must never BSOD Yore).
-      onWindowClose(win, () => retireClosedView(view));
+      onWindowClose(win, () => {
+        retireClosedView(view);
+      });
       // Strip Yore's frame (background/border/shadow): Platinum IS the frame.
       view.window?.appearance({ clientDecorated: true, independentStack: true, detached: true });
       // Click-to-raise among sibling Mac windows (WM group stacking otherwise
@@ -636,7 +642,7 @@ export function createRootlessCompositor(
 
   function destroyView(view: GuestView): void {
     const window = view.window;
-    if (rootlessDebug) console.log(`[executor-rootless] dispose mirror hwnd=${view.hwnd}`);
+    if (rootlessDebug) console.log(`[executor-rootless] dispose mirror hwnd=${String(view.hwnd)}`);
     retireClosedView(view);
     // This mirror's guest window is gone. User-facing close policy can hide
     // subordinate members instead of disposing them, leaving stale mirrors
@@ -719,7 +725,7 @@ export function createRootlessCompositor(
       }
       // Keep the rAF pump alive too — headless Chromium can pause rAF while
       // timers still fire (blog/2026-07-22-run-from-nowhere.md).
-      if (!raf && !disposed) raf = requestFrame(tick);
+      if (!raf && !isDisposed()) raf = requestFrame(tick);
       if (performance.now() < mountCatchupUntil) {
         mountCatchupTimer = setTimeout(pulse, 32);
       }
@@ -882,9 +888,9 @@ export function createRootlessCompositor(
     hostFocused = focused;
     if (rootlessDebug) {
       console.log(
-        `[executor-rootless] hostFocus ${prev}→${focused}` +
+        `[executor-rootless] hostFocus ${String(prev)}→${String(focused)}` +
           (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
-          ` activeGroup=${activeWindowGroup()}`,
+          ` activeGroup=${String(activeWindowGroup())}`,
       );
     }
     if (prev === null) return; // initial sample — don't suspend a fresh boot
@@ -954,7 +960,7 @@ export function createRootlessCompositor(
       const w = r - l,
         h = b - t;
       if (w <= 0 || h <= 0) continue;
-      let c = overlay.canvases[i];
+      let c = itemAt(overlay.canvases, i);
       if (!c || c.l !== l || c.t !== t || c.w !== w || c.h !== h) {
         if (c) c.canvas.dispose();
         const canvas = new Canvas();
@@ -1013,7 +1019,7 @@ export function createRootlessCompositor(
         .outline(Color.hex("#ffffff"), 1, -2);
       growOutline.open(desktopEnvironment());
     }
-    const rect = `${hwnd}:${l},${t},${r},${b}`;
+    const rect = `${String(hwnd)}:${String(l)},${String(t)},${String(r)},${String(b)}`;
     if (rect === lastGrowRect) return;
     lastGrowRect = rect;
     growOutline
@@ -1106,9 +1112,9 @@ export function createRootlessCompositor(
         }
       }
       console.log(
-        `[executor-rootless] tick#${dbgTicks} magic=${magicOk} ver=${verOk} ` +
-          `mbarH=${wordAt(U, tableW + H_MBAR) | 0} menus=${wordAt(U, tableW + H_MENUCOUNT) | 0} ` +
-          `front=${wordAt(U, tableW + H_FRONT)} guestVisibleWindows=${vis} yoreWindows=${views.size}`,
+        `[executor-rootless] tick#${String(dbgTicks)} magic=${String(magicOk)} ver=${String(verOk)} ` +
+          `mbarH=${String(wordAt(U, tableW + H_MBAR) | 0)} menus=${String(wordAt(U, tableW + H_MENUCOUNT) | 0)} ` +
+          `front=${String(wordAt(U, tableW + H_FRONT))} guestVisibleWindows=${String(vis)} yoreWindows=${String(views.size)}`,
       );
     }
     if (wordAt(U, tableW + H_MAGIC) !== YORE_MAGIC) return; // engine not up yet
@@ -1125,7 +1131,8 @@ export function createRootlessCompositor(
       mbarH > 0 &&
       (strip.w !== screenW || strip.h !== mbarH)
     ) {
-      if (rootlessDebug) console.log(`[executor-rootless] resize menubar ${screenW}x${mbarH}`);
+      if (rootlessDebug)
+        console.log(`[executor-rootless] resize menubar ${String(screenW)}x${String(mbarH)}`);
       strip.w = screenW;
       strip.h = mbarH;
       strip.canvas.backing(screenW, mbarH);
@@ -1200,7 +1207,7 @@ export function createRootlessCompositor(
       }
 
       // Shell strip: same focus gate as the menubar (see chromeShown).
-      if (view.shell && view.window) {
+      if (view.shell) {
         view.window.setVisibility(chromeShown);
         if (!chromeShown) continue; // skip blits while hidden
       }
@@ -1214,7 +1221,7 @@ export function createRootlessCompositor(
         view.image = makeCanvasPixels(w, h);
         view.lastDirtySeq = 0; // force full reblit
         fitView(view);
-      } else if (view.window) {
+      } else {
         // Self-heal: async mount's first fitView can race a later guest
         // shrink, or run while offsetWidth is still 0 and skip — leave the
         // frame at the stale mount size. Also re-assert position: cluster
@@ -1251,7 +1258,7 @@ export function createRootlessCompositor(
         );
         const t = decodeTitle(titleBytes) || "Mac";
         view.setTitle(t);
-        view.window?.title(t);
+        view.window.title(t);
       }
 
       blit(view, slotW);

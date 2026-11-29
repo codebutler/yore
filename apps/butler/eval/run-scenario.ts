@@ -1,3 +1,4 @@
+import { itemAt } from "../../../sdk/std/array.ts";
 // Run one eval scenario against an engine and grade it. Dependency-injected
 // (engine + execToolCall + specs + persona) so suite.test.js drives it with a
 // MOCK engine headless, and scripts/eval/ drives it with a REAL WebLLM engine
@@ -68,7 +69,7 @@ export async function runScenario(
         messages: [{ role: "system", content: persona }, ...history],
         ...extra,
       });
-      text = stripThink(res?.choices?.[0]?.message?.content);
+      text = stripThink(itemAt(res?.choices ?? [], 0)?.message?.content);
     }
     history.push({ role: "assistant", content: text });
     elapsedMs += now() - t0;

@@ -30,6 +30,8 @@ import {
 import { WindowMountCache } from "./window-mount-cache.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
 import type { DocumentCfg } from "../../documents/model.ts";
+import { WindowDocument } from "../../../gui/internal/document.ts";
+import { documentWindowConfig } from "../../documents/internal/document-window-config.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface DesktopRootHost {
@@ -100,7 +102,7 @@ export interface DesktopWindowComposition {
     install(
       appWindow: Window,
       config: DocumentCfg,
-      options: { readonly ownerClose?: () => void },
+      options: { readonly ownerClose?: () => void | Promise<void> },
     ): Dispose;
   };
 }
@@ -176,6 +178,20 @@ export function environmentDesktopWindowComposition(
   });
 }
 
+/** The shared document chrome's configuration a manifest asks for (an
+ *  editor's DocumentCfg), or null. A `WindowDocument` (a document kind's
+ *  document, `lib/documents`) is not one: the window it is given to installs
+ *  its own chrome when it is made. */
+function documentCfgOf(manifest: WindowManifest): DocumentCfg | null {
+  const shown = manifest.document;
+  return shown && !(shown instanceof WindowDocument) ? shown : null;
+}
+
+/** The document a manifest's window is made to show (`WindowOptions.document`). */
+function windowDocumentOf(manifest: WindowManifest): WindowDocument | null {
+  return manifest.document instanceof WindowDocument ? manifest.document : null;
+}
+
 function admissionRequest(manifest: WindowManifest): NormalWindowAdmissionRequest {
   return Object.freeze({
     center: manifest.center !== undefined,
@@ -208,7 +224,7 @@ type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
 
 function cacheKey(manifest: WindowManifest): string | null {
-  if (manifest.instanceKey != null) return `${manifest.app}:${manifest.instanceKey}`;
+  if (manifest.instanceKey != null) return `${manifest.app}:${String(manifest.instanceKey)}`;
   return manifest.singleton ? manifest.app : null;
 }
 
@@ -230,6 +246,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "noActivate",
   "noTaskButton",
   "utility",
+  "toolWindow",
   "compact",
   "paper",
   "sticky",
@@ -280,7 +297,7 @@ export function assertNormalWindowManifest(
       throw new Error(`Unsupported normal-window manifest capability: ${key}`);
   if ((manifest.modal || manifest.sheet) && !options.transients)
     throw new Error("This desktop window composition admits normal application windows only");
-  if (manifest.document && !options.documents)
+  if (documentCfgOf(manifest) && !options.documents)
     throw new Error("This desktop window composition does not provide document policy");
 }
 
@@ -298,10 +315,13 @@ export function createSemanticWindowMounts(
       appWindow.lifecycle === "mounted" &&
       windowSystem.registration(appWindow)?.current() === true &&
       composition.presentation.isWindowMounted(appWindow),
-    (appWindow) => appWindow.dispose(),
+    (appWindow) => {
+      appWindow.dispose();
+    },
     reportLateError,
   );
   let disposed = false;
+  const isDisposed = (): boolean => disposed;
 
   const mountWindow = async (
     manifest: WindowManifest,
@@ -344,9 +364,12 @@ export function createSemanticWindowMounts(
     processScope: AppProcessScope | null,
     existingWindow?: Window,
   ): Promise<Window> => {
+    const documentCfg = documentCfgOf(manifest);
+    const windowDocument = windowDocumentOf(manifest);
     const appWindow =
       existingWindow ??
       new Window({
+        ...(windowDocument ? { document: windowDocument } : {}),
         frame: {
           name: manifest.title,
           label: manifest.label,
@@ -384,10 +407,16 @@ export function createSemanticWindowMounts(
           aspectBody: manifest.aspectBody,
           mobile: composition.presentation.mobile,
           minimized: manifest.minimized,
-          document: !!manifest.document,
-          documentIcon: manifest.document?.fileIcon,
+          document: !!documentCfg,
+          documentIcon: documentCfg?.fileIcon,
         },
       });
+    // A document kind's document gave the window its chrome's configuration
+    // and file as it was made (lib/documents' install): it mounts with them
+    // as an editor's manifest `document:` and `instanceKey` would.
+    const shown = windowDocument ? documentWindowConfig(appWindow) : {};
+    const chromeCfg = documentCfg ?? shown.document ?? null;
+    const instanceKey = manifest.instanceKey ?? shown.instanceKey;
     let uiMount: UiMount | null = null;
     let releaseOwnership: (() => void) | null = null;
     let unregister: (() => void) | null = null;
@@ -397,7 +426,7 @@ export function createSemanticWindowMounts(
         rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
           ? await (rawBody as Promise<BodyNode>)
           : (rawBody as BodyNode);
-      if (disposed || (processScope && !processScope.current()))
+      if (isDisposed() || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       if (Array.isArray(body)) {
         for (const part of body) if (part) appWindow.child(part);
@@ -405,12 +434,12 @@ export function createSemanticWindowMounts(
 
       if (manifest.sheet) frameSystem(appWindow).prepareSheet();
       uiMount = await composition.host.mountWindow(appWindow, manifest);
-      if (disposed || (processScope && !processScope.current()))
+      if (isDisposed() || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       mounted.add(appWindow);
       frameSystem(appWindow).configure({
         app: manifest.app,
-        instanceKey: manifest.instanceKey,
+        instanceKey,
         startClosed: manifest.startClosed,
         userClosed: manifest.userClosed,
       });
@@ -418,7 +447,7 @@ export function createSemanticWindowMounts(
       setWindowTrayAnchor(appWindow, manifest.trayId);
       // A document window's own close (onClose) runs after the document
       // chrome has asked about a draft (closeDocumentWindow hands it back).
-      setWindowCloseAction(appWindow, manifest.document ? null : (manifest.onClose ?? null));
+      setWindowCloseAction(appWindow, chromeCfg ? null : (manifest.onClose ?? null));
       setWindowUserClosed(appWindow, manifest.userClosed === true);
       if (manifest.width != null || manifest.height != null)
         appWindow.setGeometry({
@@ -456,11 +485,13 @@ export function createSemanticWindowMounts(
         clearWindowPolicyState(appWindow);
         registration.unregister();
       });
-      if (manifest.document) {
+      if (chromeCfg) {
+        if (!composition.documents)
+          throw new Error("This desktop window composition does not provide document policy");
         const ownerClose = manifest.onClose;
-        const disposeDocumentPolicy = composition.documents!.install(
+        const disposeDocumentPolicy = composition.documents.install(
           appWindow,
-          manifest.document,
+          chromeCfg,
           ownerClose ? { ownerClose: () => ownerClose(appWindow) } : {},
         );
         appWindow.own(disposeDocumentPolicy);
@@ -471,14 +502,14 @@ export function createSemanticWindowMounts(
       if (manifest.sheet && !frameSystem(manifest.sheet).onDesktop())
         throw new SheetOwnerRetired(manifest.sheet);
       if (
-        disposed ||
+        isDisposed() ||
         !registration.current() ||
         (processScope && !processScope.ownsWindow(appWindow))
       )
         throw new Error("Window mount ownership became stale");
       await manifest.setup?.(appWindow);
       if (
-        disposed ||
+        isDisposed() ||
         !registration.current() ||
         (processScope && !processScope.ownsWindow(appWindow))
       )
@@ -512,9 +543,10 @@ export function createSemanticWindowMounts(
   const mounts: SemanticWindowMounts = {
     mountWindow,
     get: (appId: string, instanceKey?: string | number | null) =>
-      cache.get(instanceKey != null ? `${appId}:${instanceKey}` : appId),
-    clear: (appId: string, instanceKey?: string | number | null) =>
-      cache.clear(instanceKey != null ? `${appId}:${instanceKey}` : appId),
+      cache.get(instanceKey != null ? `${appId}:${String(instanceKey)}` : appId),
+    clear: (appId: string, instanceKey?: string | number | null) => {
+      cache.clear(instanceKey != null ? `${appId}:${String(instanceKey)}` : appId);
+    },
     values: (appId?: string) =>
       cache.values().filter((appWindow) => appId === undefined || appWindow.app() === appId),
     dispose: () => {

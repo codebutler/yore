@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
@@ -26,7 +28,7 @@ function setup(initial: WindowFrameLook = { title: "Form1" }) {
   const client = new Box();
   const frame = makeWindowFramePreview(client).bindLook(look).bindClientSize(size);
   const renderer = new RecordingRenderer();
-  frame.mount(renderer, "root");
+  widgetKernel(frame).mount(renderer, "root");
   return { look, size, client, frame, renderer };
 }
 
@@ -63,25 +65,25 @@ test("the preview is a picture: no window frame, window body or frame content", 
   expect(all).not.toContain("window-body");
   const hasFrameContent = (snapshot: RenderSnapshot): boolean =>
     snapshot.state.content.windowFrame !== undefined || snapshot.children.some(hasFrameContent);
-  expect(hasFrameContent(frame.snapshot())).toBe(false);
+  expect(hasFrameContent(widgetKernel(frame).snapshot())).toBe(false);
 });
 
 test("the frame box wears the renderer's frame defaults and hosts the client", () => {
   const { frame, client, size } = setup();
-  expect(frame.state.paint).toMatchObject(FRAME_DEFAULTS.paint);
-  expect(frame.state.layout).toMatchObject(FRAME_DEFAULTS.layout);
+  expect(widgetKernel(frame).state.paint).toMatchObject(FRAME_DEFAULTS.paint);
+  expect(widgetKernel(frame).state.layout).toMatchObject(FRAME_DEFAULTS.layout);
   const [titlebar, host, grip] = frame.childNodes;
   expect(titlebar.kind).toBe("window-titlebar");
   expect(grip.kind).toBe("window-resize");
   expect(host.childNodes[0]).toBe(client);
-  expect(host.state.layout.width).toEqual({ unit: "px", value: 480 });
-  expect(host.state.layout.height).toEqual({ unit: "px", value: 320 });
+  expect(widgetKernel(host).state.layout.width).toEqual({ unit: "px", value: 480 });
+  expect(widgetKernel(host).state.layout.height).toEqual({ unit: "px", value: 320 });
   size.set({ width: 200, height: 100 });
-  expect(host.state.layout.width).toEqual({ unit: "px", value: 200 });
+  expect(widgetKernel(host).state.layout.width).toEqual({ unit: "px", value: 200 });
   // The bottom rule overlays the client's last row, above its content.
   const edge = host.childNodes[1];
-  expect(edge.state.layout.height).toEqual({ unit: "px", value: FRAME_EDGE.width });
-  expect(edge.state.paint.background).toEqual(FRAME_EDGE.color);
+  expect(widgetKernel(edge).state.layout.height).toEqual({ unit: "px", value: FRAME_EDGE.width });
+  expect(widgetKernel(edge).state.paint.background).toEqual(FRAME_EDGE.color);
 });
 
 test("the chrome is the parts a real window builds", () => {
@@ -92,9 +94,13 @@ test("the chrome is the parts a real window builds", () => {
     { publishState() {} },
   );
   const realTitlebar = real.childNodes[0];
-  expect(shape(frame.childNodes[0].snapshot())).toEqual(shape(realTitlebar.snapshot()));
+  expect(shape(widgetKernel(frame.childNodes[0]).snapshot())).toEqual(
+    shape(widgetKernel(realTitlebar).snapshot()),
+  );
   const realGrip = real.childNodes[2];
-  expect(shape(frame.childNodes[2].snapshot())).toEqual(shape(realGrip.snapshot()));
+  expect(shape(widgetKernel(frame.childNodes[2]).snapshot())).toEqual(
+    shape(widgetKernel(realGrip).snapshot()),
+  );
 });
 
 test("borders and buttons map to the frame flags a window mounts with", () => {
@@ -145,7 +151,9 @@ test("document designation and icon changes track real window chrome without rep
       { name: "Form1", label: "Form1", noActivate: true, document: true, documentIcon },
       { publishState() {} },
     );
-    expect(shape(frame.childNodes[0].snapshot())).toEqual(shape(real.childNodes[0].snapshot()));
+    expect(shape(widgetKernel(frame.childNodes[0]).snapshot())).toEqual(
+      shape(widgetKernel(real.childNodes[0]).snapshot()),
+    );
     expect(frame.childNodes[1].childNodes[0]).toBe(client);
     real.dispose();
   }
@@ -155,7 +163,9 @@ test("document designation and icon changes track real window chrome without rep
     { name: "Form1", label: "Form1", noActivate: true },
     { publishState() {} },
   );
-  expect(shape(frame.childNodes[0].snapshot())).toEqual(shape(ordinary.childNodes[0].snapshot()));
+  expect(shape(widgetKernel(frame.childNodes[0]).snapshot())).toEqual(
+    shape(widgetKernel(ordinary.childNodes[0]).snapshot()),
+  );
   expect(frame.childNodes[1].childNodes[0]).toBe(client);
   ordinary.dispose();
   frame.dispose();
@@ -170,10 +180,13 @@ test("insets are the real frame's metrics", () => {
 test("a caption change retitles in place; a border change rebuilds the chrome", () => {
   const { frame, look, client } = setup();
   const titlebar = frame.childNodes[0];
-  const label = find(frame, "window-title-label")!;
+  const label = requiredFixtureValue(
+    find(frame, "window-title-label"),
+    'a caption change retitles in place; a border change rebuilds the chrome requires find(frame, "window-title-label")',
+  );
   look.set({ title: "Hello" });
   expect(frame.childNodes[0]).toBe(titlebar);
-  expect(label.state.content.windowTitleLabel).toBe("Hello");
+  expect(widgetKernel(label).state.content.windowTitleLabel).toBe("Hello");
 
   look.set({ title: "Hello", border: "dialog" });
   expect(frame.childNodes[0]).not.toBe(titlebar);
@@ -202,11 +215,18 @@ test("a caption change retitles in place; a border change rebuilds the chrome", 
 
 test("inactive frames fade and lose the titlebar stripes", () => {
   const { frame, look } = setup();
-  expect(frame.childNodes[0].state.paint.repeatingLinearGradient).toBeDefined();
+  expect(widgetKernel(frame.childNodes[0]).state.paint.repeatingLinearGradient).toBeDefined();
   look.set({ title: "Form1", active: false });
-  expect(frame.state.paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
-  expect(frame.childNodes[0].state.paint.repeatingLinearGradient).toBeUndefined();
-  expect(find(frame, "window-title")!.state.paint.background).toEqual({
+  expect(widgetKernel(frame).state.paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
+  expect(widgetKernel(frame.childNodes[0]).state.paint.repeatingLinearGradient).toBeUndefined();
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        find(frame, "window-title"),
+        'inactive frames fade and lose the titlebar stripes requires find(frame, "window-title")',
+      ),
+    ).state.paint.background,
+  ).toEqual({
     rgb: [0, 0, 0],
     opacity: 0,
   });
@@ -217,10 +237,13 @@ test("the chrome is inert: buttons and grip take no pointer, the titlebar report
   const presses: number[] = [];
   frame.onTitlebarPress((sample) => presses.push(sample.clickCount));
   const titlebar = frame.childNodes[0];
-  const close = find(titlebar, "window-close")!;
-  expect(close.state.paint.pointerEvents).toBe("none");
-  expect(frame.childNodes[2].state.paint.pointerEvents).toBe("none");
-  expect(titlebar.state.paint.cursor).toBe("default");
+  const close = requiredFixtureValue(
+    find(titlebar, "window-close"),
+    'the chrome is inert: buttons and grip take no pointer, the titlebar reports presses requires find(titlebar, "window-close")',
+  );
+  expect(widgetKernel(close).state.paint.pointerEvents).toBe("none");
+  expect(widgetKernel(frame.childNodes[2]).state.paint.pointerEvents).toBe("none");
+  expect(widgetKernel(titlebar).state.paint.cursor).toBe("default");
   const press = (id: WidgetId) =>
     renderer.emit({
       type: "press",
@@ -232,7 +255,12 @@ test("the chrome is inert: buttons and grip take no pointer, the titlebar report
       bounds: { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 },
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
-  press(find(titlebar, "window-title-label")!.id);
+  press(
+    requiredFixtureValue(
+      find(titlebar, "window-title-label"),
+      'the chrome is inert: buttons and grip take no pointer, the titlebar reports presses requires find(titlebar, "window-title-label")',
+    ).id,
+  );
   expect(presses).toEqual([1]);
   // A press inside the client is the client's, not the titlebar's.
   press(frame.childNodes[1].id);
@@ -263,11 +291,19 @@ test("a look with toolbar entries draws the inert slot between the titlebar and 
   expect(host.childNodes[0]).toBe(client);
   const strip = slot.childNodes[0] as WindowToolbar;
   // The real slot's builder: a button per command, the gaps as themselves.
-  const parts = strip.bar()!.childNodes.map((node) => node.kind);
+  const parts = requiredFixtureValue(
+    strip.bar(),
+    "a look with toolbar entries draws the inert slot between the titlebar and the client requires strip.bar()",
+  ).childNodes.map((node) => node.kind);
   expect(parts.filter((kind) => kind === "button")).toHaveLength(2);
-  expect(strip.bar()!.childNodes.some((node) => node instanceof ToolbarSeparator)).toBe(true);
+  expect(
+    requiredFixtureValue(
+      strip.bar(),
+      "a look with toolbar entries draws the inert slot between the titlebar and the client requires strip.bar()",
+    ).childNodes.some((node) => node instanceof ToolbarSeparator),
+  ).toBe(true);
   // Nothing in the strip takes the pointer or the focus.
-  expect(strip.state.semantics.inert).toBe(true);
+  expect(widgetKernel(strip).state.semantics.inert).toBe(true);
   // The client and the titlebar survive the toolbar coming and going.
   look.set({ title: "Form1" });
   expect(frame.childNodes[0]).toBe(titlebar);
@@ -293,9 +329,17 @@ test("a look with no toolbar commands draws no strip, the rule a real window fol
 
 test("a toolbar edit updates the same strip in place", () => {
   const { frame, look } = setup({ title: "Form1", toolbar: TOOLBAR });
-  const slot = slotOf(frame)!;
+  const slot = requiredFixtureValue(
+    slotOf(frame),
+    "a toolbar edit updates the same strip in place requires slotOf(frame)",
+  );
   const strip = slot.childNodes[0] as WindowToolbar;
-  expect(strip.bar()!.childNodes).toHaveLength(4);
+  expect(
+    requiredFixtureValue(
+      strip.bar(),
+      "a toolbar edit updates the same strip in place requires strip.bar()",
+    ).childNodes,
+  ).toHaveLength(4);
   look.set({
     title: "Form1",
     toolbar: { entries: TOOLBAR.entries.slice(0, 1), labels: "icons-and-text" },
@@ -303,10 +347,20 @@ test("a toolbar edit updates the same strip in place", () => {
   // The slot and the strip in it are the ones that were there.
   expect(slotOf(frame)).toBe(slot);
   expect(slot.childNodes).toEqual([strip]);
-  expect(strip.bar()!.childNodes).toHaveLength(1);
+  expect(
+    requiredFixtureValue(
+      strip.bar(),
+      "a toolbar edit updates the same strip in place requires strip.bar()",
+    ).childNodes,
+  ).toHaveLength(1);
   look.set({ title: "Form1", toolbar: TOOLBAR });
   expect(slot.childNodes[0]).toBe(strip);
-  expect(strip.bar()!.childNodes).toHaveLength(4);
+  expect(
+    requiredFixtureValue(
+      strip.bar(),
+      "a toolbar edit updates the same strip in place requires strip.bar()",
+    ).childNodes,
+  ).toHaveLength(4);
 });
 
 test("a press on the strip is reported", () => {
@@ -317,7 +371,10 @@ test("a press on the strip is reported", () => {
   frame.onTitlebarPress((sample) => titlebarPresses.push(sample.clickCount));
   renderer.emit({
     type: "press",
-    id: slotOf(frame)!.id,
+    id: requiredFixtureValue(
+      slotOf(frame),
+      "a press on the strip is reported requires slotOf(frame)",
+    ).id,
     button: 0,
     clientX: 5,
     clientY: 5,
@@ -336,7 +393,15 @@ test("the strip's height is part of the frame's metrics once it is laid out", ()
   const base = frame.getInsets().top;
   const look = frame;
   look.look({ title: "Form1", toolbar: TOOLBAR });
-  renderer.emit({ type: "resize", id: slotOf(frame)!.id, width: 480, height: 30 });
+  renderer.emit({
+    type: "resize",
+    id: requiredFixtureValue(
+      slotOf(frame),
+      "the strip's height is part of the frame's metrics once it is laid out requires slotOf(frame)",
+    ).id,
+    width: 480,
+    height: 30,
+  });
   expect(frame.getInsets().top).toBe(base + 30);
   expect(reported.at(-1)).toBe(base + 30);
   look.look({ title: "Form1" });
@@ -344,7 +409,15 @@ test("the strip's height is part of the frame's metrics once it is laid out", ()
   // Shown again, the strip's old height is not the frame's until it is laid out.
   look.look({ title: "Form1", toolbar: TOOLBAR });
   expect(frame.getInsets().top).toBe(base);
-  renderer.emit({ type: "resize", id: slotOf(frame)!.id, width: 480, height: 24 });
+  renderer.emit({
+    type: "resize",
+    id: requiredFixtureValue(
+      slotOf(frame),
+      "the strip's height is part of the frame's metrics once it is laid out requires slotOf(frame)",
+    ).id,
+    width: 480,
+    height: 24,
+  });
   expect(frame.getInsets().top).toBe(base + 24);
 });
 
@@ -367,6 +440,6 @@ test("every window's title keeps the palette chevron hidden at rest", () => {
     const chevrons = chevronsOf(setup(look).frame);
     expect(chevrons).toHaveLength(1);
     // Out of the title, a document's included: no empty slot at rest.
-    expect(chevrons[0].snapshot().state.layout.hidden).toBe(true);
+    expect(widgetKernel(chevrons[0]).snapshot().state.layout.hidden).toBe(true);
   }
 });

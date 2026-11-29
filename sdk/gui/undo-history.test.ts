@@ -9,9 +9,11 @@ test("undo, redo and jumps are asked only when the steps allow them", () => {
   ];
   const history = new UndoHistory()
     .timeline({ steps, position: 1 })
-    .onUndo((e) => void asked.push(`undo ${e.history === history}`))
+    .onUndo((e) => void asked.push(`undo ${String(e.history === history)}`))
     .onRedo(() => void asked.push("redo"))
-    .onJumpTo((e) => void asked.push(`jump ${e.position} ${e.history === history}`));
+    .onJumpTo(
+      (e) => void asked.push(`jump ${String(e.position)} ${String(e.history === history)}`),
+    );
   history.jumpTo(2);
   history.jumpTo(1); // the current position
   history.jumpTo(3); // past the steps

@@ -12,6 +12,7 @@ import type { BorderState, LayoutState, Length, PaintState } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { domFontFamily, fauxBoldFaceCss } from "./dom-fonts.ts";
+import { CHECKERBOARD_SURFACE } from "../checkerboard-surface.ts";
 import {
   alignContent,
   alignItems,
@@ -32,11 +33,11 @@ import {
 export type Declaration = readonly [property: string, value: string | undefined];
 
 function px(value: number | undefined): string | undefined {
-  return value === undefined ? undefined : `${value}px`;
+  return value === undefined ? undefined : `${String(value)}px`;
 }
 
 function rule(value: BorderState | undefined): string | undefined {
-  return value && `${value.width}px ${value.pattern} ${color(value.color)}`;
+  return value && `${String(value.width)}px ${value.pattern} ${color(value.color)}`;
 }
 
 /** `selectableText` as `user-select`. */
@@ -69,9 +70,24 @@ const LENGTHS: ReadonlyArray<readonly [keyof LayoutState, string]> = [
   ["maxHeight", "max-height"],
 ];
 
+/** How the element realizing a layout sizes itself. */
+export interface LayoutElementTraits {
+  /** False for an element whose CSS intrinsic size is not content: a
+   *  `<canvas>`'s is its backing store, the box times the display density.
+   *  A min-content floor there lowers to zero, as a Yoga canvas leaf (no
+   *  measure) resolves it; otherwise a Fill canvas at density 2 grows by
+   *  its backing on every resize until the backing caps (#2325 turned every
+   *  Fill floor into min-content, and the desktop layer's savers and
+   *  wallpapers drew a picture six times the screen). */
+  readonly contentMinimum?: boolean;
+}
+
 /** Every layout key a widget or recipe may carry, lowered. `verticalAlignment`
  *  and `hidden` are left to the renderer: they depend on the element. */
-export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[] {
+export function layoutDeclarations(
+  changes: Partial<LayoutState>,
+  traits: LayoutElementTraits = {},
+): Declaration[] {
   const out: Declaration[] = [];
   if ("boxSizing" in changes) out.push(["box-sizing", changes.boxSizing]);
   if ("mode" in changes) {
@@ -105,16 +121,20 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
   for (const [key, property] of LENGTHS) {
     if (key in changes) {
       const value = changes[key] as Length | undefined;
-      out.push([property, value && length(value)]);
+      const floorless =
+        traits.contentMinimum === false &&
+        value?.unit === "min-content" &&
+        (key === "minWidth" || key === "minHeight");
+      out.push([property, floorless ? "0px" : value && length(value)]);
     }
   }
   // Placed from the frame's middle: half its padding box plus the offset, on
   // a whole pixel (the Yoga layout rounds the same way). After `left`/`top`,
   // which the renderer writes again with it (LAYOUT_GROUPS), so it wins.
   if (changes.centerLeft !== undefined)
-    out.push(["left", `round(nearest, calc(50% + ${changes.centerLeft}px), 1px)`]);
+    out.push(["left", `round(nearest, calc(50% + ${String(changes.centerLeft)}px), 1px)`]);
   if (changes.centerTop !== undefined)
-    out.push(["top", `round(nearest, calc(50% + ${changes.centerTop}px), 1px)`]);
+    out.push(["top", `round(nearest, calc(50% + ${String(changes.centerTop)}px), 1px)`]);
   if ("grow" in changes) out.push(["flex-grow", changes.grow?.toString()]);
   if ("shrink" in changes) out.push(["flex-shrink", changes.shrink?.toString()]);
   if ("basis" in changes) out.push(["flex-basis", changes.basis && length(changes.basis)]);
@@ -130,14 +150,14 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
     const base = changes.paddingTopSafeArea;
     out.push([
       "padding-top",
-      base === undefined ? undefined : `calc(${base}px + env(safe-area-inset-top))`,
+      base === undefined ? undefined : `calc(${String(base)}px + env(safe-area-inset-top))`,
     ]);
   }
   if ("paddingBottomSafeArea" in changes) {
     const base = changes.paddingBottomSafeArea;
     out.push([
       "padding-bottom",
-      base === undefined ? undefined : `calc(${base}px + env(safe-area-inset-bottom))`,
+      base === undefined ? undefined : `calc(${String(base)}px + env(safe-area-inset-bottom))`,
     ]);
   }
   if ("margin" in changes) out.push(["margin", changes.margin && insets(changes.margin)]);
@@ -176,11 +196,11 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
         : changes.columnTracks !== undefined
           ? changes.columnTracks.map(length).join(" ")
           : changes.autoFillColumnWidth !== undefined
-            ? `repeat(auto-fill, ${changes.autoFillColumnWidth}px)`
+            ? `repeat(auto-fill, ${String(changes.autoFillColumnWidth)}px)`
             : changes.autoColumnsMin !== undefined
-              ? `repeat(auto-fill, minmax(${changes.autoColumnsMin}px, 1fr))`
+              ? `repeat(auto-fill, minmax(${String(changes.autoColumnsMin)}px, 1fr))`
               : changes.columns !== undefined
-                ? `repeat(${changes.columns}, minmax(0, 1fr))`
+                ? `repeat(${String(changes.columns)}, minmax(0, 1fr))`
                 : undefined,
     ]);
   }
@@ -196,7 +216,7 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
   if ("columnSpan" in changes)
     out.push([
       "grid-column",
-      changes.columnSpan === undefined ? undefined : `span ${changes.columnSpan}`,
+      changes.columnSpan === undefined ? undefined : `span ${String(changes.columnSpan)}`,
     ]);
   if ("overflowX" in changes) out.push(["overflow-x", changes.overflowX]);
   if ("overflowY" in changes) out.push(["overflow-y", changes.overflowY]);
@@ -206,7 +226,7 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
       "contain-intrinsic-size",
       changes.intrinsicWidth === undefined || changes.intrinsicHeight === undefined
         ? undefined
-        : `${changes.intrinsicWidth}px ${changes.intrinsicHeight}px`,
+        : `${String(changes.intrinsicWidth)}px ${String(changes.intrinsicHeight)}px`,
     ]);
   if ("containLayout" in changes)
     out.push(["contain", changes.containLayout ? "layout" : undefined]);
@@ -222,7 +242,7 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
   if ("lineAlign" in changes)
     out.push([
       "vertical-align",
-      typeof changes.lineAlign === "number" ? `${changes.lineAlign}em` : changes.lineAlign,
+      typeof changes.lineAlign === "number" ? `${String(changes.lineAlign)}em` : changes.lineAlign,
     ]);
   return out;
 }
@@ -251,8 +271,7 @@ const MOTION_PROPERTIES = {
   shadow: "box-shadow",
 } as const;
 
-const CHECKERBOARD =
-  "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px";
+const CHECKERBOARD = `repeating-conic-gradient(rgb(var(--c-accent) / ${String(CHECKERBOARD_SURFACE.opacity)}) 0 25%, transparent 0 50%) 0 0 / ${String(CHECKERBOARD_SURFACE.square * 2)}px ${String(CHECKERBOARD_SURFACE.square * 2)}px`;
 
 /** Every paint key that lowers to a declaration of its own. Left to the
  *  renderer, because they set attributes or read other properties:
@@ -308,7 +327,7 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
     out.push([
       "box-shadow",
       shadow &&
-        `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
+        `${shadow.inset ? "inset " : ""}${String(shadow.offsetX)}px ${String(shadow.offsetY)}px ${String(shadow.blur)}px ${String(shadow.spread)}px ${color(shadow.color)}`,
     ]);
   }
   if ("shadows" in changes)
@@ -319,9 +338,13 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
       "outline",
       outline === "none"
         ? "none"
-        : outline && `${outline.width}px ${outline.pattern ?? "solid"} ${color(outline.color)}`,
+        : outline &&
+          `${String(outline.width)}px ${outline.pattern ?? "solid"} ${color(outline.color)}`,
     ]);
-    out.push(["outline-offset", outline && outline !== "none" ? `${outline.offset}px` : undefined]);
+    out.push([
+      "outline-offset",
+      outline && outline !== "none" ? `${String(outline.offset)}px` : undefined,
+    ]);
   }
   if ("transform" in changes) {
     const value = changes.transform;
@@ -329,7 +352,7 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
     out.push([
       "transform-origin",
       value?.originX !== undefined || value?.originY !== undefined
-        ? `${typeof value.originX === "number" ? `${value.originX * 100}%` : (value.originX ?? "center")} ${typeof value.originY === "number" ? `${value.originY * 100}%` : (value.originY ?? "center")}`
+        ? `${typeof value.originX === "number" ? `${String(value.originX * 100)}%` : (value.originX ?? "center")} ${typeof value.originY === "number" ? `${String(value.originY * 100)}%` : (value.originY ?? "center")}`
         : undefined,
     ]);
   }
@@ -346,27 +369,27 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
     out.push([
       "--yore-spin-perspective",
       animation?.kind === "spin" && animation.axis === "y"
-        ? `${animation.perspective}px`
+        ? `${String(animation.perspective)}px`
         : undefined,
     ]);
     out.push([
       "--yore-spin-tilt",
       animation?.kind === "spin" && animation.axis === "y"
-        ? `${animation.tiltXDegrees}deg`
+        ? `${String(animation.tiltXDegrees)}deg`
         : undefined,
     ]);
     out.push([
       "animation",
       animation?.kind === "marquee"
-        ? `yore-retained-marquee ${animation.durationMs}ms steps(${animation.steps}) infinite`
+        ? `yore-retained-marquee ${String(animation.durationMs)}ms steps(${String(animation.steps)}) infinite`
         : animation?.kind === "pulse"
-          ? `yore-retained-pulse ${animation.durationMs}ms ease-in-out infinite`
+          ? `yore-retained-pulse ${String(animation.durationMs)}ms ease-in-out infinite`
           : animation?.kind === "attention"
-            ? `yore-widget-attention ${animation.durationMs}ms ease-in-out infinite`
+            ? `yore-widget-attention ${String(animation.durationMs)}ms ease-in-out infinite`
             : animation?.kind === "background-pulse"
-              ? `yore-widget-background-pulse ${animation.durationMs}ms ease-in-out infinite`
+              ? `yore-widget-background-pulse ${String(animation.durationMs)}ms ease-in-out infinite`
               : animation?.kind === "spin"
-                ? `${spinKeyframes(animation.axis)} ${animation.durationMs}ms linear infinite`
+                ? `${spinKeyframes(animation.axis)} ${String(animation.durationMs)}ms linear infinite`
                 : undefined,
     ]);
   }
@@ -378,7 +401,7 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
         motion.properties
           .map(
             (property) =>
-              `${MOTION_PROPERTIES[property]} ${motion.durationMs}ms ${motion.easing} ${motion.delayMs ?? 0}ms`,
+              `${MOTION_PROPERTIES[property]} ${String(motion.durationMs)}ms ${motion.easing} ${String(motion.delayMs ?? 0)}ms`,
           )
           .join(", "),
     ]);
@@ -389,7 +412,7 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
   if ("backdropBlur" in changes)
     out.push([
       "backdrop-filter",
-      changes.backdropBlur === undefined ? undefined : `blur(${changes.backdropBlur}px)`,
+      changes.backdropBlur === undefined ? undefined : `blur(${String(changes.backdropBlur)}px)`,
     ]);
   if ("texture" in changes)
     out.push(["background", changes.texture === "checkerboard" ? CHECKERBOARD : undefined]);
@@ -491,7 +514,7 @@ function typographyDeclarations(typography: PaintState["typography"]): Declarati
       ? undefined
       : typography.letterSpacing === "inherit"
         ? "inherit"
-        : `${typography.letterSpacing}em`,
+        : `${String(typography.letterSpacing)}em`,
   ]);
   const textShadow = typography?.textShadow;
   // Bold in a face with no bold cut is the glyph doubled one pixel to the
@@ -501,7 +524,7 @@ function typographyDeclarations(typography: PaintState["typography"]): Declarati
   // property so a bold inline run can compose its copy with the widget shadow.
   const bold = boldTypography(typography);
   const authoredShadow = textShadow
-    ? `${textShadow.offsetX}px ${textShadow.offsetY}px ${textShadow.blur}px ${color(textShadow.color)}`
+    ? `${String(textShadow.offsetX)}px ${String(textShadow.offsetY)}px ${String(textShadow.blur)}px ${color(textShadow.color)}`
     : undefined;
   out.push(["--yore-authored-text-shadow", authoredShadow]);
   out.push([

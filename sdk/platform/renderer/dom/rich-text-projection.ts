@@ -1,3 +1,5 @@
+import { propertyAt } from "../../../std/record.ts";
+import { itemAt } from "../../../std/array.ts";
 import { applyRichTextColor } from "./rich-text-color.ts";
 import { richTextCapacityDebug } from "./rich-text-debug.ts";
 import { BLOCK_TAGS } from "../../text-offsets.ts";
@@ -17,7 +19,7 @@ const htmlNamespace = "http://www.w3.org/1999/xhtml";
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 /** 100K stayed within 11 ms per end insertion. At 250K/500K the synchronous
@@ -43,7 +45,8 @@ export async function measureRichUnbrokenRun(
   let run = initialRun;
   let lastYield = 0;
   for (let index = 0; index < data.length; ) {
-    const codePoint = data.codePointAt(index)!;
+    const codePoint = data.codePointAt(index);
+    if (codePoint === undefined) throw new Error("Rich projection text has no code point");
     const width = codePoint > 0xffff ? 2 : 1;
     run = lineBreakOpportunity.test(String.fromCodePoint(codePoint)) ? 0 : run + width;
     index += width;
@@ -123,7 +126,7 @@ export async function buildRichTextProjection(
   while (measuring.length) {
     check();
     const frame = requiredAt(measuring, measuring.length - 1, "Rich measurement frame");
-    const child = frame.node.childNodes[frame.index++];
+    const child = itemAt(frame.node.childNodes, frame.index++);
     if (!child) {
       if (frame.closeOnExit) closeParagraph(frame.paragraph);
       measuring.pop();
@@ -174,7 +177,7 @@ export async function buildRichTextProjection(
   while (stack.length) {
     check();
     const frame = requiredAt(stack, stack.length - 1, "Rich projection frame");
-    const source = frame.source.childNodes[frame.index++];
+    const source = itemAt(frame.source.childNodes, frame.index++);
     if (!source) {
       stack.pop();
       continue;
@@ -207,7 +210,10 @@ export async function buildRichTextProjection(
         else element.setAttribute(name, value);
       }
       // This projection-only attribute cannot be authored into a notice.
-      if (source.attributes["data-yore-rich-capacity"] !== undefined || cappedBlocks.has(source))
+      if (
+        propertyAt(source.attributes, "data-yore-rich-capacity") !== undefined ||
+        cappedBlocks.has(source)
+      )
         capacityElements.push({ source, target: element });
       element.removeAttribute("data-yore-rich-capacity");
       if (cappedBlocks.has(source)) {
@@ -296,7 +302,7 @@ export async function buildRichTextProjection(
       richTextCapacityDebug("export", { paragraphs: cappedParagraphCount });
       for (const { source, target } of cappedNodes) target.data = source.data ?? "";
       for (const { source, target } of capacityElements) {
-        const original = source.attributes["data-yore-rich-capacity"];
+        const original = propertyAt(source.attributes, "data-yore-rich-capacity");
         if (original === undefined) target.removeAttribute("data-yore-rich-capacity");
         else target.setAttribute("data-yore-rich-capacity", original);
       }
@@ -329,11 +335,13 @@ export async function buildRichTextProjection(
           node.nodeType === 3 || node.nodeType === 8
             ? (node as CharacterData).length
             : node.childNodes.length;
+        const capacity = node.nodeType === 3 && cappedText.has(source) ? source.data : undefined;
+        if (node.nodeType === 3 && cappedText.has(source) && capacity === undefined)
+          throw new Error("Capped rich text node has no source data");
         if (
           !Number.isInteger(value.offset) ||
           value.offset < 0 ||
-          value.offset >
-            (node.nodeType === 3 && cappedText.has(source) ? source.data!.length : length)
+          value.offset > (capacity === undefined ? length : capacity.length)
         )
           throw new Error("Rich selection boundary is invalid");
         return { node, offset: Math.min(value.offset, length) };
@@ -362,8 +370,8 @@ export async function buildRichTextProjection(
       | { readonly type: "selection"; readonly selection: RichTextTreeSelection } {
       check();
       if (!installed) throw new Error("Rich projection is not installed");
-      const host = nodes.get(root)!;
-      if (!host.isConnected) throw new Error("Rich selection host is not mounted");
+      const host = nodes.get(root);
+      if (!host || !host.isConnected) throw new Error("Rich selection host is not mounted");
       if (
         !selection.anchorNode ||
         !selection.focusNode ||

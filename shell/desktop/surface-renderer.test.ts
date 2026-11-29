@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -21,10 +23,12 @@ test("actual shared desktop renders, selects and repositions through retained in
   const fonts = {
     faces: Object.fromEntries(
       await Promise.all(
-        Object.values(CORE_FONT_FACES).map(async (asset) => [
-          asset.id,
-          new Uint8Array(await readFile(new URL(`../../${asset.path}`, import.meta.url))).buffer,
-        ]),
+        Object.values(CORE_FONT_FACES).map(
+          async (asset): Promise<[string, ArrayBuffer]> => [
+            asset.id,
+            new Uint8Array(await readFile(new URL(`../../${asset.path}`, import.meta.url))).buffer,
+          ],
+        ),
       ),
     ),
     stacks: Object.fromEntries(
@@ -32,33 +36,58 @@ test("actual shared desktop renders, selects and repositions through retained in
     ),
   };
   const base = recordingEnvironment(800);
-  const canvas = kit.MakeSurface(800, 500)!;
+  const canvas = requiredFixtureValue(
+    kit.MakeSurface(800, 500),
+    "actual shared desktop renders, selects and repositions through retained input requires kit.MakeSurface(800, 500)",
+  );
   const text = new SkiaText(kit, fonts);
   const host = await createSkiaDesktopEnvironment({
     kit,
     frame: {
-      surface: { ownership: "owned", value: canvas, dispose: () => canvas.dispose() },
+      surface: {
+        ownership: "owned",
+        value: canvas,
+        dispose: () => {
+          canvas.dispose();
+        },
+      },
       surfacePixels: { width: 800, height: 500 },
       geometry: { width: 800, height: 500, scale: 1 },
     },
-    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        text.dispose();
+      },
+    },
     services: {
       ownership: "supplied",
       value: {
         ...base.environment.services,
-        fonts: { ready: async (roles) => requireNativeFontRoles(fonts, roles) },
+        fonts: {
+          ready: (roles) => {
+            return fixturePromise(() => {
+              requireNativeFontRoles(fonts, roles);
+            });
+          },
+        },
       },
     },
   });
   const positions: unknown[] = [];
   let opened = 0;
   const area = { left: 0, top: 0, right: 800, bottom: 500, width: 800, height: 500 };
-  const desktop = desktopIconSurface(host.environment, {
-    workingArea: () => area,
-    clampPosition: clampToMain,
-    snapPosition: snapToCell,
-    slotSize: { width: 96, height: 80 },
-  });
+  const desktop = desktopIconSurface(
+    host.environment,
+    {
+      workingArea: () => area,
+      clampPosition: clampToMain,
+      snapPosition: snapToCell,
+      slotSize: { width: 96, height: 80 },
+    },
+    () => "/Home/Desktop",
+  );
   try {
     desktop.render([
       {
@@ -91,9 +120,10 @@ test("actual shared desktop renders, selects and repositions through retained in
         button: 0,
         buttons: type === "up" ? 0 : 1,
       });
-    const tile = desktop.root.childNodes.find(
-      (node) => node.state.paint.recipe === "desktop-icon",
-    )!;
+    const tile = requiredFixtureValue(
+      desktop.root.childNodes.find((node) => node.state.paint.recipe === "desktop-icon"),
+      'actual shared desktop renders, selects and repositions through retained input requires desktop.root.childNodes.find( (node) => node.state.paint.recipe === "desktop-icon", )',
+    );
     expect(tile.measure()).toMatchObject({ left: 672, top: 40, width: 88 });
     pointer("down", 700, 60);
     pointer("up", 700, 60);

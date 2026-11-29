@@ -44,7 +44,10 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
         ),
       ),
       "Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.",
-      { wren: { get: "return this.getColumns()", set: "this.columns(value)" } },
+      {
+        wren: { get: "return this.getColumns()", set: "this.columns(value)" },
+        reads: t.list(t.value(ColumnBrowserColumn)),
+      },
     ),
     focusedItem: prop(
       t.optional(t.string),

@@ -1,3 +1,4 @@
+/** @import * as ZodTypes from "zod" */
 // Compare two directories of window screenshots (before/ vs after/) and
 // emit per-window diff images + an HTML report sorted by severity.
 //
@@ -13,6 +14,7 @@
 import { readdir, mkdir, readFile, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
+import { shellManifestSchema } from "./shell-manifest.mjs";
 
 const [beforeDir, afterDir, outDir] = process.argv.slice(2);
 if (!beforeDir || !afterDir || !outDir) {
@@ -21,11 +23,14 @@ if (!beforeDir || !afterDir || !outDir) {
 }
 await mkdir(outDir, { recursive: true });
 
+/** @param {string} d */
 const pngs = async (d) => (await readdir(d).catch(() => [])).filter((f) => f.endsWith(".png"));
+/** @param {string} d */
 const excludedByManifest = async (d) => {
+  /** @type {ZodTypes.infer<typeof shellManifestSchema>} */
   let manifest;
   try {
-    manifest = JSON.parse(await readFile(`${d}/manifest.json`, "utf8"));
+    manifest = shellManifestSchema.parse(JSON.parse(await readFile(`${d}/manifest.json`, "utf8")));
   } catch {
     return new Set();
   }
@@ -61,7 +66,7 @@ for (const f of all) {
       f,
       status: "size",
       score: Infinity,
-      detail: `${a.width}×${a.height} → ${b.width}×${b.height}`,
+      detail: `${String(a.width)}×${String(a.height)} → ${String(b.width)}×${String(b.height)}`,
     });
     continue;
   }
@@ -76,7 +81,7 @@ for (const f of all) {
     f,
     status: changed ? "diff" : "same",
     score: pct,
-    detail: `${changed}px (${(pct * 100).toFixed(2)}%)`,
+    detail: `${String(changed)}px (${(pct * 100).toFixed(2)}%)`,
   });
 }
 
@@ -88,7 +93,7 @@ const changedRows = rows.filter((r) => r.status !== "same");
 const esc = (s) =>
   String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 const cell = (dir, f, has) =>
-  has ? `<img loading="lazy" src="../${dir}/${esc(f)}">` : "<span class=none>—</span>";
+  has ? `<img loading="lazy" src="../${String(dir)}/${esc(f)}">` : "<span class=none>—</span>";
 const html = `<!doctype html><meta charset=utf8><title>visual regression</title>
 <style>
  body{font:13px system-ui,sans-serif;margin:16px;background:#111;color:#ddd}
@@ -98,7 +103,7 @@ const html = `<!doctype html><meta charset=utf8><title>visual regression</title>
  .none{color:#555} tr.size{outline:2px solid #e55} tr.diff td:first-child{color:#fb3} tr.added td:first-child{color:#5b5} tr.removed td:first-child{color:#e55}
  code{color:#9cf}
 </style>
-<h1>Visual regression — ${changedRows.length} changed / ${rows.length} windows</h1>
+<h1>Visual regression — ${String(changedRows.length)} changed / ${String(rows.length)} windows</h1>
 <div class=sub>before: <code>${esc(beforeDir)}</code> &nbsp; after: <code>${esc(afterDir)}</code></div>
 <table><tr><th>window</th><th>status</th><th>before</th><th>after</th><th>diff</th></tr>
 ${rows
@@ -114,13 +119,15 @@ ${rows
 await writeFile(`${outDir}/report.html`, html);
 
 // Console summary
-console.log(`\n=== Visual regression: ${changedRows.length} changed of ${rows.length} windows ===`);
+console.log(
+  `\n=== Visual regression: ${String(changedRows.length)} changed of ${String(rows.length)} windows ===`,
+);
 for (const r of changedRows) {
   console.log(`  ${r.status.toUpperCase().padEnd(7)} ${r.f}${r.detail ? "  " + r.detail : ""}`);
 }
 if (excluded.size) {
   console.log(
-    `  SKIPPED ${excluded.size} volatile capture(s) marked pixelCompare:false in manifest`,
+    `  SKIPPED ${String(excluded.size)} volatile capture(s) marked pixelCompare:false in manifest`,
   );
 }
 console.log(`\nReport: ${outDir}/report.html`);

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Cords (F16 § 8): which cords a form has, where their ends sit, the
 // catenary a static cord hangs in, and where its label rides.
 
@@ -18,7 +19,7 @@ import {
 } from "./cords.ts";
 
 const SAMPLES = new URL("../../test-fixtures/wrench/", import.meta.url);
-const form = (file: string) => parseProject(readFileSync(new URL(file, SAMPLES), "utf8")).forms[0]!;
+const form = (file: string) => parseProject(readFileSync(new URL(file, SAMPLES), "utf8")).forms[0];
 
 describe("cordsFor", () => {
   test("Todo (Form): one cord per source a bound row names; item and index are no sources", () => {
@@ -35,19 +36,25 @@ describe("cordsFor", () => {
       ["c_clear.enabled.todos", "Enabled ← left.value < todos.value.count", "tray"],
       ["t_left.formula.todos", "left ← todos.value.where {|t| !t.done.value }.count", "tray"],
     ]);
-    expect(cords[0]!.unit).toBe("formula:f_1/c_list/items");
-    expect(cords[4]!.target).toEqual({ kind: "tray", id: "t_left" });
+    expect(cords[0].unit).toBe("formula:f_1/c_list/items");
+    expect(cords[4].target).toEqual({ kind: "tray", id: "t_left" });
   });
 
   test("Rolodex: a two-way row reads ↔; a Store chip is the source of the Repeater and the detail boxes", () => {
     const f = form("rolodex.wrench");
     const cords = cordsFor(f.id, f.doc);
-    const selected = cords.find((c) => c.id === "c_list.selected.rolodex")!;
+    const selected = requiredFixtureValue(
+      cords.find((c) => c.id === "c_list.selected.rolodex"),
+      'Rolodex: a two-way row reads ↔; a Store chip is the source of the Repeater and the detail boxes requires cords.find((c) => c.id === "c_list.selected.rolodex")',
+    );
     expect(selected.label).toBe("Selected ↔ rolodex.selection");
     expect(selected.twoWay).toBe(true);
-    expect(cords.find((c) => c.id === "c_nameBox.value.rolodex")!.label).toBe(
-      "Value ↔ rolodex.selection.value.name",
-    );
+    expect(
+      requiredFixtureValue(
+        cords.find((c) => c.id === "c_nameBox.value.rolodex"),
+        'Rolodex: a two-way row reads ↔; a Store chip is the source of the Repeater and the detail boxes requires cords.find((c) => c.id === "c_nameBox.value.rolodex")',
+      ).label,
+    ).toBe("Value ↔ rolodex.selection.value.name");
     expect(cords.every((c) => c.source.id === "t_rolodex")).toBe(true);
     expect(cords.length).toBe(12);
   });
@@ -82,7 +89,7 @@ describe("catenary", () => {
     // Every inner point hangs below the chord.
     for (let i = 1; i < 24; i++) {
       const t = i / 24;
-      expect(points[i]!.y).toBeGreaterThan(from.y + (to.y - from.y) * t);
+      expect(points[i].y).toBeGreaterThan(from.y + (to.y - from.y) * t);
     }
     // Right-to-left keeps `from` first.
     const back = catenary(to, from, 0.12, 8);

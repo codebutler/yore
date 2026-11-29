@@ -18,7 +18,7 @@ const ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2, 4];
 
 function basename(path: string | undefined | null): string {
   if (!path) return "Viewer";
-  const parts = String(path).split("/");
+  const parts = path.split("/");
   return parts[parts.length - 1] || "Viewer";
 }
 
@@ -26,7 +26,9 @@ function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): (.
   let t = 0;
   return (...args: A) => {
     clearTimeout(t);
-    t = setTimeout(() => fn(...args), ms) as unknown as number;
+    t = setTimeout(() => {
+      fn(...args);
+    }, ms) as unknown as number;
   };
 }
 
@@ -115,7 +117,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
     window.title(basename(path));
     view.loadingVisible.set(false);
     view.emptyVisible.set(false);
-    view.pageTotalText.set(`of ${numPages}`);
+    view.pageTotalText.set(`of ${String(numPages)}`);
     setOutline(doc.outline);
   });
 
@@ -139,7 +141,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   pages.onPageChange((page) => {
     currentPage = page;
     if (!view.pageInputFocused.get()) view.pageInputValue.set(String(page + 1));
-    view.statusPageText.set(`Page ${page + 1} of ${numPages}`);
+    view.statusPageText.set(`Page ${String(page + 1)} of ${String(numPages)}`);
   });
 
   pages.onZoomChange((next, nextFit) => {
@@ -193,7 +195,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
     let id = 0;
     const toNodes = (entries: readonly PdfOutlineEntry[]): TreeNode[] =>
       entries.map((entry) => {
-        const nid = `o${id++}`;
+        const nid = `o${String(id++)}`;
         outlinePages.set(nid, entry.page);
         return entry.children.length
           ? { id: nid, label: entry.title, children: toNodes(entry.children) }
@@ -232,7 +234,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
     if (query)
       view.searchSummary.set(
         matches.length
-          ? `${matches.length} match${matches.length === 1 ? "" : "es"}`
+          ? `${String(matches.length)} match${matches.length === 1 ? "" : "es"}`
           : "No matches",
       );
     view.searchEmptyVisible.set(!!query && matches.length === 0);
@@ -261,7 +263,9 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   function openFind(): void {
     view.dock.show("search");
     // Deferred a tick so the panel is shown before focus lands.
-    setTimeout(() => view.focusSearch(), 0);
+    setTimeout(() => {
+      view.focusSearch();
+    }, 0);
   }
 
   syncZoom();
@@ -272,10 +276,18 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
     zoomIn,
     zoomOut,
     goToPage,
-    goPrev: () => goToPage(currentPage - 1),
-    goNext: () => goToPage(currentPage + 1),
-    goFirst: () => goToPage(0),
-    goLast: () => goToPage(numPages - 1),
+    goPrev: () => {
+      goToPage(currentPage - 1);
+    },
+    goNext: () => {
+      goToPage(currentPage + 1);
+    },
+    goFirst: () => {
+      goToPage(0);
+    },
+    goLast: () => {
+      goToPage(numPages - 1);
+    },
     commitPageInput,
     onZoomChange,
     onOutlineSelect,

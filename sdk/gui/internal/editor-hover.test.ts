@@ -1,11 +1,16 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { CodeEditor } from "./widgets/code-editor.ts";
 import { TextEditingSession } from "./text-editing.ts";
 import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
 
 test("hover resolves expression identity and rejects data tips for a different anchor", () => {
-  let codeState = new CodeEditor().doc("Console.print(value)").dataTips(true).state
-    .content.codeEditor!;
+  let codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().doc("Console.print(value)").dataTips(true)).state.content
+      .codeEditor,
+    'hover resolves expression identity and rejects data tips for a different anchor requires widgetKernel(new CodeEditor().doc("Console.print(value)").dataTips(true)).state .content.codeEditor',
+  );
   const session = new TextEditingSession(codeState.document);
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   const hovered = apply({ type: "hover", offset: 10 });
@@ -30,7 +35,10 @@ test("hover resolves expression identity and rejects data tips for a different a
 });
 
 test("typing and preedit retire expression hover without committing composition", () => {
-  const codeState = new CodeEditor().doc("value").dataTips(true).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().doc("value").dataTips(true)).state.content.codeEditor,
+    'typing and preedit retire expression hover without committing composition requires widgetKernel(new CodeEditor().doc("value").dataTips(true)).state.content.codeEditor',
+  );
   const session = new TextEditingSession(codeState.document);
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "hover", offset: 2 });

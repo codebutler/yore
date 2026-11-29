@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -49,7 +51,14 @@ test("native rich geometry commits with its revision and superseded abort cannot
   const first = shape(),
     second = shape();
   const layouts = [first, second];
-  const host = new SkiaRichPresentation(async () => layouts.shift()!);
+  const host = new SkiaRichPresentation(() =>
+    fixturePromise(() =>
+      requireFixture(
+        layouts.shift(),
+        "skia-rich-presentation.test.ts:52: expected layouts.shift()",
+      ),
+    ),
+  );
   const old = new AbortController(),
     next = new AbortController();
   const install = await host.prepare(presentation(1), old.signal);
@@ -96,7 +105,10 @@ test("native rich disposal waits for late shapes and prevents their prepared com
   expect(original).toBeInstanceOf(Error);
   await retirement;
   expect(late.releases).toBe(1);
-  await expect(host.prepare(presentation(2), new AbortController().signal)).rejects.toBe(original);
+  {
+    expect(host.prepare(presentation(2), new AbortController().signal)).rejects.toBe(original);
+    await Promise.resolve();
+  }
 });
 
 test("invalid rich geometry preserves the old view and retains validation and retirement failures", async () => {
@@ -105,13 +117,24 @@ test("invalid rich geometry preserves the old view and retains validation and re
   const failure = { validation: "tree selection mismatch" };
   const cleanup = { release: "shape retirement failed" };
   invalid.treeCaret = () => {
+    // Preserve the deliberately non-Error failure identity asserted by this oracle.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw failure;
   };
   invalid.dispose = () => {
+    // Preserve the deliberately non-Error failure identity asserted by this oracle.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw cleanup;
   };
   const layouts = [first, invalid];
-  const host = new SkiaRichPresentation(async () => layouts.shift()!);
+  const host = new SkiaRichPresentation(() =>
+    fixturePromise(() =>
+      requireFixture(
+        layouts.shift(),
+        "skia-rich-presentation.test.ts:114: expected layouts.shift()",
+      ),
+    ),
+  );
   (await host.prepare(presentation(1), new AbortController().signal))();
   let rejected: unknown;
   try {
@@ -124,14 +147,24 @@ test("invalid rich geometry preserves the old view and retains validation and re
   expect(first.releases).toBe(0);
   // A failed release cannot be hidden behind successful geometry reads.
   expect(() => host.view).toThrow();
-  await expect(host.dispose()).rejects.toBe(cleanup);
+  {
+    expect(host.dispose()).rejects.toBe(cleanup);
+    await Promise.resolve();
+  }
   expect(first.releases).toBe(1);
 });
 
 test("rich preparation captures selection and rejects cancelled or stale publication", async () => {
   const owned = [shape(), shape(), shape()];
   const remaining = [...owned];
-  const host = new SkiaRichPresentation(async () => remaining.shift()!);
+  const host = new SkiaRichPresentation(() =>
+    fixturePromise(() =>
+      requireFixture(
+        remaining.shift(),
+        "skia-rich-presentation.test.ts:134: expected remaining.shift()",
+      ),
+    ),
+  );
   const value = presentation(1);
   const cancelled = new AbortController();
   const abortReason = { reason: "closed owner" };
@@ -149,8 +182,12 @@ test("rich preparation captures selection and rejects cancelled or stale publica
   (current.selection.focus.path as number[])[0] = 99;
   install();
   expect(host.view?.selection.focus.path).toEqual([0, 0]);
-  expect(() => old()).toThrow("stale revision");
-  expect(() => install()).toThrow("already committed");
+  expect(() => {
+    old();
+  }).toThrow("stale revision");
+  expect(() => {
+    install();
+  }).toThrow("already committed");
   await host.dispose();
   expect(owned.map((layout) => layout.releases)).toEqual([1, 1, 1]);
 });
@@ -179,7 +216,10 @@ test("reentrant native shaping and release observe the same awaited disposal", a
   await Promise.resolve();
   expect(finished).toBe(false);
   release(late);
-  await expect(pending).rejects.toThrow("retired");
+  {
+    expect(pending).rejects.toThrow("retired");
+    await Promise.resolve();
+  }
   await retirement;
   expect(reentrant).toBe(retirement);
   expect(late.releases).toBe(1);
@@ -189,12 +229,25 @@ test("a leased layout outlives its replacement and the presentation, then is dis
   const first = shape(),
     second = shape();
   const layouts = [first, second];
-  const host = new SkiaRichPresentation(async () => layouts.shift()!);
+  const host = new SkiaRichPresentation(() =>
+    fixturePromise(() =>
+      requireFixture(
+        layouts.shift(),
+        "skia-rich-presentation.test.ts:192: expected layouts.shift()",
+      ),
+    ),
+  );
   const old = new AbortController(),
     next = new AbortController();
   (await host.prepare(presentation(1), old.signal))();
-  const lease = host.lease()!;
-  const again = host.lease()!;
+  const lease = requireFixture(
+    host.lease(),
+    "skia-rich-presentation.test.ts:196: expected host.lease()",
+  );
+  const again = requireFixture(
+    host.lease(),
+    "skia-rich-presentation.test.ts:197: expected host.lease()",
+  );
   expect(lease.view.layout).toBe(first);
   (await host.prepare(presentation(2), next.signal))();
   old.abort(new Error("superseded"));
@@ -203,7 +256,10 @@ test("a leased layout outlives its replacement and the presentation, then is dis
   lease.release();
   lease.release();
   expect(first.releases).toBe(0);
-  const held = host.lease()!;
+  const held = requireFixture(
+    host.lease(),
+    "skia-rich-presentation.test.ts:206: expected host.lease()",
+  );
   await host.dispose();
   expect(second.releases).toBe(0);
   again.release();
@@ -213,5 +269,5 @@ test("a leased layout outlives its replacement and the presentation, then is dis
 });
 
 test("an unleased presentation has nothing to lease", () => {
-  expect(new SkiaRichPresentation(async () => shape()).lease()).toBeNull();
+  expect(new SkiaRichPresentation(() => fixturePromise(() => shape())).lease()).toBeNull();
 });

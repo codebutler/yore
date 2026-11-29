@@ -60,13 +60,13 @@ export class SkiaTerminal {
       },
     );
     this.session = lease.session;
-    this.#release = lease.release;
+    this.#release = lease.release.bind(lease);
   }
   theme(palette: ThemePalette, dark: boolean) {
     const foreground = packed(palette.foreground),
       background = packed(palette.input),
       cursor = packed(palette.accent);
-    const key = `${foreground}:${background}:${cursor}:${dark}`;
+    const key = `${String(foreground)}:${String(background)}:${String(cursor)}:${String(dark)}`;
     if (key === this.#theme) return;
     this.#theme = key;
     this.session.send({
@@ -138,7 +138,12 @@ export class SkiaTerminal {
       this.session.send({ type: "key", key: this.#pendingKey });
       this.#pendingKey = null;
     }
-    if (key.kind === "down" && (!key.ctrl || key.alt) && !key.meta && [...key.key].length === 1) {
+    if (
+      key.kind === "down" &&
+      (!key.ctrl || key.alt) &&
+      !key.meta &&
+      Array.from(key.key).length === 1
+    ) {
       this.#pendingKey = key;
       return false;
     }
@@ -161,7 +166,7 @@ export class SkiaTerminal {
     const key = this.#pendingKey;
     this.#pendingKey = null;
     this.preedit = "";
-    if (!paste && key && [...text].length === 1)
+    if (!paste && key && Array.from(text).length === 1)
       this.session.send({ type: "key", key: { ...key, key: text, alt: false, ctrl: false } });
     else this.session.send({ type: "text", text, paste });
   }

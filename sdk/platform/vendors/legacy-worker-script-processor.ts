@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 /** ScriptProcessor compatibility clock for vendored SDL worker bundles.
  * The worker owns sample production; the host adapter owns PCM transport. */
 export interface LegacyScriptProcessorOptions {
@@ -5,7 +6,7 @@ export interface LegacyScriptProcessorOptions {
   readonly bufferSize: number;
   readonly outputChannels: number;
   readonly dropSilent?: boolean;
-  readonly onFrame: (channels: Float32Array[]) => void;
+  readonly onFrame: (channels: Float32Array<ArrayBuffer>[]) => void;
   readonly onError: (error: unknown) => void;
 }
 
@@ -43,7 +44,8 @@ export function createLegacyScriptProcessor(options: LegacyScriptProcessorOption
           numberOfChannels: channels,
           length: bufferSize,
           sampleRate,
-          getChannelData: (channel) => planar[channel]!,
+          getChannelData: (channel) =>
+            checkedInvariant(planar[channel], "required planar[channel]"),
         },
         playbackTime: 0,
       });
@@ -66,5 +68,10 @@ export function createLegacyScriptProcessor(options: LegacyScriptProcessorOption
     }
     options.onFrame(planar);
   }, period);
-  return { node, stop: () => clearInterval(timer) };
+  return {
+    node,
+    stop: () => {
+      clearInterval(timer);
+    },
+  };
 }

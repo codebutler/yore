@@ -36,7 +36,7 @@ export function dbg(...args: unknown[]): void {
  */
 export function describeKey(value: unknown): string {
   if (typeof value !== "string") return `${JSON.stringify(value)} (not a string)`;
-  return `${JSON.stringify(value)} (len=${value.length}, valid=${PUBKEY_RE.test(value)})`;
+  return `${JSON.stringify(value)} (len=${String(value.length)}, valid=${String(PUBKEY_RE.test(value))})`;
 }
 
 /** The one shape a system pubkey may take on the wire: 64 lowercase hex chars. */

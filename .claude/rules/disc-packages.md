@@ -15,11 +15,12 @@ const text = await readBlob(`${mountPath}/some/file.txt`); // normal VFS reads
 ```
 
 `ensureDisc(pkgId)` — install/mount **one** package:
-- If the disc is already installed (its `.iso` is in `/Home/Library/Discs/`
-  and its recorded `pkgVersion` matches the registry), it mounts and returns
+- If the disc is already installed (its `.iso` is in the discs folder,
+  `/Home/Library/packages/Discs/` on the VFS — `discsDir()`,
+  `${appDataFolder("packages")}/Discs`, and its recorded `pkgVersion` matches the registry), it mounts and returns
   the `/Discs/<Volume Name>` path — instant, offline, no wizard.
 - Otherwise it runs the **Setup wizard** (Choose Components → install → Finish):
-  fetch → sha256-verify → write the `.iso` under `/Home/Library/Discs/` → mount
+  fetch → sha256-verify → write the `.iso` into the discs folder → mount
   at `/Discs/<Volume Name>`. The wizard **always** shows the Choose Components
   page, even for this lone disc — the single component is required, so it renders
   pre-checked and disabled (can't be unchecked); Next starts the download, Cancel
@@ -98,9 +99,28 @@ packages: [{ id: "omnia" }, { id: "omnia-extras", optional: true }]
 ```
 
 A bare string is a **required** component; `{ id, optional: true }` is a
-selectable optional one. Read it with `appPackages(appId)` (normalizes to
-`{ id, optional }[]`); reverse lookup is `ownerOfPackage(pkgId)` — both in
-`sdk/system/apps.ts`. The field drives two things: the `ensureApp` Choose
+selectable optional one. An entry may also say how the Setup wizard's
+component tree shows it: `label` (the row's text; the registry title by
+default), `group` (the folder it sits in; none = top level) and
+`description` (the description box). Read it with `appPackages(appId)`
+(normalizes to `{ id, optional, … }[]`, manifest order); reverse lookup is
+`ownerOfPackage(pkgId)` — both in `sdk/system/apps.ts`.
+
+**The component tree.** `installAppCore` shows the app itself first (greyed,
+checked), then its packages in manifest order, each group gathered where
+its first member sits (`apps/installer/components.ts`, the pure model).
+Required and installed rows start checked (installed-current ones greyed:
+removing is the control panel's), a group's box is partly checked when some
+members are, a package with nothing published is greyed ("Not published
+yet") and never installed, and Space required sums the checked rows that
+download. When the app that owns a disc **groups** its packages (Atlas),
+`ensureDisc` of that disc, when it needs a fetch, opens the owner's whole
+tree with the disc preselected and answers its path (CancelError when the
+user unchecked it); a current disc still mounts at once, and an owner with
+no groups (Omnia) keeps the single-disc page. Add/Remove Programs installs
+through `ensureDisc`, so it gets the same tree.
+
+The field drives two things: the `ensureApp` Choose
 Components page, and the **Add/Remove Programs** control panel
 (`apps/settings-packages/`, in `/System/Settings`), which lists every
 catalog package with its owning app / size / version / status and offers
@@ -119,7 +139,14 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   For a `channel: true` package (`omnia`, `omnia-images`) it overlays the LIVE
   `{version, image:{url,bytes,sha256}}` from `packages/<id>/latest.json` on R2
   (served no-cache) onto the static row; non-channel rows pass through. Fallback
-  chain: online → installed disc (offline) → static row (no pointer yet). The
+  chain: online → installed disc (offline) → static row (no pointer yet). With
+  nothing installed, only a real 404 for `latest.json` says what is published
+  (an empty seed is then `unpublished`, "Not published yet"); any other
+  failure — offline, a non-404 status, a malformed pointer — marks the row
+  `unreachable` ("Can't reach the package host"), and `PackageInfo.published`
+  is `null`. The Worker's `/packages` 404 carries `Access-Control-Allow-Origin`
+  so the page can read it; a Worker without that header makes every missing
+  pointer read as unreachable. The
   install seams (`ensureDisc`/`ensureApp`/`ensurePackageBlob`) and the Add/Remove
   panel resolve through it. This is the generic form of `linux-channel.js` (#297)
   — a republish is pure R2 writes (versioned `.iso` + overwrite `latest.json`),
@@ -150,10 +177,14 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   `isUpdate` flag that switches all wording Install→Update. An update reuses the
   same Welcome→progress→Finish flow as a fresh install (update copy via the
   `isUpdate` flag) — there is no separate Update/Keep confirmation screen.
-- **Stored discs:** `/Home/Library/Discs/<isoName>` — ordinary userFS `file`
-  records (`kind:'disc'`, `versioning:false`). `/Home/Library/Discs` is a
-  carve-out in `USER_WRITABLE_EXCEPTIONS` (`sdk/system/files.ts`) so the user can
-  **delete the `.iso` in Filer to uninstall**.
+- **Stored discs:** `<discsDir()>/<isoName>` — the discs folder is the
+  packages service's data folder's `Discs` (`${appDataFolder("packages")}/Discs`,
+  `/Home/Library/packages/Discs/` on the VFS), asked of the bound filesystem by
+  `discsDir()`/`discPath(name)` in `sdk/system/packages/internal/discs.ts`.
+  Ordinary userFS `file` records (`kind:'disc'`, `versioning:false`). All of
+  `/Home/Library` is user-owned (`user-write-policy.ts` protects only the
+  Trash), so the user can **delete the `.iso` in Filer to uninstall**. A row's
+  `removeAlso` lists file names in the discs folder, not paths.
 - **Mounts:** `/Discs/<Volume Name>` — via `mountIso(entry, { base: "/Discs" })`
   (`sdk/system/files/internal/iso-mount.ts`). Session-scoped: **no auto-remount on boot** — a disc
   re-mounts only when an app calls `ensureDisc` again (instant, from the stored
@@ -192,10 +223,115 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
 (The heavy nars/narinfos are NOT in R2 at all — they proxy Cachix; only the tiny
 `pkgs.nix`/`paths.nix` index files live in `pc-packages` under `linux/<v>/nix-cache/`.)
 
+### TIGER source mirror (local and NAS; UChicago first, checked by Census)
+
+The vintage Atlas builds read about 3,200 county archives per year. The
+Census archive's FTP throttles and its edge caches a "Request Rejected" page
+(HTTP 200) for hours, so the archives are mirrored once to disk and local
+builds read the mirror:
+
+- **Where:** `~/Library/Caches/pc/tiger-sources` for 1992, 2000 and 2006, and
+  the NAS, `/Volumes/mediaz/Data/GIS/tiger-sources` (`NAS_MIRROR` in
+  `scripts/atlas/tiger/sources.ts`), for 1999, 2002, 2003 and 2005 SE and
+  the shapefile years 2007–2025 (per county EDGES, FEATNAMES, ADDR and
+  FACES, per state PLACE and COUSUB, and the national COUNTY file, or each
+  state's own where a year has none: 2007, which also files COUSUB per
+  county; every path from the listings, `shp-paths.ts`). Measured
+  nationally for 2010 and 2020, 12,675 files a year: 2010 is 25.49 GB, EDGES
+  11.61 and FACES 11.53, FEATNAMES 1.29, ADDR 0.60, the state and national
+  files 0.46; 2020 is 24.27 GB, EDGES 11.31, FACES 10.74, FEATNAMES 1.15,
+  ADDR 0.56, the rest 0.51; all from UChicago, each year's 10 Census oracle
+  samples matched. The other 17 years are mirrored for Connecticut only so
+  far (35–39 files a year); UChicago has no 2025, which comes from Census
+  one request at a time. Under
+  either root: `<year>/<path as on the Census archive>`
+  (`2006/tiger2006se/CT/TGR09007.ZIP`) plus `<year>/manifest.json` — every
+  file's `path`, `bytes`, `sha256`, `source` (`uchicago`, `census` or
+  `wayback`), `url`, Wayback `capture` timestamp, `fetched` date and, once
+  Census agreed, `censusChecked` (with `censusMatch: "members"` and Census's
+  zip `censusSha256` when it agreed by data members, below); and the
+  year's `oracle` record. Persistent
+  (not `$TMPDIR`); writing there needs an unsandboxed shell. A root under
+  `/Volumes/<v>/` is refused before anything is written when the volume is
+  not mounted.
+- **Filling it:** `bun scripts/atlas/tiger/mirror.mjs --year <Y> [--states …]
+  [--from uchicago|census] [--oracle] [--seed <a build's --cache dir>]`.
+  UChicago first (`--from uchicago`, the default): the UChicago Data Mirror's
+  R2 copy of the Census archive, at most 4 requests at a time, its throttle
+  body retried, HTML refused. A file UChicago fails after its retries comes
+  from Census, then the newest valid Wayback Machine capture (`id_` raw
+  bytes, at most two requests to archive.org at a time); the manifest records
+  where each really came from. After 3 whole-file UChicago failures in a row
+  the rest of the run goes straight to Census (logged once). Resumable:
+  listed files are verified by sha256 and never fetched again;
+  present-but-unlisted ones are checked and listed; only missing ones are
+  fetched (at most `ATLAS_NET` connections).
+- **The Census oracle:** after a run that fetched from UChicago (or with
+  `--oracle`), a sample of the year's UChicago files (Middlesex CT first) is
+  fetched from Census one at a time and compared by sha256 (a shapefile
+  year's first sample is the EDGES file of the county holding Haddam). A
+  match sets `censusChecked`; a difference is recorded in the manifest and
+  prints STOP. **Shapefile zips are compared by their data members** when
+  the whole zips differ: Census re-packaged every 2024 zip on 2025-06-27
+  (new metadata XML), so UChicago's September 2024 zips differ from
+  Census's while their `.dbf`, `.shp`, `.shx`, `.prj` and `.cpg` are
+  byte-identical. The oracle then hashes those members on both sides
+  (`uchicago.ts` `sameDataMembers`, `archive.mjs` `zipDataMembers`): the
+  same names with the same sha256 (and a `.dbf` among them) agree, recorded
+  as `censusMatch: "members"`; a member that differs or is on one side only
+  is a STOP. The mirror compares its own copy; `build-oracle.mjs` fetches
+  the UChicago copy again and requires the bytes the build listed. RT
+  years compare whole zips only. Measured on CT 2024: all 10 samples agree
+  by members, and builds from the UChicago mirror, the Census mirror and
+  `--source uchicago` are identical. The local mirror's own check of a
+  listed file (`checkAgainst`) stays whole-file.
+  Exit codes: 0 ok; 1 a recorded mismatch (every run, until a human looks)
+  or an unmounted root; 3 samples Census never served (unchecked, not
+  different).
+- **A short state fails.** Every state's county listing (UChicago, Census or
+  the manifest; the mirror and the build alike) must be exactly the
+  release's county set (`scripts/atlas/tiger/expected-counties.ts`: the
+  2002–2006 set, plus and minus each release's dated county changes, each
+  with its reason). An empty or short state, or an unexpected county, fails
+  the run naming the year, state and counties. A county whose archive is
+  simply missing from every source is not a county change: it goes in
+  `ARCHIVE_GAPS` (owner's ruling only, with its reason), the guard lets
+  exactly those counties be missing, the build records them in
+  `<iso>.json` `counts.archiveGaps`, and the edition's catalog note says
+  so. The one today: 1999 Nebraska 31137–31185 (listed in the release's
+  counts31.txt, on neither Census, UChicago nor Wayback); 1999 ships
+  without western Nebraska rather than borrow another year. File names match
+  in any case (2002's AR/LA/OK/TX are `TGR<ssccc>.ZIP`).
+- **Reading it:** `build-tiger-edition.mjs --mirror <root>` (the same as
+  `--source dir:<root>`) lists counties from the manifest and fails on a
+  missing file or one whose bytes or sha256 differ. It refuses a year with a
+  recorded Census mismatch, or with UChicago files none of which Census has
+  checked (`oracleRefusal`). `--source census` (the build's default) reads
+  the Census archive directly; `--source uchicago` (the vintage workflow's
+  default, `source: uchicago`) reads the UChicago R2 copy first, with no
+  oracle during the build: a state listing it fails comes from Census, a
+  file from Census then the Wayback Machine, with the same breaker as the
+  mirror, and `<iso>.json`'s `sources` counts where each file came from. It
+  also writes `<iso>.sources.json` (every archive read, with its sha256);
+  `tiger/build-oracle.mjs` runs the mirror's Census oracle over it, and the
+  workflow runs that before any upload when `publish` is set (exit 1 on a
+  disagreement or when no sample was checked). A shapefile year reads its
+  listings and files the same way; a year whose row has `uchicago: false`
+  (2025) refuses `--source uchicago`.
+- **A build replaces its output.** xorriso appends a session to an ISO
+  already at its output path (the files read the same; the size and sha256
+  change), so `build-tiger-edition.mjs` writes `<out>.part` and renames it
+  (`scripts/atlas/tiger/iso-out.mjs`), and clears a stale `<out>.json` and
+  `<out>.sources.json` once it starts writing. Before that, a stale output
+  path made matching pins look broken.
+- **Planned follow-up:** the same layout in a private R2 bucket (not bound to
+  the preview Worker — `pc-packages` is served publicly) so CI builds read a
+  checked mirror.
+
 ## Adding a new package
 
 1. **Build a deterministic `.iso`.** Write `scripts/build-<pkg>-iso-package.mjs`
-   using `buildIso` from `sdk/system/files/internal/iso-builder.ts` (a thin deterministic wrapper
+   using `buildIso` from `scripts/lib/iso-builder.ts` (a thin deterministic wrapper
    around the `xorriso` CLI — issue #293; requires `apt-get install xorriso`
    locally and in CI; pattern: `scripts/build-sample-iso-package.mjs`). Add a
    determinism test (build twice → identical sha256). Run it; it prints the byte
@@ -221,8 +357,205 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
   redeploy. The "Rebuild Omnia disc" workflow does this automatically (version
   auto-bumps from the live `latest.json`). Installed clients see "Update
   Available" on next `ensureDisc` once `latest.json` flips.
+- **Atlas discs** (`atlas-data`, `atlas-1992` … `atlas-2025`): channel packages
+  too, but their workflows (`atlas-data-disc.yml`, `atlas-vintage-disc.yml`) are
+  `workflow_dispatch` only — no merge to `main` republishes them. The vintage
+  workflow also needs `publish=true` to upload (default `false` builds and
+  reports sizes only); it has no GDAL (our own TIGER reader). Its `year`
+  input is any edition year (1992 … 2006, 2007 … 2025) or `all` (every
+  year, one at a time). The year's source and `ATLAS_POOL` come from
+  `scripts/atlas/tiger/vintage-params.ts`: 2025 reads Census whatever the
+  `source` input says, and shapefile years run at `ATLAS_POOL` 4 (below,
+  "TIGER build memory"). An oversize disc fails the build step and its
+  `<iso>.json` is still reported. The build needs no tippecanoe; it records
+  xorriso's version in `<iso>.json` (`tools`). Publishing a
+  rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
+  go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
+  --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.
+- **Atlas History** (`atlas-history`): a channel package published by
+  `atlas-history-disc.yml` (`workflow_dispatch` only; `publish=true`
+  uploads `<version>.iso` and flips `latest.json`). The job fetches its 12
+  sources fresh (`scripts/atlas/history/fetch.mjs`: NBER only through
+  Wayback `id_` captures, never data.nber.org) and builds deterministically
+  (`build-history-disc.mjs --mirror`, ~18 s, ~17.8 MB); the step summary
+  carries the size, sha256 and build report. A publish needs Eric's
+  go-ahead at the time, like the other Atlas discs.
+- **TIGER disc layouts** (`atlas-1992`/`2000`/`2006`, built by
+  `scripts/atlas/build-tiger-edition.mjs` — no GDAL; our own record reader
+  in `scripts/atlas/tiger/`, then `xorriso`). Every published edition is in
+  the one `street` layout. The legacy `pmtiles` layout (tippecanoe drawing
+  tiles, local.bin, graph-geom.bin, v1 address shards) was retired in Phase
+  5 of the spec: the app reads no such disc. An installed one whose
+  meta.json says `format: "pmtiles"`, or says no `format`, is stale
+  (`isRetiredDisc` in `apps/atlas/editions.ts`): Layers offers its update
+  and loading it says the disc is out of date.
+  - **`street` (`docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md`)**
+    — the compact "CD-size" layout, no tippecanoe: `/meta.json` (gzip JSON,
+    `format: "street"`, `routing: 1`, `datum: "NAD83"`, `tiger: {year,
+    tileDeg, bucketDeg, q, streets, graph, lines, places, highways, address,
+    states, classes}`), `/streets.bin` (every road chain by 0.05° home tile,
+    names per 0.5° bucket; the map draws from it in a street worker and the
+    router reads its tiles), `/routing/graph.bin` v3 (`ATG3`),
+    `/routing/lines.bin` (the graph's lines at two levels, for z4–9),
+    `/address/<ss>.bin` v3 (`ATA3`), `/places.json.gz` (towns, counties,
+    ZIPs and the RT7 landmarks) and `/find/highways.json.gz`. Measured: the
+    CT 1992 street ISO is **3.9 MB** against 21.8 MB for the retired
+    pmtiles one (`test-fixtures/atlas-1992-ct-street.iso`). The
+    target is a **650 MiB CD for every year**; the national builds that
+    decide it (and 2006's levers) are Phase 4 of the spec.
+  - **Shapefile years (2007–2025; `scripts/atlas/tiger/shp-years.ts`)** —
+    the same `street` layout, built from TIGER/Line Shapefiles by
+    `county-shp.ts`: per county EDGES (`.shp` + `.dbf`; a road is
+    `ROADFLG = Y`), FEATNAMES, ADDR, and FACES's `.dbf` only (each side's
+    state, county, place and county subdivision), with names from the
+    per-state PLACE and COUSUB files and the national COUNTY file.
+    `meta.tiger.codes = "mtfcc"`, and `<iso>.json` counts `byMtfcc`. A year
+    builds only with a `SHP_YEARS` row (tree, prefix, field names, TNID,
+    `uchicago`, the fixture county `haddam`, `dpMeters`): 2007 FE is a
+    nested tree with the `fe_2007` prefix and no TNID; 2008 and 2009 are
+    nested; 2010 suffixes its geography fields; 2011–2025 are 2020's shape.
+    From 2022 Connecticut's county equivalents are its nine planning
+    regions (09110–09190), and the 2022–2025 catalog cards say so. Roads
+    class by the MTFCC table (`apps/atlas/tiger/classes.ts`): S1810 (Winter
+    Trail, documented from 2022) is drawn, not routed. No landmarks (no
+    layer the build reads has them) and no ferries (L4165 is not a road).
+    The reader welds road ends that a two-point boundary edge under 2 m is
+    the only link between (`weldBoundaryStubs`, counted as
+    `boundary-stub-weld`): 2008 files about 850 such splits in Connecticut,
+    and they cut I-95 into pieces. Every one of the 17 other years builds
+    for Connecticut with the oracle-iso check passing; their national builds
+    have not run. Measured nationally on 2026-11-20 (from the NAS mirror,
+    M1 Pro host):
+
+    | Year | DP | ISO bytes | streets | names | address | graph + lines | Ships |
+    |---|---|---|---|---|---|---|---|
+    | 2010 | 4 m | 707,330,048 | 407.9 MB | 87.2 MB | 257.0 MB | 38.7 MB | over the CD |
+    | 2010 | 8 m | 666,173,440 | 366.7 MB | 87.2 MB | 257.0 MB | 38.7 MB | **yes** (`dpMeters: 8`) |
+    | 2020 | 4 m | 680,394,752 | 394.9 MB | 86.3 MB | 244.7 MB | 37.0 MB | **yes**, 1,179,648 bytes under |
+
+    `streets` includes `names`. DP acts on geometry only: 8 m took 41 MB off
+    2010. 2020 fits at 4 m with almost no room, so any change that grows
+    its parts must be checked against the CD gate. Before the national
+    builds, a survey read every county of both years for every condition
+    the strict reader fails on. It found four that Connecticut never
+    showed, and each is now read and counted in `counts.quirks` rather
+    than failing the build: a `.prj` with TIGER_PRJ's numbers written
+    another way (`prj-number-format`, 2 counties in 2010), road edges off
+    the microdegree grid (`off-grid-edge`, rounded: 846 in 2010, 37 in 2020),
+    blank TFIDL/TFIDR on road edges (`side-without-face`: 1,067 sides in
+    2010, 372 in 2020) and a TLID filed twice (`duplicate-tlid`, both rows
+    left out: one in 2010). 2020 also has 9 S1810 edges (Alaska), left out
+    as unknown when it was measured; S1810 is now drawn, so a 2020 rebuild
+    draws them and its size above is no longer current (unmeasured; it had
+    1,179,648 bytes to spare). ADDR rows on edges that
+    are not roads (`addr-off-road`) number 95,246 in 2010 and 59,681 in 2020.
+    A county pass reads the mirror in about 56–67 minutes, the street data
+    takes 22–30 more.
+
+    **The CD gate and the DP ladder.** Every street build exits 1 over
+    650 MiB (681,574,400 bytes, `CD_BYTES`), leaving its `<iso>.json` (the
+    measurement) and no ISO; `--allow-oversize` keeps it for measuring
+    only, never to publish. A shapefile year's one size lever is the
+    Douglas-Peucker tolerance (`dp-ladder.ts`): 4 m, then 8 m, then stop
+    and report the part sizes to the owner. The chosen rung is the row's
+    `dpMeters` (2010: 8 m) and goes in `<iso>.json` as `levers`.
+
+    **The national driver** is `bun scripts/atlas/tiger/shp-national.mjs
+    --out <dir> [--years all|2007,…] [--states all|09,…] [--mirror <root>]
+    [--steps mirror,survey,build] [--redo]`. Per year it mirrors (the row's
+    defaults; exit 1 or 3 stops the year), surveys, then builds
+    `atlas-<y>-dp4.iso` and, if that is over the CD, `atlas-<y>-dp8.iso`;
+    a year over at 8 m is reported unshippable. Outcomes are kept in
+    `<out>/shp-national.json` so a rerun skips what succeeded, logs go in
+    `<out>/logs/`, one year's failure never stops the next, and it prints
+    the `dpMeters` edit for any year that shipped at another rung than its
+    row's. **The survey** (`bun scripts/atlas/tiger/survey-shp.ts --year
+    <y> --mirror <root> --out <report.json> [--states …]`) reads every
+    county of a year from the mirror and counts each condition the strict
+    reader fails on or counts, then runs the real `assembleShpCounty`; exit
+    1 when any county throws, which would end a national build after an
+    hour. It needs a mirror, so it is the driver's local step; the
+    workflow builds without it.
+
+  A disc without `meta.routing` draws only. The build runs in bounded memory
+  (0.5° buckets on disk, `scripts/atlas/tiger/buckets.ts`/`disc.ts`/
+  `street-pass.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
+  each part's bytes, stats totals, peak RSS). The committed CT fixture is a
+  statewide build: `test-fixtures/atlas-1992-ct-street.iso` (its pin
+  `test-fixtures/tiger/pins/atlas-1992-ct-street.json`).
+- **NHPN gap-year discs** (`atlas-1995`/`1997`/`1998`/`2004`, built by
+  `scripts/atlas/build-nhpn-edition.mjs`, published by `atlas-nhpn-disc.yml`):
+  the street layout, major roads only (no address shards, no towns: Find on
+  them searches the built-in towns). Each year's NHPN member is one entry of
+  an NTAD archive on `ntlrepository.blob.core.windows.net`, read with an HTTP
+  range and pinned by sha256 (`scripts/atlas/nhpn/sources.ts`; mirror
+  `<root>/nhpn/<year>/`). NHPN has no ramps, so a year routes only if its
+  topology measurement passed (`scripts/atlas/nhpn/measure-years.mjs` →
+  the committed `measurements.json`, which needs the TIGER 1999 mirror for
+  CT's and WY's ramps); a routable year is layered with every shared node a
+  junction (`junctions: "noded"`). National discs are 13–15 MB.
+- **TIGER build memory (the lima runner's 4,500 MiB cap).** National
+  **street** builds fit, every year measured: 2026-11-20 in `docker run
+  --platform linux/arm64 --memory=4500m --memory-swap=4500m` (Debian trixie +
+  Bun 1.4.2 + xorriso 1.5.6, `ATLAS_POOL` default 6, `--source uchicago`
+  from a `--cache`; M1 Pro host), the cgroup's `anon` peak (sampled every
+  2 s) was **2,889 MiB for 1992, 2,322 for 2000, 2,599 for 2006** (kernel
+  peak RSS 3,124 / 2,538 / 2,622 MiB), no OOM kill, each ISO byte-identical
+  to the one built before the fix. Single runs; expect a few hundred MiB of
+  noise between runs of the same code. Before it,
+  unlimited, the same builds peaked at 9,166 / 3,904 / 4,801 MiB: all in
+  `buildGraphFrom`, which kept a string key and an array per node and an
+  object and a `Uint8Array` per walk over 8.7M graph chains (1992). It is
+  typed arrays now (nodes are the chain ends sorted by (lon, lat, layer),
+  lines measured in one pass and written in a second), the `GraphSpool`'s
+  columns grow in blocks and go when the graph is built, and the graph
+  steps collect garbage between them. What remains is spread out: the
+  county pass ~2.2–2.6 GB (six counties in flight at once), street pass 2
+  ~2.6–2.7 GB, the graph ~2.0–3.1 GB, address shards ≤ 2 GB. **Measure in the container, not on macOS:** Bun on macOS never
+  hands freed pages back (they stay resident or are compressed), so its RSS
+  is a high-water mark of garbage (the 1992 build read 7.5 GB RSS and a
+  13.6 GB footprint) while Linux returns them within a second or two.
+  `ATLAS_MEM_DEBUG=1` (`scripts/atlas/tiger/mem-debug.ts`) prints an
+  `[atlas-mem]` line per stage with RSS, the kernel's peak, the cgroup's
+  `anon`, heap and typed-array memory, and each stage's worst county or
+  bucket; `=2` adds the most numerous object types. The address shards
+  stream their postings (`AddressShard3Builder`, `forEachLine` in
+  `disc.ts`): before that, a national 2006 build was OOM-killed on
+  California's 508 MB address NDJSON. Measure the cgroup's
+  `anon` (`/sys/fs/cgroup/memory.stat`), not Bun's RSS, when a stage grows.
+  **Shapefile years:** the national 2010 build at 8 m (the heaviest
+  shapefile year so far) measured 2026-11-20 in the same container shape
+  (Ubuntu noble + Bun 1.4.2 + xorriso 1.5.6, `ATLAS_POOL` 6, the NAS mirror
+  bind-mounted read-only) exits 0 with the cgroup's `anon` peak at
+  **3,942 MiB**, Bun's peak RSS 3,948 MB, and no OOM kill. `memory.peak`
+  reached the 4,500 MiB limit through page cache (`max` 1,713 reclaim events),
+  which is reclaimable. The peak is the county pass at Los Angeles (06037,
+  414,344 chains; its EDGES `.dbf` is 136 MB), where the DBF and SHP are
+  read whole with five other counties in flight. That leaves about 560 MiB from one run, against the few hundred MiB
+  runs vary by, so it is thin: if a later year runs out, lower `ATLAS_POOL`
+  before anything else. The container's disc matched the host build's parts
+  except one locality point's 17th digit of longitude, so its `places` part
+  was one byte smaller. Two host builds (4 m and 8 m) gave byte-identical
+  `places`; `localityPoint` uses `Math.cos` and `Math.hypot`, which come from
+  the platform's libm, so a Linux disc and a macOS disc can differ by that
+  digit. **On the workflow** shapefile years run at `ATLAS_POOL` 4
+  (`vintage-params.ts` `SHP_WORKFLOW_POOL`): four counties in flight leave
+  the largest county's read as it is with three others beside it instead
+  of five, against later years' larger counties and run-to-run variance.
+  Pool 4 is not measured; the county pass may take up to half as long
+  again (96 min at 6), well inside the job's 720 min. The heavy runner's
+  container now has 8 GB (per the controller, 2026-11-20); the figures
+  above are against the old 4,500 MiB cap.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
+
+**A disc built outside CI** (its sources only on a local machine: the 1980
+DIME files, the phone-directory dumps) is published without local R2
+credentials: attach `<pkg>.iso` and its build report `<pkg>.iso.json` to a
+prerelease tagged `disc-<pkg>` (`gh release create disc-<pkg> --prerelease
+…`), then `gh workflow run publish-staged-disc.yml -f package=<pkg>`. The run
+checks the ISO against the report's `bytes` and `sha256`, uploads it as the
+next channel version and flips `latest.json`. Delete the release afterwards.
 
 ## Deploy gotchas (learned the hard way)
 

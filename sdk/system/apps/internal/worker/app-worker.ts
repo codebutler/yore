@@ -1,3 +1,10 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
+import { propertyAt } from "../../../../std/record.ts";
+import { bindAudioAssets } from "../../../../platform/audio-assets.ts";
+import { fetchAudioAssets } from "../../../../platform/fetch-audio-assets.ts";
+import { bindCompressionHost, hasCompressionHost } from "../../../../platform/compression.ts";
+import { streamCompressionHost } from "../../../../platform/stream-compression.ts";
+import { bindAppWorkers } from "./worker-factories.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -49,7 +56,10 @@ import type {
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
+import { makeProgram } from "../../../program/internal/program.ts";
+import type { FolderName } from "../../../files.ts";
 import { deliverWorkerInput } from "./app-worker-input.ts";
+import { workerFolders } from "./worker-folders.ts";
 import {
   attachFramePatchMailbox,
   encodeFrameMessage,
@@ -132,8 +142,10 @@ const publishCompletedInputRound = (round: number, windowRef: WindowRef): void =
   if (!messages?.some((message) => message.kind === "patches") || !framePatchMailbox) return;
   const encoded = encodeFramePatchBundle(messages.map((message) => message.bytes));
   if (!encoded) return;
-  const first = messages[0]!.seq;
-  const last = messages.at(-1)!.seq;
+  const first = checkedInvariant(messages[0], "required messages[0]").seq;
+  const lastMessage = messages.at(-1);
+  if (!lastMessage) return;
+  const last = lastMessage.seq;
   const published = publishFramePatch(framePatchMailbox, first, last, round, windowRef, encoded);
   if (frameMailboxDebug)
     console.log(
@@ -186,9 +198,14 @@ function remoteWindowContext(appId: string): AppWindowContext {
     async mount(manifest: WindowManifest) {
       if (manifest.app !== appId)
         throw new Error(`Window app ${manifest.app} does not match ${appId}`);
+      // A document window's chrome (a DocumentCfg or a document kind's
+      // WindowDocument) is not proxied to a worker: refuse it, never drop it.
+      if (manifest.document != null)
+        throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
       // Only values cross: the callables and the toolkit objects stay here.
       const plain: Record<string, unknown> = { ...manifest };
-      for (const key of ["setup", "onClose", "body", "sheet", "document"]) delete plain[key];
+      for (const key of ["setup", "onClose", "body", "sheet", "document"])
+        Reflect.deleteProperty(plain, key);
       const { setup, onClose } = manifest;
       const reply = await call<{ ref: WindowRef; mirror: FrameMirror; fresh: boolean }>(
         "windows",
@@ -273,9 +290,9 @@ function unavailable(what: string): Error {
   return new Error(`${what} is not available in an app worker yet (#1973)`);
 }
 
-function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactoryContext {
-  const vfs: Record<string, (...args: unknown[]) => unknown> = Object.create(null);
-  for (const method of vfsMethods) {
+function remoteContext(appId: string, environment: InitEnvironment): AppFactoryContext {
+  const vfs = Object.create(null) as Record<string, (...args: unknown[]) => unknown>;
+  for (const method of environment.vfsMethods) {
     vfs[method] =
       method === "watch"
         ? () => {
@@ -283,8 +300,26 @@ function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactory
           }
         : (...args: unknown[]) => call("vfs", method, args);
   }
+  // The named folders are synchronous: answered here from the page's table,
+  // never as a call (which would hand the app a Promise for a path).
+  const folders = workerFolders(environment);
+  vfs.folder = (name) => folders.folder(name as FolderName);
+  vfs.appDataFolder = (id) => folders.appDataFolder(id as string);
+  vfs.appDataRoot = () => folders.appDataRoot();
   return Object.freeze({
     appId,
+    // The app as a program; its end is the page's quit of this app. The
+    // worker has no manifest label, so its title is the app id.
+    program: makeProgram({
+      title: appId,
+      path: "",
+      app: appId,
+      end: () => {
+        void call("apps", "quitApp", [appId]).catch((error: unknown) => {
+          console.error("[app-worker] Program.end quit failed:", appId, error);
+        });
+      },
+    }),
     windows: remoteWindowContext(appId),
     vfs: Object.freeze(vfs) as unknown as AppVfs,
     catalog: Object.freeze({
@@ -416,7 +451,7 @@ function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
       if (typeof name !== "string") return undefined;
       if (name === "APPS") return apps;
       if (APP_RUNTIME_CALLS.has(name)) return (...args: unknown[]) => call("apps", name, args);
-      const read = mirrored[name];
+      const read = propertyAt(mirrored, name);
       if (read) return read;
       return () => refuse(name);
     },
@@ -426,12 +461,43 @@ function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
 // ── Messages ──────────────────────────────────────────────────────────
 
 let instance: AppInstance | null = null;
+let releaseAppWorkers: (() => Promise<void>) | null = null;
+let releaseAppAudioAssets: (() => void) | null = null;
+let releaseAppCompression: (() => void) | null = null;
+
+async function releaseAppServices(): Promise<void> {
+  try {
+    await releaseAppWorkers?.();
+  } finally {
+    releaseAppAudioAssets?.();
+    releaseAppCompression?.();
+  }
+}
+
+async function releaseServicesAfterFailure(error: unknown): Promise<never> {
+  try {
+    await releaseAppServices();
+  } catch (retirement) {
+    throw new AggregateError([error, retirement], "App and nested worker teardown failed");
+  }
+  throw error;
+}
 
 async function handleRpc(method: string, args: readonly unknown[]): Promise<unknown> {
   if (!instance) throw new Error("app worker has no instance yet");
-  const target = (instance as unknown as Record<string, unknown>)[method];
-  if (typeof target !== "function") throw new Error(`app instance has no ${method}`);
-  return (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
+  let result: unknown;
+  try {
+    const target = (instance as unknown as Record<string, unknown>)[method];
+    if (typeof target !== "function") throw new Error(`app instance has no ${method}`);
+    result = await (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
+  } catch (error) {
+    if (method === "onQuit") return releaseServicesAfterFailure(error);
+    throw error;
+  }
+  // App teardown owns every nested service thread, including work which a
+  // view failed to retire. The outer host awaits this RPC before termination.
+  if (method === "onQuit") await releaseAppServices();
+  return result;
 }
 
 async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Promise<void> {
@@ -444,8 +510,11 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   traceEnabled = message.environment.storage.some(
     ([key, value]) => key === APP_WORKER_TRACE_DEBUG && value === "1",
   );
-  const context = remoteContext(message.app, message.environment.vfsMethods);
+  const context = remoteContext(message.app, message.environment);
   bindSeams(message.environment, context);
+  if (!hasCompressionHost()) releaseAppCompression = bindCompressionHost(streamCompressionHost);
+  releaseAppAudioAssets = bindAudioAssets(fetchAudioAssets);
+  releaseAppWorkers = bindAppWorkers();
   const started = performance.now();
   const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
   dbg("imported", message.entry, `${(performance.now() - started).toFixed(1)}ms`);
@@ -464,9 +533,15 @@ function handleMessage(message: MainMessage): void {
       post({ kind: "pong", to: message.seq });
       return;
     case "init":
-      void handleInit(message).catch((error: unknown) => {
-        post({ kind: "reply", to: message.seq, error: String((error as Error)?.stack ?? error) });
-      });
+      void handleInit(message)
+        .catch((error: unknown) => releaseServicesAfterFailure(error))
+        .catch((error: unknown) => {
+          post({
+            kind: "reply",
+            to: message.seq,
+            error: String((error as { stack?: unknown } | null | undefined)?.stack ?? error),
+          });
+        });
       return;
     case "frame-mailbox":
       framePatchMailbox = attachFramePatchMailbox(message.buffer);
@@ -490,7 +565,7 @@ function handleMessage(message: MainMessage): void {
             post({
               kind: "reply",
               to: message.seq,
-              error: String((error as Error)?.message ?? error),
+              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
             }),
         );
       return;
@@ -520,7 +595,9 @@ function handleMessage(message: MainMessage): void {
           for (const { event, route } of message.events)
             response = deliverWorkerInput(
               () => remote.root.deliverEvent(event, route),
-              (error) => console.warn("[apps-worker] input handler aborted", error),
+              (error) => {
+                console.warn("[apps-worker] input handler aborted", error);
+              },
             );
         flushStarted = wallMs();
         remote?.root.flush();
@@ -550,7 +627,9 @@ function handleMessage(message: MainMessage): void {
         if (remote)
           response = deliverWorkerInput(
             () => remote.root.deliverWindowKey(message.sample),
-            (error) => console.warn("[apps-worker] window key handler aborted", error),
+            (error) => {
+              console.warn("[apps-worker] window key handler aborted", error);
+            },
           );
         flushStarted = wallMs();
         remote?.root.flush();
@@ -572,7 +651,9 @@ function handleMessage(message: MainMessage): void {
       const started = wallMs();
       const response = deliverWorkerInput(
         () => (remote?.root.runCommand(message.path) ? { type: "consume" } : { type: "ignored" }),
-        (error) => console.warn("[apps-worker] command handler aborted", error),
+        (error) => {
+          console.warn("[apps-worker] command handler aborted", error);
+        },
       );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
@@ -587,7 +668,9 @@ function handleMessage(message: MainMessage): void {
           remote?.root.menuEvent(message.kind, message.token)
             ? { type: "consume" }
             : { type: "ignored" },
-        (error) => console.warn("[apps-worker] menu handler aborted", error),
+        (error) => {
+          console.warn("[apps-worker] menu handler aborted", error);
+        },
       );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
@@ -635,12 +718,26 @@ scope.onmessage = ({ data }) => {
   try {
     handleMessage(data);
   } catch (error) {
-    post({ kind: "fault", message: String((error as Error)?.stack ?? error) });
+    post({
+      kind: "fault",
+      message: String((error as { stack?: unknown } | null | undefined)?.stack ?? error),
+    });
   }
 };
 scope.onerror = (event) => {
-  post({ kind: "fault", message: String(event.error?.stack ?? event.message) });
+  post({
+    kind: "fault",
+    message: String(
+      // oxlint-disable-next-line typescript/no-base-to-string -- Preserve worker fault reporting for non-Error stack values.
+      (event.error as { stack?: unknown } | null | undefined)?.stack ?? event.message,
+    ),
+  });
 };
 scope.onunhandledrejection = (event) => {
-  post({ kind: "fault", message: String((event.reason as Error)?.stack ?? event.reason) });
+  post({
+    kind: "fault",
+    message: String(
+      (event.reason as { stack?: unknown } | null | undefined)?.stack ?? event.reason,
+    ),
+  });
 };

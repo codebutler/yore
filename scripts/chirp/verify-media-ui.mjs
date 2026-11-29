@@ -6,6 +6,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox"],
 });
 const page = await browser.newPage();
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`http://localhost:${port}/?user=Picposter&mocknet=1`, { waitUntil: "load" });
@@ -27,9 +28,15 @@ const ok = await page.evaluate(async () => {
   cnv.width = 240;
   cnv.height = 160;
   const ctx = cnv.getContext("2d");
+  if (!ctx) throw new Error("Chirp media fixture has no 2D canvas context");
   ctx.fillStyle = "#c47";
   ctx.fillRect(0, 0, 240, 160);
-  const src = await new Promise((r) => cnv.toBlob(r, "image/png"));
+  /** @type {Promise<Blob|null>} */
+  const blobPromise = new Promise((r) => {
+    cnv.toBlob(r, "image/png");
+  });
+  const src = await blobPromise;
+  if (!src) throw new Error("Chirp media fixture PNG encoding failed");
   const prepared = await media.prepareImage(src, 320);
   await store.putMedia(prepared.hash, {
     blob: prepared.blob,
@@ -50,11 +57,15 @@ if (!ok) throw new Error("post-with-media failed");
 await page.waitForSelector('.yore-window[app="chirp"] .chirp-post-media', { timeout: 5000 });
 await page.waitForFunction(
   () => {
+    const w = document.querySelector('.yore-window[app="chirp"]');
+    /** @type {unknown} */ const root = w ? Reflect.get(w, "$root") : undefined;
+    if (root != null && !(root instanceof Element) && !(root instanceof DocumentFragment))
+      throw new TypeError("Chirp probe requires a DOM window root");
     const img =
-      document
-        .querySelector('.yore-window[app="chirp"]')
-        ?.$root?.querySelector?.(".chirp-post-media") ||
+      root?.querySelector(".chirp-post-media") ||
       document.querySelector('.yore-window[app="chirp"] .chirp-post-media');
+    if (img && !(img instanceof HTMLImageElement))
+      throw new TypeError("Chirp media element is not an image");
     return img && img.complete && img.naturalWidth > 0;
   },
   { timeout: 5000 },

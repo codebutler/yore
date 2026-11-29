@@ -25,7 +25,9 @@ export function create(context: AppFactoryContext) {
     },
     (window) => buildInternalsView(window),
     {
-      onQuit: (view) => view.dispose(),
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
 }

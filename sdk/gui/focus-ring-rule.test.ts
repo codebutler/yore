@@ -63,12 +63,13 @@ describe("focus ring rule", () => {
         for (const match of text.matchAll(CALL)) {
           const open = text.indexOf("(", match.index);
           if (/\.outline\(/.test(argument(text, open)))
-            offenders.push(`${name}:${line(text, match.index)}`);
+            offenders.push(`${name}:${String(line(text, match.index))}`);
         }
         if (name.startsWith("sdk/platform/renderer/")) {
           for (const match of text.matchAll(RECIPE)) {
             const body = block(text, text.indexOf("{", match.index));
-            if (/\boutline:/.test(body)) offenders.push(`${name}:${line(text, match.index)}`);
+            if (/\boutline:/.test(body))
+              offenders.push(`${name}:${String(line(text, match.index))}`);
           }
         }
       }

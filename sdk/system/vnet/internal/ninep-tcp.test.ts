@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Unit tests for the 9P/TCP frame splitter (sdk/system/vnet/internal/ninep-tcp.js). The full
 // listener + server round-trip is covered in sdk/system/vnet/internal/services.test.js against
 // the real tcpip.js stack.
@@ -6,7 +5,7 @@ import { test, expect, describe } from "bun:test";
 import { createNinePFramer } from "./ninep-tcp.ts";
 
 /** Build a fake 9P frame of `size` total bytes (size header included). */
-function frame(size, fill = 0xab) {
+function frame(size: number, fill = 0xab): Uint8Array {
   const f = new Uint8Array(size);
   new DataView(f.buffer).setUint32(0, size, true);
   f.fill(fill, 4);
@@ -15,7 +14,7 @@ function frame(size, fill = 0xab) {
 
 describe("createNinePFramer", () => {
   test("whole frame in one chunk", () => {
-    const got = [];
+    const got: Uint8Array[] = [];
     const feed = createNinePFramer(
       (f) => got.push(f),
       () => {
@@ -28,7 +27,7 @@ describe("createNinePFramer", () => {
   });
 
   test("frame split across many chunks", () => {
-    const got = [];
+    const got: Uint8Array[] = [];
     const feed = createNinePFramer(
       (f) => got.push(f),
       () => {},
@@ -40,7 +39,7 @@ describe("createNinePFramer", () => {
   });
 
   test("two frames coalesced in one chunk", () => {
-    const got = [];
+    const got: Uint8Array[] = [];
     const feed = createNinePFramer(
       (f) => got.push(f),
       () => {},
@@ -57,7 +56,7 @@ describe("createNinePFramer", () => {
   });
 
   test("partial size header waits for more bytes", () => {
-    const got = [];
+    const got: Uint8Array[] = [];
     const feed = createNinePFramer(
       (f) => got.push(f),
       () => {},
@@ -86,7 +85,7 @@ describe("createNinePFramer", () => {
 
   test("oversized frame is a desync and framer goes dead", () => {
     let err = null;
-    const got = [];
+    const got: Uint8Array[] = [];
     const bad = new Uint8Array(8);
     new DataView(bad.buffer).setUint32(0, 64 * 1024 * 1024, true);
     const feed = createNinePFramer(

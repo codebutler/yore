@@ -155,7 +155,7 @@ draws them in.
 - **Rename** with `F2` or a double-click on a row, then `Enter` (or click
   away) to keep it or `Escape` to cancel. Renaming goes through the same
   rules as **(Name)** in Properties: a refused name says why, and every
-  reference in code follows — `names.options` in its form, and
+  reference in code follows — `names.items(…)` in its form, and
   `Forms.Book.names` in other forms and modules (see **Rename Symbol** under
   Code). Its event handlers keep their names: a handler is a method like any
   other, wired to the control in **Events**.
@@ -222,8 +222,7 @@ selected control — or on the form itself when nothing is selected.
   merge over the looks you designed here. Uncheck the look in **State Looks**,
   or right-click one of its rows and choose **Remove … Look**, to take it away.
 - **Font** sets the face, size, bold, italic and underline together: press
-  the button at the end of the row. **Options** (ListView, Select) opens a
-  box where you type one option per line. **Picture** (Image)
+  the button at the end of the row. **Picture** (Image)
   takes a file path — type one, or press the button beside it to browse.
   These pop-ups show your change as you make it; **OK** keeps it and
   **Cancel** or `Escape` puts it back.
@@ -327,9 +326,10 @@ reads and writes.
 - **Checkbox** — an on/off option (`checkbox1`, …).
 - **Radio** — one of a set of choices (VB's OptionButton; `radio1`, …).
   The Radios in one container are one set.
-- **Select** — a drop-down list (`select1`, …): its **Options**, one per
-  line, or entries with values set from code.
-- **ListView** — a list of options to pick one of (`listView1`, …).
+- **Select** — a drop-down list (`select1`, …): its **Items** bound to a
+  list, as a ListView's are (see Select below).
+- **ListView** — a list to pick one of (`listView1`, …): its **Items**
+  bound to a list (see ListView below).
 - **Slider** — a thumb between Min and Max with a Value (VB's scroll bars;
   `slider1`, …). **Orientation** stands it up: Min is then at the bottom
   and Max at the top, like a volume fader, and the Up and Right arrow keys
@@ -446,8 +446,9 @@ called anything.
   (`"left"`, `"right"`, `"middle"`), `e.buttons` (the ones held down),
   `e.x`/`e.y` in pixels from the control's corner, and the same four
   modifiers. A value change carries the new value: an Input's **Input**
-  has `e.value`, a ListView's **Change** `e.id`, a Checkbox's
-  `e.checked`. The form's own events are the same values its window
+  has `e.value`; on a ListView's **Change** read the list's
+  `selectedItem` for the picked item (its `e.value` is the row's internal
+  key); a Checkbox's `e.checked`. The form's own events are the same values its window
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
   **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
   whose `e.arg` is what showDialog(arg) was given. Every event's
@@ -634,13 +635,17 @@ called anything.
   chain: `label1.text("Done").tooltip("Finished at %(time)")`.
 - Methods: `input1.focus()`, `button1.move(left, top)` (or with width and
   height), `button1.bringToFront()` and `sendToBack()`.
-- **Options.** A ListView's or Select's `options` is its List of texts
-  (assign a whole list: `listBox1.options = ["a", "b"]`); `addOption(text)`,
-  `insertOption(index, text)`, `setOption(index, text)`,
-  `removeOptionAt(index)`, `clearOptions()`, `getOption(index)`,
-  `getOptionCount()` and `indexOfOption(text)` change or read one.
-  `selectedIndex` is the selected option's index and `selectedOption` its
-  text — both **`null`** when nothing is selected.
+- **Items.** A ListView shows its **Items**: bind the row to a list or a
+  cell holding one (`Items ← names`, with `names` a tray Signal), and the
+  list follows the cell. In code, `listView1.items(["a", "b"])` (or
+  `items(names)`) fills it the same way; a new list in the cell is a
+  change, so set `names.value = names.value + ["c"]` rather than adding to
+  the list in place. `selectedItem` is the picked item and `selectedIndex`
+  its place — both **`null`** when nothing is picked. A pick made in code
+  (`listView1.selectedIndex = 1`) is a pick too: a **Selected** row bound
+  to a cell follows it, though only the user's raise SelectionChange.
+- **A Select** is filled the same way: `select1.items(["Small", "Medium"])`,
+  with `selectedItem` and `selectedIndex` as a ListView's.
 - [Help's API Reference](help://ref:gui/toolkit) has every control's page:
   every property, method and event, with examples.
 - **The desktop library is imported.** Each desktop class comes from the
@@ -937,7 +942,7 @@ Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
   class Main is Form {
     saveButtonClick(e as PressSample(of Button)) {
       status.text = "Saved"                    // this form's control
-      Forms.Log.entries.addOption("saved")     // another form's
+      Forms.Log.lastSaved.text = "Saved"       // another form's
     }
   }
   ```
@@ -1056,16 +1061,18 @@ the UserControl's class, with its own controls and fields.
   something the form keeps, or a call to a moved control's method, stops
   the command, which names it.
 - **Libraries and packs:** a library's UserControls, and those of the
-  packs in `Library/Wrench/Controls`, are in the Toolbox too (see
+  packs in `Library/wrench/Controls`, are in the Toolbox too (see
   Libraries).
 
 ## Libraries
 
 A project uses another project's code by importing it, with Wren's own
-`import` and the other project's file:
+`import` and the other project's file. A library kept in your library
+folder (`Library/wrench/Libraries`, where Wrench puts the Card Table Library
+the card games use) is named with `@libraries/` and its file name:
 
 ```wren
-import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
+import "@libraries/Contacts.wrench" for Contacts
 ```
 
 - The import line is the reference: there is no list of libraries anywhere
@@ -1080,7 +1087,7 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
   Its controls stay the library's; to change it, open the library. A
   library UserControl named like the project's own, or like another
   library's, is marked on its import line and stops Start there.
-- **Controls packs.** Every project in `Library/Wrench/Controls` is a pack:
+- **Controls packs.** Every project in `Library/wrench/Controls` is a pack:
   its UserControls are in every project's Toolbox, under the pack's name,
   whether the project imports it or not. Placing one on a form adds the
   import line to that form's code (`import ".../Controls/Review
@@ -1089,11 +1096,12 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
   Undo takes the control away; the import line stays, as code. A pack
   saved, added or removed shows in the Toolbox at once. The Dinner Review
   sample places Rating and Scale from the Review Controls pack.
-- The path is the library's file. It can be relative to the importing
+- The path is the library's file. `@libraries/…` is a file in your library
+  folder, from any project. Any other path can be relative to the importing
   file (`import "Contacts.wrench"`, `import "../Libraries/Contacts.wrench"`),
   and a library's own imports are relative to the library. A project that
-  has not been saved yet is a draft in `Library/Wrench/Drafts`, so a relative path
-  is relative to that; an absolute path works from anywhere.
+  has not been saved yet is a draft in `Library/wrench/Drafts`, so a relative path
+  is relative to that; an absolute path and `@libraries/…` work from anywhere.
 - A library can import other libraries. Two imports of one file, however
   they spell its path, are the same library.
 - A missing file, a file that is not a project, or a name the library does
@@ -1342,7 +1350,7 @@ right-click.
 - `System.print` writes to the **Immediate** window. Its command line runs a
   line of Wren inside the running program, between events:
   `Forms.Form1.input1.value = "hi"` changes the live form, and a bare
-  expression (`Forms.Form1.listBox1.options.count`) prints its value. It runs at
+  expression (`Forms.Form1.listView1.rowCount`) prints its value. It runs at
   the program's top level: `this` means nothing there, so reach a form as
   `Forms.Form1` and its controls through it. In break mode it runs in the
   stopped method, where the form's controls are members again. The command
@@ -2065,25 +2073,37 @@ Open the sample, press `Ctrl/⌘-;`, and all three pass.
 ## Data binding
 
 A property can follow a value instead of holding one. Select a control,
-click a row's value in Properties and type `=`, or pick **Edit Formula…**:
+right-click a row in Properties and pick **Bind to…** to choose what it
+follows by clicking (the binding editor below), or type `=` in the row's
+value, or pick **Set Expression…** (**Edit Expression…** once it is bound):
 the row takes a Wren expression in the form's scope — `left.value < todos.value.count`,
 `rolodex.selection.value.name` — and shows it as `← formula`. While the
 program runs the row re-reads its formula whenever anything it read
 changes (a cell, a Store, another bound row); nothing in the handlers
 pushes values around. A row whose control can write back (an Input's
-Value, a Checkbox's Checked, a Slider's Value) can be **two-way** (`↔`,
-the popover's second button): typing or ticking writes the cell the
-formula names. Every row but (Name), Tab Index and the design-only flags
+Value, a Checkbox's Checked, a Slider's Value) can be **two-way** (tick
+**Link (two-way)** in the popover; the row then shows `↔`): typing or
+ticking writes the cell the formula names. Every row but (Name), Tab Index and the design-only flags
 binds. A formula is checked as code is: a name the form does not have, a
 type the row cannot take, and a cycle (`a` reads `b` reads `a`) show in
 Problems before you run.
 
 The binding editor offers **Source and transform**: choose a **Source
-object** and **Property** from the form's controls, components or current
-repeater item. A Signal or Computed offers its **Value**. Turn on
-**Transform value** to apply an expression such as `value * 2` or
-`"%(value) items"`; `value` is the selected source's current value.
-Transforms are one-way; direct bindings to writable signals can be two-way.
+object** from the form's controls, components or current repeater item,
+then what it holds. A component can be the source itself — a Store for a
+list's Items, a Signal for its value — and a level below it, a **Field**,
+steps through a cell into a record's fields, so a detail field bound to the
+picked contact's name is `contacts` ▸ `selection` ▸ `name`
+(`contacts.selection.value.name`), picked rather than typed. The picker
+knows what the row takes: an **Items** row a list, a **Selected** row a
+writable cell holding the list's item, any other row its own type. What
+fits comes first and is what an object's pick starts on; the rest is
+dimmed but can still be chosen (a transform may make it fit), and `›`
+marks a choice with a fit below it. Turn on **Transform value** to apply
+an expression such as `value * 2` or `"%(value) items"`; `value` is the
+selected source's current value. Transforms are one-way; a direct binding
+to a writable cell can be two-way (**Link (two-way)**; a Selected row
+starts linked and offers no transform).
 
 Choose **Custom expression** for a formula involving several sources or
 other Wren code. Existing custom expressions open in that mode unchanged.
@@ -2131,7 +2151,11 @@ starts as, `Type` what it holds (`List(of Todo)`), and code reads
 other values (`todos.value.count`), read with `.value`, never set. A
 **Timer** ticks (Interval, Enabled; its Tick is an event in Properties). A
 **Store** and a **Share** are below. Components are made when the form
-loads, in the strip's order, before Load runs, and let go when it unloads.
+loads, in the strip's order, before Load runs, and let go when it unloads:
+newest first, each the way its kind lets go (a Timer is cancelled, a Store
+writes its pending save, a Share leaves its session). From the moment the
+form starts unloading until its components are gone, none of them raises an
+event to the form — a Timer due during the Store's last save does not tick.
 
 ### Records
 
@@ -2142,6 +2166,32 @@ project generates: `Contact` with fields `name as String` and
 fields, `data` the plain shape and `Contact.from(data)` back, and
 **rules** — `when ⇒ message` lines such as `email.value.contains("@") ⇒ An email needs an @.` —
 that `problems` lists and `valid` sums up.
+
+### ListView
+
+A **ListView** (Toolbox ▸ Lists) is the list to reach for. Bind its
+**Items** to a list, a cell holding one or a Store, and link **Selected**
+two ways to a cell (a Store's `selection`): picking a row writes the cell,
+setting the cell picks the row. Items is the only way to fill one: a
+fixed list is a formula holding a list literal (`["Small", "Medium",
+"Large"]`), and two equal texts are two rows. With nothing inside it, each
+row shows its item's text (a Record's is its fields; give it a row template
+for anything else). Drop controls into it to make the row template, exactly as in a
+Repeater below: each row is drawn as you placed it, with the list's hover
+and pick. **ItemDoubleClick** comes with a double-click or Enter on the
+picked row; read the Selected cell for its item. None of this needs code.
+
+### Select
+
+A **Select** (Toolbox ▸ Lists) is a drop-down list filled exactly as a
+ListView is: bind its **Items** to a list, a cell holding one or a Store
+(a fixed list is a list literal, `["Small", "Medium", "Large"]`), and link
+**Selected** two ways to a cell. With nothing inside it, each row of the
+open list shows its item's text; drop controls into it to make the row
+template (a Text bound to `item.name`, say). Closed, it shows the picked
+item's row — its text, or the template as you placed it — and nothing
+while no item is picked. **Change** comes when the user picks a row; read
+`selectedItem`, or the Selected cell, for its item. None of this needs code.
 
 ### Repeater
 
@@ -2167,17 +2217,20 @@ numerically.
 For records, set **Source** to **Items binding**, then bind the DataTable's
 **Items** row in Properties to a list, Signal, Computed or Store. In each
 column enter a **Cell formula** such as `item.name.value`; it can read `item`
-and `index` and updates when its dependencies change. **Sort by** can use a
-different value from the displayed cell, for example a numeric size behind
-formatted text. Bind **Selected** two-way to a cell if clicking a row should
-write the selected item. Records keep their row identity as Items changes or
-the user sorts the table. **Remember layout as** gives the table a key for
+and `index` and updates when its dependencies change. **Sort by** can use a different value
+from the displayed cell, for example a numeric size behind formatted text.
+Bind **Selected** to a cell (Bind to… offers the cells that hold an item) if
+clicking a row should write the selected item: it is linked both ways, so
+setting the cell picks the row. Records keep their row identity as Items
+changes or the user sorts the table. In code the same table fills with
+`people.items(contacts.items) {|c| {"cells": [c.name.value]} }`, and `selectedItem`
+is the picked row's item. **Remember layout as** gives the table a key for
 saving column order, widths and sort choice across runs.
 
 If the data already lives in a **Store** component, select the DataTable and
 click **Connect Store…**. Pick the Store: Wrench creates a column for each of
 its Record's fields and binds **Items** and **Selected** to the Store in one
-undoable step. **Edit Store Data…** opens the same starting-data editor used
+undoable step. **Edit Default Data…** opens the same starting-data editor used
 by the Store component. You can still adjust the table columns separately;
 connect to the same Store again after changing the Record's fields to refresh
 the columns while keeping settings for fields that remain.
@@ -2193,7 +2246,10 @@ Selected to it and bind detail fields to `store.selection.value.name`),
 running form's **History** (Undo, Redo and the History panel are in the
 run window's title palette; `transact(label) { … }` makes several one).
 **Persist** names a file: the Store reads it as it loads, saves after
-each change, and reloads when another program writes it.
+each change, and reloads when another program writes it. A name with no
+leading `/` (`Favorites.json`) is a file in the program's own data folder:
+an app's (`Files.appDataFolder` of its app id), or, for a run in Wrench, a
+folder named after the project in the scripting service's data folder.
 
 ### Sharing a Store (Share)
 
@@ -2236,30 +2292,34 @@ Three properties turn it on: **Draggable** — the user can drag the control
 too) — and **Drop Filter**, what it takes: **Any**, **Widgets** (a dragged
 control) or **Files** (from Filer). A drag carries the dragged control's
 **dragData** (null unless code sets it); the target sees the control itself
-as `e.dragSource`. With two ListViews, and `fruit`'s DragStart and
-DragEnd and `basket`'s Drop wired in their Events:
+as `e.dragSource`. With two ListViews whose **Items** are the tray Signals
+`fruitItems` and `basketItems`, and `fruit`'s DragStart and DragEnd and
+`basket`'s Drop wired in their Events:
 
 ```wren
 import "gui/toolkit" for DragStartSample, DropSample, DragEndSample
 import "gui/lists" for ListView
 
 fruitDragStart(e as DragStartSample(of ListView)) {
-  if (fruit.selectedOption == null) return e.preventDefault()
-  fruit.dragData = fruit.selectedOption
+  if (fruit.selectedItem == null) return e.preventDefault()
+  fruit.dragData = fruit.selectedItem
 }
 basketDrop(e as DropSample(of ListView)) {
-  if (e.data is String) basket.addOption(e.data)
+  if (e.data is String) basketItems.value = basketItems.value + [e.data]
 }
 fruitDragEnd(e as DragEndSample(of ListView)) {
-  if (e.dropped) fruit.removeOptionAt(fruit.selectedIndex)
+  if (!e.dropped) return
+  var rest = fruitItems.value.toList
+  rest.removeAt(fruit.selectedIndex)
+  fruitItems.value = rest
 }
 ```
 
 - A press on a Draggable control drags once it moves a few pixels, so a
   plain click stays a click. A dashed outline of the control follows the
   pointer: accent while it is over something that takes it, dim otherwise.
-  Mouse events stop while it drags. (A ListView picks the row you press, so
-  the row a drag starts on is `selectedIndex` in DragStart.)
+  Mouse events stop while it drags. (A Draggable ListView picks the row you
+  press, so the item a drag starts on is `selectedItem` in DragStart.)
 - The **target** is the innermost control under the pointer whose Allow
   Drop is on and whose Drop Filter takes the drag, else the form if its own
   AllowDrop is on. The properties decide it at once — no code is asked — so
@@ -2286,13 +2346,14 @@ fruitDragEnd(e as DragEndSample(of ListView)) {
 **Files from Filer.** Drag files from Filer onto a control or form that
 takes files while the program runs and it gets **Drop(e)** with `e.paths`,
 the list of their full paths (empty for a control's drag, and `e.dragSource`
-null for files). Wired to the form's Drop:
+null for files). Wired to the form's Drop, with the `dropped` list's
+**Items** the tray Signal `droppedPaths`:
 
 ```wren
 import "gui/toolkit" for DropSample
 
 formDrop(e as DropSample) {
-  for (path in e.paths) dropped.addOption(path)
+  droppedPaths.value = droppedPaths.value + e.paths
 }
 ```
 
@@ -2663,7 +2724,7 @@ Shipped Wrench apps appear under `/Apps` as `.wap` files. They launch from
 Start or Filer and open for editing in the **Installed Apps** tab. Filer's
 **Open With** menu also offers Text for raw YAML. A `Help.md` resource inside
 the project supplies its Help page. Shared library projects live under
-`Library/Wrench/Libraries` or `Library/Wrench/Controls`; existing files at
+`Library/wrench/Libraries` or `Library/wrench/Controls`; existing files at
 those paths are left alone.
 
 ### Apps
@@ -2672,7 +2733,7 @@ those paths are left alone.
   persistence. Its resizable SplitView, Toolbar and StatusBar surround linked
   detail fields and a modal editor. The title palette imports/exports JSON and
   prints the contact form or a multipage directory. Opening it installs
-  **Contacts Library** in `Library/Wrench/Libraries` when absent.
+  **Contacts Library** in `Library/wrench/Libraries` when absent.
 - **Tasks (Form)** uses records, a Store and a Repeater for tasks and daily
   habits. It includes streaks, persistence, undo/redo and optional YoreLink
   sharing. **Tasks (Code)** has the same UI and features, built entirely in code.
@@ -2688,7 +2749,7 @@ those paths are left alone.
   document, with undo, sharing and SVG export.
 - **Dinner Review** places Rating, Scale and slotted Card controls from
   **Review Controls**. Each Rating has independent state and raises Changed
-  events. Opening it installs the pack in `Library/Wrench/Controls` when absent.
+  events. Opening it installs the pack in `Library/wrench/Controls` when absent.
 - **Tic-Tac-Toe** starts with local two-player play; Host and Join share a
   board through YoreLink. Local returns to an independent board.
 - **Chat Room** offers the Buzz chat service or a raw YoreNet channel in one

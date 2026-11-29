@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { terminalIO } from "./terminal-io.ts";
 
@@ -8,7 +9,7 @@ test("terminal lines survive byte boundaries and an unfinished final line", asyn
   const io = terminalIO(
     ["Ada"],
     {
-      read: async () => chunks.shift() ?? null,
+      read: () => fixturePromise(() => chunks.shift() ?? null),
     },
     { write: (bytes) => written.push(bytes) },
   );

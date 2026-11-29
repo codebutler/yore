@@ -3,7 +3,9 @@
 export async function verifyTerminalSelection() {
   const { init, Terminal } = await import("/vendor/ghostty/ghostty.mjs");
   await init();
+  /** @type {string[]} */
   const checks = [];
+  /** @type {{cursorBlink:boolean,ms:number}[]} */
   const latencies = [];
   const frame = () => new Promise(requestAnimationFrame);
   for (const cursorBlink of [false, true]) {
@@ -23,14 +25,36 @@ export async function verifyTerminalSelection() {
     });
     term.open(host);
     const canvas = host.querySelector("canvas");
+    if (!canvas) throw new Error("Ghostty canvas is missing");
     const ctx = canvas.getContext("2d");
-    const { width: cw, height: ch } = term.renderer.getMetrics();
+    if (!ctx) throw new Error("Ghostty 2d context is missing");
+    const renderer = /** @type {unknown} */ (term.renderer);
+    if (
+      !renderer ||
+      typeof renderer !== "object" ||
+      !("getMetrics" in renderer) ||
+      typeof renderer.getMetrics !== "function"
+    )
+      throw new Error("Ghostty metrics ABI is unavailable");
+    const metrics = /** @type {unknown} */ (Reflect.apply(renderer.getMetrics, renderer, []));
+    if (
+      !metrics ||
+      typeof metrics !== "object" ||
+      !("width" in metrics) ||
+      typeof metrics.width !== "number" ||
+      !("height" in metrics) ||
+      typeof metrics.height !== "number"
+    )
+      throw new Error("Ghostty cell metrics are missing");
+    const cw = metrics.width,
+      ch = metrics.height;
     let renders = 0;
     let renderedAt = 0;
     const off = term.onRender(() => {
       renders++;
       renderedAt = performance.now();
     });
+    /** @param {string} type @param {number} col @param {number} row @param {number} [buttons] */
     const send = (type, col, row, buttons = 1) => {
       const rect = canvas.getBoundingClientRect();
       canvas.dispatchEvent(
@@ -43,6 +67,7 @@ export async function verifyTerminalSelection() {
         }),
       );
     };
+    /** @param {number} col @param {number} row */
     const color = (col, row) =>
       [
         ...ctx.getImageData(
@@ -52,12 +77,15 @@ export async function verifyTerminalSelection() {
           1,
         ).data,
       ].join(",");
+    /** @param {boolean} ok @param {string} label */
     const check = (ok, label) => {
-      if (!ok) throw Error(`cursorBlink=${cursorBlink}: ${label}`);
-      checks.push(`cursorBlink=${cursorBlink}: ${label}`);
+      if (!ok) throw Error(`cursorBlink=${String(cursorBlink)}: ${label}`);
+      checks.push(`cursorBlink=${String(cursorBlink)}: ${label}`);
     };
     try {
-      term.write(Array.from({ length: 18 }, (_, i) => `row ${i} terminal selection\r\n`).join(""));
+      term.write(
+        Array.from({ length: 18 }, (_, i) => `row ${String(i)} terminal selection\r\n`).join(""),
+      );
       await frame();
       await frame();
       send("mousedown", 2, 3);
@@ -69,15 +97,25 @@ export async function verifyTerminalSelection() {
       latencies.push({ cursorBlink, ms: renderedAt - start });
       check(renders > 0, "drag schedules a frame without terminal output");
       check(color(35, 4) === "51,102,153,255", "drag paints selected cells");
-      check(
-        term.getSelection().includes("row 4 terminal selection"),
-        "selection text matches the drag",
-      );
+      const selection = /** @type {unknown} */ (term.getSelection());
+      if (typeof selection !== "string") throw new Error("Ghostty selection is not text");
+      check(selection.includes("row 4 terminal selection"), "selection text matches the drag");
       renders = 0;
       for (let col = 31; col <= 60; col++) send("mousemove", col, 6);
       await frame();
       check(renders === 1, "mouse bursts coalesce into one render");
-      check(term.getSelectionPosition().end.x === 61, "coalesced frame uses the latest endpoint");
+      const position = /** @type {unknown} */ (term.getSelectionPosition());
+      if (
+        !position ||
+        typeof position !== "object" ||
+        !("end" in position) ||
+        !position.end ||
+        typeof position.end !== "object" ||
+        !("x" in position.end) ||
+        typeof position.end.x !== "number"
+      )
+        throw new Error("Ghostty selection endpoint is missing");
+      check(position.end.x === 61, "coalesced frame uses the latest endpoint");
       // Programmatic clearing uses the same invalidation path as a new click.
       term.clearSelection();
       await frame();

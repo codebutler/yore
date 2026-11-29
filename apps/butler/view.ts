@@ -8,7 +8,7 @@
 // SplitView) — matching the classic utility window; it's a fixed sprite, not a
 // nav rail, so there's nothing to resize.
 
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   AssistantCharacter,
   Box,
@@ -39,7 +39,10 @@ export interface ButlerViewHandle {
   clearInput(): void;
 }
 
-export function buildButlerView(window: Window, opts: ButlerViewOpts): ButlerViewHandle {
+export function buildButlerView(
+  window: Window,
+  opts: ButlerViewOpts,
+): MountedView<ButlerViewHandle> {
   return mountView(window, (cx) => butlerView(cx, opts));
 }
 

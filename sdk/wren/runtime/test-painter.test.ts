@@ -31,7 +31,7 @@ const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ..
 /** Form1 with a 200×100 Canvas named canvas1, and the code given. */
 function project(code: string): ProjectDoc {
   const p = blankProject();
-  const placed = addControl(p.forms[0]!.doc, "Canvas", {
+  const placed = addControl(p.forms[0].doc, "Canvas", {
     rect: { x: 0, y: 0, width: 200, height: 100 },
     id: "c_1",
   });
@@ -78,7 +78,7 @@ describe("TestRun.paint / frame", () => {
     expect(drawn[3]).toMatchObject({ paint: { color: "accent" } });
     expect(drawn[5]).toMatchObject({ op: "drawText", text: "size 200x100" });
     expect(run.vm.errors()).toEqual([]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("drawPixels takes a Pixels record whose data is a string of bytes", async () => {
@@ -101,7 +101,7 @@ class Form1 is Form {
       .pixels;
     expect([pixels.width, pixels.height]).toEqual([2, 1]);
     expect(Array.from(pixels.data)).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("frame runs Update with the elapsed time, then Paint", async () => {
@@ -110,7 +110,7 @@ class Form1 is Form {
     expect(drawn.find((c) => c.op === "drawRect")).toMatchObject({ x: 60 });
     const next = await run.frame("canvas1", 0.25);
     expect(next.find((c) => c.op === "drawRect")).toMatchObject({ x: 85 });
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("a painter kept past its Paint event fails as it does on the desktop", async () => {
@@ -118,7 +118,7 @@ class Form1 is Form {
     await run.paint("canvas1");
     expect(await run.fire("Form", "Click")).not.toBe(0);
     expect(run.vm.errors()[0]?.message).toContain("frame has ended");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("a Paint handler that fails is reported", async () => {
@@ -129,8 +129,11 @@ class Form1 is Form {
 }
 `),
     );
-    await expect(run.paint("canvas1")).rejects.toThrow(/nope/);
-    run.vm.dispose();
+    {
+      expect(run.paint("canvas1")).rejects.toThrow(/nope/);
+      await Promise.resolve();
+    }
+    await run.vm.dispose();
   });
 });
 

@@ -50,16 +50,23 @@ export const Segmented = defineClass("Segmented", {
     variant: prop(
       t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]),
       'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
-      { wren: { get: "return this.getVariant()", set: "this.variant(value)" } },
+      {
+        wren: { get: "return this.getVariant()", set: "this.variant(value)" },
+        reads: t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]),
+      },
     ),
     segmentLabels: prop(
       t.list(t.string),
       "Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.",
-      { wren: { get: "return this.getSegmentLabels()", set: "this.segmentLabels(value)" } },
+      {
+        wren: { get: "return this.getSegmentLabels()", set: "this.segmentLabels(value)" },
+        reads: t.list(t.string),
+      },
     ),
     empty: prop(t.string, 'The note shown while it has no segments ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     value: prop(t.string, "Selects the segment whose value is `value`.", {
       wren: {
@@ -67,6 +74,7 @@ export const Segmented = defineClass("Segmented", {
         set: "this.value(value)",
       },
       bind: "bindValue",
+      reads: t.string,
     }),
   },
   methods: {

@@ -165,7 +165,9 @@ export async function acquireResourceLock(
     });
 
     void requestDone.then(
-      () => whenReleasedResolve(),
+      () => {
+        whenReleasedResolve();
+      },
       (err: unknown) => {
         whenReleasedResolve();
         if (!settled) {
@@ -201,9 +203,9 @@ export function createMemoryLockManager(): LockManagerLike {
       waiters.delete(name);
       return;
     }
-    const next = q.shift()!;
+    const next = q.shift();
     if (!q.length) waiters.delete(name);
-    next.proceed(true);
+    next?.proceed(true);
   }
 
   return {

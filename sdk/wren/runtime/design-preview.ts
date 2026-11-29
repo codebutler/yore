@@ -30,6 +30,7 @@ import type { PropValue } from "./controls/types.ts";
 import type { ProjectDoc } from "./project-model.ts";
 import { formBindings, programErrorText } from "./prelude.ts";
 import { startProgramHost, type ProgramHost } from "./testing/program-host.ts";
+import { ProgramStopped } from "./testing/program-failure.ts";
 import type { Fakes } from "./testing/fakes.ts";
 
 /** The longest a preview boot may compute without yielding. The watchdog
@@ -245,13 +246,17 @@ export async function previewBoundValues(
   } catch (e) {
     if (signal?.aborted) throw abort();
     const binding = bindingFailure();
-    const error = hasTimedOut()
-      ? `the preview took longer than ${String(deadlineMs / 1000)} s and was stopped`
-      : hasEnded()
-        ? `the preview timed out: the project computed for over ${String(budgetMs)} ms (watchdog)`
-        : binding
-          ? `${binding}: ${errorLine(e)}`
-          : errorLine(e);
+    // The deadline explains the failure only when it stopped the boot: a
+    // boot that already failed (a compile error) says why, even when the
+    // deadline runs out while its VM is torn down.
+    const error =
+      hasTimedOut() && e instanceof ProgramStopped
+        ? `the preview took longer than ${String(deadlineMs / 1000)} s and was stopped`
+        : hasEnded()
+          ? `the preview timed out: the project computed for over ${String(budgetMs)} ms (watchdog)`
+          : binding
+            ? `${binding}: ${errorLine(e)}`
+            : errorLine(e);
     dbg("error", `${String(Math.round(performance.now() - started))}ms`, error);
     return { values: new Map(), error };
   } finally {

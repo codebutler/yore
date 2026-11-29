@@ -1,6 +1,12 @@
 // Pure floating-layer positioning tests — no DOM, safe under bun test.
 import { test, expect } from "bun:test";
-import { computePlacement, slideFrom, Z_BANDS, type Bounds } from "./floating-layer.ts";
+import {
+  computePlacement,
+  fitFloating,
+  slideFrom,
+  Z_BANDS,
+  type Bounds,
+} from "./floating-layer.ts";
 
 const VP = { width: 1000, height: 800 };
 // A small anchor near the middle-top.
@@ -83,4 +89,78 @@ test("a floating layer slides out of its anchor, on the side it landed", () => {
   expect(slideFrom(point, box(150, 200, 150, 100))).toEqual({ x: 0, y: 8 });
   // Overlapping it: only a fade.
   expect(slideFrom(mid, box(380, 90, 200, 100))).toEqual({ x: 0, y: 0 });
+});
+
+// ── fitFloating: placement plus the height a long popup may have ──
+
+test("fitFloating opens below when the popup fits there, uncapped", () => {
+  const fit = fitFloating(mid, 120, 200, "bottom-start", VP);
+  expect(fit).toEqual({ left: 400, top: 124, maxHeight: null, side: "below" });
+});
+
+test("fitFloating flips above when only that side fits", () => {
+  const low: Bounds = { left: 400, top: 700, right: 480, bottom: 724 };
+  const fit = fitFloating(low, 120, 300, "bottom-start", VP);
+  expect(fit).toEqual({ left: 400, top: 400, maxHeight: null, side: "above" });
+});
+
+test("fitFloating caps a list too long for either side on the roomier side", () => {
+  // A drop-down low on the screen: 268px below it, 492px above.
+  const low: Bounds = { left: 400, top: 500, right: 480, bottom: 524 };
+  const fit = fitFloating(low, 120, 1400, "bottom-start", VP);
+  expect(fit.side).toBe("above");
+  expect(fit.maxHeight).toBe(492);
+  expect(fit.top).toBe(8); // ends at the anchor's top, never covers it
+  // High on the screen, the room below wins.
+  const high = fitFloating(mid, 120, 1400, "bottom-start", VP);
+  expect(high).toEqual({ left: 400, top: 124, maxHeight: 800 - 8 - 124, side: "below" });
+});
+
+test("fitFloating keeps the preferred side on a tie", () => {
+  const centre: Bounds = { left: 400, top: 400, right: 480, bottom: 400 };
+  expect(fitFloating(centre, 120, 1000, "bottom-start", VP).side).toBe("below");
+  expect(fitFloating(centre, 120, 1000, "top-start", VP).side).toBe("above");
+});
+
+test("fitFloating top-start prefers above and falls back below", () => {
+  const high: Bounds = { left: 400, top: 20, right: 480, bottom: 44 };
+  expect(fitFloating(high, 120, 200, "top-start", VP)).toEqual({
+    left: 400,
+    top: 44,
+    maxHeight: null,
+    side: "below",
+  });
+});
+
+test("fitFloating keeps a drop-down near the right edge on screen", () => {
+  const nearRight: Bounds = { left: 900, top: 100, right: 980, bottom: 124 };
+  expect(fitFloating(nearRight, 200, 100, "bottom-start", VP).left).toBe(1000 - 200 - 8);
+});
+
+test("fitFloating beside an anchor flips sideways, shifts up, and caps past the screen", () => {
+  const row: Bounds = { left: 850, top: 700, right: 970, bottom: 730 };
+  const fit = fitFloating(row, 150, 300, "right-start", VP);
+  expect(fit).toEqual({ left: 700, top: 800 - 300 - 8, maxHeight: null, side: "left" });
+  const tall = fitFloating({ ...row, left: 100, right: 220 }, 150, 2000, "right-start", VP);
+  expect(tall).toEqual({ left: 220, top: 8, maxHeight: 784, side: "right" });
+});
+
+test("fitFloating centres and caps a centred layer taller than the screen", () => {
+  expect(fitFloating(mid, 200, 2000, "center", VP)).toEqual({
+    left: 400,
+    top: 8,
+    maxHeight: 784,
+    side: "center",
+  });
+});
+
+test("fitFloating covers the anchor rather than squeeze into a sliver", () => {
+  // A tall anchor in a short viewport: 40px above it, 30px below.
+  const short = { width: 400, height: 300 };
+  const tall: Bounds = { left: 10, top: 48, right: 110, bottom: 262 };
+  const fit = fitFloating(tall, 100, 500, "bottom-start", short);
+  expect(fit.maxHeight).toBe(284);
+  expect(fit.top).toBe(8);
+  // It still fits whole above or below when it can.
+  expect(fitFloating(tall, 100, 30, "bottom-start", short).maxHeight).toBe(null);
 });

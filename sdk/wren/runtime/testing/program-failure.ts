@@ -18,3 +18,13 @@ export class ProgramFailure extends Error {
     this.stop = stop;
   }
 }
+
+/** The program was stopped (its signal aborted) before its boot gave an
+ *  answer. A boot that had already failed for its own reason reports that
+ *  reason instead, even when the signal aborts while it is being torn down. */
+export class ProgramStopped extends Error {
+  constructor() {
+    super("the program was ended before it started");
+    this.name = "ProgramStopped";
+  }
+}

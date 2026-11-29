@@ -76,6 +76,10 @@ export type MapStep =
   | {
       readonly op: "line";
       readonly lines: number[][];
+      /** More pieces in one flat list (street-draw.ts FlatPieces): piece i is
+       *  points starts[i] .. starts[i + 1] − 1 of xy. A street disc's roads
+       *  come this way: 10⁵ pieces as arrays were slow to build and to post. */
+      readonly flat?: { readonly xy: number[]; readonly starts: number[] };
       readonly ink: MapInk;
       readonly width: number;
       readonly dash?: number[];

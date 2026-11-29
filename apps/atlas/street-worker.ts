@@ -8,7 +8,7 @@
 //   in   { type: "open", streets, lines, places, classes, debug? }
 //   in   { type: "view", seq, box: [w, s, e, n] (degrees), z }
 //   out  { type: "ready" }
-//   out  { type: "roads", seq, batches, landmarks, stats? } — batches'
+//   out  { type: "roads", seq, batches, landmarks, stats } — batches'
 //        coords/starts transferred; landmarks only from PLACE_MINZOOM
 //   out  { type: "error", seq, message } — seq −1 for a failed open
 //
@@ -26,6 +26,7 @@ import {
   assembleBatches,
   drawPlan,
   simplifiedBytes,
+  simplifyCell,
   simplifyTile,
   type SimplifiedTile,
 } from "./street-draw.ts";
@@ -113,6 +114,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
     bytes: DRAW_GEOMETRY_CACHE_BYTES,
     sizeOf: geometryBytes,
   });
+  // Store tiles' ("<tile>:<z>") and lines.bin cells' ("L<level>:<cell>:<z>") drawn chains.
   const simplified = promiseLru<string, SimplifiedTile>({
     count: DRAW_SIMPLIFIED_CACHE_TILES,
     bytes: DRAW_SIMPLIFIED_CACHE_BYTES,
@@ -153,10 +155,21 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
       if (plan.source === "none") return done([]);
       if (plan.source === "lines") {
         if (!lines) return done([]);
+        // Each cell drawn whole for the zoom and kept (simplifyCell), then
+        // only its lines that meet the box are sent.
         const before = lines.cellsDecoded();
-        const batches = await lines.inBox(micro, plan.level ?? 0, plan.classes);
+        const level = plan.level ?? 0;
+        const cells = await Promise.all(
+          lines
+            .cellsMeeting(micro)
+            .map((ci) =>
+              simplified.get(`L${String(level)}:${String(ci)}:${String(z)}`, async () =>
+                simplifyCell(ci, await lines.cellLines(ci, level, plan.classes), z),
+              ),
+            ),
+        );
         stats.lineCells = lines.cellsDecoded() - before;
-        return current() ? done(batches) : null;
+        return current() ? done(assembleBatches(cells, plan.classes, micro)) : null;
       }
 
       // The box's tiles, one ring west and south (a chain's home is its
@@ -236,7 +249,6 @@ interface WorkerScope {
 
 function serve(scope: WorkerScope): void {
   let drawer: Promise<StreetDrawer> | null = null;
-  let debug = false;
   let latest = 0;
   const fail = (seq: number, err: unknown) => {
     scope.postMessage({
@@ -260,7 +272,8 @@ function serve(scope: WorkerScope): void {
         seq: m.seq,
         batches: a.batches,
         landmarks: a.landmarks,
-        ...(debug ? { stats: a.stats } : {}),
+        // A few numbers: always sent, for the engine's pan trace.
+        stats: a.stats,
       },
       transfer,
     );
@@ -268,7 +281,6 @@ function serve(scope: WorkerScope): void {
   scope.onmessage = (e) => {
     const m = e.data;
     if (m.type === "open") {
-      debug = !!m.debug;
       const opening = openStreetDrawer(m);
       drawer = opening;
       opening.then(

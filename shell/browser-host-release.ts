@@ -5,7 +5,11 @@ import { releaseBrowserFiles } from "./bootstrap-files.ts";
 import { disposeIdentityPersistence } from "./bootstrap-identity.ts";
 import { retireBrowserServiceStorage } from "../sdk/platform/browser-service-storage.ts";
 import { closeDiskJournalDatabases } from "../sdk/system/files/internal/disk-journal-store.ts";
-import { releaseBrowserStorage, releaseBrowserServiceStorage } from "./bootstrap-storage.ts";
+import {
+  releaseBrowserStorage,
+  releaseBrowserServiceStorage,
+  releaseBrowserStoragePersistence,
+} from "./bootstrap-storage.ts";
 // Importing it binds the browser worker host (workers.md: the worker capability).
 import { releaseBrowserWorkers } from "./bootstrap-workers.ts";
 
@@ -20,6 +24,7 @@ export const BROWSER_HOST_RELEASES: ReadonlyArray<() => void | Promise<void>> = 
   disposeIdentityPersistence,
   releaseBrowserFiles,
   releaseBrowserServiceStorage,
+  releaseBrowserStoragePersistence,
   releaseBrowserStorage,
   releaseBrowserWorkers,
   releaseBrowserInput,

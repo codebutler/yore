@@ -10,6 +10,7 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
+import { persisted } from "../../storage.ts";
 import { CancelError } from "../cancel.ts";
 import { discPath, discsDir } from "./discs.ts";
 export { CancelError } from "../cancel.ts";
@@ -90,7 +91,6 @@ function installDebugOn(): boolean {
 /** The browser's storage manager, read without the DOM types (a debug read only). */
 interface OriginStorage {
   estimate?: () => Promise<{ usage?: number; quota?: number }>;
-  persisted?: () => Promise<boolean>;
 }
 
 const MB = (n: number | undefined): string => (n === undefined ? "?" : `${(n / 1e6).toFixed(1)}MB`);
@@ -110,10 +110,10 @@ async function resourceNote(): Promise<string> {
       const est = await storage.estimate();
       parts.push(`storage ${MB(est.usage)}/${MB(est.quota)}`);
     }
-    if (storage?.persisted) parts.push(`persisted ${String(await storage.persisted())}`);
   } catch (err) {
     parts.push(`storage ? (${err instanceof Error ? err.message : String(err)})`);
   }
+  parts.push(`persisted ${String(await persisted())}`);
   return parts.join(" · ");
 }
 

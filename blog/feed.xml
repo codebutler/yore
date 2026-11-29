@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-29T18:40:00Z</updated>
+  <updated>2026-11-29T19:44:04Z</updated>
+  <entry>
+    <title>Panning a whole country&#39;s streets</title>
+    <id>2026-11-29-atlas-pans-at-every-zoom</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-atlas-pans-at-every-zoom.md"/>
+    <published>2026-11-29T19:44:04Z</published>
+    <updated>2026-11-29T19:44:04Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="performance"/>
+    <category term="worker"/>
+    <category term="skia"/>
+    <category term="measurement"/>
+    <summary>Panning Atlas on a national TIGER year was smooth at the extremes and crawled in between: around zoom 6, 8 and 10 a frame took up to 200 ms. A pan trace attributed it to the overview drawing lines stored at a twentieth of a pixel, to rebuilds that built and cloned 10^5 arrays on the page, and to a 256-entry path cache that a 640-path frame thrashed. The middle zooms now cost 2.5 to 10 times less a frame and hydrography no longer rebuilds the map per tile. Zoom 8 and 10 still miss a 16 ms frame (about 30 ms, more with real terrain and water), all of it stroking on screen; its fix is named but not in this change.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2563" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-atlas-pans-at-every-zoom.md"/>
+  </entry>
   <entry>
     <title>The menu that ran off the screen</title>
     <id>2026-11-29-long-menus-scroll</id>

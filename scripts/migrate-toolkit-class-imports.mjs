@@ -1778,11 +1778,12 @@ function exportRewrite(sourceFile, source, path, renameNames) {
   }
   return { edits, ranges };
 }
-/** @param {Map<string,string>} overrides */
-export function migrateWidgetInternalsSources(overrides) {
+/** @param {Map<string,string>} overrides @param {{includeSdkGui?: boolean}} options */
+export function migrateWidgetInternalsSources(overrides, { includeSdkGui = true } = {}) {
   /** @type {Map<string,string>} */
   const sources = new Map();
-  for (const path of sdkGuiFiles()) sources.set(path, readFileSync(path, "utf8"));
+  if (includeSdkGui)
+    for (const path of sdkGuiFiles()) sources.set(path, readFileSync(path, "utf8"));
   for (const [path, text] of overrides) sources.set(resolve(root, path), text);
   /** @type {Map<string,ts.SourceFile>} */
   const parsed = new Map();
@@ -1840,10 +1841,8 @@ export function migrateWidgetInternalsSources(overrides) {
         after: "",
       });
   }
-  // Every call reads the same ~180 sdk/gui sources, so the per-case tests
-  // that each build one of these programs share the parsed trees (and the
-  // lib) instead of re-parsing them; overrides are text-versioned, so a
-  // fixture that reuses a path still gets a fresh tree.
+  // Share parsed files and default libraries across migration calls.
+  // Overrides are versioned by text so a changed fixture gets a fresh tree.
   const language = createProjectLanguageService(sources, { shareLib: true });
   for (const record of declarations) {
     const fileName = resolve(record.path);

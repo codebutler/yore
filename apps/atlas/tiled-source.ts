@@ -134,6 +134,9 @@ type TileCacheEntry = {
   data: ReturnType<typeof decodeTile> | null;
 };
 
+/** A view's tiles above this many are cut to the screen's. */
+const MAX_TILES = 400;
+
 export class TiledSource {
   pm: PmTilesHandle;
   minZoom: number;
@@ -147,6 +150,10 @@ export class TiledSource {
   /** Which loaded tiles the last refresh collected ("z/x/y" keys): the same
    *  signature means the same features. */
   signature: string;
+  // The last view's tiles, its screen's, and the loaded tiles shown.
+  #want: string[] = [];
+  #screen = new Set<string>();
+  #shown = new Set<string>();
 
   constructor(
     pm: PmTilesHandle,
@@ -173,52 +180,109 @@ export class TiledSource {
     return clamp(z, this.minZoom, this.maxZoom);
   }
 
-  // Recompute the visible tile set for the current view. Synchronous: collects
-  // already-loaded tiles into this.land/water/rivers and kicks async loads for
-  // the rest (which call onLoad → redraw when they arrive).
-  refresh(W: number, H: number, unproject: (x: number, y: number) => LonLat): void {
+  // The tiles a view needs at zoom z: the screen grown by `margin` of its
+  // size on every side (a "z/x/y" key list), or the screen alone when that
+  // would be more than MAX_TILES.
+  #tiles(
+    W: number,
+    H: number,
+    unproject: (x: number, y: number) => LonLat,
+    z: number,
+    margin: number,
+  ): string[] {
+    const n = 1 << z;
+    const range = (m: number) => {
+      const mx = W * m;
+      const my = H * m;
+      const corners = [
+        unproject(-mx, -my),
+        unproject(W + mx, -my),
+        unproject(-mx, H + my),
+        unproject(W + mx, H + my),
+      ];
+      const lons = corners.map((c) => c[0]);
+      const lats = corners.map((c) => c[1]);
+      return {
+        xmin: clamp(lon2tx(Math.min(...lons), z), 0, n - 1),
+        xmax: clamp(lon2tx(Math.max(...lons), z), 0, n - 1),
+        ymin: clamp(lat2ty(Math.max(...lats), z), 0, n - 1),
+        ymax: clamp(lat2ty(Math.min(...lats), z), 0, n - 1),
+      };
+    };
+    const area = (r: ReturnType<typeof range>) => (r.xmax - r.xmin + 1) * (r.ymax - r.ymin + 1);
+    let r = range(margin);
+    if (area(r) > MAX_TILES) r = range(0);
+    // Safety cap: at the matched zoom a screenful is tens of tiles.
+    if (area(r) > MAX_TILES) {
+      r.xmax = Math.min(r.xmax, r.xmin + 19);
+      r.ymax = Math.min(r.ymax, r.ymin + 19);
+    }
+    const keys: string[] = [];
+    for (let x = r.xmin; x <= r.xmax; x++)
+      for (let y = r.ymin; y <= r.ymax; y++) keys.push(`${String(z)}/${String(x)}/${String(y)}`);
+    return keys;
+  }
+
+  // Recompute the tile set for the current view. Synchronous: starts loads
+  // for the tiles the view grown by `margin` needs (each calls onLoad when it
+  // lands on screen), and shows the loaded ones in land/water/rivers. The set
+  // shown is kept while it still covers the screen, so a pan that crosses
+  // tile edges does not change `signature` and the map moves what it built
+  // instead of rebuilding per tile; a newer set waits for the next rebuild
+  // (`adoptHeld`) or for the screen to leave what is shown.
+  refresh(W: number, H: number, unproject: (x: number, y: number) => LonLat, margin = 0): void {
     const z = this.zoomFor(W, unproject);
     this.z = z;
-    const lons = [unproject(0, 0)[0], unproject(W, 0)[0], unproject(0, H)[0], unproject(W, H)[0]];
-    const lats = [unproject(0, 0)[1], unproject(W, 0)[1], unproject(0, H)[1], unproject(W, H)[1]];
-    const n = 1 << z;
-    let xmin = clamp(lon2tx(Math.min(...lons), z), 0, n - 1);
-    let xmax = clamp(lon2tx(Math.max(...lons), z), 0, n - 1);
-    let ymin = clamp(lat2ty(Math.max(...lats), z), 0, n - 1);
-    let ymax = clamp(lat2ty(Math.min(...lats), z), 0, n - 1);
-    // safety cap — at the matched zoom this is a screenful (~tens of tiles)
-    if ((xmax - xmin + 1) * (ymax - ymin + 1) > 400) {
-      xmax = Math.min(xmax, xmin + 19);
-      ymax = Math.min(ymax, ymin + 19);
+    const want = this.#tiles(W, H, unproject, z, margin);
+    for (const key of want) {
+      if (this.cache.has(key)) continue;
+      this.cache.set(key, { state: "loading", data: null });
+      const [tz, tx, ty] = key.split("/").map(Number);
+      this._load(tz ?? z, tx ?? 0, ty ?? 0, key).catch((error: unknown) => {
+        console.warn("[atlas] tile update failed:", error);
+      });
     }
+    this.#want = want;
+    this.#screen = new Set(this.#tiles(W, H, unproject, z, 0));
+    if (!this.#covers()) this.#show(want);
+  }
 
+  // Whether the set shown has every loaded tile of the screen.
+  #covers(): boolean {
+    for (const key of this.#screen) {
+      if (this.#shown.has(key)) continue;
+      if (this.cache.get(key)?.state === "done") return false;
+    }
+    return true;
+  }
+
+  // Shows the loaded tiles of `keys`: the features, the signature.
+  #show(keys: readonly string[]): void {
     const land: PolyFeature[] = [];
     const water: PolyFeature[] = [];
     const rivers: RiverFeature[] = [];
     const done: string[] = [];
-    for (let x = xmin; x <= xmax; x++) {
-      for (let y = ymin; y <= ymax; y++) {
-        const key = `${String(z)}/${String(x)}/${String(y)}`;
-        let e = this.cache.get(key);
-        if (!e) {
-          e = { state: "loading", data: null };
-          this.cache.set(key, e);
-          this._load(z, x, y, key).catch((error: unknown) => {
-            console.warn("[atlas] tile update failed:", error);
-          });
-        }
-        if (e.state === "done" && e.data) {
-          done.push(key);
-          for (const f of e.data.land) land.push(f);
-          for (const f of e.data.water) water.push(f);
-          for (const r of e.data.rivers) rivers.push(r);
-        }
-      }
+    for (const key of keys) {
+      const e = this.cache.get(key);
+      if (e?.state !== "done" || !e.data) continue;
+      done.push(key);
+      for (const f of e.data.land) land.push(f);
+      for (const f of e.data.water) water.push(f);
+      for (const r of e.data.rivers) rivers.push(r);
     }
     this.land = land;
     this.water = water;
     this.rivers = rivers;
+    this.#shown = new Set(done);
     this.signature = done.join(" ");
+  }
+
+  /** Shows the loaded tiles of the last view's set: the engine calls this when
+   *  it rebuilds anyway. True when `signature` changed. */
+  adoptHeld(): boolean {
+    const before = this.signature;
+    this.#show(this.#want);
+    return this.signature !== before;
   }
 
   async _load(z: number, x: number, y: number, key: string): Promise<void> {
@@ -232,7 +296,8 @@ export class TiledSource {
       e.state = "error";
       e.data = EMPTY_TILE();
     }
-    this.onLoad();
+    // A tile that lands off screen waits for the next rebuild.
+    if (this.#screen.has(key)) this.onLoad();
   }
 }
 

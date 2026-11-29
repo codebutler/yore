@@ -179,7 +179,7 @@ interface TiledSource {
   adoptHeld?(): boolean;
 }
 interface OverlaySrc {
-  /** `margin` is passed only to a history source (a pan's build reaches past the edges). */
+  /** `margin`: how far past each edge (a fraction of the size) a pan's build reaches. */
   refresh(
     w: number,
     h: number,
@@ -932,11 +932,9 @@ export function mountAtlasEngine(
     // catalog coarse→fine order) that provides the layer AND has tiles loaded —
     // falling back to the coarse world.json backdrop otherwise, so streaming-in
     // never flashes empty ocean (composeSteps).
-    for (const o of d.overlays || []) {
-      // The history source reaches the pan margin, as a street source does.
-      if (o.src.history !== undefined) o.src.refresh(W, H, unproject, MARGIN);
-      else o.src.refresh(W, H, unproject);
-    }
+    // Each reaches the pan margin, as a street source does, so a pan moves
+    // what was built instead of rebuilding as tiles cross the screen's edge.
+    for (const o of d.overlays || []) o.src.refresh(W, H, unproject, MARGIN);
 
     span.mark("tiles");
     stage("tiles");

@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { tigerFilesFromIso } from "../../scripts/atlas/tiger/iso-files.ts";
 import { atIndex } from "./must.ts";
 import {
-  appendBatchPieces,
+  appendBatchFlat,
+  endPieces,
+  type FlatPieces,
+  mergeLines,
+  simplifyBatch,
   assembleBatches,
   drawPlan,
   simplifyChain,
@@ -93,7 +97,62 @@ describe("street-draw", () => {
     expect(mid).toEqual(pts.slice(4, 10));
   });
 
-  test("a CT tile batch at z 10 has fewer points than at z 16, and the same chains", async () => {
+  test("mergeLines joins pieces end to end and keeps every segment", () => {
+    // A street of 20 blocks, stored as 20 two-point pieces in shuffled order
+    // and direction, plus a side street off block 10 and a closed loop.
+    const pieces: number[][] = [];
+    for (let i = 0; i < 20; i++) {
+      const a = [i * 100, 0];
+      const b = [(i + 1) * 100, 0];
+      pieces.push(i % 3 === 0 ? [...b, ...a] : [...a, ...b]);
+    }
+    pieces.reverse();
+    pieces.push([1000, 0, 1000, 300]);
+    pieces.push([5000, 0, 5100, 0, 5100, 100, 5000, 0]);
+    const set = {
+      coords: Int32Array.from(pieces.flat()),
+      starts: Uint32Array.from(
+        pieces.reduce((acc, p) => [...acc, atIndex(acc, acc.length - 1) + p.length / 2], [0]),
+      ),
+    };
+    const merged = mergeLines(set);
+    const segs = (coords: Int32Array, starts: Uint32Array): string[] => {
+      const out: string[] = [];
+      for (let i = 0; i + 1 < starts.length; i++)
+        for (let q = atIndex(starts, i); q + 1 < atIndex(starts, i + 1); q++) {
+          const a = `${String(coords[2 * q])},${String(coords[2 * q + 1])}`;
+          const b = `${String(coords[2 * q + 2])},${String(coords[2 * q + 3])}`;
+          out.push(a < b ? `${a}|${b}` : `${b}|${a}`);
+        }
+      return out.sort();
+    };
+    expect(segs(merged.coords, merged.starts)).toEqual(segs(set.coords, set.starts));
+    // The street is one or two walks through the junction, the side street at
+    // most one more, the loop one: far fewer than 22 pieces.
+    expect(merged.starts.length - 1).toBeLessThanOrEqual(4);
+  });
+
+  test("simplifyBatch draws a road of sub-pixel edges as one line and drops only isolated specks", () => {
+    // At z4 half a pixel is ~3.4 km of longitude: a straight interstate split
+    // into 200 m graph edges spans many pixels and must not vanish.
+    const pts: number[] = [];
+    const starts: number[] = [0];
+    for (let i = 0; i < 200; i++) {
+      pts.push(i * 2000, 0, (i + 1) * 2000, 0);
+      starts.push(2 * (i + 1));
+    }
+    // An isolated 100 m piece far away: within half a pixel, left out.
+    pts.push(90_000_000, 0, 90_001_000, 0);
+    starts.push(starts.length * 2);
+    const b = simplifyBatch(
+      { cls: "P", coords: Int32Array.from(pts), starts: Uint32Array.from(starts) },
+      4,
+    );
+    expect(b.starts.length - 1).toBe(1);
+    expect(Array.from(b.coords)).toEqual([0, 0, 400_000, 0]);
+  });
+
+  test("a CT tile batch at z 10 has fewer points and lines than at z 16, and passes every chain's ends", async () => {
     const files = await ct();
     const store = await openStreetStore(files.streets, files.classes);
     const tile = await densest(store);
@@ -104,26 +163,49 @@ describe("street-draw", () => {
       bs.reduce((n, b) => n + b.coords.length / 2, 0);
     const z10 = batchTiles([tile], files.classes, 10, want);
     const z16 = batchTiles([tile], files.classes, 16, want);
-    expect(lines(z10)).toBe(lines(z16));
-    expect(lines(z10)).toBeGreaterThan(100);
+    expect(lines(z16)).toBeGreaterThan(100);
+    expect(lines(z10)).toBeLessThanOrEqual(lines(z16));
     expect(points(z10)).toBeLessThan(points(z16));
-    // Ends are never moved: each line's first and last points agree.
-    for (let b = 0; b < z10.length; b++) {
-      const a = atIndex(z10, b);
-      const c = atIndex(z16, b);
-      for (let i = 0; i < a.starts.length - 1; i++) {
-        const [s0, e0] = [atIndex(a.starts, i), atIndex(a.starts, i + 1) - 1];
-        const [s1, e1] = [atIndex(c.starts, i), atIndex(c.starts, i + 1) - 1];
-        expect([a.coords[2 * s0], a.coords[2 * s0 + 1]]).toEqual([
-          c.coords[2 * s1],
-          c.coords[2 * s1 + 1],
-        ]);
-        expect([a.coords[2 * e0], a.coords[2 * e0 + 1]]).toEqual([
-          c.coords[2 * e1],
-          c.coords[2 * e1 + 1],
-        ]);
+    // Every drawn chain's end lies on (within half a pixel of) the z10 drawing.
+    const tol = toleranceMicro(10) + 1;
+    const segs: [number, number, number, number][] = [];
+    for (const b of z10)
+      for (let i = 0; i + 1 < b.starts.length; i++)
+        for (let q = atIndex(b.starts, i); q + 1 < atIndex(b.starts, i + 1); q++)
+          segs.push([
+            atIndex(b.coords, 2 * q),
+            atIndex(b.coords, 2 * q + 1),
+            atIndex(b.coords, 2 * q + 2),
+            atIndex(b.coords, 2 * q + 3),
+          ]);
+    const near = (x: number, y: number): boolean =>
+      segs.some(([ax, ay, bx, by]) => {
+        const k = 1 / Math.cos((38 * Math.PI) / 180);
+        const dx = bx - ax;
+        const dy = (by - ay) * k;
+        const qx = x - ax;
+        const qy = (y - ay) * k;
+        const len2 = dx * dx + dy * dy;
+        const t = len2 ? Math.max(0, Math.min(1, (qx * dx + qy * dy) / len2)) : 0;
+        return Math.hypot(qx - t * dx, qy - t * dy) <= tol;
+      });
+    const drawn = new Set(want);
+    let checked = 0;
+    let isolated = 0;
+    for (let i = 0; i < tile.classIdx.length; i++) {
+      const [cfcc, cls] = atIndex(files.classes, atIndex(tile.classIdx, i));
+      if (!drawn.has(drawClass(cls, cfcc))) continue;
+      const a = atIndex(tile.starts, i);
+      const e = atIndex(tile.starts, i + 1) - 1;
+      if (e <= a) continue;
+      for (const p of [a, e]) {
+        checked++;
+        if (!near(atIndex(tile.coords, 2 * p), atIndex(tile.coords, 2 * p + 1))) isolated++;
       }
     }
+    expect(checked).toBeGreaterThan(200);
+    // Only isolated specks (a whole polyline within half a pixel) may go.
+    expect(isolated / checked).toBeLessThan(0.01);
   });
 
   test("batchTiles drops drawn-only chains below z 11 and classes the rest by `drawClass`", async () => {
@@ -145,46 +227,55 @@ describe("street-draw", () => {
       new Map(bs.map((b) => [b.cls, b.starts.length - 1]));
     const z10 = byClass(batchTiles(tiles, files.classes, 10, drawPlan(10).classes));
     expect(z10.has("O")).toBe(false);
-    for (const c of ["P", "S", "A", "L"]) expect(z10.get(c as "P")).toBe(count.get(c));
+    // Each class is drawn, its chains joined into fewer lines.
+    for (const c of ["P", "S", "A", "L"]) {
+      expect(z10.get(c as "P")).toBeGreaterThan(0);
+      expect(z10.get(c as "P")).toBeLessThanOrEqual(count.get(c) ?? 0);
+    }
     const z11 = byClass(batchTiles(tiles, files.classes, 11, drawPlan(11).classes));
-    expect(z11.get("O")).toBe(count.get("O"));
+    expect(z11.get("O")).toBeGreaterThan(0);
   });
 
-  test("appendBatchPieces handles a class of 250k lines (no argument spread)", () => {
+  test("appendBatchFlat cuts and projects as one flat list, for a class of 250k lines", () => {
     const n = 250_000;
     const coords = new Int32Array(n * 4);
     const starts = new Uint32Array(n + 1);
     for (let i = 0; i < n; i++) {
-      coords.set([i, 0, i, 1], 4 * i);
+      coords.set([i % 800, 0, i % 800, 1], 4 * i);
       starts[i + 1] = 2 * (i + 1);
     }
-    // Every point on screen: x = µdeg of lon, y = µdeg of lat.
-    const project = (lon: number, lat: number): [number, number] => [(lon * 1e6) % 800, lat * 1e6];
-    const out: number[][] = [];
-    appendBatchPieces({ cls: "L", coords, starts }, project, 800, 600, 0, 0, out);
-    expect(out.length).toBe(n);
+    // x = µdeg of lon, y = µdeg of lat.
+    const out: FlatPieces = { xy: [], starts: [] };
+    appendBatchFlat({ cls: "L", coords, starts }, 1, 0, 1, 0, 800, 600, 0, 0, out);
+    expect(out.starts.length).toBe(n);
     // A second batch appends after the first.
-    appendBatchPieces({ cls: "L", coords, starts }, project, 800, 600, 0, 0, out);
-    expect(out.length).toBe(2 * n);
-    // Off-screen points cut a line into pieces, and a line wholly off is dropped.
-    const cut: number[][] = [];
-    appendBatchPieces(
-      {
-        cls: "P",
-        coords: Int32Array.from([0, 0, 0, 5000, 0, 1, 9000, 9000]),
-        starts: Uint32Array.from([0, 3, 4]),
-      },
-      (lon, lat) => [lon * 1e6, lat * 1e6],
-      800,
-      600,
-      50,
-      50,
-      cut,
+    appendBatchFlat({ cls: "L", coords, starts }, 1, 0, 1, 0, 800, 600, 0, 0, out);
+    expect(endPieces(out).starts.length).toBe(2 * n + 1);
+    // Off-screen points cut a line into pieces; a piece of one point and a
+    // line wholly off are dropped; the affine map applies.
+    const cut = endPieces(
+      (() => {
+        const o: FlatPieces = { xy: [], starts: [] };
+        appendBatchFlat(
+          {
+            cls: "P",
+            coords: Int32Array.from([0, 0, 0, 1, 0, 5000, 0, 2, 9000, 9000]),
+            starts: Uint32Array.from([0, 4, 5]),
+          },
+          2,
+          10,
+          1,
+          0,
+          800,
+          600,
+          50,
+          50,
+          o,
+        );
+        return o;
+      })(),
     );
-    expect(cut).toEqual([
-      [0, 0],
-      [0, 1],
-    ]);
+    expect(cut).toEqual({ xy: [10, 0, 10, 1], starts: [0, 2] });
   });
 
   test("the worker's drawer answers a Hartford view from the store and from lines.bin", async () => {

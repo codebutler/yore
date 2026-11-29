@@ -88,7 +88,7 @@ import {
 } from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
 import type { LineBatch } from "./tiger/lines.ts";
-import { appendBatchPieces, zoomFor } from "./street-draw.ts";
+import { appendBatchFlat, endPieces, type FlatPieces, zoomFor } from "./street-draw.ts";
 import { createSourceOwner, createSourceSetOwner } from "./source-owner.ts";
 import { mergeOverlays, replaceOverlay } from "./overlay-merge.ts";
 import { historyFrame, type HistoryFrame } from "./history-frame.ts";
@@ -1003,7 +1003,12 @@ export function mountAtlasEngine(
       trigger,
       "rebuild",
       reason,
-      steps.reduce((n, st) => n + (st.op === "line" ? st.lines.length : 0), 0),
+      steps.reduce(
+        (n, st) =>
+          n +
+          (st.op === "line" ? st.lines.length + Math.max(0, (st.flat?.starts.length ?? 1) - 1) : 0),
+        0,
+      ),
       extra.vertices,
     );
     if (perfDebug) {
@@ -1159,9 +1164,16 @@ export function mountAtlasEngine(
         const shown = c === "P" ? layers.interstates : layers.highways;
         if (group.length && shown) strokeRoads(group, WMUL[c]);
         if (!batches || !shown) continue;
-        const lines: number[][] = [];
-        for (const b of batches) if (b.cls === c) batchPieces(b, W, H, lines);
-        if (lines.length) steps.push({ op: "line", lines, ink: "road", width: baseW * WMUL[c] });
+        const flat: FlatPieces = { xy: [], starts: [] };
+        for (const b of batches) if (b.cls === c) batchFlat(b, W, H, flat);
+        if (flat.starts.length)
+          steps.push({
+            op: "line",
+            lines: [],
+            flat: endPieces(flat),
+            ink: "road",
+            width: baseW * WMUL[c],
+          });
       }
     } else {
       const interstates: RoadFeature[] = [];
@@ -1384,10 +1396,23 @@ export function mountAtlasEngine(
     return pieces;
   }
 
-  // A batch's lines (µdeg) as the pieces that are on (or near) the screen,
-  // appended to `out` (street-draw.ts appendBatchPieces), as roadPieces cuts a road.
-  function batchPieces(b: LineBatch, W: number, H: number, out: number[][]): void {
-    appendBatchPieces(b, project, W, H, W * margin + 50, H * margin + 50, out);
+  /** A street batch's lines (µdeg) as the pieces on (or near) the screen,
+   *  appended to `out` (street-draw.ts appendBatchFlat), cut as roadPieces
+   *  cuts a road; project() written as one affine map of µdeg. */
+  function batchFlat(b: LineBatch, W: number, H: number, out: FlatPieces): void {
+    const s = view.scale;
+    appendBatchFlat(
+      b,
+      worldX(1) * (s / 1e6),
+      W / 2 - view.cx * s,
+      -s / 1e6,
+      H / 2 - view.cy * s,
+      W,
+      H,
+      W * margin + 50,
+      H * margin + 50,
+      out,
+    );
   }
 
   /** The Places disc's points of interest for this draw: their marks, and
@@ -2828,8 +2853,10 @@ function frameSize(steps: readonly MapStep[]): { vertices: number; bytes: number
   let nums = 0;
   for (const st of steps) {
     if (st.op === "rings") for (const r of st.rings) nums += r.length;
-    else if (st.op === "line") for (const l of st.lines) nums += l.length;
-    else if (st.op === "cities") nums += st.cities.length * 3;
+    else if (st.op === "line") {
+      for (const l of st.lines) nums += l.length;
+      nums += st.flat?.xy.length ?? 0;
+    } else if (st.op === "cities") nums += st.cities.length * 3;
     else if (st.op === "pins") nums += st.pins.length * 3;
     else if (st.op === "flags") nums += st.flags.length * 2;
     else if (st.op === "annotations")

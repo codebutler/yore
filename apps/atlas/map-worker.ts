@@ -318,20 +318,34 @@ canvas
           let chunks = linePaths[i];
           if (!chunks) {
             const cells = new Map<number, Path>();
-            for (const line of step.lines) {
-              if (line.length < 2) continue;
-              const cx = Math.floor(atIndex(line, 0) / CELL);
-              const cy = Math.floor(atIndex(line, 1) / CELL);
-              const key = cx * 4096 + cy;
+            const cell = (x: number, y: number): Path => {
+              const key = Math.floor(x / CELL) * 4096 + Math.floor(y / CELL);
               let path = cells.get(key);
               if (!path) cells.set(key, (path = new Path()));
-              polyline(path, line, false);
+              return path;
+            };
+            for (const line of step.lines) {
+              if (line.length < 2) continue;
+              polyline(cell(atIndex(line, 0), atIndex(line, 1)), line, false);
             }
+            const flat = step.flat;
+            if (flat)
+              for (let k = 0; k + 1 < flat.starts.length; k++) {
+                const a = atIndex(flat.starts, k);
+                const b = atIndex(flat.starts, k + 1);
+                if (b - a < 2) continue;
+                const xy = flat.xy;
+                const path = cell(atIndex(xy, 2 * a), atIndex(xy, 2 * a + 1));
+                path.moveTo(atIndex(xy, 2 * a), atIndex(xy, 2 * a + 1));
+                for (let q = a + 1; q < b; q++)
+                  path.lineTo(atIndex(xy, 2 * q), atIndex(xy, 2 * q + 1));
+              }
             chunks = linePaths[i] = [...cells.values()];
             built += chunks.length;
           }
           drawn += chunks.length;
           for (const line of step.lines) points += line.length / 2;
+          points += (step.flat?.xy.length ?? 0) / 2;
           let paint = stroke(faded(INKS[step.ink], step.alpha), step.width);
           if (step.dash) paint = paint.pathEffect(new Dash(step.dash));
           for (const path of chunks) p.drawPath(path, paint);

@@ -26,6 +26,7 @@ import {
   assembleBatches,
   drawPlan,
   simplifiedBytes,
+  simplifyBatch,
   simplifyTile,
   type SimplifiedTile,
 } from "./street-draw.ts";
@@ -154,9 +155,11 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
       if (plan.source === "lines") {
         if (!lines) return done([]);
         const before = lines.cellsDecoded();
-        const batches = await lines.inBox(micro, plan.level ?? 0, plan.classes);
+        const stored = await lines.inBox(micro, plan.level ?? 0, plan.classes);
         stats.lineCells = lines.cellsDecoded() - before;
-        return current() ? done(batches) : null;
+        if (!current()) return null;
+        const batches = stored.map((b) => simplifyBatch(b, z)).filter((b) => b.starts.length > 1);
+        return done(batches);
       }
 
       // The box's tiles, one ring west and south (a chain's home is its

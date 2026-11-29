@@ -20,7 +20,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 
 const settingLabel = (value: unknown): string => String(value);
@@ -49,9 +49,10 @@ export interface SettingsResult {
   values: Record<string, SettingValue>;
 }
 
-export interface SettingsViewHandle {
+export type SettingsViewHandle = MountedView<SettingsViewControls>;
+
+interface SettingsViewControls {
   root: Window;
-  dispose(): void;
 }
 
 export interface SettingsViewOpts {
@@ -67,7 +68,7 @@ export interface SettingsViewOpts {
 
 // The same section frame as the manager's details pane (view.ts's
 // detailSection): fg-bordered Panel with an icon+title header band.
-function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsViewHandle, "dispose"> {
+function settingsView(window: Window, opts: SettingsViewOpts): SettingsViewControls {
   const LABEL_W = 110;
 
   // ── General: rename ──

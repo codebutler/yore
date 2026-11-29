@@ -338,7 +338,7 @@ export function create(context: AppFactoryContext) {
 
   function switchView(name: ViewName): void {
     currentViewName = name;
-    view?.setActiveView(name);
+    view?.handle.setActiveView(name);
     renderCurrentView();
   }
 
@@ -361,7 +361,7 @@ export function create(context: AppFactoryContext) {
       hiddenCalendars = reconciled;
       setAppValue("calendar", "hiddenCalendars", [...hiddenCalendars]);
     }
-    view?.setCalendars(
+    view?.handle.setCalendars(
       folders,
       hiddenCalendars,
       new Set(
@@ -431,7 +431,7 @@ export function create(context: AppFactoryContext) {
 
   function renderCurrentView(): void {
     if (!view) return;
-    view.setTitle(headerFor(currentViewName, focusDate));
+    view.handle.setTitle(headerFor(currentViewName, focusDate));
     const events = filterByCalendars(
       filterByCategories(getAllSync(), activeCategories),
       hiddenCalendars,
@@ -446,7 +446,7 @@ export function create(context: AppFactoryContext) {
       // the store/view boundary.
       onEdit: (e: CalEvent) => openEditor({ event: e as CalendarEventRecord }),
     });
-    view.setViewContent(widget);
+    view.handle.setViewContent(widget);
   }
 
   // ── event editor (a utility window per open) ─────────────────────────────

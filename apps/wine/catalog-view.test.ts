@@ -17,7 +17,7 @@ function fixture(opts: Omit<DemosViewOpts, "groups">) {
   window.setVisibility(true);
   const options = { groups: ["Fixture"], ...opts };
   const view = buildDemosView(window, options);
-  view.setRows([{ demo, installed: true }]);
+  view.handle.setRows([{ demo, installed: true }]);
   function press(node: WidgetNode, clickCount = 1) {
     return host.renderer.emit({
       type: "press",

@@ -73,7 +73,7 @@ declare const console: Omit<typeof globalThis.console, "error"> & {
 const AUTOSAVE_MS = 400;
 
 export function create(context: AppFactoryContext) {
-  let view: MailViewHandle | undefined;
+  let view: MailViewHandle["handle"] | undefined;
   let preview: MailPreview | undefined;
   let currentFolder: MailFolder = "Inbox";
   let currentList: MailItem[] = [];
@@ -133,7 +133,7 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const v = buildMailView(window, mailViewOpts());
-      preview = createMailPreview(v.previewBodyHost, async (kind) => {
+      preview = createMailPreview(v.handle.previewBodyHost, async (kind) => {
         const owner = context.catalog.list().find((app) => app.mailKinds?.includes(kind));
         if (!owner) return;
         const instance = await loadAppModule(owner.id);
@@ -141,8 +141,8 @@ export function create(context: AppFactoryContext) {
       });
       mailWin = window;
       const me = currentIdentity();
-      v.setIdentity(me.pubkey, me.screenName || "");
-      view = v;
+      v.handle.setIdentity(me.pubkey, me.screenName || "");
+      view = v.handle;
       return v;
     },
     {
@@ -455,8 +455,8 @@ export function create(context: AppFactoryContext) {
     };
     rosterListeners.add(onRoster);
     entry.rosterUnsub = () => rosterListeners.delete(onRoster);
-    cview.setSubject(subject || "");
-    cview.setBody(body || "");
+    cview.handle.setSubject(subject || "");
+    cview.handle.setBody(body || "");
     if (to) {
       registerKnownPeer(to, toName || "");
       setRecipient(entry, to, toName || "");
@@ -477,7 +477,7 @@ export function create(context: AppFactoryContext) {
     });
     showWindowGroup(win);
     setTimeout(() => {
-      if (!isRetiring() && !win.isClosed()) cview.focusBody();
+      if (!isRetiring() && !win.isClosed()) cview.handle.focusBody();
     }, 80);
   }
 
@@ -490,7 +490,7 @@ export function create(context: AppFactoryContext) {
   function refreshToLabel(entry: ComposeEntry, knownName?: string): void {
     const pubkey = entry.toValue || "";
     if (!pubkey) {
-      entry.cview.setRecipientLabel("Select recipient…");
+      entry.cview.handle.setRecipientLabel("Select recipient…");
       return;
     }
     let name = knownName;
@@ -498,7 +498,7 @@ export function create(context: AppFactoryContext) {
       const peer = getKnownPeers().find((p) => p.pubkey === pubkey);
       name = peer?.screenName || "";
     }
-    entry.cview.setRecipientLabel(
+    entry.cview.handle.setRecipientLabel(
       name ? `${name} · ${pubkey.slice(0, 12)}…` : `${pubkey.slice(0, 12)}…`,
     );
   }
@@ -564,7 +564,7 @@ export function create(context: AppFactoryContext) {
     if (!res) return;
     const hex = res.hex;
     if (!isMailPubkey(hex)) {
-      entry.cview.setStatus("invalid pubkey");
+      entry.cview.handle.setStatus("invalid pubkey");
       return;
     }
     registerKnownPeer(hex, "");
@@ -596,8 +596,8 @@ export function create(context: AppFactoryContext) {
     return composeDraft({
       msgId: entry.msgId,
       to: entry.toValue,
-      subject: entry.cview.getSubject(),
-      body: entry.cview.getBody(),
+      subject: entry.cview.handle.getSubject(),
+      body: entry.cview.handle.getBody(),
       kind: entry.kind,
     });
   }
@@ -610,7 +610,7 @@ export function create(context: AppFactoryContext) {
     if (entry.sent || entry.discarded || !entry.dirty) return;
     entry.draftId = await saveDraft(draftOf(entry), entry.draftId ?? undefined);
     entry.dirty = false;
-    if (!quiet) entry.cview.setStatus("draft saved " + new Date().toLocaleTimeString());
+    if (!quiet) entry.cview.handle.setStatus("draft saved " + new Date().toLocaleTimeString());
   }
 
   async function loadDraftInto(entry: ComposeEntry, draftId: string): Promise<void> {
@@ -618,8 +618,8 @@ export function create(context: AppFactoryContext) {
     if (!env) return;
     entry.msgId = env.msgId || entry.msgId;
     entry.kind = env.kind || entry.kind;
-    entry.cview.setSubject(env.subject || "");
-    entry.cview.setBody(env.body || "");
+    entry.cview.handle.setSubject(env.subject || "");
+    entry.cview.handle.setBody(env.body || "");
     if (env.to) {
       registerKnownPeer(env.to, env.toName || "");
       setRecipient(entry, env.to, env.toName || "");
@@ -643,23 +643,25 @@ export function create(context: AppFactoryContext) {
     if (entry.sending) return;
     const to = (entry.toValue || "").trim();
     if (!isMailPubkey(to)) {
-      entry.cview.setStatus("choose or paste a recipient pubkey");
+      entry.cview.handle.setStatus("choose or paste a recipient pubkey");
       return;
     }
     entry.sending = true;
-    entry.cview.setSending(true);
-    entry.cview.setStatus("queueing…");
+    entry.cview.handle.setSending(true);
+    entry.cview.handle.setStatus("queueing…");
     await flushDraft(entry);
     try {
       await sendMail({ ...draftOf(entry), to }, { draftId: entry.draftId ?? undefined });
     } catch (e) {
       entry.sending = false;
-      entry.cview.setSending(false);
-      entry.cview.setStatus("could not send: " + (e instanceof Error ? e.message : String(e)));
+      entry.cview.handle.setSending(false);
+      entry.cview.handle.setStatus(
+        "could not send: " + (e instanceof Error ? e.message : String(e)),
+      );
       return;
     }
     entry.sent = true;
-    entry.cview.setStatus("queued");
+    entry.cview.handle.setStatus("queued");
     cleanupCompose(entry);
   }
 

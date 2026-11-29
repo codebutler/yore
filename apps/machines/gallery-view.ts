@@ -22,7 +22,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import type { Profile } from "./view.ts";
 
 // One gallery tile = one operating system. `engines` are the backend ids that
@@ -34,14 +34,15 @@ export interface GalleryEntry {
   engines: string[];
 }
 
-export interface GalleryViewHandle {
+export type GalleryViewHandle = MountedView<GalleryViewControls>;
+
+interface GalleryViewControls {
   root: Window;
   selected: Signal<GalleryEntry | null>;
   query: Signal<string>;
   /** "" = automatic (each OS on its default engine); else a backend id that
    *  filters the grid to OSes it can run and launches them on it. */
   engine: Signal<string>;
-  dispose(): void;
 }
 
 export interface GalleryViewOpts {
@@ -57,7 +58,7 @@ function bareIcon(cls: string): string {
   return cls.replace(/^px-/, "");
 }
 
-function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHandle, "dispose"> {
+function galleryView(window: Window, opts: GalleryViewOpts): GalleryViewControls {
   const query = signal("");
   const selected = signal<GalleryEntry | null>(null);
   const engine = signal("");

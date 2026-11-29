@@ -73,7 +73,7 @@ const IDS = [
 ];
 
 test("Surf declares its commands, a title list and the old toolbar as the default slot", () => {
-  const win = build().root;
+  const win = build().handle.root;
   const ids = win.commands().map((c) => c.id);
   for (const id of IDS) expect(ids).toContain(id);
   expect(win.getTitleCommands()).toEqual([
@@ -111,7 +111,7 @@ test("Surf declares its commands, a title list and the old toolbar as the defaul
 });
 
 test("labels, icons, groups and chords", () => {
-  const win = build().root;
+  const win = build().handle.root;
   const spec: Array<[string, string, string | null, string, string[]]> = [
     ["surf.back", "Back", "arrow-left", "Navigate", ["mod+["]],
     ["surf.forward", "Forward", "arrow-right", "Navigate", ["mod+]"]],
@@ -140,7 +140,7 @@ test("labels, icons, groups and chords", () => {
 });
 
 test("Back and Forward are disabled without history, and Close Tab without a tab", async () => {
-  const view = build();
+  const { handle: view } = build();
   const win = view.root;
   expect(
     requiredFixtureValue(
@@ -184,7 +184,7 @@ test("Back and Forward are disabled without history, and Close Tab without a tab
 
 test("mod+t opens one tab, and plain t typed in the address field opens none", () => {
   const renderer = new MeasuringRenderer();
-  const view = build(renderer);
+  const { handle: view } = build(renderer);
   const id = view.root.id;
   press(renderer, id, "t", { ctrl: true });
   expect(view.tabCount()).toBe(1);
@@ -199,7 +199,7 @@ test("mod+t opens one tab, and plain t typed in the address field opens none", (
 test("mod+n opens a window once, mod+w closes the front tab once", () => {
   const renderer = new MeasuringRenderer();
   const calls: string[] = [];
-  const view = build(renderer, calls);
+  const { handle: view } = build(renderer, calls);
   press(renderer, view.root.id, "n", { ctrl: true });
   expect(calls).toEqual(["new-window"]);
   press(renderer, view.root.id, "t", { ctrl: true });
@@ -212,7 +212,7 @@ test("mod+n opens a window once, mod+w closes the front tab once", () => {
 test("Alt+Arrow is left to the address field, so the caret still moves by word", () => {
   // No command claims an Alt+Arrow chord: Alt chords reach the window even
   // from a text field, so one would take the field's word-by-word caret keys.
-  const win = build().root;
+  const win = build().handle.root;
   const altArrows = win
     .commands()
     .flatMap((command) => command.getShortcuts())

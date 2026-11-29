@@ -377,6 +377,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 }
 
 export function buildGlyphsView(window: Window): GlyphsView {
-  const { park, unpark, dispose, ready } = mountView(window, glyphsView);
+  const {
+    handle: { park, unpark, ready },
+    dispose,
+  } = mountView(window, glyphsView);
   return { park, unpark, dispose, ready };
 }

@@ -139,10 +139,10 @@ export interface ChirpViewHandle {
 }
 
 export function buildChirpView(window: Window, opts: ChirpViewOpts): ChirpViewHandle {
-  const h = mountView(window, (cx) => chirpView(cx, opts));
+  const { handle: h, dispose } = mountView(window, (cx) => chirpView(cx, opts));
   return {
     root: h.root,
-    dispose: h.dispose,
+    dispose,
     openNotifications: h.openNotifications,
     openProfileByPk: h.openProfileByPk,
     openMessages: h.openMessages,

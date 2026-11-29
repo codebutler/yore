@@ -125,7 +125,7 @@ function setup(
   // An app window's standard Edit commands (the window system adds them).
   const stopEdit = addEditCommands(window);
   window.own(stopEdit);
-  const view = buildWrenchView(window, project, {
+  const { handle: view, dispose } = buildWrenchView(window, project, {
     onRejected: (message) => calls.push(`rejected:${message}`),
     promptHandlerName: () => fixturePromise(() => null),
     pickPath: () => fixturePromise(() => null),
@@ -264,6 +264,7 @@ function setup(
     project,
     store,
     view,
+    dispose,
     calls,
     pointer,
     key,
@@ -331,7 +332,7 @@ test("Save hands the original callback Promise to the window retirement owner", 
     expect(rejected).toBe(failure);
   } finally {
     retirement.own = own;
-    s.view.dispose();
+    s.dispose();
   }
 });
 
@@ -480,7 +481,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   );
   expect(surface.state.layout.width).toEqual({ unit: "px", value: 480 });
   expect(surface.state.layout.height).toEqual({ unit: "px", value: 320 });
-  s.view.dispose();
+  s.dispose();
 });
 
 test("click-to-place and draw-to-size land in the model as real retained control widgets", () => {
@@ -507,7 +508,7 @@ test("click-to-place and draw-to-size land in the model as real retained control
   const label = s.store.doc.get().controls[1];
   expect(label).toMatchObject({ name: "text1", x: 200, y: 100, width: 90, height: 50 });
   expect(s.wrappers()).toHaveLength(2);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("move, resize, and the form's Artboard handle commit one change each and keep the widget alive", () => {
@@ -578,7 +579,7 @@ test("move, resize, and the form's Artboard handle commit one change each and ke
   ).toEqual({ unit: "px", value: 530 });
   s.store.selection.set([]);
   expect(texts(s.view.root)).toContain("Form1 — 530 × 390");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("Delete from a panel that does not handle it leaves the designer's selection alone", () => {
@@ -657,7 +658,7 @@ test("Delete from a panel that does not handle it leaves the designer's selectio
   );
   expect(s.key("Delete").handled).toBe(true);
   expect(s.store.doc.get().controls).toHaveLength(0);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("keymap: Delete removes the selection, mod+A selects all, Escape returns to the pointer, typing wins", () => {
@@ -680,12 +681,12 @@ test("keymap: Delete removes the selection, mod+A selects all, Escape returns to
   s.store.armCreate("Button");
   expect(s.key("Escape").handled).toBe(true);
   expect(s.store.tool.get()).toEqual({ kind: "pointer" });
-  s.view.dispose();
+  s.dispose();
 });
 
 test("dispose empties the window and leaves the frame mounted", () => {
   const s = setup();
-  s.view.dispose();
+  s.dispose();
   expect(s.view.root.lifecycle).toBe("mounted");
   expect(s.view.root.childNodes).toHaveLength(0);
 });
@@ -751,7 +752,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   expect(texts(s.view.root)).toContain(
     "The text in the form's title bar at run time (`this.title` in code).",
   );
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a grid edit previews live, commits one undo step, and a bad name is rejected", () => {
@@ -792,7 +793,7 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   expect(s.calls).toEqual([
     "rejected:Control and command names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).",
   ]);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("type-to-edit starts Caption; further input commits without reaching the designer", () => {
@@ -834,7 +835,7 @@ test("type-to-edit starts Caption; further input commits without reaching the de
   );
   expect(s.key("z", { meta: true }).handled).toBe(true);
   expect(s.store.doc.get().controls[0]?.props.text).toBe("button1");
-  s.view.dispose();
+  s.dispose();
 });
 
 /** The window's frame: the content and the toolbar slot above it. */
@@ -897,7 +898,7 @@ test("Panels▾ lists every panel, checked while it is open", () => {
   properties().click();
   expect(s.view.dock.isPanelVisible("properties")).toBe(false);
   expect(properties().isChecked()).toBe(false);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the designer's menus: right-click has the clipboard, Order and Format; the toolbar groups Format", () => {
@@ -979,7 +980,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     ]);
     hover.run();
     expect(hover.isChecked()).toBe(true);
-    s.view.dispose();
+    s.dispose();
   });
 });
 
@@ -1040,7 +1041,7 @@ test("the State picker previews a state on the selected controls' design widgets
     ),
   )[0].click();
   expect(previews()).toEqual([undefined, undefined]);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a control's stored state look reaches its design widget; editing a state row picks that state", () => {
@@ -1069,7 +1070,7 @@ test("a control's stored state look reaches its design widget; editing a state r
   // A different form's design tab starts at Normal again.
   s.project.openDesign(s.project.addForm());
   expect(stateButton(s, "State: Normal")).toBeDefined();
-  s.view.dispose();
+  s.dispose();
 });
 
 test("document undo follows the Code tab instead of the form history", () => {
@@ -1107,7 +1108,7 @@ test("document undo follows the Code tab instead of the form history", () => {
       (command) => command.type === "code-editor" && command.action.type === "undo",
     ),
   ).toBe(true);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("Start and End lead the toolbar; the debugger is dimmed outside a run", () => {
@@ -1156,7 +1157,7 @@ test("Start and End lead the toolbar; the debugger is dimmed outside a run", () 
   expect(texts(s.view.root).some((t) => t.startsWith("Running —"))).toBe(false);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("End is enabled while a test is being debugged, and ends it", () => {
@@ -1169,7 +1170,7 @@ test("End is enabled while a test is being debugged, and ends it", () => {
   expect(s.calls).toContain("end");
   s.tests.debugging.set(false);
   expect(button("End").state.control.enabled).toBe(false);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the toolbar target picker follows project edits and directs Start and Step Into", () => {
@@ -1238,7 +1239,7 @@ test("the toolbar target picker follows project edits and directs Start and Step
         "the toolbar target picker follows project edits and directs Start and Step Into requires s.view.root.command(id)",
       ).isEnabled(),
     ).toBe(false);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("Project Preferences opens a document tab and clears the form inspector", () => {
@@ -1251,7 +1252,7 @@ test("Project Preferences opens a document tab and clears the form inspector", (
     press("Project Preferences");
     expect(s.project.tabs.get().filter((tab) => tab.kind === "preferences")).toHaveLength(1);
     expect(texts(s.view.root)).toContain("Select a Form Designer tab to inspect its properties.");
-    s.view.dispose();
+    s.dispose();
   });
 });
 
@@ -1298,7 +1299,7 @@ test("the run state reads Running, then where the program paused", () => {
   s.runState.set("ended");
   s.pause.set(null);
   expect(state()).toBeUndefined();
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the Project Add menu creates units; Make App stays in the main toolbar", () => {
@@ -1348,7 +1349,7 @@ test("the Project Add menu creates units; Make App stays in the main toolbar", (
     s.runState.set("running");
     expect(button("Add").state.control.enabled).toBe(false);
     expect(button("Make App…").state.control.enabled).toBe(false);
-    s.view.dispose();
+    s.dispose();
   });
 });
 
@@ -1375,7 +1376,7 @@ test("F8 in design starts stopped at the first line; in break mode it steps in",
   expect(button("Step Into").state.control.enabled).not.toBe(false);
   s.key("F8");
   expect(s.calls).toContain("resume:stepInto");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("Apply Code Changes is enabled only for an unapplied code edit while running", () => {
@@ -1402,7 +1403,7 @@ test("Apply Code Changes is enabled only for an unapplied code edit while runnin
   expect(s.calls).toContain("apply");
   s.appliedCode.set(applied());
   expect(enabled()).toBe(false);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the Properties panel goes inert and dim while the program runs, and back on End", () => {
@@ -1421,7 +1422,7 @@ test("the Properties panel goes inert and dim while the program runs, and back o
   s.runState.set("ended");
   expect(panel.state.semantics.inert).not.toBe(true);
   expect(panel.state.paint.opacity).toBe(1);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("F10, F11 and Shift+F11 step beside VB's F8 keys", () => {
@@ -1436,7 +1437,7 @@ test("F10, F11 and Shift+F11 step beside VB's F8 keys", () => {
     "resume:stepInto",
     "resume:stepOut",
   ]);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the Form Layout, Color Palette and Object Browser panels are gone", () => {
@@ -1450,7 +1451,7 @@ test("the Form Layout, Color Palette and Object Browser panels are gone", () => 
     .map((n) => n.state.content.tooltip);
   for (const gone of ["Form Layout", "Color Palette", "Object Browser"])
     expect(tips).not.toContain(gone);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("in front of a Code tab the Outline lists the file's classes and members", () => {
@@ -1467,7 +1468,7 @@ test("in front of a Code tab the Outline lists the file's classes and members", 
   s.key("F7");
   expect(shown(codeOutline())).toBe(true);
   expect(texts(codeOutline())).toEqual<unknown>(expect.arrayContaining(["Form1", "total(a, b)"]));
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a press on a docked panel leaves the panels on the editor window's tab; a press in the documents takes them back", () => {
@@ -1543,7 +1544,7 @@ test("Bindings panel follows the active form and edits to its bindings", () => {
   s.store.selectOnly(control.id);
   s.store.unbind("text");
   expect(texts(s.view.root)).toContain("Form1 · No bindings.");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the Tests panel lists results and shows the selected failure's detail", () => {
@@ -1595,7 +1596,7 @@ test("the Tests panel lists results and shows the selected failure's detail", ()
   expect(all).toContain("Expected 2 to be 3");
   expect(all).toContain("at fn(_) block (line 7)");
   expect(all).toContain("Go to line 7");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a test's commands: Run, Debug, and Go to Test when it has a line", () => {
@@ -1741,7 +1742,7 @@ test("every former titlebar row is a command", () => {
     'every former titlebar row is a command requires s.view.root.command("wrench.share")',
   ).run();
   expect(s.calls).toContain("share");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("Form Toolbar… is there once the form has commands, and a running program greys it", () => {
@@ -1757,7 +1758,7 @@ test("Form Toolbar… is there once the form has commands, and a running program
   s.runState.set("running");
   expect(command.isEnabled()).toBe(false);
   s.runState.set("idle");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the title list matches", () => {
@@ -1790,7 +1791,7 @@ test("the title list matches", () => {
     "wrench.share",
     "wrench.help",
   ]);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("Edit ▸, Code ▸, Debug ▸, Format ▸ and View ▸ list their group's commands, found once", () => {
@@ -1843,7 +1844,7 @@ test("Edit ▸, Code ▸, Debug ▸, Format ▸ and View ▸ list their group's 
     expect(new Set(ids).size).toBe(ids.length);
   }
   expect(sections.get("Debug")).toContain("wrench.debug-step-into");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the main toolbar is the window slot: its default, items and search last", () => {
@@ -1885,7 +1886,7 @@ test("the main toolbar is the window slot: its default, items and search last", 
   s.runState.set("running");
   s.pause.set({ reason: "pause", unit: "f_1", line: 2, frames: [], globals: [] });
   expect(button("Continue").state.content.tooltip).toBe("Continue (F5)");
-  s.view.dispose();
+  s.dispose();
 });
 
 const codeEditors = (s: ReturnType<typeof setup>) =>
@@ -1912,7 +1913,7 @@ test("F5 runs wrench.run once", () => {
   s.focus(code.id);
   expect(s.key("F5", { inText: true }).handled).toBe(true);
   expect(s.calls.filter((c) => c === "run")).toEqual(["run", "run"]);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("code.* act on the Code tab in front, never a hidden one", () => {
@@ -1945,7 +1946,7 @@ test("code.* act on the Code tab in front, never a hidden one", () => {
       'code.* act on the Code tab in front, never a hidden one requires s.view.root.command("code.code-actions")',
     ).isEnabled(),
   ).toBe(false);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the designer's ⌘D, ⌘J and ⌘K stay with a focused text or code field", () => {
@@ -1996,7 +1997,7 @@ test("the designer's ⌘D, ⌘J and ⌘K stay with a focused text or code field"
       'the designer\'s ⌘D, ⌘J and ⌘K stay with a focused text or code field requires s.view.root.command("wrench.find")',
     ).shortcutHint(),
   ).toBe("Ctrl+F");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("every key in Wrench's table belongs to one window command", () => {
@@ -2019,7 +2020,7 @@ test("every key in Wrench's table belongs to one window command", () => {
       expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
       seen.set(chord, command.id);
     }
-  s.view.dispose();
+  s.dispose();
 });
 
 test("Delete removes a selected tray component, and unbinds a tray cord's label", async () => {
@@ -2081,7 +2082,7 @@ test("Delete removes a selected tray component, and unbinds a tray cord's label"
   const tray = s.store.doc.get().tray ?? [];
   expect(tray.map((t) => t.id).sort()).toEqual([source, target].sort());
   expect(tray.find((t) => t.id === target)?.formula ?? "").toBe("");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the explorer's right-click rows for Add and Project Preferences are the commands' own", () => {
@@ -2134,7 +2135,7 @@ test("the explorer's right-click rows for Add and Project Preferences are the co
   const before = s.project.modules.get().length;
   rows[4].click();
   expect(s.project.modules.get().length).toBe(before + 1);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("the designer draws a form's toolbar strip, but not a wallpaper's", () => {
@@ -2164,7 +2165,7 @@ test("the designer draws a form's toolbar strip, but not a wallpaper's", () => {
     },
   });
   expect(strip()).toHaveLength(0);
-  s.view.dispose();
+  s.dispose();
 });
 
 // ── The designer paints bound rows' live values (the headless preview) ───────
@@ -2202,7 +2203,7 @@ test("a bound Text row shows its formula until the preview lands, then its previ
   const stored = s.store.doc.get().controls[0];
   expect(stored.binds && propertyAt(stored.binds, "text")?.formula).toBe("Data.greeting");
   expect(stored.props.text).not.toBe("hi there");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a row whose formula fails keeps its last previewed value on the canvas", async () => {
@@ -2226,7 +2227,7 @@ test("a row whose formula fails keeps its last previewed value on the canvas", a
   s.clock.fire();
   await settle();
   expect(wrapper()).toBeDefined();
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a bound boolean row paints the previewed value", async () => {
@@ -2242,7 +2243,7 @@ test("a bound boolean row paints the previewed value", async () => {
   s.clock.fire();
   await settle();
   expect(checked()).toBe(true);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a form with no bound rows never boots a preview", async () => {
@@ -2264,7 +2265,7 @@ test("a form with no bound rows never boots a preview", async () => {
   s.clock.fire();
   await settle();
   expect(calls).toEqual(["Form1"]);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("no preview boots while the program runs, and one follows when it ends", async () => {
@@ -2284,7 +2285,7 @@ test("no preview boots while the program runs, and one follows when it ends", as
   s.clock.fire();
   await settle();
   expect(calls).toHaveLength(1);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("leaving the Design tab aborts the preview in flight; coming back asks again for the answer still owed", () => {
@@ -2317,7 +2318,7 @@ test("leaving the Design tab aborts the preview in flight; coming back asks agai
     s.project.openDesign("f_1");
     s.clock.fire();
     expect(flights).toHaveLength(2);
-    s.view.dispose();
+    s.dispose();
   });
 });
 
@@ -2347,7 +2348,7 @@ test("coming back to a Design tab whose preview landed boots nothing", async () 
   s.clock.fire();
   await settle();
   expect(calls).toEqual(["Form1", "Form1"]);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("moving or resizing a bound control keeps its values without booting the preview", async () => {
@@ -2372,7 +2373,7 @@ test("moving or resizing a bound control keeps its values without booting the pr
   s.clock.fire();
   await settle();
   expect(calls).toEqual(["Form1", "Form1"]);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("disposing the view aborts a preview in flight", () => {
@@ -2387,7 +2388,7 @@ test("disposing the view aborts a preview in flight", () => {
     bindOne(s, "Text", "text", "Data.greeting");
     s.clock.fire();
     expect(signal?.aborted).toBe(false);
-    s.view.dispose();
+    s.dispose();
     expect(signal?.aborted).toBe(true);
   });
 });
@@ -2421,7 +2422,7 @@ test("two forms keep their own previewed values", async () => {
   await settle();
   expect(texts(s.wrappers()[0])).toContain("from Form1");
   expect(texts(s.wrappers()[0])).not.toContain("from Form2");
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a preview error is one Output line per distinct message, across forms", async () => {
@@ -2446,7 +2447,7 @@ test("a preview error is one Output line per distinct message, across forms", as
   await settle();
   const lines = texts(s.view.root).filter((t) => t.includes("Data is not defined"));
   expect(lines).toHaveLength(1);
-  s.view.dispose();
+  s.dispose();
 });
 
 test("a Design | Code split keeps previewing while the Code tab has the focus", async () => {
@@ -2469,5 +2470,5 @@ test("a Design | Code split keeps previewing while the Code tab has the focus", 
   s.clock.fire();
   await settle();
   expect(calls).toEqual(["Form1", "Form1"]);
-  s.view.dispose();
+  s.dispose();
 });

@@ -15,7 +15,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // brightness-pop cadence as the network tray modem).
 
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import {
   Menu,
   Box,
@@ -436,6 +436,6 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   };
 }
 
-export function buildVmView(window: Window, opts: VmViewOpts): VmViewHandle & { dispose(): void } {
+export function buildVmView(window: Window, opts: VmViewOpts): MountedView<VmViewHandle> {
   return mountView(window, () => vmView(window, opts));
 }

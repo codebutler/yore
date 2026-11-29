@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
-import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
+import { buildSheetView, type SheetViewOpts } from "./view.ts";
 import { STRUCTURE_COMMANDS, structureShortcut } from "./structure.ts";
 import { createSheetDriver, type SheetEntry } from "./sheet-window.ts";
 import { emptyBody } from "./sheet-model.ts";
@@ -54,7 +54,7 @@ test("every Sheet command dispatches to the app", () => {
   };
   for (const [id, call] of Object.entries(expected)) {
     calls.length = 0;
-    expect(view.root.command(id)?.run()).toBe(true);
+    expect(view.handle.root.command(id)?.run()).toBe(true);
     expect({ id, calls: [...calls] }).toEqual({ id, calls: [call] });
   }
   view.dispose();
@@ -65,7 +65,7 @@ test("the insert/delete commands ask for the matching row/column edit", () => {
   const view = buildSheetView(recordingWindow(new RecordingRenderer()), recordingOpts(calls));
   for (const command of STRUCTURE_COMMANDS) {
     requiredFixtureValue(
-      view.root.command(command.id),
+      view.handle.root.command(command.id),
       "the insert/delete commands ask for the matching row/column edit requires view.root.command(command.id)",
     ).run();
     expect(calls.at(-1)).toBe(`${command.kind}:${command.axis}`);
@@ -77,10 +77,10 @@ test("the insert/delete commands ask for the matching row/column edit", () => {
 test("a read-only sheet disables every editing command and leaves YoreLink", () => {
   const calls: string[] = [];
   const view = buildSheetView(recordingWindow(new RecordingRenderer()), recordingOpts(calls));
-  const editing = view.root.commands().filter((c) => c.id !== "sheet.share");
+  const editing = view.handle.root.commands().filter((c) => c.id !== "sheet.share");
   expect(editing.length).toBe(14);
   expect(editing.every((c) => c.isEnabled())).toBe(true);
-  view.setEditable(false);
+  view.handle.setEditable(false);
   for (const command of editing) {
     expect({ id: command.id, enabled: command.isEnabled() }).toEqual({
       id: command.id,
@@ -89,9 +89,9 @@ test("a read-only sheet disables every editing command and leaves YoreLink", () 
     expect(command.run()).toBe(false);
   }
   expect(calls).toEqual([]);
-  expect(view.root.command("sheet.share")?.isEnabled()).toBe(true);
-  view.setEditable(true);
-  expect(view.root.command("sheet.bold")?.isEnabled()).toBe(true);
+  expect(view.handle.root.command("sheet.share")?.isEnabled()).toBe(true);
+  view.handle.setEditable(true);
+  expect(view.handle.root.command("sheet.bold")?.isEnabled()).toBe(true);
   view.dispose();
 });
 
@@ -112,11 +112,11 @@ test("the structure shortcuts map Ctrl/⌘+Alt+=/- (Shift = column) to their com
 });
 
 /** A sheet window with the real driver wired, as the lifecycle builds it. */
-async function withDriver(renderer: RecordingRenderer, calls: string[]): Promise<SheetViewHandle> {
+async function withDriver(renderer: RecordingRenderer, calls: string[]) {
   const view = buildSheetView(recordingWindow(renderer), recordingOpts(calls));
   const entry: SheetEntry = {
-    win: view.root,
-    view,
+    win: view.handle.root,
+    view: view.handle,
     driver: null,
     id: null,
     path: null,
@@ -135,7 +135,7 @@ async function withDriver(renderer: RecordingRenderer, calls: string[]): Promise
     recordHistory: () => {},
     applyCollab: () => {},
   };
-  entry.driver = createSheetDriver(view.sheet, view.formula, entry);
+  entry.driver = createSheetDriver(view.handle.sheet, view.handle.formula, entry);
   await entry.driver.ready;
   // A peer opens read-only until its host connects.
   entry.driver.setPeerEditable(true);
@@ -170,7 +170,7 @@ test("each structure chord runs its command once, with the grid focused", async 
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
   const view = await withDriver(renderer, calls);
-  const id = view.sheet.id;
+  const id = view.handle.sheet.id;
   for (const [stroke, expected] of [
     [{ key: "=", code: "Equal" }, "insert:row"],
     // Shift makes the produced character "+", and ⌥ on a Mac another one.
@@ -194,8 +194,8 @@ test("a structure chord does nothing on a read-only sheet", async () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
   const view = await withDriver(renderer, calls);
-  view.setEditable(false);
-  keyStroke(renderer, view.sheet.id, { key: "=", code: "Equal" });
+  view.handle.setEditable(false);
+  keyStroke(renderer, view.handle.sheet.id, { key: "=", code: "Equal" });
   expect(calls).toEqual([]);
   view.dispose();
 });
@@ -205,7 +205,7 @@ test("a structure chord does nothing while a text field in the sheet has the foc
   const calls: string[] = [];
   const view = await withDriver(renderer, calls);
   // The formula bar, and the grid's own cell editor (a text field inside it).
-  for (const id of [view.formula.id, view.sheet.id]) {
+  for (const id of [view.handle.formula.id, view.handle.sheet.id]) {
     const response = keyStroke(renderer, id, { key: "=", code: "Equal" }, true);
     expect(response).toMatchObject({ type: "consume" });
   }
@@ -216,14 +216,14 @@ test("a structure chord does nothing while a text field in the sheet has the foc
     { key: "\\", code: "Minus" },
     { key: "}", code: "Equal" },
   ]) {
-    for (const id of [view.formula.id, view.sheet.id]) {
+    for (const id of [view.handle.formula.id, view.handle.sheet.id]) {
       const response = keyStroke(renderer, id, stroke, true);
       expect({ stroke, response }).not.toMatchObject({ response: { type: "consume" } });
     }
   }
   expect(calls).toEqual([]);
   // With the grid itself focused the chord still runs.
-  keyStroke(renderer, view.sheet.id, { key: "=", code: "Equal" });
+  keyStroke(renderer, view.handle.sheet.id, { key: "=", code: "Equal" });
   expect(calls).toEqual(["insert:row"]);
   view.dispose();
 });
@@ -235,7 +235,7 @@ test("a peer edit owns its original publish completion and preserves null file i
   const view = buildSheetView(window, recordingOpts([]));
   const entry: SheetEntry = {
     win: window,
-    view,
+    view: view.handle,
     driver: null,
     id: null,
     path: null,
@@ -261,7 +261,7 @@ test("a peer edit owns its original publish completion and preserves null file i
     admitted.push(completion);
     own(completion);
   };
-  const driver = createSheetDriver(view.sheet, view.formula, entry);
+  const driver = createSheetDriver(view.handle.sheet, view.handle.formula, entry);
   entry.driver = driver;
   try {
     await driver.ready;

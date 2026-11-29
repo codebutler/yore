@@ -18,5 +18,5 @@ function tuxRacerView(cx: ViewCx): TuxRacerView {
 }
 
 export function buildTuxRacerView(window: Window): TuxRacerView {
-  return mountView(window, tuxRacerView);
+  return mountView(window, tuxRacerView).handle;
 }

@@ -30,7 +30,7 @@ function build() {
     onRemove: (d) => calls.push("remove:" + d.id),
     onOpen: () => calls.push("open"),
   });
-  view.setRows(rows);
+  view.handle.setRows(rows);
   return {
     win,
     view,
@@ -111,15 +111,15 @@ test("Run and Remove name the selected program and follow its installed state", 
     'Run and Remove name the selected program and follow its installed state requires win.command("wine.open")',
   ).run();
   expect(calls).toEqual(["run:notepad", "remove:notepad", "open"]);
-  expect(view.selectedDemo()?.id).toBe("notepad");
+  expect(view.handle.selectedDemo()?.id).toBe("notepad");
 
   // No rows: nothing is selected, so neither is available.
-  view.setRows([]);
+  view.handle.setRows([]);
   expect([run.getLabel(), run.isEnabled()]).toEqual(["Run Program", false]);
   expect([remove.getLabel(), remove.isEnabled()]).toEqual(["Remove Program", false]);
 
   // A program that is not installed can run but not be removed.
-  view.setRows([{ demo: SOL, installed: false }]);
+  view.handle.setRows([{ demo: SOL, installed: false }]);
   expect([run.isEnabled(), remove.isEnabled()]).toEqual([true, false]);
   done();
 });

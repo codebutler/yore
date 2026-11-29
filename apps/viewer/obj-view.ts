@@ -13,7 +13,9 @@ import { mountView } from "../../sdk/gui/view.ts";
 import { readBlob } from "../../sdk/system/files.ts";
 
 export function mountObjViewer(window: Window) {
-  const { mesh, error, status } = mountView(window, () => {
+  const {
+    handle: { mesh, error, status },
+  } = mountView(window, () => {
     const mesh = new MeshView()
       .grow()
       .minH(0)

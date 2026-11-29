@@ -28,7 +28,12 @@ import { createFolderView, type FolderViewHandle } from "../../shell/file-manage
 import { PathField } from "../../sdk/system/files/path-field.ts";
 import { Box, Icon, Image, Text, effect, type Window } from "../../sdk/gui/toolkit.ts";
 import { signal, untrack, type Signal } from "../../sdk/std/signal.ts";
-import { buildFilerView, refreshTreeWidget, type FilerDocumentTab } from "./view.ts";
+import {
+  buildFilerView,
+  refreshTreeWidget,
+  type FilerViewHandle,
+  type FilerDocumentTab,
+} from "./view.ts";
 import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
 import { clearFilerWindowState, filerWindowState } from "./window-state.ts";
 import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
@@ -180,14 +185,14 @@ export async function openFiler(
   }
 
   let win: Window | null = null;
-  let view: ReturnType<typeof buildFilerView> | null = null;
+  let view: FilerViewHandle | null = null;
   let lifetime: UiEnvironment | null = null;
   function launch(operation: () => Promise<unknown> | undefined): void {
     const owner = lifetime;
     const completion = operation();
     if (completion) ownWindowTask(owner, completion);
   }
-  function currentView(): ReturnType<typeof buildFilerView> {
+  function currentView(): FilerViewHandle {
     if (!view) throw new TypeError("Filer window view was not constructed");
     return view;
   }
@@ -681,7 +686,7 @@ export async function openFiler(
       }),
   );
   win = handle.win;
-  view = handle.value;
+  view = handle.value.handle;
   lifetime = mountedEnvironmentOf(win);
   win.setGeometryPersistenceKey(`filer:${startId}`);
   previewMessage("Select an item to preview its details.");

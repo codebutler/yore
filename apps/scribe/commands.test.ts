@@ -58,7 +58,7 @@ const IDS = [
 ];
 
 test("Scribe declares its commands, a title list and the old toolbar as the default slot", () => {
-  const win = buildScribeView(recordingWindow(), opts()).root;
+  const win = buildScribeView(recordingWindow(), opts()).handle.root;
   const ids = win.commands().map((c) => c.id);
   for (const id of IDS) expect(ids).toContain(id);
   expect(win.getTitleCommands()).toEqual(["scribe.save-as-droplet"]);
@@ -78,7 +78,7 @@ test("Scribe declares its commands, a title list and the old toolbar as the defa
 });
 
 test("labels, icons, groups and the run chord", () => {
-  const win = buildScribeView(recordingWindow(), opts()).root;
+  const win = buildScribeView(recordingWindow(), opts()).handle.root;
   const spec: Array<[string, string, string, string]> = [
     ["scribe.run", "Run", "play", "Run"],
     ["scribe.stop", "Stop", "stop", "Run"],
@@ -108,7 +108,7 @@ test("labels, icons, groups and the run chord", () => {
 test("the Code rows code.* does not carry are commands too, and Format on Save toggles", () => {
   const calls: string[] = [];
   const formatOnSave = signal(false);
-  const win = buildScribeView(recordingWindow(), opts(calls, { formatOnSave })).root;
+  const win = buildScribeView(recordingWindow(), opts(calls, { formatOnSave })).handle.root;
   for (const id of [
     "scribe.go-to-definition",
     "scribe.find-references",
@@ -141,7 +141,7 @@ test("the Code rows code.* does not carry are commands too, and Format on Save t
 });
 
 test("Run, Stop, Reset VM and Clear Output follow the VM state", () => {
-  const view = buildScribeView(recordingWindow(), opts());
+  const { handle: view } = buildScribeView(recordingWindow(), opts());
   const win = view.root;
   const enabled = () =>
     ["scribe.run", "scribe.stop", "scribe.reset-vm", "scribe.clear-output"].map((id) =>
@@ -158,7 +158,7 @@ test("Run, Stop, Reset VM and Clear Output follow the VM state", () => {
 });
 
 test("the debug commands follow the debugger state", () => {
-  const view = buildScribeView(recordingWindow(), opts());
+  const { handle: view } = buildScribeView(recordingWindow(), opts());
   const win = view.root;
   const stepping = [
     "scribe.debug-continue",
@@ -182,7 +182,7 @@ test("the debug commands follow the debugger state", () => {
 
 test("each command dispatches to the app", () => {
   const calls: string[] = [];
-  const view = buildScribeView(recordingWindow(), opts(calls));
+  const { handle: view } = buildScribeView(recordingWindow(), opts(calls));
   // Run, Reset VM and the rest are enabled when idle; Stop while a script runs;
   // the stepping commands while paused; Pause while running.
   const run = (ids: string[]) => {
@@ -235,7 +235,7 @@ function press(renderer: RecordingRenderer, id: number, key: string) {
 test("Ctrl/Cmd+R runs the script once", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
-  const view = buildScribeView(recordingWindow(renderer), opts(calls));
+  const { handle: view } = buildScribeView(recordingWindow(renderer), opts(calls));
   press(renderer, view.editor.id, "r");
   expect(calls).toEqual(["run"]);
   // A running script greys Run out, and its chord with it.

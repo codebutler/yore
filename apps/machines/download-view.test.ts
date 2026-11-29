@@ -45,7 +45,7 @@ test("Machines download retains prompt, progress, error, controls, and disposal"
   });
   expect(renderer.mounts).toHaveLength(1);
 
-  let nodes = descendants(view.root);
+  let nodes = descendants(view.handle.root);
   const resume = nodes.find((node) => node.state.content.text?.startsWith("Resuming —"));
   const progress = nodes.find((node) => node.kind === "progress");
   const cancel = nodes.find(
@@ -76,19 +76,19 @@ test("Machines download retains prompt, progress, error, controls, and disposal"
   expect(downloads).toBe(1);
   expect(cancelled).toBe(1);
 
-  view.setPhase("downloading");
+  view.handle.setPhase("downloading");
   expect(resume?.state.layout.hidden).toBe(true);
   expect(download?.state.control.enabled).toBe(false);
-  view.setProgress({ loaded: 50 * mb, total: 100 * mb, partsDone: 2, partsTotal: 4 });
+  view.handle.setProgress({ loaded: 50 * mb, total: 100 * mb, partsDone: 2, partsTotal: 4 });
   expect(progress?.state.control.progress).toBe(50);
-  nodes = descendants(view.root);
+  nodes = descendants(view.handle.root);
   expect(nodes.some((node) => node.state.content.text === "50%")).toBe(true);
   expect(nodes.some((node) => node.state.content.text === "50 MB of 100 MB · part 2 of 4")).toBe(
     true,
   );
 
-  view.setError("Network proof failed");
-  const error = descendants(view.root).find(
+  view.handle.setError("Network proof failed");
+  const error = descendants(view.handle.root).find(
     (node) => node.state.content.text === "Network proof failed",
   );
   expect(error?.state.layout.hidden).toBe(false);
@@ -98,7 +98,7 @@ test("Machines download retains prompt, progress, error, controls, and disposal"
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
 });

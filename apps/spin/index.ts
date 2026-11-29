@@ -14,12 +14,12 @@ export function create(context: AppFactoryContext) {
     { app: "spin", title: "Spin", singleton: true, width: 720, height: 480 },
     (window) => buildSpinView(window),
     {
-      onShow: (view) => view.onShown(),
+      onShow: (view) => view.handle.onShown(),
       onQuit: async (view) => {
         const failures: unknown[] = [];
         let completion: Promise<void> | undefined;
         try {
-          completion = view.onQuit();
+          completion = view.handle.onQuit();
         } catch (error) {
           failures.push(error);
         }

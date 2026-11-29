@@ -391,6 +391,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let nextDispatch = 0;
   const failedDispatches = new Map<number, number>();
   let inflight = 0;
+  /** The fire interprets among them (block events waiting their turn). */
+  let firesInflight = 0;
 
   /** Each adopted block's release when its caller's signal aborts. */
   const releaseOnAbort = new Map<number, () => void>();
@@ -574,8 +576,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (!ctx.interpretLibrary)
       throw new Error("wren bindings: this VM cannot be called back (no interpretLibrary).");
     inflight++;
+    if (kind === "fire") firesInflight++;
     const settle = (rc: number): void => {
       inflight--;
+      if (kind === "fire") firesInflight--;
       // Ordinary block failures arrive in FAILED even though their reporting
       // boundary lets this interpret return 0. End re-aborts past that
       // boundary; its still-running block names the stopped interpret.
@@ -607,6 +611,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       );
     } catch (error) {
       inflight--;
+      if (kind === "fire") firesInflight--;
       if (run !== null) queuedRuns.delete(run);
       throw error;
     }
@@ -827,6 +832,18 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     else if (resumeTicket !== undefined) {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
       mergeInto(dueOf(resumeTicket), call, merge);
+    }
+    // The program's own code is computing between host calls (a worker VM,
+    // whose page fires while it runs): the block is its next wait's, as it
+    // would be had it come due a moment later. Queued behind the interpret,
+    // it ran only after the whole run, so a timer due during a Time.sleep
+    // missed the sleep when the worker was slow to reach it. Not while a
+    // block runs or waits its turn: blocks that come due then keep their
+    // order after it, so one block's events never run inside another's wait.
+    else if (interpreting && running.length === 0 && firesInflight === 0) {
+      if (blockDbg)
+        flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "next-wait" });
+      mergeInto(nextWait, call, merge);
     } else {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
       flushOthers(id);
@@ -851,6 +868,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const onWaits = new Map<number, (answered: () => boolean) => void>();
   /** The one host call the VM is waiting on now. */
   let waiting: { ticket: number; wake(): void } | null = null;
+  /** An interpret is running (between its start and ENDED). */
+  let interpreting = false;
+  /** Blocks that came due while the script computed between host calls:
+   *  the next wait answers early with them; an interpret that ends without
+   *  waiting queues them, as before. */
+  const nextWait: Call[] = [];
 
   function dueOf(ticket: number): Call[] {
     let list = due.get(ticket);
@@ -880,6 +903,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   function interpretEnded(): void {
+    interpreting = false;
     if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "ended", { resuming });
     if (blockDbg && waiting !== null)
       flagLog("yore.wren.blockDebug", "wren-block", "ended-while-waiting", {
@@ -889,7 +913,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     // of them before delivering their unrun blocks, or delivery could put
     // a block back onto another dead ticket. Run tokens retain fire order
     // across nested tickets and each ticket's held/due lists.
-    const calls: Call[] = [];
+    const calls: Call[] = nextWait.splice(0);
     for (const ticket of resuming.splice(0)) {
       parked.delete(ticket);
       onWaits.delete(ticket);
@@ -909,6 +933,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function park(ticket: number): Promise<string> {
     resumed(ticket);
+    // Only the program's own wait takes them: a block's wait leaves them for
+    // their turn after it (see deliver).
+    if (nextWait.length && running.length === 0 && firesInflight === 0)
+      for (const call of nextWait.splice(0)) mergeInto(dueOf(ticket), call, merges.get(call));
     const result = requiredBinding(parked.get(ticket), "parked call");
     return new Promise<string>((resolve, reject) => {
       // Once answered early, this wait is over: the call settling while its
@@ -921,10 +949,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         answered = true;
         if (parked.has(ticket)) resuming.push(ticket);
         const calls = held.get(ticket) ?? [];
+        // In fire order (run tokens): a block that came due before the call
+        // (the program's next wait's) runs before those the call fired.
         const run = [
           ...calls.filter((call) => includeOrdinary || runsInside(call)),
           ...dueOf(ticket).splice(0),
-        ];
+        ].sort((a, b) => a[2] - b[2]);
         const ordinary = includeOrdinary ? [] : calls.filter((call) => !runsInside(call));
         if (ordinary.length) held.set(ticket, ordinary);
         else held.delete(ticket);
@@ -1743,6 +1773,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     promiseFrom(() => {
       const posted = JSON.parse(json) as number | [number, number];
       if (typeof posted === "number") {
+        interpreting = true;
         resetBlock();
         return "null";
       }
@@ -1887,6 +1918,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return (live.get(id) ?? owned(id))?.instance as Instance<ClassDesc> | undefined;
     },
     interpretStarted() {
+      interpreting = true;
       resetBlock();
     },
     interpretEnded,
@@ -1921,6 +1953,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // Awaited runs that will never end: the program is gone.
       for (const run of awaitedRuns.keys()) runDropped(run);
       answerFrames.length = 0;
+      nextWait.length = 0;
       lifetime.abort();
       for (const entry of live.values()) {
         try {

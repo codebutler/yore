@@ -735,6 +735,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  its forms' (a made visual's layer included) and its code's. */
   function raise(): void {
     if (over()) return;
+    dbg("raise", { sessionBusy: session.busy, busy });
     if (info.desktop)
       guard(async () => {
         await interpret("WrenchForms_.raiseLayers_()", true, false);
@@ -911,6 +912,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           : { debug, ...step };
       };
       let result;
+      dbg("interpret queued", typeof source === "string" ? source.slice(0, 60) : "program");
       if (typeof source === "string") result = await session.execute(source, options());
       else {
         const started = await session.start(source, options);
@@ -1130,12 +1132,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return (async () => {
       const values: WatchValue[] = [];
       for (const expr of expressions) {
-        const running = vm;
-        if (currentState() !== "running" || !running) break;
+        if (currentState() !== "running" || !vm) break;
         // Counted as running code, so the run cannot end under it.
         busy++;
         try {
-          const r = await running.evaluateValue(expr).catch(() => null);
+          // Through the session's queue: a watch reads the state left by
+          // every interpret asked for before it (a raise, an Immediate line).
+          dbg("watch", expr, { sessionBusy: session.busy, busy });
+          const r = await session.evaluateValue(expr).catch(() => null);
+          dbg("watch answered", expr, r);
           // A failure reads as break mode's does: its message.
           values.push(
             r?.ok

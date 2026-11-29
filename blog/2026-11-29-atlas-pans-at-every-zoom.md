@@ -9,13 +9,15 @@ summary: >
   A pan trace attributed it to the overview drawing lines stored at a
   twentieth of a pixel, to rebuilds that built and cloned 10^5 arrays on the
   page, and to a 256-entry path cache that a 640-path frame thrashed. The
-  middle zooms now cost 2.5 to 7 times less a frame, hydrography no longer
-  rebuilds the map per tile, and a residual at z8 and z10 on large
-  windows is stroking on screen, and its fix is named but not in this change.
+  middle zooms now cost 2.5 to 10 times less a frame and hydrography no
+  longer rebuilds the map per tile. Zoom 8 and 10 still miss a 16 ms frame
+  (about 30 ms, more with real terrain and water), all of it stroking on
+  screen; its fix is named but not in this change.
 ---
 
-The report was short: panning the map is very slow at some zoom levels, with
-a TIGER year on. Not all of them. That turned out to be the whole clue.
+Panning Atlas on a national TIGER year was slow, but only at some zoom
+levels: at the country and at the street it was fine. That turned out to
+be the whole clue.
 
 ## Measure first, with a floor
 
@@ -111,7 +113,7 @@ With the points down, zoom 10 still recorded slowly. The painter's Skia
 surface keeps built paths in an LRU of 256. Atlas strokes each line step as
 one path per 128-pixel screen cell, about 640 paths at zoom 10, so every
 paint rebuilt every path from its recipe. The cache now keeps at least
-what the last frame drew, up to 8,192 paths and about 16 MB of points, and
+what the last frame drew, up to a maximum (8,192 at first; see below) and about 16 MB of points, and
 never fewer than the old 256, so a canvas that draws new paths every frame
 holds no more stale ones than before. An isolated A/B on the final tree:
 zoom 10's shift paint p95 went from 35 ms to 22, zoom 11's from 18 to 11.
@@ -123,10 +125,14 @@ rejects a path whose bounds are off the surface, and a build that reaches
 half a screen past every edge is mostly culled for free. It was measured
 and reverted.
 
-What remains is stroking what is on the screen. On a large window
-(1500×900) at zoom 10 a frame that only moves the last build still takes
-about 41 ms to record and 19 ms to flush on an M1 Pro: 745k points of
-local streets, round-capped and round-joined. Butt caps and bevel joins cut
+What remains is stroking what is on the screen. In the default window a
+frame at zoom 8 or 10 still costs about 30 ms of worker time (18 at zoom
+6), so those zooms miss a 60 Hz frame. A larger window costs more: on a
+1500×900 window at zoom 10, measured before the last three commits, a frame
+that only moves the last build took about 41 ms to record and 19 to flush,
+745k points of local streets, round-capped and round-joined. With real
+terrain and water data on (the Chesapeake sample discs) zoom 10 draws about
+10,000 paths a frame; a shift paint takes about 76 ms and a rebuild 235. Butt caps and bevel joins cut
 that by a third in an A/B, and look it: square road ends and notched
 corners. The right fix is to stop re-stroking a frame that only moved:
 draw the build once into an offscreen image the size of its margin, and
@@ -145,17 +151,25 @@ pan crossed changed it, and every tile that landed, on screen or not,
 asked for a draw. They now do what the street source learned to do: load
 the pan's margin, keep the shown set while it still covers the screen,
 take the newer one in when the engine rebuilds anyway, and ask for a draw
-only when a tile lands on screen. With every overlay on, zoom 10's worker
-time per frame went from 123 ms to 41.
+only when a tile lands on screen. Over the Chesapeake, where the sample
+terrain and hydrography discs have data, a pan lap is back to 5 rebuilds,
+the page's busy time per pan fell from 1.2–1.9 s to 60–110 ms, and its 17
+to 21 long tasks are gone. A first version kept another place's tiles
+after a jump (with none of the new screen's loaded, "covers the screen"
+was vacuously true); a set must now hold some of the screen's tiles to be
+kept. That overlay data also showed a frame of 10,000 paths, past the
+paths cache's first maximum of 8,192; it now holds 32,768.
 
 ## The numbers
 
-National 1992 disc, Hartford, a 1280×577 page on an M1 Pro (ANGLE Metal),
-DOM renderer, one `panBy` per animation frame, median of two runs. "Worker
-ms" is the painter worker's recording plus flush at the 95th percentile,
-the frame's cost; the frame gap is what was presented, and the machine was
-shared with CI virtual machines (load average 15 to 20), which is why the
-zoom-3 control row's p95 sits at 33 ms.
+National 1992 disc, Hartford, a 1280×577 page at device scale 1 on an M1
+Pro (ANGLE Metal), DOM renderer, one `panBy` per animation frame, median of
+two runs. "Worker ms" is the painter worker's recording plus flush at the
+95th percentile, the frame's cost. The frame gap is what was presented; the
+machine was shared with CI virtual machines (load average 15 to 20), and
+the zoom-3 control row, whose worker cost is 2 ms, shows a 33 ms frame p95
+too: frame gaps at 33 to 50 ms where the worker needs under 10 (zoom 12 to
+16) are the shared host, not the map.
 
 | zoom | frame p50 | frame p95 | worker ms/frame p95 | main max | long tasks | points |
 |---|---|---|---|---|---|---|
@@ -175,8 +189,10 @@ zoom-3 control row's p95 sits at 33 ms.
 | 16 | 16.8 → **16.9** | 26 → **33.7** | 3.4 → **2.8** | 0.7 → **0.9** | 0 → **0** | 6361 → **5786** |
 
 On the Skia renderer zoom 6, 8 and 10 went from a 128, 192 and 110 ms
-frame p95 to 18, 28 and 31. The Built-in map was never slow (under 10 ms a
-frame at every zoom, unchanged).
+frame p95 to 18, 28 and 31. At a real device scale of 2, worker time per
+frame at zoom 6, 8 and 10 went from 123, 461 and 267 ms to 31, 43 and 43.
+The Built-in map was never slow (under 10 ms a frame at every zoom,
+unchanged).
 
 ## Lessons
 

@@ -169,6 +169,10 @@ export function computePlacement(
   return { left, top };
 }
 
+/** The least room (px) a capped floating layer is squeezed into beside its
+ *  anchor: a few rows. With less on both sides it covers the anchor. */
+export const MIN_FLOATING_ROOM = 96;
+
 /** Where a floating layer goes, and how tall it may be there. */
 export interface FloatingFit {
   readonly left: number;
@@ -249,6 +253,19 @@ export function fitFloating(
   else if (popH <= second) onBelow = !preferBelow;
   else onBelow = second > first ? !preferBelow : preferBelow;
   const room = onBelow ? below : above;
+  const left = fitWidth(placement === "bottom-end" ? anchor.right - popW : anchor.left);
+  if (popH > room && room < MIN_FLOATING_ROOM) {
+    // Neither side has room for a few rows (a tall anchor, a short pane):
+    // it lies over its anchor instead, on screen, capped at the viewport.
+    const h = Math.min(popH, usable);
+    const at = onBelow ? anchor.bottom : anchor.top - h;
+    return {
+      left,
+      top: Math.max(margin, Math.min(at, viewport.height - margin - h)),
+      maxHeight: popH > usable ? usable : null,
+      side: onBelow ? "below" : "above",
+    };
+  }
   const h = Math.min(popH, room);
   // An anchor partly off the viewport still leaves the layer on it.
   const top = Math.max(
@@ -257,7 +274,7 @@ export function fitFloating(
   );
 
   return {
-    left: fitWidth(placement === "bottom-end" ? anchor.right - popW : anchor.left),
+    left,
     top,
     maxHeight: popH > room ? room : null,
     side: onBelow ? "below" : "above",

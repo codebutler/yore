@@ -495,8 +495,12 @@ test("a drop-down taller than its room opens on the roomier side, capped, and sh
         changes: objectContaining({ top: { unit: "px", value: 8 } }),
       }),
     );
-    // The current row is revealed once the level has its cap.
-    expect(log.some((line) => line.endsWith("capped=true"))).toBe(true);
+    // The current row is revealed once the level has its cap: the same row
+    // the highlight started on (its first, uncapped reveal is a no-op).
+    const firstCapped = log.find((line) => line.endsWith("capped=true"));
+    expect(firstCapped).toBeDefined();
+    expect(firstCapped?.split(" ")[1]).toBe(log[0]?.split(" ")[1]);
+    expect(log[0]?.endsWith("capped=false")).toBe(true);
     // Keyboard moves keep the highlighted row in view: End, Home, arrows,
     // and type-ahead each reveal the row they land on.
     const revealed = () => log.length;

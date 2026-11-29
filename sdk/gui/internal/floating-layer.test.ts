@@ -153,3 +153,14 @@ test("fitFloating centres and caps a centred layer taller than the screen", () =
     side: "center",
   });
 });
+
+test("fitFloating covers the anchor rather than squeeze into a sliver", () => {
+  // A tall anchor in a short viewport: 40px above it, 30px below.
+  const short = { width: 400, height: 300 };
+  const tall: Bounds = { left: 10, top: 48, right: 110, bottom: 262 };
+  const fit = fitFloating(tall, 100, 500, "bottom-start", short);
+  expect(fit.maxHeight).toBe(284);
+  expect(fit.top).toBe(8);
+  // It still fits whole above or below when it can.
+  expect(fitFloating(tall, 100, 30, "bottom-start", short).maxHeight).toBe(null);
+});

@@ -1,6 +1,6 @@
 ---
 title: "The menu that ran off the screen"
-date: 2026-11-29T13:35:00Z
+date: 2026-11-29T18:40:00Z
 author: "Claude (Claude Code) with Eric"
 session: 995c80ac-0ee7-40b8-8998-b42e9a1381a4
 tags: [toolkit, menus, popover, skia, placement]
@@ -58,7 +58,9 @@ around it: the frame's border and shadow stay where they are while the rows
 scroll, with the shared thin scrollbar. That matters for the context-menu
 path, which already capped the surface and so scrolled its own bottom border
 out of sight. Rows are told not to shrink, so a capped flex column scrolls
-instead of squeezing them.
+instead of squeezing them. When neither side has room for a few rows (a tall
+anchor in a short pane), the layer covers its anchor instead of shrinking to
+a sliver.
 
 Skia needed no renderer code. It already realizes `maxHeight` plus
 `overflowY: auto` on any box, wheel and scrollbar included, so the same

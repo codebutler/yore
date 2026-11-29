@@ -824,7 +824,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   // A level taller than the room it gets is capped there and its rows
   // scroll inside the frame (the frame's border and shadow stay put).
   const cap = (maxHeight: number | null | undefined) => {
-    if (maxHeight != null) ctrl.container.maxH(maxHeight).scrollY();
+    if (maxHeight != null) ctrl.container.maxH(maxHeight).scrollY().thinScrollbar();
   };
 
   if (opts.attachTo) {

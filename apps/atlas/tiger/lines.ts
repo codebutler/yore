@@ -79,6 +79,10 @@ export interface LinesReader {
     level: 0 | 1,
     classes: readonly string[],
   ): Promise<LineBatch[]>;
+  /** The cells whose extent meets `box` ([west, south, east, north], µdeg). */
+  cellsMeeting(box: [number, number, number, number]): number[];
+  /** Every line of `classes` filed in cell `ci`, as `inBox` gives them (no box). */
+  cellLines(ci: number, level: 0 | 1, classes: readonly string[]): Promise<LineBatch[]>;
   /** One edge's line, µdeg. */
   edgeLine(edge: number, level: 0 | 1): Promise<[number, number][]>;
   /** Cells decoded so far (cache misses), for a debug line's numbers. */
@@ -319,6 +323,55 @@ const decodedBytes = (d: DecodedCell): number => {
 };
 
 /** Open a lines.bin: reads the header, the directory and the edge map once. */
+/** The decoded cells' lines of `classes` at `level`, one batch per class in
+ *  `classes` order (empty ones left out), lines in cell then edge order;
+ *  with `box`, only lines whose stored points' box meets it. */
+function collect(
+  decoded: readonly DecodedCell[],
+  level: 0 | 1,
+  classes: readonly string[],
+  box: readonly [number, number, number, number] | null,
+): LineBatch[] {
+  const want = new Set(classes);
+  const byClass = new Map<string, Int32Array[]>();
+  for (const d of decoded)
+    d.levels[level].forEach((pts, i) => {
+      const k = atIndex(CLASSES, atIndex(d.cls, i));
+      if (!want.has(k)) return;
+      if (box) {
+        const [w, s, e, n] = box;
+        const b = d.boxes[level];
+        if (atIndex(b, 4 * i) > e || atIndex(b, 4 * i + 2) < w) return;
+        if (atIndex(b, 4 * i + 1) > n || atIndex(b, 4 * i + 3) < s) return;
+      }
+      let list = byClass.get(k);
+      if (!list) {
+        list = [];
+        byClass.set(k, list);
+      }
+      list.push(pts);
+    });
+  const out: LineBatch[] = [];
+  for (const k of classes) {
+    const list = byClass.get(k);
+    if (!list) continue;
+    byClass.delete(k);
+    let total = 0;
+    for (const l of list) total += l.length;
+    const coords = new Int32Array(total);
+    const starts = new Uint32Array(list.length + 1);
+    let at = 0;
+    list.forEach((l, i) => {
+      starts[i] = at / 2;
+      coords.set(l, at);
+      at += l.length;
+    });
+    starts[list.length] = at / 2;
+    out.push({ cls: k as LineClass, coords, starts });
+  }
+  return out;
+}
+
 export async function openLines(blob: Blob): Promise<LinesReader> {
   const F = LINES_FILE;
   const head = await readRange(blob, 0, Math.min(LINES_HEADER_BYTES, blob.size), F);
@@ -433,50 +486,23 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
         .then((raw) => decodeCell(raw, c));
     });
 
+  const meeting = ([w, s, e, n]: [number, number, number, number]): number[] => {
+    const hits: number[] = [];
+    dir.forEach((c, ci) => {
+      if (c.box[0] <= e && c.box[2] >= w && c.box[1] <= n && c.box[3] >= s) hits.push(ci);
+    });
+    return hits;
+  };
+
   return {
     cellsDecoded: () => decodes,
     async inBox(box, level, classes) {
-      const [w, s, e, n] = box;
-      const want = new Set(classes);
-      const hits: number[] = [];
-      dir.forEach((c, ci) => {
-        if (c.box[0] <= e && c.box[2] >= w && c.box[1] <= n && c.box[3] >= s) hits.push(ci);
-      });
-      const decoded = await Promise.all(hits.map(cell));
-      const byClass = new Map<string, Int32Array[]>();
-      for (const d of decoded)
-        d.levels[level].forEach((pts, i) => {
-          const k = atIndex(CLASSES, atIndex(d.cls, i));
-          if (!want.has(k)) return;
-          const b = d.boxes[level];
-          if (atIndex(b, 4 * i) > e || atIndex(b, 4 * i + 2) < w) return;
-          if (atIndex(b, 4 * i + 1) > n || atIndex(b, 4 * i + 3) < s) return;
-          let list = byClass.get(k);
-          if (!list) {
-            list = [];
-            byClass.set(k, list);
-          }
-          list.push(pts);
-        });
-      const out: LineBatch[] = [];
-      for (const k of classes) {
-        const list = byClass.get(k);
-        if (!list) continue;
-        byClass.delete(k);
-        let total = 0;
-        for (const l of list) total += l.length;
-        const coords = new Int32Array(total);
-        const starts = new Uint32Array(list.length + 1);
-        let at = 0;
-        list.forEach((l, i) => {
-          starts[i] = at / 2;
-          coords.set(l, at);
-          at += l.length;
-        });
-        starts[list.length] = at / 2;
-        out.push({ cls: k as LineClass, coords, starts });
-      }
-      return out;
+      const decoded = await Promise.all(meeting(box).map(cell));
+      return collect(decoded, level, classes, box);
+    },
+    cellsMeeting: meeting,
+    async cellLines(ci, level, classes) {
+      return collect([await cell(ci)], level, classes, null);
     },
     async edgeLine(edge, level) {
       if (!Number.isInteger(edge) || edge < 0 || edge >= m)

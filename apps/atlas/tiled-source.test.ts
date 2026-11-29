@@ -1,0 +1,65 @@
+import { describe, expect, test } from "bun:test";
+import { TiledSource } from "./tiled-source.ts";
+
+// A tile archive with no tiles: every tile loads, empty.
+const pm = {
+  getHeader: () => Promise.resolve({ minZoom: 0, maxZoom: 12 }),
+  getZxy: () => Promise.resolve(undefined),
+};
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+/** A 512 × 512 view at `lon`, `lat`, one tile of zoom 8 per 256 px. */
+function view(lon: number, lat: number) {
+  const degPerPx = 360 / (256 * 256);
+  return (x: number, y: number): [number, number] => [
+    lon + (x - 256) * degPerPx,
+    lat - (y - 256) * degPerPx,
+  ];
+}
+
+describe("TiledSource", () => {
+  test("keeps the tiles it shows while they cover the screen; a rebuild takes the rest", async () => {
+    let loads = 0;
+    const src = new TiledSource(pm, { minZoom: 0, maxZoom: 12 });
+    src.onLoad = () => {
+      loads++;
+    };
+    src.refresh(512, 512, view(-72.7, 41.7), 0.5);
+    await settle();
+    // Only the screen's tiles asked for a draw; the margin's waited.
+    expect(loads).toBeGreaterThan(0);
+    src.refresh(512, 512, view(-72.7, 41.7), 0.5);
+    const shown = src.signature;
+    expect(shown.split(" ").length).toBeGreaterThan(loads);
+    // A pan of a third of a tile stays inside what is shown: nothing changes.
+    src.refresh(512, 512, view(-72.6, 41.7), 0.5);
+    expect(src.signature).toBe(shown);
+    // A rebuild for another reason takes the newer set in.
+    await settle();
+    src.adoptHeld();
+    src.refresh(512, 512, view(-72.6, 41.7), 0.5);
+    expect(src.adoptHeld()).toBe(false);
+    // A pan past what is shown shows the new tiles as soon as they land.
+    src.refresh(512, 512, view(-70, 41.7), 0.5);
+    await settle();
+    src.refresh(512, 512, view(-70, 41.7), 0.5);
+    expect(src.signature).not.toBe(shown);
+    expect(src.signature).toContain("8/");
+  });
+
+  test("a jump shows nothing of the place it left while the new tiles load", () => {
+    const slow = { ...pm, getZxy: () => new Promise<undefined>(() => {}) };
+    const src = new TiledSource(slow, { minZoom: 0, maxZoom: 12 });
+    // Tiles already loaded where the map was.
+    src.refresh(512, 512, view(-72.7, 41.7), 0.5);
+    for (const e of src.cache.values()) {
+      e.state = "done";
+      e.data = { land: [], water: [], rivers: [] };
+    }
+    src.refresh(512, 512, view(-72.7, 41.7), 0.5);
+    expect(src.signature).not.toBe("");
+    // Across the country, nothing loaded yet: the old set is not kept.
+    src.refresh(512, 512, view(-120, 38), 0.5);
+    expect(src.signature).toBe("");
+  });
+});

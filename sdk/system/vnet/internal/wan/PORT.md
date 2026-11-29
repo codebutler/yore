@@ -108,3 +108,15 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Guest TCP half-close
+
+A guest FIN ends the guest's writes. The WAN adapter acknowledges it and keeps
+receiving Wisp data until the relay closes or the flow has been idle for 30
+seconds (checked by the periodic WAN reaper). Incoming reply data refreshes
+that window. A guest reset still closes the Wisp stream immediately.
+
+The supported Wisp v1 and v2 paths only have a full stream CLOSE. The remote
+server therefore receives no write-side EOF at guest FIN. A server that waits
+for EOF before replying cannot send a response back through the stream before
+the idle reaper closes it.

@@ -649,7 +649,16 @@ export class TCPConnection {
       }
     }
 
-    if (tcp.fin) {
+    if (tcp.fin && this.ack !== tcp.seq) {
+      // A retransmitted FIN must not consume sequence space or close the
+      // receive side again while the connection is in CLOSE_WAIT.
+      const reply = this.packetReply(packet, { ack: true });
+      this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
+    } else if (tcp.fin) {
+      if (this.state === TCP_STATE_ESTABLISHED && tcpData.length > 0) {
+        this.ack += tcpData.length;
+        this.onData?.(tcpData);
+      }
       ++this.ack; // FIN consumes one sequence number
       const reply = this.packetReply(packet, {});
       if (this.state === TCP_STATE_ESTABLISHED) {

@@ -52,6 +52,7 @@ module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => 
   if (stage === "cleanup") throw new Error("identity cleanup failed");
 } });
 module("shell/bootstrap-storage.ts", {
+  releaseBrowserStoragePersistence: () => { calls.push("persistence"); },
   releaseBrowserServiceStorage: () => { calls.push("service"); },
   releaseBrowserStorage: () => {
     calls.push("storage");
@@ -65,7 +66,7 @@ module("shell/bootstrap-files.ts", { releaseBrowserFiles: () => {
 const error = await import(root + "shell/bootstrap-ui.ts").catch(error => error);
 assert.deepEqual(calls, [
   ...(stage === "input" ? ["keys", "owner"] : []),
-  "mechanisms", "preferences", "identity", "files", "service", "storage", ...(stage === "host" ? [] : ["host"])
+  "mechanisms", "preferences", "identity", "files", "service", "persistence", "storage", ...(stage === "host" ? [] : ["host"])
 ]);
 if (stage === "cleanup") {
   assert.equal(error.errors[0], original);
@@ -119,6 +120,7 @@ module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => 
   if (mode === "cleanup-error") throw failures[1];
 } });
 module("shell/bootstrap-storage.ts", {
+  releaseBrowserStoragePersistence: () => { calls.push("persistence"); },
   releaseBrowserServiceStorage: () => { calls.push("service"); },
   releaseBrowserStorage: () => {
     calls.push("storage"); if (mode === "cleanup-error") throw failures[2];
@@ -145,12 +147,13 @@ if (mode !== "acquisition-error") {
 while (!calls.includes("identity")) await new Promise(resolve => setTimeout(resolve, 0));
 assert.equal(settled, false);
 assert.equal(calls.includes("service"), false);
+assert.equal(calls.includes("persistence"), false);
 assert.equal(calls.includes("storage"), false);
 finishIdentity();
 const error = await result;
 assert.deepEqual(calls, [
   ...(mode === "acquisition-error" ? [] : ["apps", "apps-done"]),
-  "mechanisms", "preferences", "identity", "identity-done", "files", "service", "storage", "host"
+  "mechanisms", "preferences", "identity", "identity-done", "files", "service", "persistence", "storage", "host"
 ]);
 if (mode === "normal") assert.equal(error, undefined);
 else if (mode === "acquisition-error") assert.equal(error, failures[0]);

@@ -31,6 +31,7 @@ import {
   type PackageInfo,
 } from "../../sdk/system/packages.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { persisted, requestPersistence } from "../../sdk/system/storage.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 import { fmtSize, packageRowStatus } from "./status.ts";
 
@@ -44,6 +45,30 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   const rows = signal<PackageInfo[]>([]);
   const busy = signal(false);
   const status = signal("");
+
+  const protection = signal<boolean | null | undefined>(undefined);
+  const requestingProtection = signal(false);
+  const requestDenied = signal(false);
+
+  async function refreshProtection(): Promise<void> {
+    if (requestingProtection.get()) return;
+    protection.set(undefined);
+    const current = await persisted();
+    protection.set(current);
+    if (current) requestDenied.set(false);
+  }
+
+  async function keepFiles(): Promise<void> {
+    if (requestingProtection.get() || protection.get() !== false) return;
+    requestingProtection.set(true);
+    try {
+      const granted = await requestPersistence();
+      protection.set(granted);
+      requestDenied.set(granted === false);
+    } finally {
+      requestingProtection.set(false);
+    }
+  }
 
   async function refresh(): Promise<void> {
     const loaded = await loadPackages();
@@ -180,6 +205,40 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
         ),
     )
     .child(
+      new Box()
+        .flexCol()
+        .items("start")
+        .gap(4)
+        .padY(8)
+        .padX(12)
+        .borderBottom(fg(0.2))
+        .child(
+          new Text().bindText(
+            computed(() => {
+              if (requestingProtection.get()) return "Requesting storage protection…";
+              switch (protection.get()) {
+                case true:
+                  return "Your files are protected from automatic removal.";
+                case false:
+                  return requestDenied.get()
+                    ? "Storage protection was denied. The browser may remove your files when storage is low."
+                    : "The browser may remove your files when storage is low.";
+                case null:
+                  return "Storage protection is unavailable.";
+                case undefined:
+                  return "Checking storage protection…";
+              }
+            }),
+          ),
+        )
+        .child(
+          new Button()
+            .text("Keep my files when storage is low")
+            .bindEnabled(computed(() => protection.get() === false && !requestingProtection.get()))
+            .onClick(() => void keepFiles()),
+        ),
+    )
+    .child(
       new ListView<string>()
         .noBorder()
 
@@ -203,7 +262,13 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     )
     .child(new StatusBar().child(new Text().bindText(status)));
 
-  return { root, refresh: () => void refresh() };
+  return {
+    root,
+    refresh: () => {
+      void refresh();
+      void refreshProtection();
+    },
+  };
 }
 
 export function buildPackagesView(window: Window): PackagesView {

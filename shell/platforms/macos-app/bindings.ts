@@ -27,6 +27,7 @@ import {
   bindIdentityPersistence,
   type IdentityPersistence,
 } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
 
 const missing = (feature: string): never => unavailable(feature, "macos-app");
 /** The same, as the rejection of an answer a caller awaits. */
@@ -45,6 +46,9 @@ export function bindMacosAppPlatform(
   const releases: Array<() => void> = [];
   try {
     releases.push(bindSeam("bindStorageHost", () => bindStorageHost(storage)));
+    releases.push(
+      bindSeam("bindStoragePersistence", () => bindStoragePersistence(nativeStoragePersistence)),
+    );
     releases.push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(identity)));
     releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
     releases.push(

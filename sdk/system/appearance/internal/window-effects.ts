@@ -55,8 +55,8 @@ const DEFAULT_CLOSE: CloseEffect = "fade";
 
 /**
  * Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the effect's
- * default applies. Read from storage each time (like `closeEffect`) so the panel, the console and
- * another tab always agree — the reads happen at gesture starts, not per
+ * default applies. Read from storage each time (like `closeEffect`) so the panel and the console
+ * always agree — the reads happen at gesture starts, not per
  * frame.
  */
 export function fxEnabled(name: FxName): boolean {
@@ -106,7 +106,7 @@ function isCloseEffect(v: unknown): v is CloseEffect {
 /**
  * Which dissolve plays when a window closes; `fade` is the plain close.
  * Reads storage each time (a close is rare and the read is trivial) so the
- * panel, the console and another tab always agree. Migrates the old
+ * panel and the console always agree. Migrates the old
  * `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one
  * who had switched it off gets the plain fade. The old Cyber FX setting
  * supplies wipe as the initial choice until a close effect is selected.

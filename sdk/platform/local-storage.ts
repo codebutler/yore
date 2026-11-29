@@ -25,7 +25,7 @@ export function removeItem(key: string): void {
   storageHost().local.delete(key);
 }
 
-/** Fires on any localStorage mutation (including from other tabs/windows). */
+/** Fires on mutations through the local storage host. */
 export function onStorageChange(fn: () => void): () => void {
   return storageHost().onLocalChange(fn);
 }

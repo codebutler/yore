@@ -27,16 +27,16 @@ export function create(context: AppFactoryContext) {
     (window) => {
       const view = buildFlashView(window);
       driver = createFlashDriver(
-        view.console,
+        view.handle.console,
         {
           setStatus: (text) => {
-            view.setStatus(text);
+            view.handle.setStatus(text);
           },
-          backToCatalog: view.backToCatalog,
+          backToCatalog: view.handle.backToCatalog,
         },
         window,
-        view.commands,
-        view.recentsMenu,
+        view.handle.commands,
+        view.handle.recentsMenu,
       );
       return view;
     },

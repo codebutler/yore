@@ -330,7 +330,10 @@ function speechView(
 }
 
 export function buildSpeechView(window: Window): SpeechView {
-  const { refresh, stop, disposeVoice, dispose } = mountView(window, (cx) => speechView(cx));
+  const {
+    handle: { refresh, stop, disposeVoice },
+    dispose,
+  } = mountView(window, (cx) => speechView(cx));
   return {
     refresh,
     stop,

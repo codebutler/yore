@@ -23,5 +23,5 @@ function dosboxView(cx: ViewCx): DosboxView {
 }
 
 export function buildDosboxView(window: Window): DosboxView {
-  return mountView(window, dosboxView);
+  return mountView(window, dosboxView).handle;
 }

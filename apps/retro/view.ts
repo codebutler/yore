@@ -10,9 +10,11 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 
-export interface RetroView {
+export type RetroView = MountedView<RetroViewControls>;
+
+interface RetroViewControls {
   root: Window;
   stageHost: Box;
   parentWindow: Window;
@@ -29,10 +31,9 @@ export interface RetroView {
     about: Command;
   };
   setStatus(text: string): void;
-  dispose(): void;
 }
 
-function retroView(cx: ViewCx): Omit<RetroView, "dispose"> {
+function retroView(cx: ViewCx): RetroViewControls {
   const status = signal("Choose a game");
   // Every command but Games and Open ROM… needs a running game; the driver
   // flips these as games start and stop. Open ROM… is the only one with a

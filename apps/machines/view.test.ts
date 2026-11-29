@@ -52,7 +52,7 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   expect(renderer.mounts).toHaveLength(1);
 
   // The toolbar is the window's slot: six commands, icon over label.
-  const win = view.root;
+  const win = view.handle.root;
   const ids = [
     "machines.new",
     "machines.settings",
@@ -88,8 +88,8 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
       config: { memory_size: 128 * 1024 * 1024, vga_memory_size: 8 * 1024 * 1024 },
     },
   };
-  view.vms.set([vm]);
-  const name = descendants(view.root).find((node) => node.state.content.text === "Proof VM");
+  view.handle.vms.set([vm]);
+  const name = descendants(view.handle.root).find((node) => node.state.content.text === "Proof VM");
   const row = name?.parent?.parent;
   expect(row?.state.interactions.press).toBe(true);
   expect(row?.state.semantics.selected).toBe(false);
@@ -103,7 +103,7 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   );
   expect(selected).toEqual(["proof-vm"]);
 
-  view.selectedId.set(vm.id);
+  view.handle.selectedId.set(vm.id);
   expect(row?.state.semantics.selected).toBe(true);
   const poweredOff = descendants(
     requiredFixtureValue(
@@ -112,13 +112,17 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
     ),
   ).find((node) => node.state.content.text === "Powered Off");
   expect(poweredOff?.parent?.state.paint.foreground).toEqual({ token: "window" });
-  expect(descendants(view.root).some((node) => node.state.content.text === "FreeDOS")).toBe(true);
-  expect(descendants(view.root).some((node) => node.state.content.text === "128 MB")).toBe(true);
-  expect(descendants(view.root).some((node) => node.state.content.text === "Powered Off")).toBe(
+  expect(descendants(view.handle.root).some((node) => node.state.content.text === "FreeDOS")).toBe(
     true,
   );
+  expect(descendants(view.handle.root).some((node) => node.state.content.text === "128 MB")).toBe(
+    true,
+  );
+  expect(
+    descendants(view.handle.root).some((node) => node.state.content.text === "Powered Off"),
+  ).toBe(true);
 
-  view.runningIds.set(new Set([vm.id]));
+  view.handle.runningIds.set(new Set([vm.id]));
   expect(
     descendants(
       requiredFixtureValue(
@@ -129,7 +133,7 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   ).toBe(true);
   expect(row?.state.semantics.selected).toBe(true);
 
-  view.netInfo.set({
+  view.handle.netInfo.set({
     [vm.id]: {
       ip6: "fd00::20",
       ip4: "10.0.2.20",
@@ -139,7 +143,7 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
       mac: "02:00:00:00:00:20",
     },
   });
-  const nodes = descendants(view.root);
+  const nodes = descendants(view.handle.root);
   const checkbox = nodes.find((node) => node.kind === "checkbox");
   const input = nodes.find((node) => node.kind === "text-field");
   expect(checkbox?.state.control.checked).toBe(true);
@@ -181,7 +185,7 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
 });

@@ -93,7 +93,7 @@ export function buildPrefsView(
   window: Window,
   opts: PrefsViewOpts,
 ): { root: Window; dispose(): void; refresh(): void } {
-  const h = mountView(window, (cx: ViewCx) => {
+  const { handle: h, dispose } = mountView(window, (cx: ViewCx) => {
     void cx;
     const nameInput = new Input().wFull();
     const profileInput = new TextArea().wFull().rows(3).resize("vertical");
@@ -154,14 +154,14 @@ export function buildPrefsView(
     refresh();
     return { root, refresh };
   });
-  return { root: h.root, dispose: h.dispose, refresh: h.refresh };
+  return { root: h.root, dispose, refresh: h.refresh };
 }
 // ── Edit Away Message ────────────────────────────────────────────────────────
 export function buildAwayView(
   window: Window,
   opts: AwayViewOpts,
 ): { root: Window; dispose(): void; refresh(): void; focus(): void } {
-  const h = mountView(window, (cx: ViewCx) => {
+  const { handle: h, dispose } = mountView(window, (cx: ViewCx) => {
     void cx;
     const area = new TextArea()
       .wFull()
@@ -212,7 +212,12 @@ export function buildAwayView(
     refresh();
     return { root, refresh, focus: () => setTimeout(() => area.focus(), 80) };
   });
-  return { root: h.root, dispose: h.dispose, refresh: h.refresh, focus: h.focus };
+  return {
+    root: h.root,
+    dispose,
+    refresh: h.refresh,
+    focus: h.focus,
+  };
 }
 
 // ── Get Info ─────────────────────────────────────────────────────────────────
@@ -220,7 +225,7 @@ export function buildGetinfoView(
   window: Window,
   opts: GetinfoViewOpts,
 ): { root: Window; dispose(): void } {
-  const h = mountView(window, (cx: ViewCx) => {
+  const { handle: h, dispose } = mountView(window, (cx: ViewCx) => {
     void cx;
     const pubkey = opts.pubkey;
     const icon = new Image().w(48).h(48);
@@ -319,7 +324,7 @@ export function buildGetinfoView(
       );
     return { root };
   });
-  return { root: h.root, dispose: h.dispose };
+  return { root: h.root, dispose };
 }
 
 // ── Chat Invitation ──────────────────────────────────────────────────────────
@@ -333,7 +338,7 @@ export function buildInviteView(
     onClose: () => unknown;
   },
 ): { root: Window; dispose(): void } {
-  const h = mountView(window, (cx: ViewCx) => {
+  const { handle: h, dispose } = mountView(window, (cx: ViewCx) => {
     void cx;
     const roomLabel = opts.roomSlug.startsWith("#") ? opts.roomSlug : "#" + opts.roomSlug;
     const root = window;
@@ -372,7 +377,7 @@ export function buildInviteView(
       );
     return { root };
   });
-  return { root: h.root, dispose: h.dispose };
+  return { root: h.root, dispose };
 }
 
 // ── Join a Chat ──────────────────────────────────────────────────────────────
@@ -380,7 +385,7 @@ export function buildJoinChatView(
   window: Window,
   opts: { onJoin: (slug: string, password: string | null) => unknown; onClose: () => unknown },
 ): { root: Window; dispose(): void; focus(): void } {
-  const h = mountView(window, (cx: ViewCx) => {
+  const { handle: h, dispose } = mountView(window, (cx: ViewCx) => {
     void cx;
     const nameInput = new Input().wFull().placeholder("#cool-lounge");
     const pwInput = new Input().wFull().password();
@@ -427,5 +432,5 @@ export function buildJoinChatView(
       );
     return { root, focus: () => setTimeout(() => nameInput.focus(), 80) };
   });
-  return { root: h.root, dispose: h.dispose, focus: h.focus };
+  return { root: h.root, dispose, focus: h.focus };
 }

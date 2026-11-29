@@ -30,7 +30,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
 import { TOOLS, SIZES, toolLabel } from "./brush-model.ts";
 
@@ -271,9 +271,6 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   };
 }
 
-export function buildBrushView(
-  window: Window,
-  opts: BrushViewOpts,
-): ReturnType<typeof mountView<BrushViewHandle>> {
+export function buildBrushView(window: Window, opts: BrushViewOpts): MountedView<BrushViewHandle> {
   return mountView(window, (cx) => brushView(cx, opts));
 }

@@ -36,7 +36,7 @@ import {
 import { Command } from "../../sdk/gui/commands.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import {
   LETTERS,
@@ -62,13 +62,14 @@ import {
   type HistoryView,
 } from "./store.ts";
 
-export interface OmniaView {
+export type OmniaView = MountedView<OmniaViewControls>;
+
+interface OmniaViewControls {
   /** Post-show hook: install the corpus disc and refresh Home once mounted. */
   onShown(): void;
   /** Opens the first of `titles` the encyclopedia has, else searches it for
    *  the last (an `omnia:article` link, index.ts `openUrl`). */
   openTitles(titles: readonly string[]): Promise<void>;
-  dispose(): void;
 }
 
 function omniaView(cx: ViewCx): {

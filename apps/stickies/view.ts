@@ -26,14 +26,15 @@ import {
   px,
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 
-export interface StickyBodyHandle {
+export type StickyBodyHandle = MountedView<StickyBodyViewControls>;
+
+interface StickyBodyViewControls {
   root: Window;
   setValue(v: string): void;
   getValue(): string;
   focusEnd(): void;
-  dispose(): void;
 }
 
 export interface StickyBodyOpts {
@@ -48,7 +49,7 @@ export interface StickyBodyOpts {
   };
 }
 
-function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle, "dispose"> {
+function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): StickyBodyViewControls {
   const banner = new Text()
     .text("Read only")
     .flexNone()

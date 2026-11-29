@@ -31,7 +31,7 @@ function setup(calls: string[]) {
     onPaintSize() {},
     onShareStatusClick() {},
   };
-  const view = buildSlideView(win, opts);
+  const { handle: view, dispose } = buildSlideView(win, opts);
   host.environment.mount(win);
   win.setVisibility(true).activate();
   const remove = addEditCommands(win);
@@ -40,10 +40,7 @@ function setup(calls: string[]) {
     view,
     done: () => {
       remove();
-      const disposer: unknown = Reflect.get(view, "dispose");
-      expect(typeof disposer).toBe("function");
-      if (typeof disposer !== "function") throw new Error("Slide view disposer is unavailable");
-      Reflect.apply(disposer, view, []);
+      dispose();
       host.environment.dispose();
     },
   };

@@ -20,7 +20,7 @@ function setup() {
   const host = recordingEnvironment(800);
   const win = new Window({ frame: { name: "groove-context" } });
   const editor = createEditor(blankSong(), () => {});
-  const view = buildGrooveView(win, {
+  const { handle: view } = buildGrooveView(win, {
     editor,
     transport: createTransport(editor),
     saveStatus: signal("Saved"),

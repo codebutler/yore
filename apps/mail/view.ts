@@ -25,7 +25,7 @@ import {
   Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   fromText,
@@ -50,9 +50,10 @@ export interface MailViewOpts {
   onCopyAddress: () => unknown;
 }
 
-export interface MailViewHandle {
+export type MailViewHandle = MountedView<MailViewControls>;
+
+interface MailViewControls {
   root: Window;
-  dispose(): void;
   /** Reflect the current folder (rebuilds columns — From/To header + Outbox
    *  status column change per folder) and the rows. */
   showFolder(folder: MailFolder, items: MailItem[], nowMs: number): void;
@@ -66,7 +67,7 @@ export interface MailViewHandle {
   previewBodyHost: Box;
 }
 
-function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dispose"> {
+function mailView(window: Window, opts: MailViewOpts): MailViewControls {
   const folderSig = signal<string>("Inbox");
   const selectedSig = signal<string | null>(null);
   const inboxCount = signal(0);

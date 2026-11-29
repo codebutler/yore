@@ -153,14 +153,14 @@ test("a read-only page greys out the commands that change it, and so their rows"
   try {
     const items = pageContextMenu(win, { onLink: false }).items();
     expect(items[8].isEnabled()).toBe(true);
-    view.setEditable(false);
+    view.handle.setEditable(false);
     // One setter: the editor and the commands follow the same answer.
-    expect(view.editor.isEditable()).toBe(false);
+    expect(view.handle.editor.isEditable()).toBe(false);
     expect([8, 9, 10].map((i) => items[i].isEnabled())).toEqual([false, false, false]);
     items[8].click();
     expect(calls).toEqual([]);
-    view.setEditable(true);
-    expect(view.editor.isEditable()).toBe(true);
+    view.handle.setEditable(true);
+    expect(view.handle.editor.isEditable()).toBe(true);
     expect(items[8].isEnabled()).toBe(true);
   } finally {
     done();
@@ -172,8 +172,8 @@ test("a connected peer's editor and its format commands share one editability", 
   try {
     // A joining peer starts read-only, then becomes editable once connected
     // (index.ts's share-status path calls the same setter both times).
-    view.setEditable(false);
-    expect(view.editor.isEditable()).toBe(false);
+    view.handle.setEditable(false);
+    expect(view.handle.editor.isEditable()).toBe(false);
     for (const id of ["page.bold", "page.link", "page.fancy-text", "page.clipart"])
       expect([
         id,
@@ -182,8 +182,8 @@ test("a connected peer's editor and its format commands share one editability", 
           "a connected peer's editor and its format commands share one editability requires win.command(id)",
         ).isEnabled(),
       ]).toEqual([id, false]);
-    view.setEditable(true);
-    expect(view.editor.isEditable()).toBe(true);
+    view.handle.setEditable(true);
+    expect(view.handle.editor.isEditable()).toBe(true);
     for (const id of ["page.bold", "page.link", "page.fancy-text", "page.clipart"])
       expect([
         id,
@@ -232,7 +232,7 @@ test("a right-click in the page, through the driver, focuses the editor first", 
   try {
     const entry = {
       win,
-      view,
+      view: view.handle,
       driver: null,
       id: "page-1",
       path: "/Home/Documents/Page/x.page",
@@ -259,7 +259,7 @@ test("a right-click in the page, through the driver, focuses the editor first", 
     });
     host.renderer.emit({
       type: "rich-text-context-menu",
-      id: view.editor.id,
+      id: view.handle.editor.id,
       sample: {
         clientX: 5,
         clientY: 5,
@@ -278,7 +278,7 @@ test("a right-click in the page, through the driver, focuses the editor first", 
         (c) =>
           c.type === "rich-text" &&
           "id" in c &&
-          c.id === view.editor.id &&
+          c.id === view.handle.editor.id &&
           c.action.type === "focus",
       ),
     ).toBe(true);
@@ -290,12 +290,12 @@ test("a right-click in the page, through the driver, focuses the editor first", 
 
 test("embed failures retain the mounted owner and original error through reentrant disposal", async () => {
   const { host, win, view, done } = setup();
-  const checkpoint = spyOn(view.editor, "checkpointHtml").mockImplementation(() =>
+  const checkpoint = spyOn(view.handle.editor, "checkpointHtml").mockImplementation(() =>
     Promise.resolve(""),
   );
   const entry: PageEntry = {
     win,
-    view,
+    view: view.handle,
     driver: null,
     id: null,
     path: null,
@@ -314,23 +314,26 @@ test("embed failures retain the mounted owner and original error through reentra
   };
   // Supply the semantic editor-query port; the real controller and event
   // dispatch still run, while no rendering engine is needed for an empty peer.
-  const history = spyOn(view.editor, "history").mockReturnValue(null);
-  const html = spyOn(view.editor, "getHtml").mockReturnValue("");
-  const plain = spyOn(view.editor, "plainText").mockReturnValue("");
-  const format = spyOn(view.editor, "formatState").mockReturnValue({ active: [], block: "" });
+  const history = spyOn(view.handle.editor, "history").mockReturnValue(null);
+  const html = spyOn(view.handle.editor, "getHtml").mockReturnValue("");
+  const plain = spyOn(view.handle.editor, "plainText").mockReturnValue("");
+  const format = spyOn(view.handle.editor, "formatState").mockReturnValue({
+    active: [],
+    block: "",
+  });
   const driver = createPageDriver(entry);
   const failure = new Error("embed snapshot failed");
   const own = spyOn(host.environment.retirement, "own");
   try {
     await driver.ready;
-    html.mockImplementation(function (this: typeof view.editor) {
-      expect(this).toBe(view.editor);
+    html.mockImplementation(function (this: typeof view.handle.editor) {
+      expect(this).toBe(view.handle.editor);
       win.dispose();
       throw failure;
     });
     host.renderer.emit({
       type: "rich-text-embed",
-      id: view.editor.id,
+      id: view.handle.editor.id,
       embed: {
         id: "fancy-1",
         kind: "fancytext",

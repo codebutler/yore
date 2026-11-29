@@ -51,7 +51,7 @@ import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-l
 import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -109,10 +109,11 @@ const SPIN_DOCK_LAYOUT = closePanel(
   "store",
 );
 
-export interface SpinView {
+export type SpinView = MountedView<SpinViewControls>;
+
+interface SpinViewControls {
   onShown(): Promise<void>;
   onQuit(): Promise<void>;
-  dispose(): void;
 }
 
 function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): Promise<void> } {
@@ -1103,6 +1104,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   return { root, onShown, onQuit };
 }
 
-export function buildSpinView(window: Window): SpinView & { onQuit(): Promise<void> } {
+export function buildSpinView(window: Window): SpinView {
   return mountView(window, spinView);
 }

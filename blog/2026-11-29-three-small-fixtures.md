@@ -62,6 +62,13 @@ passed 30 out of 30 loaded rounds.
 | Live-tree cross-file rename | 5.777 s | 4.947 s | 7.582 s |
 | Design-preview deadline | 1.621 s | 1.541 s | 3.669 s |
 
+The full suite surfaced a second kind of timing dependency in input routing.
+Its test spun for eight milliseconds in a group lead's shortcut and expected
+the focused window to accrue less time. The scheduler delayed the focused path
+by enough to reverse the comparison. The test now advances a mocked clock in
+each handler and checks that the lead is charged 8 ms and the focused window
+5 ms. All 30 repeats of the input-routing suite passed.
+
 Starting a fresh Bun process each round matters here. A document registry can
 make later compiler calls faster inside a process, but each round must pay for
 the first program. A loaded run on a development machine measures headroom and

@@ -1,5 +1,5 @@
 import { required as requiredFixtureValue } from "../../std/testing/required.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { UiKeyboard } from "../../platform/ui-keyboard.ts";
@@ -201,19 +201,28 @@ describe("InputRoutingScope", () => {
   });
 
   test("a group lead's shortcut is charged to the lead, the rest to the focused window", () => {
-    const busy = (ms: number) => {
-      const until = performance.now() + ms;
-      while (performance.now() < until);
-    };
+    let now = Math.floor(performance.now());
     const calls: string[] = [];
     const focusedFrame = 9101 as WidgetId;
     const leadFrame = 9102 as WidgetId;
-    const focused: RootKeyRoute = { ...route("sibling", calls), budgetFrame: focusedFrame };
+    const sibling = route("sibling", calls);
+    const focused: RootKeyRoute = {
+      ...sibling,
+      budgetFrame: focusedFrame,
+      publicKey: (...args) => {
+        now += 2;
+        return sibling.publicKey(...args);
+      },
+      rendererDefault: (...args) => {
+        now += 3;
+        return sibling.rendererDefault(...args);
+      },
+    };
     const lead: RootKeyRoute = {
       ...route("lead", calls),
       budgetFrame: leadFrame,
       shortcut: () => {
-        busy(8);
+        now += 8;
         return { type: "ignored" };
       },
     };
@@ -222,6 +231,7 @@ describe("InputRoutingScope", () => {
     scope.selectLead(lead);
     const budget = windowBudget();
     const stop = budget.subscribe(() => {});
+    const clock = spyOn(performance, "now").mockImplementation(() => now);
     try {
       scope.dispatch(key());
       budget.endFrame();
@@ -233,9 +243,10 @@ describe("InputRoutingScope", () => {
         budget.read(focusedFrame),
         "a group lead's shortcut is charged to the lead, the rest to the focused window requires budget.read(focusedFrame)",
       ).byKind.key;
-      expect(leadKey).toBeGreaterThanOrEqual(8);
-      expect(focusedKey).toBeLessThan(leadKey);
+      expect(leadKey).toBe(8);
+      expect(focusedKey).toBe(5);
     } finally {
+      clock.mockRestore();
       stop();
       forgetBudgetWindow(focusedFrame);
       forgetBudgetWindow(leadFrame);

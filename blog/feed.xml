@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-26T14:49:46Z</updated>
+  <updated>2026-11-29T18:40:00Z</updated>
+  <entry>
+    <title>The menu that ran off the screen</title>
+    <id>2026-11-29-long-menus-scroll</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-long-menus-scroll.md"/>
+    <published>2026-11-29T18:40:00Z</published>
+    <updated>2026-11-29T18:40:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="menus"/>
+    <category term="popover"/>
+    <category term="skia"/>
+    <category term="placement"/>
+    <summary>Atlas&#39;s Map drop-down lists sixty-odd maps, and at 1280×720 it ran off the top and bottom of the screen with no way to reach the rest. The menu engine had one height rule, and only context menus used it. Now one pure function places every menu, submenu and popover, caps its height at the room on the side it opens toward, and both renderers scroll it.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2561" title="Pull request"/>
+    <link rel="related" href="995c80ac-0ee7-40b8-8998-b42e9a1381a4" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-long-menus-scroll.md"/>
+  </entry>
   <entry>
     <title>Yore apps become Mac apps (without bringing the desktop along)</title>
     <id>2026-11-26-yore-apps-become-mac-apps</id>

@@ -209,7 +209,7 @@ function bootScript(scenario) {
       set("yore.boot.mobileWarningDismissed", "1");
       set("yore.atlas.edition", ${JSON.stringify(scenario.edition ?? "base")});
       localStorage.removeItem("yore.atlas.map"); // the edition above is read only when no map choice is stored
-      for (const id of ["atlas-terrain", "atlas-hydro"])
+      for (const id of ["atlas-terrain", "atlas-hydro", "atlas-places", "atlas-businesses", "atlas-history"])
         set("yore.atlas.overlay." + id, ${JSON.stringify(scenario.overlays ?? [])}.includes(id) ? "1" : "0");
       set("yore.colorScheme", "automatic");
       for (const [k, v] of ${JSON.stringify(Object.entries(scenario.storage ?? {}))}) set(k, v);
@@ -252,6 +252,10 @@ const FIXTURES = {
   "atlas-terrain": "/test-fixtures/atlas-terrain-sample.iso",
   "atlas-hydro": "/test-fixtures/atlas-hydro-sample.iso",
   "atlas-data": "/test-fixtures/atlas-data.iso",
+  // Connecticut overlays: the ladder's default centre (Hartford) is inside them.
+  "atlas-places": "/test-fixtures/atlas-places-ct.iso",
+  "atlas-businesses": "/test-fixtures/atlas-businesses-ct.iso",
+  "atlas-history": "/test-fixtures/atlas-history-ct.iso",
 };
 
 /** Install a fixture disc under the package's real identity (offline, no R2).
@@ -543,13 +547,21 @@ const goZoom = (z, answer) => async (cdp) => {
     const apps = await import("/sdk/system/apps.ts");
     const c = (await apps.loadAppModule("atlas")).active().context;
     const { worldX, worldY } = await import("/apps/atlas/store.ts");
-    const scale = (256 * 2 ** ${String(z)}) / (360 * Math.cos((38 * Math.PI) / 180));
+    const scaleOf = (z) => (256 * 2 ** z) / (360 * Math.cos((38 * Math.PI) / 180));
+    const at = (z) => ({ cx: worldX(${String(AT[0])}), cy: worldY(${String(AT[1])}), scale: scaleOf(z) });
+    // One zoom out first: an answer shown at another zoom never covers this
+    // one, so this zoom's answer is always drawn (the view that opened may
+    // already be at this zoom, its answer covering the new screen).
+    if (${String(answer)}) {
+      c.engine.restoreView(at(${String(z - 1)}));
+      await new Promise((r) => setTimeout(r, 300));
+    }
     const since = performance.now();
-    c.engine.restoreView({ cx: worldX(${String(AT[0])}), cy: worldY(${String(AT[1])}), scale });
+    c.engine.restoreView(at(${String(z)}));
     if (!${String(answer)}) return;
     for (;;) {
       const recs = window.yoreAtlasPerf.dump().last;
-      if (recs.some((r) => r.at >= since && r.trigger === "tile")) return;
+      if (recs.some((r) => r.at >= since && (r.trigger === "tile" || r.trigger === "overlay"))) return;
       if (performance.now() - since > 60000) throw new Error("no street answer drawn at z${String(z)}");
       await new Promise((r) => setTimeout(r, 100));
     }

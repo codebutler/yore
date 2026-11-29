@@ -1579,7 +1579,12 @@ again; it replaced ComboBox; two ways to fill it, no options face:
   tree changes — is private (`sdk/gui/internal/menu-engine.ts`), built on this Surface/
   Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
   body-mounted floater or reach into `sdk/gui/internal/widgets/surface.ts` for menu shape from
-  a toolkit widget. Browsing apps such as Surf, Omnia and Help declare
+  a toolkit widget. Every menu level, submenu and popover is placed by the
+  pure `fitFloating` (`sdk/gui/internal/floating-layer.ts`): the side that
+  fits, else the side with more room with its height capped there (the
+  frame scrolls, both renderers), and the highlighted/current row revealed
+  after the cap — a long list never runs off the screen, so no app caps its
+  own menu. Browsing apps such as Surf, Omnia and Help declare
   Back/Forward/Home as `Command`s in the window's toolbar slot. Mail and
   calendar folder rails use `Sidebar`. **Window:**
   `Window` is the semantic application-window root. Its titlebar, controls,

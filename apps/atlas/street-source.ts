@@ -109,8 +109,20 @@ function spawnStreetWorker(): StreetWorkerLike {
   };
 }
 
+/** One answer, for the engine's pan trace (pan-trace.ts). */
+export interface StreetAnswerInfo {
+  /** Post to answer on the page's clock (ms). */
+  roundTrip: number;
+  /** The worker's own time for the view (ms). */
+  workerMs: number;
+  points: number;
+  held: boolean;
+}
+
 export class StreetSource {
   onLoad?: () => void;
+  /** Each answer that will be held or shown (the engine sets it while tracing). */
+  onAnswer?: (info: StreetAnswerInfo) => void;
   signature: string;
   readonly roads: never[] = [];
   cities: StreetCity[] = [];
@@ -125,6 +137,8 @@ export class StreetSource {
   #answered = 0;
   #key = "";
   #last: View | null = null;
+  // When the last view was posted (page clock), for onAnswer's round trip.
+  #postedAt = 0;
   // The view of the answer shown, an answer held back, and the screen (no
   // margin) at the zoom of the last refresh.
   #shown: View | null = null;
@@ -197,7 +211,14 @@ export class StreetSource {
         `seq ${String(m.seq)} z ${String(view.z)}`,
         JSON.stringify(m.stats),
       );
-    if (this.#covers(this.#shown)) {
+    const held = this.#covers(this.#shown);
+    this.onAnswer?.({
+      roundTrip: performance.now() - this.#postedAt,
+      workerMs: m.stats?.ms ?? 0,
+      points: m.stats?.points ?? 0,
+      held,
+    });
+    if (held) {
       // The map already has what the screen shows: keep this for the next rebuild.
       this.#held = { view, m };
       if (this.#debug) console.debug("[atlas-street]", `hold seq ${String(m.seq)}`);
@@ -259,6 +280,7 @@ export class StreetSource {
     if (this.#held && this.#held.view.z !== z) this.#held = null;
     const view: View = { seq: ++this.#seq, box, z };
     this.#last = view;
+    this.#postedAt = performance.now();
     this.#worker.postMessage({ type: "view", seq: view.seq, box, z });
   }
 

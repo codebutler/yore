@@ -71,6 +71,8 @@ import { hitMarker, stopMarkers, type StopMarker } from "./map-marks.ts";
 import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import type { Hit } from "./search-index.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
+import { createPanTrace } from "./pan-trace.ts";
+import { StreetSource } from "./street-source.ts";
 import { createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -490,6 +492,40 @@ export function mountAtlasEngine(
     ? { dump: () => ({ ...perf.summary(), last: perf.records().slice(-50) }) }
     : null;
   if (perfDump) perfGlobal.yoreAtlasPerf = perfDump;
+  // The pan trace (pan-trace.ts): `localStorage["yore.atlas.panDebug"]="1"`
+  // records what each pan's frames cost (main-thread stages, the painter
+  // worker's recording, streamed answers), logs one `[atlas-pan]` line per
+  // pan and publishes `yoreAtlasPan.dump()`.
+  const panDebug = storage.getBool("yore.atlas.panDebug");
+  const panTrace = panDebug ? createPanTrace(() => performance.now()) : null;
+  const pdbg = (...a: unknown[]): void => {
+    if (panDebug) console.debug("[atlas-pan]", ...a);
+  };
+  if (panTrace)
+    (globalThis as typeof globalThis & { yoreAtlasPan?: unknown }).yoreAtlasPan = {
+      dump: () => ({ pans: panTrace.pans(), last: panTrace.last() }),
+      pans: () => panTrace.pans(),
+      clear: () => {
+        panTrace.clear();
+      },
+    };
+  let panLogged = 0;
+  const logPans = (): void => {
+    if (!panTrace) return;
+    const all = panTrace.pans();
+    // Every finished pan once (the newest may still be running).
+    for (const p of all.slice(panLogged, -1)) pdbg(JSON.stringify(p));
+    panLogged = Math.max(panLogged, all.length - 1);
+  };
+  // Main-thread stage times of the draw in progress (panDebug only).
+  let stages: Record<string, number> = {};
+  let stageAt = 0;
+  const stage = (name: string): void => {
+    if (!panDebug) return;
+    const t = performance.now();
+    stages[name] = (stages[name] ?? 0) + t - stageAt;
+    stageAt = t;
+  };
   // The worker reports how long each paint took.
   painter.onMessage((m) => {
     const widths =
@@ -507,6 +543,24 @@ export function mountAtlasEngine(
     const seq = (m as { readonly [key: string]: unknown })["seq"];
     if (typeof seq === "number") painted(seq);
     perf.paint(ms);
+    if (panTrace) {
+      const o = m as { readonly [key: string]: unknown };
+      const num = (k: string) => (typeof o[k] === "number" ? o[k] : 0);
+      const ops = o["ops"];
+      panTrace.paint({
+        paintMs: ms,
+        ops:
+          ops && typeof ops === "object" && !Array.isArray(ops)
+            ? (Object.fromEntries(
+                Object.entries(ops).filter((e): e is [string, number] => typeof e[1] === "number"),
+              ) as Record<string, number>)
+            : {},
+        paths: num("paths"),
+        points: num("points"),
+        built: num("built"),
+        shift: o["shift"] === true,
+      });
+    }
     if (perfDebug) {
       const ops = (m as { readonly [key: string]: unknown })["ops"];
       console.debug("[atlas-perf] paint", ms.toFixed(1), "ms", JSON.stringify(ops ?? {}));
@@ -753,6 +807,10 @@ export function mountAtlasEngine(
       ds.tiled.onLoad = () => {
         scheduleDraw("tile");
       };
+    if (ds.tiled instanceof StreetSource && panTrace)
+      ds.tiled.onAnswer = (a) => {
+        panTrace.answer({ source: "street", ...a });
+      };
     for (const o of merged.shown)
       o.src.onLoad = () => {
         scheduleDraw("overlay");
@@ -772,7 +830,11 @@ export function mountAtlasEngine(
   // for while frames were outstanding counts from the ask, so `[atlas-perf]
   // latency` is ask → painted, waiting included.
   const askedAt = new Map<number, number>();
+  // When draw() was entered, while it runs (the pan trace's "input" stage:
+  // callout, overviews and tool preview before the build).
+  let drawEntered = 0;
   function draw(trigger: DrawTrigger): void {
+    drawEntered = panDebug ? performance.now() : 0;
     // A zoom (or any view change but a pan) re-bases the callout's
     // pan-dismiss anchor: the pan is measured from where it is now.
     if (callout && trigger !== "pan") calloutAt = project(callout.lon, callout.lat);
@@ -787,6 +849,7 @@ export function mountAtlasEngine(
     syncOverviews();
     const next = queue.ask(trigger, performance.now());
     if (next) drawNow(next.trigger, next.askedAt);
+    drawEntered = 0;
   }
   function painted(seq: number): void {
     const next = queue.painted(seq);
@@ -854,6 +917,10 @@ export function mountAtlasEngine(
     const d = data;
     const { width: W, height: H } = size;
     const span = perf.begin(trigger);
+    if (panDebug) {
+      stageAt = performance.now();
+      stages = drawEntered ? { input: stageAt - drawEntered } : {};
+    }
     if (state.scale.get() !== view.scale) state.scale.set(view.scale);
 
     // Streamed editions (the street store): refresh the visible-tile set for
@@ -872,6 +939,7 @@ export function mountAtlasEngine(
     }
 
     span.mark("tiles");
+    stage("tiles");
 
     // A rebuild first shows what a street source held back (draw-queue.ts
     // `planDraw`), so the streamed signature is read before it may change.
@@ -900,6 +968,7 @@ export function mountAtlasEngine(
       post({ seq: queue.posted(), offset: plan.offset }, asked);
       span.mark("post");
       span.end({ vertices: 0, bytes: 16 });
+      tracePan(trigger, "reuse", undefined, 0, 0);
       return;
     }
     // Why this draw rebuilds (`[atlas-perf]` and the perf record): "content"
@@ -930,12 +999,43 @@ export function mountAtlasEngine(
     span.mark("post");
     const extra = frameSize(steps);
     span.end({ ...extra, reason });
+    tracePan(
+      trigger,
+      "rebuild",
+      reason,
+      steps.reduce((n, st) => n + (st.op === "line" ? st.lines.length : 0), 0),
+      extra.vertices,
+    );
     if (perfDebug) {
       const r = must(perf.records().at(-1), "perf.records().at(-1)");
       console.debug(
         `[atlas-perf] ${r.trigger} (${reason}) main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
       );
     }
+  }
+
+  /** Records the draw just made in the pan trace (panDebug only). */
+  function tracePan(
+    trigger: DrawTrigger,
+    kind: "reuse" | "rebuild",
+    reason: string | undefined,
+    features: number,
+    vertices: number,
+  ): void {
+    if (!panTrace) return;
+    stage("post");
+    const { width: W } = size;
+    const zoom = zoomFor(W, unproject(W, 0)[0] - unproject(0, 0)[0]);
+    const mainMs = Object.values(stages).reduce((a, b) => a + b, 0);
+    panTrace.draw(trigger, zoom, {
+      kind,
+      ...(reason ? { reason } : {}),
+      stages,
+      mainMs,
+      features,
+      vertices,
+    });
+    logPans();
   }
 
   /** Builds a draw of the map at the current view and size into `steps`:
@@ -954,6 +1054,7 @@ export function mountAtlasEngine(
     };
     steps = [];
     const history = composeHistory(d);
+    stage("history");
 
     // water backdrop
     steps.push({ op: "fill", ink: "water" });
@@ -986,6 +1087,7 @@ export function mountAtlasEngine(
       for (const co of d.counties) drawRings(co.rings, null, 0.4);
     }
 
+    stage("backdrop");
     // lakes/waterbodies punch water back through the land — the coarse world +
     // finer US lakes for context, then EVERY overlay's water polygons on top
     // (polygon water composes: a worldwide terrain lake and a regional NHD
@@ -1017,6 +1119,7 @@ export function mountAtlasEngine(
       }
     }
 
+    stage("water");
     // The history disc's railroads, canals, steamboat rivers and county
     // lines: after water, before roads.
     steps.push(...history.under);
@@ -1081,6 +1184,7 @@ export function mountAtlasEngine(
       if (layers.interstates && interstates.length) strokeRoads(interstates, 1.5);
     }
 
+    stage("roads");
     // Interstates by year: above the roads.
     steps.push(...history.over);
 
@@ -1121,15 +1225,19 @@ export function mountAtlasEngine(
     // Points of interest (the Places disc), labelled after the towns and
     // former places once the view is narrow; not at all with City labels Off.
     // Their marks go under the labels, so a name's plate is never crossed.
+    stage("route");
     const pois = composePois(d);
     if (pois.step) steps.push(pois.step);
+    stage("pois");
     // Businesses (the Businesses disc) under the labels too, named only
     // when the view is a few blocks wide.
     const biz = composeBusinesses(d);
     if (biz.step) steps.push(biz.step);
+    stage("businesses");
     // Former places are labelled as towns are: not at all with City labels Off.
     if (layers.cityLabels !== "off")
       drawCities(d, [...history.labels, ...pois.labels, ...biz.labels]);
+    stage("labels");
     // Former places' dots follow the cities.
     steps.push(...history.dots);
     if (layers.pins)
@@ -1156,6 +1264,7 @@ export function mountAtlasEngine(
     steps.push(...measureSteps());
     const notes = annotationStep();
     if (notes) steps.push(notes);
+    stage("marks");
   }
 
   /** A draw of the whole route for paper (see AtlasEngine.printFrame). */

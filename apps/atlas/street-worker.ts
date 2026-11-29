@@ -8,7 +8,7 @@
 //   in   { type: "open", streets, lines, places, classes, debug? }
 //   in   { type: "view", seq, box: [w, s, e, n] (degrees), z }
 //   out  { type: "ready" }
-//   out  { type: "roads", seq, batches, landmarks, stats? } — batches'
+//   out  { type: "roads", seq, batches, landmarks, stats } — batches'
 //        coords/starts transferred; landmarks only from PLACE_MINZOOM
 //   out  { type: "error", seq, message } — seq −1 for a failed open
 //
@@ -236,7 +236,6 @@ interface WorkerScope {
 
 function serve(scope: WorkerScope): void {
   let drawer: Promise<StreetDrawer> | null = null;
-  let debug = false;
   let latest = 0;
   const fail = (seq: number, err: unknown) => {
     scope.postMessage({
@@ -260,7 +259,8 @@ function serve(scope: WorkerScope): void {
         seq: m.seq,
         batches: a.batches,
         landmarks: a.landmarks,
-        ...(debug ? { stats: a.stats } : {}),
+        // A few numbers: always sent, for the engine's pan trace.
+        stats: a.stats,
       },
       transfer,
     );
@@ -268,7 +268,6 @@ function serve(scope: WorkerScope): void {
   scope.onmessage = (e) => {
     const m = e.data;
     if (m.type === "open") {
-      debug = !!m.debug;
       const opening = openStreetDrawer(m);
       drawer = opening;
       opening.then(

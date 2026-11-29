@@ -7,7 +7,7 @@ import {
   endPieces,
   type FlatPieces,
   mergeLines,
-  simplifyBatch,
+  simplifyCell,
   assembleBatches,
   drawPlan,
   simplifyChain,
@@ -132,7 +132,7 @@ describe("street-draw", () => {
     expect(merged.starts.length - 1).toBeLessThanOrEqual(4);
   });
 
-  test("simplifyBatch draws a road of sub-pixel edges as one line and drops only isolated specks", () => {
+  test("simplifyCell draws a road of sub-pixel edges as one line and drops only isolated specks", () => {
     // At z4 half a pixel is ~3.4 km of longitude: a straight interstate split
     // into 200 m graph edges spans many pixels and must not vanish.
     const pts: number[] = [];
@@ -144,10 +144,14 @@ describe("street-draw", () => {
     // An isolated 100 m piece far away: within half a pixel, left out.
     pts.push(90_000_000, 0, 90_001_000, 0);
     starts.push(starts.length * 2);
-    const b = simplifyBatch(
-      { cls: "P", coords: Int32Array.from(pts), starts: Uint32Array.from(starts) },
+    const t = simplifyCell(
+      7,
+      [{ cls: "P", coords: Int32Array.from(pts), starts: Uint32Array.from(starts) }],
       4,
     );
+    const b = assembleBatches([t], ["P"])[0];
+    if (!b) throw new Error("no batch");
+    expect(t.index).toBe(7);
     expect(b.starts.length - 1).toBe(1);
     expect(Array.from(b.coords)).toEqual([0, 0, 400_000, 0]);
   });
@@ -276,6 +280,35 @@ describe("street-draw", () => {
       })(),
     );
     expect(cut).toEqual({ xy: [10, 0, 10, 1], starts: [0, 2] });
+  });
+
+  test("an overview road draws the same in every answer whose box holds it", async () => {
+    const drawer = await openStreetDrawer(await ct());
+    const lineSet = (bs: LineBatch[], keep: (box: number[]) => boolean): string[] => {
+      const out: string[] = [];
+      for (const b of bs)
+        for (let i = 0; i + 1 < b.starts.length; i++) {
+          const pts = Array.from(
+            b.coords.subarray(2 * atIndex(b.starts, i), 2 * atIndex(b.starts, i + 1)),
+          );
+          const xs = pts.filter((_, k) => k % 2 === 0);
+          const ys = pts.filter((_, k) => k % 2 === 1);
+          if (keep([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]))
+            out.push(`${b.cls}:${pts.join(",")}`);
+        }
+      return out.sort();
+    };
+    // Two boxes a pan apart, at the overview's two levels.
+    for (const z of [7, 9]) {
+      const a = await drawer.view([-73.2, 41.2, -72.4, 41.8], z);
+      const b = await drawer.view([-72.9, 41.4, -72.1, 42.0], z);
+      if (!a || !b) throw new Error("no answer");
+      const inBoth = ([w, s, e, n]: number[]) =>
+        (w ?? 0) >= -72.9e6 && (s ?? 0) >= 41.4e6 && (e ?? 0) <= -72.4e6 && (n ?? 0) <= 41.8e6;
+      const shared = lineSet(a.batches, inBoth);
+      expect(shared.length).toBeGreaterThan(5);
+      expect(lineSet(b.batches, inBoth)).toEqual(shared);
+    }
   });
 
   test("the worker's drawer answers a Hartford view from the store and from lines.bin", async () => {

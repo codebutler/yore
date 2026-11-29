@@ -296,22 +296,6 @@ function mergeAndSimplify(set: LineSet, tol: number, out: number[], outStarts: n
 }
 
 /**
- * A lines.bin batch drawn at zoom z, as store tiles are: its lines joined
- * end to end (mergeLines), each polyline simplified at half a pixel, an
- * isolated speck left out. The overview levels are stored at 100 m and
- * 20 m, a twentieth of a pixel at the zooms that draw them, and split at
- * every intersection, so drawing them as stored stroked about twenty times
- * the points the screen can show.
- */
-export function simplifyBatch(b: LineBatch, z: number): LineBatch {
-  const out: number[] = [];
-  const starts: number[] = [];
-  mergeAndSimplify(b, toleranceMicro(z), out, starts);
-  starts.push(out.length / 2);
-  return { cls: b.cls, coords: Int32Array.from(out), starts: Uint32Array.from(starts) };
-}
-
-/**
  * One store tile's chains of the drawn classes, simplified for a zoom (the
  * street worker caches it per tile and zoom, and never hands these arrays
  * out: answers are copied from them). Chain i is points starts[i] ..
@@ -353,10 +337,7 @@ export function simplifyTile(
     if (atIndex(tile.starts, i + 1) - 1 <= atIndex(tile.starts, i)) continue;
     atIndex(byClass, d).push(i);
   }
-  const out: number[] = [];
-  const starts: number[] = [];
-  const cls: number[] = [];
-  const box: number[] = [];
+  const sets: [number, LineSet][] = [];
   byClass.forEach((chains, d) => {
     if (!chains.length) return;
     let points = 0;
@@ -372,11 +353,49 @@ export function simplifyTile(
       at += b - a;
     });
     setStarts[chains.length] = at;
+    sets.push([d, { coords, starts: setStarts }]);
+  });
+  return simplifiedFrom(tile.index, sets, tol);
+}
+
+/**
+ * One lines.bin cell's lines (`LinesReader.cellLines`, every line of the
+ * drawn classes, no box) drawn at zoom z, as a store tile is: joined end
+ * to end and simplified at half a pixel. A cell's answer depends on the
+ * cell and the zoom only, never on the view's box, so a road draws the
+ * same in every answer (a box-cut set joined differently would move a
+ * road by up to half a pixel from one rebuild to the next), and the
+ * street worker keeps it per cell, level and zoom.
+ */
+export function simplifyCell(
+  index: number,
+  batches: readonly LineBatch[],
+  z: number,
+): SimplifiedTile {
+  const sets: [number, LineSet][] = [];
+  for (const b of batches) {
+    const d = CLASS_ORDER.indexOf(b.cls);
+    if (d >= 0) sets.push([d, b]);
+  }
+  return simplifiedFrom(index, sets, toleranceMicro(z));
+}
+
+/** Each class's lines (draw-class index, lines) merged and simplified at
+ *  `tol` into one SimplifiedTile, each line's box that of its drawn points. */
+function simplifiedFrom(
+  index: number,
+  sets: readonly (readonly [number, LineSet])[],
+  tol: number,
+): SimplifiedTile {
+  const out: number[] = [];
+  const starts: number[] = [];
+  const cls: number[] = [];
+  const box: number[] = [];
+  for (const [d, set] of sets) {
     const from = starts.length;
-    mergeAndSimplify({ coords, starts: setStarts }, tol, out, starts);
+    mergeAndSimplify(set, tol, out, starts);
     for (let k = from; k < starts.length; k++) {
       cls.push(d);
-      // The box of what is drawn (the simplified points, within half a pixel of the line).
       const p0 = 2 * atIndex(starts, k);
       const p1 = k + 1 < starts.length ? 2 * atIndex(starts, k + 1) : out.length;
       let w = Infinity;
@@ -393,10 +412,10 @@ export function simplifyTile(
       }
       box.push(w, so, e, no);
     }
-  });
+  }
   starts.push(out.length / 2);
   return {
-    index: tile.index,
+    index,
     coords: Int32Array.from(out),
     starts: Uint32Array.from(starts),
     cls: Uint8Array.from(cls),

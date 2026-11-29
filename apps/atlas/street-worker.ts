@@ -26,7 +26,7 @@ import {
   assembleBatches,
   drawPlan,
   simplifiedBytes,
-  simplifyBatch,
+  simplifyCell,
   simplifyTile,
   type SimplifiedTile,
 } from "./street-draw.ts";
@@ -114,6 +114,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
     bytes: DRAW_GEOMETRY_CACHE_BYTES,
     sizeOf: geometryBytes,
   });
+  // Store tiles' ("<tile>:<z>") and lines.bin cells' ("L<level>:<cell>:<z>") drawn chains.
   const simplified = promiseLru<string, SimplifiedTile>({
     count: DRAW_SIMPLIFIED_CACHE_TILES,
     bytes: DRAW_SIMPLIFIED_CACHE_BYTES,
@@ -154,12 +155,21 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
       if (plan.source === "none") return done([]);
       if (plan.source === "lines") {
         if (!lines) return done([]);
+        // Each cell drawn whole for the zoom and kept (simplifyCell), then
+        // only its lines that meet the box are sent.
         const before = lines.cellsDecoded();
-        const stored = await lines.inBox(micro, plan.level ?? 0, plan.classes);
+        const level = plan.level ?? 0;
+        const cells = await Promise.all(
+          lines
+            .cellsMeeting(micro)
+            .map((ci) =>
+              simplified.get(`L${String(level)}:${String(ci)}:${String(z)}`, async () =>
+                simplifyCell(ci, await lines.cellLines(ci, level, plan.classes), z),
+              ),
+            ),
+        );
         stats.lineCells = lines.cellsDecoded() - before;
-        if (!current()) return null;
-        const batches = stored.map((b) => simplifyBatch(b, z)).filter((b) => b.starts.length > 1);
-        return done(batches);
+        return current() ? done(assembleBatches(cells, plan.classes, micro)) : null;
       }
 
       // The box's tiles, one ring west and south (a chain's home is its

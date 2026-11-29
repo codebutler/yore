@@ -102,6 +102,7 @@ export interface WaylandMountedWindow {
 
 export interface WaylandWindowHost {
   readonly mountToplevel: (options: {
+    readonly app?: string;
     readonly instanceKey: string;
     readonly title: string;
     readonly clientDecorated: boolean;

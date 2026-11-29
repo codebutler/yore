@@ -242,7 +242,7 @@ export const waylandWindowHost: WaylandWindowHost = {
     let mounted: WaylandMountedWindow | null = null;
     const currentMount = (): WaylandMountedWindow | null => mounted;
     const mountedWindow = await mountWindow({
-      app: "linux",
+      app: options.app ?? "linux",
       instanceKey: options.instanceKey,
       title: options.title,
       width: 320,

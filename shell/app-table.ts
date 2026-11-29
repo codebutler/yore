@@ -42,6 +42,7 @@ import { manifest as cardsManifest } from "../apps/cards/manifest.ts";
 import { manifest as internalsManifest } from "../apps/internals/manifest.ts";
 import { manifest as terminalManifest } from "../apps/terminal/manifest.ts";
 import { manifest as linuxManifest } from "../apps/linux/manifest.ts";
+import { manifest as unkernelManifest } from "../apps/unkernel/manifest.ts";
 import { manifest as glyphsManifest } from "../apps/glyphs/manifest.ts";
 import { manifest as settingsScreensaverManifest } from "../apps/settings-screensaver/manifest.ts";
 import { manifest as settingsPackagesManifest } from "../apps/settings-packages/manifest.ts";
@@ -117,6 +118,7 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   internals: internalsManifest,
   terminal: terminalManifest,
   linux: linuxManifest,
+  unkernel: unkernelManifest,
   glyphs: glyphsManifest,
   "settings-screensaver": settingsScreensaverManifest,
   "settings-packages": settingsPackagesManifest,

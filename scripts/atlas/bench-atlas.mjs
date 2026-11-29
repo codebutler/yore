@@ -531,16 +531,28 @@ async function warmTigerZ10(cdp) {
  *  the CT fixtures) and its zooms (--zooms 3,4,…; default 3 to 16). */
 const AT = arg("at", "-72.685,41.765").split(",").map(Number);
 const LADDER = arg("zooms", "3,4,5,6,7,8,9,10,11,12,13,14,15,16").split(",").map(Number);
-/** Goes to road zoom `z` (street-draw.ts zoomFor) at AT.
+/** Goes to road zoom `z` (street-draw.ts zoomFor) at AT. With `answer`,
+ *  waits (up to 60 s) for the street source's answer to be drawn (a "tile"
+ *  draw after the move): a national disc's overview can take seconds to
+ *  read, and a pan before it lands measures a map with no roads.
  * @param {number} z
+ * @param {boolean} answer
  * @returns {Step} */
-const goZoom = (z) => async (cdp) => {
+const goZoom = (z, answer) => async (cdp) => {
   await cdp.eval(`(async () => {
     const apps = await import("/sdk/system/apps.ts");
     const c = (await apps.loadAppModule("atlas")).active().context;
     const { worldX, worldY } = await import("/apps/atlas/store.ts");
     const scale = (256 * 2 ** ${String(z)}) / (360 * Math.cos((38 * Math.PI) / 180));
+    const since = performance.now();
     c.engine.restoreView({ cx: worldX(${String(AT[0])}), cy: worldY(${String(AT[1])}), scale });
+    if (!${String(answer)}) return;
+    for (;;) {
+      const recs = window.yoreAtlasPerf.dump().last;
+      if (recs.some((r) => r.at >= since && r.trigger === "tile")) return;
+      if (performance.now() - since > 60000) throw new Error("no street answer drawn at z${String(z)}");
+      await new Promise((r) => setTimeout(r, 100));
+    }
   })()`);
   await sleep(1500);
 };
@@ -886,7 +898,7 @@ const SCENARIOS = [
           needs: ed === "base" ? LADDER_NEEDS : [ed, ...LADDER_NEEDS],
           overlays: LADDER_OVERLAYS,
           storage: LADDER_STORAGE,
-          warm: goZoom(z),
+          warm: goZoom(z, ed !== "base" && z >= 4),
           run: v.run,
           noDraws: v.noDraws,
           // A street year's pan at a zoom that draws roads must have drawn them.

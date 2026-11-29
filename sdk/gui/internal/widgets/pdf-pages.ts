@@ -141,9 +141,9 @@ interface Match {
  * @example
  * ```ts
  * import { PdfPages } from "../../sdk/gui/toolkit.ts";
- * import { readBlob } from "../../sdk/system/files.ts";
+ * import { folder, readBlob } from "../../sdk/system/files.ts";
  * const pdf = new PdfPages().onLoad((doc) => console.log(`${doc.pages} pages`));
- * pdf.open(new Uint8Array(await (await readBlob("/Home/Documents/welcome.pdf")).arrayBuffer()));
+ * pdf.open(new Uint8Array(await (await readBlob(`${folder("documents")}/welcome.pdf`)).arrayBuffer()));
  * ```
  *
  * @wren-control icon=file-text size=300x300 min=120x120 event=Load

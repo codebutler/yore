@@ -102,7 +102,7 @@ const Files = defineService("Files", {
 implement(Files, {
   read: ({ path }) => Promise.resolve(path),
   list: ({ path }) => [{ name: path }],
-  pick: ({ mode }) => (mode === "open" ? "/Home" : null),
+  pick: ({ mode }) => (mode === "open" ? "/picked" : null),
 });
 implement(Files, {
   read: ({ path }) => Promise.resolve(path),

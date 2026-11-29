@@ -18,8 +18,8 @@ import {
 } from "../../apps.ts";
 import { moveToTrash, stat } from "../../files.ts";
 import { ejectBySourceId } from "../../files/internal/iso-mount.ts";
+import { discPath } from "./discs.ts";
 
-const DISCS_DIR = "/Home/Library/Discs";
 const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;
 
 /** Human label of the app that declares `pkgId`, or "—" if none. */
@@ -88,11 +88,12 @@ export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<v
     return;
   }
   if (rec?.id) ejectBySourceId(rec.id); // drop the mounted volume first
-  await moveToTrash(`${DISCS_DIR}/${String(pkg.isoName)}`);
+  await moveToTrash(discPath(String(pkg.isoName)));
   // Extra-file cleanup (#401): trash any paths the package declares (linux's
   // alternate image + offline channel sidecars). Best-effort — skip missing
   // paths, and eject an extra disc before moving its backing file.
-  for (const p of pkg.removeAlso || []) {
+  for (const name of pkg.removeAlso || []) {
+    const p = discPath(name);
     const extra = await stat(p);
     if (!extra) continue;
     if (extra.id) ejectBySourceId(extra.id);

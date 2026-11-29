@@ -257,7 +257,8 @@ describe("a made document app (R8)", () => {
       await run.pump(() => run.documents().length === 1, "a document window");
       const win = strictFixture(run.documents()[0], "expected run.documents()[0]");
       const doc = strictFixture(win.document, "expected win.document");
-      expect(doc.path).toBe("/Home/Library/Starts/Drafts/Draft");
+      // A made app's kind keeps its drafts in its own folder in the app's Drafts.
+      expect(doc.path).toBe(`${files.appDataFolder("document-app")}/Drafts/Starts/Draft`);
       expect([doc.isDraft, win.getTitle(), windowSystem(win).isDocument()]).toEqual([
         true,
         "Draft",
@@ -319,7 +320,7 @@ describe("a made document app (R8)", () => {
         "the untouched draft deleted",
       );
       expect(asked).toEqual([]);
-      expect((await files.list(files.TRASH)).some((e) => e.id === inode)).toBe(false);
+      expect((await files.list(files.folder("trash"))).some((e) => e.id === inode)).toBe(false);
       expect(run.output.filter((o) => o.kind === "error")).toEqual([]);
     } finally {
       await finish(run);
@@ -327,12 +328,14 @@ describe("a made document app (R8)", () => {
   }, 60_000);
 
   test("a file it is launched with opens instead of its drafts; asked again, its window comes forward", async () => {
-    const path = "/Home/Documents/Launched/Plan.wrench-doc";
-    await files.mkdir("/Home/Documents/Launched").catch(() => {});
+    const path = `${files.folder("documents")}/Launched/Plan.wrench-doc`;
+    await files.mkdir(`${files.folder("documents")}/Launched`).catch(() => {});
     await files.write(path, { type: "wrench-doc", creator: "document-app", body: "the plan" });
-    await files.mkdir("/Home/Library/Launched").catch(() => {});
-    await files.mkdir("/Home/Library/Launched/Drafts").catch(() => {});
-    await files.write("/Home/Library/Launched/Drafts/Draft", {
+    const drafts = `${files.appDataFolder("document-app")}/Drafts/Launched`;
+    await files.mkdir(files.appDataFolder("document-app")).catch(() => {});
+    await files.mkdir(`${files.appDataFolder("document-app")}/Drafts`).catch(() => {});
+    await files.mkdir(drafts).catch(() => {});
+    await files.write(`${drafts}/Draft`, {
       type: "wrench-doc",
       creator: "document-app",
       body: "an old draft",
@@ -413,7 +416,7 @@ describe("a made document app (R8)", () => {
         expect(asked).toHaveLength(2);
         await until(run2, async () => (await files.stat(path)) === null, "the draft moved");
         expect(win.isClosed()).toBe(true);
-        const trashed = await files.list(files.TRASH);
+        const trashed = await files.list(files.folder("trash"));
         const discarded = trashed.find((e) => e.id === inode);
         expect(discarded?.originalPath).toBe(path);
         expect((await files.readById(inode)).body).toBe("worth keeping?");

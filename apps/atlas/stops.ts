@@ -5,7 +5,7 @@ import { atIndex, must } from "./must.ts";
 import { type ReadSignal, computed, signal, untrack } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { addressNote, type AddressAnswer } from "./address-answer.ts";
-import { tigerEditionYear } from "./editions.ts";
+import { editionById } from "./editions.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
 import type { TripStop } from "./trip-file.ts";
 import { DEFAULT_TRIP, type ResolvedStop, type TripSettings } from "./trip.ts";
@@ -89,6 +89,17 @@ export interface Candidate {
   detail: string;
   lon: number;
   lat: number;
+  /** A suggested street without a house number (or one whose ranges cannot
+   *  hold the typed number): picking it settles the row on a point of the
+   *  street, not an address it would look up again. */
+  street?: true;
+  /** A street suggested while an address is typed (address-suggest.ts). */
+  suggested?: true;
+  /** Listed dimmed: the street cannot hold the typed number. */
+  dim?: true;
+  /** What a suggestion list shows when it is not `label` (a street's
+   *  "199 Cow Hill Rd", its town in `detail`). */
+  listLabel?: string;
 }
 
 export type StopSource =
@@ -182,7 +193,7 @@ export const ROW_CHOICES = 8;
  *  The map with no roads (NO_ROADS) looks places up in the built-in ones
  *  (route-client.ts), so a place missing there is "not in the built-in map". */
 export function editionMapName(edition: string): string {
-  const year = tigerEditionYear(edition);
+  const year = editionById(edition)?.year ?? null;
   if (year !== null) return String(year);
   return edition === "atlas-data" ? "Detailed" : "built-in";
 }
@@ -192,7 +203,7 @@ const APPROX_SUFFIX = " (approx.)";
 
 /** An address hit as a stop candidate: "181 Cow Hill Rd, Clinton, CT", plus
  *  " (approx.)" when its range is imputed. */
-function addressCandidate(h: {
+export function addressCandidate(h: {
   id: string;
   label: string;
   detail: string;

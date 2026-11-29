@@ -16,7 +16,7 @@ import {
   type QuickLaunchDependencies,
 } from "./quick-launch-instance.ts";
 
-const directory = "/Home/Library/Launcher";
+const directory = "/Home/Library/launcher";
 const appPath = "/Apps/Accessories/Calc.app";
 const modifiers = { alt: false, ctrl: false, meta: false, shift: false };
 function nodes(root: WidgetNode): WidgetNode[] {

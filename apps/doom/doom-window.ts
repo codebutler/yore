@@ -35,6 +35,7 @@ import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
 import * as net from "./net.ts";
 import { startDoom, type DoomSession } from "../../sdk/lib/doom.ts";
+import { folder } from "../../sdk/system/files.ts";
 
 type DoomMode = "sp" | "host" | "join";
 
@@ -478,10 +479,10 @@ export function createDoomDriver(container: Box): DoomDriver {
       running = true;
       const userWads =
         mode === "sp"
-          ? await readVfsTree("/Home/Games", {
+          ? await readVfsTree(folder("games"), {
               filter: (rel: string) => rel.toLowerCase().endsWith(".wad"),
             }).catch((error: unknown) => {
-              console.warn("[doom] /Home/Games WAD import failed:", error);
+              console.warn("[doom] Games folder WAD import failed:", error);
               return [];
             })
           : [];

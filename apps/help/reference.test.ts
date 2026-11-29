@@ -354,7 +354,7 @@ describe("pages, Index and links", () => {
       // In TypeScript, a Wren example stands in (labelled as one) only
       // where a member has no TypeScript example of its own.
       expect(ts).toContain("*In Wren:*");
-      expect(ts).toContain("```ts\nimport { exists, readText, writeText }");
+      expect(ts).toContain("```ts\nimport { exists, folder, readText, writeText }");
     },
     SLOW,
   );

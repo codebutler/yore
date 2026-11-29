@@ -1,5 +1,5 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { test, expect } from "bun:test";
+import { beforeAll, afterAll, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   resolveLinuxChannel,
@@ -9,6 +9,16 @@ import {
 } from "./linux-channel.ts";
 import { getPackage } from "./registry.ts";
 import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/abi.js";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 const LATEST = {
   version: 2,
@@ -68,10 +78,10 @@ test("production Linux installs use the off-thread Blob verifier", () => {
 
 test("removing Linux also drops every preseeded image and sidecar", () => {
   const removeAlso = getPackage("linux").removeAlso;
-  expect(removeAlso).toContain("/Home/Library/Discs/linux-installed.iso");
-  expect(removeAlso).toContain("/Home/Library/Discs/linux-installed.channel.json");
-  expect(removeAlso).toContain("/Home/Library/Discs/linux-installed-nommu.iso");
-  expect(removeAlso).toContain("/Home/Library/Discs/linux-installed-nommu.channel.json");
+  expect(removeAlso).toContain("linux-installed.iso");
+  expect(removeAlso).toContain("linux-installed.channel.json");
+  expect(removeAlso).toContain("linux-installed-nommu.iso");
+  expect(removeAlso).toContain("linux-installed-nommu.channel.json");
 });
 
 function jsonResp(obj: unknown) {
@@ -184,8 +194,8 @@ test("resolveLinuxChannel (offline) checks only the selected mode's installed im
   expect(r.entry.isoName).toBe("linux-nommu.iso");
   expect(r.entry.version).toBe("nv");
   expect(seen).toEqual([
-    "/Home/Library/Discs/linux-installed-nommu.iso",
-    "/Home/Library/Discs/linux-nommu.iso",
+    "/Home/Library/packages/Discs/linux-installed-nommu.iso",
+    "/Home/Library/packages/Discs/linux-nommu.iso",
   ]);
 });
 
@@ -264,7 +274,13 @@ test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the 
     stat: (p: string) => {
       return fixturePromise(() => {
         if (p.endsWith("linux.iso")) return { id: "x", pkgVersion: 9, size: 10 };
-        if (p === "/Home/Library/Discs" || p === "/Home" || p === "/Home/Library") return {};
+        if (
+          p === "/Home/Library/packages/Discs" ||
+          p === "/Home" ||
+          p === "/Home/Library" ||
+          p === "/Home/Library/packages"
+        )
+          return {};
         if (p.endsWith("linux.channel.json")) return { id: "sc" };
         return null;
       });
@@ -304,7 +320,7 @@ test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the 
   });
   expect(typeof result.squashfs?.byteLength).toBe("number");
   // The sidecar records the image's ABI so an offline reboot can re-check it.
-  const sidecar = written["/Home/Library/Discs/linux.channel.json"];
+  const sidecar = written["/Home/Library/packages/Discs/linux.channel.json"];
   if (sidecar === undefined) throw new Error("Linux ABI sidecar was not written");
   expect(JSON.parse(await sidecar.blob.text())).toMatchObject({ minEngine: ENGINE_ABI });
 });
@@ -354,8 +370,8 @@ test("ensureLinuxImage persists NOMMU metadata beside the NOMMU image", async ()
       }),
     },
   });
-  expect(written["/Home/Library/Discs/linux-nommu.channel.json"]).toBeDefined();
-  expect(written["/Home/Library/Discs/linux.channel.json"]).toBeUndefined();
+  expect(written["/Home/Library/packages/Discs/linux-nommu.channel.json"]).toBeDefined();
+  expect(written["/Home/Library/packages/Discs/linux.channel.json"]).toBeUndefined();
 });
 
 test("ensureLinuxImage resolves an installed journal's exact pinned preseeded baseline", async () => {
@@ -454,8 +470,14 @@ test.each([
           // Return the installed record for the .iso; return truthy for parent dirs
           // so mkdirp's stat checks skip mkdir calls.
           if (p.endsWith("linux.iso")) return INSTALLED;
-          if (p === "/Home/Library/Discs" || p === "/Home" || p === "/Home/Library") return {};
-          if (p === "/Home/Library/Discs/linux.channel.json") return { id: "sc" };
+          if (
+            p === "/Home/Library/packages/Discs" ||
+            p === "/Home" ||
+            p === "/Home/Library" ||
+            p === "/Home/Library/packages"
+          )
+            return {};
+          if (p === "/Home/Library/packages/Discs/linux.channel.json") return { id: "sc" };
           return null;
         });
       }

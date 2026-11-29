@@ -208,8 +208,8 @@ export function createTreeStore(opts: {
 
   // Loads, reveals, expands and rebuilds run ONE AT A TIME. They all mutate
   // the same node map, and a rebuild throws it away and refills it with fresh
-  // node objects: interleaved, a reveal's listing of "/Home" landed on a node
-  // the rebuild had already replaced, "/Home" was marked loaded and expanded,
+  // node objects: interleaved, a reveal's listing of the home folder landed on a node
+  // the rebuild had already replaced, home was marked loaded and expanded,
   // and the tree showed Home open with nothing under it (the file picker
   // opening on /Home/Documents/Wrench, and Filer, both reveal while the boot
   // rebuild is still listing). In order, every step sees the nodes the step

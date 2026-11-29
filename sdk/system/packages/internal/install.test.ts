@@ -1,15 +1,29 @@
 import { promiseFrom } from "../../../std/promise.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { test, expect } from "bun:test";
+import { afterAll, beforeAll, test, expect, spyOn } from "bun:test";
+import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
 import {
   downloadStream,
   CancelError,
+  type ChooseComponentsOptions,
   type ComponentSpec,
   type DiscRecord,
   type DiscWriteRecord,
   type InstallDeps,
 } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
+import { isUserReadOnly } from "../../files.ts";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// The disc folder is the packages service's data folder, which the bound
+// filesystem names.
+let releaseFiles: () => void = () => {};
+beforeAll(() => {
+  releaseFiles = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFiles();
+});
 
 /** @param {Uint8Array[]} chunks @param {{ ok?: boolean, status?: number, total?: number }} [opts] */
 function fakeResponse(
@@ -169,11 +183,29 @@ test("fresh install: fetch → verify → write → mount", async () => {
   ]);
 });
 
+test("an installed disc is stored under the packages data folder and stays user-deletable", async () => {
+  const written: string[] = [];
+  const deps = baseDeps({
+    write: (path: string, rec: DiscWriteRecord) =>
+      fixturePromise(() => {
+        written.push(path);
+        return { ...rec, id: "id1", path };
+      }),
+  });
+  await installCore(ENTRY, deps);
+  expect(written).toEqual(["/Home/Library/packages/Discs/sample.iso"]);
+  expect(isUserReadOnly(written[0] ?? "")).toBe(false);
+});
+
 test("already installed, same version: mounts without fetching", async () => {
   let fetched = false;
   const deps = baseDeps({
     stat: () =>
-      fixturePromise(() => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 2 })),
+      fixturePromise(() => ({
+        id: "id1",
+        path: "/Home/Library/packages/Discs/sample.iso",
+        pkgVersion: 2,
+      })),
     fetchImpl: () => {
       return fixturePromise(() => {
         fetched = true;
@@ -214,7 +246,11 @@ test("stale version: goes straight to update (no confirm screen), unmount + fetc
   let wrote = false;
   const deps = baseDeps({
     stat: () =>
-      fixturePromise(() => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 1 })),
+      fixturePromise(() => ({
+        id: "id1",
+        path: "/Home/Library/packages/Discs/sample.iso",
+        pkgVersion: 1,
+      })),
     fetchImpl: () => {
       return fixturePromise(() => {
         fetched = true;
@@ -284,14 +320,14 @@ const EXTRA = { ...ENTRY, pkgId: "extra", isoName: "extra.iso", title: "Extra", 
 
 test("planComponents classifies missing / current / stale", async () => {
   const installed: Record<string, DiscRecord> = {
-    "/Home/Library/Discs/core.iso": {
+    "/Home/Library/packages/Discs/core.iso": {
       id: "c",
-      path: "/Home/Library/Discs/core.iso",
+      path: "/Home/Library/packages/Discs/core.iso",
       pkgVersion: 1,
     },
-    "/Home/Library/Discs/extra.iso": {
+    "/Home/Library/packages/Discs/extra.iso": {
       id: "e",
-      path: "/Home/Library/Discs/extra.iso",
+      path: "/Home/Library/packages/Discs/extra.iso",
       pkgVersion: 0,
     }, // older → stale
   };
@@ -374,7 +410,7 @@ test("installAppCore: all-current selection mounts without fetching, no finish",
   const components = await planComponents([CORE], [{ optional: false }], () =>
     fixturePromise(() => ({
       id: "c",
-      path: "/Home/Library/Discs/core.iso",
+      path: "/Home/Library/packages/Discs/core.iso",
       pkgVersion: 1,
     })),
   );
@@ -400,7 +436,7 @@ test("installAppCore: stale picked component updates (begin isUpdate, unmount ca
   const components = await planComponents([EXTRA], [{ optional: true }], () =>
     fixturePromise(() => ({
       id: "e",
-      path: "/Home/Library/Discs/extra.iso",
+      path: "/Home/Library/packages/Discs/extra.iso",
       pkgVersion: 0,
     })),
   );
@@ -431,6 +467,92 @@ test("installAppCore: cancel on the components page rejects with CancelError", a
     );
     expect(error).toBeInstanceOf(CancelError);
   }
+});
+
+test("installAppCore: the tree lists the app first, with groups, labels and the asked-for disc checked", async () => {
+  let shown: ChooseComponentsOptions | null = null;
+  const ui = fakeAppUi(["extra"]);
+  ui.chooseComponents = function (o: ChooseComponentsOptions) {
+    shown = o;
+    return fixturePromise(() => ["extra"]);
+  };
+  const components = await planComponents(
+    [CORE, EXTRA],
+    [
+      { optional: true, group: "Maps", label: "1999", description: "Every street." },
+      { optional: true, group: "Extras" },
+    ],
+    () => fixturePromise(() => null),
+  );
+  await installAppCore(
+    { appTitle: "App", appId: "app", appIcon: "px-earth", preselect: "extra", components },
+    baseDeps({ ui }),
+  );
+  const opts = shown as unknown as ChooseComponentsOptions;
+  expect(opts).toMatchObject({ appTitle: "App", appIcon: "px-earth", includeApp: true });
+  expect(opts.components).toEqual([
+    {
+      pkgId: "core",
+      title: "Core",
+      optional: true,
+      state: "missing",
+      totalBytes: ENTRY.bytes,
+      label: "1999",
+      group: "Maps",
+      description: "Every street.",
+    },
+    {
+      pkgId: "extra",
+      title: "Extra",
+      optional: true,
+      state: "missing",
+      totalBytes: ENTRY.bytes,
+      group: "Extras",
+      selected: true,
+    },
+  ]);
+});
+
+test("installAppCore: a disc with nothing published is greyed and never installed", async () => {
+  let shown: ComponentSpec[] = [];
+  const ui = fakeAppUi(null);
+  // A careless page answers every row; the unpublished one is still skipped.
+  ui.chooseComponents = function (o: ChooseComponentsOptions) {
+    shown = o.components;
+    return fixturePromise(() => o.components.map((c) => c.pkgId));
+  };
+  const components = await planComponents(
+    [CORE, { ...EXTRA, unpublished: true } as typeof EXTRA],
+    [{ optional: true }, { optional: true }],
+    () => fixturePromise(() => null),
+  );
+  const out = await installAppCore({ appTitle: "App", appId: "app", components }, baseDeps({ ui }));
+  expect(shown.map((c) => c.unavailable)).toEqual([undefined, "Not published yet"]);
+  expect(Object.keys(out)).toEqual(["core"]);
+});
+
+test("installAppCore: a tree opened for one disc mounts only that installed disc", async () => {
+  const mounted: string[] = [];
+  const ui = fakeAppUi(["core", "extra"]);
+  const components = await planComponents(
+    [CORE, EXTRA],
+    [{ optional: true }, { optional: true }],
+    (p) => fixturePromise(() => ({ id: p, path: p, pkgVersion: 1 })),
+  );
+  const deps = baseDeps({ ui });
+  const out = await installAppCore(
+    { appTitle: "App", appId: "app", preselect: "extra", components },
+    {
+      ...deps,
+      mountIso: (rec) =>
+        fixturePromise(() => {
+          mounted.push(rec.id);
+          return "/Discs/x";
+        }),
+    },
+  );
+  expect(mounted).toEqual(["/Home/Library/packages/Discs/extra.iso"]);
+  expect(Object.keys(out)).toEqual(["extra"]);
 });
 
 // Generic pre-install hook (#401): a registry row's preflight can veto the
@@ -510,4 +632,55 @@ test("installAppCore: a picked component's throwing preflight vetoes before ANY 
     expect(error).toBe(boom);
   }
   expect(fetched).toBe(false);
+});
+
+test("installDebug traces each phase only while its flag is set", async () => {
+  const store = new Map<string, string>();
+  const local: KeyValueStorage = {
+    get: (key) => store.get(key) ?? null,
+    set: (key, value) => {
+      store.set(key, value);
+    },
+    delete: (key) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+    entries: () => [...store],
+  };
+  const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+  const lines: string[] = [];
+  const debug = spyOn(console, "debug").mockImplementation((...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  });
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  try {
+    await installCore(ENTRY, baseDeps());
+    await settle();
+    expect(lines).toEqual([]);
+
+    store.set("yore.packages.installDebug", "1");
+    await installCore(ENTRY, baseDeps());
+    await settle();
+    expect(lines.every((l) => l.startsWith("[packages-install] sample +"))).toBe(true);
+    const phases = lines.map((l) => l.replace(/^\[packages-install\] sample \+\d+ms /, ""));
+    expect(phases.map((p) => p.split(" ")[0])).toEqual([
+      "install",
+      "downloaded",
+      "verified",
+      "stored",
+      "mounted",
+    ]);
+
+    lines.length = 0;
+    await installCore(ENTRY, baseDeps({ verify: () => fixturePromise(() => false) })).catch(
+      () => undefined,
+    );
+    await settle();
+    expect(lines.at(-1)).toContain("failed: Error: Checksum mismatch");
+  } finally {
+    debug.mockRestore();
+    release();
+  }
 });

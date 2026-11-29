@@ -1,11 +1,21 @@
 import { itemAt } from "../../sdk/std/array.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { buildFilerView } from "./view.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
@@ -96,7 +106,9 @@ test("Filer keeps composed folder glyphs in its tree", () => {
   });
 
   const row = itemAt(view.handle.tree.childNodes, 0);
-  const icon = row && itemAt(row.childNodes, 1);
+  // The row's glyph, wherever it sits among the row's parts (a check box may
+  // come before it).
+  const icon = row?.childNodes.find((child) => child.state.content.glyph !== undefined);
   expect(icon?.state.content.glyph?.spec).toEqual({ base: "px-folder", inside: "px-home" });
   view.dispose();
 });

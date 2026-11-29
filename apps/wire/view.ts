@@ -39,6 +39,7 @@ import { loadAppModule } from "../../sdk/system/apps.ts";
 import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";
+import { folder } from "../../sdk/system/files.ts";
 
 const TABS = [
   { value: "search", label: "Search" },
@@ -518,12 +519,12 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   async function addFolder(): Promise<void> {
     const path = await openFolderDialog({
       title: "Add Folder to Share",
-      folder: "/Home",
+      folder: folder("home"),
       okLabel: "Share",
     });
     if (!path) return;
-    if (!path.startsWith("/Home/")) {
-      await alertDialog("Shared folders must live under /Home.", {
+    if (!path.startsWith(folder("home") + "/")) {
+      await alertDialog("Shared folders must live in your home folder.", {
         parent: cx.window,
         title: "Wire",
       });

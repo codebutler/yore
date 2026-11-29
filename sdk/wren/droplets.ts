@@ -2,8 +2,8 @@ import { defined } from "./invariants.ts";
 import { valueText } from "./value-text.ts";
 import { propertyAt } from "../std/record.ts";
 // Droplets — script-as-app (issue #60, docs/cross-app-scripting.md §17).
-// A `.wren` script or a `.wrench` project under /Home/Library/Scripts/
-// Droplets/ is registered at boot as a synthetic registry app (id
+// A `.wren` script or a `.wrench` project in the Droplets folder
+// (dropletsDir()) is registered at boot as a synthetic registry app (id
 // `droplet:<stem>`), so it launches from the Start menu, Filer, and
 // `Apps.launch("droplet:<stem>")` like any other app. Both kinds share this
 // one registration path, the folder watch, and the removal path (the file
@@ -41,7 +41,7 @@ import {
   mkAlias,
   moveToTrash,
   uniqueName,
-  TRASH,
+  folder,
 } from "../system/files.ts";
 import { invalidate as invalidateDir } from "../system/files/internal/changes.ts";
 import {
@@ -54,13 +54,13 @@ import {
   getProc,
 } from "../system/apps.ts";
 import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
+import { dropletsDir } from "../system/scripting/internal/droplet-folder.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
 import { notRespondingSheet } from "./not-responding.ts";
 import { YoreError } from "../std/errors.ts";
 import {
-  DROPLETS_DIR,
   dropletStem,
   dropletIdForStem,
   dropletIdForEntry,
@@ -440,7 +440,9 @@ function unregisterDroplet(id: string) {
 }
 
 async function ensureDropletsDir() {
-  for (const p of ["/Home/Library", "/Home/Library/Scripts", DROPLETS_DIR]) {
+  const droplets = dropletsDir();
+  // The data folder, then Droplets inside it (mkdir is not recursive).
+  for (const p of [droplets.slice(0, droplets.lastIndexOf("/")), droplets]) {
     try {
       await mkdirDir(p);
     } catch (e) {
@@ -453,7 +455,7 @@ async function ensureDropletsDir() {
 async function rescan() {
   let items: VfsEntryLike[] = [];
   try {
-    items = await vfsList(DROPLETS_DIR);
+    items = await vfsList(dropletsDir());
   } catch {
     return;
   }
@@ -474,7 +476,7 @@ async function rescan() {
     if (id && APPS[id]?.label !== dropletStem(entry.name)) unregisterDroplet(id);
   }
   for (const entry of droplets) registerDropletFile(entry);
-  invalidateDir(DROPLETS_DIR);
+  invalidateDir(dropletsDir());
 }
 
 // The droplet app provider — the shell's app table registers it
@@ -502,7 +504,7 @@ export async function restoreDroplets() {
   };
   try {
     await scan();
-    watcher = vfsWatch(DROPLETS_DIR, () => {
+    watcher = vfsWatch(dropletsDir(), () => {
       clearTimeout(timer);
       timer = setTimeout(() => void scan().catch(() => {}), 100);
     });
@@ -551,13 +553,13 @@ export async function openPathsWithDroplet(
 // Scribe, and register it. Returns the registry id.
 export async function saveAsDroplet(inode: string) {
   await ensureDropletsDir();
-  const dir = await vfsStat(DROPLETS_DIR);
+  const dir = await vfsStat(dropletsDir());
   const curPath = await pathFor(inode);
   if (!curPath) throw new Error("saveAsDroplet: record not found");
   let name = curPath.slice(curPath.lastIndexOf("/") + 1);
   if (!/\.wren$/i.test(name)) name += ".wren";
   // Unique name within the folder (skip when already there).
-  const siblings: VfsEntryLike[] = await vfsList(DROPLETS_DIR).catch(() => []);
+  const siblings: VfsEntryLike[] = await vfsList(dropletsDir()).catch(() => []);
   const taken = new Set(siblings.filter((e) => e.id !== inode).map((e) => e.name));
   if (taken.has(name)) {
     const stem = dropletStem(name);
@@ -565,20 +567,18 @@ export async function saveAsDroplet(inode: string) {
     while (taken.has(`${stem} ${String(n)}.wren`)) n++;
     name = `${stem} ${String(n)}.wren`;
   }
-  if (curPath !== DROPLETS_DIR + "/" + name) {
+  if (curPath !== dropletsDir() + "/" + name) {
     await renameById(inode, { name, parentId: defined(dir, "dir must exist").id }); // ensureDropletsDir created it
   }
   const id = registerDropletFile({ id: inode, name, type: "wren" });
   // Stamp creator so the file-opener routes double-click to the droplet.
   const rec = await readById(inode);
   await writeById(inode, { type: "wren", creator: id, body: rec.body || "" });
-  invalidateDir(DROPLETS_DIR);
+  invalidateDir(dropletsDir());
   return id;
 }
 
 // ── Made apps: Wrench's Make App (F10) ──────────────────────────────
-
-const DESKTOP_DIR = "/Home/Desktop";
 
 /** A made app as Make App last left it, for the dialog's defaults. */
 export interface MadeAppInfo {
@@ -613,13 +613,15 @@ export interface MakeAppRequest {
 }
 
 async function madeAppEntry(sourceId: string): Promise<VfsEntryLike | null> {
-  const items: VfsEntryLike[] = await vfsList(DROPLETS_DIR).catch(() => []);
+  const items: VfsEntryLike[] = await vfsList(dropletsDir()).catch(() => []);
   return findMadeApp(items, sourceId);
 }
 
 /** Desktop aliases that open the made app at any of `paths`. */
 async function desktopAliases(paths: readonly string[]) {
-  const items: (VfsEntryLike & { target?: unknown })[] = await vfsList(DESKTOP_DIR).catch(() => []);
+  const items: (VfsEntryLike & { target?: unknown })[] = await vfsList(folder("desktop")).catch(
+    () => [],
+  );
   return items.filter((e) => e.type === "alias" && paths.includes(e.target as string));
 }
 
@@ -642,7 +644,7 @@ export async function madeAppFor(sourceId: string): Promise<MadeAppInfo | null> 
  *  Desktop shortcut is an alias to the file. Returns the app's id. */
 export async function makeApp(req: MakeAppRequest): Promise<{ id: string; updated: boolean }> {
   await ensureDropletsDir();
-  const items: VfsEntryLike[] = await vfsList(DROPLETS_DIR).catch(() => []);
+  const items: VfsEntryLike[] = await vfsList(dropletsDir()).catch(() => []);
   const existing = findMadeApp(items, req.sourceId);
   const fileName = `${req.name}.wrench`;
   const clash = items.find(
@@ -662,7 +664,7 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     ...(req.sourcePath ? { sourcePath: req.sourcePath } : {}),
     ...(req.libraries ? { libraries: req.libraries } : {}),
   });
-  const path = `${DROPLETS_DIR}/${fileName}`;
+  const path = `${dropletsDir()}/${fileName}`;
   let inode: string;
   if (existing) {
     inode = existing.id as string;
@@ -679,7 +681,7 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
 
   const aliases = await desktopAliases([path, ...(existing?.path ? [existing.path] : [])]);
   if (req.desktop && !aliases.length) {
-    await mkAlias(`${DESKTOP_DIR}/${await uniqueName(DESKTOP_DIR, req.name)}`, path, {
+    await mkAlias(`${folder("desktop")}/${await uniqueName(folder("desktop"), req.name)}`, path, {
       icon: record.icon,
     });
   } else if (req.desktop) {
@@ -691,7 +693,7 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
   } else {
     for (const alias of aliases) if (alias.path) await moveToTrash(alias.path);
   }
-  invalidateDir(DESKTOP_DIR);
+  invalidateDir(folder("desktop"));
   return { id, updated: !!existing };
 }
 
@@ -738,6 +740,6 @@ export async function madeAppSourcePath(entry: {
   } | null;
   if (rec?.type !== "wrench") return null;
   const source = typeof rec.madeFrom === "string" ? await pathFor(rec.madeFrom) : null;
-  if (source && !source.startsWith(`${TRASH}/`)) return source;
+  if (source && !source.startsWith(`${folder("trash")}/`)) return source;
   return await pathFor(inode);
 }

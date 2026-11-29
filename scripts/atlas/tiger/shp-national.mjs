@@ -230,8 +230,6 @@ async function drive() {
           key,
           "--states",
           states,
-          "--format",
-          "street",
           "--mirror",
           mirror,
           "--dp-meters",

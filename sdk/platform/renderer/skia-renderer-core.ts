@@ -37,8 +37,11 @@ import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
 import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import {
+  frameEdgeAt,
+  WINDOW_RESIZE_GRIP,
   windowResizeGeometry,
   withContentSizeLimits,
+  type WindowResizeEdge,
   type WindowResizeMetrics,
 } from "./window-resize.ts";
 import {
@@ -484,6 +487,12 @@ export interface SurfaceDrawResult {
 export interface SurfaceFrame {
   readonly bufferAge: 0 | 1;
   readonly displayPeriodMs?: number;
+  /** Where the surface's top-left corner lies in the roots' coordinates,
+   *  CSS px, when it is not (0, 0): the surface shows part of a larger
+   *  plane (a standalone app's popup window shows its menu at the place the
+   *  menu has in its opener window's coordinates). A frame with an origin
+   *  composes whole, and takes no window effects. */
+  readonly origin?: { readonly left: number; readonly top: number };
 }
 
 const UNDRAWN: SurfaceDrawResult = Object.freeze({ drawn: false, damage: NO_DAMAGE });
@@ -748,6 +757,8 @@ interface SkiaPointerLifetime {
     frame: WindowFrameRect;
     metrics: WindowResizeMetrics;
     verticalOnly: boolean;
+    /** The edge pulled: the grip's corner, or a frame edge (`edgeResize`). */
+    edge: WindowResizeEdge;
   };
 
   frameDrag?: {
@@ -1102,6 +1113,11 @@ export class SkiaTree {
   >();
   dragClamp: WindowFramePositionClamp | null = null;
   snapSource: WindowFrameBooleanSource | null = null;
+  /** A press within a resizable frame's outer band resizes it from that
+   *  edge or corner, as the grip does from its own. Off by default: a host
+   *  whose frame is a borderless OS window of its own turns it on (the OS is
+   *  given no resize region of its own). */
+  edgeResize = false;
   left: number;
   top: number;
   readonly defaultLeft: number;
@@ -6039,8 +6055,16 @@ export class SkiaWidgetRenderer
   /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
   exportFile?: (file: FileDragSnapshot) => boolean;
   #externalDrop: SkiaFileDragOwner | null = null;
+  /** Where the external drop is, in its target root's coordinates. */
+  #externalPoint: { x: number; y: number } = { x: 0, y: 0 };
   #externalDropRevision = 0;
   #externalTargetRevision: number | undefined;
+  /** Optional host transport: where a point, in the coordinates a file
+   *  drag's pointer (or an external drop) arrives in, lies in `tree`'s own.
+   *  A host whose roots are separate OS windows, each at its own (0, 0),
+   *  gives it so a drag ends on the window under the pointer. Absent, every
+   *  root shares one plane. */
+  fileDragPoint?: (tree: SkiaTree, x: number, y: number) => { x: number; y: number };
 
   /** Host file drag ingress uses the same topmost retained roots and toolkit
    * target policy as internal dragging. Host paths never enter this renderer. */
@@ -6049,14 +6073,19 @@ export class SkiaWidgetRenderer
     const previous = this.#externalDrop;
     this.#externalDrop = null;
     let owner: SkiaFileDragOwner | null = null;
+    let point = { x, y };
     for (const tree of this.fileDragRoots?.() ?? []) {
       if (!this.#current(tree)) continue;
-      const hit = this.#hit(tree, x, y);
+      const at = this.fileDragPoint?.(tree, x, y) ?? { x, y };
+      const hit = this.#hit(tree, at.x, at.y);
       if (hit === null) continue;
       const id = this.#targetWidgets(tree, hit).find(
         (value) => tree.scene.get(value).state.interactions.fileDropTarget,
       );
-      if (id !== undefined) owner = this.#fileDragOwner(tree, id);
+      if (id !== undefined) {
+        owner = this.#fileDragOwner(tree, id);
+        point = at;
+      }
       break;
     }
     if (
@@ -6067,11 +6096,12 @@ export class SkiaWidgetRenderer
       previous.tree.events({ type: "file-drop-leave", id: previous.id });
     if (revision !== this.#externalDropRevision || !owner) return false;
     this.#externalDrop = owner;
+    this.#externalPoint = point;
     const response = owner.tree.events({
       type: "file-drop-over",
       id: owner.id,
       paths: [],
-      point: { x, y },
+      point,
       external: true,
     });
     if (revision !== this.#externalDropRevision || this.#externalDrop !== owner) return false;
@@ -6103,6 +6133,7 @@ export class SkiaWidgetRenderer
   ): ((files: readonly ExternalDropFile[]) => boolean) | null {
     if (!this.externalFileOver(x, y)) return null;
     const owner = requireSkiaState(this.#externalDrop, "this.#externalDrop");
+    const point = this.#externalPoint;
     const revision = this.#externalDropRevision;
     const targetRevision = this.#externalTargetRevision;
     let used = false;
@@ -6126,7 +6157,7 @@ export class SkiaWidgetRenderer
         type: "file-drop",
         targetRevision,
         id: owner.id,
-        point: { x, y },
+        point,
         drop: { type: "external", files },
       });
       return response.type !== "ignored";
@@ -6929,9 +6960,15 @@ export class SkiaWidgetRenderer
     const record = this.#surfaces.get(surface);
     const backgroundKey = `${palette.background.rgb.join(",")}/${String(palette.background.opacity)}`;
     const age = frame?.bufferAge ?? 0;
-    // A frame that is not this surface's next one composes in full.
-    const fullBecause =
-      age !== 1
+    // The plane point the surface's top-left corner shows (`SurfaceFrame`).
+    const origin =
+      frame?.origin && (frame.origin.left !== 0 || frame.origin.top !== 0) ? frame.origin : null;
+    if (origin && effects) throw new Error("A surface with an origin takes no window effects");
+    // A frame that is not this surface's next one composes in full; so does
+    // one with an origin, whose damage is not in surface coordinates.
+    const fullBecause = origin
+      ? "origin"
+      : age !== 1
         ? "age 0"
         : !record
           ? "no previous frame"
@@ -7265,6 +7302,8 @@ export class SkiaWidgetRenderer
                   });
               } else canvas.drawPaint(background);
             }
+            // Under the clip and the background, both in surface pixels.
+            if (origin) canvas.translate(-origin.left * scale, -origin.top * scale);
             if (effects)
               effects.paint(canvas, trees, scale, size.width / scale, size.height / scale, draw);
             else for (const tree of trees) if (tree.visible) draw(tree, canvas);
@@ -7369,7 +7408,13 @@ export class SkiaWidgetRenderer
           diffRoots(geometryOnly(before ?? presentations), geometryOnly(stacked())),
         );
       }
-      let region2 = state.nested ? FULL_DAMAGE : clipRegion(deviceDamage(css, scale, size));
+      let region2 = state.nested
+        ? FULL_DAMAGE
+        : origin
+          ? damageIsEmpty(css)
+            ? NO_DAMAGE
+            : FULL_DAMAGE
+          : clipRegion(deviceDamage(css, scale, size));
       // While effects run (or a drain callback queued one, which starts in
       // `paint`), a second compose redraws their frame: whole, never cut
       // by a clip that would leave part of the first one's meshes or let
@@ -9665,9 +9710,12 @@ export class SkiaWidgetRenderer
       clientY: sample.y,
       bounds: tree.visualRect(hit),
       modifiers: keys,
+      ...(sample.pinch ? { pinch: true } : {}),
     });
     if (treeStopped(tree) || response.type === "consume" || response.type === "prevent-default")
       return true;
+    // A pinch nobody handled scrolls nothing.
+    if (sample.pinch) return false;
     const terminalHit = path.find((id) => tree.isTerminal(id));
     if (terminalHit !== undefined) {
       const terminal = tree.terminal(terminalHit);
@@ -10352,16 +10400,22 @@ export class SkiaWidgetRenderer
       drag.target = null;
   }
 
-  #fileDropTarget(drag: SkiaFileDrag, x: number, y: number): SkiaFileDragOwner | null {
+  /** The drop target under (x, y), and the point in its root's coordinates. */
+  #fileDropTarget(
+    drag: SkiaFileDrag,
+    x: number,
+    y: number,
+  ): { readonly owner: SkiaFileDragOwner; readonly x: number; readonly y: number } | null {
     for (const tree of this.fileDragRoots?.() ?? [drag.source.tree]) {
       if (!this.#current(tree)) continue;
-      const hit = this.#hit(tree, x, y);
+      const at = this.fileDragPoint?.(tree, x, y) ?? { x, y };
+      const hit = this.#hit(tree, at.x, at.y);
       if (hit === null) continue;
       const id = this.#targetWidgets(tree, hit).find(
         (value) => tree.scene.get(value).state.interactions.fileDropTarget,
       );
       // An opaque root without a drop target still occludes lower roots.
-      return id === undefined ? null : this.#fileDragOwner(tree, id);
+      return id === undefined ? null : { owner: this.#fileDragOwner(tree, id), ...at };
     }
     return null;
   }
@@ -10448,7 +10502,9 @@ export class SkiaWidgetRenderer
       if (!owns()) return true;
     }
     tree.pointerSamples.set(drag.pointerId, sample);
-    const next = this.#fileDropTarget(drag, sample.x, sample.y);
+    const found = this.#fileDropTarget(drag, sample.x, sample.y);
+    const next = found?.owner ?? null;
+    const point = found ? { x: found.x, y: found.y } : { x: sample.x, y: sample.y };
     if (!owns()) return true;
     const previous = drag.target;
     if (
@@ -10469,7 +10525,7 @@ export class SkiaWidgetRenderer
         paths: drag.paths,
         itemId: drag.itemId,
         external: false,
-        point: { x: sample.x, y: sample.y, modifiers: { alt: sample.modifiers?.alt === true } },
+        point: { ...point, modifiers: { alt: sample.modifiers?.alt === true } },
       });
       if (!owns()) return true;
       // Kernel rejects a callback-replaced target synchronously, before its
@@ -10486,7 +10542,7 @@ export class SkiaWidgetRenderer
       this.#finishFileDrag(
         drag,
         accepted && next
-          ? { owner: next, x: sample.x, y: sample.y, alt: sample.modifiers?.alt === true }
+          ? { owner: next, x: point.x, y: point.y, alt: sample.modifiers?.alt === true }
           : undefined,
       );
     return true;
@@ -11328,7 +11384,7 @@ export class SkiaWidgetRenderer
     }
     if (lifetime) {
       const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;
-      if (
+      const resizable =
         firstDown &&
         (sample.button ?? 0) === 0 &&
         sample.streamCapture !== "refused" &&
@@ -11337,10 +11393,17 @@ export class SkiaWidgetRenderer
         !tree.collapsed &&
         !tree.frameProjectionState?.maximized &&
         !(options.mobile && !options.utility) &&
-        ![...tree.pointerLifetimes.values()].some(
-          (other) => other.frameDrag || other.frameResize,
-        ) &&
-        presentationPath.some((candidate) => tree.scene.get(candidate).kind === "window-resize") &&
+        ![...tree.pointerLifetimes.values()].some((other) => other.frameDrag || other.frameResize);
+      const edge = !resizable
+        ? null
+        : presentationPath.some((candidate) => tree.scene.get(candidate).kind === "window-resize")
+          ? WINDOW_RESIZE_GRIP
+          : tree.edgeResize
+            ? frameEdgeAt(tree.rect(tree.scene.rootId), sample.x, sample.y, !!options.resizeY)
+            : null;
+      if (
+        options &&
+        edge &&
         tree.inputs.userInteractionEligible(tree.scene.rootId, [tree.scene.rootId])
       ) {
         lifetime.frameResize = {
@@ -11349,6 +11412,7 @@ export class SkiaWidgetRenderer
           frame: tree.rect(tree.scene.rootId),
           metrics: this.#resizeMetrics(tree),
           verticalOnly: !!options.resizeY,
+          edge,
         };
         tree.events({
           type: "window-frame",
@@ -11380,6 +11444,7 @@ export class SkiaWidgetRenderer
             sample.y - resize.y,
             resize.verticalOnly,
             !!tree.snapSource?.(),
+            resize.edge,
           );
           if (current()) this.#geometry(tree, geometry, false);
           if (current())

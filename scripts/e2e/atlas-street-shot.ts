@@ -14,8 +14,8 @@
  * The install steps are `scripts/e2e/atlas-vintage-shot.mjs`'s, ported: the
  * disc is installed under the edition's real package identity, offline (the
  * package host is refused, so the channel falls back to the installed disc).
- * The disc's own bytes are whatever `fixture` holds, so a street-format disc
- * may stand in for a pmtiles one (or a Wyoming disc for a Connecticut one).
+ * The disc's own bytes are whatever `fixture` holds, so one disc may stand
+ * in for another (a Wyoming disc for a Connecticut one).
  */
 import type { AtlasContext } from "../../apps/atlas/context.ts";
 import type { InstallerUI } from "../../sdk/system/packages/internal/install.ts";
@@ -66,7 +66,7 @@ export async function installEdition(opts: {
   if (!res.ok) throw new Error(`${opts.fixture}: HTTP ${String(res.status)}`);
   const buf = new Uint8Array(await res.arrayBuffer());
   // A disc already there is replaced (installCore keeps a current one).
-  const iso = `/Home/Library/Discs/${String(reg.isoName)}`;
+  const iso = `/Home/Library/packages/Discs/${String(reg.isoName)}`;
   if (await vfs.stat(iso)) await vfs.remove(iso);
   const entry = {
     pkgId: opts.edition,

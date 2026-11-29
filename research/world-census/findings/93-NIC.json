@@ -1,0 +1,881 @@
+{
+  "schema": 1,
+  "entity": "93-NIC",
+  "status": "complete",
+  "researchedBy": ["latam"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "es"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "global-map-ni"],
+      "searches": ["dcw-original", "natural-earth", "gl-3", "gl-4"]
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["topo-series-eastview"],
+      "searches": ["ws-1", "cdx-5", "wp-r-1"]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["cdx-6", "wp-r-2"]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "dv-8",
+        "dv-r-en-historical-boundaries-gis",
+        "dc-r-en-historical-boundaries-gis",
+        "dv-r-es-l-mites-hist-ricos-sig",
+        "dc-r-es-l-mites-hist-ricos-sig"
+      ]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["ia-11", "ia-13", "ia-r-en-a", "ia-r-es-a", "lib-catalogo-biblioteca-gob-ni-nat"]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["ia-12", "ia-14", "ia-r-en-b", "ia-r-es-b"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ws-2",
+        "dv-7",
+        "dv-9",
+        "fs-10",
+        "dv-r-en-roads-digital-map",
+        "dc-r-en-roads-digital-map",
+        "dv-r-en-street-map",
+        "dc-r-en-street-map",
+        "dv-r-es-cartograf-a-digital-red-vial",
+        "dc-r-es-cartograf-a-digital-red-vial"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 23,581 km in 5,710 features. By source id: s038_0001 ISCGM / CIESIN 99%; s038_0002 ISCGM / CIESIN 1%; s039_0001 ISCGM / CIESIN 0%. By vintage class: national set with no stated date 100%. VMap0 lineage 0% of km (strict s034_0001 plus s035_0001: 0%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 100%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS roads for Nicaragua (NIC_rds)",
+      "publisher": "UC Davis / DIVA-GIS (a VMap0 cut)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/NIC_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 118,219 B"
+      },
+      "licence": "free for non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/NIC_rds.zip",
+          "note": "HEAD 200 on the per-country road file"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country: the same data as the seeded vmap0 source, not a second independent source. 1:1M road class only.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "global-map-ni",
+      "name": "Global Map Nicaragua 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GitHub repo)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmni10",
+        "checked": "2026-11-24",
+        "method": "repo page 200 on github.com/globalmaps"
+      },
+      "licence": "ISCGM Global Map terms (attribution for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmni10",
+          "note": "repo exists; README credits the national agency"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "1:1,000,000 Global Map v1.0 (roads, rail, built-up areas, boundaries, water). The repo states no content date; release year unconfirmed, so years are an unknown-basis guess for the v1 era.",
+      "globalId": "global-map"
+    },
+    {
+      "id": "topo-series-eastview",
+      "name": "Nicaragua national topographic series (sold as print, raster and vector by East View Geospatial)",
+      "publisher": "INETER",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2006,
+          "basis": "release",
+          "from": 1954
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print / digital raster / digital vector (as sold)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/nicaragua/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile read (series table)"
+      },
+      "licence": "commercial licence (East View Geospatial)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/nicaragua/",
+          "note": "Series table: 1:50,000 (DMA E751) DMA 1954-2002 (273 sheets); 1:50,000 INETER 1988-2006 (312 sheets); 1:250,000 INETER 2002-2004 (9 sheets)"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are sheet dates from the vendor's catalogue (release dates), not necessarily digital capture dates. East View says these products are available in digital vector GIS format; scope and detail of the vector data were not seen. Buying is the only route found. A JICA study trained INETER in digital 1:50,000 mapping (303 sheets cover the country) and Mesoamerica project layers were digitised from the 1988 sheets."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "ws-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "INETER Nicaragua cartografía digital 1:50,000 INIDE censo 2005 cartografía censal digital mapas",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["topo-series-eastview"],
+      "note": "INETER 1:50,000 series 1988-2006 (312 sheets); a JICA project trained INETER in digital 1:50,000 mapping; Mesoamerica layers are digitised from the 1988 sheets; nothing on INIDE 2005 cartography."
+    },
+    {
+      "id": "ws-2",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "GfK MACON 1995 digital map data Latin America roads cities municipalities vector Princeton library Argentina Chile Colombia Venezuela",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Princeton holds GfK MACON 1995 layers for Chile (municipalities, provinces, lakes, cities by population band; restricted), Belize major roads, Mexico municipalities (1995) and highways (1997), Nicaragua cities. None found for Argentina, Colombia or Venezuela."
+    },
+    {
+      "id": "gl-3",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (ISCGM Global Map repositories)",
+      "query": "gmni10 repository HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["global-map-ni"],
+      "note": "Repository exists for Nicaragua."
+    },
+    {
+      "id": "gl-4",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS",
+      "query": "diva/rds/NIC_rds.zip HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["diva-gis-roads"],
+      "note": "HEAD 200, 118,219 B (VMap0 cut)."
+    },
+    {
+      "id": "cdx-5",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=ineter.gob.ni (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1999 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-6",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=inide.gob.ni (agency website)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 2008 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "dv-7",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Nicaragua roads",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "11168 full-text matches, none relevant to period map data. Top: Ikeja Roads and Boundaries (2025); Data for: Pavement Design for Local Roads and Streets (2022); The Road Accident Fund v Mudawo and Others (Case no: 1185/20 (2026)"
+    },
+    {
+      "id": "dv-8",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Nicaragua historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 24159 result(s) (first request answered). None relevant to map data for this entity. Top: Border Crossings of the World (V 1.1) [doi:10.7910/DVN/4SLP4H]; Border Crossings of the World V.2.0, 1993-2025 [doi:10.7910/DVN/1HVDEQ]; Geolocated International Border Wall Data [doi:10.7910/DVN/XOED3U]."
+    },
+    {
+      "id": "dv-9",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Nicaragua cartografía digital",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 36196 result(s) (first request answered). None relevant to map data for this entity. Top: Replication Data for Digital annexation: How geodata, traini [doi:10.7910/DVN/0IWOFY]; UAV based survey on portions of the Crocodile, Sabie, and Ol [doi:10.7910/DVN/GVR2BA]; Enviro-Champs Formshare Data Cleaning Tool [doi:10.7910/DVN/EA5MOI]."
+    },
+    {
+      "id": "fs-10",
+      "date": "2026-11-24",
+      "where": "figshare API (articles/search)",
+      "query": "Nicaragua road network",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Nicaragua street map CD-ROM",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 6 result(s) (first request answered). None relevant to map data for this entity. Top: VOA_Africa_20180809_030000 (2018); VOA_Africa_20180809_040000 (2018); VOA_Africa_20180809_050000 (2018)."
+    },
+    {
+      "id": "ia-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Nicaragua digital map GIS data",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Nicaragua callejero CD-ROM",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Nicaragua mapa digital cartografía",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-r-en-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Nicaragua\") AND (\"street map\" OR \"street atlas\" OR \"CD-ROM\" OR \"route planner\" OR \"road atlas\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "12 result(s) at 2026-11-25T01:27Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-en-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Nicaragua\") AND (\"digital map\" OR \"GIS\" OR \"shapefile\" OR \"vector map\" OR \"road network\" OR \"gazetteer\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "72 result(s) at 2026-11-25T01:27Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Nicaragua\") AND (callejero OR \"guía de calles\" OR \"plano de la ciudad\" OR \"CD-ROM\" OR \"atlas de carreteras\" OR \"planificador de rutas\")",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "11 result(s) at 2026-11-25T01:27Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Nicaragua\") AND (\"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"red vial\" OR \"cartografía vectorial\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1 result(s) at 2026-11-25T01:27Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "dv-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Nicaragua roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "44766 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Nicaragua roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Nicaragua historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "26918 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Nicaragua historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Nicaragua street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "22978 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Nicaragua street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "3 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Nicaragua cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "37298 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Nicaragua cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Nicaragua límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1089 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Nicaragua límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "wp-r-1",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Nicaragüense de Estudios Territoriales",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (5384 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "wp-r-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Nacional de Información de Desarrollo",
+      "language": "es",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (8319 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "lib-catalogo-biblioteca-gob-ni-nat",
+      "date": "2026-11-24",
+      "where": "catalogo.biblioteca.gob.ni (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found"
+    }
+  ],
+  "manual": [
+    {
+      "source": "topo-series-eastview",
+      "url": "https://geospatial.com/country_profiles/nicaragua/",
+      "reason": "other",
+      "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
+    }
+  ],
+  "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "catalogo.biblioteca.gob.ni (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+    }
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Nicaragua\") OR subject:(\"Nicaragua\") OR description:(\"Nicaragua\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items reviewed; none is a directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-pa",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"paginas amarillas\" OR \"páginas amarillas\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "10 items, all Argentine or Peruvian"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-guia",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(\"guia telefonica\" OR \"guía telefónica\" OR \"guia telefónica\") OR subject:(\"guia telefonica\" OR \"guía telefónica\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "9 items, all Argentine or Uruguayan"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-bnf-sru",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.title any \"amarillas amarelas\"; bib.title all \"guia telefonica\"; bib.title all \"lista telefonica\"; kompass + Latin American countries",
+        "result": "none",
+        "note": "no directory products"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-dnb-sru",
+        "where": "DNB SRU (services.dnb.de/sru/dnb)",
+        "query": "tit=kompass and Latin American countries; tit=\"paginas amarillas\"; directory/empresas CD-ROM queries",
+        "result": "none",
+        "note": "no directory products"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory for Nicaragua found on archive.org, Wikipedia or the BnF/DNB catalogues."
+  }
+}

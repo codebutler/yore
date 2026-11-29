@@ -10,6 +10,7 @@ import { EmptyState } from "./internal/widgets/empty-state.ts";
 import { Window } from "./internal/widgets/window.ts";
 import { effect } from "../std/signal.ts";
 import { environmentOf } from "./environment.ts";
+import { displayScale } from "./internal/display-scale.ts";
 import {
   transferCanvasToWorker,
   commitCanvasWorkerFrame,
@@ -150,7 +151,7 @@ export class MeshView extends Widget {
   }
 
   #density(): number {
-    return environmentOf(this).services.geometry.read().scale;
+    return displayScale(this);
   }
 
   #start(): void {

@@ -35,11 +35,12 @@ import {
   type SessionInfo,
   type VersionListRow,
 } from "../../files.ts";
-import { buildVersionPreview } from "../../../../shell/file-manager/version-history.ts";
+import { buildVersionPreview } from "./version-preview.ts";
 import { nameDocumentVersion, restoreDocumentVersion } from "../../documents.ts";
 import { appFaceOf } from "./app-face.ts";
 import { currentIdentity } from "../../identity.ts";
 import { groupHistory, type SavedVersionView } from "./version-groups.ts";
+import { documentVersions } from "./version-availability.ts";
 import { workingArea } from "../../windows/internal/index.ts";
 import { historyFloatRect } from "./history-float-placement.ts";
 import { desktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
@@ -124,6 +125,8 @@ function wirePanel(win: Window): HistoryPanel {
   const selectedSession = signal<string | null>(null);
   let sessions: SessionInfo[] = [];
   const canRestore = signal(false);
+  // The file's filesystem keeps no versions (ENOTSUP): a real Mac file.
+  const versionsUnavailable = signal(false);
   let rows: VersionListRow[] = [];
   let disposed = false;
   const serial = ++panelSerial;
@@ -161,16 +164,16 @@ function wirePanel(win: Window): HistoryPanel {
   const refreshVersions = async () => {
     if (!inode) return;
     const request = ++listRequest;
-    let next: VersionListRow[] = [];
+    const listed = await documentVersions(() => listVersionsById(String(inode)));
     let nextSessions: SessionInfo[] = [];
-    try {
-      [next, nextSessions] = await Promise.all([
-        listVersionsById(String(inode)),
-        listSessionsById(String(inode)),
-      ]);
-    } catch {}
+    if (listed !== null) {
+      try {
+        nextSessions = await listSessionsById(String(inode));
+      } catch {}
+    }
     if (disposed || request !== listRequest) return;
-    rows = next;
+    versionsUnavailable.set(listed === null);
+    rows = listed ?? [];
     sessions = nextSessions;
     listVersions();
   };
@@ -205,6 +208,7 @@ function wirePanel(win: Window): HistoryPanel {
     selectedVersion,
     selectedSession,
     canRestore,
+    versionsUnavailable,
     onSelectSession: (sid) => {
       selectedSession.set(sid);
     },

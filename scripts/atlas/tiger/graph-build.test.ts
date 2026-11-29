@@ -7,16 +7,12 @@ import { gzipSync } from "node:zlib";
 import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
 import {
   chainCm,
-  decodeGraph,
   decodeLine,
-  encodeGraph,
-  encodeTiles,
   findNode,
   NO_IDENTITY,
-  tileChains,
-  tileReader,
   type TileChain,
 } from "../../../apps/atlas/tiger/format.ts";
+import { decodeGraph, encodeGraph, encodeTiles, tileChains, tileReader } from "./routing-codecs.ts";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
 import {
   isLimitedAccessEnd,

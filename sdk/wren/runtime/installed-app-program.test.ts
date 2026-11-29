@@ -34,8 +34,9 @@ test("an installed app runs its saved relative libraries after the Home library 
       vfs.readText(path).catch(() => null),
     );
     expect(libraries.problems).toHaveLength(0);
-    await vfs.mkdir("/Home/Library/Installed Apps");
-    await vfs.write("/Home/Library/Installed Apps/Program.wap", {
+    await vfs.mkdir("/Home/Library/apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps");
+    await vfs.write("/Home/Library/apps/Installed Apps/Program.wap", {
       type: "wap",
       body: serializeProject(project),
       sourcePath,

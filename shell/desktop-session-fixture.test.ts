@@ -84,6 +84,7 @@ export function desktopSessionFixture(
       appsById: runtime.APPS,
       vfsList: vfs.list,
       vfsStat: vfs.stat,
+      desktopFolder: () => vfs.folder("desktop"),
       isSharedPath: vfs.isSharedPath,
       appContextItems: (id) => (id ? (runtime.APPS[id]?.contextItems?.() ?? []) : []),
       glyphForEntry: (entry) => resolveEntryGlyph(entry, runtime.iconForType(entry.type)),

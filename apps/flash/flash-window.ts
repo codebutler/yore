@@ -14,7 +14,7 @@ import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import type { FlashCommands } from "./view.ts";
 import { literalCaption } from "../../sdk/gui/menu.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
-import { readBlob, stat } from "../../sdk/system/files.ts";
+import { readBlob, stat, folder } from "../../sdk/system/files.ts";
 import type { FlashConsole, FlashConsoleState } from "./player.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];
@@ -59,11 +59,14 @@ export function createFlashDriver(
   // Open Movie… is the desktop's document dialog: movies only, with the
   // movies opened lately on its Recent tab and in Open Recent.
   const movies: DocumentCfg = {
+    app: "flash",
     appLabel: "Flash",
     fileIcon: "px-zap",
     canCreate: false,
     fileAccept: MOVIE_EXTS.map((extension) => `.${extension}`).join(","),
-    startFolder: "/Home",
+    get startFolder() {
+      return folder("home");
+    },
     open: async (path) => {
       const entry = await stat(path);
       if (entry) await loadMovie(entry);

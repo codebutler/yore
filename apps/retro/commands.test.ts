@@ -9,6 +9,7 @@ import {
   bindFileSystem,
   type FileSystemHost,
 } from "../../sdk/system/files/internal/files-binding.ts";
+import { vfsAppDataFolder, vfsFolder } from "../../sdk/system/files/internal/vfs-folders.ts";
 
 // A fake console session: the real one starts a libretro core in a worker.
 const calls: string[] = [];
@@ -38,6 +39,8 @@ let readOverride: (() => Promise<Blob>) | null = null;
 let unbind = () => {};
 beforeAll(() => {
   unbind = bindFileSystem({
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
     list: () => fixturePromise(() => []),
     watch: () => ({ cancel() {} }),
     readBlob: () =>

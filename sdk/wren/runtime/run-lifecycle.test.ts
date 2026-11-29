@@ -35,6 +35,16 @@ import { startProgramHost } from "./testing/program-host.ts";
 import { ProgramSession } from "./program-session.ts";
 import { deliverIntent } from "../../system/program/internal/program.ts";
 import { until as awaitUntil } from "../test-vm.ts";
+import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
+
+// App state reads need storage; a test realm binds none of its own.
+let releaseStorage = () => {};
+beforeAll(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterAll(() => {
+  releaseStorage();
+});
 
 const host = recordingWindowEnvironment(1024, 720);
 const releases: (() => void)[] = [];

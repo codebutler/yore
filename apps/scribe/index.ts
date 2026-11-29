@@ -6,7 +6,7 @@
 // state.
 //
 // File-backed via the standard document-window flow: drafts under
-// /Home/Library/Scribe/Drafts/, saved files under /Home/Documents/Scribe/.
+// /Home/Library/scribe/Drafts/, saved files under /Home/Documents/Scribe/.
 // Window cache keyed by inode so a rename in Filer doesn't lose the live VM.
 //
 // Multi-window + `document:` opt-in isn't something `toolkitApp` (js/gui-
@@ -30,6 +30,7 @@ import {
   mkdir as vfsMkdir,
   isWritablePath,
   type FileEntry,
+  folder,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
@@ -103,10 +104,11 @@ function isWinVisible(win: ScribeWin): boolean {
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
+  const home = folder("home");
   let cur = "";
   for (const seg of parts) {
     cur += "/" + seg;
-    if (cur === "/Home") continue;
+    if (cur === home) continue;
     try {
       await vfsMkdir(cur);
     } catch (err) {
@@ -147,6 +149,7 @@ export function create() {
   }
 
   const scribeDocumentCfg: DocumentCfg = {
+    app: "scribe",
     type: "wren",
     appLabel: "Scribe",
     fileIcon: "px-script",
@@ -287,7 +290,7 @@ export function create() {
           onSave: () => {
             if (entry) flushSave(entry);
           },
-          // Move the script into /Home/Library/Scripts/Droplets/ and register
+          // Move the script into /Home/Library/scripts/Droplets/ and register
           // it as a launchable pseudo-app (issue #60). The move is
           // inode-preserving, so this window follows via followById.
           onSaveAsDroplet: () =>

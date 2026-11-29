@@ -122,12 +122,12 @@ const identity = await page.evaluate(async () => {
   });
 
   // Public deploy tree — what net-web serves for yore://self/
-  await mkdirp("/Home/Library/Web/Public");
+  await mkdirp("/Home/Library/web/Public");
   const yoreHtml = `<!doctype html><meta charset="utf-8"><title>Gecko Yore Probe</title>
 <style>html,body{margin:0;height:100%;background:#203010;color:#f0ffe8;font:20px/1.4 system-ui;display:grid;place-items:center}</style>
 <h1 id="yore-probe">Rendered by Gecko from yore://</h1>
 <script>document.title = "Gecko Yore Probe OK";</script>`;
-  await vfs.write("/Home/Library/Web/Public/index.html", {
+  await vfs.write("/Home/Library/web/Public/index.html", {
     type: "webpage",
     name: "index.html",
     title: "Gecko Yore Probe",

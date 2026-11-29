@@ -89,8 +89,16 @@ export async function copyNativeLibrary(source, directory, copied = new Map()) {
   return target;
 }
 
+/** Ad-hoc signs a whole `.app` bundle (its libraries already are), then
+ * verifies it strictly. @param {string} bundle */
+export function signBundle(bundle) {
+  run(["/usr/bin/codesign", "--force", "--sign", "-", bundle]);
+  run(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle]);
+}
+
 const libraryRecord = z.looseObject({ path: z.string(), sha256: z.string() });
-const nativeBuildRecord = z.looseObject({
+/** A built libyore-skia.dylib's manifest.json (build-skia-ffi.mjs). */
+export const nativeBuildRecord = z.looseObject({
   abi: z.number(),
   skia: z.string(),
   patch: z.string(),
@@ -277,8 +285,7 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
         2,
       ) + "\n",
     );
-    run(["/usr/bin/codesign", "--force", "--sign", "-", staging]);
-    run(["/usr/bin/codesign", "--verify", "--deep", "--strict", staging]);
+    signBundle(staging);
     await rename(staging, output);
     console.log(output);
   } catch (error) {

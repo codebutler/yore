@@ -72,6 +72,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
   // The Atlas TIGER disc build (scripts/atlas/tiger) and the shared formats it imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.atlas-tiger.json"]),
+  // The macOS app platform root: product code under shell/ that needs node types.
+  () => run("bun", ["--bun", "tsc", "-p", "scripts/native/scriptc/standalone/tsconfig.json"]),
 ];
 
 /** @type {[string,string[]][]} */
@@ -93,6 +95,7 @@ const light = [
   ["bun", ["scripts/check-icon-contract.mjs"]],
   ["bun", ["scripts/check-no-native-color-input.mjs"]],
   ["bun", ["scripts/check-titlebar-menus.mjs"]],
+  ["bun", ["scripts/check-home-paths.mjs"]],
   // The Wren/Wrench runtime names no widget or tray kind (.claude/rules/wren.md).
   ["bun", ["scripts/check-wren-runtime-widget-names.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
@@ -115,6 +118,9 @@ const light = [
   // Renderer-boundary rule 4 (.claude/rules/platform-layering.md): shared
   // services and shell chrome stay off the DOM renderer.
   ["bun", ["scripts/check-renderer-dom-imports.mjs"]],
+  // Every host seam has an entry in the platform roots' registry
+  // (shell/platforms/seams.ts).
+  ["bun", ["scripts/check-platform-seams.mjs"]],
   ["bun", ["scripts/migrate-tree.mjs", "--check"]],
 ];
 

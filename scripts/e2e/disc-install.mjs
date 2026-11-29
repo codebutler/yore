@@ -88,7 +88,7 @@ const result = await page.evaluate(async (base) => {
 
   const mountPath = await installCore(entry, deps);
   const readme = await (await vfs.readBlob(mountPath + "/README.txt")).text();
-  const isoStat = await vfs.stat("/Home/Library/Discs/sample.iso");
+  const isoStat = await vfs.stat("/Home/Library/packages/Discs/sample.iso");
   const firstFetches = fetches;
 
   // 2. Re-insert: second call must not fetch (file present, version matches).
@@ -98,10 +98,10 @@ const result = await page.evaluate(async (base) => {
   // 3. Eject: disc leaves /Discs, .iso persists.
   ejectIso(mountPath);
   const afterEjectMount = await vfs.stat(mountPath);
-  const afterEjectFile = await vfs.stat("/Home/Library/Discs/sample.iso");
+  const afterEjectFile = await vfs.stat("/Home/Library/packages/Discs/sample.iso");
 
   // 4. Uninstall must be permitted through the shell (carve-out).
-  const deletable = !vfs.isUserReadOnly("/Home/Library/Discs/sample.iso");
+  const deletable = !vfs.isUserReadOnly("/Home/Library/packages/Discs/sample.iso");
 
   return {
     mountPath,

@@ -19,7 +19,8 @@ import {
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { icon } from "../../../sdk/gui/styled-text.ts";
-import { effect, root, untrack } from "../../../sdk/std/signal.ts";
+import { computed, effect, root, untrack } from "../../../sdk/std/signal.ts";
+import { changesHeader } from "../compare.ts";
 import type { AtlasContext } from "../context.ts";
 import { instructionRuns, itineraryRows, type ItineraryRow } from "../instructions.ts";
 import { stopLetters } from "../ribbon.ts";
@@ -157,5 +158,87 @@ function buildTable(ctx: AtlasContext): Widget {
     if (target) ctx.engine.goTo(target);
   });
 
-  return new Box().flexCol().grow().minW(0).minH(0).child(header).child(table);
+  const steps = new Box().flexCol().grow().minW(0).minH(0).child(header).child(table);
+  // The Changes list under the steps (design 2026-11-22-atlas-time): shown
+  // while Compare or Play has an answer.
+  const changes = buildChanges(ctx);
+  return new SplitView(steps, changes, {
+    axis: "y",
+    mode: "ratio",
+    defaultRatio: 0.55,
+    min: 0.2,
+    max: 0.85,
+    persistKey: "atlas.changes",
+  }).bindShowB(computed(() => ctx.comparison.changes.get() !== null));
+}
+
+/** A Changes row's detail, its "→" drawn as the pixel arrow (the UI face has
+ *  none, and the fallback font's taller line made those rows taller). */
+function changeDetail(detail: string): DataTableCell {
+  const parts = detail.split(" → ");
+  if (parts.length < 2) return detail;
+  const runs: (string | ReturnType<typeof icon>)[] = [];
+  parts.forEach((p, i) => {
+    if (i > 0) runs.push(" ", icon("arrow-right"), " ");
+    runs.push(p);
+  });
+  return new Text(...runs).ellipsis().minH(ROW_TEXT_HEIGHT);
+}
+
+/** The Changes columns: what kind of change, and what changed. */
+const CHANGE_COLUMNS = [
+  { id: "title", header: "Change", width: 170 },
+  { id: "detail", header: "Where", width: 440 },
+];
+
+/** The Itinerary's Changes: one row per difference along the route, in its
+ *  order; a row picks its stretch on the map, a double-click goes there. */
+function buildChanges(ctx: AtlasContext): Widget {
+  const c = ctx.comparison;
+  const header = new Text("").padX(10).padY(4).ellipsis().flexNone();
+  const note = new Text("").style("caption").padX(10).flexNone();
+  const table = new DataTable()
+    .columns(CHANGE_COLUMNS)
+    .rowSelection()
+    .empty("No changes along this route");
+  const show = (): void => {
+    const res = c.changes.get();
+    const picked = c.selected.get();
+    header.text(res ? changesHeader(res) : "");
+    note.text(res?.note ?? "").visible(Boolean(res?.note));
+    table.data(
+      (res?.rows ?? []).map((r, i) => ({
+        id: String(i),
+        cells: [r.title, changeDetail(r.detail)],
+        selected: i === picked,
+      })),
+    );
+  };
+  table.own(
+    effect(() => {
+      c.changes.get();
+      c.selected.get();
+      untrack(show);
+    }),
+  );
+  table.onRowClick(({ id }) => {
+    c.selected.set(Number(id));
+  });
+  table.onRowDblClick((id) => {
+    const row = c.changes.get()?.rows[Number(id)];
+    c.selected.set(Number(id));
+    if (!row || row.path.length === 0) return;
+    let w = Infinity;
+    let s = Infinity;
+    let e = -Infinity;
+    let n = -Infinity;
+    for (const [x, y] of row.path) {
+      w = Math.min(w, x);
+      e = Math.max(e, x);
+      s = Math.min(s, y);
+      n = Math.max(n, y);
+    }
+    ctx.engine.goTo({ lon: (w + e) / 2, lat: (s + n) / 2, extent: [w, s, e, n] });
+  });
+  return new Box().flexCol().grow().minW(0).minH(0).children([header, note, table]);
 }

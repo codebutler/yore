@@ -113,12 +113,17 @@ export function verifyNativeScenario(app, snapshots, assets) {
       },
       ["emoji", "cursors"],
     );
+    const model = (assets.pairs ?? []).filter((pair) => pair.setId === "pixelarticons");
+    const count = String(model.length);
+    const matches = String(
+      model.filter((pair) => pair.path.split("/").pop()?.includes("arrow")).length,
+    );
     check(
       "decoder filter",
       () => {
         const filtered = states.filtered;
         require(filtered?.field?.value === "arrow" &&
-          filtered.status.includes('44 of 877 icons match "arrow"') &&
+          filtered.status.includes(`${matches} of ${count} icons match "arrow"`) &&
           filtered.tiles.length > 0 &&
           filtered.tiles.every((tile) =>
             tile.path.includes("arrow"),
@@ -130,14 +135,13 @@ export function verifyNativeScenario(app, snapshots, assets) {
       "decoder empty filter and clear",
       () => {
         require(states.empty?.tiles.length === 0 &&
-          states.empty.status.includes("0 of 877"), "Empty filter failed");
+          states.empty.status.includes(`0 of ${count}`), "Empty filter failed");
         require(states.cleared?.field?.value === "" &&
-          states.cleared.status.includes("877 icons") &&
+          states.cleared.status.includes(`${count} icons`) &&
           states.cleared.tiles.length > 0, "Clear failed");
       },
       ["empty", "cleared"],
     );
-    const model = (assets.pairs ?? []).filter((pair) => pair.setId === "pixelarticons");
     const home = states.home;
     const firstTop = home?.tiles[0]?.rect.top;
     const columns = home?.tiles.filter((tile) => tile.rect.top === firstTop).length;

@@ -5,6 +5,7 @@
 import { storage } from "../../prefs/app-state.ts";
 import { property as busProperty } from "../../bus.ts";
 import { setMasterGainValue } from "../../../platform/audio.ts";
+import { storageHostBound } from "../../../platform/storage-host.ts";
 
 export const TOPIC_AUDIO = "yore.audio";
 
@@ -15,8 +16,11 @@ function clampVol(v: number) {
   if (!Number.isFinite(v)) throw new RangeError("Volume must be finite");
   return Math.max(0, Math.min(1, v));
 }
-let desiredVolume = clampVol(storage.getNumber("yore-volume", 0.8));
-let muted = storage.getBool("yore-muted", false);
+// The defaults until a host binds storage (this module may load first);
+// restoreAudioPreferences() reads the stored values once it has.
+const storageAtLoad = storageHostBound();
+let desiredVolume = storageAtLoad ? clampVol(storage.getNumber("yore-volume", 0.8)) : 0.8;
+let muted = storageAtLoad ? storage.getBool("yore-muted", false) : false;
 
 // Bus property mirroring volume + mute state. Subscribers receive the
 // full snapshot { volume, muted } on each change.

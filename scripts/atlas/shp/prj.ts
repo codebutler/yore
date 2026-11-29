@@ -2,12 +2,20 @@
  * Reads the .prj (ESRI WKT) files of the history sources into one of the two
  * coordinate systems the build accepts: NAD83/WGS84 degrees, or a NAD83
  * Albers conic in metres. Anything else throws "unsupported projection"
- * naming the file; it is never guessed.
+ * naming the file; it is never guessed. Old Hawaiian degrees (Clarke 1866)
+ * are read only by a caller that names them in `datums` and converts them
+ * (the TIGER/Line county reader); every other caller still refuses them.
  */
+
+/** A geographic datum this reader can name. */
+export type GeoDatum = "NAD83" | "WGS84" | "OldHawaiian";
+
+/** The geographic datums read when a caller names none: the ones taken as NAD83 as they are. */
+export const DEFAULT_DATUMS: readonly GeoDatum[] = ["NAD83", "WGS84"];
 
 export interface GeographicCrs {
   kind: "geographic";
-  datum: "NAD83" | "WGS84";
+  datum: GeoDatum;
 }
 export interface AlbersCrs {
   kind: "albers";
@@ -87,22 +95,38 @@ const str = (n: Node | undefined): string | undefined => {
   return typeof a === "string" ? a : undefined;
 };
 
-function geographic(g: Node, what: string): { crs: GeographicCrs; a: number; invF: number } {
+/** Clarke 1866, as the Old Hawaiian datum's .prj writes it. */
+const CLARKE_1866 = { a: 6378206.4, invF: 294.9786982 };
+
+function geographic(
+  g: Node,
+  what: string,
+  datums: readonly GeoDatum[],
+): { crs: GeographicCrs; a: number; invF: number } {
   const unsupported = (why: string): never => {
     throw new Error(`${what}: unsupported projection (${why})`);
   };
   const datumNode = first(g, "DATUM");
   const datumName = str(datumNode);
-  const datum =
+  const datum: GeoDatum =
     datumName === "D_North_American_1983"
       ? "NAD83"
       : datumName === "D_WGS_1984"
         ? "WGS84"
-        : unsupported(`datum ${JSON.stringify(datumName ?? null)}`);
+        : datumName === "D_Old_Hawaiian"
+          ? "OldHawaiian"
+          : unsupported(`datum ${JSON.stringify(datumName ?? null)}`);
+  if (!datums.includes(datum)) unsupported(`datum ${JSON.stringify(datumName ?? null)}`);
   const sph = datumNode === undefined ? undefined : first(datumNode, "SPHEROID");
   const a = sph?.args[1];
   const invF = sph?.args[2];
   if (typeof a !== "number" || typeof invF !== "number") unsupported("no SPHEROID");
+  if (
+    datum === "OldHawaiian" &&
+    (Math.abs((a as number) - CLARKE_1866.a) > 1e-6 ||
+      Math.abs((invF as number) - CLARKE_1866.invF) > 1e-6)
+  )
+    unsupported("Old Hawaiian datum without the Clarke 1866 spheroid");
   const pm = first(g, "PRIMEM");
   if (pm === undefined || str(pm) !== "Greenwich" || pm.args[1] !== 0)
     unsupported("prime meridian is not Greenwich 0");
@@ -118,16 +142,24 @@ function geographic(g: Node, what: string): { crs: GeographicCrs; a: number; inv
   return { crs: { kind: "geographic", datum }, a: a as number, invF: invF as number };
 }
 
-export function parsePrj(text: string, what: string): Crs {
+/**
+ * Reads one .prj. `datums` lists the geographic datums the caller accepts
+ * (default `DEFAULT_DATUMS`); any other is "unsupported projection".
+ */
+export function parsePrj(
+  text: string,
+  what: string,
+  datums: readonly GeoDatum[] = DEFAULT_DATUMS,
+): Crs {
   const root = tokenize(text, what);
   const unsupported = (why: string): never => {
     throw new Error(`${what}: unsupported projection (${why})`);
   };
-  if (root.name === "GEOGCS") return geographic(root, what).crs;
+  if (root.name === "GEOGCS") return geographic(root, what, datums).crs;
   if (root.name !== "PROJCS") return unsupported(`${root.name} root`);
   const g = first(root, "GEOGCS");
   if (g === undefined) return unsupported("PROJCS has no GEOGCS");
-  const geo = geographic(g, what);
+  const geo = geographic(g, what, datums);
   if (geo.crs.datum !== "NAD83") return unsupported(`datum ${geo.crs.datum} under a projection`);
   const proj = str(first(root, "PROJECTION"));
   if (proj !== "Albers" && proj !== "Albers_Conic_Equal_Area")

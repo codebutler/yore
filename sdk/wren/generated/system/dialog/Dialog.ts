@@ -204,7 +204,7 @@ export const Dialog = defineService("Dialog", {
       t.optional(t.string),
       "The desktop's file picker; returns the chosen file's path, or null.",
       {
-        docs: '```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})\nSystem.print(path == null || path.endsWith(".txt") || true) //> true\n```',
+        docs: '```wren\nimport "system/dialog" for Dialog\nimport "system/files" for Files\nvar path = Dialog.openFile({"title": "Pick a note", "folder": Files.folder("documents"), "kinds": ["note"]})\nSystem.print(path == null || path.endsWith(".txt") || true) //> true\n```',
       },
     ),
     openFiles: method(

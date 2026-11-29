@@ -31,6 +31,7 @@ async function fixture() {
     remove,
     all,
     warning,
+    spyOn(files, "folder").mockReturnValue("/Home/Shared"),
     spyOn(library, "isPathShared").mockReturnValue(true),
     spyOn(net.send, "xfChunk").mockImplementation(
       function (this: typeof net.send, bytes, meta, peer) {

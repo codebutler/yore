@@ -3,6 +3,7 @@
 import { SyncVfsClient } from "../../futex.ts";
 
 let client: SyncVfsClient | null = null;
+let home = "";
 
 self.onmessage = (e: MessageEvent<unknown>) => {
   const msg = e.data;
@@ -12,6 +13,8 @@ self.onmessage = (e: MessageEvent<unknown>) => {
     "sab" in msg &&
     msg.sab instanceof SharedArrayBuffer
   ) {
+    // The test names the folder its filesystem serves as home.
+    if ("home" in msg && typeof msg.home === "string") home = msg.home;
     client = new SyncVfsClient(msg.sab, {
       onGo: () => {
         postMessage("go");
@@ -32,7 +35,7 @@ self.onmessage = (e: MessageEvent<unknown>) => {
 // Build the pipeline buffer format that yore_spawn_pipeline.c would produce:
 //   [NUL-terminated cwd] (#143) [int32 LE nstages]
 //   for each stage: [int32 LE argc] [NUL-terminated arg0] [NUL-terminated arg1] ...
-function makePipelineBuf(stages: string[][], cwd = "/Home") {
+function makePipelineBuf(stages: string[][], cwd: string) {
   const parts = [];
 
   function le32(n: number) {
@@ -73,10 +76,10 @@ export type ScenarioResult = ReturnType<typeof runScenario>;
 
 function runScenario(client: SyncVfsClient) {
   const stages = [
-    ["ls", "/Home"],
+    ["ls", home],
     ["grep", "foo"],
   ];
-  const buf = makePipelineBuf(stages, "/Home/Documents");
+  const buf = makePipelineBuf(stages, `${home}/Documents`);
   const exitCode = client.spawnPipeline(buf, stages.length);
   return { exitCode, stages };
 }

@@ -93,7 +93,7 @@ const baseName = (p: string) => normPath(p).split("/").pop() || "";
 
 /**
  * Build an async SyncVfs backing confined to `rootDir` (an absolute VFS path
- * such as "/Home/Games"). Guest paths are mount-relative; every op joins them
+ * such as `folder("games")`). Guest paths are mount-relative; every op joins them
  * under `rootDir`, and `normPath` collapses any `..` so a guest can never
  * escape the mount.
  */

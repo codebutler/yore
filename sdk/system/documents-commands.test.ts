@@ -16,6 +16,12 @@ import { recordingEnvironment } from "../gui/test-environment.ts";
 import { bindStorageHost, type StorageHost } from "../platform/storage-host.ts";
 import { installDocumentCommands, type DocumentCfg } from "./documents.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
+import { vfsAppDataFolder, vfsFolder } from "./files/internal/vfs-folders.ts";
+import { createRealFileSystem } from "./files/internal/real-file-system.ts";
+import { bunRealFileOperations } from "../platform/native/real-files.ts";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   setWindowHistory,
   setWindowRevert,
@@ -68,6 +74,8 @@ function fakeVfs(path: string, existing: readonly string[] = []) {
       watchers.add(handler);
       return { cancel: () => void watchers.delete(handler) };
     },
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
   } as unknown as AppVfs;
   return {
     vfs,
@@ -90,6 +98,7 @@ function fixture(path: string, extra: Partial<DocumentCfg> = {}, existing: strin
   windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
   const removeEdit = addEditCommands(win);
   const cfg: DocumentCfg = {
+    app: "text",
     appLabel: "Text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: () => {},
@@ -236,7 +245,7 @@ test("enabled follows the file: a draft saves, a document moves", async () => {
   } finally {
     saved.dispose();
   }
-  const draft = fixture("/Home/Library/Text/Drafts/Draft");
+  const draft = fixture("/Home/Library/text/Drafts/Draft");
   try {
     installDocumentCommands(draft.win, draft.cfg);
     await tick();
@@ -488,5 +497,43 @@ test("opening the palette re-reads a history that cannot say it changed", async 
     expect(log).toEqual([]);
   } finally {
     dispose();
+  }
+});
+
+test("a real file keeps no versions: Revert to and Name This Version… are off", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "yore-doc-real-")));
+  const path = join(root, "notes.txt");
+  await writeFile(path, "hello");
+  const vfs = createRealFileSystem({
+    ops: { ...bunRealFileOperations(() => Promise.resolve(path)), homeDirectory: () => root },
+    appDataRoot: join(root, "support"),
+  });
+  const id = requireFixture((await vfs.stat(path))?.id, "documents-commands.test.ts: real id");
+  const env = recordingEnvironment(800);
+  const win = new Window({ frame: { name: "notes.txt", document: true } });
+  env.environment.mount(win);
+  win.setVisibility(true).activate();
+  windowSystem(win).configure({ app: "text", instanceKey: id });
+  try {
+    setWindowHistory(win, history());
+    setWindowRevert(win, { apply: () => {} });
+    installDocumentCommands(win, {
+      app: "text",
+      appLabel: "Text",
+      draftBody: { type: "txt", creator: "text", body: "" },
+      open: () => {},
+      vfs,
+    });
+    const move = requireFixture(win.command("doc.move"), "documents-commands.test.ts: doc.move");
+    for (let i = 0; i < 100 && !move.isEnabled(); i++) await tick();
+    // The file is real and writable: it moves. It has no history to go back to.
+    expect(move.isEnabled()).toBe(true);
+    expect(requireFixture(win.command("doc.revert"), "doc.revert").isEnabled()).toBe(false);
+    expect(requireFixture(win.command("doc.name-version"), "doc.name-version").isEnabled()).toBe(
+      false,
+    );
+  } finally {
+    env.environment.dispose();
+    await rm(root, { recursive: true, force: true });
   }
 });

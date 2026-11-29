@@ -15,6 +15,8 @@ export type Request =
       modules?: Record<string, string>;
       /** The program's own file: relative library imports resolve against it. */
       mainPath?: string;
+      /** The page's `@<root>/` import roots (module-names.ts setImportRoots). */
+      importRoots?: Record<string, string>;
       /** Test annotated parameters and results at run time (VMOptions). */
       checkAnnotations?: boolean;
       /** Seed unseeded `Random.new()`s from this (VMOptions). */

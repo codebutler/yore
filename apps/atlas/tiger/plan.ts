@@ -11,12 +11,12 @@
 // legs: the graph edges' lines are read, `materialize` makes one network,
 // and the itinerary is built on it with the stops' snaps.
 //
-// A street-format disc (`format: "street"`) reads its tiles from streets.bin
-// (street-routing.ts `streetTileReader`) and stitches each graph edge's line
-// from its member chains; a pmtiles disc reads local.bin and graph-geom.bin.
+// The disc's tiles come from streets.bin (street-routing.ts
+// `streetTileReader`), and each graph edge's line is stitched from its
+// member chains.
 //
-// The budget is compressed local.bin bytes (`ROUTE_BYTE_BUDGET`; a street
-// tile counts `streetTileCost` of its geometry block and chains): a leg
+// The budget is compressed bytes (`ROUTE_BYTE_BUDGET`; a street tile counts
+// `streetTileCost` of its geometry block and chains): a leg
 // whose ellipse would read more is routed by main roads and listed in
 // `approximateLegs`; a leg the rings could not join within it fails with
 // `failure.reason` "budget" and the miles searched, while a stop whose piece
@@ -35,17 +35,15 @@ import {
 } from "../route-plan.ts";
 import type { RouteOptions } from "../router.ts";
 import type { SearchTown } from "../search-index.ts";
+import { routeRuns, type RouteRun } from "../route-runs.ts";
 import { STATE_FIPS } from "../states.ts";
 import type { ResolvedStop } from "../trip.ts";
 import type { AddressQuery } from "./address.ts";
 import {
-  checkGeomHeader,
-  decodeGraph,
-  decodeLine,
+  emptyGraph,
   inflate,
   TILE_DEG,
   tileKey,
-  tileReader,
   type AddressEntry,
   type AddressShard,
   type HighwayRow,
@@ -69,6 +67,7 @@ import {
 import { decodeGraph3 } from "./graph3.ts";
 import { geometryCache, stitchEdge, streetTileReader } from "./street-routing.ts";
 import { openStreetStore } from "./streets.ts";
+import { splitChainId } from "./codec.ts";
 
 /** Local tiles kept decoded, most recently used last. */
 export const TILE_CACHE = 64;
@@ -91,16 +90,19 @@ export interface SourceCounters {
 }
 
 export interface TigerSource {
-  /** The disc's format: "pmtiles" routes on local.bin, "street" on streets.bin. */
-  format: TigerFiles["format"];
   year: number;
   graph: TigerGraph;
-  /** The local tiles (local.bin or the street store), behind an LRU cache of `TILE_CACHE` decoded tiles. */
+  /** The local tiles (the street store), behind an LRU cache of `TILE_CACHE` decoded tiles. */
   tiles: TileReader;
-  /** A graph edge's line, µdeg, A → B (graph-geom.bin, or stitched from the street store). */
+  /** A graph edge's line, µdeg, A → B, stitched from the street store. */
   line(edge: number): Promise<[number, number][]>;
-  /** A chain id's home tile on a street disc; throws on a pmtiles disc, whose chains are TLIDs. */
+  /** A chain id's home tile. */
   homeTile(id: number): [number, number];
+  /**
+   * A chain's points by id (µdeg), routable or not: what an address is
+   * placed on (on the 1980 DIME disc every chain is drawn-only).
+   */
+  chainPoints(id: number): Promise<[number, number][]>;
   places: PlacesFile;
   highways: HighwayRow[];
   counters: SourceCounters;
@@ -180,28 +182,22 @@ function cachedTiles(
 }
 
 /** Opens a TIGER disc's files: the graph decoded, the rest read on demand. */
-export function openTigerSource(files: TigerFiles): Promise<TigerSource> {
-  return files.format === "street" ? openStreetSource(files) : openPmtilesSource(files);
-}
-
-/** A street-format disc: streets.bin's directory read, graph.bin v3 decoded. */
-async function openStreetSource(
-  files: Extract<TigerFiles, { format: "street" }>,
-): Promise<TigerSource> {
+/** streets.bin's directory read, graph.bin v3 decoded. */
+export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
   const t0 = performance.now();
   const [graphBuf, store, placesText, highwaysText] = await Promise.all([
-    files.graph.arrayBuffer(),
+    files.graph?.arrayBuffer() ?? null,
     openStreetStore(files.streets, files.classes),
     inflate(files.places),
     inflate(files.highways),
   ]);
   const t1 = performance.now();
-  const graph = await decodeGraph3(new Uint8Array(graphBuf));
+  // A disc with no routing has no graph: it is opened for Find and addresses.
+  const graph = graphBuf === null ? emptyGraph() : await decodeGraph3(new Uint8Array(graphBuf));
   const decodeMs = performance.now() - t1;
   const counters: SourceCounters = { tilesRead: 0, bytesRead: 0 };
   const geometry = geometryCache(store);
   return {
-    format: "street",
     year: files.year,
     graph,
     // One geometry cache: the search decodes home tiles through it, and
@@ -213,49 +209,17 @@ async function openStreetSource(
     ),
     line: (edge) => stitchEdge(store, graph, edge, geometry),
     homeTile: (id) => store.homeTile(id),
-    places: JSON.parse(placesText) as PlacesFile,
-    highways: JSON.parse(highwaysText) as HighwayRow[],
-    counters,
-    openMs: performance.now() - t0,
-    decodeMs,
-  };
-}
-
-/** A pmtiles disc: local.bin and graph-geom.bin, graph.bin v2. */
-async function openPmtilesSource(
-  files: Extract<TigerFiles, { format: "pmtiles" }>,
-): Promise<TigerSource> {
-  const t0 = performance.now();
-  const [graphBuf, geomHead, reader, placesText, highwaysText] = await Promise.all([
-    files.graph.arrayBuffer(),
-    files.graphGeom.slice(0, 8).arrayBuffer(),
-    tileReader(files.local),
-    inflate(files.places),
-    inflate(files.highways),
-  ]);
-  const t1 = performance.now();
-  const graph = decodeGraph(graphBuf);
-  const decodeMs = performance.now() - t1;
-  checkGeomHeader(new Uint8Array(geomHead));
-  const counters: SourceCounters = { tilesRead: 0, bytesRead: 0 };
-  const geom = files.graphGeom;
-  return {
-    format: "pmtiles",
-    year: files.year,
-    graph,
-    tiles: cachedTiles(reader, TILE_CACHE, counters),
-    homeTile(id) {
-      throw new Error(
-        `TIGER ${String(files.year)}: chain ${String(id)} is a TLID on a pmtiles disc, which has no home tiles`,
-      );
-    },
-    async line(edge) {
-      const from = graph.geomOffset[edge];
-      const to = graph.geomOffset[edge + 1];
+    chainPoints: async (id) => {
+      const [index, i] = splitChainId(id);
+      const g = await geometry(index);
+      const from = g.starts[i];
+      const to = g.starts[i + 1];
       if (from === undefined || to === undefined)
-        throw new Error(`graph-geom.bin: no line for edge ${String(edge)}`);
-      if (to > geom.size) throw new Error(`graph-geom.bin: edge ${String(edge)} past the end`);
-      return decodeLine(new Uint8Array(await geom.slice(from, to).arrayBuffer()));
+        throw new Error(`streets.bin: tile ${String(index)} has no chain ${String(i)}`);
+      const pts: [number, number][] = [];
+      for (let k = from; k < to; k++)
+        pts.push([atIndex(g.coords, 2 * k), atIndex(g.coords, 2 * k + 1)]);
+      return pts;
     },
     places: JSON.parse(placesText) as PlacesFile,
     highways: JSON.parse(highwaysText) as HighwayRow[],
@@ -304,16 +268,18 @@ export interface TigerPlanOptions {
 
 const citiesOf = new WeakMap<TigerSource, City[]>();
 
-/** The towns the itinerary names: the disc's localities (state as its full name). */
+/** The towns the itinerary names: the disc's localities, less postal names (state as its full name). */
 function localityCities(src: TigerSource): City[] {
   let c = citiesOf.get(src);
   if (!c) {
-    c = src.places.localities.map((l) => ({
-      name: l.name,
-      state: STATE_FIPS[l.state] ?? l.state,
-      lon: l.lon,
-      lat: l.lat,
-    }));
+    c = src.places.localities
+      .filter((l) => !l.zips)
+      .map((l) => ({
+        name: l.name,
+        state: STATE_FIPS[l.state] ?? l.state,
+        lon: l.lon,
+        lat: l.lat,
+      }));
     citiesOf.set(src, c);
   }
   return c;
@@ -387,6 +353,7 @@ export async function planTiger(
       if (s.graph && !lines.has(s.edge)) lines.set(s.edge, await src.line(s.edge));
 
   let itinerary = EMPTY_ITINERARY;
+  let runs: RouteRun[] = [];
   if (legs.length) {
     const m = materialize(
       src.graph,
@@ -403,6 +370,7 @@ export async function planTiger(
       stateSource: "roads",
     };
     itinerary = buildItinerary(m.net, m.legs, stops.slice(0, legs.length + 1), ctx, m.snaps);
+    runs = routeRuns(m.net, m.legs, m.snaps);
   }
   if (opts.trace) {
     const t = opts.trace;
@@ -423,6 +391,7 @@ export async function planTiger(
         }
       : { itinerary, failedLeg, editionUsed, ...(failure ? { failure } : {}) };
   if (approximateLegs.length) out.approximateLegs = approximateLegs;
+  if (runs.length) out.runs = runs;
   return out;
 }
 
@@ -473,12 +442,13 @@ export function countyLabel(stateFips: string, name: string): string {
  * is a cousub; a city filed as both is one row), in the file's order. A
  * town's `weight` is the larger of the two filings' road counts (a New
  * England city's cousub and place cover one area; a township's place may be
- * a small village inside it).
+ * a small village inside it). A postal name (`Locality.zips`) is no town.
  */
 export function tigerTowns(places: PlacesFile): SearchTown[] {
   const best = new Map<string, PlacesFile["localities"][number]>();
   const weight = new Map<string, number>();
   for (const l of places.localities) {
+    if (l.zips) continue;
     const k = `${l.name}|${l.state}${l.county}`;
     const have = best.get(k);
     if (!have || (have.kind === "cousub" && l.kind === "place")) best.set(k, l);

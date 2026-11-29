@@ -24,7 +24,7 @@ class Todo {
   cell_(name) { name == "done" ? _done : _text }
   static from(data) { Todo.new(data["text"]) }
 }
-var todos = Store.new(Todo)   // .persist("/Home/Documents/Todos.json") keeps it in a file
+var todos = Store.new(Todo)   // .persist("Todos.json") keeps it in a file
 var open = todos.where {|t| !t.done.value }
 var first = todos.add(Todo.new("Milk"))
 first.done.set(true)            // a store change: saved, and a step "done → true"
@@ -151,6 +151,13 @@ a JSON array of the records' plain shape, and read again when another
 program writes the file — the history then starts over, saying so. A
 missing file uses the rows from `seed`, or starts empty. Returns the Store, so
 `Store.new(Todo).persist(path)` reads as one.
+
+A path with no leading `/` (`"Todos.json"`, `"Lists/todos.json"`) is a file in
+the program's own data folder: an app's is `Files.appDataFolder` of its app
+id; a program that is no app (a script, a run in Wrench) keeps its files in a
+folder named after it (`Program.title`, any `/` made `-`) inside
+`Files.appDataFolder("scripts") + "/Data"`. A path from `/` is used as given.
+The folders above the file are made on the first save.
 
 ### share(link, name)
 

@@ -5,7 +5,7 @@
 // wasm host), each sha256-verified, and stored in the browser **Cache
 // API** rather than the VFS.
 //
-// Why the Cache API and not /Home/Library/Discs: WebLLM's loader always
+// Why the Cache API and not the discs folder: WebLLM's loader always
 // reads artifacts through its own Cache API store (scopes webllm/model,
 // webllm/wasm, webllm/config — cache-first, network only on a miss), and
 // copies anything it fetches into it. Installing weights into the VFS

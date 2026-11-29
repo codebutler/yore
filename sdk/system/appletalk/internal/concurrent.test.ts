@@ -131,7 +131,7 @@ let b: Station;
 
 beforeAll(async () => {
   const vfs = memoryVfs({ "/Home/Shared/Read Me.txt": "Hello from Yore.\r" });
-  const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p));
+  const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home");
   host = new VolumeHost({ vfs, volumes });
   const server = await station([0x02, 0x79, 0x6f, 0x72, 0x65, 0x01], (call, s) => {
     void host.handle(call).then((reply) => {

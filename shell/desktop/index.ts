@@ -41,6 +41,7 @@ import {
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
+  folder,
   type FileIcon,
 } from "../../sdk/system/files.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
@@ -192,21 +193,41 @@ function createDesktop(services: DesktopBackgroundServices) {
   });
   function ensureDesktop() {
     if (disposed) throw new Error("Desktop icons are disposed");
-    return (desktop ??= desktopIconSurface(desktopEnvironment(), {
-      workingArea: iconArea,
-      clampPosition: (position, area) => clampToMain(position, area),
-      snapPosition: (position, area) => snapToCell(position, area),
-      slotSize: { width: COL_W, height: ROW_H },
-      onFocusGained: deactivateAllWindows,
-      onDesktopDrop: async (paths, point) => {
-        for (let index = 0; index < paths.length; index += 1) {
-          const source = paths[index];
-          if (source === undefined)
-            throw new RangeError(`Desktop drop path ${String(index)} is missing`);
-          const name = source.slice(source.lastIndexOf("/") + 1);
-          const moved = await dropOnFolder(source, "/Home/Desktop", dropKeys(point));
-          if (moved) {
-            const area = iconArea();
+    return (desktop ??= desktopIconSurface(
+      desktopEnvironment(),
+      {
+        workingArea: iconArea,
+        clampPosition: (position, area) => clampToMain(position, area),
+        snapPosition: (position, area) => snapToCell(position, area),
+        slotSize: { width: COL_W, height: ROW_H },
+        onFocusGained: deactivateAllWindows,
+        onDesktopDrop: async (paths, point) => {
+          for (let index = 0; index < paths.length; index += 1) {
+            const source = paths[index];
+            if (source === undefined)
+              throw new RangeError(`Desktop drop path ${String(index)} is missing`);
+            const name = source.slice(source.lastIndexOf("/") + 1);
+            const desktopFolder = folder("desktop");
+            const moved = await dropOnFolder(source, desktopFolder, dropKeys(point));
+            if (moved) {
+              const area = iconArea();
+              const position = snapToCell(
+                {
+                  x: area.right - point.x - ICON_W / 2,
+                  y: point.y - ICON_H / 2 + index * ROW_H - area.top,
+                },
+                area,
+              );
+              await vfsPatch(`${desktopFolder}/${name}`, savedPosition(position, area)).catch(
+                (error: unknown) => console.warn("[desktop] drop position patch failed:", error),
+              );
+            }
+          }
+        },
+        onExternalDrop: async (files, point) => {
+          const paths = await importExternalDropFilesInto(files, folder("desktop"));
+          const area = iconArea();
+          for (let index = 0; index < paths.length; index += 1) {
             const position = snapToCell(
               {
                 x: area.right - point.x - ICON_W / 2,
@@ -214,35 +235,20 @@ function createDesktop(services: DesktopBackgroundServices) {
               },
               area,
             );
-            await vfsPatch(`/Home/Desktop/${name}`, savedPosition(position, area)).catch(
-              (error: unknown) => console.warn("[desktop] drop position patch failed:", error),
+            const path = paths[index];
+            if (path === undefined)
+              throw new RangeError(`External drop path ${String(index)} is missing`);
+            await vfsPatch(path, savedPosition(position, area)).catch((error: unknown) =>
+              console.warn("[desktop] external drop position patch failed:", error),
             );
           }
-        }
+        },
+        onResize: () => {
+          void rerender();
+        },
       },
-      onExternalDrop: async (files, point) => {
-        const paths = await importExternalDropFilesInto(files, "/Home/Desktop");
-        const area = iconArea();
-        for (let index = 0; index < paths.length; index += 1) {
-          const position = snapToCell(
-            {
-              x: area.right - point.x - ICON_W / 2,
-              y: point.y - ICON_H / 2 + index * ROW_H - area.top,
-            },
-            area,
-          );
-          const path = paths[index];
-          if (path === undefined)
-            throw new RangeError(`External drop path ${String(index)} is missing`);
-          await vfsPatch(path, savedPosition(position, area)).catch((error: unknown) =>
-            console.warn("[desktop] external drop position patch failed:", error),
-          );
-        }
-      },
-      onResize: () => {
-        void rerender();
-      },
-    }));
+      () => folder("desktop"),
+    ));
   }
 
   function nameOf(entry: { label?: string; name?: string }) {
@@ -277,8 +283,9 @@ function createDesktop(services: DesktopBackgroundServices) {
     let resolvedTarget: Awaited<ReturnType<typeof resolveAlias>> | null = null;
     if (entry.type === "alias") {
       resolvedTarget = await resolveAlias(entry.path).catch(() => null);
-      if (entry.target === "/Home/Trash") {
-        const items = await vfsList("/Home/Trash").catch(() => []);
+      const trash = folder("trash");
+      if (entry.target === trash) {
+        const items = await vfsList(trash).catch(() => []);
         glyph = items.length > 0 ? "px-trash-filled" : "px-trash";
         isTrash = true;
       } else {
@@ -369,7 +376,8 @@ function createDesktop(services: DesktopBackgroundServices) {
   }
 
   async function trashSpec(): Promise<IconSpec> {
-    const items = await vfsList("/Home/Trash").catch(() => []);
+    const trash = folder("trash");
+    const items = await vfsList(trash).catch(() => []);
     const isEmpty = items.length === 0;
     const glyph = isEmpty ? "px-trash" : "px-trash-filled";
     return {
@@ -380,15 +388,13 @@ function createDesktop(services: DesktopBackgroundServices) {
       isBuiltin: true,
       // Trash is its own bottom section — section-managed, never dragged.
       fixed: true,
-      open: () => openFileEntry({ type: "folder", path: "/Home/Trash" }),
+      open: () => openFileEntry({ type: "folder", path: trash }),
       contextMenu: (cx: number, cy: number) => {
         return openContextMenu(
           cx,
           cy,
           new Menu().replaceItems([
-            new Menu("Open").onClick(
-              () => void openFileEntry({ type: "folder", path: "/Home/Trash" }),
-            ),
+            new Menu("Open").onClick(() => void openFileEntry({ type: "folder", path: trash })),
             new Menu().separator(),
             new Menu("Empty Trash").enabled(!isEmpty).onClick(() => confirmEmptyTrash()),
           ]),
@@ -396,7 +402,7 @@ function createDesktop(services: DesktopBackgroundServices) {
       },
       onAcceptDrop: (srcPath: string) =>
         vfsMoveToTrash(srcPath).catch((err: unknown) => {
-          // Read-only source (e.g. /Home/Library/Cards/Address Book —
+          // Read-only source (e.g. /Home/Library/cards/Address Book —
           // owned by an app) can't be removed from its mount. Surface a
           // toast rather than silently failing.
           const name = srcPath.slice(srcPath.lastIndexOf("/") + 1) || srcPath;
@@ -449,7 +455,7 @@ function createDesktop(services: DesktopBackgroundServices) {
         type: "folder",
         name: "Trash",
         label: "Trash",
-        path: "/Home/Trash",
+        path: folder("trash"),
         icon: "px-trash",
       });
     }
@@ -485,7 +491,7 @@ function createDesktop(services: DesktopBackgroundServices) {
     // reposition doesn't drop the user's multi-select. Restored by id
     // after re-mounting; icons that no longer exist (moved to trash etc.)
     // naturally fall out of the set.
-    const entries = (await vfsList("/Home/Desktop")) as DesktopEntry[];
+    const entries = (await vfsList(folder("desktop"))) as DesktopEntry[];
     if (isDisposed() || myGen !== rerenderGen) return;
 
     // Stable order for auto-flowed icons (those without a saved position):
@@ -686,12 +692,12 @@ function createDesktop(services: DesktopBackgroundServices) {
         { tier: "global" },
       ),
     );
-    const desktopWatch = vfsWatch("/Home/Desktop", rerender);
+    const desktopWatch = vfsWatch(folder("desktop"), rerender);
     stops.push(() => {
       desktopWatch.cancel();
     });
-    // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
-    const trashWatch = vfsWatch("/Home/Trash", rerender);
+    // Trash glyph + drop-target hit-testing depend on the Trash's contents.
+    const trashWatch = vfsWatch(folder("trash"), rerender);
     stops.push(() => {
       trashWatch.cancel();
     });

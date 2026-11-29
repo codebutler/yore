@@ -7,7 +7,7 @@
 //     persists straight to YoreFS (replacing the old debounced createVfsMirror
 //     / mirror-ops / persistMirrorOps write-back). READS stay the importSiblings
 //     boot seed — Wine's guest FS is the vendored Map-based VirtualFS
-//     (vendor/wine-assembly/lib/filesystem.js) whose read path (findFirstFile's
+//     (vendor/berrry-wine/lib/filesystem.js) whose read path (findFirstFile's
 //     basename/8.3/DX-CD fallbacks, MapViewOfFile reading entry.data directly,
 //     RCT's natural-sort enumeration) is fragile Win32 emulation we can't verify
 //     across the whole game matrix headless. Seeding runs it on byte-identical
@@ -18,10 +18,9 @@
 //     reads are safe here: on demand the adapter lists / stats / reads through
 //     the client and injects the results into the vendored Map, so that same
 //     fragile read path runs against real bytes. Writes persist through the
-//     VFS, whose own policy decides writability (EROFS outside /Home + its
-//     carve-outs) — a guest is no more and no less restricted than a native
-//     Yore app. Because YoreFS is
-//     CASE-SENSITIVE ("/Home/Documents") while the VirtualFS lowercases every
+//     VFS, whose own policy decides writability — a guest is no more and no
+//     less restricted than a native Yore app. Because YoreFS is
+//     CASE-SENSITIVE ("Home/Documents") while the VirtualFS lowercases every
 //     path, a case map (lowercase guest path → real VFS rel path) is built during
 //     enumeration and consulted for every stat/read/write.
 //
@@ -302,11 +301,11 @@ export function wrapLiveFs(
 }
 
 /**
- * The Z:\ → /Home host drive: resolves case-sensitive real VFS paths for the
- * lowercased guest paths, and hydrates the vendored Map lazily from `client`.
- * `caseMap` maps a lowercase guest path (`z:\documents`) to its real, "/"-
- * separated VFS rel path (`Documents`) relative to /Home; the drive root maps
- * to "" (i.e. /Home itself).
+ * The Z:\ → VFS-root host drive: resolves case-sensitive real VFS paths for
+ * the lowercased guest paths, and hydrates the vendored Map lazily from
+ * `client`. `caseMap` maps a lowercase guest path (`z:\home\documents`) to its
+ * real, "/"-separated VFS rel path (`Home/Documents`) relative to the VFS root;
+ * the drive root maps to "" (the root itself).
  */
 function makeHostDrive(vfs: LiveGuestFs, client: HostFsClient) {
   const caseMap = new Map<string, string>([

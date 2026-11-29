@@ -21,7 +21,7 @@ export const Fake = defineValue("Fake", {
   wire: "system/testing.Fake",
   description:
     "The fake desktop the program under test talks to: arrange it before, read it after.",
-  docs: '```wren\nimport "system/testing" for Fake\nFake.files.write("/Home/notes.txt", "hello")\nSystem.print(Fake.files.read("/Home/notes.txt")) //> hello\n```',
+  docs: '```wren\nimport "system/testing" for Fake\nimport "system/files" for Files\nvar home = Files.folder("home")\nFake.files.write("%(home)/notes.txt", "hello")\nSystem.print(Fake.files.read("%(home)/notes.txt")) //> hello\n```',
   fields: {},
   fieldDocs: {},
   staticProps: {
@@ -30,7 +30,7 @@ export const Fake = defineValue("Fake", {
       "The test's files: what the program's Files calls read and write.",
       {
         readOnly: true,
-        docs: '```wren\nimport "system/testing" for Fake\nFake.files.write("/Home/a.txt", "milk")\nSystem.print(Fake.files.exists("/Home/a.txt")) //> true\n```',
+        docs: '```wren\nimport "system/testing" for Fake\nimport "system/files" for Files\nvar home = Files.folder("home")\nFake.files.write("%(home)/a.txt", "milk")\nSystem.print(Fake.files.exists("%(home)/a.txt")) //> true\n```',
       },
     ),
     http: prop(t.handle(FakeHttp), "The test's web: what the program's Http calls fetch.", {

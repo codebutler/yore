@@ -246,9 +246,8 @@ const FIXTURE_SET = arg("fixture", "") !== "";
 const replaced = new Set();
 /** @type {Partial<Record<string, string>>} */
 const FIXTURES = {
-  // --fixture <path> swaps the 1992 TIGER disc (e.g. the street-format
-  // sibling, /test-fixtures/atlas-1992-ct-street.iso); a path the dev server serves.
-  "atlas-1992": arg("fixture", "/test-fixtures/atlas-1992-ct.iso"),
+  // --fixture <path> swaps the 1992 TIGER disc; a path the dev server serves.
+  "atlas-1992": arg("fixture", "/test-fixtures/atlas-1992-ct-street.iso"),
   "atlas-terrain": "/test-fixtures/atlas-terrain-sample.iso",
   "atlas-hydro": "/test-fixtures/atlas-hydro-sample.iso",
   "atlas-data": "/test-fixtures/atlas-data.iso",
@@ -263,7 +262,7 @@ async function ensureFixture(cdp, pkgId) {
   replaced.add(pkgId);
   return cdp.eval(`(async () => {
     const vfs = await import("/sdk/system/files.ts");
-    const iso = "/Home/Library/Discs/${pkgId}.iso";
+    const iso = "/Home/Library/packages/Discs/${pkgId}.iso";
     if (await vfs.stat(iso)) {
       if (!${JSON.stringify(replace)}) return "present";
       await vfs.remove(iso);
@@ -790,7 +789,7 @@ async function runScenario(cdp, sc, paints, ctx) {
   for (const id of sc.needs ?? []) {
     if (sc.optional === id && !DETAILED_FIXTURE) {
       const present = await cdp.eval(
-        `import("/sdk/system/files.ts").then((v) => v.stat("/Home/Library/Discs/${id}.iso"))`,
+        `import("/sdk/system/files.ts").then((v) => v.stat("/Home/Library/packages/Discs/${id}.iso"))`,
       );
       if (!present) missing.push(id);
     } else {

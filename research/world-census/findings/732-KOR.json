@@ -1,0 +1,1131 @@
+{
+  "schema": 1,
+  "entity": "732-KOR",
+  "status": "complete",
+  "researchedBy": ["asia"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "ko"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a028-global-en",
+        "a029-global-en",
+        "a030-global-ko"
+      ]
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["ngii-sujichido"],
+      "searches": ["a003-nma-ko", "a004-nma-ko", "a013-nma-en", "a023-nma-ko"]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a014-statistics-en", "a024-statistics-ko"],
+      "note": "searched in en, ko: nothing found"
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a015-historical-gis-en", "a025-historical-gis-ko"],
+      "note": "searched in en, ko: nothing found"
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a005-commercial-ko",
+        "a008-commercial-en",
+        "a009-commercial-en",
+        "a010-commercial-en",
+        "a011-commercial-en",
+        "a012-commercial-en",
+        "a018-commercial-ko",
+        "a019-commercial-ko",
+        "a020-commercial-ko",
+        "a021-commercial-ko",
+        "a022-commercial-ko"
+      ],
+      "note": "searched in en, ko: nothing found"
+    },
+    "archive": {
+      "state": "found",
+      "sources": ["ngii-wayback"],
+      "searches": ["a006-archive-en", "a007-archive-en", "a017-archive-en", "a027-archive-ko"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a016-academic-en", "a026-academic-ko"],
+      "note": "searched in en, ko: nothing found"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-asia-shp.zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local asia zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 asia shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 10,972 km in 911 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 18%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (KOR_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/KOR_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 156,409 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/KOR_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "ngii-sujichido",
+      "name": "수치지도 (digital topographic maps 1:1,000 / 1:5,000 / 1:25,000)",
+      "publisher": "국립지리원 / NGII (National Geographic Information Institute)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 1995
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "SDTS / NGI",
+      "datum": "Bessel (Tokyo) datum then WGS84-based",
+      "availability": {
+        "state": "account",
+        "url": "https://map.ngii.go.kr/",
+        "checked": "2026-11-24",
+        "method": "site HEAD 400; distribution via a registered account/portal"
+      },
+      "licence": "NGII terms (paid / registered use)",
+      "evidence": [
+        {
+          "url": "https://www.etnews.com/199512110075",
+          "note": "Dec 1995 ET News: NGIS plan: digital maps at 1:1,000 for 73 cities, 1:5,000 for non-mountain areas, 1:25,000 for mountains; production in earnest from April 1995"
+        },
+        {
+          "url": "https://news.seoul.go.kr/gov/?p=528208",
+          "note": "Seoul page: 1:5,000 and 1:25,000 digital maps made and managed nationally by NGII"
+        }
+      ],
+      "languages": ["ko"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "NGIS phase 1 (1995-2000) production plan found; which sheets existed in which year is not established. NGII distributes today through a login portal; sales of the digital maps were by paid request in the period."
+    },
+    {
+      "id": "ngii-wayback",
+      "name": "NGII site, Wayback captures 2006-2007",
+      "publisher": "Internet Archive (Wayback Machine)",
+      "type": "open",
+      "category": "archive",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2006
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://web.archive.org/web/2006*/ngii.go.kr",
+        "checked": "2026-11-24",
+        "method": "CDX: 400+ status-200 captures of www.ngii.go.kr from 2006"
+      },
+      "licence": "n/a",
+      "evidence": [
+        {
+          "url": "https://web.archive.org/cdx/search/cdx?url=www.ngii.go.kr/*&from=1996&to=2007&output=json&filter=statuscode:200&collapse=urlkey&limit=400",
+          "note": "CDX listing"
+        }
+      ],
+      "languages": ["ko"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "extentNote": "web pages only",
+      "caveats": "Site captures only; earliest capture 2006; product catalogue pages not opened."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/KOR_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": ["diva-gis-roads"],
+      "note": "HEAD 200, 156409 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmkr10, gmkr20",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no Global Map repository for this entity (HEAD 404 on both)"
+    },
+    {
+      "id": "a003-nma-ko",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "수치지도 국토지리정보원 1995 수치지도 1/25000 CD-ROM 국가지리정보체계 NGIS 1차 사업 수치지도 제작",
+      "language": "ko",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": ["ngii-sujichido"],
+      "note": "Found the NGIS phase-1 plan; no 1995 CD-ROM product listing"
+    },
+    {
+      "id": "a004-nma-ko",
+      "date": "2026-11-24",
+      "where": "ko.wikipedia 국토지리정보원",
+      "query": "article read: agency history, 1994 move to the construction ministry, 1998 national place-name database; no products with years",
+      "language": "ko",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      }
+    },
+    {
+      "id": "a005-commercial-ko",
+      "date": "2026-11-25",
+      "where": "web search tool",
+      "query": "전자지도 CD-ROM 1990년대 한국 지도 소프트웨어 시디롬 서울 전자지도 1996 1997 한국 최초 전자지도",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "Web search (standard mode), Korean: no 1996 Seoul map CD-ROM found; lead: etnews 1999-07-10 reports GIS vendors and Daewoo Telecom shipping nationwide electronic-map CD-ROMs for desktop PCs (late 1990s, not examined)"
+    },
+    {
+      "id": "a006-archive-en",
+      "date": "2026-11-24",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.ngii.go.kr/*",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": ["ngii-wayback"],
+      "note": "400+ captures, earliest 2006"
+    },
+    {
+      "id": "a007-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.nori.go.kr/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 1998; pages not examined"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"South Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a009-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"South Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 16 result(s), none relevant (e.g. CIA Reading Room cia-rdp63-00314r000100410001-7: REPORTS COM; CIA Reading Room cia-rdp63-00314r000200240002-4: GRA ACTIVIT)"
+    },
+    {
+      "id": "a010-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"South Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 7 result(s), none relevant (e.g. The United Kingdom, France and the Indo-Pacific (IF11052, v4; CIA Reading Room cia-rdp63-00314r000200240002-4: GRA ACTIVIT)"
+    },
+    {
+      "id": "a011-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"South Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a012-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"South Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 17 result(s), none relevant (e.g. Harry Potter and the Goblet of Fire [Korean title: 해리포터와 불의 ; Harry Potter and the Chamber of Secrets [Korean title: 해리포터와)"
+    },
+    {
+      "id": "a013-nma-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"South Korea\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a014-statistics-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"South Korea\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a015-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"South Korea\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a016-academic-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"South Korea\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "2 result(s), none relevant (e.g. Data and Code for Optimal Lockdown in a Commuting Network; Data and Code for Optimal Lockdown in a Commuting Network)"
+    },
+    {
+      "id": "a017-archive-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"South Korea\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 16 result(s), none relevant (e.g. Harry Potter and the Goblet of Fire [Korean title: 해리포터와 불의 ; Harry Potter and the Chamber of Secrets [Korean title: 해리포터와)"
+    },
+    {
+      "id": "a018-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"도로명 지도\" OR \"거리 지도\") AND (\"대한민국\" OR \"한국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a019-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"시가지도\" OR \"도시 지도\") AND (\"대한민국\" OR \"한국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a020-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"도로 지도책\" OR \"전국 도로지도\") AND (\"대한민국\" OR \"한국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a021-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"길찾기\" OR \"경로 탐색\") AND (\"대한민국\" OR \"한국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a022-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"시디롬\") AND (\"대한민국\" OR \"한국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. OS/2 파워팩 (월간 마이크로소프트웨어 1994년 10월호))"
+    },
+    {
+      "id": "a023-nma-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"전자지도\" OR \"수치지도\") AND (\"대한민국\" OR \"한국\")",
+      "language": "ko",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a024-statistics-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS 데이터\" OR \"수치지도 데이터\") AND (\"대한민국\" OR \"한국\")",
+      "language": "ko",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a025-historical-gis-ko",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"대한민국\") AND (\"전자지도\" OR \"수치지도\" OR \"GIS 데이터\")",
+      "language": "ko",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a026-academic-ko",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"대한민국\") AND \"GIS 데이터\"",
+      "language": "ko",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a027-archive-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"시디롬\") AND (\"대한민국\" OR \"한국\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "ko",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. OS/2 파워팩 (월간 마이크로소프트웨어 1994년 10월호))"
+    },
+    {
+      "id": "a028-global-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"South Korea\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a029-global-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"South Korea\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "2 result(s), none relevant (e.g. Catastrophic factors involved in road accidents: Underlying ; Vision)"
+    },
+    {
+      "id": "a030-global-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"대한민국\" OR \"한국\")",
+      "language": "ko",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    }
+  ],
+  "manual": [],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "ko"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "kr-ktdc-electronic-directory",
+        "name": "전자전화번호부 (electronic telephone directory), Korea Telephone Directory Co. as information provider",
+        "publisher": "한국전화번호부 (Korea Telephone Directory Co., KTDC), a Korea Telecom subsidiary",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1990,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "KTDC designated electronic-directory information provider August 1990; government-office search online June 2002; telephone-information search portal May 2003",
+        "format": "online service",
+        "evidence": [
+          {
+            "url": "https://ko.wikipedia.org/wiki/%ED%95%9C%EA%B5%AD%EC%A0%84%ED%99%94%EB%B2%88%ED%98%B8%EB%B6%80",
+            "note": "ko.wikipedia 한국전화번호부: 1990-08-29 전자전화번호부 정보제공자로 지정; 2002-06 관공서 검색 온라인 서비스; 2003-05 전화정보검색 포털사이트"
+          }
+        ],
+        "caveats": "The article names the designation and the later portal, not the network, terminal or listing counts; listings type not stated (recorded as mixed)."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "ko"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "search by business category (업종)"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "kr-dial-internet-1997",
+        "name": "다이얼 인터넷 (Dial Internet) kiosk with 전자전화번호부 service",
+        "publisher": "한국전자전화번호부주식회사 (Korea Electronic Telephone Directory Co.), Daegu",
+        "medium": "online",
+        "listings": "business",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "public kiosks, first installed at Daegu city hall",
+        "format": "kiosk terminal (586 PC, two monitors, telephone)",
+        "evidence": [
+          {
+            "url": "https://www.seoul.co.kr/news/1997/10/03/19971003026001",
+            "note": "Seoul Shinmun 1997-10-03: Dial Internet kiosk, electronic phone directory searched by category to address and phone number"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "ko",
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008077",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "kr-nice-company-guide-cd-2000",
+        "name": "NICE Korea company guide CD, spring 2000",
+        "publisher": "NICE (National Information & Credit Evaluation), Seoul",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008077",
+            "note": "MATRADE library record: [2000], call no. CD ROM 148 NK, AV Collection CD-ROM"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"대한민국\" OR \"South Korea\") OR subject:(\"대한민국\" OR \"South Korea\") OR description:(\"대한민국\" OR \"South Korea\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR 전화번호부) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR 전화번호부)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 items reviewed; none is a phone or business directory product (phone hardware, apps, firmware, 3D models)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ko",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-ko",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(한국 OR 대한민국 OR 서울) OR subject:(한국 OR 대한민국 OR 서울) OR description:(한국 OR 대한민국 OR 서울)) AND (title:(전화번호부 OR 업종별 OR \"옐로우페이지\" OR \"전화번호\") OR subject:(전화번호부 OR 업종별 OR \"옐로우페이지\" OR \"전화번호\") OR description:(전화번호부 OR 업종별 OR \"옐로우페이지\" OR \"전화번호\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-asia-en",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(\"yellow pages\" OR \"phone book\" OR phonebook OR \"telephone directory\" OR \"business directory\") AND (title:(singapore OR \"hong kong\" OR malaysia OR india OR japan OR china OR korea OR thailand OR philippines OR indonesia OR taiwan OR asia OR vietnam OR pakistan) OR description:(…same countries…))) AND mediatype:(software OR data)",
+        "note": "multi-country English query for the whole region: 1 item (a 3D-printed phone stand)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-kompass",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:kompass OR description:kompass) AND mediatype:(software OR data)",
+        "note": "24 items; Kompass discs found are Mexico 1993 and an undated 'Kompass CD ROM' whose metadata names no country; none for this entity"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ko",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "kr-dir-wp-1",
+        "where": "ko.wikipedia: 전화번호부",
+        "query": "전화번호부",
+        "result": "none",
+        "note": "general article; no electronic product named"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ko",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "kr-dir-wp-2",
+        "where": "ko.wikipedia: 한국전화번호부",
+        "query": "한국전화번호부",
+        "result": "hit",
+        "sources": [
+          "kr-ktdc-electronic-directory"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ko",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "kr-dir-wp-3",
+        "where": "ko.wikipedia: 전자전화번호부 / 114 (전화번호) / 전화번호안내",
+        "query": "전자전화번호부; 114 (전화번호); 전화번호안내",
+        "result": "none",
+        "note": "all three titles 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ko",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "kr-dir-wp-4",
+        "where": "ko.wikipedia: 하이텔 / 천리안",
+        "query": "하이텔; 천리안",
+        "result": "none",
+        "note": "PC-communication services; no directory service named"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ko",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "kr-dir-web-1",
+        "where": "WebSearch",
+        "query": "전화번호부 CD-ROM 한국전화번호부 전자전화번호부 1990년대 출시",
+        "result": "hit",
+        "sources": [
+          "kr-dial-internet-1997"
+        ],
+        "note": "No Korean phone-book CD-ROM product found; the Seoul Shinmun 1997 article was fetched (robots allowed)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-matrade-country",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "Korea directory",
+        "result": "hit",
+        "sources": [
+          "kr-nice-company-guide-cd-2000"
+        ],
+        "note": "51 results; NICE Korea company guide CD 2000 is a CD-ROM; Korea yellow pages 2006/2007, KT hellopages 2007-08, Kompass Korea 2004/2005 and the 1990 Korea Telecommunication Authority telephone directory are print (result list read to row 20; each in-range directory title fetched for call number)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-wp-kompass",
+        "where": "en.wikipedia: Kompass; Kompass (company)",
+        "query": "Kompass",
+        "result": "none",
+        "note": "both titles 404"
+      },
+      {
+        "id": "dir-matrade-cd",
+        "date": "2026-11-25",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "call numbers 'CD 910', 'CD 338', 'CD 382', 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670', 'CD ROM'",
+        "language": "en",
+        "result": "none",
+        "note": "AV-collection CD-ROM call-number sweep: 'CD 910', 'CD 338' (pages 1-8 of 157), 'CD 382' (pages 1-3 of 58), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670' read in full; 'CD 016' failed to parse. Older discs use a 'CD ROM …' call-number scheme (the 1999 D&B Thailand and 2000 NICE Korea discs) that the call-number index would not enumerate ('CD ROM' returned nothing), so pre-2001 discs may be under-counted. Nothing for this entity.",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        }
+      }
+    ],
+    "manual": [
+      {
+        "source": "kr-nice-company-guide-cd-2000",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008077",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      }
+    ],
+    "researchedBy": [
+      "asia-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Online/kiosk electronic directories only; no Korean phone-book CD-ROM was confirmed."
+  }
+}

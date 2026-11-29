@@ -1,6 +1,6 @@
 /** One source shapefile: its shapes, its attribute table and its coordinate system. */
 import { encodingFromCpg, readDbf, type DbfTable } from "./dbf.ts";
-import { parsePrj, type Crs } from "./prj.ts";
+import { parsePrj, type Crs, type GeoDatum } from "./prj.ts";
 import { readShp, type ShapeType, type ShpRecord } from "./shp.ts";
 
 export interface Shapefile {
@@ -12,10 +12,15 @@ export interface Shapefile {
 
 export function readShapefile(
   files: { shp: Uint8Array; dbf: Uint8Array; prj: string; cpg: string | null },
-  opts: { accept: readonly ShapeType[]; what: string },
+  opts: {
+    accept: readonly ShapeType[];
+    what: string;
+    /** The geographic datums the caller accepts and handles (parsePrj's default otherwise). */
+    datums?: readonly GeoDatum[];
+  },
 ): Shapefile {
   const { what } = opts;
-  const crs = parsePrj(files.prj, `${what}.prj`);
+  const crs = parsePrj(files.prj, `${what}.prj`, opts.datums);
   const table = readDbf(files.dbf, {
     encoding: encodingFromCpg(files.cpg, `${what}.cpg`),
     what: `${what}.dbf`,

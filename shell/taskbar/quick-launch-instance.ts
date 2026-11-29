@@ -21,7 +21,10 @@ export interface LauncherRecord extends FileRecord {
 
 export interface QuickLaunchDependencies {
   desktopEnvironment: () => UiEnvironment;
-  vfs: Pick<AppVfs, "list" | "stat" | "patch" | "remove" | "resolveAlias" | "mkAlias" | "watch">;
+  vfs: Pick<
+    AppVfs,
+    "list" | "stat" | "patch" | "remove" | "resolveAlias" | "mkAlias" | "watch" | "appDataFolder"
+  >;
   appsById: Readonly<Record<string, { label?: string } | undefined>>;
   loadAppModule: AppRuntime["loadAppModule"];
   openApp: (id: string) => unknown;
@@ -50,7 +53,6 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
-const PIN_DIR = "/Home/Library/Launcher";
 const REORDER_MIME = "application/x-yore-ql-reorder";
 
 interface PinEntry {
@@ -95,6 +97,8 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     mkAlias: vfsMkAlias,
     watch: vfsWatch,
   } = dependencies.vfs;
+  // The Quick Launch pins: aliases in the launcher's own data folder.
+  const pinDir = () => dependencies.vfs.appDataFolder("launcher");
   let retired = false;
   const readRetired = () => retired;
   const views = new Set<Box>();
@@ -141,7 +145,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     current: () => boolean,
   ): Promise<void> {
     if (srcPath === refPath) return;
-    const entries = (await vfsList(PIN_DIR)) as PinEntry[];
+    const entries = (await vfsList(pinDir())) as PinEntry[];
     entries.sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
     const srcIdx = entries.findIndex((e) => e.path === srcPath);
     if (srcIdx < 0) return;
@@ -175,7 +179,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
   // Check whether any pin already resolves to (or directly aliases) a target.
   async function isPinned(targetPath: string) {
     if (!targetPath) return false;
-    const entries = (await vfsList(PIN_DIR).catch(() => [])) as PinEntry[];
+    const entries = (await vfsList(pinDir()).catch(() => [])) as PinEntry[];
     for (const entry of entries) {
       if (entry.type !== "alias") continue;
       if (entry.target === targetPath) return true;
@@ -200,7 +204,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     const target = spec.target || spec.path;
     if (!target) return;
     const baseName = (spec.name || spec.label || "Pin").replace(/\.(app|wp|sav)$/, "");
-    const entries = (await vfsList(PIN_DIR).catch(() => [])) as PinEntry[];
+    const entries = (await vfsList(pinDir()).catch(() => [])) as PinEntry[];
     const names = new Set(entries.map((e) => e.name));
     let name = baseName;
     let n = 2;
@@ -211,7 +215,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     const maxOrd = entries.reduce((m, e) => Math.max(m, e.ordinal ?? 0), 0);
     try {
       assertLive();
-      await vfsMkAlias<LauncherRecord>(PIN_DIR + "/" + name, target, {
+      await vfsMkAlias<LauncherRecord>(pinDir() + "/" + name, target, {
         ordinal: maxOrd + 100,
         icon: fileIconForGlyph(spec.icon || null),
       });
@@ -231,7 +235,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
 
   async function findPinByTarget(targetPath: string) {
     if (!targetPath) return null;
-    const entries = (await vfsList(PIN_DIR).catch(() => [])) as PinEntry[];
+    const entries = (await vfsList(pinDir()).catch(() => [])) as PinEntry[];
     for (const entry of entries) {
       if (entry.type !== "alias") continue;
       if (entry.target === targetPath) return entry.path;
@@ -396,7 +400,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     const rebuild = async (): Promise<void> => {
       if (disposed || retired) return;
       const token = ++revision;
-      const entries = ((await vfsList(PIN_DIR).catch(() => [])) as PinEntry[]).sort(
+      const entries = ((await vfsList(pinDir()).catch(() => [])) as PinEntry[]).sort(
         (a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0),
       );
       const resolved = await Promise.all(
@@ -537,7 +541,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
       stopMedia = onNarrowViewportChange((matches) => {
         if (!disposed && !retired) narrowViewport.set(matches);
       });
-      const pinWatch = vfsWatch(PIN_DIR, () => {
+      const pinWatch = vfsWatch(pinDir(), () => {
         void rebuild().catch((error: unknown) => {
           if (!disposed && !retired) onError("Read pins", error);
         });

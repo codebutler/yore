@@ -1,0 +1,531 @@
+{
+  "1995": {
+    "oracle": {
+      "56": "PASS: near 150, far 150 (1 unroutable), mixed 0, misses 0; 2 far legs over budget (approximate, +1.78%, +0.37%)",
+      "09": "PASS: near 150 (1 unroutable), far 150, mixed 0, misses 0"
+    },
+    "review": "Every miss is an Interstate interchange whose 1999 TIGER ramps are missing or over 300 m away: WY I-80/WY 150 Evanston, I-80 near Rock Springs, I-90/US 14 Ranchester, I-90/WY 345 Acme, I-25/WY 196 Kaycee, I-90 Gillette, I-25 Business Wheatland. No overpass found.",
+    "member": "NTAD1996_SHP_Final_NHPN_1995.zip",
+    "sha256": "8845f093ff0cbf0a62fab27941c8d71a8c62c074e64a9c2c9ff3d27400c41257",
+    "rampSource": "TIGER/Line 1999 A63 chains (ends and shape points)",
+    "links": 107448,
+    "closedLinks": 2387,
+    "classes": {
+      "byCode": {
+        "A40": 4160,
+        "A65": 206,
+        "A30": 25890,
+        "A20": 61458,
+        "A10": 13347
+      },
+      "a1By": {
+        "acontrol": 10179,
+        "fclass": 3168
+      },
+      "undocumentedFclass": {},
+      "undocumentedAcontrol": {},
+      "otherSigns": {}
+    },
+    "a1From": "ACONTROL",
+    "conus": {
+      "links": 101909,
+      "km": 652161,
+      "components": 34,
+      "largestShare": 0.9998,
+      "nodelessFreewayCrossings": 13
+    },
+    "states": {
+      "56": {
+        "connectivity": {
+          "links": 847,
+          "km": 10775,
+          "components": 3,
+          "largestShare": 0.9961
+        },
+        "junctions": {
+          "junctions": 83,
+          "withRamp": 76,
+          "share": 0.9157,
+          "baseShare": 0.313,
+          "basePoints": 655,
+          "misses": [
+            {
+              "lon": -110.954063,
+              "lat": 41.262249,
+              "links": ["I80 A10", "I80 A10", "S150 A20", "S150 A30"]
+            },
+            {
+              "lon": -109.530739,
+              "lat": 41.560589,
+              "links": ["I80/U30 A10", "I80/U30 A10", "unsigned A40"]
+            },
+            {
+              "lon": -107.148003,
+              "lat": 44.918621,
+              "links": ["I90/U14/U87 A10", "I90/U87 A10", "U14 A20"]
+            },
+            {
+              "lon": -107.044342,
+              "lat": 44.908661,
+              "links": ["I90/U14/U87 A10", "I90/U14/U87 A10", "S345 A30"]
+            },
+            {
+              "lon": -106.64447,
+              "lat": 43.67215,
+              "links": ["I25/U87 A10", "I25/U87 A10", "S196 A30"]
+            },
+            {
+              "lon": -105.509262,
+              "lat": 44.28146,
+              "links": ["I90 A10", "I90 A10", "unsigned A40", "unsigned A40"]
+            },
+            {
+              "lon": -104.98056,
+              "lat": 42.089458,
+              "links": ["I25/U87 A10", "I25/U87 A10", "N25  B A40"]
+            }
+          ]
+        },
+        "nodelessFreewayCrossings": 0
+      },
+      "09": {
+        "connectivity": {
+          "links": 850,
+          "km": 3082,
+          "components": 2,
+          "largestShare": 0.9993
+        },
+        "junctions": {
+          "junctions": 27,
+          "withRamp": 27,
+          "share": 1,
+          "baseShare": 0.4799,
+          "basePoints": 273,
+          "misses": []
+        },
+        "nodelessFreewayCrossings": 1
+      }
+    },
+    "routable": true,
+    "reasons": []
+  },
+  "1997": {
+    "oracle": {
+      "56": "PASS: near 150, far 150 (1 unroutable), mixed 0, misses 0; 2 far legs over budget (approximate, +1.72%, +0.37%)",
+      "09": "PASS: near 150, far 150, mixed 0, misses 0"
+    },
+    "review": "As 1995, plus I-80/WY 71 Rawlins (WY) and CT 9/CT 82 Haddam (exit 7): interchanges. No overpass found.",
+    "member": "NTAD1997_SHP_Final_NHPN_1997.zip",
+    "sha256": "0f29d28b8b8047b467b59d48b5655a402a7b8d12ed38364fe257c06262d14197",
+    "rampSource": "TIGER/Line 1999 A63 chains (ends and shape points)",
+    "links": 125302,
+    "closedLinks": 5078,
+    "classes": {
+      "byCode": {
+        "A40": 6860,
+        "A65": 197,
+        "A30": 28003,
+        "A20": 70542,
+        "A10": 14622
+      },
+      "a1By": {
+        "acontrol": 10777,
+        "fclass": 3845
+      },
+      "undocumentedFclass": {},
+      "undocumentedAcontrol": {},
+      "otherSigns": {}
+    },
+    "a1From": "ACONTROL",
+    "conus": {
+      "links": 116985,
+      "km": 674522,
+      "components": 59,
+      "largestShare": 0.9997,
+      "nodelessFreewayCrossings": 53
+    },
+    "states": {
+      "56": {
+        "connectivity": {
+          "links": 848,
+          "km": 10775,
+          "components": 3,
+          "largestShare": 0.9961
+        },
+        "junctions": {
+          "junctions": 84,
+          "withRamp": 76,
+          "share": 0.9048,
+          "baseShare": 0.3115,
+          "basePoints": 655,
+          "misses": [
+            {
+              "lon": -110.954063,
+              "lat": 41.262249,
+              "links": ["I80 A10", "I80 A10", "S150 A20", "S150 A30"]
+            },
+            {
+              "lon": -109.530739,
+              "lat": 41.560589,
+              "links": ["I80/U30 A10", "I80/U30 A10", "unsigned A40"]
+            },
+            {
+              "lon": -107.250572,
+              "lat": 41.77898,
+              "links": ["I80 A10", "I80 A10", "S71 A30", "unsigned A40"]
+            },
+            {
+              "lon": -107.148003,
+              "lat": 44.918621,
+              "links": ["I90/U14/U87 A10", "I90/U87 A10", "U14 A20"]
+            },
+            {
+              "lon": -107.044342,
+              "lat": 44.908661,
+              "links": ["I90/U14/U87 A10", "I90/U14/U87 A10", "S345 A30"]
+            },
+            {
+              "lon": -106.64447,
+              "lat": 43.67215,
+              "links": ["I25/U87 A10", "I25/U87 A10", "S196 A30"]
+            },
+            {
+              "lon": -105.509262,
+              "lat": 44.28146,
+              "links": ["I90 A10", "I90 A10", "unsigned A40", "unsigned A40"]
+            },
+            {
+              "lon": -104.98056,
+              "lat": 42.089458,
+              "links": ["I25/U87 A10", "I25/U87 A10", "N25  B A40"]
+            }
+          ]
+        },
+        "nodelessFreewayCrossings": 0
+      },
+      "09": {
+        "connectivity": {
+          "links": 1388,
+          "km": 4221,
+          "components": 2,
+          "largestShare": 0.9995
+        },
+        "junctions": {
+          "junctions": 40,
+          "withRamp": 39,
+          "share": 0.975,
+          "baseShare": 0.4891,
+          "basePoints": 276,
+          "misses": [
+            {
+              "lon": -72.488457,
+              "lat": 41.414291,
+              "links": ["S82 A30", "S9 A10", "S9 A10"]
+            }
+          ]
+        },
+        "nodelessFreewayCrossings": 3
+      }
+    },
+    "routable": true,
+    "reasons": []
+  },
+  "1998": {
+    "oracle": {
+      "56": "PASS: near 150, far 150 (1 unroutable), mixed 0, misses 0; 1 far leg over budget (approximate, +0.38%)",
+      "09": "PASS: near 150, far 150 (1 unroutable), mixed 0, misses 0"
+    },
+    "review": "The same eight WY interchanges and CT 9/CT 82 as 1997. No overpass found.",
+    "member": "NTAD1999_SHP_Final_NHPN_1998.zip",
+    "sha256": "0f18df7a53478abc160dec9e1f766746eb0af742296635b736a2a0cde5ca575d",
+    "rampSource": "TIGER/Line 1999 A63 chains (ends and shape points)",
+    "links": 131254,
+    "closedLinks": 5386,
+    "classes": {
+      "byCode": {
+        "A40": 9846,
+        "A65": 204,
+        "A30": 28636,
+        "A20": 72234,
+        "A10": 14948
+      },
+      "a1By": {
+        "acontrol": 10958,
+        "fclass": 3990
+      },
+      "undocumentedFclass": {},
+      "undocumentedAcontrol": {},
+      "otherSigns": {}
+    },
+    "a1From": "ACONTROL",
+    "conus": {
+      "links": 122573,
+      "km": 682386,
+      "components": 58,
+      "largestShare": 0.9998,
+      "nodelessFreewayCrossings": 11
+    },
+    "states": {
+      "56": {
+        "connectivity": {
+          "links": 849,
+          "km": 10781,
+          "components": 3,
+          "largestShare": 0.9961
+        },
+        "junctions": {
+          "junctions": 85,
+          "withRamp": 77,
+          "share": 0.9059,
+          "baseShare": 0.3176,
+          "basePoints": 655,
+          "misses": [
+            {
+              "lon": -110.9548,
+              "lat": 41.262195,
+              "links": ["I80 A10", "I80 A10", "S150 A20", "S150 A30"]
+            },
+            {
+              "lon": -109.531431,
+              "lat": 41.560553,
+              "links": ["I80/U30 A10", "I80/U30 A10", "unsigned A40"]
+            },
+            {
+              "lon": -107.251179,
+              "lat": 41.778939,
+              "links": ["I80 A10", "I80 A10", "S71 A30", "unsigned A40"]
+            },
+            {
+              "lon": -107.148635,
+              "lat": 44.918591,
+              "links": ["I90/U14/U87 A10", "I90/U87 A10", "U14 A20"]
+            },
+            {
+              "lon": -107.04497,
+              "lat": 44.908632,
+              "links": ["I90/U14/U87 A10", "I90/U14/U87 A10", "S345 A30"]
+            },
+            {
+              "lon": -106.645071,
+              "lat": 43.672122,
+              "links": ["I25/U87 A10", "I25/U87 A10", "S196 A30"]
+            },
+            {
+              "lon": -105.509816,
+              "lat": 44.281441,
+              "links": ["I90 A10", "I90 A10", "unsigned A40", "unsigned A40"]
+            },
+            {
+              "lon": -104.981089,
+              "lat": 42.089428,
+              "links": ["I25/U87 A10", "I25/U87 A10", "N25  B A40"]
+            }
+          ]
+        },
+        "nodelessFreewayCrossings": 0
+      },
+      "09": {
+        "connectivity": {
+          "links": 1414,
+          "km": 4240,
+          "components": 2,
+          "largestShare": 0.9995
+        },
+        "junctions": {
+          "junctions": 41,
+          "withRamp": 40,
+          "share": 0.9756,
+          "baseShare": 0.4928,
+          "basePoints": 276,
+          "misses": [
+            {
+              "lon": -72.48799,
+              "lat": 41.41439,
+              "links": ["S82 A30", "S9 A10", "S9 A10"]
+            }
+          ]
+        },
+        "nodelessFreewayCrossings": 0
+      }
+    },
+    "routable": true,
+    "reasons": []
+  },
+  "2004": {
+    "oracle": {
+      "56": "PASS: near 150, far 150, mixed 0, misses 0; 1 far leg over budget (approximate, +0.43%)",
+      "09": "PASS: near 150, far 150, mixed 0, misses 0"
+    },
+    "review": "WY: five of the 1995 interchanges. CT (15): CT 9 at CT 71, 72, 82, 175 and CT 17/66 (Berlin–Middletown, where Route 9 had signals), CT 8/CT 63/68, CT 40/CT 22, I-691/CT 10, CT 15/US 5, I-91/US 5 Enfield, I-84/CT 30 Vernon, I-95/CT 349 Groton: interchanges or at-grade junctions on expressways. No overpass found.",
+    "member": "NTAD2005_SHP_Final_NHPN_2004.zip",
+    "sha256": "34dc3127a81bb64423a6f01e894b49ba3cdb38f3beffc7b1b5dec346ec515c6d",
+    "rampSource": "TIGER/Line 1999 A63 chains (ends and shape points)",
+    "links": 176135,
+    "closedLinks": 1024,
+    "classes": {
+      "byCode": {
+        "A10": 42215,
+        "A20": 88014,
+        "A30": 35987,
+        "A40": 8895
+      },
+      "a1By": {
+        "acontrol": 0,
+        "fclass": 42215
+      },
+      "undocumentedFclass": {
+        "5": 2
+      },
+      "undocumentedAcontrol": {},
+      "otherSigns": {}
+    },
+    "a1From": "FCLASS",
+    "conus": {
+      "links": 171572,
+      "km": 704454,
+      "components": 92,
+      "largestShare": 0.9958,
+      "nodelessFreewayCrossings": 0
+    },
+    "states": {
+      "56": {
+        "connectivity": {
+          "links": 1164,
+          "km": 10777,
+          "components": 3,
+          "largestShare": 0.9961
+        },
+        "junctions": {
+          "junctions": 82,
+          "withRamp": 77,
+          "share": 0.939,
+          "baseShare": 0.3494,
+          "basePoints": 747,
+          "misses": [
+            {
+              "lon": -110.95466210455936,
+              "lat": 41.26223699686739,
+              "links": ["I80 A10", "I80 A10", "S150 A20", "S150 A30"]
+            },
+            {
+              "lon": -107.1505521010165,
+              "lat": 44.9186360002725,
+              "links": ["I90/U14/U87 A10", "I90/U87 A10", "U14 A20"]
+            },
+            {
+              "lon": -107.04497010091825,
+              "lat": 44.9086320002632,
+              "links": ["I90/U14/U87 A10", "I90/U14/U87 A10", "S345 A30"]
+            },
+            {
+              "lon": -106.64566510054635,
+              "lat": 43.67304499911256,
+              "links": ["I25/U87 A10", "I25/U87 A10", "S196 A30"]
+            },
+            {
+              "lon": -106.47491110038732,
+              "lat": 41.75370899732502,
+              "links": ["I80 A10", "I80 A10", "S72 A30"]
+            }
+          ]
+        },
+        "nodelessFreewayCrossings": 0
+      },
+      "09": {
+        "connectivity": {
+          "links": 2005,
+          "km": 4264,
+          "components": 2,
+          "largestShare": 0.9995
+        },
+        "junctions": {
+          "junctions": 206,
+          "withRamp": 191,
+          "share": 0.9272,
+          "baseShare": 0.6181,
+          "basePoints": 1008,
+          "misses": [
+            {
+              "lon": -73.04632806925451,
+              "lat": 41.502511997091005,
+              "links": ["S63 A20", "S68 A30", "S8 A10", "S8 A10"]
+            },
+            {
+              "lon": -72.89265806911135,
+              "lat": 41.39800099699369,
+              "links": ["S22 A30", "S22 A30", "S40 A10", "S40 A10"]
+            },
+            {
+              "lon": -72.89042306910926,
+              "lat": 41.55595199714094,
+              "links": ["I691 A10", "I691 A10", "S10 A20", "S10 A20"]
+            },
+            {
+              "lon": -72.88879806910779,
+              "lat": 41.39262199698874,
+              "links": ["S22 A30", "S22 A30", "S40 A10", "S40 A10"]
+            },
+            {
+              "lon": -72.77557406900235,
+              "lat": 41.55876799714338,
+              "links": ["S15 A10", "S15/U5 A10", "U5/S115 A20"]
+            },
+            {
+              "lon": -72.76452506899204,
+              "lat": 41.71308199728719,
+              "links": ["S71 A30", "S71 A30", "S9 A10", "S9 A10"]
+            },
+            {
+              "lon": -72.75821606898614,
+              "lat": 41.6934399972688,
+              "links": ["S175 A30", "S9 A10", "S9 A10", "unsigned A20"]
+            },
+            {
+              "lon": -72.73329006896302,
+              "lat": 41.62134899720172,
+              "links": ["S72 A30", "S72 A30", "S9 A10", "S9 A10"]
+            },
+            {
+              "lon": -72.65085906888623,
+              "lat": 41.56894999715291,
+              "links": ["S17/S66 A20", "S17/S66 A20", "S9 A10", "S9 A10"]
+            },
+            {
+              "lon": -72.64738006888297,
+              "lat": 41.56274699714709,
+              "links": ["S66 A20", "S9/S17 A10", "S9/S17 A10"]
+            },
+            {
+              "lon": -72.60100506883975,
+              "lat": 41.95293499751051,
+              "links": ["I91 A10", "I91 A10", "U5 A20", "U5 A20"]
+            },
+            {
+              "lon": -72.58792006882754,
+              "lat": 42.021034997573906,
+              "links": ["I91 A10", "I91 A10", "U5 A20", "U5 A20"]
+            },
+            {
+              "lon": -72.52087006876513,
+              "lat": 41.8118089973791,
+              "links": ["I84 A10", "I84 A10", "S30 A20", "S30 A20"]
+            },
+            {
+              "lon": -72.48799006873446,
+              "lat": 41.41439099700892,
+              "links": ["S82 A30", "S9 A10", "S9 A10"]
+            },
+            {
+              "lon": -72.05714506833328,
+              "lat": 41.36112899695945,
+              "links": ["I95 A10", "I95 A10", "S349 A20"]
+            }
+          ]
+        },
+        "nodelessFreewayCrossings": 0
+      }
+    },
+    "routable": true,
+    "reasons": []
+  }
+}

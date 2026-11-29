@@ -1,15 +1,17 @@
 // Disc package installer. ensureDisc(pkgId) is the only seam apps call:
 // it resolves the registry entry, and if the .iso isn't already in
-// /Home/Library/Discs/ it runs the Setup wizard (fetch → verify → write →
+// the packages data folder (discs.ts) it runs the Setup wizard (fetch → verify → write →
 // mount), otherwise it re-mounts instantly. The pure orchestration lives
 // in installCore() with injected deps so it unit-tests headless; ensureDisc
 // wires the real VFS / iso-mount / installer-app deps via dynamic import.
 
 import { promiseFrom } from "../../../std/promise.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
 import { CancelError } from "../cancel.ts";
+import { discPath, discsDir } from "./discs.ts";
 export { CancelError } from "../cancel.ts";
 
 // Coalesce the streamed chunks into a Blob every ~64 MB so the pending JS-heap
@@ -68,7 +70,63 @@ export async function downloadStream(
   return new Blob(parts);
 }
 
-const DISCS_DIR = "/Home/Library/Discs";
+// ---------------------------------------------------------------- debug
+// `localStorage["yore.packages.installDebug"] = "1"` traces every install as
+// `[packages-install]` lines: each phase with its time, the download every
+// 32 MB, and at each step the page's JS heap and the origin's storage use,
+// quota and persistence. Built after a live report of a page that went blank
+// a few clicks after a 491 MB install, with the disc gone on reopening; the
+// lines say whether the install held memory, ran out of quota, or finished
+// and something else lost the storage.
+
+const DEBUG_KEY = "yore.packages.installDebug";
+const DEBUG_PROGRESS_STEP = 32 * 1024 * 1024;
+
+/** Whether install tracing is on (headless, with no localStorage, it is off). */
+function installDebugOn(): boolean {
+  return readLocalStorage(DEBUG_KEY) === "1";
+}
+
+/** The browser's storage manager, read without the DOM types (a debug read only). */
+interface OriginStorage {
+  estimate?: () => Promise<{ usage?: number; quota?: number }>;
+  persisted?: () => Promise<boolean>;
+}
+
+const MB = (n: number | undefined): string => (n === undefined ? "?" : `${(n / 1e6).toFixed(1)}MB`);
+
+/** The page's JS heap and the origin's storage, as one trace suffix. */
+async function resourceNote(): Promise<string> {
+  const parts: string[] = [];
+  const mem = (
+    globalThis.performance as
+      | { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }
+      | undefined
+  )?.memory;
+  if (mem) parts.push(`heap ${MB(mem.usedJSHeapSize)}/${MB(mem.jsHeapSizeLimit)}`);
+  const storage = (globalThis.navigator as { storage?: OriginStorage } | undefined)?.storage;
+  try {
+    if (storage?.estimate) {
+      const est = await storage.estimate();
+      parts.push(`storage ${MB(est.usage)}/${MB(est.quota)}`);
+    }
+    if (storage?.persisted) parts.push(`persisted ${String(await storage.persisted())}`);
+  } catch (err) {
+    parts.push(`storage ? (${err instanceof Error ? err.message : String(err)})`);
+  }
+  return parts.join(" · ");
+}
+
+/** One trace line, with the clock since `t0` and the resource note. */
+function dbg(pkgId: string, t0: number, what: string): void {
+  if (!installDebugOn()) return;
+  const ms = Math.round(performance.now() - t0);
+  void resourceNote().then((note) => {
+    console.debug(
+      `[packages-install] ${pkgId} +${String(ms)}ms ${what}${note ? ` · ${note}` : ""}`,
+    );
+  });
+}
 
 // A VFS record for an installed disc's .iso — only the fields this module
 // actually reads/writes (the real userFS record carries many more; a stat/
@@ -93,16 +151,38 @@ export interface DiscWriteRecord {
   origName?: string;
   icon: string;
   pkgVersion: number | string;
+  /** The digest the downloaded bytes were verified against. */
+  sha256?: string;
   versioning: boolean;
 }
 
-// One row of the NSIS-style "Choose Components" checklist.
+// One row of the NSIS-style "Choose Components" tree.
 export interface ComponentSpec {
   pkgId: string;
   title: string;
   optional: boolean;
   state: "missing" | "current" | "stale";
   totalBytes: number;
+  /** The row's text (the title by default): the manifest's `label`. */
+  label?: string;
+  /** The folder it sits in: the manifest's `group`. */
+  group?: string;
+  /** The description box's text: the manifest's `description`. */
+  description?: string;
+  /** The package asked for by name (a disc an app requested): starts checked. */
+  selected?: boolean;
+  /** Why it cannot be installed now; the wizard never checks it. */
+  unavailable?: string;
+}
+
+/** What the Choose Components page shows. */
+export interface ChooseComponentsOptions {
+  appTitle: string;
+  /** The app's own glyph for the page's header (a disc otherwise). */
+  appIcon?: string;
+  /** List the app itself first, greyed and checked. */
+  includeApp?: boolean;
+  components: ComponentSpec[];
 }
 
 // The controller apps/installer/index.js's installerUI() returns — drives
@@ -120,10 +200,7 @@ export interface InstallerUI {
    *  fakes / callers without a UI still type-check. */
   beginInstalling?(): void;
   fail(message: string): Promise<unknown>;
-  chooseComponents(opts: {
-    appTitle: string;
-    components: ComponentSpec[];
-  }): Promise<string[] | null>;
+  chooseComponents(opts: ChooseComponentsOptions): Promise<string[] | null>;
   finish(opts?: { isUpdate?: boolean }): Promise<void>;
   close?(): void;
 }
@@ -157,17 +234,30 @@ async function runInstall(
   isUpdate: boolean,
 ): Promise<string> {
   const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
-  const isoPath = `${DISCS_DIR}/${String(entry.isoName)}`;
+  const isoPath = discPath(String(entry.isoName));
   const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
+  const t0 = performance.now();
+  const trace = (what: string): void => {
+    dbg(entry.pkgId, t0, what);
+  };
   try {
     if (entry.url === undefined)
       throw new Error(`Disc package has no download URL: ${entry.pkgId}`);
+    trace(
+      `${isUpdate ? "update" : "install"} v${String(entry.version)} ${MB(entry.bytes)} from ${entry.url}`,
+    );
+    let traced = 0;
     const blob = await downloadStream(fetchImpl, entry.url, {
       signal,
-      onProgress: (loaded) => {
+      onProgress: (loaded, total) => {
         ui.progress(loaded);
+        if (loaded - traced >= DEBUG_PROGRESS_STEP) {
+          traced = loaded;
+          trace(`download ${MB(loaded)}/${MB(total || entry.bytes)}`);
+        }
       },
     });
+    trace(`downloaded ${MB(blob.size)}`);
     // Download is done — the bar would otherwise sit at 100% for the whole
     // verify → write → mount stretch (sha256 of a multi-hundred-MB disc can
     // take tens of seconds). Flip to the indeterminate "Installing" phase.
@@ -176,7 +266,8 @@ async function runInstall(
     // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
     if (entry.sha256 === undefined) throw new Error(`Disc package has no checksum: ${entry.pkgId}`);
     if (!(await verify(blob, entry.sha256))) throw new Error("Checksum mismatch");
-    await mkdirp(DISCS_DIR);
+    trace("verified");
+    await mkdirp(discsDir());
     const rec = await write(isoPath, {
       type: "file",
       blob,
@@ -186,11 +277,18 @@ async function runInstall(
       origName: entry.isoName,
       icon: "px-cd",
       pkgVersion: entry.version,
+      // The digest the bytes were verified against: with the version, what
+      // tells one build of a disc from another (a cache keyed by it).
+      sha256: entry.sha256,
       versioning: false,
     });
-    return await mountIso(rec, { base: "/Discs" });
+    trace(`stored ${isoPath} (record ${rec.id}, ${MB(rec.size)})`);
+    const mounted = await mountIso(rec, { base: "/Discs" });
+    trace(`mounted at ${mounted}`);
+    return mounted;
   } catch (err) {
     const e = err as { name?: string; message?: string } | null;
+    trace(`failed: ${String(e?.name)}: ${String((e && e.message) || err)}`);
     if (e && e.name === "AbortError") throw new CancelError(entry.pkgId);
     // fail() shows the error page and resolves once the user dismisses it
     // (Cancel) — there is no Retry, so a failure always ends the install.
@@ -209,7 +307,7 @@ async function runInstall(
  */
 export async function installCore(entry: PackageEntry, deps: InstallDeps): Promise<string> {
   const { stat, mountIso, ui, unmountExisting } = deps;
-  const isoPath = `${DISCS_DIR}/${String(entry.isoName)}`;
+  const isoPath = discPath(String(entry.isoName));
 
   // Generic pre-install hook (#401): a registry row may veto the install
   // before any wizard/fetch (linux: the engine-ABI guard). Throws propagate
@@ -261,9 +359,18 @@ export async function installCore(entry: PackageEntry, deps: InstallDeps): Promi
   return mountPath;
 }
 
+/** How an app's manifest places a package on the component tree. */
+export interface ComponentPlacement {
+  optional?: boolean;
+  label?: string;
+  group?: string;
+  description?: string;
+}
+
 export type ComponentPlan = {
   entry: PackageEntry;
   optional: boolean;
+  placement?: ComponentPlacement;
 } & ({ state: "missing"; existing: null } | { state: "current" | "stale"; existing: DiscRecord });
 
 // Per-package install state for an app's declared components: missing (no
@@ -276,60 +383,94 @@ export type ComponentPlan = {
  */
 export async function planComponents(
   entries: ComponentPlan["entry"][],
-  flags: { optional?: boolean }[],
+  flags: ComponentPlacement[],
   stat: (p: string) => Promise<DiscRecord | null>,
 ): Promise<ComponentPlan[]> {
   const out: ComponentPlan[] = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     if (!entry) throw new RangeError(`Missing package entry at index ${String(i)}`);
-    const existing = await stat(`${DISCS_DIR}/${String(entry.isoName)}`);
-    const optional = !!flags[i]?.optional;
+    const existing = await stat(discPath(String(entry.isoName)));
+    const placement = flags[i];
+    const optional = !!placement?.optional;
     out.push(
       existing
         ? {
             entry,
             optional,
+            placement,
             state: existing.pkgVersion === entry.version ? "current" : "stale",
             existing,
           }
-        : { entry, optional, state: "missing", existing: null },
+        : { entry, optional, placement, state: "missing", existing: null },
     );
   }
   return out;
 }
 
+/** Why a package cannot be installed now, or undefined when it can: a
+ *  channel package nothing is published for yet (channel.ts `unpublished`)
+ *  and that is not installed here. */
+export function unavailableReason(c: ComponentPlan): string | undefined {
+  return c.state === "missing" && (c.entry as { unpublished?: boolean }).unpublished
+    ? "Not published yet"
+    : undefined;
+}
+
+/** The page's row for a planned component. */
+function componentSpec(c: ComponentPlan, preselect: string | undefined): ComponentSpec {
+  const unavailable = unavailableReason(c);
+  return {
+    pkgId: c.entry.pkgId,
+    title: c.entry.title,
+    optional: c.optional,
+    state: c.state,
+    totalBytes: c.entry.bytes,
+    ...(c.placement?.label !== undefined ? { label: c.placement.label } : {}),
+    ...(c.placement?.group !== undefined ? { group: c.placement.group } : {}),
+    ...(c.placement?.description !== undefined ? { description: c.placement.description } : {}),
+    ...(c.entry.pkgId === preselect ? { selected: true } : {}),
+    ...(unavailable !== undefined ? { unavailable } : {}),
+  };
+}
+
 /**
  * Drive the multi-package "Choose Components" wizard for one app: show the
- * component checklist, then install each selected-and-needed component
- * sequentially, with a single Finish at the end. Returns a map of pkgId →
- * mounted /Discs path for every component that ends up mounted.
+ * component tree (the app itself first, then its packages in manifest order,
+ * grouped as the manifest groups them), then install each selected-and-needed
+ * component sequentially, with a single Finish at the end. Returns a map of
+ * pkgId → mounted /Discs path for every component that ends up mounted.
  *
- * Required, already-current components are mounted silently and not offered
- * for toggling; missing/stale ones are checkboxes the user can pick.
- * @param {{ appTitle: string, appId: string, components: ComponentPlan[] }} plan
- * @param {InstallDeps} deps
- * @returns {Promise<Record<string, string>>}
+ * Required and already-current components are checked and greyed; installed
+ * ones start checked, and so does `preselect` (a disc the app asked for).
+ * A package with nothing published is shown greyed and never installed.
  */
 export async function installAppCore(
-  plan: { appTitle: string; appId: string; components: ComponentPlan[] },
+  plan: {
+    appTitle: string;
+    appId: string;
+    appIcon?: string;
+    preselect?: string;
+    components: ComponentPlan[];
+  },
   deps: InstallDeps,
 ): Promise<Record<string, string>> {
   const { mountIso, ui, unmountExisting } = deps;
-  const { appTitle, appId, components } = plan;
+  const { appTitle, appId, components, preselect } = plan;
 
   const selected = await ui.chooseComponents({
     appTitle,
-    components: components.map((c) => ({
-      pkgId: c.entry.pkgId,
-      title: c.entry.title,
-      optional: c.optional,
-      state: c.state,
-      totalBytes: c.entry.bytes,
-    })),
+    ...(plan.appIcon !== undefined ? { appIcon: plan.appIcon } : {}),
+    includeApp: true,
+    components: components.map((c) => componentSpec(c, preselect)),
   });
   if (!selected || !selected.length) throw new CancelError(appId);
-  const picked = new Set(selected);
+  const picked = new Set(
+    selected.filter((id) => {
+      const c = components.find((p) => p.entry.pkgId === id);
+      return c !== undefined && unavailableReason(c) === undefined;
+    }),
+  );
 
   // Generic pre-install hook (#401): veto BEFORE any component downloads so
   // a multi-component install never half-completes past a failed guard.
@@ -347,6 +488,8 @@ export async function installAppCore(
     if (c.state === "current") {
       // Already installed at the right version — just (re)mount it. state is
       // only ever "current" when planComponents found a real stat() record.
+      // A tree opened for one disc mounts only what was asked for.
+      if (preselect !== undefined && c.entry.pkgId !== preselect) continue;
       out[c.entry.pkgId] = await mountIso(c.existing, { base: "/Discs" });
       continue;
     }
@@ -395,6 +538,20 @@ export function ensureDisc(pkgId: string): Promise<string> {
     // Channel packages (omnia) resolve their live version/digest from
     // latest.json on R2; non-channel rows pass through unchanged (#297).
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
+    // A disc that must be fetched, of an app that groups its packages into a
+    // component tree, opens that app's whole tree with the disc checked: the
+    // user sees everything the app offers at the one moment they install.
+    // An installed, current disc still mounts at once below.
+    const owner = await groupingOwner(pkgId);
+    if (owner) {
+      const existing = await deps.stat(discPath(String(entry.isoName)));
+      if (existing?.pkgVersion !== entry.version) {
+        const paths = await installApp(owner, deps, pkgId);
+        const path = paths[pkgId];
+        if (path === undefined) throw new CancelError(pkgId);
+        return path;
+      }
+    }
     return installCore(entry, deps);
   })();
   inflight.set(pkgId, work);
@@ -464,6 +621,40 @@ async function wireDeps() {
   return { deps };
 }
 
+/** The app that declares `pkgId` when it places its packages in groups, so
+ *  its discs install from its component tree; null otherwise. */
+async function groupingOwner(pkgId: string): Promise<string | null> {
+  const { appPackages, ownerOfPackage } = await import("../../apps.ts");
+  const owner = ownerOfPackage(pkgId);
+  return owner && appPackages(owner).some((p) => p.group !== undefined) ? owner : null;
+}
+
+/** Plan and run an app's component tree (`preselect`: a disc it asked for). */
+async function installApp(
+  appId: string,
+  deps: InstallDeps,
+  preselect?: string,
+): Promise<Record<string, string>> {
+  const { resolvePackageEntry } = await import("./channel.ts");
+  const { appPackages, APPS } = await import("../../apps.ts");
+  const specs = appPackages(appId);
+  const entries = await Promise.all(
+    specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
+  );
+  const components = await planComponents(entries, specs, deps.stat);
+  const app = (APPS as Record<string, { label?: string; icon?: string }>)[appId];
+  return installAppCore(
+    {
+      appTitle: app?.label || appId,
+      appId,
+      ...(app?.icon !== undefined ? { appIcon: app.icon } : {}),
+      ...(preselect !== undefined ? { preselect } : {}),
+      components,
+    },
+    deps,
+  );
+}
+
 /** @type {Map<string, Promise<Record<string, string>>>} */
 const inflightApps: Map<string, Promise<Record<string, string>>> = new Map();
 
@@ -480,8 +671,7 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
     return inflightApps.get(appId) as Promise<Record<string, string>>;
   }
   const work = (async () => {
-    const { resolvePackageEntry } = await import("./channel.ts");
-    const { appPackages, APPS } = await import("../../apps.ts");
+    const { appPackages } = await import("../../apps.ts");
     const specs = appPackages(appId);
     if (!specs.length) return {};
 
@@ -495,18 +685,7 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
     }
 
     const { deps } = await wireDeps();
-    const entries = await Promise.all(
-      specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
-    );
-    const components = await planComponents(entries, specs, deps.stat);
-    return installAppCore(
-      {
-        appTitle: (APPS as Record<string, { label?: string }>)[appId]?.label || appId,
-        appId,
-        components,
-      },
-      deps,
-    );
+    return installApp(appId, deps);
   })();
   inflightApps.set(appId, work);
   return work.finally(() => inflightApps.delete(appId));
@@ -518,7 +697,7 @@ const inflightBlob: Map<string, Promise<Blob>> = new Map();
 /**
  * Like {@link ensureDisc}, but for a package an app consumes DIRECTLY rather than
  * mounting as a /Discs volume: it runs the same Setup-wizard flow (fetch → verify
- * → persist under /Home/Library/Discs, with the version/update check + offline
+ * → persist in the discs folder, with the version/update check + offline
  * re-use), then returns the installed file as a **Blob**. The disc is never
  * mounted — an identity "mount" (overriding wireDeps' mountIso) hands back the
  * persisted path, which we read.
@@ -543,7 +722,7 @@ export function ensurePackageBlob(pkgId: string): Promise<Blob> {
     const vfs = await import("../../files.ts");
     const { deps } = await wireDeps();
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
-    const path = `${DISCS_DIR}/${String(entry.isoName)}`;
+    const path = discPath(String(entry.isoName));
     // Identity "mount": no /Discs volume — return the persisted path so
     // installCore resolves; we then read the bytes for the guest's virtio-blk.
     await installCore(entry, { ...deps, mountIso: () => promiseFrom(() => path) });

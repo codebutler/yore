@@ -5,7 +5,312 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-21T07:30:00Z</updated>
+  <updated>2026-11-26T14:49:46Z</updated>
+  <entry>
+    <title>Yore apps become Mac apps (without bringing the desktop along)</title>
+    <id>2026-11-26-yore-apps-become-mac-apps</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-26-yore-apps-become-mac-apps.md"/>
+    <published>2026-11-26T14:49:46Z</published>
+    <updated>2026-11-26T14:49:46Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="standalone"/>
+    <category term="macos"/>
+    <category term="native"/>
+    <category term="platforms"/>
+    <category term="files"/>
+    <category term="windows"/>
+    <category term="measurement"/>
+    <summary>A Yore app compiled on its own used to be a whole desktop in a box. Six plans later it is a Mac app: every Yore window is a real borderless macOS window, files are real files behind native Open/Save panels, Finder and the Dock talk to it, ⌘Q asks about unsaved documents, the menu bar is generated from the window&#39;s commands — and Glyphs ships 738 files instead of 1,730. Most of the interesting parts were the numbers that didn&#39;t match the plan.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2508" title="Pull request"/>
+    <link rel="related" href="6b2c1c15-d6f3-4f41-aa38-4919bc266013" title="Session"/>
+    <content type="text/markdown" src="2026-11-26-yore-apps-become-mac-apps.md"/>
+  </entry>
+  <entry>
+    <title>The world&#39;s phone books, 1980–2007: a census of what was on disc</title>
+    <id>2026-11-25-atlas-census-phone-directories</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-25-atlas-census-phone-directories.md"/>
+    <published>2026-11-25T17:40:45Z</published>
+    <updated>2026-11-25T17:40:45Z</updated>
+    <category term="atlas"/>
+    <category term="research"/>
+    <category term="world-census"/>
+    <category term="phone-directories"/>
+    <category term="privacy"/>
+    <category term="archive-org"/>
+    <summary>The world map-data census gains a second dimension: phone-directory and business-directory products for all 251 entities. The US part records every disc Atlas has read, with measured counts and the geocoding split. The census found 243 products in 72 entities: 81 can be downloaded today, all from archive.org, and 76 more survive only as library copies.</summary>
+    <link rel="related" href="2500" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-25-atlas-census-phone-directories.md"/>
+  </entry>
+  <entry>
+    <title>2,382 commits, one merge, and every berrry.wine program in Yore&#39;s Wine</title>
+    <id>2026-11-25-wine-every-berrry-program</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-25-wine-every-berrry-program.md"/>
+    <published>2026-11-25T15:34:04Z</published>
+    <updated>2026-11-25T15:34:04Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wine"/>
+    <category term="berrry-wine"/>
+    <category term="emulation"/>
+    <category term="vendoring"/>
+    <category term="merge"/>
+    <summary>The emulator under Yore&#39;s Wine app had been renamed berrry-wine and had moved 2,382 commits ahead of our fork. We merged it, renamed everything, and then put every program the berrry.wine desktop runs into Yore&#39;s Wine catalog: 16-bit Entertainment Pack games, the Plus! 98 screen savers, StarCraft, Quake III, Need for Speed III. Most of the work was in what the upstream page does at launch that an install-first catalog has to do ahead of time.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2497" title="Pull request"/>
+    <link rel="related" href="ce38351e-055b-4b24-8922-c7a9b42b0979" title="Session"/>
+    <content type="text/markdown" src="2026-11-25-wine-every-berrry-program.md"/>
+  </entry>
+  <entry>
+    <title>A census of every country&#39;s maps, 1980–2007, and the ten agents who shared one search box</title>
+    <id>2026-11-25-atlas-world-census</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-25-atlas-world-census.md"/>
+    <published>2026-11-25T03:40:00Z</published>
+    <updated>2026-11-25T03:40:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="research"/>
+    <category term="agents"/>
+    <category term="maps"/>
+    <category term="methodology"/>
+    <summary>Atlas wants period street maps outside the US, so we ran a census: every country and territory that existed between 1980 and 2007, searched for digital map data in its own languages by ten parallel agents. The frame, the schema that kept them honest, and what running them all at once broke.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2489" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_995c80ac-0ee7-40b8-8998-b42e9a1381a4" title="Session"/>
+    <content type="text/markdown" src="2026-11-25-atlas-world-census.md"/>
+  </entry>
+  <entry>
+    <title>Opening MapPoint&#39;s .mad files: street names, road classes and a deflate that hid in plain sight</title>
+    <id>2026-11-24-atlas-mappoint-mad</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-atlas-mappoint-mad.md"/>
+    <published>2026-11-24T23:40:06Z</published>
+    <updated>2026-11-24T23:40:06Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="reverse-engineering"/>
+    <category term="r2ghidra"/>
+    <category term="mappoint"/>
+    <category term="huffman"/>
+    <category term="europe"/>
+    <summary>Atlas has no street map outside the US, and none of its own for 1993–98. A survey of every street-atlas CD the owner holds and the Internet Archive lists found that one Microsoft format runs from 1996 to 2009. Decompiling MapPoint 2006&#39;s engine gave up the whole geometry codec: all 136,893 blocks of Europe decode to the last bit, within a few metres of the Dutch road register. A second pass linked the street labels to their roads, and a third found that the 1990s discs&#39; &quot;compressed&quot; streams are deflate and that the label-to-road table sits at the end of a word list. Every label reference on three discs now lands inside its road. A fifth pass decoded the 1997 address index: house-number ranges, towns and ZIPs for every labelled street, and a measurement showing why its roads cannot route.</summary>
+    <link rel="related" href="2487" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-atlas-mappoint-mad.md"/>
+  </entry>
+  <entry>
+    <title>Atlas learns to finish your street</title>
+    <id>2026-11-24-atlas-street-autocomplete</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-atlas-street-autocomplete.md"/>
+    <published>2026-11-24T22:12:31Z</published>
+    <updated>2026-11-24T22:12:31Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="workers"/>
+    <category term="search"/>
+    <category term="performance"/>
+    <summary>Typing &quot;199 cow&quot; in Atlas now offers &quot;199 Cow Hill Rd · Clinton, CT 06413&quot; before you finish. The address shards were never built for prefix search. The fix is a street index built in the route worker one state at a time, while you type the house number, which leaves the disc format unchanged.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-atlas-street-autocomplete.md"/>
+  </entry>
+  <entry>
+    <title>A map that knows your fingers</title>
+    <id>2026-11-24-a-map-that-knows-your-fingers</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-a-map-that-knows-your-fingers.md"/>
+    <published>2026-11-24T22:12:24Z</published>
+    <updated>2026-11-24T22:12:24Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="toolkit"/>
+    <category term="input"/>
+    <category term="trackpad"/>
+    <category term="gestures"/>
+    <summary>Atlas&#39;s map now pans under two trackpad fingers, pinch-zooms around the cursor and still zooms on a mouse wheel. The browser can&#39;t say which device sent a wheel event, so Atlas has to guess, and the post explains how.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2481" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey (Claude Code session 995c80ac-0ee7-40b8-8998-b42e9a1381a4)" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-a-map-that-knows-your-fingers.md"/>
+  </entry>
+  <entry>
+    <title>The 1996 map that wasn&#39;t</title>
+    <id>2026-11-24-the-1996-map-that-wasnt</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-the-1996-map-that-wasnt.md"/>
+    <published>2026-11-24T22:09:41Z</published>
+    <updated>2026-11-24T22:09:41Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="reverse-engineering"/>
+    <category term="atlas-gis"/>
+    <category term="datum"/>
+    <category term="dating"/>
+    <category term="findings"/>
+    <summary>A 1996 CD-ROM looked like the missing year between Atlas&#39;s 1995 and 1997 highway maps. Its Atlas*GIS layers decoded cleanly, but the roads turned out to be about six years older than the disc, and it still draws the San Francisco freeway that was torn down in 1991. Nothing shipped except the findings.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, atlas-nas-maps" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-the-1996-map-that-wasnt.md"/>
+  </entry>
+  <entry>
+    <title>Atlas&#39;s Layers panel becomes one checkbox tree</title>
+    <id>2026-11-24-atlas-layers-tree</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-atlas-layers-tree.md"/>
+    <published>2026-11-24T17:11:13Z</published>
+    <updated>2026-11-24T17:11:13Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="toolkit"/>
+    <category term="tree"/>
+    <category term="layers"/>
+    <category term="design"/>
+    <summary>Atlas&#39;s Layers panel had grown six stacked sections that read like a modern settings page. The owner picked a period mockup instead: a Map row with ◀ ▶ over one checkbox tree with legend samples. Getting there meant tri-state check rows in the toolkit&#39;s Tree, folding each disc&#39;s on/off switch into its group, and finding a Select that could not be picked twice.</summary>
+    <link rel="related" href="2477" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-atlas-layers-tree.md"/>
+  </entry>
+  <entry>
+    <title>Thirty-one street maps and one Setup wizard</title>
+    <id>2026-11-24-installer-component-tree</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-installer-component-tree.md"/>
+    <published>2026-11-24T17:05:56Z</published>
+    <updated>2026-11-24T17:05:56Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="installer"/>
+    <category term="packages"/>
+    <category term="atlas"/>
+    <category term="toolkit"/>
+    <category term="tree"/>
+    <category term="nsis"/>
+    <summary>Atlas now offers a road map for almost every year from 1980 to 2025, each on its own disc, and the Setup wizard could only show one disc at a time. The Choose Components page became a period NSIS component tree: groups that fold, partly checked group boxes, a description box and a Space required line. Getting there took a checkbox row in the toolkit&#39;s Tree, a few manifest fields, and one rule about which discs open the whole tree.</summary>
+    <link rel="related" href="2476" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-installer-component-tree.md"/>
+  </entry>
+  <entry>
+    <title>Reading ABI&#39;s Yellow Pages discs with their own engine</title>
+    <id>2026-11-22-atlas-yellow-pages-engine</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-yellow-pages-engine.md"/>
+    <published>2026-11-22T21:27:23Z</published>
+    <updated>2026-11-22T21:27:23Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="businesses"/>
+    <category term="reverse-engineering"/>
+    <category term="r2ghidra"/>
+    <category term="installshield"/>
+    <category term="phone-directories"/>
+    <summary>Atlas&#39;s business layer had a hole: 1998 covered only 22 states and 1999 had no directory at all. The fix was two 1990s Yellow Pages CD-ROMs whose data nobody had exported. Their engine DLL, decompiled, gave up a format of 2 KB pages and LEB128 word ids. A stack of the owner&#39;s 1997 printouts proved the decoder right, listing by listing.</summary>
+    <link rel="related" href="2473" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-yellow-pages-engine.md"/>
+  </entry>
+  <entry>
+    <title>What was here: 52 million phone-book listings on Atlas&#39;s year maps</title>
+    <id>2026-11-22-atlas-what-was-here</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-what-was-here.md"/>
+    <published>2026-11-22T17:21:35Z</published>
+    <updated>2026-11-22T17:21:35Z</updated>
+    <category term="atlas"/>
+    <category term="businesses"/>
+    <category term="geocoding"/>
+    <category term="tiger"/>
+    <category term="phone-directories"/>
+    <category term="workers"/>
+    <category term="privacy"/>
+    <summary>Five phone directories on CD-ROM from 1995 to 2000, 143.6 million rows, nearly two in three of them people. Atlas keeps only the businesses, puts each one on the TIGER street map of the nearest year with the same address code Find uses, and joins a business&#39;s years into one entry. The result is a Businesses disc: on a 1997 map, Main Street has its 1997 shops, and moving the year makes them open and close.</summary>
+    <link rel="related" href="2472" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-what-was-here.md"/>
+  </entry>
+  <entry>
+    <title>Atlas learns what is there</title>
+    <id>2026-11-22-atlas-learns-what-is-there</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-learns-what-is-there.md"/>
+    <published>2026-11-22T14:56:15Z</published>
+    <updated>2026-11-22T14:56:15Z</updated>
+    <category term="atlas"/>
+    <category term="places"/>
+    <category term="gnis"/>
+    <category term="national-register"/>
+    <category term="elevation"/>
+    <category term="workers"/>
+    <summary>Atlas now knows what it is looking at. A new 17.8 MB Places disc gives it 539,000 named features from GNIS, 94,000 National Register sites, 2010 census populations and a one-minute elevation grid. With it come place cards with an Open in Omnia button, a Places group in Find with a motor club&#39;s &quot;along route&quot; filter, points of interest on the map, and an elevation profile running down the strip ribbon.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-learns-what-is-there.md"/>
+  </entry>
+  <entry>
+    <title>Atlas&#39;s 1980 city maps, and the files that came before TIGER</title>
+    <id>2026-11-22-atlas-1980-city-maps</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-1980-city-maps.md"/>
+    <published>2026-11-22T14:51:17Z</published>
+    <updated>2026-11-22T14:51:17Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="dime"/>
+    <category term="census"/>
+    <category term="datum"/>
+    <category term="fixed-width"/>
+    <category term="history"/>
+    <summary>Atlas&#39;s timeline now starts in 1980. The Census Bureau&#39;s GBF/DIME files give 323 American cities as their street maps stood before TIGER: six million straight-line streets with their 1980 names and address ranges, on a 72 MB disc. The data is NAD27 everywhere but Honolulu, San Juan was never digitized, and &quot;no road class&quot; turned out to reach further into the disc format than expected.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2467" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, dime-1980" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-1980-city-maps.md"/>
+  </entry>
+  <entry>
+    <title>Atlas finds the same road in two years</title>
+    <id>2026-11-22-atlas-finds-the-same-road</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-finds-the-same-road.md"/>
+    <published>2026-11-22T14:49:15Z</published>
+    <updated>2026-11-22T14:49:15Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="matching"/>
+    <category term="measurement"/>
+    <category term="time"/>
+    <summary>Atlas can now route one trip on two years&#39; maps and list what changed along it: roads not yet on the older map, renames, renumberings, freeways gained, and the places where the two years simply go a different way. The design said to match roads by TLID. No disc carries one. This is how matching by position alone was measured, where it broke, and why the rows say &quot;not on the 1992 map&quot; rather than &quot;not built yet&quot;.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2469" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-finds-the-same-road.md"/>
+  </entry>
+  <entry>
+    <title>Atlas fills the gap years with the highway planners&#39; map</title>
+    <id>2026-11-22-atlas-fills-the-gap-years</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-fills-the-gap-years.md"/>
+    <published>2026-11-22T14:48:42Z</published>
+    <updated>2026-11-22T14:48:42Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="nhpn"/>
+    <category term="routing"/>
+    <category term="topology"/>
+    <category term="measurement"/>
+    <summary>1995, 1997, 1998 and 2004 have no surviving Census street map, so Atlas&#39;s timeline showed a hatch there. Now those years show the FHWA&#39;s National Highway Planning Network: the country&#39;s major roads, 13–15 MB a year, with directions. Whether they could route was settled by a measurement, not a guess, and the measurement nearly said no for the wrong reason.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-fills-the-gap-years.md"/>
+  </entry>
+  <entry>
+    <title>Deleting the disc format nobody ships any more</title>
+    <id>2026-11-22-atlas-retires-pmtiles</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-retires-pmtiles.md"/>
+    <published>2026-11-22T14:27:28Z</published>
+    <updated>2026-11-22T14:27:28Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="cleanup"/>
+    <category term="disc-packages"/>
+    <summary>Every Atlas TIGER edition is now published in the compact street format, so the old pmtiles reader, builder, fixtures and workflow branch came out. The interesting part was what to keep, and what to do for someone who still has an old disc installed.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2465" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey (Claude Code session 995c80ac-0ee7-40b8-8998-b42e9a1381a4)" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-retires-pmtiles.md"/>
+  </entry>
+  <entry>
+    <title>Who ended Serpent’s frame?</title>
+    <id>2026-11-21-serpent-worker-frame</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-21-serpent-worker-frame.md"/>
+    <published>2026-11-21T17:22:00Z</published>
+    <updated>2026-11-21T17:22:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wrench"/>
+    <category term="rendering"/>
+    <category term="native"/>
+    <summary>A desktop launch reported success while the wallpaper showed a runtime error. Two overlapping requests reproduced the failure in the shared Wren worker.</summary>
+    <link rel="related" href="codex-thread:01a1f932-283c-7d73-b899-6e5af94d48a3" title="Session"/>
+    <content type="text/markdown" src="2026-11-21-serpent-worker-frame.md"/>
+  </entry>
   <entry>
     <title>The disk that said yes</title>
     <id>2026-11-21-the-disk-that-said-yes</id>

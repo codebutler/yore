@@ -33,7 +33,7 @@ import type { OpenableEntry } from "../../sdk/system/files/internal/file-opener.
 import { fileIconForGlyph, glyphFromName } from "../../sdk/system/icons/policy.ts";
 import type { mkAlias } from "../../sdk/system/files.ts";
 import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
-import { DROPLETS_DIR } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
+import { dropletsDir } from "../../sdk/system/scripting/internal/droplet-folder.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 // The Start menu is its own panel, built on the menu engine's pieces.
 import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
@@ -80,6 +80,8 @@ export interface StartMenuDependencies {
   appsById: Record<string, AppInfo | undefined>;
   vfsList: (path: string) => Promise<unknown[]>;
   vfsStat: (path: string) => Promise<unknown>;
+  /** The desktop folder (`folder("desktop")`): where Add to Desktop puts an alias. */
+  desktopFolder: () => string;
   mkAlias: typeof mkAlias;
   isSharedPath: (path: string) => boolean;
   appContextItems: typeof appContextItems;
@@ -114,6 +116,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     appsById,
     vfsList,
     vfsStat,
+    desktopFolder,
     mkAlias,
     isSharedPath,
     appContextItems,
@@ -413,7 +416,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
 
   async function addToDesktop(entry: FileEntry) {
     if (!entry.path) return;
-    const desktop = "/Home/Desktop";
+    const desktop = desktopFolder();
     const label = entry.label || entry.name || "Item";
     try {
       const names = new Set(
@@ -928,7 +931,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const token = ++openToken;
     const items = await buildItems("/Apps", { openOnClick: true });
     if (token !== openToken) return;
-    if (hasStartMenuDroplets()) items.push(await folderShortcut(DROPLETS_DIR, "Droplets"));
+    if (hasStartMenuDroplets()) items.push(await folderShortcut(dropletsDir(), "Droplets"));
     if (items.length) items.push({ separator: true });
     items.push(
       await folderShortcut("/", "Yore Computer"),

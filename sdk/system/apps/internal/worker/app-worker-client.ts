@@ -58,6 +58,7 @@ import {
   takeWindowFramePatch,
 } from "./frame-patch-mailbox.ts";
 import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
+import { namedFolderTable } from "./worker-folders.ts";
 
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
 export const APP_WORKER_BUDGET_MS = 5000;
@@ -1059,6 +1060,7 @@ export function spawnAppWorker(
       // ── Init and the proxy instance ───────────────────────────────────
 
       const vfsMethods = Object.keys(context.vfs as unknown as Record<string, unknown>);
+      const named = namedFolderTable(context.vfs);
       post({
         kind: "init",
         app,
@@ -1077,6 +1079,8 @@ export function spawnAppWorker(
             }
           })(),
           vfsMethods,
+          folders: named.folders,
+          appDataRoot: named.appDataRoot,
         },
       });
 

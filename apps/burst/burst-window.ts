@@ -74,7 +74,7 @@ import {
 import { measureImage } from "../../sdk/platform/canvas.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
-import { readById, readBlob, writeById, isWritablePath } from "../../sdk/system/files.ts";
+import { readById, readBlob, writeById, isWritablePath, folder } from "../../sdk/system/files.ts";
 import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
@@ -562,7 +562,7 @@ function saveStyleFromSelection(entry: BurstEntry): Promise<void> | undefined {
 async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> {
   const target = await saveFileDialog({
     name: `${slice.name}.png`,
-    folder: "/Home/Documents",
+    folder: folder("documents"),
     title: `Export ${slice.name}`,
     okLabel: "Export",
   });
@@ -1046,7 +1046,7 @@ function commitText(entry: BurstEntry, text: string): void {
 
 // ── Image placement ───────────────────────────────────────────────────
 async function placeImage(entry: BurstEntry): Promise<void> {
-  const path = await openFileDialog({ title: "Place Image", folder: "/Home" });
+  const path = await openFileDialog({ title: "Place Image", folder: folder("home") });
   if (!path) return;
   let dataUrl;
   try {

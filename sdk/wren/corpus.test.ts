@@ -14,6 +14,7 @@ import { SLIDE_PRELUDE } from "../../apps/slide/script-prelude.ts";
 import { starterIndex } from "../../apps/spin/store.ts";
 import { parseProject, type ProjectDoc } from "./runtime/project-model.ts";
 import { resolveLibraries, type ResolvedLibraries } from "./runtime/libraries.ts";
+import { resolveLibraryPath } from "./module-names.ts";
 import { SAMPLES } from "../../apps/wrench/sample-catalog.ts";
 import { generatedDocs } from "./reference.ts";
 
@@ -87,7 +88,12 @@ export async function wrenchSampleLibraries(
   const entry = SAMPLES.find((s) => s.file === file);
   if (!entry?.libraries) return null;
   const dir = join(ROOT, "apps", "wrench", "samples");
-  const at = (path: string) => entry.libraries?.[path];
+  // The catalog names each library as the sample's import does; the reader
+  // is asked for the path that import resolves to.
+  const at = (path: string) =>
+    Object.entries(entry.libraries ?? {}).find(
+      ([name]) => resolveLibraryPath(`/Home/Documents/${file}`, name) === path,
+    )?.[1];
   return resolveLibraries(project, `/Home/Documents/${file}`, (path) => {
     return fixturePromise(() => {
       const sample = at(path);

@@ -176,3 +176,36 @@ test("DLL discovery retains empty detector results and dependency order", async 
     { name: "root.dll", bytes: root },
   ]);
 });
+
+test("DLL discovery never maps a DLL the engine implements itself", async () => {
+  const game = new Uint8Array([1]);
+  const shippedGl = new Uint8Array([2]);
+  const resolved = await resolveDllSet({
+    wanted: new Set(["game.dll", "opengl32.dll"]),
+    byBase: new Map([
+      ["game.dll", game],
+      ["opengl32.dll", shippedGl],
+    ]),
+    runtimeDllBase: "/unused/",
+    detect: () => ["opengl32.dll"],
+    builtinOnly: (name) => name === "opengl32.dll",
+  });
+  expect([...resolved.keys()]).toEqual(["game.dll"]);
+});
+
+test("with the engine's DLL rule, only named or loadable imports are mapped", async () => {
+  const bytes = (n: number): Uint8Array => new Uint8Array([n]);
+  const resolved = await resolveDllSet({
+    wanted: new Set(["mfc42.dll", "thipx32.dll", "named.dll"]),
+    byBase: new Map([
+      ["mfc42.dll", bytes(1)],
+      ["thipx32.dll", bytes(2)],
+      ["named.dll", bytes(3)],
+    ]),
+    runtimeDllBase: "/unused/",
+    detect: () => [],
+    seeds: new Set(["named.dll"]),
+    loadable: (name) => name === "mfc42.dll",
+  });
+  expect([...resolved.keys()].sort()).toEqual(["mfc42.dll", "named.dll"]);
+});

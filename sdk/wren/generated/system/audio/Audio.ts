@@ -134,7 +134,7 @@ export const Audio = defineService("Audio", {
       t.handle(Sound),
       "Plays a sound file's bytes (WAV, MP3, OGG, FLAC, AAC) on the desktop's sound.",
       {
-        docs: 'Read the bytes with `Files.readBlob` or `Http.fetch(url).bytes()`. Bytes\nthat are not a sound the browser can decode are an error. The sound stops\nwhen the program ends.\n\n```wren\nimport "system/files" for Files\nimport "system/audio" for Audio\nvar s = Audio.play(Files.readBlob("/Home/Music/chime.wav"), {"volume": 0.5})\nSystem.print(s.playing) //> true\ns.stop()\n```',
+        docs: 'Read the bytes with `Files.readBlob` or `Http.fetch(url).bytes()`. Bytes\nthat are not a sound the browser can decode are an error. The sound stops\nwhen the program ends.\n\n```wren\nimport "system/files" for Files\nimport "system/audio" for Audio\nvar s = Audio.play(Files.readBlob(Files.folder("music") + "/chime.wav"), {"volume": 0.5})\nSystem.print(s.playing) //> true\ns.stop()\n```',
       },
     ),
     stream: method(

@@ -1,4 +1,4 @@
-// Event store. One JSON-encoded record per event under /Home/Library/Calendar/.
+// Event store. One JSON-encoded record per event under /Home/Library/calendar/.
 // Pattern mirrors Mail's envelope store: write() a typed record whose
 // body is the canonical event JSON; list+readById to load; writeById
 // to mutate. The VFS inode is the operational handle (survives renames
@@ -27,7 +27,7 @@ import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import type { CalEvent } from "./views/common.ts";
 import { shouldAdvanceSequence, stampInvitationSequence } from "./invite-protocol.ts";
 import {
-  CALENDAR_ROOT,
+  calendarRoot,
   MINE,
   ownCalendarEvents,
   parseCalendarInfo,
@@ -46,7 +46,6 @@ import { canCommitSubscription } from "./subscription-refresh-guards.ts";
 import { now } from "../../sdk/std/time.ts";
 import type { BuzzMeeting } from "./meeting.ts";
 
-const ROOT = CALENDAR_ROOT;
 const ROOT_ICON = appFolderIcon("px-calendar-2");
 export const TOPIC_EVENTS_CHANGED = "yore.calendar.events.changed";
 
@@ -109,14 +108,14 @@ let loading: Promise<CalendarEventRecord[]> | null = null;
 
 async function ensureRoot(): Promise<void> {
   // mkdir emits a VFS change even when the folder exists. Avoid a reload loop
-  // once the ROOT watch is active.
-  if (await vfsStat(ROOT).catch(() => null)) return;
+  // once the calendarRoot() watch is active.
+  if (await vfsStat(calendarRoot()).catch(() => null)) return;
   try {
-    await vfsMkdir(ROOT, { icon: ROOT_ICON });
+    await vfsMkdir(calendarRoot(), { icon: ROOT_ICON });
   } catch (err) {
     const code = (err as { code?: string } | undefined)?.code;
     if (code === "EEXIST" || code === "EISDIR") return;
-    const existing = await vfsStat(ROOT).catch(() => null);
+    const existing = await vfsStat(calendarRoot()).catch(() => null);
     if (!existing) throw err;
   }
 }
@@ -154,8 +153,14 @@ export async function loadAll(): Promise<CalendarEventRecord[]> {
     await ensureRoot();
     const next = new Map<string, CacheSlot[]>();
     const nextCalendars = new Map<string, CalendarFolder>();
-    nextCalendars.set(MINE, { v: 1, id: MINE, name: "My Calendar", color: "accent", path: ROOT });
-    const items = await vfsList(ROOT);
+    nextCalendars.set(MINE, {
+      v: 1,
+      id: MINE,
+      name: "My Calendar",
+      color: "accent",
+      path: calendarRoot(),
+    });
+    const items = await vfsList(calendarRoot());
     const folders = items.filter((item) => item.type === "folder" && !!item.path);
     for (const folder of folders) {
       const folderPath = folder.path;
@@ -304,8 +309,8 @@ export async function createSubscription(
     throw new Error("Invalid calendar subscription");
   await loadAll();
   const name = parsed.name || "Subscribed Calendar";
-  const folderName = await uniqueName(ROOT, safeSubscriptionFolderName(name));
-  const path = `${ROOT}/${folderName}`;
+  const folderName = await uniqueName(calendarRoot(), safeSubscriptionFolderName(name));
+  const path = `${calendarRoot()}/${folderName}`;
   await vfsMkdir(path);
   const info: CalendarFolder = {
     v: 1,
@@ -382,8 +387,8 @@ export async function createCalendar(name: string, color = "share"): Promise<Cal
   const clean = name.trim();
   if (!clean || /[/\\]/.test(clean) || clean === "." || clean === "..")
     throw new Error("Invalid calendar name");
-  const folderName = await uniqueName(ROOT, clean);
-  const path = `${ROOT}/${folderName}`;
+  const folderName = await uniqueName(calendarRoot(), clean);
+  const path = `${calendarRoot()}/${folderName}`;
   await vfsMkdir(path);
   const info: CalendarFolder = { v: 1, id: newId(), name: clean, color, path };
   await writeText(
@@ -542,11 +547,11 @@ const reloadQueue = createReloadQueue(
 export function watchVfs() {
   if (watchInstalled) return;
   watchInstalled = true;
-  vfsWatch(ROOT, (evt) => {
-    // Reload on any mutation under /Home/Library/Calendar. Cheap — the folder
+  vfsWatch(calendarRoot(), (evt) => {
+    // Reload on any mutation under calendarRoot(). Cheap — the folder
     // typically holds tens of files, not thousands. If the event count
     // ever spikes, swap this for a per-id reconciliation.
-    if (!evt.path.startsWith(ROOT)) return;
+    if (!evt.path.startsWith(calendarRoot())) return;
     reloadQueue.request();
     if (reloadTimer) clearTimeout(reloadTimer);
     reloadTimer = setTimeout(() => {

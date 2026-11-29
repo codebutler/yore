@@ -3,18 +3,23 @@ import type {
   DesktopIconPosition,
 } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
-export function isDesktopVfsPath(path: string): boolean {
+/** Whether `path` is an entry sitting directly in `desktop` (the
+ *  filesystem's desktop folder, `folder("desktop")`). */
+export function isDesktopVfsPath(path: string, desktop: string): boolean {
   const slash = path.lastIndexOf("/");
-  return slash > 0 && path.slice(0, slash) === "/Home/Desktop";
+  return slash > 0 && path.slice(0, slash) === desktop;
 }
 
 // Furniture carries its real item identity. Files already on the desktop
 // move their icon; a path arriving from another folder is a file import.
 export function shouldRepositionUncaughtDesktopDrop(
   paths: readonly string[],
+  desktop: string,
   itemId?: string,
 ): boolean {
-  return Boolean(itemId) || (paths.length > 0 && paths.every(isDesktopVfsPath));
+  return (
+    Boolean(itemId) || (paths.length > 0 && paths.every((path) => isDesktopVfsPath(path, desktop)))
+  );
 }
 
 export function desktopIconPositionFromDrop(

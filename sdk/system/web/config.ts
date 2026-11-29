@@ -14,16 +14,27 @@
 import { property as busProperty } from "../bus.ts";
 import { getIdentity } from "../neighbors/identity.ts";
 import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
+import { appDataFolder, folder } from "../files.ts";
 
-// Authoring source — what Spin reads + writes. The user's working copy.
-export const SITE_ROOT = "/Home/Site";
+// Both folders are asked of the bound filesystem at call time (it binds after
+// this module loads).
 
-// Deployed copy — what net-web actually serves to peers. Spin's Publish
-// action mirrors SITE_ROOT → PUBLIC_ROOT (full sync: any file in Public not
-// in Site is removed). Both dirs are seeded at site-creation time with the
-// same starter index.md, so "never published" doesn't need a special case —
-// the first publish has already happened by the time peers can ask.
-export const PUBLIC_ROOT = "/Home/Library/Web/Public";
+/** Authoring source — what Spin reads + writes. The user's working copy. */
+export function siteRoot(): string {
+  return folder("site");
+}
+
+/**
+ * Deployed copy — what net-web actually serves to peers, in web's data
+ * folder. Spin's Publish action mirrors siteRoot() → publicRoot() (full
+ * sync: any file in Public not in Site is removed). Both dirs are seeded at
+ * site-creation time with the same starter index.md, so "never published"
+ * doesn't need a special case — the first publish has already happened by
+ * the time peers can ask.
+ */
+export function publicRoot(): string {
+  return `${appDataFolder("web")}/Public`;
+}
 
 // Master switch, persisted in localStorage so it's a synchronous read (the
 // lobby presence builder, the host, and Task Manager all need it sync).

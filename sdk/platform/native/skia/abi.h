@@ -435,6 +435,47 @@ YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
 // Metal initialization; 4 fails the first poll; 5 creates the host with its
 // test hooks (ys_host_test) on.
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE_NOEXCEPT;
+/* An app with many windows (metal.mm MetalApp): SDL, the Metal device and the
+   Skia context they share, and one event queue. failStage as ys_host_create's,
+   applied to each window. ys_host_create is a one-window app. */
+YORE_EXPORT uint32_t ys_app_create(int failStage) YORE_NOEXCEPT;
+YORE_EXPORT int ys_app_close(uint32_t app) YORE_NOEXCEPT;
+/* Answers the quit requests (app event 37: the Dock's Quit, logout) waiting
+   now: allow != 0 lets the quit go on, 0 cancels it (a logout stops).
+   Returns how many were waiting. */
+YORE_EXPORT int ys_app_reply_terminate(uint32_t app, int allow) YORE_NOEXCEPT;
+/* The app's menu bar (../macos/menu-bar.mm) from a JSON description
+   (sdk/platform/native/macos/menu-bar.ts). Choosing an item queues app event
+   38 with its command id as the text; a key-down the menu bar takes is not
+   also queued as a window's key. A many-window app's only. */
+YORE_EXPORT int ys_app_set_menu(uint32_t app, const uint8_t *json, size_t bytes) YORE_NOEXCEPT;
+/* Test-only, stage-5 apps (metal.mm): op 1 writes the main menu as JSON to
+   out, 2 chooses the item at the JSON index path in `in`, 3 delivers the JSON
+   key press in `in` as the system would. */
+YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t inBytes,
+                                 uint8_t *out, size_t outBytes) YORE_NOEXCEPT;
+/* out: dark, reducedMotion, active (frontmost). Drains SDL's queue too. */
+YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCEPT;
+/* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
+ * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
+ * Returns 1 once SDL shows it, -1 on failure. */
+YORE_EXPORT int ys_app_cursor(uint32_t app, int system, const uint8_t *rgba, size_t bytes,
+                              int width, int height, int hotX, int hotY) YORE_NOEXCEPT;
+/* As ys_host_event, for the whole app: values[15] is the window's handle
+   (0 for app-wide events: quit, gamepads, 35 a file the system opens with
+   the app (text: its path), 36 a URL it opens (text: the URL), 37 a quit
+   request to answer with ys_app_reply_terminate, 38 a menu bar item chosen (text:
+   its command id)). Drains SDL's queue first when the
+   app's is empty. */
+YORE_EXPORT int ys_app_event(uint32_t app, double *out, size_t n, uint8_t *text,
+                             size_t length) YORE_NOEXCEPT;
+/* flags: 1 borderless, 2 resizable, 4 utility, 8 popup menu, 16 tooltip,
+   32 hidden. A popup menu or tooltip is a child of `parent` at (offsetX,
+   offsetY) in its points; any other window with a parent stays above it. The
+   result is a host handle (ys_host_poll, ys_frame_acquire, ...). */
+YORE_EXPORT uint32_t ys_window_create(uint32_t app, int w, int h, int flags, uint32_t parent,
+                                      int offsetX, int offsetY) YORE_NOEXCEPT;
+YORE_EXPORT int ys_window_destroy(uint32_t window) YORE_NOEXCEPT;
 /* Test-only, stage-5 hosts: op 1 drops the next present's drawable, 2 fails the
    next acquire after its output handle, 3 abandons the Skia context, 4 reads
    the RGBA of (x, y) in the last presented drawable into out (metal.mm). */
@@ -488,8 +529,26 @@ YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
                                              size_t n, const uint8_t *html,
                                              size_t m) YORE_NOEXCEPT;
 
-YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
-                                    size_t n) YORE_NOEXCEPT;
+/* out: window number, left, top (screen points), title byte length; the
+   OS window's title goes to `title` when it fits. */
+YORE_EXPORT int ys_host_window_info(uint32_t h, double *out, size_t n, uint8_t *title,
+                                    size_t titleBytes) YORE_NOEXCEPT;
+/* rects: count x [x, y, width, height] window points; kinds: count int32
+   SDL_HitTestResult values (0 normal, 1 drag, 2-9 resize top-left clockwise
+   to left). First match wins; none clears. */
+YORE_EXPORT int ys_window_set_hit_regions(uint32_t w, const float *rects, size_t rectBytes,
+                                          const int32_t *kinds, size_t kindBytes) YORE_NOEXCEPT;
+/* op: 0 minimize, 1 maximize, 2 restore, 3 raise, 4 show, 5 hide, 6 focus. */
+YORE_EXPORT int ys_window_op(uint32_t w, int op) YORE_NOEXCEPT;
+/* Screen points, top-left origin. */
+YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;
+/* out: x, y, width, height (screen points). */
+YORE_EXPORT int ys_window_rect(uint32_t w, double *out, size_t bytes) YORE_NOEXCEPT;
+/* out: display bounds x, y, w, h; usable bounds x, y, w, h; window scale. */
+YORE_EXPORT int ys_window_display(uint32_t w, double *out, size_t bytes) YORE_NOEXCEPT;
+YORE_EXPORT int ys_window_set_title(uint32_t w, const uint8_t *title, size_t bytes) YORE_NOEXCEPT;
+/* parent 0: none. modal needs a parent. */
+YORE_EXPORT int ys_window_set_parent(uint32_t w, uint32_t parent, int modal) YORE_NOEXCEPT;
 
 YORE_EXPORT uint32_t ys_effect_program(const char *vertex, const char *fragment) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_effect_buffer(uint32_t canvas, const float *vertices, size_t n) YORE_NOEXCEPT;

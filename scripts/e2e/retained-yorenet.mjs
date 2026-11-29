@@ -28,13 +28,13 @@ try {
         if (current !== "/Home" && !(await vfs.stat(current))) await vfs.mkdir(current);
       }
     };
-    await mkdirp("/Home/Library/Web/Public/assets");
-    await vfs.write("/Home/Library/Web/Public/index.html", {
+    await mkdirp("/Home/Library/web/Public/assets");
+    await vfs.write("/Home/Library/web/Public/index.html", {
       type: "webpage",
       name: "index.html",
       body: "<h1>Retained Tree</h1>",
     });
-    await vfs.write("/Home/Library/Web/Public/assets/site.css", {
+    await vfs.write("/Home/Library/web/Public/assets/site.css", {
       type: "text",
       name: "site.css",
       body: "body { color: navy; }",

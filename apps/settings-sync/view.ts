@@ -26,6 +26,7 @@ import {
   type SyncShare,
 } from "./store.ts";
 import { parseJoinParams } from "../../sdk/system/sync/invite.ts";
+import { folder } from "../../sdk/system/files.ts";
 
 export interface SyncView {
   refresh(): Promise<void>;
@@ -97,7 +98,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     if (!name) return;
     const picked = await openFolderDialog({
       title: "Folder to sync (Cancel = /Home/Sync/<name>)",
-      folder: "/Home",
+      folder: folder("home"),
       okLabel: "Use Folder",
     });
     try {

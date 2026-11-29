@@ -21,6 +21,7 @@ function installedApp(
   id: string,
   path: string,
   manifest: Omit<AppManifest, "module">,
+  source?: () => Promise<string>,
 ): AppManifest {
   const kind = madeKind(id, manifest.kind);
   const verbNames = Object.keys(manifest.verbs ?? {});
@@ -31,7 +32,7 @@ function installedApp(
         runtime.installedAppModule(
           id,
           kind,
-          runtime.installedAppProgram(path, manifest.label, folderOf(id), id),
+          runtime.installedAppProgram(path, manifest.label, folderOf(id), id, source),
         ),
       ),
     ...(verbNames.length
@@ -45,8 +46,14 @@ function installedApp(
   };
 }
 
-/** Every app entry comes from the same installed file; no parallel catalog. */
-export function installedWrapRows(path: string, project: ProjectDoc): Array<[string, AppManifest]> {
+/** Every app entry comes from the same installed file; no parallel catalog.
+ *  `source` reads the project's text at each launch when it is not a file at
+ *  `path` (a packaged app's resources); none reads `path` itself. */
+export function installedWrapRows(
+  path: string,
+  project: ProjectDoc,
+  source?: () => Promise<string>,
+): Array<[string, AppManifest]> {
   const icon = project.project.icon;
   const { app } = project.project;
   // The project claims one scheme, so one entry holds it: the window app
@@ -75,6 +82,6 @@ export function installedWrapRows(path: string, project: ProjectDoc): Array<[str
         : {}),
       installedPath: path,
     };
-    return [entry.id, installedApp(entry.id, path, manifest)];
+    return [entry.id, installedApp(entry.id, path, manifest, source)];
   });
 }

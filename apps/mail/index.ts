@@ -19,7 +19,7 @@ import type { AddressBookCard } from "../../sdk/system/contacts.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility, loadAppModule } from "../../sdk/system/apps.ts";
 import { emit as busEmit } from "../../sdk/system/bus.ts";
-import { moveToTrash, pathFor, removeById } from "../../sdk/system/files.ts";
+import { moveToTrash, pathFor, removeById, appDataFolder } from "../../sdk/system/files.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
   list as listFolder,
@@ -692,7 +692,7 @@ export function create(context: AppFactoryContext) {
       retirement.own(show());
       return;
     }
-    if (entry.path.startsWith("/Home/Library/Mail/Drafts/") && entry.id) {
+    if (entry.path.startsWith(`${appDataFolder("mail")}/Drafts/`) && entry.id) {
       retirement.own(openCompose({ draftId: entry.id }));
       return;
     }

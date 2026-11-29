@@ -4,7 +4,7 @@
 // Next/Close buttons.
 //
 // The checkbox is backed by the filesystem, not a pref: it's ticked iff an
-// alias to this app lives in /Home/Library/Startup (the folder startup.js
+// alias to this app lives in /Home/Library/startup (the folder startup.js
 // opens at boot). Ticking it writes that alias; unticking removes it. So the
 // box always reflects reality — delete the alias in Filer and the box
 // unticks, drop one in and it ticks. The alias targets `tips:startup` (the

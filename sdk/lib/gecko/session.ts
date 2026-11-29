@@ -74,8 +74,6 @@ const dbg = (...args: unknown[]) => {
 const POLL_MS = 500;
 const EVAL_TIMEOUT_MS = 20_000;
 const LOAD_TIMEOUT_MS = 60_000;
-/** Where a profile lives when the worker has no OPFS of its own. */
-const PROFILE_DIR = "/Home/Library/Gecko/Profile";
 
 /** A running Gecko. */
 export interface GeckoSession {
@@ -167,12 +165,14 @@ const CURSORS: Partial<Record<string, CanvasCursor>> = {
 /** The profile's files in the desktop's VFS, for a worker without OPFS. */
 async function profileOp(op: string, args: unknown[]): Promise<unknown> {
   const files = await import("../../system/files.ts");
+  // Where a profile lives when the worker has no OPFS of its own.
+  const profileDir = `${files.appDataFolder("gecko")}/Profile`;
   // Paths are relative to the profile; one that would leave it is refused.
   const at = (path: unknown) => {
     const parts = String(path).split("/").filter(Boolean);
     if (parts.some((part) => part === "." || part === ".." || part.includes("\\")))
       throw new Error(`profile: refused path ${String(path)}`);
-    return parts.length ? `${PROFILE_DIR}/${parts.join("/")}` : PROFILE_DIR;
+    return parts.length ? `${profileDir}/${parts.join("/")}` : profileDir;
   };
   const ensureDir = async (path: string) => {
     let current = "";

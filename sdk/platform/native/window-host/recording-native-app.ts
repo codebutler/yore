@@ -1,0 +1,326 @@
+// A recording stand-in for the native Skia app (`createApp`): its OS windows
+// remember what they were told, and a test pushes the events the OS would
+// send. For host tests on a machine with no window server.
+
+import type {
+  NativeCursor,
+  NativeHitRegion,
+  NativeScreenRect,
+  NativeSkiaApp,
+  NativeSkiaAppEvent,
+  NativeSkiaStatus,
+  NativeSkiaWindow,
+  NativeSkiaWindowOptions,
+} from "../skia/objects.ts";
+import type { SkiaTarget } from "../../renderer/skia-renderer-core.ts";
+
+/** The display's usable area every recorded window reports. */
+export const USABLE = { x: 0, y: 25, width: 1440, height: 875 } as const;
+
+/** One recorded OS window. */
+export class FakeOsWindow {
+  readonly ops: string[] = [];
+  rect: NativeScreenRect;
+  regions: readonly NativeHitRegion[] = [];
+  title = "";
+  revision = 1;
+  disposed = false;
+  /** Shown and not minimized: off screen, the OS has no drawable to present
+   *  into (`present()` answers false), as on macOS. */
+  onScreen = false;
+  /** Frames presented, or attempted while off screen. */
+  presents = 0;
+  /** The display it is on (a test moves it to another). */
+  display: { bounds: NativeScreenRect; usable: NativeScreenRect; scale: number } = {
+    bounds: { x: 0, y: 0, width: 1440, height: 900 },
+    usable: USABLE,
+    scale: 1,
+  };
+  /** Whether text input was last started (`textInput`) in it, and where
+   *  (the IME's area, in the window's points). */
+  textInputActive = false;
+  textInputRect: { left: number; top: number; width: number; height: number } | null = null;
+  /** Its backing scale: points to pixels (a display's). */
+  scale = 1;
+  /** The accessibility tree last published to it (JSON, "" when cleared),
+   *  and how VoiceOver asks for an element's frame. */
+  accessibility = "";
+  accessibleFrame:
+    | ((
+        root: number,
+        widget: number,
+      ) => { left: number; top: number; width: number; height: number } | null)
+    | null = null;
+  /** The field VoiceOver was last told it edits (null: none). */
+  textAccessibility: unknown = null;
+  /** The documents printed through it, and what its print panel answers. */
+  readonly prints: { pdf: Uint8Array; title: string; landscape: boolean }[] = [];
+  printStatus: "pending" | "printed" | "cancelled" = "printed";
+  /** What `setParent` last made it: above `parent`, blocking its input
+   *  when `modal`. */
+  parented: { parent: NativeSkiaWindow | null; modal: boolean } | null = null;
+  constructor(
+    readonly options: NativeSkiaWindowOptions,
+    private readonly kit: SkiaTarget["kit"],
+    /** What the OS does as the window is asked to take the keyboard, shows
+     *  and goes: the key window moves (a popup menu takes it as it shows,
+     *  and gives it back to its parent as it goes). */
+    private readonly os: {
+      focused(window: FakeOsWindow): void;
+      shown(window: FakeOsWindow): void;
+      disposed(window: FakeOsWindow): void;
+      /** The pasteboard every window reads and writes. */
+      clipboard?: { text: string | null };
+    } = { focused() {}, shown() {}, disposed() {} },
+  ) {
+    // A popup's place is in its parent's coordinates, from its offset.
+    this.rect = options.offset
+      ? { ...options.offset, width: options.width, height: options.height }
+      : { x: 200, y: 200, width: options.width, height: options.height };
+  }
+  status(): NativeSkiaStatus {
+    const { width, height } = this.rect;
+    return {
+      geometry: {
+        geometry: { width, height, scale: this.scale },
+        surfacePixels: {
+          width: Math.ceil(width * this.scale),
+          height: Math.ceil(height * this.scale),
+        },
+      },
+      revision: this.revision,
+      submitted: 0,
+      completed: 0,
+      inFlight: 0,
+      presentedAt: 0,
+      presentedFrame: 0,
+      nativeNow: 0,
+      dark: false,
+      reducedMotion: true,
+      hidden: !this.onScreen,
+      focused: false,
+    };
+  }
+  /** The OS resized the window (the user, or a zoom). */
+  osResize(width: number, height: number) {
+    this.rect = { ...this.rect, width, height };
+    this.revision++;
+  }
+  /** The window moved to a display of another scale: its pixel size, and so
+   *  its geometry revision, changes (SDL's display-scale and pixel-size
+   *  events). */
+  osRescale(scale: number) {
+    this.scale = scale;
+    this.display = { ...this.display, scale };
+    this.revision++;
+  }
+  /** Like the real wrapper: a closed window refuses its peers. */
+  private alive() {
+    if (this.disposed) throw new Error("Native window disposed");
+  }
+  window(): NativeSkiaWindow {
+    const op = (name: string, onScreen?: boolean) => () => {
+      this.ops.push(name);
+      if (onScreen !== undefined) this.onScreen = onScreen;
+    };
+    const fake: Partial<NativeSkiaWindow> = {
+      poll: () => {
+        if (this.disposed) throw new Error("Native window disposed");
+        return this.status();
+      },
+      acquireFrame: (geometry) => {
+        const surface = this.kit.MakeSurface(
+          geometry.surfacePixels.width,
+          geometry.surfacePixels.height,
+        );
+        if (!surface) throw new Error("no surface");
+        return {
+          id: 0,
+          surface,
+          present: () => {
+            this.presents++;
+            return this.onScreen;
+          },
+          release: () => {
+            surface.dispose();
+          },
+        };
+      },
+      capture: () => {},
+      textInput: (rect, active = rect !== null) => {
+        this.textInputActive = active;
+        this.textInputRect = rect ? { ...rect } : null;
+      },
+      accessibilityTree: (json) => {
+        this.alive();
+        this.accessibility = json;
+      },
+      accessibilityTreeFrames: (frame) => {
+        this.alive();
+        this.accessibleFrame = frame;
+      },
+      textAccessibility: (snapshot) => {
+        this.alive();
+        this.textAccessibility = snapshot;
+      },
+      textAccessibilityGeometry: () => {
+        this.alive();
+      },
+      printPdf: (pdf, options) => {
+        this.alive();
+        this.prints.push({ pdf, title: options.title, landscape: options.landscape });
+      },
+      printStatus: () => this.printStatus,
+      readClipboardText: () => this.os.clipboard?.text ?? null,
+      writeClipboardText: (text) => {
+        if (this.os.clipboard) this.os.clipboard.text = text;
+        return true;
+      },
+      readClipboardHtml: () => null,
+      setHitRegions: (regions) => {
+        this.regions = regions;
+      },
+      minimize: op("minimize", false),
+      maximize: op("maximize"),
+      restore: op("restore", true),
+      raise: op("raise"),
+      show: () => {
+        op("show", true)();
+        this.os.shown(this);
+      },
+      hide: op("hide", false),
+      focus: () => {
+        this.ops.push("focus");
+        this.os.focused(this);
+      },
+      setRect: (rect) => {
+        this.ops.push(
+          `rect ${String(rect.x)},${String(rect.y)} ${String(rect.width)}x${String(rect.height)}`,
+        );
+        if (rect.width !== this.rect.width || rect.height !== this.rect.height) this.revision++;
+        this.rect = rect;
+      },
+      setParent: (parent, modal) => {
+        this.ops.push(modal ? "parent modal" : parent ? "parent" : "unparent");
+        this.parented = { parent, modal };
+      },
+      setTitle: (title) => {
+        this.title = title;
+      },
+      screenRect: () => this.rect,
+      displayBounds: () => this.display,
+      dispose: () => {
+        if (this.disposed) return;
+        this.disposed = true;
+        this.os.disposed(this);
+      },
+    };
+    // Only what the host and the renderer call is recorded.
+    return fake as NativeSkiaWindow;
+  }
+}
+
+/** A recording native app whose frames are `kit` raster surfaces. */
+export function recordingNativeApp(kit: SkiaTarget["kit"]) {
+  const windows: FakeOsWindow[] = [];
+  const handles = new Map<NativeSkiaWindow, FakeOsWindow>();
+  const queue: NativeSkiaAppEvent[] = [];
+  let key: FakeOsWindow | null = null;
+  /** What the app reports of macOS (dark mode, reduced motion, frontmost). */
+  const appStatus = { dark: false, reducedMotion: true, active: true };
+  /** Every cursor the app was asked to show, in order. */
+  const cursors: NativeCursor[] = [];
+  /** Every answer to a terminate request (app event 37), in order. */
+  const terminateReplies: boolean[] = [];
+  /** Every menu bar description the app was given (JSON), in order. */
+  const menus: string[] = [];
+  const handleOf = (fake: FakeOsWindow) => {
+    for (const [handle, each] of handles) if (each === fake) return handle;
+    throw new Error("unknown fake window");
+  };
+  /** The OS reports `kind` for `fake` (null: app-wide). */
+  const push = (
+    fake: FakeOsWindow | null,
+    kind: number,
+    fields: Record<number, number> = {},
+    text = "",
+  ) => {
+    const values = new Float64Array(16);
+    values[0] = kind;
+    for (const [index, value] of Object.entries(fields)) values[Number(index)] = value;
+    queue.push({ values, text, window: fake ? handleOf(fake) : null });
+  };
+  // Like the OS, a focus request takes the key window from the one that had
+  // it: focus lost there, then focus gained here.
+  const focused = (fake: FakeOsWindow) => {
+    if (key === fake) return;
+    if (key && !key.disposed) push(key, 10);
+    key = fake;
+    push(fake, 11);
+  };
+  /** The pasteboard: what the app last copied. */
+  const clipboard: { text: string | null } = { text: null };
+  const os = {
+    clipboard,
+    focused,
+    // A popup menu takes the keyboard as it shows (SDL_WINDOW_POPUP_MENU).
+    shown(fake: FakeOsWindow) {
+      if (fake.options.kind === "menu") focused(fake);
+    },
+    // ...and gives it back to its parent as it goes. A window's children
+    // (popups, and windows parented with setParent) close with it, as SDL
+    // closes them.
+    disposed(fake: FakeOsWindow) {
+      const handle = handleOf(fake);
+      for (const child of windows)
+        if (
+          !child.disposed &&
+          (child.options.parent === handle || child.parented?.parent === handle)
+        )
+          child.window().dispose();
+      if (key !== fake) return;
+      key = null;
+      const parent = fake.options.parent && handles.get(fake.options.parent);
+      if (parent && !parent.disposed) focused(parent);
+    },
+  };
+  const app: NativeSkiaApp = {
+    createWindow(options) {
+      const fake = new FakeOsWindow(options, kit, os);
+      const handle = fake.window();
+      windows.push(fake);
+      handles.set(handle, fake);
+      return handle;
+    },
+    events: () => queue.splice(0),
+    status: () => ({ ...appStatus }),
+    setCursor: (cursor) => {
+      cursors.push(cursor);
+      return true;
+    },
+    replyTerminate: (allow) => {
+      terminateReplies.push(allow);
+      return 1;
+    },
+    setMenu: (description) => {
+      menus.push(description);
+    },
+    dispose() {},
+  };
+  return {
+    app,
+    /** What `app.status()` answers: a test switches macOS to dark mode. */
+    appStatus,
+    cursors,
+    terminateReplies,
+    menus,
+    clipboard,
+    windows,
+    handleOf,
+    push,
+    /** The window the OS last made key, as a click on it would. */
+    focus(fake: FakeOsWindow) {
+      focused(fake);
+    },
+  };
+}

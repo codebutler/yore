@@ -1160,12 +1160,12 @@ System.print("after paint")
 frame.ping()
 System.print("after ping")`),
       ).toBe(0);
-      for (let i = 0; i < 100 && !vm.output().includes("ping"); i++) await tick();
+      for (let i = 0; i < 100 && !vm.output().split("\n").includes("ping"); i++) await tick();
       expect(vm.errors()).toEqual([]);
       expect(vm.output()).toBe("paint\nafter paint\nafter ping\nping\n");
       vm.reset();
       expect(await vm.interpret('fail = true\nframe.both()\nSystem.print("after both")')).toBe(0);
-      for (let i = 0; i < 100 && !vm.output().includes("ping"); i++) await tick();
+      for (let i = 0; i < 100 && !vm.output().split("\n").includes("ping"); i++) await tick();
       expect(vm.output()).toBe("after both\nping\n");
       expect(vm.errors().some((error) => error.message === "paint failed")).toBe(true);
       expect(settled.some((value) => value.failed !== null && value.early)).toBe(true);

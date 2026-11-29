@@ -128,6 +128,8 @@ await mock.module("../../files.ts", () => ({
   moveToTrash: (path) =>
     fixturePromise(() => absentPaths.add(path.slice(share.localRoot.length + 1))),
   readBlob: () => fixturePromise(() => new Blob()),
+  folder: () => "/Home",
+  appDataFolder: (/** @type {string} */ id) => `/Home/Library/${id}`,
   openWrite: () => fixturePromise(() => ({ write: async () => {}, close: async () => {} })),
   /** @param {string} path */
   stat: (path) => {

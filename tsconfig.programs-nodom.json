@@ -26,6 +26,7 @@
     "sdk/wren/**/*.tsx"
   ],
   "exclude": [
+    "shell/platforms/macos-app/**",
     "apps/**/*.test.ts",
     "apps/**/*.test.tsx",
     "shell/**/*.test.ts",

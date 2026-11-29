@@ -19,6 +19,7 @@ import {
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
   isWritablePath,
+  folder,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
@@ -125,10 +126,11 @@ const textWindowInstanceKey = createWindowInstanceKey<TextEntry>("text");
 // in a nested folder that doesn't exist yet.
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
+  const home = folder("home");
   let cur = "";
   for (const seg of parts) {
     cur += "/" + seg;
-    if (cur === "/Home") continue;
+    if (cur === home) continue;
     try {
       await vfsMkdir(cur);
     } catch (err) {
@@ -163,6 +165,7 @@ export function create() {
   }
 
   const textDocumentCfg: DocumentCfg = {
+    app: "text",
     type: "txt",
     appLabel: "Text",
     fileIcon: "px-file-text",

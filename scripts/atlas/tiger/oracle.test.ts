@@ -70,15 +70,15 @@ describe("composite router oracle, Middlesex", () => {
     }, 60_000);
 });
 
-// The committed statewide disc (test-fixtures/atlas-1992-ct.iso, all eight CT
+// The committed statewide disc (test-fixtures/atlas-1992-ct-street.iso, all eight CT
 // counties, built by scripts/atlas/build-tiger-edition.mjs): read as the
-// worker reads it, the exhaustive network rebuilt from every local tile.
+// worker reads it, the exhaustive network rebuilt from every street tile.
 // Far pairs are more than 30 km apart, so they cross counties; a leg over
 // the byte budget is approximate (labelled in the app), not a miss.
 describe("composite router oracle, statewide CT 1992 disc", () => {
   test("oracle on the statewide fixture", async () => {
     const iso = new Uint8Array(
-      readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso")),
+      readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct-street.iso")),
     );
     const { meta, fixture: fx } = await routingFixtureFromIso(iso);
     expect(meta.routing).toBe(1);

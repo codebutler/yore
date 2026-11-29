@@ -9,14 +9,14 @@ export const Midi = defineService("Midi", {
   module: "system/midi",
   wire: "system/midi.Midi",
   description: "A MIDI file's own tracks and notes, read without playing it.",
-  docs: '```wren\nimport "system/files" for Files\nimport "system/midi" for Midi\nvar song = Midi.parse(Files.readBlob("/Home/Music/theme.mid"))\nSystem.print(song.tracks.count > 0) //> true\n```',
+  docs: '```wren\nimport "system/files" for Files\nimport "system/midi" for Midi\nvar song = Midi.parse(Files.readBlob(Files.folder("music") + "/theme.mid"))\nSystem.print(song.tracks.count > 0) //> true\n```',
   methods: {
     parse: method(
       { bytes: t.bytes },
       t.value(MidiFile),
       "Reads a Standard MIDI File's tracks and notes, without playing it.",
       {
-        docs: 'Unwraps a RIFF/RMID container first, exactly like `Audio.synth().playSong`\ndoes before it plays the same bytes — parsing and playing the same file\nsee the same notes.\n\n```wren\nimport "system/files" for Files\nimport "system/midi" for Midi\nvar song = Midi.parse(Files.readBlob("/Home/Music/theme.mid"))\nvar first = song.tracks[0].notes[0]\nSystem.print(first.note >= 0 && first.note <= 127) //> true\n```',
+        docs: 'Unwraps a RIFF/RMID container first, exactly like `Audio.synth().playSong`\ndoes before it plays the same bytes — parsing and playing the same file\nsee the same notes.\n\n```wren\nimport "system/files" for Files\nimport "system/midi" for Midi\nvar song = Midi.parse(Files.readBlob(Files.folder("music") + "/theme.mid"))\nvar first = song.tracks[0].notes[0]\nSystem.print(first.note >= 0 && first.note <= 127) //> true\n```',
       },
     ),
   },

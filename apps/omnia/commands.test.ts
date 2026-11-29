@@ -8,6 +8,7 @@ import {
   bindFileSystem,
   type FileSystemHost,
 } from "../../sdk/system/files/internal/files-binding.ts";
+import { vfsAppDataFolder } from "../../sdk/system/files/internal/vfs-folders.ts";
 import { buildOmniaView } from "./view.ts";
 
 // Home asks whether the corpus disc is installed (a VFS stat); an empty
@@ -16,6 +17,7 @@ let unbind = () => {};
 beforeAll(() => {
   unbind = bindFileSystem({
     stat: () => fixturePromise(() => null),
+    appDataFolder: vfsAppDataFolder,
     invalidate() {},
   } as unknown as FileSystemHost);
 });

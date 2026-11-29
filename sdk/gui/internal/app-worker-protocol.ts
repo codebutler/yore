@@ -274,6 +274,12 @@ export interface InitEnvironment {
   readonly storage: readonly (readonly [string, string])[];
   /** The method names of the process VFS, for the files proxy. */
   readonly vfsMethods: readonly string[];
+  /** The page filesystem's named folders (each FolderName → its path, or
+   *  null where it has none), so `files.folder` answers synchronously. */
+  readonly folders: Readonly<Record<string, string | null>>;
+  /** The folder app data folders are in (`appDataFolder(id)` is
+   *  `<root>/<id>`); null when the page's filesystem keeps none. */
+  readonly appDataRoot: string | null;
 }
 
 export type MainMessage =

@@ -40,7 +40,7 @@ import { acquireResourceLock, type ResourceLock } from "../system/locks.ts";
 import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
-  LINUX_ROOT,
+  linuxRoot,
   acknowledgeGuestBootExport,
   advertiseGuestBootDurability,
   archiveGuestBootMirror,
@@ -260,7 +260,7 @@ export function createKernelService(
   }
 
   function isBootExportPath(path: string) {
-    return path.includes(`${LINUX_ROOT}/boot/`);
+    return path.includes(`${linuxRoot()}/boot/`);
   }
 
   async function reportInstallingProgress(mode: LinuxMode) {

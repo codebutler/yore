@@ -243,7 +243,7 @@ await page.evaluate(async () => {
     stat: vfs.stat,
     mkdirp,
     write: vfs.write,
-    mountIso: () => Promise.resolve(`/Home/Library/Discs/${entry.isoName}`),
+    mountIso: () => Promise.resolve(`/Home/Library/packages/Discs/${entry.isoName}`),
     verify: verifyBytes,
     ui: {
       chooseComponents(o) {

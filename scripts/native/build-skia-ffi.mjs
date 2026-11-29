@@ -58,6 +58,10 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "file-drag.mm",
     "file-receive.h",
     "file-receive.mm",
+    "../macos/file-panels.h",
+    "../macos/file-panels.mm",
+    "../macos/menu-bar.h",
+    "../macos/menu-bar.mm",
     "text-accessibility.h",
     "text-accessibility.mm",
     "accessibility-tree.h",
@@ -124,6 +128,8 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     join(native, "file-drag.mm"),
     join(native, "file-receive.mm"),
     join(native, "print.mm"),
+    join(native, "../macos/file-panels.mm"),
+    join(native, "../macos/menu-bar.mm"),
     join(native, "text-accessibility.mm"),
     join(native, "accessibility-tree.mm"),
     join(native, "../macos-helper/native-input-sdl.cc"),
@@ -151,6 +157,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "AVFoundation",
     "CoreVideo",
     "Vision",
+    "UniformTypeIdentifiers",
   ])
     args.push("-framework", framework);
   args.push("-Wl,-install_name," + library, "-o", temporaryLibrary);

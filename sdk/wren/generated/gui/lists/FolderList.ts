@@ -11,12 +11,14 @@ export const FolderList = defineClass("FolderList", {
   wire: "gui/lists.FolderList",
   description:
     "The folders from the root down to the open folder, then the folders inside it, indented, for the user to open: double-clicking a row opens that folder, and `onChange` reports it. Pair it with a FileList by setting the list's `folder` from `onChange`.",
-  docs: '```wren\nimport "gui/lists" for FolderList, FileList\nvar files = FileList.new("/Home")\nvar folders = FolderList.new("/Home").onChange {|e| files.folder = e.folder }\nSystem.print(folders.folder) //> /Home\n```',
+  docs: '```wren\nimport "gui/lists" for FolderList, FileList\nimport "system/files" for Files\nvar files = FileList.new(Files.folder("home"))\nvar folders = FolderList.new(Files.folder("home")).onChange {|e| files.folder = e.folder }\nSystem.print(folders.folder) //> /Home\n```',
   extends: Widget,
   constructors: {
-    new: ctor({ folder: t.optional(t.string) }, "Makes a list that opens that folder.", {
-      host: true,
-    }),
+    new: ctor(
+      { folder: t.optional(t.string) },
+      'Makes a list that opens that folder (a path, or a named folder such as "home", the default).',
+      { host: true },
+    ),
   },
   props: {
     folder: prop(
@@ -38,7 +40,11 @@ export const FolderList = defineClass("FolderList", {
       "Opens that folder: its ancestors and the folders inside it are listed.",
       { fluent: true, nowait: true },
     ),
-    getFolder: method({}, t.string, "The open folder."),
+    getFolder: method(
+      {},
+      t.string,
+      "The open folder: its path, or a named folder's name while the list is on no host that knows where it is.",
+    ),
     reload: method(
       {},
       t.void,

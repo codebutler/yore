@@ -1,26 +1,17 @@
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync } from "node:zlib";
 import { tigerMeta } from "../../../apps/atlas/editions.ts";
-import {
-  encodeGraph,
-  encodeTiles,
-  TILE_DEG,
-  tileChains,
-  type HighwayRow,
-  type PlacesFile,
-} from "../../../apps/atlas/tiger/format.ts";
-import { layerChains } from "../../../apps/atlas/tiger/topology.ts";
+import { type HighwayRow, type PlacesFile } from "../../../apps/atlas/tiger/format.ts";
 import { atIndex } from "../../../apps/atlas/must.ts";
 import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
 import { decodeGraph3, encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";
 import { LINE_LEVELS, openLines } from "../../../apps/atlas/tiger/lines.ts";
 import { openStreetStore, type StreetClass } from "../../../apps/atlas/tiger/streets.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
-import { countyPass, memoryBuckets, mergeRecords, topoOf } from "./buckets.ts";
 import { assembleCounty } from "./county.ts";
 import {
   BUCKET_GC_GROWTH,
@@ -37,7 +28,6 @@ import {
 } from "./disc.ts";
 import { ctFiles } from "./fixture.ts";
 import { sortLandmarks } from "./find.ts";
-import { buildGraph } from "./graph-build.ts";
 import { memoryStreetDisc } from "./street-fixture.ts";
 import { STREET_DP_METERS } from "./quantize.ts";
 import { deflateRaw9 } from "./street-pass.ts";
@@ -46,109 +36,6 @@ const OPTS = { bucketDeg: 0.1, tileDeg: 0.05 };
 const root = mkdtempSync(join(tmpdir(), "tiger-disc-test-"));
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
-});
-
-describe("disc build stages", () => {
-  test("spooled local.bin and graph equal the in-memory encoders; Find files", () => {
-    const work = join(root, "work");
-    const disc = join(root, "disc");
-    const b = new TigerDiscBuild({ year: 2006, work, ...OPTS });
-    b.addCounty("09", "007", ctFiles(2006));
-    expect(b.endCounties()).toEqual({});
-    const r = b.buildRouting(disc, ["09"]);
-
-    const p = countyPass(assembleCounty(ctFiles(2006), 2006, "09", "007"), "09", "007", OPTS);
-    const whole = layerChains(mergeRecords(memoryBuckets([p]).all()).map(topoOf)).sort(
-      (a, c) => a.tlid - c.tlid,
-    );
-    const gz = (x: Uint8Array): Uint8Array => gzipSync(x, { level: 9 });
-    const local = readFileSync(join(disc, "routing", "local.bin"));
-    expect(new Uint8Array(local)).toEqual(encodeTiles(tileChains(whole, 0.05), gz));
-    const g = buildGraph(whole);
-    expect(new Uint8Array(readFileSync(join(disc, "routing", "graph.bin")))).toEqual(
-      encodeGraph(g.graph),
-    );
-    expect(new Uint8Array(readFileSync(join(disc, "routing", "graph-geom.bin")))).toEqual(g.geom);
-    expect(r.parts.local).toBe(local.length);
-    expect(r.addressStates).toEqual(["09"]);
-
-    const places = JSON.parse(
-      gunzipSync(readFileSync(join(disc, "places.json.gz"))).toString(),
-    ) as PlacesFile;
-    expect(places.counties["09007"]).toBe("Middlesex");
-    expect(
-      places.localities.find((l) => l.kind === "cousub" && l.name === "Clinton"),
-    ).toBeDefined();
-    expect(places.zips["06413"]).toBe("09");
-
-    const rows = JSON.parse(
-      gunzipSync(readFileSync(join(disc, "find", "highways.json.gz"))).toString(),
-    ) as HighwayRow[];
-    const i95 = requiredFixtureValue(
-      rows.find((x) => x.label === "I-95"),
-      'expected rows.find((x) => x.label === "I-95")',
-    );
-    expect(i95.id).toBe("I95:CT");
-    expect(i95.detail).toMatch(/^CT · \d+ mi$/);
-    expect(rows.find((x) => x.label === "CT 9")).toBeDefined();
-    // Interstates first, then US routes, then state routes, by number.
-    const kinds = rows.map((x) =>
-      x.label.startsWith("I-") ? 0 : x.label.startsWith("US") ? 1 : 2,
-    );
-    expect(kinds).toEqual([...kinds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
-    for (const x of rows) {
-      expect(x.lon).toBeGreaterThanOrEqual(x.extent[0]);
-      expect(x.lon).toBeLessThanOrEqual(x.extent[2]);
-    }
-  }, 60_000);
-
-  test("1992 county names lose their 'County'", () => {
-    const b = new TigerDiscBuild({ year: 1992, work: join(root, "w92"), ...OPTS });
-    b.addCounty("09", "007", ctFiles(1992));
-    const disc = join(root, "d92");
-    b.buildRouting(disc, ["09"]);
-    const places = JSON.parse(
-      gunzipSync(readFileSync(join(disc, "places.json.gz"))).toString(),
-    ) as PlacesFile;
-    expect(places.counties["09007"]).toBe("Middlesex");
-    expect(places.counties["09001"]).toBe("Fairfield");
-  }, 60_000);
-
-  test("the counties' order does not change a byte", () => {
-    // Middlesex filed twice, as two counties (every chain a duplicate across
-    // them): added in either order, every disc file is the same.
-    const build = (order: string[], tag: string): Map<string, Uint8Array> => {
-      const b = new TigerDiscBuild({ year: 2006, work: join(root, `w${tag}`), ...OPTS });
-      for (const c of order) b.addCounty("09", c, ctFiles(2006));
-      b.endCounties();
-      const disc = join(root, `d${tag}`);
-      b.buildRouting(disc, ["09", "44"]);
-      const out = new Map<string, Uint8Array>();
-      for (const f of [
-        "routing/local.bin",
-        "routing/graph.bin",
-        "routing/graph-geom.bin",
-        "address/09.bin",
-        "address/44.bin",
-        "places.json.gz",
-        "find/highways.json.gz",
-      ])
-        out.set(f, new Uint8Array(readFileSync(join(disc, f))));
-      const d = b.drawingInputs();
-      out.set("roads", new Uint8Array(readFileSync(d.roads)));
-      out.set("places", new Uint8Array(readFileSync(d.places)));
-      return out;
-    };
-    const a = build(["007", "009"], "a");
-    const b = build(["009", "007"], "b");
-    expect([...b.keys()]).toEqual([...a.keys()]);
-    for (const [f, bytes] of a)
-      expect(requiredFixtureValue(b.get(f), "expected b.get(f)")).toEqual(bytes);
-    // A state with no entries still gets a (valid, empty) shard.
-    expect(
-      requiredFixtureValue(a.get("address/44.bin"), 'expected a.get("address/44.bin")').length,
-    ).toBe(16);
-  }, 120_000);
 });
 
 /** Every file under `dir`, relative path → bytes. */
@@ -173,7 +60,6 @@ function streetBuild(
     work: join(root, `sw${tag}`),
     bucketDeg: o.bucketDeg ?? OPTS.bucketDeg,
     tileDeg: 0.05,
-    drawing: false,
   });
   for (const c of o.counties ?? ["007"]) b.addCounty("09", c, ctFiles(year));
   expect(b.endCounties()).toEqual({});
@@ -273,9 +159,6 @@ describe("street disc build", () => {
     const rows = JSON.parse(gunzipSync(get("find/highways.json.gz")).toString()) as HighwayRow[];
     expect(rows.find((x) => x.label === "I-95")?.id).toBe("I95:CT");
     expect(r.highways).toBe(rows.length);
-    // No pmtiles-format part.
-    for (const f of ["roads.pmtiles", "routing/local.bin", "routing/graph-geom.bin"])
-      expect(existsSync(join(disc, f))).toBe(false);
   }, 120_000);
 
   test("the counties' order does not change a byte (street)", () => {
@@ -341,6 +224,42 @@ describe("street disc build", () => {
     }
   }, 120_000);
 
+  test("Find files: Middlesex's places and its highway rows", () => {
+    const { files } = streetBuild("find");
+    const get = (f: string): Uint8Array => requiredFixtureValue(files.get(f), f);
+    const places = JSON.parse(gunzipSync(get("places.json.gz")).toString()) as PlacesFile;
+    expect(places.counties["09007"]).toBe("Middlesex");
+    expect(
+      places.localities.find((l) => l.kind === "cousub" && l.name === "Clinton"),
+    ).toBeDefined();
+    expect(places.zips["06413"]).toBe("09");
+    const rows = JSON.parse(gunzipSync(get("find/highways.json.gz")).toString()) as HighwayRow[];
+    const i95 = requiredFixtureValue(
+      rows.find((x) => x.label === "I-95"),
+      'expected rows.find((x) => x.label === "I-95")',
+    );
+    expect(i95.detail).toMatch(/^CT · \d+ mi$/);
+    expect(rows.find((x) => x.label === "CT 9")).toBeDefined();
+    // Interstates first, then US routes, then state routes, by number.
+    const kinds = rows.map((x) =>
+      x.label.startsWith("I-") ? 0 : x.label.startsWith("US") ? 1 : 2,
+    );
+    expect(kinds).toEqual([...kinds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+    for (const x of rows) {
+      expect(x.lon).toBeGreaterThanOrEqual(x.extent[0]);
+      expect(x.lon).toBeLessThanOrEqual(x.extent[2]);
+    }
+  }, 120_000);
+
+  test("1992 county names lose their 'County'", () => {
+    const { files } = streetBuild("c92", { year: 1992 });
+    const places = JSON.parse(
+      gunzipSync(requiredFixtureValue(files.get("places.json.gz"), "places")).toString(),
+    ) as PlacesFile;
+    expect(places.counties["09007"]).toBe("Middlesex");
+    expect(places.counties["09001"]).toBe("Fairfield");
+  }, 120_000);
+
   test("sortLandmarks rounds to 6 decimals, sorts by lon, lat, name and keeps a point filed twice once", () => {
     expect(
       sortLandmarks([
@@ -357,26 +276,11 @@ describe("street disc build", () => {
       { name: "B", lon: -72.123457, lat: 41.5 },
     ]);
   });
-
-  test("the pmtiles build's places.json.gz has no landmarks; both formats count the same address ranges", () => {
-    const b = new TigerDiscBuild({ year: 2006, work: join(root, "wpm"), ...OPTS });
-    b.addCounty("09", "007", ctFiles(2006));
-    b.endCounties();
-    const disc = join(root, "dpm");
-    const legacy = b.buildRouting(disc, ["09"]);
-    const street = streetBuild("pm");
-    expect(street.r.addressEntries).toEqual(legacy.addressEntries);
-    expect(street.r.pass.chains - street.r.pass.drawnOnly).toBe(legacy.buckets.chains);
-    const places = JSON.parse(
-      gunzipSync(readFileSync(join(disc, "places.json.gz"))).toString(),
-    ) as PlacesFile;
-    expect("landmarks" in places).toBe(false);
-  }, 60_000);
 });
 
 test("a bucket the disk lost a write in fails the street pass naming it (run 44864338132)", () => {
   const work = join(root, "swlost");
-  const b = new TigerDiscBuild({ year: 2006, work, ...OPTS, drawing: false });
+  const b = new TigerDiscBuild({ year: 2006, work, ...OPTS });
   b.addCounty("09", "007", ctFiles(2006));
   expect(b.endCounties()).toEqual({});
   const name = requiredFixtureValue(readdirSync(join(work, "buckets"))[0], "a bucket file");
@@ -476,20 +380,6 @@ describe("discMeta → tigerMeta", () => {
     expect(over.ok).toBe(false);
     expect(over.line).toBe("is 681574401 bytes, over the 650 MiB CD (681,574,400)");
     expect(cdVerdict(681_574_401, true).ok).toBe(true);
-  });
-
-  test("a pmtiles disc's meta reads back as a pmtiles TigerMeta", () => {
-    expect(roundTrip(discMeta({ ...base, format: "pmtiles", tileDeg: TILE_DEG }))).toEqual({
-      format: "pmtiles",
-      year: 1992,
-      graph: DISC_PATHS.graph,
-      graphGeom: DISC_PATHS.graphGeom,
-      local: DISC_PATHS.local,
-      places: DISC_PATHS.places,
-      highways: DISC_PATHS.highways,
-      address: DISC_PATHS.address,
-      states: ["09", "44"],
-    });
   });
 });
 

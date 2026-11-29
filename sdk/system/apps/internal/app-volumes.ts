@@ -5,7 +5,16 @@ import type { Mount } from "../../files/internal/mount-table.ts";
 import type { FileEntry } from "../../files/internal/entries.ts";
 import type { CategorizedApp } from "./app-categories.ts";
 import { nativeFileVolumes, type NativeFileCatalog } from "./native-file-volume.ts";
-import { installedStorePath } from "../installed-paths.ts";
+import { installedAppsRoot, installedStorePath } from "../installed-paths.ts";
+import { vfsAppDataFolder, vfsFolder } from "../../files/internal/vfs-folders.ts";
+
+// These volumes are part of the Yore VFS: the installed copies are read
+// straight from its Home mount, so the store is located by the VFS's own
+// folder table (the filesystem is not bound yet while the mounts are built).
+function storedInHome(folder: string): string {
+  const root = installedAppsRoot(vfsAppDataFolder("apps"));
+  return installedStorePath(folder, root).slice(vfsFolder("home").length);
+}
 
 export interface BundledWap {
   readonly path: string;
@@ -36,7 +45,7 @@ export function appVolumes(
   };
   const extraApps = async (sub: string): Promise<FileEntry[]> => {
     const folder = `/Apps${sub === "/" ? "" : sub}`;
-    const stored = installedStorePath(folder).slice("/Home".length);
+    const stored = storedInHome(folder);
     const installed = await userFs.list(stored).catch(() => []);
     const bundled = bundledWaps.filter(
       (item) => item.path.slice(0, item.path.lastIndexOf("/")) === folder,
@@ -79,7 +88,7 @@ export function appVolumes(
   };
   const dynamicApps = async (sub: string): Promise<FileEntry[] | null> => {
     const folder = `/Apps${sub === "/" ? "" : sub}`;
-    const stored = installedStorePath(folder).slice("/Home".length);
+    const stored = storedInHome(folder);
     if ((await userFs.stat(stored))?.type !== "folder") return null;
     return extraApps(sub);
   };

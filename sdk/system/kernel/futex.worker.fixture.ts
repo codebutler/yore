@@ -7,6 +7,7 @@ import { SyncVfsClient } from "./futex.ts";
 import { VfsError } from "./internal/wasi/sync-vfs.ts";
 
 let fs: SyncVfsClient | null = null;
+let home = "";
 const dec = new TextDecoder();
 const enc = new TextEncoder();
 
@@ -18,6 +19,8 @@ self.onmessage = (e: MessageEvent<unknown>) => {
     "sab" in msg &&
     msg.sab instanceof SharedArrayBuffer
   ) {
+    // The test names the folder its filesystem serves as home.
+    if ("home" in msg && typeof msg.home === "string") home = msg.home;
     fs = new SyncVfsClient(msg.sab, {
       onGo: () => {
         postMessage("go");
@@ -38,38 +41,38 @@ self.onmessage = (e: MessageEvent<unknown>) => {
 export type ScenarioResult = ReturnType<typeof runScenario>;
 
 function runScenario(fs: SyncVfsClient) {
-  const homeStat = fs.stat("/Home");
-  const names = fs.list("/Home").map((d) => `${d.name}:${d.type}`);
+  const homeStat = fs.stat(home);
+  const names = fs.list(home).map((d) => `${d.name}:${d.type}`);
 
   // Unknown-working-set walk: read every file we discover at runtime (the
   // find/grep -r case prefetch can't serve). Proves reads are lazy + live.
   const files: Record<string, string> = {};
-  for (const d of fs.list("/Home")) {
-    if (d.type === "file") files[d.name] = dec.decode(fs.read(`/Home/${d.name}`, 0));
+  for (const d of fs.list(home)) {
+    if (d.type === "file") files[d.name] = dec.decode(fs.read(`${home}/${d.name}`, 0));
   }
 
-  const wrote = fs.write("/Home/new.txt", 0, enc.encode("written"));
-  const newReadBack = dec.decode(fs.read("/Home/new.txt", 0));
+  const wrote = fs.write(`${home}/new.txt`, 0, enc.encode("written"));
+  const newReadBack = dec.decode(fs.read(`${home}/new.txt`, 0));
 
-  fs.mkdir("/Home/sub");
+  fs.mkdir(`${home}/sub`);
   const afterMkdir = fs
-    .list("/Home")
+    .list(home)
     .map((d) => d.name)
     .sort();
 
-  fs.remove("/Home/new.txt");
-  const afterRemoveStat = fs.stat("/Home/new.txt");
+  fs.remove(`${home}/new.txt`);
+  const afterRemoveStat = fs.stat(`${home}/new.txt`);
 
   let readErr: string;
   let mkdirErr: string;
   try {
-    fs.read("/Home/nope");
+    fs.read(`${home}/nope`);
     readErr = "no-throw";
   } catch (err) {
     readErr = err instanceof VfsError ? err.code : String(err);
   }
   try {
-    fs.mkdir("/Home");
+    fs.mkdir(home);
     mkdirErr = "no-throw";
   } catch (err) {
     mkdirErr = err instanceof VfsError ? err.code : String(err);

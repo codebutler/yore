@@ -111,8 +111,9 @@ export interface PageDocOptions {
  * @example
  * ```wren
  * import "lib/markdown" for Markdown
- * System.print(Markdown.isHtmlPath("/Home/Site/index.html")) //> true
- * System.print(Markdown.isHtmlPath("/Home/Site/about.md")) //> false
+ * import "system/files" for Files
+ * System.print(Markdown.isHtmlPath(Files.folder("site") + "/index.html")) //> true
+ * System.print(Markdown.isHtmlPath(Files.folder("site") + "/about.md")) //> false
  * ```
  */
 export function isHtmlPath(path: string): boolean {

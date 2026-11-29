@@ -253,6 +253,133 @@ export interface NativeMetalTestHooks {
   /** RGBA of (x, y) in the last drawable a present copied into, once its
    * present buffer has completed. Throws when nothing was presented. */
   drawablePixel(x: number, y: number): number[];
+  /** What the window's hit test answers SDL at (x, y), window points. */
+  hitTest(x: number, y: number): NativeHitRegionKind;
+}
+/** A resizing edge or corner of a window. */
+export type NativeResizeEdge =
+  | "top-left"
+  | "top"
+  | "top-right"
+  | "right"
+  | "bottom-right"
+  | "bottom"
+  | "bottom-left"
+  | "left";
+export type NativeHitRegionKind = "normal" | "drag" | NativeResizeEdge;
+/** One hit region, window points (`NativeSkiaWindow.setHitRegions`). */
+export interface NativeHitRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly kind: NativeHitRegionKind;
+}
+export interface NativeScreenRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+// SDL_HitTestResult order.
+const HIT_REGION_KINDS: readonly NativeHitRegionKind[] = [
+  "normal",
+  "drag",
+  "top-left",
+  "top",
+  "top-right",
+  "right",
+  "bottom-right",
+  "bottom",
+  "bottom-left",
+  "left",
+];
+
+/** How an app window is made (`NativeSkiaApp.createWindow`). A `menu` or
+ *  `tooltip` is a popup child of `parent` at `offset` in its points; any other
+ *  window with a `parent` stays above it. */
+export interface NativeSkiaWindowOptions {
+  readonly width: number;
+  readonly height: number;
+  readonly borderless?: boolean;
+  readonly resizable?: boolean;
+  readonly kind?: "normal" | "utility" | "menu" | "tooltip";
+  readonly parent?: NativeSkiaWindow;
+  readonly offset?: { readonly x: number; readonly y: number };
+  readonly hidden?: boolean;
+}
+/** An app event and the window it belongs to (null: app-wide, such as quit
+ *  or a gamepad). */
+export interface NativeSkiaAppEvent extends NativeSkiaEvent {
+  readonly window: NativeSkiaWindow | null;
+}
+/** One native app with many windows (metal.mm MetalApp). */
+export interface NativeSkiaApp {
+  createWindow(options: NativeSkiaWindowOptions): NativeSkiaWindow;
+  /** Every queued event of every window, in arrival order. */
+  events(): NativeSkiaAppEvent[];
+  /** The system's appearance and whether this app is frontmost. */
+  status(): { dark: boolean; reducedMotion: boolean; active: boolean };
+  /** Shows `cursor` over whichever of the app's windows the pointer is in
+   *  (one cursor per process, SDL's); true once SDL shows it. */
+  setCursor(cursor: NativeCursor): boolean;
+  /** Answers the terminate requests waiting now (app event 37: the Dock's
+   *  Quit, a logout): `allow` lets the quit go on, false cancels it (a
+   *  logout stops). How many were waiting. */
+  replyTerminate(allow: boolean): number;
+  /** Makes the macOS menu bar the description's (JSON:
+   *  `sdk/platform/native/macos/menu-bar.ts`). Choosing an item queues app
+   *  event 38 with its command id as the text; a key-down the menu bar takes
+   *  (a key equivalent) is not also queued as a window's key. */
+  setMenu(description: string): void;
+  /** Test-only; see NativeAppMenuTestHooks. Absent unless the app was made
+   *  with failure stage 5. */
+  readonly menuTestHooks?: NativeAppMenuTestHooks;
+  /** Destroys its windows, then the app. */
+  dispose(): void;
+}
+
+/** A key press as the system delivers it (`NativeAppMenuTestHooks.press`). */
+export interface NativeTestKeyPress {
+  readonly window: NativeSkiaWindow;
+  /** SDL's scancode and macOS's virtual key code of the key. */
+  readonly scancode: number;
+  readonly keyCode: number;
+  /** The characters the key types, its modifiers aside. */
+  readonly characters: string;
+  readonly modifiers: readonly ("cmd" | "shift" | "alt" | "ctrl")[];
+  /** SDL's key-down alone: no NSEvent, so the menu bar never sees it. */
+  readonly sdlOnly?: boolean;
+}
+
+/** Test-only menu bar hooks (metal.mm `ys_app_menu_test`). */
+export interface NativeAppMenuTestHooks {
+  /** NSApp's main menu as JSON, AppKit's own items included. */
+  snapshot(): string;
+  /** Chooses the item at `path` (indices from the main menu down) as a click
+   *  would; false when there is none or it is disabled. */
+  choose(path: readonly number[]): boolean;
+  /** SDL's key-down for `window`, then the key's NSEvent through NSApp,
+   *  where the menu bar's key equivalents take it. */
+  press(key: NativeTestKeyPress): void;
+}
+
+/** A pointer cursor the app shows: an SDL_SystemCursor, none, or straight
+ *  RGBA pixels (at most 256 x 256) with the hotspot inside them. */
+export type NativeCursor =
+  | { readonly type: "system"; readonly id: number }
+  | { readonly type: "hidden" }
+  | {
+      readonly type: "image";
+      readonly rgba: Uint8Array;
+      readonly width: number;
+      readonly height: number;
+      readonly hotX: number;
+      readonly hotY: number;
+    };
+interface NativeAppMembership {
+  adopt(handle: number, window: NativeSkiaWindow): void;
+  forget(handle: number): void;
 }
 
 export interface NativeSkiaWindow {
@@ -285,7 +412,32 @@ export interface NativeSkiaWindow {
   resize(width: number, height: number): void;
   capture(value: boolean): void;
   relativeMouse(value: boolean): void;
-  windowInfo(): { id: number; left: number; top: number };
+  /** The OS window's number, content origin (screen points) and title. */
+  windowInfo(): { id: number; left: number; top: number; title: string };
+  /** Where SDL's hit test sends a press: a drag region moves the window, a
+   *  resize edge resizes it; first match wins, normal elsewhere. */
+  setHitRegions(regions: readonly NativeHitRegion[]): void;
+  /** To the Dock. Window operations are asynchronous: `poll().hidden` and the
+   *  app's events follow. */
+  minimize(): void;
+  maximize(): void;
+  restore(): void;
+  /** To the front without activating the app. */
+  raise(): void;
+  show(): void;
+  hide(): void;
+  /** The key window of the active app. */
+  focus(): void;
+  /** The content area, screen points (top-left origin). */
+  setRect(rect: NativeScreenRect): void;
+  /** The name the Dock and the Window menu show. */
+  setTitle(title: string): void;
+  /** Keeps this window above `parent` and moving with it (null: none);
+   *  `modal` blocks the parent's input and needs a parent. */
+  setParent(parent: NativeSkiaWindow | null, modal: boolean): void;
+  screenRect(): NativeScreenRect;
+  /** The window's display, screen points, and its scale. */
+  displayBounds(): { bounds: NativeScreenRect; usable: NativeScreenRect; scale: number };
   textInput(
     rect: { left: number; top: number; width: number; height: number } | null,
     active?: boolean,
@@ -665,6 +817,25 @@ export function createNativeSkiaFromBindings(
   let disposed = false;
   const resources = new Set<NativeResource>();
   const windows = new Set<NativeSkiaWindow>();
+  const apps = new Set<NativeSkiaApp>();
+  // Each live window's native handle, for an app's parent windows.
+  const windowHandles = new WeakMap<NativeSkiaWindow, () => number>();
+  // Parent and child windows: a child closes with its parent (natively too:
+  // SDL destroys a window's popups and parented windows with it).
+  const parentOf = new WeakMap<NativeSkiaWindow, NativeSkiaWindow>();
+  const childrenOf = new WeakMap<NativeSkiaWindow, Set<NativeSkiaWindow>>();
+  // Marks a window closed when the native host closed it with its parent.
+  const closedWithParent = new WeakMap<NativeSkiaWindow, () => void>();
+  function linkParent(child: NativeSkiaWindow, parent: NativeSkiaWindow | null) {
+    const previous = parentOf.get(child);
+    if (previous) childrenOf.get(previous)?.delete(child);
+    parentOf.delete(child);
+    if (!parent) return;
+    parentOf.set(child, parent);
+    let children = childrenOf.get(parent);
+    if (!children) childrenOf.set(parent, (children = new Set()));
+    children.add(child);
+  }
   const srgb = Object.freeze({ nativeSkiaColorSpace: "sRGB" });
   function error(): Error {
     return new Error(s.ys_error());
@@ -1642,7 +1813,7 @@ export function createNativeSkiaFromBindings(
     // the library's build-time default.
     const outputTexture = (globalThis as { process?: { env?: Record<string, string | undefined> } })
       .process?.env?.YORE_METAL_OUTPUT_TEXTURE;
-    let h = allocated(
+    const h = allocated(
       s.ys_host_create(
         width,
         height,
@@ -1650,6 +1821,17 @@ export function createNativeSkiaFromBindings(
         (gpuTime ? 1 : 0) | (outputTexture === "1" ? 2 : outputTexture === "0" ? 4 : 0),
       ),
     );
+    return adoptWindow(h, failureStage === 5, null, null);
+  }
+  /** Wraps a native window handle. An app's window (`app`) reads its events
+   *  through the app and is destroyed with ys_window_destroy. */
+  function adoptWindow(
+    handle: number,
+    withTestHooks: boolean,
+    app: NativeAppMembership | null,
+    parent: NativeSkiaWindow | null,
+  ): NativeSkiaWindow {
+    let h = handle;
     // The output texture's surface, wrapped once per native handle: every
     // frame of one geometry revision hands the renderer this same object
     // (it keys its previous frame by the surface).
@@ -1695,15 +1877,23 @@ export function createNativeSkiaFromBindings(
       status(s.ys_host_test(h, op, x, y, out, out));
       return out;
     };
-    const testHooks: NativeMetalTestHooks | undefined =
-      failureStage === 5
-        ? Object.freeze({
-            dropNextDrawable: () => void hook(1),
-            failNextAcquire: () => void hook(2),
-            abandonContext: () => void hook(3),
-            drawablePixel: (x: number, y: number) => Array.from(hook(4, x, y)),
-          })
-        : undefined;
+    const windowOp = (op: number) => {
+      assertWindow();
+      status(s.ys_window_op(h, op));
+    };
+    const testHooks: NativeMetalTestHooks | undefined = withTestHooks
+      ? Object.freeze({
+          dropNextDrawable: () => void hook(1),
+          failNextAcquire: () => void hook(2),
+          abandonContext: () => void hook(3),
+          drawablePixel: (x: number, y: number) => Array.from(hook(4, x, y)),
+          hitTest: (x: number, y: number) => {
+            const kind = HIT_REGION_KINDS[requiredNumberAt(hook(5, x, y), 0, "Native hit test")];
+            if (!kind) throw new Error("Unknown native hit test result");
+            return kind;
+          },
+        })
+      : undefined;
     const window: NativeSkiaWindow = {
       testHooks,
       importWorkerSurface(surface) {
@@ -1818,25 +2008,8 @@ export function createNativeSkiaFromBindings(
       },
       events() {
         assertWindow();
-        const events: NativeSkiaEvent[] = [];
-        for (;;) {
-          const values = new Float64Array(16);
-          let text = new Uint8Array(256);
-          let result = status(s.ys_host_event(h, values, values, text, text));
-          if (!result) break;
-          if (result === 2) {
-            text = new Uint8Array(requiredNumberAt(values, 12, "Skia native output"));
-            result = status(s.ys_host_event(h, values, values, text, text));
-          }
-          if (result !== 1) throw new Error("Native event changed during transfer");
-          events.push({
-            values,
-            text: decoder.decode(
-              text.subarray(0, requiredNumberAt(values, 12, "Skia native output")),
-            ),
-          });
-        }
-        return events;
+        if (app) throw new Error("An app window's events are read from its app");
+        return drainEvents((values, text) => s.ys_host_event(h, values, values, text, text));
       },
       acquireFrame(expected) {
         assertWindow();
@@ -1941,12 +2114,90 @@ export function createNativeSkiaFromBindings(
       },
       windowInfo() {
         assertWindow();
-        const result = new Float64Array(3);
-        status(s.ys_host_window_info(h, result, result));
+        const result = new Float64Array(4);
+        let title = new Uint8Array(256);
+        status(s.ys_host_window_info(h, result, result, title, title));
+        if (requiredNumberAt(result, 3, "Skia native output") > title.length) {
+          title = new Uint8Array(requiredNumberAt(result, 3, "Skia native output"));
+          status(s.ys_host_window_info(h, result, result, title, title));
+        }
         return {
           id: requiredNumberAt(result, 0, "Skia native output"),
           left: requiredNumberAt(result, 1, "Skia native output"),
           top: requiredNumberAt(result, 2, "Skia native output"),
+          title: decoder.decode(
+            title.subarray(0, requiredNumberAt(result, 3, "Skia native output")),
+          ),
+        };
+      },
+      setHitRegions(regions) {
+        assertWindow();
+        const rects = new Float32Array(regions.length * 4);
+        const kinds = new Int32Array(regions.length);
+        regions.forEach((region, i) => {
+          rects.set([region.x, region.y, region.width, region.height], i * 4);
+          kinds[i] = HIT_REGION_KINDS.indexOf(region.kind);
+        });
+        status(s.ys_window_set_hit_regions(h, rects, rects, kinds, kinds));
+      },
+      minimize() {
+        windowOp(0);
+      },
+      maximize() {
+        windowOp(1);
+      },
+      restore() {
+        windowOp(2);
+      },
+      raise() {
+        windowOp(3);
+      },
+      show() {
+        windowOp(4);
+      },
+      hide() {
+        windowOp(5);
+      },
+      focus() {
+        windowOp(6);
+      },
+      setRect(rect) {
+        assertWindow();
+        status(
+          s.ys_window_set_rect(
+            h,
+            Math.round(rect.x),
+            Math.round(rect.y),
+            Math.round(rect.width),
+            Math.round(rect.height),
+          ),
+        );
+      },
+      setTitle(title) {
+        assertWindow();
+        if (title.includes("\0")) throw new Error("Window title contains NUL");
+        const bytes = encoder.encode(title);
+        status(s.ys_window_set_title(h, bytes, bytes));
+      },
+      setParent(parent, modal) {
+        assertWindow();
+        status(s.ys_window_set_parent(h, parent ? handleOfWindow(parent) : 0, modal ? 1 : 0));
+        linkParent(window, parent);
+      },
+      screenRect() {
+        assertWindow();
+        const v = new Float64Array(4);
+        status(s.ys_window_rect(h, v, v));
+        return rectAt(v, 0);
+      },
+      displayBounds() {
+        assertWindow();
+        const v = new Float64Array(9);
+        status(s.ys_window_display(h, v, v));
+        return {
+          bounds: rectAt(v, 0),
+          usable: rectAt(v, 4),
+          scale: requiredNumberAt(v, 8, "Skia native display"),
         };
       },
       textInput(rect, active = rect !== null) {
@@ -2119,22 +2370,52 @@ export function createNativeSkiaFromBindings(
       },
       dispose() {
         if (!h) return;
+        // Children first: SDL destroys them with this window.
+        const errors: unknown[] = [];
+        for (const child of childrenOf.get(window) ?? [])
+          try {
+            child.dispose();
+          } catch (error) {
+            errors.push(error);
+          }
         // The output texture's handle holds the host: release it first.
         output?.dispose();
         output = null;
-        status(s.ys_host_close(h));
-        h = 0;
-        windows.delete(window);
-        workerImport?.close();
-        workerImport = null;
-        geometryCallback?.close();
-        geometryCallback = null;
-        frameCallback?.close();
-        frameCallback = null;
+        status(app ? s.ys_window_destroy(h) : s.ys_host_close(h));
+        // A child that could not close itself was closed with this window.
+        for (const child of childrenOf.get(window) ?? []) closedWithParent.get(child)?.();
+        forget();
+        if (errors.length) throw new AggregateError(errors, "Native child window cleanup failed");
         checkGeometryFailure();
       },
     };
+    /** Drops this window's local state once its native handle is closed. */
+    function forget() {
+      if (!h) return;
+      output?.dispose();
+      output = null;
+      app?.forget(h);
+      h = 0;
+      windows.delete(window);
+      linkParent(window, null);
+      workerImport?.close();
+      workerImport = null;
+      geometryCallback?.close();
+      geometryCallback = null;
+      frameCallback?.close();
+      frameCallback = null;
+    }
+    closedWithParent.set(window, () => {
+      for (const child of childrenOf.get(window) ?? []) closedWithParent.get(child)?.();
+      forget();
+    });
+    linkParent(window, parent);
     windows.add(window);
+    windowHandles.set(window, () => {
+      assertWindow();
+      return h;
+    });
+    app?.adopt(h, window);
     try {
       window.poll();
       return window;
@@ -2149,6 +2430,193 @@ export function createNativeSkiaFromBindings(
       }
       throw initializationError;
     }
+  }
+  /** Reads queued events through `take` (ys_host_event or ys_app_event). */
+  function drainEvents(
+    take: (values: Float64Array, text: Uint8Array) => number,
+  ): NativeSkiaEvent[] {
+    const events: NativeSkiaEvent[] = [];
+    for (;;) {
+      const values = new Float64Array(16);
+      let text = new Uint8Array(256);
+      let result = status(take(values, text));
+      if (!result) break;
+      if (result === 2) {
+        text = new Uint8Array(requiredNumberAt(values, 12, "Skia native output"));
+        result = status(take(values, text));
+      }
+      if (result !== 1) throw new Error("Native event changed during transfer");
+      events.push({
+        values,
+        text: decoder.decode(text.subarray(0, requiredNumberAt(values, 12, "Skia native output"))),
+      });
+    }
+    return events;
+  }
+  const windowKinds = { normal: 0, utility: 4, menu: 8, tooltip: 16 } as const;
+  /** An app of many windows sharing one Skia context and one event queue
+   *  (metal.mm MetalApp). One per process, beside no `createWindow` window.
+   *  `failureStage` as `createWindow`'s, applied to each window (5: test hooks). */
+  function createApp(failureStage = 0): NativeSkiaApp {
+    live();
+    let a = allocated(s.ys_app_create(failureStage));
+    const members = new Map<number, NativeSkiaWindow>();
+    const membership: NativeAppMembership = {
+      adopt: (handle, window) => void members.set(handle, window),
+      forget: (handle) => void members.delete(handle),
+    };
+    const statusValues = new Float64Array(3);
+    function assertApp() {
+      live();
+      if (!a) throw new Error("Native app disposed");
+    }
+    const empty = new Uint8Array(0);
+    function menuTestHooks(): NativeAppMenuTestHooks {
+      const input = (value: unknown) => encoder.encode(JSON.stringify(value));
+      return {
+        snapshot() {
+          assertApp();
+          let out = new Uint8Array(4096);
+          let result = status(s.ys_app_menu_test(a, 1, empty, empty, out, out));
+          if (result === 3) {
+            out = new Uint8Array(new DataView(out.buffer).getUint32(0, true));
+            result = status(s.ys_app_menu_test(a, 1, empty, empty, out, out));
+          }
+          if (result !== 1) throw new Error("Native menu snapshot changed during transfer");
+          const end = out.indexOf(0);
+          return decoder.decode(out.subarray(0, end < 0 ? out.length : end));
+        },
+        choose(path) {
+          assertApp();
+          const bytes = input(path);
+          return status(s.ys_app_menu_test(a, 2, bytes, bytes, empty, empty)) === 1;
+        },
+        press(key) {
+          assertApp();
+          const bytes = input({
+            window: handleOfWindow(key.window),
+            scancode: key.scancode,
+            keyCode: key.keyCode,
+            characters: key.characters,
+            modifiers: key.modifiers,
+            sdlOnly: key.sdlOnly === true,
+          });
+          status(s.ys_app_menu_test(a, 3, bytes, bytes, empty, empty));
+        },
+      };
+    }
+    const app: NativeSkiaApp = {
+      createWindow(options) {
+        assertApp();
+        const parent = options.parent ? handleOfWindow(options.parent) : 0;
+        const kind = options.kind ?? "normal";
+        if ((kind === "menu" || kind === "tooltip") && !options.parent)
+          throw new Error(`A ${kind} window needs a parent`);
+        const flags =
+          (options.borderless ? 1 : 0) |
+          (options.resizable ? 2 : 0) |
+          windowKinds[kind] |
+          (options.hidden ? 32 : 0);
+        const handle = allocated(
+          s.ys_window_create(
+            a,
+            options.width,
+            options.height,
+            flags,
+            parent,
+            options.offset?.x ?? 0,
+            options.offset?.y ?? 0,
+          ),
+        );
+        return adoptWindow(handle, failureStage === 5, membership, options.parent ?? null);
+      },
+      events() {
+        assertApp();
+        return drainEvents((values, text) => s.ys_app_event(a, values, values, text, text)).map(
+          (event) => {
+            const handle = requiredNumberAt(event.values, 15, "Skia native event window");
+            return { ...event, window: handle === 0 ? null : (members.get(handle) ?? null) };
+          },
+        );
+      },
+      status() {
+        assertApp();
+        status(s.ys_app_poll(a, statusValues, statusValues));
+        return {
+          dark: requiredNumberAt(statusValues, 0, "Skia native app status") !== 0,
+          reducedMotion: requiredNumberAt(statusValues, 1, "Skia native app status") !== 0,
+          active: requiredNumberAt(statusValues, 2, "Skia native app status") !== 0,
+        };
+      },
+      setCursor(cursor) {
+        assertApp();
+        const result =
+          cursor.type === "image"
+            ? s.ys_app_cursor(
+                a,
+                0,
+                cursor.rgba,
+                cursor.rgba,
+                cursor.width,
+                cursor.height,
+                cursor.hotX,
+                cursor.hotY,
+              )
+            : s.ys_app_cursor(
+                a,
+                cursor.type === "hidden" ? -1 : cursor.id,
+                empty,
+                empty,
+                0,
+                0,
+                0,
+                0,
+              );
+        status(result);
+        return result === 1;
+      },
+      replyTerminate(allow) {
+        assertApp();
+        const answered = s.ys_app_reply_terminate(a, allow ? 1 : 0);
+        status(answered);
+        return answered;
+      },
+      setMenu(description) {
+        assertApp();
+        const bytes = encoder.encode(description);
+        status(s.ys_app_set_menu(a, bytes, bytes));
+      },
+      ...(failureStage === 5 ? { menuTestHooks: menuTestHooks() } : {}),
+      dispose() {
+        if (!a) return;
+        const errors: unknown[] = [];
+        for (const window of members.values())
+          try {
+            window.dispose();
+          } catch (error) {
+            errors.push(error);
+          }
+        if (errors.length) throw new AggregateError(errors, "Native app window cleanup failed");
+        status(s.ys_app_close(a));
+        a = 0;
+        apps.delete(app);
+      },
+    };
+    apps.add(app);
+    return app;
+  }
+  function rectAt(values: Float64Array, at: number): NativeScreenRect {
+    return {
+      x: requiredNumberAt(values, at, "Skia native rect"),
+      y: requiredNumberAt(values, at + 1, "Skia native rect"),
+      width: requiredNumberAt(values, at + 2, "Skia native rect"),
+      height: requiredNumberAt(values, at + 3, "Skia native rect"),
+    };
+  }
+  function handleOfWindow(window: NativeSkiaWindow): number {
+    const handle = windowHandles.get(window);
+    if (!handle) throw new Error("Foreign native window");
+    return handle();
   }
   const effects: SkiaEffectMeshBackend = {
     program(vertex, fragment) {
@@ -2174,10 +2642,68 @@ export function createNativeSkiaFromBindings(
       );
     },
   };
+  /** The picked paths a finished file panel reports, `{"paths":[...]}`. */
+  function panelPaths(bytes: Uint8Array): string[] {
+    const end = bytes.indexOf(0);
+    const parsed: unknown = JSON.parse(
+      decoder.decode(bytes.subarray(0, end < 0 ? undefined : end)),
+    );
+    const paths: unknown =
+      parsed && typeof parsed === "object" && "paths" in parsed ? parsed.paths : null;
+    if (!Array.isArray(paths) || !paths.every((path) => typeof path === "string"))
+      throw new Error("File panel reported malformed paths");
+    return paths;
+  }
   return {
     kit,
     effects,
     createWindow,
+    createApp,
+    /** The host handle of one of this owner's windows: what a file panel
+     *  takes to open as a sheet on it (`openFilePanel`'s `host`). */
+    windowHandle(window: NativeSkiaWindow): number {
+      live();
+      return handleOfWindow(window);
+    },
+    /** Starts an Open or Save panel for a JSON request (built by
+     *  `sdk/platform/native/macos/file-panels.ts`): a sheet on the window
+     *  whose host handle is `host`, or free-standing when it is 0. One panel
+     *  at a time; poll `filePanelStatus`. */
+    openFilePanel(request: string, host = 0): void {
+      live();
+      const bytes = encoder.encode(request);
+      status(s.ys_host_file_panel_open(host, bytes, bytes));
+    },
+    /** The showing panel's outcome: `pending`, then the paths picked or
+     *  `cancelled`. Reading an outcome frees the slot for the next panel;
+     *  throws when no panel was opened. */
+    filePanelStatus():
+      | { readonly state: "pending" | "cancelled" }
+      | { readonly state: "picked"; readonly paths: string[] } {
+      live();
+      let out = new Uint8Array(16 * 1024);
+      for (;;) {
+        const value = status(s.ys_host_file_panel_status(out, out));
+        if (value === 0) return { state: "pending" };
+        if (value === 2) return { state: "cancelled" };
+        if (value === 1) return { state: "picked", paths: panelPaths(out) };
+        if (value !== 3) throw new Error(`Unknown file panel status ${String(value)}`);
+        out = new Uint8Array(new DataView(out.buffer).getUint32(0, true));
+      }
+    },
+    /** Closes the showing panel as if cancelled; false when none shows. */
+    cancelFilePanel(): boolean {
+      live();
+      return status(s.ys_host_file_panel_cancel()) === 1;
+    },
+    /** Moves an item to the Trash; its path there. */
+    trash(path: string): string {
+      live();
+      const bytes = encoder.encode(path);
+      const out = new Uint8Array(64 * 1024);
+      const length = status(s.ys_host_trash(bytes, bytes, out, out));
+      return decoder.decode(out.subarray(0, length));
+    },
     /** Replays GpuAttribution (metal.mm) over a scripted arrival order, for
      * tests: `["span", created, start, end]` or `["frame", id, markerStart,
      * markerEnd, presentStart, presentEnd, flushed, committed]`, seconds. */
@@ -2223,6 +2749,12 @@ export function createNativeSkiaFromBindings(
       for (const window of windows)
         try {
           window.dispose();
+        } catch (error) {
+          errors.push(error);
+        }
+      for (const app of apps)
+        try {
+          app.dispose();
         } catch (error) {
           errors.push(error);
         }

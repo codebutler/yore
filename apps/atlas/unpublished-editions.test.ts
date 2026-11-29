@@ -6,16 +6,27 @@
 // the timeline's ticks and Play must all treat them as not there (plan ruling
 // 10, amended: the PR may merge before publishing).
 
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
 import { resolvePackageEntry } from "../../sdk/system/packages/internal/channel.ts";
 import { publishedOf } from "../../sdk/system/packages/internal/status.ts";
-import { EDITIONS } from "./catalog.ts";
+import { ALL_EDITIONS } from "./catalog.ts";
 import { createDiscStatuses, type CatalogRow } from "./disc-status.ts";
 import { editionInEffect, shownEdition } from "./map-choice.ts";
 import { discPlayable, playableYears, playYears } from "./play.ts";
-import { editionCard, timelineMarks } from "./timeline.ts";
+import { editionCard } from "./timeline.ts";
+import { mapEntries } from "./map-picker.ts";
 import { encodeMap } from "./trip-file.ts";
+
+// The app asks for its folders by name: bind the VFS's answers.
+let releaseFolders = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 const NEW = ["atlas-1999", "atlas-2002", "atlas-2003", "atlas-2005"];
 /** What the host publishes today: a latest.json for the three old years. */
@@ -46,7 +57,7 @@ const host = ((url: string): Promise<Response> => {
  *  then its state from the installed disc's recorded version (status.ts). */
 async function catalog(installed: Record<string, number>): Promise<CatalogRow[]> {
   return Promise.all(
-    EDITIONS.map(async (e) => {
+    ALL_EDITIONS.map(async (e) => {
       const entry = await resolvePackageEntry(e.id, {
         getPackage,
         fetchImpl: host,
@@ -79,7 +90,7 @@ test("unpublished phase 1 editions never take effect, are never written, and nev
     release = r;
   });
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: async () => {
       await gate;
       return rows;
@@ -126,17 +137,17 @@ test("unpublished phase 1 editions never take effect, are never written, and nev
     "The 2005 First Edition survives only in a research archive that needs an account.",
   );
 
-  // Ticks: the new years are hollow, the installed ones solid, 2005 not hatched.
-  const marks = timelineMarks((id) => {
-    const st = discs.status(id)?.state;
-    return st === "current" || st === "stale";
-  });
-  for (const y of [1999, 2002, 2003, 2005])
-    expect(marks.filter((m) => m.value === y && m.tone !== "none")).toEqual([
-      { value: y, tone: "hollow", pageStop: true },
-    ]);
-  for (const y of [1992, 2000, 2006])
-    expect(marks.find((m) => m.value === y && m.tone !== "none")?.tone).toBe("solid");
+  // The Map drop-down: the new years are dim with nothing to install (not
+  // published), the installed ones are not dim.
+  const entries = mapEntries({ map: "year", year: 1992 }, (id) => discs.status(id)).filter(
+    (r) => "value" in r,
+  );
+  const row = (y: number) => entries.find((r) => "value" in r && r.value === `y:${String(y)}`);
+  for (const y of [1999, 2002, 2003, 2005]) {
+    expect(row(y)).toMatchObject({ muted: true });
+    expect(row(y)).not.toHaveProperty("trailingIcon");
+  }
+  for (const y of [1992, 2000, 2006]) expect(row(y)).not.toHaveProperty("muted");
 
   // Play steps only the published, installed years.
   const playable = discPlayable(discs);
@@ -151,7 +162,7 @@ test("published but not installed before it: the card is that edition's, with it
   // row itself offers nothing, and the map has no roads.
   const rows = await catalog({});
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;
@@ -159,7 +170,7 @@ test("published but not installed before it: the card is that edition's, with it
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
     cursor: "2002 Edition — not published yet; showing the 2000 Edition",
     supports: "Streets, addresses and directions",
-    size: "2.2 GB",
+    size: "2.3 GB",
     action: "Install",
     unavailable: null,
     note: null,
@@ -172,7 +183,7 @@ test("published but not installed before it: the card is that edition's, with it
   // A disc for an unpublished row that is already here counts as published.
   const sideloaded = await catalog({ "atlas-2002": 1 });
   const withDisc = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(sideloaded),
   });
   await withDisc.loaded;
@@ -185,7 +196,7 @@ test("published but not installed before it: the card is that edition's, with it
 /** Every row resolved against one host, nothing installed. */
 async function missingRows(fetchImpl: typeof fetch): Promise<CatalogRow[]> {
   return Promise.all(
-    EDITIONS.map(async (e): Promise<CatalogRow> => {
+    ALL_EDITIONS.map(async (e): Promise<CatalogRow> => {
       const entry = await resolvePackageEntry(e.id, { getPackage, fetchImpl });
       return {
         id: e.id,
@@ -202,13 +213,13 @@ test("nothing published and nothing installed: the slot reads Not published yet,
   const empty = (() => Promise.resolve(new Response("Not found", { status: 404 }))) as typeof fetch;
   const rows = await missingRows(empty);
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;
   const card = editionCard({ map: "year", year: 2002 }, (id) => discs.status(id));
   expect(card).toMatchObject({
-    heading: "No road map before 1992",
+    heading: "No road map before 1980",
     cursor: "2002 Edition — not published yet",
     unavailable: "Not published yet",
     action: null,
@@ -221,13 +232,13 @@ test("offline with nothing installed: nothing takes effect, nothing written, no 
   const rows = await missingRows(offline);
   for (const r of rows) expect(r.published).toBeNull();
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;
   expect(editionInEffect({ map: "year", year: 2002 }, discs.published)).toBeNull();
   expect(editionCard({ map: "year", year: 2002 }, (id) => discs.status(id))).toMatchObject({
-    heading: "No road map before 1992",
+    heading: "No road map before 1980",
     cursor: "2002 Edition — can't reach the package host",
     action: null,
     unavailable: "Can't reach the package host",
@@ -244,7 +255,7 @@ test("today's host before the Worker deploy: the new years are skipped like unpu
       : Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
   const rows = await missingRows(corsless);
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;

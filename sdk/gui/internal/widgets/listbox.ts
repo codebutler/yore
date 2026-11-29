@@ -6,6 +6,7 @@ import {
   SLIDE_MS,
   Z_BANDS,
   computePlacement,
+  floatingArea,
   slideFrom,
   type Placement,
   type ZBand,
@@ -227,14 +228,21 @@ export class Listbox extends Widget {
     if (this.#options.matchWidth) this.minW(raw.right - raw.left);
     this.flush();
     const size = this.measure();
-    const viewport = this.requireEnvironment().services.geometry.read();
-    const placed = computePlacement(
-      anchor,
+    // Inside the area it may lie in, in its own coordinates (`floatingArea`).
+    const viewport = floatingArea(this, this.requireEnvironment());
+    const inArea = computePlacement(
+      {
+        left: anchor.left - viewport.left,
+        right: anchor.right - viewport.left,
+        top: anchor.top - viewport.top,
+        bottom: anchor.bottom - viewport.top,
+      },
       size.width,
       size.height,
       this.#options.placement ?? "bottom-start",
       viewport,
     );
+    const placed = { left: inArea.left + viewport.left, top: inArea.top + viewport.top };
     flagLog(
       "yore.gui.listboxDebug",
       "listbox",

@@ -13,19 +13,15 @@
 #      against Census before any upload, scripts/atlas/tiger/build-oracle.mjs)
 #      or the Census archive itself — with our own readers (no GDAL), and
 #      build the disc's parts (scripts/atlas/build-tiger-edition.mjs --states
-#      all|<fips,fips> --format street|pmtiles). A record year reads the
+#      all|<fips,fips>). A record year reads the
 #      per-county RT/F5x files and classes roads by CFCC. A shapefile year
 #      reads, per county, the EDGES, FEATNAMES, ADDR and FACES layers (only
 #      FACES's .dbf), and per state its PLACE, COUSUB and COUNTY names, and
 #      classes roads by MTFCC; 2025, which UChicago lacks, always reads
 #      Census (scripts/atlas/tiger/vintage-params.ts resolves the source).
-#   2. pack data/atlas/_dist/atlas-<year>.iso. With `format` street (the
-#      default) that is the compact layout — streets.bin, graph.bin v3,
-#      lines.bin and v3 address shards, no tippecanoe — aimed at a 650 MiB
-#      CD. With `format` pmtiles it is the legacy layout (a tippecanoe
-#      roads.pmtiles + a format:"pmtiles" meta.json) that installed discs
-#      still read until every year is republished. A shapefile year builds
-#      the street format only: with pmtiles its first step fails.
+#   2. pack data/atlas/_dist/atlas-<year>.iso in the compact "street"
+#      layout — streets.bin, graph.bin v3, lines.bin and v3 address shards —
+#      aimed at a 650 MiB CD.
 #   3. (only with publish=true) upload it to R2 at
 #      pc-packages/atlas-<year>/<version>.iso, and
 #   4. (only with publish=true) publish the channel pointer
@@ -51,14 +47,12 @@
 # Heavy: "--states all" downloads ~3,200 county archives per record year and
 # ~13,000 layer files (about 24–25 GB) per shapefile year, so this is a
 # manual, long-running job (workflow_dispatch only). EVERY road class is
-# kept; both formats switch classes at the same zooms (apps/atlas/tiger/
+# kept; the map switches classes at fixed zooms (apps/atlas/tiger/
 # draw-zoom.ts): interstates nationwide, local streets once you zoom into a city.
 #
 # Memory: the lima runner capped a job at 4,500 MiB; the heavy runner now
-# has 8 GB. A national 2006 pmtiles build fits in a linux/arm64 container
-# with the 4,500 MiB cap (2026-11-17: cgroup anon peak 3,639 MiB, Bun
-# 3,637 MB at the graph build, 3,164 s, no OOM), and so does a national
-# 2010 street build at pool 6 (2026-11-20: anon peak 3,942 MiB, on Los
+# has 8 GB. A national 2010 street build fits in a linux/arm64 container
+# with the 4,500 MiB cap at pool 6 (2026-11-20: anon peak 3,942 MiB, on Los
 # Angeles in the county pass); see .claude/rules/disc-packages.md, "TIGER
 # build memory". Shapefile years run at ATLAS_POOL 4 (vintage-params.ts
 # says why; unmeasured). 1992, 1999, 2002, 2003 and 2005 SE, and every
@@ -115,11 +109,6 @@ on:
         type: choice
         options: ["uchicago", "census"]
         default: "uchicago"
-      format:
-        description: "Disc layout: street (compact, no tippecanoe) or pmtiles (the legacy layout, tippecanoe; record years only)"
-        type: choice
-        options: ["street", "pmtiles"]
-        default: "street"
       states:
         description: 'Which states to build: "all", or comma-separated FIPS codes (e.g. "09")'
         type: string
@@ -150,18 +139,6 @@ jobs:
         # job-level `if:` — a workflow using it fails to load.)
         year: ${{ fromJSON(inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006","2007","2008","2009","2010","2011","2012","2013","2014","2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025"]' || format('["{0}"]', inputs.year)) }}
     steps:
-      # First, before anything is fetched: the shapefile years (2007 on,
-      # shp-years.ts) build the street format only, as the build itself
-      # refuses.
-      - name: Check the format
-        env:
-          YEAR: ${{ matrix.year }}
-          FORMAT: ${{ inputs.format }}
-        run: |
-          if [ "$YEAR" -ge 2007 ] && [ "$FORMAT" != street ]; then
-            echo "shapefile years build the street format only"
-            exit 1
-          fi
       - uses: actions/checkout@v4.2.2
       # The pointer step runs `node -e`, and the runner's ambient node is v20, so
       # pin 22. See .claude/rules/ci-workflows.md.
@@ -188,23 +165,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xorriso unzip
 
-      # Only the pmtiles format draws with tippecanoe. It is NOT packaged for
-      # the ARM64 noble lima runner (no official deb/PPA — Mapbox/Felt ship it
-      # source-only), so build it from source.
-      - name: Build tippecanoe (pmtiles only)
-        if: inputs.format == 'pmtiles'
-        run: |
-          sudo apt-get install -y build-essential libsqlite3-dev zlib1g-dev git
-          # The pinned tippecanoe (scripts/atlas/tippecanoe.ref: version + commit),
-          # the same one local builds use, so a disc built here and on a Mac can
-          # carry the same sha256.
-          read -r TIPPECANOE_VERSION TIPPECANOE_COMMIT < scripts/atlas/tippecanoe.ref
-          git clone --depth 1 --branch "$TIPPECANOE_VERSION" https://github.com/felt/tippecanoe.git /tmp/tippecanoe
-          test "$(git -C /tmp/tippecanoe rev-parse HEAD)" = "$TIPPECANOE_COMMIT"
-          make -C /tmp/tippecanoe -j"$(nproc)"
-          sudo make -C /tmp/tippecanoe install
-          tippecanoe --version
-
       - name: Resolve channel version
         if: inputs.publish
         id: params
@@ -230,13 +190,12 @@ jobs:
           YEAR: ${{ matrix.year }}
           STATES: ${{ inputs.states }}
           SOURCE: ${{ steps.plan.outputs.source }}
-          FORMAT: ${{ inputs.format }}
           # Empty for a record year: the build's default (6).
           ATLAS_POOL: ${{ steps.plan.outputs.pool }}
         run: |
           start=$(date +%s)
           status=0
-          bun scripts/atlas/tiger/vintage-ladder.ts --year "$YEAR" --states "$STATES" --source "$SOURCE" --format "$FORMAT" \
+          bun scripts/atlas/tiger/vintage-ladder.ts --year "$YEAR" --states "$STATES" --source "$SOURCE" \
             --report "$RUNNER_TEMP/ladder.md" || status=$?
           echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
           exit "$status"
@@ -250,14 +209,13 @@ jobs:
         env:
           STATES: ${{ inputs.states }}
           SOURCE: ${{ steps.plan.outputs.source }}
-          FORMAT: ${{ inputs.format }}
           PUBLISH: ${{ inputs.publish }}
           YEAR: ${{ matrix.year }}
           OUTCOME: ${{ steps.build.outcome }}
           DP: ${{ steps.build.outputs.dp }}
         run: |
           record="data/atlas/_dist/atlas-${YEAR}.iso.json"
-          echo "### Atlas USA ${YEAR} disc (${OUTCOME}; states ${STATES}, source ${SOURCE}, format ${FORMAT}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Atlas USA ${YEAR} disc (${OUTCOME}; states ${STATES}, source ${SOURCE}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
           # Every rung tried, before the record: a refused 4 m rung's size
           # stays in the summary even when the 8 m build failed outright.
           if [ -s "$RUNNER_TEMP/ladder.md" ]; then

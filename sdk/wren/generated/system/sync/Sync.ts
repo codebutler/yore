@@ -9,7 +9,7 @@ export const Sync = defineService("Sync", {
   module: "system/sync",
   wire: "system/sync.Sync",
   description: "Folder sync: folders this desktop keeps in step with other desktops over YoreNet.",
-  docs: 'A share is a folder under `/Home` that one desktop starts and others join\nwith its invite; each change made on one reaches the rest. The invite is\nthe key: anyone who holds it can join and read the folder. So starting,\njoining, leaving and reading an invite ask the user once per program;\nlisting shares and pausing are free.\n\n```wren\nimport "system/sync" for Sync\nfor (share in Sync.shares()) System.print("%(share.name) → %(share.localRoot)")\n//> Recipes → /Home/Sync/Recipes\n```',
+  docs: 'A share is a folder in the home folder that one desktop starts and others join\nwith its invite; each change made on one reaches the rest. The invite is\nthe key: anyone who holds it can join and read the folder. So starting,\njoining, leaving and reading an invite ask the user once per program;\nlisting shares and pausing are free.\n\n```wren\nimport "system/sync" for Sync\nfor (share in Sync.shares()) System.print("%(share.name) → %(share.localRoot)")\n//> Recipes → /Home/Sync/Recipes\n```',
   methods: {
     shares: method({}, t.list(t.value(SyncShare)), "The folders this desktop syncs."),
     createShare: method(

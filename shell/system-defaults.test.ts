@@ -82,7 +82,7 @@ test("original default manifests use host assets, retry failed reads and preserv
   };
   try {
     await seedSystemDefaults(assets);
-    expect((await vfs.stat("/Home/Library/Startup/Buzz"))?.target).toBe("buzz:");
+    expect((await vfs.stat("/Home/Library/startup/Buzz"))?.target).toBe("buzz:");
     expect(await vfs.stat("/Home/Desktop/Buzz")).toBeNull();
     expect(reads.filter((path) => !path.startsWith("apps/wrench/samples/"))).toEqual([
       "music/manifest.json",
@@ -120,8 +120,8 @@ test("original default manifests use host assets, retry failed reads and preserv
         "utf8",
       ),
     ).toContain("Welcome to YoreNet");
-    expect(await vfs.stat("/Home/Library/Wrench/Libraries/Card Table.wrench")).not.toBeNull();
-    const calcPin = "/Home/Library/Launcher/Calc";
+    expect(await vfs.stat("/Home/Library/wrench/Libraries/Card Table.wrench")).not.toBeNull();
+    const calcPin = "/Home/Library/launcher/Calc";
     expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
     await vfs.patch(calcPin, { target: "/Apps/Accessories/Calc.app", ordinal: 350 });
     expect(local.get("yore.documents-seed-version")).toBeNull();
@@ -181,27 +181,27 @@ test("original default manifests use host assets, retry failed reads and preserv
 
     // Upgrade an existing profile without resetting its customized folders.
     local.delete("yore.buzz-startup-migration-version");
-    await vfs.remove("/Home/Library/Startup/Buzz");
-    await vfs.remove("/Home/Library/Startup/Tips");
+    await vfs.remove("/Home/Library/startup/Buzz");
+    await vfs.remove("/Home/Library/startup/Tips");
     await vfs.mkAlias("/Home/Desktop/Buzz", "/Apps/Internet/Buzz.app");
     await vfs.write("/Home/Desktop/Keep me", { type: "note", body: "My desktop" });
-    await vfs.write("/Home/Library/Startup/Custom", { type: "shortcut", target: "calc:" });
+    await vfs.write("/Home/Library/startup/Custom", { type: "shortcut", target: "calc:" });
     await seedSystemDefaults(assets);
-    expect((await vfs.stat("/Home/Library/Startup/Buzz"))?.target).toBe("buzz:");
+    expect((await vfs.stat("/Home/Library/startup/Buzz"))?.target).toBe("buzz:");
     expect(await vfs.stat("/Home/Desktop/Buzz")).toBeNull();
-    expect(await vfs.stat("/Home/Library/Startup/Tips")).toBeNull();
+    expect(await vfs.stat("/Home/Library/startup/Tips")).toBeNull();
     expect(await vfs.stat("/Home/Desktop/Keep me")).not.toBeNull();
-    expect((await vfs.stat("/Home/Library/Startup/Custom"))?.target).toBe("calc:");
+    expect((await vfs.stat("/Home/Library/startup/Custom"))?.target).toBe("calc:");
 
     // After migration, a user's choice to remove startup or restore the alias persists.
-    await vfs.remove("/Home/Library/Startup/Buzz");
+    await vfs.remove("/Home/Library/startup/Buzz");
     await vfs.mkAlias("/Home/Desktop/Buzz", "/Apps/Internet/Buzz.app");
     await seedSystemDefaults(assets);
-    expect(await vfs.stat("/Home/Library/Startup/Buzz")).toBeNull();
+    expect(await vfs.stat("/Home/Library/startup/Buzz")).toBeNull();
     expect((await vfs.stat("/Home/Desktop/Buzz"))?.target).toBe("/Apps/Internet/Buzz.app");
 
     // Existing starter pages gain request identity without losing authored text.
-    for (const path of ["/Home/Site/index.md", "/Home/Library/Web/Public/index.md"]) {
+    for (const path of ["/Home/Site/index.md", "/Home/Library/web/Public/index.md"]) {
       const current = (await vfs.stat(path))?.body as string;
       const legacy = current
         .replace(
@@ -216,7 +216,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     }
     local.set("yore.site-seed-version", "3");
     await seedSystemDefaults(assets);
-    for (const path of ["/Home/Site/index.md", "/Home/Library/Web/Public/index.md"]) {
+    for (const path of ["/Home/Site/index.md", "/Home/Library/web/Public/index.md"]) {
       const migrated = (await vfs.stat(path))?.body as string;
       expect(migrated).toContain("Req.signed");
       expect(migrated).toContain("Req.screenName");

@@ -58,7 +58,7 @@ No shell, network tray, desktop icons or Startup items start until this complete
    desktop menus, shortcuts, virtual desktops, Run, screensaver policy,
    clipboard, scripting bridges and awareness.
 4. Await the initial Quick Launch pin read so the bar is populated before reveal.
-5. Open `/Home/Library/Startup` entries sequentially in name order. The screen
+5. Open `/Home/Library/startup` entries sequentially in name order. The screen
    reports the current item. Individual launch failures log and continue.
    `?welcome=0` suppresses the whole folder; `?welcome=1` exercises it under
    automation. Defaults currently include the welcome sticky, Tips and Buzz;

@@ -14,6 +14,8 @@ import {
   layoutRibbon,
   layoutRibbonRange,
   PAD,
+  changeSpans,
+  fadeStep,
   MAX_GAP,
   MI,
   milesToY,
@@ -111,6 +113,20 @@ describe("layoutRibbon", () => {
 
   test("no two labels overlap", () => {
     for (const h of [100, 400, 3000]) expectNoOverlap(layoutRibbon(fixture(), h));
+  });
+
+  test("passes and summits are labelled with their heights and give way like towns", () => {
+    const marks = [
+      { miles: 250, name: "Donner Pass", ft: 7056, kind: "pass" as const },
+      { miles: 400.5, name: "Crowded Peak", ft: 9000, kind: "summit" as const },
+    ];
+    const items = layoutRibbon(fixture(), 400, marks);
+    expectMonotonic(items);
+    expectNoOverlap(items);
+    const pass = items.find((i) => i.kind === "pass");
+    expect(pass).toMatchObject({ label: "Donner Pass · 7,056 ft", miles: 250 });
+    // Half a mile past the state line: no room, so it gives way.
+    expect(items.some((i) => i.kind === "summit")).toBe(false);
   });
 
   test("state rule at the crossing's mileage", () => {
@@ -365,5 +381,32 @@ describe("SF→Denver→Chicago", () => {
     expect(requiredFixtureValue(tight.at(-1), "tight.at(-1)").y).toBeLessThanOrEqual(
       200 - PAD + 1e-9,
     );
+  });
+});
+
+describe("Changes on the ribbon (Time, ribbon fades)", () => {
+  const items = [
+    { y: 18, kind: "stop" as const, label: "A", miles: 0, step: 0 },
+    { y: 118, kind: "stop" as const, label: "B", miles: 10, step: 1 },
+  ];
+  test("a row's span follows its miles, at least minPx tall", () => {
+    const [a, b] = changeSpans(
+      items,
+      [
+        { at: 2 * MI, to: 4 * MI, tone: "new", on: "shown" },
+        { at: 5 * MI, to: 5 * MI, tone: "gone", on: "other" },
+      ],
+      1,
+    );
+    expect(a).toEqual({ top: 38, bottom: 58, tone: "new", on: "shown", picked: false });
+    expect(b?.bottom ?? 0).toBeCloseTo(70, 5);
+    expect(b?.top ?? 0).toBeCloseTo(66, 5);
+    expect(b?.picked).toBe(true);
+    expect(changeSpans([], [{ at: 0, to: 1, tone: "new", on: "shown" }], null)).toEqual([]);
+  });
+  test("fadeStep eases toward its target and stops there", () => {
+    expect(fadeStep(0, 1, 0.1, 0.4)).toBeCloseTo(0.25, 5);
+    expect(fadeStep(0.9, 1, 0.1, 0.4)).toBe(1);
+    expect(fadeStep(0.2, 0, 0.1, 0.4)).toBe(0);
   });
 });

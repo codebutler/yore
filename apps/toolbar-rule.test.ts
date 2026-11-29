@@ -112,6 +112,11 @@ const ALLOWED: Array<{ file: string; tooltip: string; why: string }> = [
     tooltip: "History",
     why: "a per-row button in the Live KV table showing that key's stored values",
   },
+  {
+    file: "atlas/layers-tree.ts",
+    tooltip: "History",
+    why: "not a button: the History disc's group row in the Layers tree (group(id, label, rows))",
+  },
 ];
 
 function sourceFiles(dir: string): string[] {

@@ -1028,8 +1028,10 @@ const randomOf = new WeakMap<TestingContext, FakeRandom>();
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.files.write("/Home/notes.txt", "hello")
- * System.print(Fake.files.read("/Home/notes.txt")) //> hello
+ * import "system/files" for Files
+ * var home = Files.folder("home")
+ * Fake.files.write("%(home)/notes.txt", "hello")
+ * System.print(Fake.files.read("%(home)/notes.txt")) //> hello
  * ```
  */
 export class Fake {
@@ -1041,8 +1043,10 @@ export class Fake {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/a.txt", "milk")
-   * System.print(Fake.files.exists("/Home/a.txt")) //> true
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/a.txt", "milk")
+   * System.print(Fake.files.exists("%(home)/a.txt")) //> true
    * ```
    */
   static get files(): FakeFiles {
@@ -1208,8 +1212,10 @@ export class Fake {
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.files.write("/Home/list.txt", "eggs")
- * System.print(Fake.files.list("/Home")) //> [/Home/list.txt]
+ * import "system/files" for Files
+ * var home = Files.folder("home")
+ * Fake.files.write("%(home)/list.txt", "eggs")
+ * System.print(Fake.files.list(home)) //> [/Home/list.txt]
  * ```
  *
  * @wren-handle
@@ -1231,8 +1237,10 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/a.txt", "milk")
-   * System.print(Fake.files.read("/Home/a.txt")) //> milk
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/a.txt", "milk")
+   * System.print(Fake.files.read("%(home)/a.txt")) //> milk
    * ```
    */
   write(path: string, text: string): void {
@@ -1245,8 +1253,10 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/a.txt", "milk")
-   * System.print(Fake.files.read("/Home/a.txt")) //> milk
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/a.txt", "milk")
+   * System.print(Fake.files.read("%(home)/a.txt")) //> milk
    * ```
    */
   read(path: string): string {
@@ -1261,7 +1271,9 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * System.print(Fake.files.exists("/Home/missing.txt")) //> false
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * System.print(Fake.files.exists("%(home)/missing.txt")) //> false
    * ```
    */
   exists(path: string): boolean {
@@ -1274,9 +1286,11 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/b.txt", "b")
-   * Fake.files.write("/Home/a.txt", "a")
-   * System.print(Fake.files.list("/Home")) //> [/Home/a.txt, /Home/b.txt]
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/b.txt", "b")
+   * Fake.files.write("%(home)/a.txt", "a")
+   * System.print(Fake.files.list(home)) //> [/Home/a.txt, /Home/b.txt]
    * ```
    */
   list(folder: string): string[] {
@@ -1289,9 +1303,11 @@ export class FakeFiles {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.files.write("/Home/a.txt", "milk")
-   * Fake.files.remove("/Home/a.txt")
-   * System.print(Fake.files.exists("/Home/a.txt")) //> false
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.files.write("%(home)/a.txt", "milk")
+   * Fake.files.remove("%(home)/a.txt")
+   * System.print(Fake.files.exists("%(home)/a.txt")) //> false
    * ```
    */
   remove(path: string): void {
@@ -1310,10 +1326,11 @@ export class FakeFiles {
    * ```wren
    * import "system/testing" for Fake
    * import "system/files" for Files
+   * var home = Files.folder("home")
    * if (false) {
-   *   Fake.files.write("/Home/a.txt", "milk")
-   *   Fake.files.onNext("read") { Fake.files.write("/Home/a.txt", "eggs") }
-   *   System.print(Files.readText("/Home/a.txt")) // eggs: the block ran first
+   *   Fake.files.write("%(home)/a.txt", "milk")
+   *   Fake.files.onNext("read") { Fake.files.write("%(home)/a.txt", "eggs") }
+   *   System.print(Files.readText("%(home)/a.txt")) // eggs: the block ran first
    * }
    * ```
    * @wren-callback fn once
@@ -1329,10 +1346,11 @@ export class FakeFiles {
    * ```wren
    * import "system/testing" for Fake
    * import "system/files" for Files
+   * var home = Files.folder("home")
    * if (false) {
-   *   Fake.files.write("/Home/a.txt", "milk")
+   *   Fake.files.write("%(home)/a.txt", "milk")
    *   Fake.files.failNext("read", "disk on fire")
-   *   System.print(Fiber.new { Files.readText("/Home/a.txt") }.try()) // disk on fire
+   *   System.print(Fiber.new { Files.readText("%(home)/a.txt") }.try()) // disk on fire
    * }
    * ```
    */
@@ -1794,13 +1812,15 @@ export class FakeMail {
  *
  * Each test starts with one package, "omnia" (Omnia Reference, not
  * installed), and one synced folder, "share-1" (Recipes, at
- * /Home/Sync/Recipes). The program's installs, removals and pauses change
+ * Recipes in the sync folder). The program's installs, removals and pauses change
  * them at once; nothing is downloaded.
  *
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.shelf.createShare("Photos", "/Home/Photos")
+ * import "system/files" for Files
+ * var home = Files.folder("home")
+ * Fake.shelf.createShare("Photos", "%(home)/Photos")
  * System.print(Fake.shelf.shares.map {|s| s.name }.toList) //> [Recipes, Photos]
  * ```
  *
@@ -1877,7 +1897,9 @@ export class FakeShelf {
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * System.print(Fake.shelf.createShare("Photos", "/Home/Photos").id) //> share-2
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * System.print(Fake.shelf.createShare("Photos", "%(home)/Photos").id) //> share-2
    * ```
    */
   createShare(name: string, folder: string): SyncShare {
@@ -1910,7 +1932,9 @@ export class FakeShelf {
  * @example
  * ```wren
  * import "system/testing" for Fake
- * Fake.sharing.shareFolder("/Home/Photos")
+ * import "system/files" for Files
+ * var home = Files.folder("home")
+ * Fake.sharing.shareFolder("%(home)/Photos")
  * System.print(Fake.sharing.sharedFolders) //> [/Shared, /Home/Photos]
  * ```
  *
@@ -1995,12 +2019,14 @@ export class FakeSharing {
   }
 
   /**
-   * Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
+   * Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, the programs' data folders).
    *
    * @example
    * ```wren
    * import "system/testing" for Fake
-   * Fake.sharing.shareFolder("/Home/Photos")
+   * import "system/files" for Files
+   * var home = Files.folder("home")
+   * Fake.sharing.shareFolder("%(home)/Photos")
    * System.print(Fake.sharing.sharedFolders.count) //> 2
    * ```
    */

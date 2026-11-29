@@ -46,6 +46,7 @@ import {
   EDGE_MARGIN,
   SLIDE_MS,
   computePlacement,
+  floatingArea,
   slideFrom,
   type Bounds,
   type Placement,
@@ -783,7 +784,23 @@ function refillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): void
 
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   const { safeZone } = menuContext(ctrl.environment);
-  const vp: Viewport = ctrl.environment.services.geometry.read();
+  // Placed inside the area the host lets the menu lie in, in the menu's
+  // coordinates: the viewport at (0, 0), or (a standalone app's popup) its
+  // display in its opener window's coordinates. The placement rules work
+  // from the area's corner; `inArea`/`fromArea` move between the two.
+  const area = floatingArea(ctrl.surface, ctrl.environment);
+  const vp: Viewport = { width: area.width, height: area.height };
+  const fromArea = (x: number, y: number) => ({ x: x + area.left, y: y + area.top });
+  const inArea = (b: Bounds): Bounds => ({
+    left: b.left - area.left,
+    right: b.right - area.left,
+    top: b.top - area.top,
+    bottom: b.bottom - area.top,
+  });
+  const position = (left: number, top: number) => {
+    const at = fromArea(left, top);
+    ctrl.surface.position(at.x, at.y);
+  };
   // offsetWidth/Height are layout-based (transform-free) — the menu starts
   // slid aside, so getBoundingClientRect would report the pre-animation
   // place and clamp against the wrong edge.
@@ -796,8 +813,14 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
     const parentRect = attachment.parentCtrl.surface.measureLayout();
     anchor = parentRect;
     const rowRect = attachment.parentRow.measureLayout();
-    const { left, top, side } = placeFlyoutMenu(parentRect, rowRect, menuW, menuH, vp);
-    ctrl.surface.position(left, top);
+    const { left, top, side } = placeFlyoutMenu(
+      inArea(parentRect),
+      inArea(rowRect),
+      menuW,
+      menuH,
+      vp,
+    );
+    position(left, top);
     opts.attachTo.parentRow.setOpen(true);
     if (opts.cursor) {
       safeZone.begin({
@@ -816,8 +839,14 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
     const gap = opts.root.cursorGap ?? 0;
     const y = opts.root.y - gap;
     anchor = { left: opts.root.x, right: opts.root.x, top: y, bottom: y };
-    const { left, top, maxHeight } = placeRootMenu(opts.root.x, y, menuW, menuH, vp);
-    ctrl.surface.position(left, top);
+    const { left, top, maxHeight } = placeRootMenu(
+      opts.root.x - area.left,
+      y - area.top,
+      menuW,
+      menuH,
+      vp,
+    );
+    position(left, top);
     if (maxHeight != null) {
       ctrl.surface.maxH(maxHeight).scrollY();
     }
@@ -825,13 +854,13 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
     const bounds = opts.root.bounds;
     anchor = bounds;
     const { left, top } = computePlacement(
-      bounds,
+      inArea(bounds),
       menuW,
       menuH,
       opts.root.placement ?? "bottom-start",
       vp,
     );
-    ctrl.surface.position(left, top);
+    position(left, top);
     if (opts.root.matchWidth) ctrl.surface.minW(bounds.right - bounds.left);
   }
 
@@ -839,8 +868,16 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   // viewport edge (re-reads post-clamp size since max-height may have
   // shrunk it).
   const { width: finalW, height: finalH } = ctrl.surface.layoutSize();
-  const { left: curLeft, top: curTop } = ctrl.surface.currentPosition();
-  const placed = clampToViewport(curLeft, curTop, finalW, finalH, vp);
+  const current = ctrl.surface.currentPosition();
+  const clamped = clampToViewport(
+    current.left - area.left,
+    current.top - area.top,
+    finalW,
+    finalH,
+    vp,
+  );
+  const at = fromArea(clamped.left, clamped.top);
+  const placed = { left: at.x, top: at.y };
   ctrl.surface.position(placed.left, placed.top);
 
   ctrl.surface.visibility("visible");

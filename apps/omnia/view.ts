@@ -67,9 +67,16 @@ export type OmniaView = MountedView<OmniaViewControls>;
 interface OmniaViewControls {
   /** Post-show hook: install the corpus disc and refresh Home once mounted. */
   onShown(): void;
+  /** Opens the first of `titles` the encyclopedia has, else searches it for
+   *  the last (an `omnia:article` link, index.ts `openUrl`). */
+  openTitles(titles: readonly string[]): Promise<void>;
 }
 
-function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
+function omniaView(cx: ViewCx): {
+  root: Window;
+  onShown(): void;
+  openTitles(titles: readonly string[]): Promise<void>;
+} {
   const SECTIONS = buildSections();
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
   const encyclopediaSection = byKey.get("encyclopedia");
@@ -389,6 +396,23 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     void openEntry(entry);
   }
 
+  async function openTitles(titles: readonly string[]): Promise<void> {
+    await encyclopedia.ensureIndex();
+    for (const t of titles) {
+      const entry = encyclopedia.resolveXref?.(t) ?? null;
+      if (entry) {
+        await openXref(t);
+        return;
+      }
+    }
+    // None is an article: the encyclopedia's search, on the last (plainest) title.
+    modeSig.set("section");
+    active = encyclopedia;
+    railValue.set(active.key);
+    setQuery(titles.at(-1) ?? "");
+    void renderList();
+  }
+
   // ── Navigation history ──────────────────────────────────────────────
   function recordView(view: HistoryView): void {
     if (omniaHistory.record(view)) updateNavButtons();
@@ -549,7 +573,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   void renderHome();
 
-  return { root, onShown };
+  return { root, onShown, openTitles };
 }
 
 export function buildOmniaView(window: Window): OmniaView {

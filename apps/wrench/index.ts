@@ -22,7 +22,7 @@ import {
   readText as vfsReadText,
   watch as vfsWatch,
 } from "../../sdk/system/files.ts";
-import { CONTROLS_FOLDER, watchControlPacks, watchLibraries } from "./library-watch.ts";
+import { controlsFolder, watchControlPacks, watchLibraries } from "./library-watch.ts";
 import * as verbs from "./verbs.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
@@ -73,7 +73,7 @@ import { computed, effect, signal, untrack, type Signal } from "../../sdk/std/si
 import { Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
 import {
-  INSTALLED_APPS_ROOT,
+  installedAppsRoot,
   installedAppPath,
   installedStorePath,
 } from "../../sdk/system/apps/installed-paths.ts";
@@ -319,10 +319,11 @@ function readSettings(): WrenchSettings {
 // nested folder that doesn't exist yet.
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
+  const home = vfs.folder("home");
   let cur = "";
   for (const seg of parts) {
     cur += "/" + seg;
-    if (cur === "/Home") continue;
+    if (cur === home) continue;
     try {
       await vfsMkdir(cur);
     } catch (err) {
@@ -406,6 +407,7 @@ export function create() {
   const loadLibrary = (): void => void wrenLibrary();
 
   const wrenchDocumentCfg: DocumentCfg = {
+    app: "wrench",
     type: "wrench",
     appLabel: "Wrench",
     fileIcon: "px-wrench",
@@ -520,11 +522,12 @@ export function create() {
           if (sourcePath && (await vfsStat(sourcePath))) return openFileAt(sourcePath);
         }
         const title = pathLabel(path).slice(0, -4);
-        await vfsMkdir("/Home/Documents/Wrench");
+        const wrenchDocuments = `${vfs.folder("documents")}/Wrench`;
+        await vfsMkdir(wrenchDocuments);
         const selectedPath = await saveFileDialog({
           title: "Save a Copy",
           description: `Apps are read only. Choose where to save an editable copy of ${title}.`,
-          folder: "/Home/Documents/Wrench",
+          folder: wrenchDocuments,
           name: `${title}.wrench`,
           okLabel: "Save Copy",
         });
@@ -952,12 +955,12 @@ export function create() {
       watchControlPacks: () =>
         watchControlPacks({
           list: async () =>
-            (await vfsList(CONTROLS_FOLDER).catch(() => [])).flatMap((e) =>
+            (await vfsList(controlsFolder()).catch(() => [])).flatMap((e) =>
               e.path && /\.wrench$/i.test(e.path) ? [e.path] : [],
             ),
           read: (p) => vfsReadText(p).catch(() => null),
           watch: (changed) => {
-            const w = vfsWatch(CONTROLS_FOLDER, () => {
+            const w = vfsWatch(controlsFolder(), () => {
               changed();
             });
             return () => {
@@ -1157,7 +1160,7 @@ export function create() {
   async function pickTextFile(parent: WinHandle | null): Promise<string | null> {
     const path = await openFileDialog({
       title: "Insert File",
-      folder: "/Home/Documents",
+      folder: vfs.folder("documents"),
       okLabel: "Insert",
       parent,
     });
@@ -1179,7 +1182,7 @@ export function create() {
     return openFileDialog({
       title: "Choose Picture",
       kinds: ["image"],
-      folder: folder || "/Home/Pictures",
+      folder: folder || vfs.folder("pictures"),
       okLabel: "Choose",
       parent,
     });
@@ -1191,7 +1194,7 @@ export function create() {
     if (isRunning(entry) || entry.store.readOnly.get()) return;
     const path = await openFileDialog({
       title: "Add Resource",
-      folder: "/Home/Documents",
+      folder: vfs.folder("documents"),
       okLabel: "Add",
       parent: entry.win,
     });
@@ -1287,7 +1290,7 @@ export function create() {
 
   async function installedCopyFor(
     sourceId: string,
-    folder = INSTALLED_APPS_ROOT,
+    folder = installedAppsRoot(),
   ): Promise<string | null> {
     for (const item of await vfsList(folder).catch(() => [])) {
       if (item.type === "folder" && item.path) {
@@ -1317,7 +1320,7 @@ export function create() {
     const target = project.project.app.entries.find(
       (item) => item.id === project.project.defaultTarget,
     );
-    const oldShortcutPath = `/Home/Desktop/${project.project.name || fileTitle}`;
+    const oldShortcutPath = `${vfs.folder("desktop")}/${project.project.name || fileTitle}`;
     const oldShortcut = await vfs.stat(oldShortcutPath).catch(() => null);
     const dialog = makeAppBody(
       {
@@ -1433,7 +1436,7 @@ export function create() {
         libraries: libraries.texts,
       });
       if (oldBacking && oldBacking !== backingPath) await vfsRemove(oldBacking);
-      const shortcut = `/Home/Desktop/${picked.name}`;
+      const shortcut = `${vfs.folder("desktop")}/${picked.name}`;
       if (
         oldShortcut?.type === "alias" &&
         oldShortcut.target === installedPath &&

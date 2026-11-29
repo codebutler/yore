@@ -14,7 +14,7 @@
 import { Style } from "../../sdk/gui/internal/style.ts";
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
-import { restoreFromTrash, isSharedPath, readBlob } from "../../sdk/system/files.ts";
+import { restoreFromTrash, isSharedPath, readBlob, folder } from "../../sdk/system/files.ts";
 import { closeWindow } from "../../sdk/system/windows.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
@@ -41,9 +41,8 @@ function loadToolkit() {
   return (toolkitPromise ??= import("../../sdk/gui/toolkit.ts"));
 }
 
-const TRASH_PREFIX = "/Home/Trash/";
 function isInTrash(path: string | null | undefined) {
-  return typeof path === "string" && path.startsWith(TRASH_PREFIX);
+  return typeof path === "string" && path.startsWith(`${folder("trash")}/`);
 }
 
 // Record fields skipped from the auto-Metadata section. Identity,

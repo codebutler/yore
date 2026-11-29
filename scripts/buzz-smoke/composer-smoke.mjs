@@ -81,7 +81,7 @@ console.log("PASS: /slap eric via real composer rendered the action line");
 await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
   const src = 'Chat.alias("etest") {\n  Chat.echo(Chat.chan, "echo works locally")\n}\n';
-  await vfs.write("/Home/Library/Buzz/Scripts/etest.wren", { type: "note", body: src });
+  await vfs.write("/Home/Library/buzz/Scripts/etest.wren", { type: "note", body: src });
   const scripts = await import("/apps/buzz/scripts/index.ts");
   await scripts.reload();
 });

@@ -6,6 +6,7 @@ import { writeDbf, writeShp } from "../shp/testing.ts";
 import {
   assembleShpCounty,
   readShpNames,
+  UNDEFINED_PRJ,
   type DbfInput,
   type ShpCountyFiles,
   type ShpNames,
@@ -339,6 +340,52 @@ describe("assembleShpCounty strict paths", () => {
     expect(a.stats.quirks["prj-number-format"]).toBe(1);
     const off = prj.replace("298.257222101", "298.257223563");
     expect(() => run(build([{ tlid: 10 }], { prj: off }))).toThrow(/tl_2010_09007_edges\.prj/);
+  });
+
+  // The .prj 2007's First Edition files for Hawaii, Kalawao, Kauai and Maui
+  // counties (fe_2007_15007_edges.prj, as fetched).
+  const OLD_HAWAIIAN =
+    'GEOGCS["GCS_Old_Hawaiian",DATUM["D_Old_Hawaiian",SPHEROID["Clarke_1866",6378206.4,294.9786982]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+  // Lihue, Kauai, in Old Hawaiian, and the same point in NAD83(1986) from
+  // NOAA NGS's NCAT (https://geodesy.noaa.gov/api/ncat/llh?lat=21.9789&lon=-159.3711&inDatum=ohd&outDatum=NAD83(1986),
+  // NADCON 5.0; retrieved 2026-11-22): 21.9757558193, -159.3683061240.
+  const LIHUE = [-159.3711, 21.9789, -159.3701, 21.9799];
+
+  test("an Old Hawaiian .prj reads into NAD83, counted once, whatever the county", () => {
+    const a = run(build([{ tlid: 10, parts: [LIHUE] }], { prj: OLD_HAWAIIAN }));
+    expect(a.stats.roads).toBe(1);
+    expect(a.stats.quirks["datum-old-hawaiian"]).toBe(1);
+    const [lon, lat] = must(a.chains[0]?.pts[0], "pts[0]");
+    // Within a metre of NOAA's answer (1 µdeg is 0.11 m north, 0.10 m east here).
+    expect(Math.abs(lon - -159_368_306)).toBeLessThanOrEqual(10);
+    expect(Math.abs(lat - 21_975_756)).toBeLessThanOrEqual(9);
+    // Hundreds of metres from where the file put it.
+    expect(lat - 21_978_900).toBeLessThan(-3000);
+  });
+
+  test("an Old Hawaiian point outside the Hawaii grid throws", () => {
+    expect(() => run(build([{ tlid: 10 }], { prj: OLD_HAWAIIAN }))).toThrow(
+      /outside the Old Hawaiian grid/,
+    );
+  });
+
+  test("other datums still throw, naming the .prj", () => {
+    const clarke1880 = OLD_HAWAIIAN.replace("6378206.4,294.9786982", "6378249.145,293.465");
+    const nad27 = OLD_HAWAIIAN.replace("GCS_Old_Hawaiian", "GCS_North_American_1927").replace(
+      "D_Old_Hawaiian",
+      "D_North_American_1927",
+    );
+    for (const prj of [clarke1880, nad27, "Undefined", ""])
+      expect(() => run(build([{ tlid: 10, parts: [LIHUE] }], { prj }))).toThrow(
+        /tl_2010_09007_edges\.prj: not the TIGER\/Line NAD83 GEOGCS/,
+      );
+  });
+
+  test("Census's Undefined .prj reads as NAD83, unshifted, counted", () => {
+    // fe_2007_15003_edges.prj (Honolulu), with its trailing spaces.
+    const a = run(build([{ tlid: 10, parts: [LIHUE] }], { prj: `${UNDEFINED_PRJ}   ` }));
+    expect(a.stats.quirks["prj-undefined"]).toBe(1);
+    expect(a.chains[0]?.pts[0]).toEqual([-159_371_100, 21_978_900]);
   });
 
   test("a two-part road edge", () => {

@@ -21,8 +21,6 @@ export const UPLOAD_SLOTS = 2;
 export const DOWNLOAD_SLOTS = 2;
 export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-export const LIBRARY_ROOT = "/Home/Library/Sync";
-export const DEFAULT_SYNC_ROOT = "/Home/Sync";
 export const SCHEME = "sync";
 
 export type SyncEntryType = "file" | "folder";

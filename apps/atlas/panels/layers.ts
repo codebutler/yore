@@ -1,229 +1,72 @@
-// Atlas's Layers panel: which map the roads come from (Built-in highways,
-// Detailed or a year on the timeline, with the edition card under it — the
-// one place Atlas installs an edition), the streamed overlays, the Show
-// switches (each with a line sample, so the list is also the map's legend)
-// and the overlays' opacity. The switches are layers.ts's signals; the engine
-// follows them. Sizes and install states come from the Atlas instance's disc
-// statuses (disc-status.ts); a state not known yet reads "…".
+// Atlas's Layers panel (plan 2026-11-24-atlas-layers-tree): a Map row —
+// `Map: [1999 TIGER/Line ▾] [◀] [▶]` — over one checkbox tree of every map
+// feature, each row with its legend sample drawn by the map's own inks and
+// marks. The tree's rows and what a check means are layers-tree.ts's; the
+// drop-down's rows and the year steps are map-picker.ts's. Play is the
+// window's Play Years command (view.ts), not a control here.
 
 import {
   Box,
   Button,
-  Checkbox,
-  Frame,
-  Segmented,
+  Icon,
+  Menu,
   Select,
-  Sizing,
-  Slider,
   Text,
+  Tree,
   foregroundColor,
-  type Color,
-  type SegmentedOption,
+  inputColor,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import {
-  computed,
-  effect,
-  onCleanup,
-  signal,
-  untrack,
-  type ReadSignal,
-  type Signal,
-} from "../../../sdk/std/signal.ts";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { treeCheckTargets } from "../../../sdk/gui/lists.ts";
+import { environmentOf } from "../../../sdk/gui/environment.ts";
+import { Dash, Paint } from "../../../sdk/gui/drawing.ts";
+import type { Color } from "../../../sdk/std/color.ts";
+import { computed, effect, signal, untrack, type Signal } from "../../../sdk/std/signal.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
-import { BORDER, HISTORY_STROKES, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
+import { recordPicture } from "../../../sdk/gui/canvas-surface.ts";
+import { POI_KINDS } from "../places/format.ts";
+import { drawPoiMark } from "../places/marks.ts";
+import { drawBizMark } from "../businesses/marks.ts";
+import { BORDER, FERRY_DASH, HISTORY_STROKES, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
 import { install } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
-import { EDITIONS, MISSING_EDITIONS } from "../catalog.ts";
 import { OVERLAY_SOURCES, disableOverlay, overlayEnabled, setMapChoice } from "../data-source.ts";
+import { choiceLabel, type MapChoice } from "../map-choice.ts";
+import { editionCard } from "../timeline.ts";
+import type { LayerValues } from "../layers.ts";
 import {
-  YEAR_MAX,
-  YEAR_MIN,
-  choiceLabel,
-  editionInEffect,
-  shownEdition,
-  type MapChoice,
-  type MapKind,
-} from "../map-choice.ts";
-import {
-  LAYERS_TRACK_PX,
-  createYearCursor,
-  editionCard,
-  historyDrawYear,
-  RAIL_AS_OF,
-  RAIL_LAST_YEAR,
-  timelineMarks,
-  timelineScale,
-  timelineSlots,
-} from "../timeline.ts";
-import { editionLine, type CityLabels, type DiscStatus } from "../layers.ts";
-import { createCursorGuard } from "../play.ts";
+  DEFAULT_OPEN,
+  applyCheck,
+  layersTree,
+  type DiscId,
+  type LayersTreeInput,
+} from "../layers-tree.ts";
+import { choiceOfValue, mapEntries, mapValue, pickAction, stepYear } from "../map-picker.ts";
 
-interface SourceRow {
-  id: string;
-  label: string;
-  sub?: string;
-  builtin?: boolean;
-}
+/** Where the open branches are kept (a JSON list of row ids). */
+const OPEN_KEY = "yore.atlas.layersOpen";
+
+/** The terrain opacities its row's menu offers. */
+const OPACITIES = [0.25, 0.4, 0.6, 0.8, 1] as const;
 
 export function buildLayersPanel(ctx: AtlasContext): Widget {
-  // The Atlas instance's disc statuses (disc-status.ts): the catalog's
-  // state and size of every row, and each current disc's routing marker.
   const discs = ctx.discs;
-  const settled = (): void => {
-    void discs.refresh();
-    ctx.recheckEditionRouting();
-    // A disc installed or updated: plans made on what was there are stale.
-    ctx.directions.clearPlanCache();
-  };
-
-  const statusOf = (id: string) => computed(() => discs.status(id));
-  const isInstalled = (st: DiscStatus | null) =>
-    st !== null && (st.state === "current" || st.state === "stale");
-
-  // ── Edition ──────────────────────────────────────────────────────
-  // One place to pick the map: Built-in, Detailed or a year. The timeline's
-  // cursor and the card follow the thumb live; the map, the trip (one "Year"
-  // or "Map" edit) and the user's default change when it settles. Nothing
-  // installs except the card's Install/Update (plan: Global Constraints).
-  const edition = buildEditionSection(ctx, settled);
-
-  // ── Overlays ─────────────────────────────────────────────────────
-  // Whether each overlay is on and installed (the history rows read History's).
-  const overlayOn = new Map<string, ReadSignal<boolean>>();
-  const overlayRows = (OVERLAY_SOURCES as SourceRow[]).map((s) => {
-    const status = statusOf(s.id);
-    const on = signal(overlayEnabled(s.id));
-    overlayOn.set(
-      s.id,
-      computed(() => on.get() && isInstalled(status.get())),
-    );
-    const check = new Checkbox(s.label)
-      .grow()
-      .minW(0)
-      .bindChecked(computed(() => on.get() && isInstalled(status.get())))
-      .bindEnabled(computed(() => isInstalled(status.get())))
-      .onChange(() => {
-        void ctx.engine.toggleOverlay(s.id).finally(() => {
-          on.set(overlayEnabled(s.id));
-          check.checked(overlayEnabled(s.id) && isInstalled(untrack(() => status.get())));
-        });
-      });
-    const missing = computed(() => status.get()?.state === "missing");
-    const button = new Button("Install")
-      .look("ghost")
-      .bindVisible(missing)
-      .onClick(() => {
-        // Installs (Setup wizard) and turns the overlay on. A flag left on
-        // from a disc since removed would make the toggle turn it off.
-        if (overlayEnabled(s.id)) disableOverlay(s.id);
-        void ctx.engine.toggleOverlay(s.id).finally(() => {
-          on.set(overlayEnabled(s.id));
-          settled();
-        });
-      });
-    return sourceRow(
-      check,
-      button,
-      computed(() => editionLine(s, status.get())),
-    );
-  });
-
-  // ── Show ─────────────────────────────────────────────────────────
   const L = ctx.layers;
-  // Samples in the map's own inks (map-inks.ts). A switch the edition on
-  // the map has nothing for is dimmed, with why on its tooltip.
-  const W = SAMPLE_WIDTH;
-  const show = [
-    switchRow("Interstates", L.interstates, swatch(INKS.road, W.interstate), {
-      on: computed(() => ctx.layerSupport.get().interstates),
-      why: "This edition's roads don't mark Interstates; they all draw as Highways.",
-    }),
-    switchRow("Highways", L.highways, swatch(INKS.road, W.highway)),
-    switchRow("Ferries", L.ferries, swatch(INKS.ferry, W.ferry, "dashed"), {
-      on: computed(() => ctx.layerSupport.get().ferries),
-      why: "This edition carries no ferry routes.",
-    }),
-    switchRow("State lines", L.stateLines, swatch(BORDER, W.border)),
-    switchRow("Lakes & rivers", L.water, swatch(INKS.water, W.river)),
-    cityLabelsRow(L.cityLabels),
-    switchRow(
-      computed(() => `Pushpins (${String(ctx.pins.get().length)})`),
-      L.pins,
-      swatch(PIN_FLAG, W.route),
-    ),
-    switchRow("Route", L.route, swatch(INKS.route, W.route)),
-    switchRow("Scale bar", L.scaleBar, swatch(INKS.ink, W.border)),
-    ...historyRows(ctx, overlayOn.get("atlas-history") ?? computed(() => false)),
-  ];
-
-  // ── Opacity ──────────────────────────────────────────────────────
-  const percent = computed(() => Math.round(L.terrainOpacity.get() * 100));
-  const opacity = new Box()
-    .flexRow()
-    .items("center")
-    .gap(8)
-    .children([
-      new Text("Terrain").nowrap(),
-      new Slider(
-        untrack(() => percent.get()),
-        0,
-        100,
-        5,
-      )
-        .ariaLabel("Terrain opacity")
-        .grow()
-        .minW(0)
-        .bindValue(percent)
-        .onInput((v) => {
-          L.terrainOpacity.set(v / 100);
-        }),
-      new Text()
-        .tabularNums()
-        .nowrap()
-        .w(36)
-        .bindText(computed(() => `${String(percent.get())}%`)),
-    ]);
-
-  return new Box()
-    .flexCol()
-    .gap(10)
-    .p(8)
-    .grow()
-    .minH(0)
-    .scrollY()
-    .children([
-      section("Edition", edition),
-      section("Overlays", overlayRows),
-      section("Show", show),
-      section("Opacity", [opacity]),
-    ]);
-}
-
-/** The three maps the Edition section picks between. */
-const MAP_KINDS: readonly SegmentedOption<MapKind>[] = [
-  { value: "base", label: "Built-in" },
-  { value: "detailed", label: "Detailed" },
-  { value: "year", label: "By year" },
-];
-
-/** The timeline's axis (phase 0 catalog): fixed for the life of the panel. */
-const SLOTS = timelineSlots(EDITIONS, MISSING_EDITIONS);
-
-/**
- * The Edition section: the map kind, and under "By year" the cursor year,
- * the timeline and the card. `settled` reads the disc statuses again after
- * the card installs or updates a disc.
- */
-function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
-  const discs = ctx.discs;
   const editable = ctx.trip.editable;
   const debug = storage.getBool("yore.atlas.timelineDebug");
   const tdbg = (...a: unknown[]): void => {
     if (debug) console.debug("[atlas-timeline]", ...a);
   };
+  /** After an install or update: plans made on what was there are stale. */
+  const settled = (): void => {
+    void discs.refresh();
+    ctx.recheckEditionRouting();
+    ctx.directions.clearPlanCache();
+  };
 
-  /** Puts a choice on the map: it is the trip's (one labelled edit) and the
+  // ── The Map row ──────────────────────────────────────────────────
+  /** Puts a choice on the map: the trip's (one labelled edit) and the
    *  user's default; the map follows without installing anything. */
   const commit = (next: MapChoice): boolean => {
     const prev = untrack(() => ctx.mapChoice.get());
@@ -233,346 +76,290 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     ctx.mapChoice.set(next);
     setMapChoice(next);
     ctx.trip.edited(choiceLabel(prev, next), "map");
-    if (debug && next.map === "year") {
-      const status = (id: string) => untrack(() => discs.status(id));
-      tdbg(
-        "settle",
-        next.year,
-        "in effect",
-        editionInEffect(next, discs.published),
-        "shown",
-        shownEdition(next, (id) => status(id)?.state === "current", discs.published),
-      );
-    }
+    tdbg("map", JSON.stringify(next));
     void ctx.engine.showChoice(next, { install: false }).finally(() => {
-      // The note follows what the map now shows (an older edition, or none).
       ctx.trip.mapShown();
     });
     return true;
   };
-
-  const cursor = createYearCursor({
-    start: untrack(() => ctx.mapChoice.get()).year,
-    commit,
-  });
-  // Undo, a peer or a trip opening moves the choice: the cursor follows.
-  effect(() => {
-    const year = ctx.mapChoice.get().year;
-    untrack(() => {
-      cursor.reset(year);
-      ctx.liveYear.set(null);
-    });
-  });
-  // A panel closed mid-drag leaves no live year behind.
-  onCleanup(() => {
-    ctx.liveYear.set(null);
-  });
-  const kind = computed(() => ctx.mapChoice.get().map);
-  const byYear = computed(() => kind.get() === "year");
-
-  const kinds = new Segmented<MapKind>(MAP_KINDS, { variant: "pill" })
-    .ariaLabel("Map")
-    .bindValue(kind)
-    .bindEnabled(editable)
-    .onChange((map) => {
-      commit({ map, year: untrack(() => ctx.mapChoice.get()).year });
-    });
-
-  // While Play runs, the cursor shows the year it plays (nothing written);
-  // when it stops, the cursor is back on its own year.
-  const play = ctx.play;
-  const cursorYear = computed(() => play.year.get() ?? cursor.year.get());
-  const yearLabel = new Text()
-    .style("heading3")
-    .tabularNums()
-    .grow()
-    .minW(0)
-    .bindText(computed(() => String(cursorYear.get())));
-  // Play: steps the map through the installed years, re-routing each; a
-  // view, not an edit (play.ts). One control, at the end of the year row.
-  const playButton = new Button()
-    .look("tool")
-    .icon("play")
-    .ariaLabel("Drive the year")
-    .bindTooltip(
-      computed(() => {
-        if (play.playing.get()) return "Stop driving the year";
-        const why = ctx.playBlocked.get();
-        return why === null ? "Drive the year" : `Drive the year — ${why}`;
-      }),
-    )
-    .bindEnabled(computed(() => play.playing.get() || ctx.playBlocked.get() === null))
-    .onClick(() => {
-      if (untrack(() => play.playing.get())) play.stop("button");
-      else play.start();
-    });
-  effect(() => {
-    playButton.icon(play.playing.get() ? "pause" : "play");
-  });
-  const yearRow = new Box()
-    .flexRow()
-    .items("center")
-    .gap(6)
-    .bindVisible(byYear)
-    .children([yearLabel, playButton]);
-
-  const marks = computed(() =>
-    timelineMarks((id) => {
-      const st = discs.status(id);
-      return st !== null && (st.state === "current" || st.state === "stale");
-    }),
-  );
-  const slider = new Slider(
-    untrack(() => cursor.year.get()),
-    YEAR_MIN,
-    YEAR_MAX,
-    1,
-  )
-    // min and max are set by the constructor, before the scale (Slider).
-    .valueScale(timelineScale(SLOTS))
-    .ariaLabel("Year")
-    // Fills the panel; never narrower than the width its labels were
-    // measured on (timeline.test.ts).
-    .widthSizing(Sizing.fill({ min: LAYERS_TRACK_PX }))
-    .bindMarks(marks)
-    .bindValue(cursorYear)
-    .bindVisible(byYear)
-    .bindEnabled(editable)
-    .onInput((y, cause) => {
-      if (!guard.input(y, cause)) return;
-      cursor.input(y);
-      // The history layers follow the thumb (view.ts), nothing written.
-      ctx.liveYear.set(y);
-    })
-    .onChange((y, cause) => {
-      if (!guard.settle(y, cause)) return;
-      // Commit first, then let the settled choice take over from the live year.
-      cursor.settle(y);
-      ctx.liveYear.set(null);
-    });
-  // A move stops Play (play.ts): a pointer gesture goes on as the user's (its
-  // release settles normally); a key that stopped it is consumed, and the
-  // thumb goes back to the trip's year.
-  const guard = createCursorGuard(play, () => {
-    slider.value(untrack(() => cursor.year.get()));
-  });
-  onCleanup(() => {
-    guard.dispose();
-  });
-
-  // ── The card: what the cursor's year means ──
-  const shown = computed((): MapChoice => {
-    const c = ctx.mapChoice.get();
-    return c.map === "year" ? { map: "year", year: cursorYear.get() } : c;
-  });
-  const card = computed(() => editionCard(shown.get(), (id) => discs.status(id)));
-  const line = (text: ReadSignal<string | null>, dim = 0.6): Text =>
-    new Text()
-      .size(13)
-      .foreground(foregroundColor(dim))
-      .bindText(computed(() => text.get() ?? ""))
-      .bindVisible(computed(() => text.get() !== null));
-  const detailLine = computed(() => {
-    const c = card.get();
-    const parts = [c.supports, c.size].filter((p): p is string => p !== null);
-    return parts.length > 0 ? parts.join(" · ") : null;
-  });
-  const installButton = new Button()
-    .look("ghost")
-    .bindText(computed(() => card.get().action ?? ""))
-    .bindVisible(computed(() => card.get().action !== null))
-    .bindEnabled(editable)
-    .onClick(() => {
-      const action = untrack(() => card.get().action);
-      const c = untrack(() => shown.get());
-      // The disc the card describes, looked up now (the catalog may have
-      // landed since the card was drawn).
-      const id = c.map === "base" ? null : editionInEffect(c, discs.published);
-      if (action === null || id === null) return;
-      void runInstall(action, id, c);
-    });
-  /** Installs (or updates) the card's disc, then puts its choice on the
-   *  map: the one place in Atlas that installs an edition. */
-  const runInstall = async (action: "Install" | "Update", id: string, c: MapChoice) => {
+  /** A pick in the drop-down: a disc that is not here (or is out of date)
+   *  installs first, as the edition card's Install/Update did. */
+  const pick = async (next: MapChoice): Promise<void> => {
+    const todo = pickAction(next, (id) => discs.status(id), discs.published);
+    if (todo === null) {
+      commit(next);
+      return;
+    }
     try {
-      tdbg(action.toLowerCase(), id, JSON.stringify(c));
-      if (action === "Update" && !(await install(id))) return;
-      if (!(await ctx.engine.showChoice(c, { install: true }))) return;
-      const prev = untrack(() => ctx.mapChoice.get());
-      if (prev.map !== c.map || prev.year !== c.year) {
-        if (c.map === "year") {
-          cursor.reset(c.year);
-          ctx.liveYear.set(null);
-        }
-        commit(c);
-      }
+      tdbg(todo.action.toLowerCase(), todo.id, JSON.stringify(next));
+      if (todo.action === "Update" && !(await install(todo.id))) return;
+      if (!(await ctx.engine.showChoice(next, { install: true }))) return;
+      commit(next);
     } catch (err: unknown) {
-      console.warn(`atlas: ${id} install failed`, err);
+      console.warn(`atlas: ${todo.id} install failed`, err);
     } finally {
-      // The note follows whatever the map now shows (a failed read leaves
-      // a year road-less).
       ctx.trip.mapShown();
       settled();
+      // A cancelled Setup leaves the map where it was: the drop-down follows.
+      mapSelect.value(mapValue(untrack(() => ctx.mapChoice.get())));
     }
   };
-  const cardFrame = new Frame()
-    .look("panel")
-    .gap(2)
-    .children([
-      new Text().style("bold").bindText(computed(() => card.get().heading)),
-      line(computed(() => card.get().cursor)),
-      line(detailLine),
-      new Box()
-        .flexRow()
-        .items("center")
-        .bindVisible(computed(() => card.get().action !== null))
-        .child(installButton),
-      line(computed(() => card.get().unavailable)),
-      line(computed(() => card.get().onMap)),
-      line(computed(() => card.get().overlays)),
-      line(computed(() => card.get().note)),
-    ]);
 
-  return [kinds, yearRow, slider, cardFrame];
-}
-
-function section(title: string, rows: Widget[]): Box {
-  return new Box()
-    .flexCol()
-    .gap(6)
-    .children([new Text(title).style("section"), ...rows]);
-}
-
-/** A source: its control and Install button on one line, the source and
- *  state under the label. */
-function sourceRow(
-  control: Widget,
-  button: Button,
-  line: ReturnType<typeof computed<string>>,
-): Box {
-  return new Box()
-    .flexCol()
-    .gap(1)
-    .children([
-      new Box().flexRow().items("center").gap(6).children([control, button]),
-      new Text().size(13).mL(22).ellipsis().foreground(foregroundColor(0.6)).bindText(line),
-    ]);
-}
-
-/** A line sample: what the switch's layer looks like on the map. */
-function swatch(color: Color, width: number, pattern: "solid" | "dashed" = "solid"): Box {
-  return new Box().w(22).h(0).flexNone().borderTop(color, width, pattern);
-}
-
-/** The history disc's six Show rows, in the map's own inks. They apply only
- *  while History is on in Overlays and the map is By year, and say which
- *  is missing when dimmed. */
-function historyRows(ctx: AtlasContext, historyOn: ReadSignal<boolean>): Widget[] {
-  const L = ctx.layers;
-  const S = HISTORY_STROKES;
-  const byYear = computed(() => ctx.mapChoice.get().map === "year");
-  const applies = {
-    on: computed(() => historyOn.get() && byYear.get()),
-    why: computed(() =>
-      historyOn.get()
-        ? "History layers show on a year's map."
-        : "Turn on History in Overlays to see this.",
-    ),
-  };
-  return [
-    switchRow("Railroads 1830–1916", L.rail, swatch(INKS.rail, S.rail.width), applies),
-    switchRow("Canals", L.canals, swatch(INKS.canal, S.canal.width, "dashed"), applies),
-    switchRow("Steamboat rivers", L.steamboats, swatch(INKS.steamboat, S.steamboat.width), applies),
-    switchRow(
-      "Historic counties",
-      L.historicCounties,
-      swatch(INKS.historyCounty, S.historyCounty.width),
-      applies,
-    ),
-    switchRow("Former places", L.formerPlaces, dotSwatch(INKS.formerPlace), applies),
-    switchRow(
-      "Interstates by year",
-      L.interstatesByYear,
-      swatch(INKS.interstateHistory, S.interstateOpen.width),
-      applies,
-    ),
-    // The railroad data ends in 1916: after it the same lines keep drawing.
-    new Text(RAIL_AS_OF)
-      .size(13)
-      .foreground(foregroundColor(0.6))
-      .bindVisible(
-        computed(() => {
-          const year = historyDrawYear(
-            ctx.mapChoice.get(),
-            ctx.play.year.get(),
-            ctx.liveYear.get(),
-          );
-          return historyOn.get() && year !== null && year > RAIL_LAST_YEAR;
-        }),
-      ),
-  ];
-}
-
-/** A dot sample (a former place), in a line sample's box. */
-function dotSwatch(color: Color): Box {
-  const d = 2 * HISTORY_STROKES.formerPlace.radius;
-  return new Box()
-    .w(22)
-    .flexNone()
-    .flexRow()
-    .justify("center")
-    .child(
-      new Box()
-        .w(d)
-        .h(d)
-        .flexNone()
-        .rounded(d / 2)
-        .background(color),
-    );
-}
-
-function switchRow(
-  label: string | ReturnType<typeof computed<string>>,
-  value: Signal<boolean>,
-  sample: Widget,
-  applies?: { on: ReadSignal<boolean>; why: string | ReadSignal<string> },
-): Box {
-  const check = new Checkbox(typeof label === "string" ? label : "")
+  // While Play runs the drop-down shows the year it plays (nothing written).
+  const shownChoice = computed((): MapChoice => {
+    const c = ctx.mapChoice.get();
+    const playing = ctx.play.year.get();
+    return playing === null ? c : { map: "year", year: playing };
+  });
+  const entries = computed(() => {
+    discs.statuses.get(); // follows installs
+    return mapEntries(shownChoice.get(), (id) => discs.status(id));
+  });
+  const card = computed(() => editionCard(shownChoice.get(), (id) => discs.status(id)));
+  const mapSelect = new Select()
+    .ariaLabel("Map")
     .grow()
     .minW(0)
-    .bindChecked(value)
-    .onChange((on) => {
-      value.set(on);
+    .bindEntries(entries)
+    .bindValue(computed(() => mapValue(shownChoice.get())))
+    .bindEnabled(editable)
+    // What the edition card said: the edition, what it supports, its size,
+    // and why another one is drawn.
+    .bindTooltip(
+      computed(() => {
+        const c = card.get();
+        const action = c.action === null ? null : `${c.action}: pick it in this list.`;
+        return [
+          c.heading,
+          c.cursor,
+          [c.supports, c.size].filter((p) => p !== null).join(" · ") || null,
+          action,
+          c.unavailable,
+          c.onMap,
+          c.overlays,
+          c.note,
+        ]
+          .filter((l): l is string => l !== null && l !== "")
+          .join("\n");
+      }),
+    )
+    // A pick of the map already shown still installs it when its disc is
+    // not here (◀/▶ step onto a year without installing).
+    .onPick((value) => {
+      void pick(choiceOfValue(value, untrack(() => ctx.mapChoice.get()).year));
     });
-  if (typeof label !== "string") check.bindText(label);
-  const row = new Box().flexRow().items("center").gap(8).children([check, sample]);
-  if (applies) {
-    check.bindEnabled(applies.on);
-    row.bindOpacity(computed(() => (applies.on.get() ? 1 : 0.5)));
-    const why = applies.why;
-    row.bindTooltip(
-      computed(() => (applies.on.get() ? "" : typeof why === "string" ? why : why.get())),
-    );
-  }
-  return row;
-}
-
-function cityLabelsRow(value: Signal<CityLabels>): Box {
-  return new Box()
+  const stepButton = (dir: -1 | 1): Button =>
+    // Bordered buttons with a glyph (the mockup's ◀ ▶), not borderless tools.
+    new Button()
+      .look("standard")
+      .minW(0)
+      .padX(4)
+      .child(new Icon(dir < 0 ? "chevron-left" : "chevron-right"))
+      .ariaLabel(dir < 0 ? "Previous year" : "Next year")
+      .tooltip(dir < 0 ? "Previous year" : "Next year")
+      .bindEnabled(computed(() => editable.get() && stepYear(ctx.mapChoice.get(), dir) !== null))
+      .onClick(() => {
+        const next = stepYear(
+          untrack(() => ctx.mapChoice.get()),
+          dir,
+        );
+        if (next) commit(next);
+      });
+  const mapRow = new Box()
     .flexRow()
     .items("center")
-    .gap(8)
-    .children([
-      new Text("City labels").grow().minW(0),
-      new Select([
-        { value: "major", label: "Major" },
-        { value: "all", label: "All" },
-        { value: "off", label: "Off" },
-      ])
-        .ariaLabel("City labels")
-        .bindValue(value)
-        .onChange((v) => {
-          value.set(v as CityLabels);
-        }),
-    ]);
+    .gap(4)
+    .children([new Text("Map:").nowrap().mR(2), mapSelect, stepButton(-1), stepButton(1)]);
+
+  // ── The tree ─────────────────────────────────────────────────────
+  // Whether each overlay is switched on (data-source.ts keeps the flag); read
+  // again after each toggle settles.
+  const overlayOn = new Map<DiscId, Signal<boolean>>(
+    OVERLAY_SOURCES.map((s) => [s.id as DiscId, signal(overlayEnabled(s.id))]),
+  );
+  const onOf = (id: DiscId): boolean => overlayOn.get(id)?.get() ?? false;
+  const legends = buildLegends();
+  const input = computed((): LayersTreeInput => {
+    discs.statuses.get();
+    const overlay = (id: DiscId) => ({ on: onOf(id), status: discs.status(id) });
+    return {
+      values: {
+        interstates: L.interstates.get(),
+        highways: L.highways.get(),
+        ferries: L.ferries.get(),
+        stateLines: L.stateLines.get(),
+        water: L.water.get(),
+        cityLabels: L.cityLabels.get(),
+        pins: L.pins.get(),
+        route: L.route.get(),
+        scaleBar: L.scaleBar.get(),
+        terrainOpacity: L.terrainOpacity.get(),
+        rail: L.rail.get(),
+        canals: L.canals.get(),
+        steamboats: L.steamboats.get(),
+        historicCounties: L.historicCounties.get(),
+        formerPlaces: L.formerPlaces.get(),
+        interstatesByYear: L.interstatesByYear.get(),
+        parks: L.parks.get(),
+        restAreas: L.restAreas.get(),
+        airports: L.airports.get(),
+        campgrounds: L.campgrounds.get(),
+        historic: L.historic.get(),
+        businesses: L.businesses.get(),
+      },
+      overlays: {
+        "atlas-terrain": overlay("atlas-terrain"),
+        "atlas-hydro": overlay("atlas-hydro"),
+        "atlas-history": overlay("atlas-history"),
+        "atlas-places": overlay("atlas-places"),
+        "atlas-businesses": overlay("atlas-businesses"),
+      },
+      pins: ctx.pins.get().length,
+      byYear: ctx.mapChoice.get().map === "year",
+      year: ctx.historyYear.get(),
+      support: ctx.layerSupport.get(),
+      legend: (id) => legends.get(id),
+    };
+  });
+
+  /** Turns an overlay on or off (or installs its disc: the Setup wizard),
+   *  then reads its flag again. */
+  const setOverlay = (id: DiscId, on: boolean, installing: boolean): void => {
+    // A flag left on from a disc since removed would make the toggle turn it off.
+    if (installing && overlayEnabled(id)) disableOverlay(id);
+    else if (overlayEnabled(id) === on) return;
+    void ctx.engine.toggleOverlay(id).finally(() => {
+      overlayOn.get(id)?.set(overlayEnabled(id));
+      if (installing) settled();
+    });
+  };
+
+  // A sunken white field, as the period's tree controls were.
+  const tree = new Tree()
+    .grow()
+    .minH(0)
+    .background(inputColor())
+    .border(foregroundColor(0.3))
+    .ariaLabel("Map features")
+    .nodes(untrack(() => layersTree(input.get())))
+    .onCheck((id, checked) => {
+      const now = untrack(() => input.get());
+      // A group stands for its rows: checking it sets each of them.
+      const ids = treeCheckTargets(layersTree(now), id);
+      if (ids.length === 0) return;
+      const effectOf = applyCheck(now, ids, checked, id);
+      for (const [key, value] of Object.entries(effectOf.set) as [
+        keyof LayerValues,
+        LayerValues[keyof LayerValues],
+      ][])
+        (L[key] as Signal<typeof value>).set(value);
+      for (const [disc, on] of effectOf.overlays) setOverlay(disc, on, false);
+      for (const disc of effectOf.install) setOverlay(disc, true, true);
+    })
+    .onContext(({ id, x, y }) => {
+      if (id !== "atlas-terrain") return;
+      const now = untrack(() => L.terrainOpacity.get());
+      const menu = new Menu().replaceItems([
+        new Menu("Terrain opacity").header(),
+        ...OPACITIES.map((o) =>
+          new Menu(`${String(Math.round(o * 100))}%`)
+            .indicator("radio")
+            .checked(Math.abs(now - o) < 0.01)
+            .onClick(() => {
+              L.terrainOpacity.set(o);
+            }),
+        ),
+      ]);
+      openContextMenu(x, y, menu, environmentOf(tree));
+    });
+  effect(() => {
+    const nodes = layersTree(input.get());
+    untrack(() => tree.nodes(nodes));
+  });
+
+  // Which branches are open, kept across launches.
+  const open = signal<readonly string[]>(loadOpen());
+  effect(() => {
+    const ids = open.get();
+    untrack(() => tree.expanded(ids));
+  });
+  tree.onToggle((id, expanded) => {
+    const now = untrack(() => open.get());
+    const next = expanded ? [...now.filter((x) => x !== id), id] : now.filter((x) => x !== id);
+    open.set(next);
+    storage.set(OPEN_KEY, JSON.stringify(next));
+  });
+
+  const note = new Text("Checking a grey row opens Setup. The arrows step through the years.")
+    .size(13)
+    .foreground(foregroundColor(0.6));
+  return new Box().flexCol().gap(8).p(8).grow().minH(0).children([mapRow, tree, note]);
+}
+
+function loadOpen(): readonly string[] {
+  const raw = storage.get(OPEN_KEY);
+  if (raw === null) return DEFAULT_OPEN;
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : DEFAULT_OPEN;
+  } catch {
+    return DEFAULT_OPEN;
+  }
+}
+
+const LW = 22;
+const LH = 14;
+
+/** A line sample: what the row's layer looks like on the map. */
+function line(color: Color, width: number, dash?: readonly number[]) {
+  return recordPicture(LW, LH, (p) => {
+    const paint = new Paint().color(color).stroke(width);
+    if (dash) paint.pathEffect(new Dash([...dash]));
+    p.drawLine(1, LH / 2, LW - 1, LH / 2, paint);
+  });
+}
+
+/** Every row's legend sample, recorded once per panel in the map's inks
+ *  and by the map's own mark functions. */
+function buildLegends(): Map<string, ReturnType<typeof recordPicture>> {
+  const W = SAMPLE_WIDTH;
+  const S = HISTORY_STROKES;
+  const legends = new Map<string, ReturnType<typeof recordPicture>>([
+    ["interstates", line(INKS.road, W.interstate)],
+    ["highways", line(INKS.road, W.highway)],
+    ["ferries", line(INKS.ferry, W.ferry, FERRY_DASH)],
+    ["stateLines", line(BORDER, W.border)],
+    ["water", line(INKS.water, W.river)],
+    ["atlas-hydro", line(INKS.water, W.river - 1)],
+    ["rail", line(INKS.rail, S.rail.width)],
+    ["canals", line(INKS.canal, S.canal.width, S.canal.dash)],
+    ["steamboats", line(INKS.steamboat, S.steamboat.width)],
+    ["historicCounties", line(INKS.historyCounty, S.historyCounty.width)],
+    ["interstatesByYear", line(INKS.interstateHistory, S.interstateOpen.width)],
+    [
+      "formerPlaces",
+      recordPicture(LW, LH, (p) => {
+        p.drawCircle(LW / 2, LH / 2, S.formerPlace.radius, new Paint().color(INKS.formerPlace));
+      }),
+    ],
+    [
+      "businesses",
+      recordPicture(LW, LH, (p) => {
+        drawBizMark(p, 0, 6, 7);
+        drawBizMark(p, 2, 11, 7);
+        drawBizMark(p, 4, 16, 7);
+      }),
+    ],
+    ["pins", line(PIN_FLAG, W.route)],
+    ["route", line(INKS.route, W.route)],
+    ["scaleBar", line(INKS.ink, W.border)],
+  ]);
+  for (const kind of POI_KINDS)
+    legends.set(
+      kind,
+      recordPicture(LW, LH, (p) => {
+        drawPoiMark(p, kind, LW / 2, LH / 2);
+      }),
+    );
+  return legends;
 }

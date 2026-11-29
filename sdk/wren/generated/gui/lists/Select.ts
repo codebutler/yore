@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { RepeaterRowRequest } from "./RepeaterRowRequest.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
 import { SelectEntry } from "../toolkit/SelectEntry.ts";
+import { SelectPickEvent } from "./SelectPickEvent.ts";
 import { SelectSelectionChangeEvent } from "./SelectSelectionChangeEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
@@ -311,6 +312,10 @@ export const Select = defineClass("Select", {
     Change: event(
       { e: t.value(SelectChangeEvent) },
       "The user picked an item: an entry's value, or (rows by key) the picked key's text.",
+    ),
+    Pick: event(
+      { e: t.value(SelectPickEvent) },
+      'The user chose an item from the open list, even the one already shown (after `onChange` when it changed): for a choice that means "do it" again, such as installing what the list names.',
     ),
     RowNeeded: event(
       { e: t.value(RepeaterRowRequest) },

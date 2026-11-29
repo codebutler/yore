@@ -78,7 +78,7 @@ import {
   type DesktopPictureFit,
 } from "../../sdk/system/appearance.ts";
 import { openFileDialog } from "../../sdk/system/dialog.ts";
-import { stat } from "../../sdk/system/files.ts";
+import { stat, folder } from "../../sdk/system/files.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string; needsTextures?: boolean }> = [
   { id: "wobbly", label: "Wobbly windows", needsTextures: true },
@@ -261,7 +261,7 @@ function pictureSection(cx: ViewCx): Frame {
         select.value(value.get());
         void openFileDialog({
           title: `Choose a ${label}`,
-          folder: "/Home/Documents",
+          folder: folder("documents"),
           fileAccept: "image/*",
           okLabel: "Choose",
           parent: cx.window,

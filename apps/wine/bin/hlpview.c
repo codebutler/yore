@@ -1,6 +1,6 @@
 /*
  * hlpview.exe — tiny Win32 stub that opens a .hlp via WinHelpA and pumps
- * messages until the help window closes (wine-assembly's in-process help
+ * messages until the help window closes (berrry-wine's in-process help
  * viewer). Used by pc's Wine app when the user double-clicks a .hlp in Filer.
  *
  * Rebuild (from repo root):

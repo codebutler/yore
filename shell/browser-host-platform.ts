@@ -13,12 +13,14 @@ import {
 import { isApplePlatform } from "../sdk/platform/system-info.ts";
 import { isBrowserTabDisplay } from "../sdk/platform/browser-system-info.ts";
 import { fromExternalLink } from "../sdk/system/urls.ts";
+import { yoreFilePanelHost } from "../sdk/system/dialog/internal/file-picker.ts";
 import type { DesktopHostPlatform } from "./desktop-runtime.ts";
 
 export const browserHostPlatform: Omit<DesktopHostPlatform, "desktop"> = {
   isApple: isApplePlatform(),
   browserTab: isBrowserTabDisplay(),
   portableLinkBase: pageHref(),
+  filePanels: yoreFilePanelHost,
   faults: { onFault: onBrowserFault, onUnhandled: onUnhandledError, restart: reloadPage },
   // A page opened from an invite web link (…#link=<internal URL>) routes the
   // inner URL; the fragment is stripped so the secret neither lingers in the

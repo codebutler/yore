@@ -1,0 +1,259 @@
+import { PLAIN_DESKTOP_PRESENTATION } from "../desktop-presentation.ts";
+import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
+import { nativeFaultHost } from "../../../scripts/native/faults.ts";
+import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
+import { startPackagedSession } from "./session.ts";
+import type { SingleAppBinding } from "./runtime.ts";
+import { openLink } from "../../../sdk/platform/link-opener.ts";
+import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
+import { runStandaloneApp, type StandaloneAppSpec } from "./window.ts";
+import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
+import { realFileOperations } from "../../../sdk/platform/real-files.ts";
+import {
+  createNativeFilePanelHost,
+  type NativeFilePanels,
+} from "../../../sdk/platform/native/macos/file-panels.ts";
+import {
+  desktopNativeWindowPolicy,
+  type NativeWindowHost,
+} from "../../../sdk/system/windows/internal/native-window-host.ts";
+import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
+import { storageHost } from "../../../sdk/platform/storage-host.ts";
+import { stat } from "../../../sdk/system/files.ts";
+import { openWithApp } from "../../../sdk/system/files/internal/open-with-app.ts";
+import { notify } from "../../../sdk/system/notify.ts";
+import { dispatchUrl } from "../../../sdk/system/urls.ts";
+import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
+import { createQuitRequests } from "./quit.ts";
+import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+
+/** What the app was launched to open: `localStorage["yore.native.openDebug"]
+ *  ="1"` or `YORE_NATIVE_OPEN_DEBUG=1` logs it as `[macos-app-open]`. */
+function openDebug(...values: unknown[]) {
+  if (
+    process.env["YORE_NATIVE_OPEN_DEBUG"] === "1" ||
+    readLocalStorage("yore.native.openDebug") === "1"
+  )
+    console.log("[macos-app-open]", ...values);
+}
+
+/** The quit's trace: `localStorage["yore.native.quitDebug"]="1"` (the app's
+ *  profile) or `YORE_NATIVE_QUIT_DEBUG=1` logs each quit request, its
+ *  answer and why a session ended, as `[macos-app-quit]`. */
+function quitDebug(...values: unknown[]) {
+  if (
+    process.env["YORE_NATIVE_QUIT_DEBUG"] === "1" ||
+    readLocalStorage("yore.native.quitDebug") === "1"
+  )
+    console.log("[macos-app-quit]", ...values);
+}
+import { menuBarWindowOf, startMenuBar } from "./menu-bar-controller.ts";
+
+export async function presentPackage(
+  pkg: AppPackage,
+  native: Parameters<typeof runStandaloneApp>[0] & NativeFilePanels,
+  layout: Parameters<typeof runStandaloneApp>[1],
+  readAsset: (path: string) => Promise<ArrayBuffer>,
+  /** Where app data folders are (`~/Library/Application Support/Yore`). */
+  appDataRoot: string,
+  /** The optional seams the app's code reaches (the build's choice). */
+  bindings: readonly SingleAppBinding[],
+  /** Hears each run's window host and renderer (a probe's screenshots). */
+  observe?: StandaloneAppSpec["observe"],
+) {
+  // The windows of the run in progress: each a borderless macOS window of
+  // its own (NativeWindowHost), so the Mac's own Open/Save panels open as a
+  // sheet on the window that asked.
+  let host: NativeWindowHost | null = null;
+  let windows: DesktopWindowSystem | null = null;
+  const filePanels = createNativeFilePanelHost(native, {
+    parentHandle: (win) => {
+      const os = host?.nativeWindow(win);
+      return os ? native.windowHandle(os) : null;
+    },
+  });
+  const links = nativeExternalLinks((error) => {
+    console.error(error);
+  });
+  // The Mac's pasteboard, through the key window (or any open one).
+  const clipboard = nativeClipboardHost(() => {
+    const win = host?.keyWindow() ?? host?.windows()[0] ?? null;
+    return win ? (host?.nativeWindow(win) ?? null) : null;
+  });
+  // The app's quit (⌘Q, the Dock's Quit, a logout) is the runtime's: its
+  // documents' close prompts run, and may cancel it. One at a time: a
+  // second request while one runs gets the same answer.
+  let requestQuit: (() => Promise<boolean>) | null = null;
+  const quit = createQuitRequests(
+    async () => {
+      quitDebug("request", requestQuit ? "session running" : "no session: cancelled");
+      const quitted = requestQuit ? await requestQuit() : false;
+      quitDebug("answer", quitted ? "quit" : "cancelled");
+      return quitted;
+    },
+    // A quit that failed (a close that could not finish: a draft that could
+    // not go to the Trash) leaves the app running; say why, as a failed open
+    // does, rather than leave the prompt's answer looking ignored.
+    (error) => {
+      quitDebug("failed", error);
+      console.error("[macos-app] quit failed", error);
+      try {
+        notify(`Could not quit: ${error instanceof Error ? error.message : String(error)}`);
+      } catch (notifyError) {
+        console.error("[macos-app] could not show the failed quit", notifyError);
+      }
+    },
+  );
+  // What macOS asks the app to open waits for the session (a document
+  // double-clicked while the app was not running arrives as it starts). One
+  // queue for every run: a restarting session pauses it, and what it had
+  // not opened opens in the next.
+  const openRequests = runOpenRequests(pkg);
+  const policy = desktopNativeWindowPolicy(
+    () => {
+      if (!windows) throw new Error("The app's window system is not running");
+      return windows;
+    },
+    () => quit.request(),
+    (request) => {
+      openRequests.push(request);
+    },
+  );
+  for (;;) {
+    const restart = new AbortController();
+    // A session that is restarting opens nothing more.
+    restart.signal.addEventListener("abort", () => {
+      openRequests.pause();
+    });
+    await runStandaloneApp(native, layout, readAsset, {
+      policy,
+      // The menu bar is the key window's commands (a tool window's owner's;
+      // none while a modal has the keys).
+      menuBar: (app, root) =>
+        startMenuBar(
+          app,
+          () => (windows ? menuBarWindowOf(root.keyWindow(), windows) : null),
+          pkg.catalog[pkg.initialApp]?.label ?? "",
+        ),
+      storage: storageHost(),
+      ...(observe ? { observe } : {}),
+      // A clicked link goes where the app's link opener sends it (its
+      // binding: a web address to the browser, any other through the URL
+      // registry).
+      openLink: (url) => {
+        openLink(url);
+      },
+      async mount(environment, root, preferences) {
+        host = root;
+        const files = createRealFileSystem({ ops: realFileOperations(), appDataRoot });
+        const suspendListeners = new Set<() => void>();
+        const owner = await startPackagedSession(pkg, files, readAsset, {
+          environment,
+          root,
+          platform: {
+            isApple: true,
+            portableLinkBase: "https://yore.computer/",
+            filePanels,
+            faults: nativeFaultHost(() => {
+              restart.abort();
+            }),
+            launchLink: () => null,
+            desktop: PLAIN_DESKTOP_PRESENTATION,
+            openHttp(url) {
+              links.open(url);
+              return Promise.resolve({ disposition: "delegated", target: "external-os" });
+            },
+          },
+          bindings,
+          clipboard,
+          preferences,
+          onSuspend: (callback) => {
+            suspendListeners.add(callback);
+            return () => {
+              suspendListeners.delete(callback);
+            };
+          },
+        });
+        windows = owner.windows;
+        // The app quit, and its session is ending for that (not a restart).
+        const quit = () => !restart.signal.aborted && owner.signal.aborted;
+        // A quit whose app has gone is a quit, though its last teardowns
+        // (a save, a worker) outlast the run loop: the session's disposal
+        // then cancels the runtime's wait for them.
+        requestQuit = async () => {
+          try {
+            await owner.requestQuit();
+          } catch (error) {
+            // A restart cut the quit short: not a failure, and not a quit.
+            if (restart.signal.aborted) {
+              quitDebug("cut short by a restart", error);
+              return false;
+            }
+            if (!quit()) throw error;
+            // The app quit; what failed on its way out is still worth a log.
+            if (!(error instanceof AppRuntimeDisposedError))
+              console.error("[macos-app] the app quit, though its teardown failed", error);
+          }
+          return quit();
+        };
+        return {
+          closed: () => restart.signal.aborted || owner.signal.aborted,
+          quit,
+          // A launch from a document opens that document, and nothing more
+          // (no empty Draft beside it); the app opens as it does by itself
+          // when nothing came with the launch, or nothing it brought opened.
+          async started() {
+            const waited = openRequests.ready();
+            openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
+            if (waited) {
+              await openRequests.idle();
+              if (owner.hasWindow()) return;
+              openDebug("nothing opened: the app opens by itself");
+            }
+            await owner.openApp();
+          },
+          async dispose() {
+            quitDebug("session ends", quit() ? "the app quit" : "not a quit (restart)");
+            openRequests.pause();
+            try {
+              for (const listener of suspendListeners) listener();
+            } finally {
+              windows = null;
+              host = null;
+              requestQuit = null;
+              await owner.dispose();
+            }
+          },
+        };
+      },
+    });
+    if (!restart.signal.aborted) return;
+  }
+}
+
+/** Opens what macOS hands the app: a file with the package's app (the one
+ *  Finder chose), a URL through the scheme dispatcher. A failure is shown
+ *  and the next still opens. */
+function runOpenRequests(pkg: AppPackage) {
+  return createOpenRequests(
+    {
+      async file(path) {
+        const entry = await stat(path);
+        if (!entry) throw new Error(`“${path}” is not there`);
+        // The package's one app opens it: nothing else is installed.
+        await openWithApp(pkg.initialApp, entry);
+      },
+      // The dispatcher says itself when nothing opens the URL.
+      async url(url) {
+        await dispatchUrl(url);
+      },
+    },
+    (error: unknown, request: OpenRequest) => {
+      console.error("[macos-app] open failed", request, error);
+      notify(
+        `Could not open ${request.value}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    },
+  );
+}

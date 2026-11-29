@@ -32,6 +32,7 @@ export function create() {
   let retired = false;
 
   const documentCfg: DocumentCfg = {
+    app: "viewer",
     appLabel: "Viewer",
     fileIcon: "px-file-text",
     folderIcon: "px-sunglasses",

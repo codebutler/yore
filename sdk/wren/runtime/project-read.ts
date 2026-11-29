@@ -48,7 +48,7 @@ export function documentSpecProblem(
   doc: Omit<DocumentSpec, "content"> & { content: string },
 ): string | null {
   if (!FORM_NAME_RE.test(doc.form)) return "A document app needs its document form.";
-  if (!doc.label.trim() || /[/\\]/.test(doc.label))
+  if (!doc.label.trim() || /[/\\]/.test(doc.label) || doc.label === "." || doc.label === "..")
     return "A document app needs a name for its folders, with no slashes.";
   if (!TYPE_RE.test(doc.type)) return `"${doc.type}" is not a file type.`;
   if (doc.content !== "text" && doc.content !== "json")

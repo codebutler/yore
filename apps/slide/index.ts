@@ -14,6 +14,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
+  folder,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
@@ -90,10 +91,11 @@ function asShareEntry(entry: SlideEntry): SlideShareEntry {
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
+  const home = folder("home");
   let cur = "";
   for (const seg of parts) {
     cur += "/" + seg;
-    if (cur === "/Home") continue;
+    if (cur === home) continue;
     try {
       await vfsMkdir(cur);
     } catch (err) {
@@ -198,6 +200,7 @@ export function create() {
     if (disposal) retirement.own(disposal);
   }
   const slideDocumentCfg: DocumentCfg = {
+    app: "slide",
     type: "slide",
     appLabel: "Slide",
     fileIcon: "px-card",

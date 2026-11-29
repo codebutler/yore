@@ -1,0 +1,16 @@
+{
+  "extends": "../../../../tsconfig.json",
+  "include": [],
+  "exclude": [],
+  "files": [
+    "../../../../shell/platforms/macos-app/launch.ts",
+    "wren.ts",
+    "wren-worker.ts",
+    "../../../../sdk/platform/native/real-files.ts",
+    "../../../../sdk/platform/native/macos/inode-path.ts"
+  ],
+  "compilerOptions": {
+    "types": ["node"],
+    "typeRoots": ["../../../../node_modules/@types"]
+  }
+}

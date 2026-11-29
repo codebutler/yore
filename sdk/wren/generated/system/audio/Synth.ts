@@ -39,7 +39,7 @@ export const Synth = defineClass("Synth", {
       t.void,
       "Plays a MIDI song from its bytes (a `.mid` file), from its first note.",
       {
-        docs: '```wren\nimport "system/files" for Files\nimport "system/audio" for Audio\nvar s = Audio.synth()\ns.playSong(Files.readBlob("/Home/Music/theme.mid"), {"loop": true})\nSystem.print(s.playing) //> true\ns.stopSong()\n```',
+        docs: '```wren\nimport "system/files" for Files\nimport "system/audio" for Audio\nvar s = Audio.synth()\ns.playSong(Files.readBlob(Files.folder("music") + "/theme.mid"), {"loop": true})\nSystem.print(s.playing) //> true\ns.stopSong()\n```',
       },
     ),
     pauseSong: method({}, t.void, "Pauses the song where it is; `resumeSong` goes on from there."),

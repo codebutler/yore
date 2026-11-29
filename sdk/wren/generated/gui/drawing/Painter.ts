@@ -123,7 +123,7 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.",
       {
-        docs: '```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Bitmap\nimport "system/files" for Files\nvar dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))\nCanvas.new().onPaint {|e| e.painter.drawImage(dot, 10, 10) }\n```',
+        docs: '```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Bitmap\nimport "system/files" for Files\nvar dot = Bitmap.new(Files.readBlob(Files.folder("pictures") + "/dot.png"))\nCanvas.new().onPaint {|e| e.painter.drawImage(dot, 10, 10) }\n```',
       },
     ),
     drawImageRect: method(

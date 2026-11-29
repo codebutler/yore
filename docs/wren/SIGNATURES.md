@@ -1758,6 +1758,8 @@ Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the
 
 - `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list windows itself: only the rows near the view are built (below it every row is, laid out in flow).
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
+- `static treeCheckState(_)` → `gui/lists.Lists.treeCheckState` — `treeCheckState(children as List(of TreeNode)) as "on" or "off" or "mixed"`. The state a branch shows over `children`: "on" when every row with a checkbox that can be changed (at any depth, leaves only) is on, "off" when none is, else "mixed". A branch with no such rows is "off".
+- `static treeCheckTargets(_,_)` → `gui/lists.Lists.treeCheckTargets` — `treeCheckTargets(nodes as List(of TreeNode), id as String) as List(of String)`. What checking the row `id` (at any depth in `nodes`) sets: the row itself when it is a leaf, else the rows under it with a checkbox that can be changed (leaves only); none when there is no such row. A program whose branches stand for their rows applies `onCheck` to these.
 
 ## ColumnBrowser (class is Widget, import "gui/lists")
 
@@ -1844,9 +1846,9 @@ A file in an icon view: its glyph over its name, with the alias, shared and sync
 
 The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists them all), sorted by name, for the user to pick from. `value` is the picked file's name.
 
-- `static new()` (Wren) — `new()`. Makes a list of the files in a folder that match a pattern.
-- `static new(_)` (Wren) — `new(folder as String)`. Makes a list of the files in a folder that match a pattern.
-- `static new(_,_)` (Wren) — `new(folder as String, pattern as String)`. Makes a list of the files in a folder that match a pattern.
+- `static new()` (Wren) — `new()`. Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern.
+- `static new(_)` (Wren) — `new(folder as String)`. Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern.
+- `static new(_,_)` (Wren) — `new(folder as String, pattern as String)`. Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern.
 - `folder` (Wren) — `folder as String`. Lists the files in that folder.
 - `folder=(_)` (Wren) — `folder=(value as String)`. Lists the files in that folder.
 - `pattern` (Wren) — `pattern as String`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
@@ -1854,7 +1856,7 @@ The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists t
 - `value` (Wren) — `value as String or Null`. Selects the file with that name (null: none; a name not listed selects none).
 - `value=(_)` (Wren) — `value=(value as String or Null)`. Selects the file with that name (null: none; a name not listed selects none).
 - `folder(_)` → `gui/lists.FileList.folder` — `folder(path as String)`. Lists the files in that folder.
-- `getFolder()` → `gui/lists.FileList.getFolder` — `getFolder() as String`. The folder whose files are listed.
+- `getFolder()` → `gui/lists.FileList.getFolder` — `getFolder() as String`. The folder whose files are listed: its path, or a named folder's name while the list is on no host that knows where it is.
 - `pattern(_)` → `gui/lists.FileList.pattern` — `pattern(value as String)`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
 - `getPattern()` → `gui/lists.FileList.getPattern` — `getPattern() as String`. Which files are listed.
 - `getFiles()` → `gui/lists.FileList.getFiles` — `getFiles() as List(of String)`. The names of the files listed, in order.
@@ -1870,12 +1872,12 @@ The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists t
 
 The folders from the root down to the open folder, then the folders inside it, indented, for the user to open: double-clicking a row opens that folder, and `onChange` reports it. Pair it with a FileList by setting the list's `folder` from `onChange`.
 
-- `static new()` (Wren) — `new()`. Makes a list that opens that folder.
-- `static new(_)` (Wren) — `new(folder as String)`. Makes a list that opens that folder.
+- `static new()` (Wren) — `new()`. Makes a list that opens that folder (a path, or a named folder such as "home", the default).
+- `static new(_)` (Wren) — `new(folder as String)`. Makes a list that opens that folder (a path, or a named folder such as "home", the default).
 - `folder` (Wren) — `folder as String`. Opens that folder: its ancestors and the folders inside it are listed.
 - `folder=(_)` (Wren) — `folder=(value as String)`. Opens that folder: its ancestors and the folders inside it are listed.
 - `folder(_)` → `gui/lists.FolderList.folder` — `folder(path as String)`. Opens that folder: its ancestors and the folders inside it are listed.
-- `getFolder()` → `gui/lists.FolderList.getFolder` — `getFolder() as String`. The open folder.
+- `getFolder()` → `gui/lists.FolderList.getFolder` — `getFolder() as String`. The open folder: its path, or a named folder's name while the list is on no host that knows where it is.
 - `reload()` → `gui/lists.FolderList.reload` — `reload()`. Reads the open folder again (folders added or removed since show up).
 - `onChange(_)` → `gui/lists.FolderList.onChange` — `onChange(fn as Fn(FolderListChangeEvent))`. The user opened a folder (double-clicked its row): the open folder now.
 
@@ -2007,6 +2009,7 @@ A drop-down list: the user picks one of its items. In Wren it is filled from any
 - `bindSelectedItem(_)` (Wren) — `bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any))`. Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn as Fn(SelectChangeEvent))`. The user picked an item: an entry's value, or (rows by key) the picked key's text.
+- `onPick(_)` → `gui/lists.Select.onPick` — `onPick(fn as Fn(SelectPickEvent))`. The user chose an item from the open list, even the one already shown (after `onChange` when it changed): for a choice that means "do it" again, such as installing what the list names.
 - `onRowNeeded(_)` → `gui/lists.Select.onRowNeeded` — `onRowNeeded(fn as Fn(RepeaterRowRequest))`. A row is needed: the closed list's face for the picked key, or a row of the open list. Put its content in `e.row`; the row is the program's until `onRowReleased` gives it back.
 - `onRowReleased(_)` → `gui/lists.Select.onRowReleased` — `onRowReleased(fn as Fn(RepeaterRowRequest))`. A row the program filled is no longer shown: the program disposes it.
 - `onSelectionChange(_)` → `gui/lists.Select.onSelectionChange` — `onSelectionChange(fn as Fn(SelectSelectionChangeEvent))`. The user picked a row (or the picked row's key left): its index, or null.
@@ -2041,6 +2044,7 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 - `onKeys(_)` → `gui/lists.Tree.onKeys` — `onKeys(fn as Fn(TreeKey))`. Runs for each key pressed while the tree has focus, before its own navigation; `preventDefault()` takes the key.
 - `onActivate(_)` → `gui/lists.Tree.onActivate` — `onActivate(fn as Fn(TreeActivateEvent))`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
 - `onRename(_)` → `gui/lists.Tree.onRename` — `onRename(fn as Fn(TreeRenameEvent))`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `onCheck(_)` → `gui/lists.Tree.onCheck` — `onCheck(fn as Fn(TreeCheckEvent))`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
 - `onRowToggle(_)` → `gui/lists.Tree.onRowToggle` — `onRowToggle(fn as Fn(TreeRowToggleEvent))`. A row toggle was pressed: `on` is the state it asks for.
 - `onReorder(_)` → `gui/lists.Tree.onReorder` — `onReorder(fn as Fn(TreeReorder))`. A `sortable` drag landed: the rows, their new parent and place.
 
@@ -2429,6 +2433,13 @@ What a Select's Change event carries.
 - `value` — `value as String`. The user picked an item: an entry's value, or (rows by key) the picked key's text.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## SelectPickEvent (value, import "gui/lists")
+
+What a Select's Pick event carries.
+
+- `value` — `value as String`. The user chose an item from the open list, even the one already shown (after `onChange` when it changed): for a choice that means "do it" again, such as installing what the list names.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## SelectSelectionChangeEvent (value, import "gui/lists")
 
 What a Select's SelectionChange event carries.
@@ -2474,6 +2485,14 @@ What a Tree's Rename event carries.
 
 - `id` — `id as String`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
 - `name` — `name as String`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TreeCheckEvent (value, import "gui/lists")
+
+What a Tree's Check event carries.
+
+- `id` — `id as String`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
+- `on` — `on as Bool`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TreeRowToggleEvent (value, import "gui/lists")
@@ -2642,15 +2661,15 @@ A desktop icon. A name alone makes a small symbol tinted in the text colour; a s
 
 ## Image (class is Widget, import "gui/pictures")
 
-A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.
+A picture, from an address (a file path's URL, or a data: URL), or from a picture file (`file`). `lazy()` loads it only once it is near the view.
 
 - `static new()` (Wren) — `new()`. Makes an image from an address, with the text that describes it.
 - `static new(_)` (Wren) — `new(source as String)`. Makes an image from an address, with the text that describes it.
 - `static new(_,_)` (Wren) — `new(source as String, alt as String)`. Makes an image from an address, with the text that describes it.
 - `source` (Wren) — `source as String or Null`. Sets the picture's address (null: none).
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the picture's address (null: none).
-- `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
-- `file=(_)` (Wren) — `file=(value as String or Null)`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+- `file` (Wren) — `file as String or Null`. Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
+- `file=(_)` (Wren) — `file=(value as String or Null)`. Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
 - `lazy` (Wren) — `lazy as Bool`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy=(_)` (Wren) — `lazy=(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
 - `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
@@ -2658,8 +2677,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL), or from a
 - `source()` → `gui/pictures.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/pictures.Image.source` — `source(value as String)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/pictures.Image.getSource` — `getSource() as String or Null`. The picture's address (null: none).
-- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
-- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none), read through the files of the host it is shown on.
+- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
+- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a file's path; null: none), read through the files of the host it is shown on.
 - `getFile()` → `gui/pictures.Image.getFile` — `getFile() as String or Null`. The picture file shown, or null.
 - `lazy()` → `gui/pictures.Image.lazy` — `lazy()`. Loads the picture only once it is near the view (or, given false, at once).
 - `lazy(_)` → `gui/pictures.Image.lazy` — `lazy(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
@@ -4734,6 +4753,7 @@ What a Widget's Wheel event carries.
 - `clientY` — `clientY as Num`. Where the pointer was, in pixels from the top of the window.
 - `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
+- `pinch` — `pinch as Bool or Null`. True when the host knows this is a pinch (Safari's trackpad gesture): `deltaY` is then −100 × ln(the step's scale), so spreading the fingers gives a negative `deltaY`, as a wheel turned up does. Absent where the host cannot tell: a Chromium or Firefox pinch arrives as a wheel with `modifiers.ctrl` in pixels, in the same units, and cannot be told from Ctrl held over a smooth-scrolling mouse.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetResizeEvent (value, import "gui/toolkit")
@@ -6854,6 +6874,7 @@ Number formatting shared by Wren programs and TypeScript apps. Wren's Num.toStri
 
 - `static significant(_,_)` → `std/number-format.NumberFormat.significant` — `significant(value as Num, digits as Num) as String`. Round to significant decimal digits, then write the shortest decimal form.
 - `static exponential(_,_)` → `std/number-format.NumberFormat.exponential` — `exponential(value as Num, digits as Num) as String`. Write a number in scientific notation with this many fractional digits.
+- `static byteSize(_)` → `std/number-format.NumberFormat.byteSize` — `byteSize(bytes as Num) as String`. A byte count as a size in decimal units: "512 B", "41 KB", "491 MB", "2.5 GB".
 
 ## Time (service, import "std/time")
 
@@ -7121,7 +7142,6 @@ An open dialog around a widget tree: wait for its answer, gate or press its OK b
 
 Reads and writes files on the desktop's filesystem, the same one Filer shows.
 
-- `static TRASH` (Wren) — `TRASH = "/Home/Trash"`. The Trash folder's path.
 - `static unmount(_)` → `system/files.Files.unmount` — `unmount(path as String)`. Ejects the removable volume mounted at path (a disc); its files stay stored.
 - `static isEjectable(_)` → `system/files.Files.isEjectable` — `isEjectable(path as String) as Bool`. Whether path is a removable volume Eject would unmount (a mounted disc).
 - `static listMounts()` → `system/files.Files.listMounts` — `listMounts() as List(of MountInfo)`. Every mounted volume: where it is, what stores it, and whether it can be written.
@@ -7182,6 +7202,8 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static beginSessionById(_,_)` → `system/files.Files.beginSessionById` — `beginSessionById(id as String, opts as SessionOptions) as FileSession`. Opens a session on the file with id (see `beginSession`).
 - `static beginSession(_)` → `system/files.Files.beginSession` — `beginSession(path as String) as FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
 - `static beginSession(_,_)` → `system/files.Files.beginSession` — `beginSession(path as String, opts as SessionOptions) as FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
+- `static folder(_)` → `system/files.Files.folder` — `folder(name as "home" or "documents" or "desktop" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String`. The path of a named folder on this computer's filesystem.
+- `static appDataFolder(_)` → `system/files.Files.appDataFolder` — `appDataFolder(id as String) as String`. The folder where the app or service `id` keeps its own data.
 - `static pathFor(_)` → `system/files.Files.pathFor` — `pathFor(id as String) as String or Null`. The path of the entry with id now, or null if it is gone.
 - `static mkAlias(_,_)` → `system/files.Files.mkAlias` — `mkAlias(path as String, target as String) as FileEntry`. Creates an alias at path that opens target; returns it.
 - `static mkAlias(_,_,_)` → `system/files.Files.mkAlias` — `mkAlias(path as String, target as String, extra as FileRecord) as FileEntry`. Creates an alias at path that opens target; returns it.
@@ -7409,7 +7431,7 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 
 A message in a mailbox folder.
 
-- `id` — `id as String`. Its id in the mailbox (the file's id under /Home/Library/Mail).
+- `id` — `id as String`. Its id in the mailbox (the file's id in mail's data folder).
 - `envelope` — `envelope as MailEnvelope`. The letter.
 
 ## SentMail (value, import "system/mail")
@@ -7998,9 +8020,9 @@ What this desktop shares with its neighbors on YoreNet: its name, its folders, i
 
 - `static fileSharing` → `system/sharing.Sharing.fileSharing` — `fileSharing as Bool (read-only)`. Whether neighbors see this desktop's shared folders under `/Neighbors`.
 - `static sharedFolders` → `system/sharing.Sharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders this desktop shares with its neighbors.
-- `static webServing` → `system/sharing.Sharing.webServing` — `webServing as Bool (read-only)`. Whether neighbors can browse this desktop's web site (`/Home/Site`).
+- `static webServing` → `system/sharing.Sharing.webServing` — `webServing as Bool (read-only)`. Whether neighbors can browse this desktop's web site (the site folder).
 - `static shellServing` → `system/sharing.Sharing.shellServing` — `shellServing as Bool (read-only)`. Whether neighbors can open this desktop's shell.
-- `static isReserved(_)` → `system/sharing.Sharing.isReserved` — `isReserved(path as String) as Bool`. Whether `path` may never be shared (the Trash, the Desktop, `/Home/Library`).
+- `static isReserved(_)` → `system/sharing.Sharing.isReserved` — `isReserved(path as String) as Bool`. Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders).
 - `static computerName()` → `system/sharing.Sharing.computerName` — `computerName() as String`. This desktop's name as its neighbors see it.
 - `static setComputerName(_)` → `system/sharing.Sharing.setComputerName` — `setComputerName(name as String) as "saved" or "empty"`. Renames this desktop for its neighbors; "empty" when `name` is blank.
 - `static setFileSharing(_)` → `system/sharing.Sharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off: whether neighbors see this desktop's shared folders.
@@ -8337,7 +8359,7 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 - `sharedFolders` → `system/testing.FakeSharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders the desktop shares, in the order they were shared.
 - `setComputerName(_)` → `system/testing.FakeSharing.setComputerName` — `setComputerName(name as String)`. Renames the desktop (trimmed); aborts when the name is empty.
 - `setFileSharing(_)` → `system/testing.FakeSharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off, and waits until the program has heard it.
-- `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, /Home/Library).
+- `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, the programs' data folders).
 - `unshareFolder(_)` → `system/testing.FakeSharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder at path, and waits until the program has heard it.
 
 ## FakeTerminal (class, import "system/testing")

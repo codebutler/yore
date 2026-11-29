@@ -1,6 +1,16 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { test, expect } from "bun:test";
+import { beforeAll, afterAll, test, expect } from "bun:test";
 import { resolvePackageEntry } from "./channel.ts";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 const ROW = {
   pkgId: "omnia",

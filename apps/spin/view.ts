@@ -58,7 +58,7 @@ import { openMenu } from "../../sdk/gui/menu.ts";
 import { spinTreeMenu } from "./context-menu.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { SITE_ROOT } from "../../sdk/system/web/config.ts";
+import { siteRoot } from "../../sdk/system/web/config.ts";
 import { wrapPageDoc, isHtmlPath } from "../../sdk/lib/markdown.ts";
 import {
   EventMap,
@@ -625,7 +625,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   async function renderPageList(): Promise<void> {
     if (!isLive()) return;
-    const built = await buildSiteTree(SITE_ROOT);
+    const built = await buildSiteTree(siteRoot());
     if (!isLive()) return;
     pages = built.pages;
     tree.nodes(built.nodes).expanded([...expanded]);
@@ -707,7 +707,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (isLive()) markStatus(ok ? "Saved" : "Save failed");
   }
 
-  async function newPage(dir = SITE_ROOT): Promise<void> {
+  async function newPage(dir = siteRoot()): Promise<void> {
     if (!isLive()) return;
     // Page title, and its format beside it.
     const titleField = new Input({ bare: true }).flat().w("100%").boxBorder();
@@ -738,7 +738,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!isLive()) return;
     const created = await createPage(dir, title, ext);
     if (!created || !isLive()) return;
-    if (dir !== SITE_ROOT) expanded.add(dir);
+    if (dir !== siteRoot()) expanded.add(dir);
     await renderPageList();
     await selectPage(created.path);
     if (isLive()) activeEditor()?.focus();
@@ -746,7 +746,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   const targetDir = () => newItemDir(selectedFolder, currentPath);
 
-  async function newFolder(dir = SITE_ROOT): Promise<void> {
+  async function newFolder(dir = siteRoot()): Promise<void> {
     if (!isLive()) return;
     const name = await promptDialog("Folder name", {
       parent: cx.window,
@@ -757,7 +757,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (name == null || !isLive()) return;
     const path = await createFolder(dir, name);
     if (!path || !isLive()) return;
-    if (dir !== SITE_ROOT) expanded.add(dir);
+    if (dir !== siteRoot()) expanded.add(dir);
     expanded.add(path);
     selectedFolder = path;
     await renderPageList();
@@ -905,7 +905,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!isLive()) return;
     const kind = d.kind === "leaf" || d.kind === "branch" ? d.kind : "root";
     if (kind === "root") {
-      selectedFolder = SITE_ROOT;
+      selectedFolder = siteRoot();
       treeSel = null;
       tree.value(null);
     } else {
@@ -964,7 +964,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     );
   }
 
-  // Publish: mirror SITE_ROOT → PUBLIC_ROOT so net-web serves the latest
+  // Publish: mirror siteRoot() → publicRoot() so net-web serves the latest
   // edits to peers. Always a full reset. The KV store is unaffected.
   let publishing = false;
   async function publishSite(): Promise<void> {

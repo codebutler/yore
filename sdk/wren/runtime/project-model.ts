@@ -222,8 +222,8 @@ export interface DocumentSpec {
   /** The form whose copies are the document windows (its id, as the
    *  startup object is: a rename leaves it pointing at the same form). */
   readonly form: string;
-  /** Names the folders (`/Home/Library/<label>/Drafts`,
-   *  `/Home/Documents/<label>`) and the recent-files list. */
+  /** Names the Documents folder's `<label>` folder (where its files are
+   *  saved) and the recent-files list. */
   readonly label: string;
   /** The VFS record type of its files (the app opens it). */
   readonly type: string;

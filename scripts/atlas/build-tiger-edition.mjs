@@ -2,8 +2,7 @@
 // Builds a vintage "annual edition" Atlas Data disc (Atlas USA '92, '99,
 // '00, '02, '03, '05 and '06) from the U.S. Census Bureau's legacy
 // TIGER/Line record files, with routing data, and the TIGER/Line Shapefile
-// years 2007–2025 (one row each in scripts/atlas/tiger/shp-years.ts),
-// street format only. Each year is a disc package of its own (atlas-<year>).
+// years 2007–2025 (one row each in scripts/atlas/tiger/shp-years.ts). Each year is a disc package of its own (atlas-<year>).
 //
 // No GDAL: the record files are read by our own reader
 // (scripts/atlas/tiger/reader.ts) and assembled per county (county.ts; 1992
@@ -11,16 +10,13 @@
 // FACES, FEATNAMES and ADDR layers are read per county by county-shp.ts
 // (names from the national COUNTY file, or each state's where a year has
 // none, and the per-state PLACE and COUSUB files, or each county's COUSUB)
-// into the same assembled county; everything after that is shared. Tools on PATH: `curl`, `unzip`,
-// `xorriso` (the ISO) and, for `--format pmtiles` only, `tippecanoe` (the
-// drawing tiles).
+// into the same assembled county; everything after that is shared. Tools on PATH: `curl`, `unzip`
+// and `xorriso` (the ISO).
 //
 // The data stages live in scripts/atlas/tiger/disc.ts, buckets.ts and
 // street-pass.ts and run in bounded memory (external buckets on disk; see
-// disc.ts). This script lists and fetches the counties, feeds them in,
-// (pmtiles only) runs tippecanoe and packs the ISO.
-//
-// `--format street` (the default) is the compact layout
+// disc.ts). This script lists and fetches the counties, feeds them in and
+// packs the ISO, in the compact "street" layout
 // (docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md):
 //
 //   /meta.json              gzip JSON: format "street", routing 1, datum NAD83,
@@ -32,18 +28,6 @@
 //   /places.json.gz         towns, counties, ZIPs and the RT7 landmarks
 //   /find/highways.json.gz  Find's highway rows
 //
-// `--format pmtiles` is the layout today's app reads, kept byte-identical
-// until every edition is republished:
-//
-//   /meta.json              gzip JSON: format "pmtiles", routing 1, datum NAD83, tiger {…}
-//   /roads.pmtiles          drawing tiles: "roads" ({cls} by draw class) and "places"
-//   /routing/graph.bin      the long-distance graph (apps/atlas/tiger/format.ts)
-//   /routing/graph-geom.bin its edges' lines
-//   /routing/local.bin      every routable chain by 0.05° tile
-//   /address/<ss>.bin       address shards, one per state
-//   /places.json.gz         towns, counties and ZIPs
-//   /find/highways.json.gz  Find's highway rows
-//
 // Beside the ISO, `<out>.json` records the year, where the archives came
 // from (`source`: census, uchicago or dir), size, sha256, each part's bytes,
 // the counties' stats totals and the peak resident memory. A `--source
@@ -52,14 +36,12 @@
 //
 //   bun scripts/atlas/build-tiger-edition.mjs \
 //     --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 --states 09 \
-//     [--format street|pmtiles] [--out data/atlas/_dist/atlas-1992.iso] \
-//     [--max-zoom 14] [--dp-meters 4] [--allow-oversize] [--keep-work] \
+//     [--out data/atlas/_dist/atlas-1992.iso] \
+//     [--dp-meters 4] [--allow-oversize] [--keep-work] \
 //     [--cache <dir>] [--work <dir>]
 //
 //   --states all     every state and DC (≈3,200 counties; the CI path)
-//   --format F       street (the default) or pmtiles; a shapefile year
-//                    builds street only (exit 2 otherwise)
-//   --dp-meters N    street only: the street pass's Douglas–Peucker
+//   --dp-meters N    the street pass's Douglas–Peucker
 //                    tolerance, meters (default: the year row's `dpMeters`
 //                    for a shapefile year, STREET_DP_METERS for a record
 //                    year); recorded as `levers` in `<iso>.json`
@@ -67,8 +49,6 @@
 //                    bytes). Without it such a build writes `<iso>.json`,
 //                    removes the ISO and exits 1. For measurement only: a
 //                    disc built with it is never published
-//   --max-zoom N     pmtiles only: the drawing tiles' deepest zoom (default
-//                    14); refused with --format street (the store has no zooms)
 //   --source census|uchicago|dir:<path>
 //                    where the county archives come from: the Census archive
 //                    (the default), its UChicago R2 mirror (the vintage
@@ -97,9 +77,6 @@
 // is read from Census alone, 2025, refuses `--source uchicago`).
 //   --cache <dir>    keep downloaded zips at <dir>/<year>/<ss>/ and reuse them
 //   --keep-work      leave the intermediate files (NDJSON, buckets, spools)
-//   --any-tippecanoe pmtiles only: build with a tippecanoe other than the
-//                    pinned one (scripts/atlas/tippecanoe.ref); its digest
-//                    will differ (accepted and unused with --format street)
 //
 // Strict: a county the archive lists but that cannot be fetched, a missing
 // required record file (RT1; RTC from 1999 on; the state's NAM in 1992,
@@ -111,14 +88,13 @@
 // synchronously, to the file named by ATLAS_PROGRESS (with resident memory
 // every 150 counties). Never uploads anything.
 
-// A build-time CLI (curl / unzip / tippecanoe / xorriso shell-outs); the
+// A build-time CLI (curl / unzip / xorriso shell-outs); the
 // typed stages it drives are in scripts/atlas/tiger/ (tsconfig.atlas-tiger.json).
 /** @import {RecordType, Vintage} from "./tiger/reader.ts" */
 /** @import {Source} from "./tiger/sources.ts" */
 /** @import {DbfInput, ShpCountyFiles, ShpNames} from "./tiger/county-shp.ts" */
 /** @import {ShpCountyPaths} from "./tiger/shp-paths.ts" */
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
-import { PLACE_MINZOOM, ROAD_MINZOOM } from "../../apps/atlas/tiger/draw-zoom.ts";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { archiveGap } from "./tiger/expected-counties.ts";
@@ -140,15 +116,7 @@ import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 import { RELEASE_TYPES } from "./tiger/layouts.ts";
 import { recordFileName } from "./tiger/reader.ts";
 import { ALL_STATES, stateName } from "./tiger/states.ts";
-import {
-  appendFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -161,7 +129,6 @@ import {
   openShpArchive,
   openShpUchicagoFirst,
   openUchicagoFirst,
-  run,
   semaphore,
   setStageClock,
   sha256File,
@@ -229,41 +196,6 @@ function sortKeys(v) {
   return v;
 }
 
-// Level of detail: the zoom each draw class first appears at — interstates
-// nationwide, local streets once you are in a town. A tippecanoe per-zoom
-// feature filter (-j), not a per-feature `tippecanoe.minzoom` (that member
-// collapses dense tiles to a single feature).
-// The table is apps/atlas/tiger/draw-zoom.ts, shared with the street store.
-
-function roadPlaceFilter() {
-  return JSON.stringify({
-    roads: [
-      "any",
-      ...Object.entries(ROAD_MINZOOM).map(([c, z]) => [
-        "all",
-        ["==", "cls", c],
-        [">=", "$zoom", z],
-      ]),
-    ],
-    places: [">=", "$zoom", PLACE_MINZOOM],
-  });
-}
-
-// Tile the NDJSON into roads.pmtiles. The layers must be named "roads" and
-// "places" (tiled-source.ts reads them by name). --drop-rate=1 and no
-// feature/size limits: everything the filter keeps at a zoom stays; per-zoom
-// line simplification still applies. tippecanoe writes its command line and
-// the output's name into the archive's metadata, so it runs inside `work`
-// with paths relative to it and a fixed name: the same data gives the same
-// bytes wherever the work directory is.
-/** The pinned tippecanoe: `<version> <commit>` in scripts/atlas/tippecanoe.ref. */
-const TIPPECANOE_PIN = (() => {
-  const [version, commit] = readFileSync(new URL("./tippecanoe.ref", import.meta.url), "utf8")
-    .trim()
-    .split(/\s+/);
-  return { version, commit };
-})();
-
 /** @param {string} cmd
  * @param {string[]} args */
 function toolOutput(cmd, args) {
@@ -274,51 +206,6 @@ function toolOutput(cmd, args) {
 /** The installed xorriso's version ("1.5.8.pl02"), for `<iso>.json`. */
 const xorrisoVersion = () =>
   /xorriso (\S+)/.exec(toolOutput("xorriso", ["-version"]))?.[1] ?? "missing";
-
-/** The installed tippecanoe's and xorriso's versions ("2.79.0", "1.5.8.pl02"), for `<iso>.json`. */
-function toolVersions() {
-  return {
-    tippecanoe: /v?(\d+\.\d+\.\d+)/.exec(toolOutput("tippecanoe", ["--version"]))?.[1] ?? "missing",
-    xorriso: xorrisoVersion(),
-  };
-}
-
-/** @param {{work: string, roads: string, places: string, out: string, maxZoom: number, name: string}} opts */
-async function tippecanoe({ work, roads, places, out, maxZoom, name }) {
-  /** @param {string} p */
-  const rel = (p) => {
-    if (!p.startsWith(work + "/")) throw new Error(`${p} is not under ${work}`);
-    return p.slice(work.length + 1);
-  };
-  mkdirSync(join(work, "tippecanoe"), { recursive: true });
-  const args = [
-    "-o",
-    rel(out),
-    "-t",
-    "tippecanoe",
-    "-n",
-    name,
-    "-N",
-    name,
-    "--force",
-    "-Z",
-    "0",
-    "-z",
-    String(maxZoom),
-    "-j",
-    roadPlaceFilter(),
-    "--drop-rate=1",
-    "--no-feature-limit",
-    "--no-tile-size-limit",
-    "--hilbert",
-    "--quiet",
-    "-L",
-    `roads:${rel(roads)}`,
-  ];
-  // tippecanoe refuses an empty layer file.
-  if (statSync(places).size > 0) args.push("-L", `places:${rel(places)}`);
-  await run("tippecanoe", "tippecanoe", args, { cwd: work });
-}
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -350,26 +237,12 @@ async function main() {
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(2);
   }
-  const format = arg("--format", "street");
   // A shapefile year builds only once it has a year row (shp-years.ts).
   const shp = isShpYear(year) && SHP_YEARS[year] !== undefined;
-  if (!(isRtYear(year) || shp) || !statesArg || (format !== "street" && format !== "pmtiles")) {
+  if (!(isRtYear(year) || shp) || !statesArg) {
     console.error(
-      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 --states <fips,fips|all> [--format street|pmtiles] [--source census|uchicago|dir:<path> | --mirror <root>] [--out <path>] [--max-zoom 14 (pmtiles)] [--dp-meters N (street)] [--allow-oversize] [--keep-work] [--cache <dir>] [--work <dir>]",
+      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 --states <fips,fips|all> [--source census|uchicago|dir:<path> | --mirror <root>] [--out <path>] [--dp-meters N] [--allow-oversize] [--keep-work] [--cache <dir>] [--work <dir>]",
     );
-    process.exit(2);
-  }
-  const street = format === "street";
-  if (shp && !street) {
-    console.error("shapefile years build the street format only");
-    process.exit(2);
-  }
-  if (street && flagAt("--max-zoom") !== -1) {
-    console.error("--max-zoom applies to --format pmtiles only: the street store has no zooms");
-    process.exit(2);
-  }
-  if (!street && flagAt("--dp-meters") !== -1) {
-    console.error("--dp-meters applies to --format street only: the pmtiles path does not use it");
     process.exit(2);
   }
   // The street pass's Douglas–Peucker tolerance: the year row's for a
@@ -382,26 +255,9 @@ async function main() {
     process.exit(2);
   }
   const allowOversize = argv.includes("--allow-oversize");
-  /** @type {{tippecanoe?: string, xorriso: string}} */
-  let tools;
-  if (street) tools = { xorriso: xorrisoVersion() };
-  else {
-    // The drawing tiles are tippecanoe's bytes, so a disc's sha256 is only
-    // reproducible with the pinned tippecanoe (scripts/atlas/tippecanoe.ref:
-    // the version, and the felt/tippecanoe commit CI builds). Checked before
-    // any county is read; --any-tippecanoe builds with another (recorded).
-    const v = toolVersions();
-    tools = v;
-    if (v.tippecanoe !== TIPPECANOE_PIN.version && !argv.includes("--any-tippecanoe")) {
-      console.error(
-        `tippecanoe ${v.tippecanoe} is not the pinned ${TIPPECANOE_PIN.version ?? "?"} (scripts/atlas/tippecanoe.ref); install it, or pass --any-tippecanoe (the disc's digest will differ)`,
-      );
-      process.exit(2);
-    }
-  }
+  const tools = { xorriso: xorrisoVersion() };
   const states = statesArg === "all" ? [...ALL_STATES] : statesArg.split(",");
   for (const st of states) stateName(st); // throws on a code that is not a state
-  const maxZoom = Number(arg("--max-zoom", "14"));
   const keepWork = argv.includes("--keep-work");
   const cache = arg("--cache", "");
   const out = arg(
@@ -451,7 +307,7 @@ async function main() {
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
   const sourceName = source.kind === "dir" ? `dir:${source.path}` : source.kind;
   logp(
-    `[${String(year)}] work ${work}; format ${format}; states ${states.join(",")}; source ${sourceName}; pool ${String(POOL)}, net ${String(NET)}`,
+    `[${String(year)}] work ${work}; format street; states ${states.join(",")}; source ${sourceName}; pool ${String(POOL)}, net ${String(NET)}`,
   );
 
   const tileDeg = TILE_DEG;
@@ -461,7 +317,6 @@ async function main() {
     bucketDeg: BUCKET_DEG,
     tileDeg,
     keepStages: keepWork,
-    drawing: !street,
     codes: shp ? "mtfcc" : "cfcc",
     dpMeters,
   });
@@ -685,105 +540,47 @@ async function main() {
   const builtFrom = shp
     ? `TIGER/Line Shapefiles ${String(year)}, states ${statesArg} (our reader; NAD83)`
     : `TIGER/Line ${String(year)}, states ${statesArg} (our reader; NAD83)`;
-  /** What differs between the formats in `<iso>.json`. */
-  let made;
-  if (street) {
-    logp(`[${String(year)}] street data…`);
-    const r = await elapsed("street data", () => build.buildStreets(disc, states, logp));
+  logp(`[${String(year)}] street data…`);
+  const r = await elapsed("street data", () => build.buildStreets(disc, states, logp));
+  logp(
+    `[${String(year)}] streets: ${String(r.pass.tiles)} tiles, streets.bin ${mb(r.parts.streets)} (names ${mb(r.parts.streetsNames)}), graph.bin ${mb(r.parts.graph)}, lines.bin ${mb(r.parts.lines)}, address ${mb(r.parts.address)}; rss ${mb(sampleRss())}`,
+  );
+  for (const [st, n] of Object.entries(r.addressDropped))
     logp(
-      `[${String(year)}] streets: ${String(r.pass.tiles)} tiles, streets.bin ${mb(r.parts.streets)} (names ${mb(r.parts.streetsNames)}), graph.bin ${mb(r.parts.graph)}, lines.bin ${mb(r.parts.lines)}, address ${mb(r.parts.address)}; rss ${mb(sampleRss())}`,
+      `[${String(year)}]   ${String(n)} address entries in state ${st} left out (not on this disc)`,
     );
-    for (const [st, n] of Object.entries(r.addressDropped))
-      logp(
-        `[${String(year)}]   ${String(n)} address entries in state ${st} left out (not on this disc)`,
-      );
-    const meta = discMeta({
-      format: "street",
-      year,
-      volumeLabel,
-      bbox: build.bbox,
-      builtFrom,
-      states,
-      classes: r.classes,
-      ...(shp ? { codes: /** @type {const} */ ("mtfcc") } : {}),
-    });
-    writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
-    made = {
-      parts: r.parts,
-      classDisagree: r.pass.merge.classDisagree,
-      counts: {
-        routableChains: r.pass.chains - r.pass.drawnOnly,
-        drawnOnlyChains: r.pass.drawnOnly,
-        duplicatesMerged: r.pass.merge.duplicates,
-        provisionalMerged: r.pass.merge.provisionalMerged,
-        mergeResolved: r.pass.merge.mergeResolved,
-        graphNodes: r.graph.nodes,
-        graphEdges: r.graph.edges,
-        streetTiles: r.pass.tiles,
-        nudges: r.pass.nudges,
-        visitors: r.pass.visitors,
-        interiorNodePoints: r.pass.interiorNodePoints,
-        addressEntries: r.addressEntries,
-        addressDropped: r.addressDropped,
-        highways: r.highways,
-      },
-    };
-  } else {
-    logp(`[${String(year)}] routing data…`);
-    const routing = await elapsed("routing data", () => build.buildRouting(disc, states, logp));
-    logp(
-      `[${String(year)}] routing: ${String(routing.tiles)} tiles, local.bin ${mb(routing.parts.local)}, graph.bin ${mb(routing.parts.graph)}, address ${mb(routing.parts.address)}; rss ${mb(sampleRss())}`,
-    );
-    for (const [st, n] of Object.entries(routing.addressDropped))
-      logp(
-        `[${String(year)}]   ${String(n)} address entries in state ${st} left out (not on this disc)`,
-      );
-
-    logp(`[${String(year)}] tippecanoe (max zoom ${String(maxZoom)})…`);
-    const draw = clock.time("drawing NDJSON join", () => build.drawingInputs());
-    await tippecanoe({
-      work,
-      ...draw,
-      out: join(disc, "roads.pmtiles"),
-      maxZoom,
-      name: `${VOLUME_LABEL} ${String(year)}`,
-    });
-
-    const meta = discMeta({
-      format: "pmtiles",
-      year,
-      volumeLabel,
-      bbox: build.bbox,
-      builtFrom,
-      states,
-      tileDeg,
-    });
-    writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
-    made = {
-      parts: {
-        pmtiles: statSync(join(disc, "roads.pmtiles")).size,
-        graph: routing.parts.graph,
-        graphGeom: routing.parts.graphGeom,
-        local: routing.parts.local,
-        address: routing.parts.address,
-        places: routing.parts.places,
-        highways: routing.parts.highways,
-      },
-      classDisagree: routing.buckets.classDisagree,
-      counts: {
-        routableChains: routing.buckets.chains,
-        duplicatesMerged: routing.buckets.duplicates,
-        provisionalMerged: routing.buckets.provisionalMerged,
-        mergeResolved: routing.buckets.mergeResolved,
-        graphNodes: routing.graph.nodes,
-        graphEdges: routing.graph.edges,
-        tiles: routing.tiles,
-        addressEntries: routing.addressEntries,
-        addressDropped: routing.addressDropped,
-        highways: routing.highways,
-      },
-    };
-  }
+  const meta = discMeta({
+    format: "street",
+    year,
+    volumeLabel,
+    bbox: build.bbox,
+    builtFrom,
+    states,
+    classes: r.classes,
+    ...(shp ? { codes: /** @type {const} */ ("mtfcc") } : {}),
+  });
+  writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
+  /** The parts and counts in `<iso>.json`. */
+  const made = {
+    parts: r.parts,
+    classDisagree: r.pass.merge.classDisagree,
+    counts: {
+      routableChains: r.pass.chains - r.pass.drawnOnly,
+      drawnOnlyChains: r.pass.drawnOnly,
+      duplicatesMerged: r.pass.merge.duplicates,
+      provisionalMerged: r.pass.merge.provisionalMerged,
+      mergeResolved: r.pass.merge.mergeResolved,
+      graphNodes: r.graph.nodes,
+      graphEdges: r.graph.edges,
+      streetTiles: r.pass.tiles,
+      nudges: r.pass.nudges,
+      visitors: r.pass.visitors,
+      interiorNodePoints: r.pass.interiorNodePoints,
+      addressEntries: r.addressEntries,
+      addressDropped: r.addressDropped,
+      highways: r.highways,
+    },
+  };
 
   mkdirSync(dirname(out), { recursive: true });
   writingOut = true;
@@ -856,7 +653,7 @@ async function main() {
     `[${String(year)}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
   );
   writingOut = false; // finished: the disc stands whatever happens next
-  // The CD gate, every format: over 650 MiB, the record stays for the
+  // The CD gate: over 650 MiB, the record stays for the
   // measurement and the ISO goes, unless --allow-oversize keeps it.
   const cd = cdVerdict(bytes, allowOversize);
   if (cd.line !== null && cd.ok)

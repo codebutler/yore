@@ -1,5 +1,5 @@
 // planTiger and friends (apps/atlas/tiger/plan.ts) over the committed
-// statewide CT 1992 disc (test-fixtures/atlas-1992-ct.iso), its files read
+// statewide CT 1992 street disc (test-fixtures/atlas-1992-ct-street.iso), its files read
 // as Blobs the way the routing worker gets them. The ISO is read through the
 // `internal/` ISO parser, so this test lives under scripts/.
 
@@ -13,11 +13,8 @@ import { bearingDeg, TOWARD_DEGREES, type Step } from "../../../apps/atlas/itine
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
 import { matchEntries, parseAddress } from "../../../apps/atlas/tiger/address.ts";
-import {
-  addressShardReader,
-  type PlacesFile,
-  type TigerGraph,
-} from "../../../apps/atlas/tiger/format.ts";
+import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
+import { type PlacesFile, type TigerGraph } from "../../../apps/atlas/tiger/format.ts";
 import { buildSearchIndex, candidates } from "../../../apps/atlas/search-index.ts";
 import { byteBudget } from "../../../apps/atlas/tiger/graph-router.ts";
 import {
@@ -36,7 +33,9 @@ const MI = 1609.344;
 /** The disc's routing, place and address files as Blobs (as the worker gets them). */
 function fixtureFiles(): Promise<TigerFiles> {
   return tigerFilesFromIso(
-    new Uint8Array(readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso"))),
+    new Uint8Array(
+      readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct-street.iso")),
+    ),
   );
 }
 
@@ -217,8 +216,9 @@ describe("planTiger on the CT 1992 disc", () => {
   }, 60_000);
 
   test("address cores are each looked up once", async () => {
-    const shard = await addressShardReader(
+    const shard = await openAddressShard(
       requiredFixtureValue(files.address["09"], 'expected files.address["09"]'),
+      (id) => src.homeTile(id),
     );
     const asked: string[] = [];
     const spy = {

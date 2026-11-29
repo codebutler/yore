@@ -119,7 +119,7 @@ async function rsrcBytes(rec: MacRecord): Promise<Uint8Array | null> {
 
 /**
  * Build the sidecar-aware /mac backing. `rootDir` is the absolute VFS path the
- * mount maps to (Executor: "/mac" ↔ /Home/Library/Mac). Ordinary paths pass
+ * mount maps to (Executor: "/mac" ↔ /Home/Library/executor/Mac). Ordinary paths pass
  * through to a plain `vfsSyncBacking`; `.finf`/`.rsrc` paths are handled here.
  */
 export function macVolumeBacking(vfs: MacVfsApi, rootDir = "/mac"): MacVolumeBacking {

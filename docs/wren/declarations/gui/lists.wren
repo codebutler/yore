@@ -131,6 +131,10 @@ record TreeNode {
   children as List(of Map) or Null
   muted as Bool or Null
   toggles as List(of TreeNodeToggle) or Null
+  check as "on" or "off" or "mixed" or Null
+  checkDisabled as Bool or Null
+  detail as String or Null
+  tooltip as String or Null
   renamable as Bool or Null
   fixed as Bool or Null
   holds as Bool or Null
@@ -165,6 +169,17 @@ class Lists {
   // The ids of every node with children, at any depth (for a tree opened all
   // the way).
   static treeBranchIds(nodes as List(of TreeNode)) as List(of String)
+
+  // The state a branch shows over `children`: "on" when every row with a
+  // checkbox that can be changed (at any depth, leaves only) is on, "off"
+  // when none is, else "mixed". A branch with no such rows is "off".
+  static treeCheckState(children as List(of TreeNode)) as "on" or "off" or "mixed"
+
+  // What checking the row `id` (at any depth in `nodes`) sets: the row itself
+  // when it is a leaf, else the rows under it with a checkbox that can be
+  // changed (leaves only); none when there is no such row. A program whose
+  // branches stand for their rows applies `onCheck` to these.
+  static treeCheckTargets(nodes as List(of TreeNode), id as String) as List(of String)
 }
 
 // Miller columns: a row of lists, each the contents of the branch picked in
@@ -441,13 +456,16 @@ class FileTile is Text {
 // lists them all), sorted by name, for the user to pick from. `value` is the
 // picked file's name.
 class FileList is Widget {
-  // Makes a list of the files in a folder that match a pattern.
+  // Makes a list of the files in a folder (a path, or a named folder such as
+  // "documents", the default) that match a pattern.
   construct new()
 
-  // Makes a list of the files in a folder that match a pattern.
+  // Makes a list of the files in a folder (a path, or a named folder such as
+  // "documents", the default) that match a pattern.
   construct new(folder as String)
 
-  // Makes a list of the files in a folder that match a pattern.
+  // Makes a list of the files in a folder (a path, or a named folder such as
+  // "documents", the default) that match a pattern.
   construct new(folder as String, pattern as String)
 
   // Lists the files in that folder.
@@ -473,7 +491,8 @@ class FileList is Widget {
   // Lists the files in that folder.
   folder(path as String) as FileList
 
-  // The folder whose files are listed.
+  // The folder whose files are listed: its path, or a named folder's name
+  // while the list is on no host that knows where it is.
   getFolder() as String
 
   // Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
@@ -516,10 +535,12 @@ class FileList is Widget {
 // folder, and `onChange` reports it. Pair it with a FileList by setting the
 // list's `folder` from `onChange`.
 class FolderList is Widget {
-  // Makes a list that opens that folder.
+  // Makes a list that opens that folder (a path, or a named folder such as
+  // "home", the default).
   construct new()
 
-  // Makes a list that opens that folder.
+  // Makes a list that opens that folder (a path, or a named folder such as
+  // "home", the default).
   construct new(folder as String)
 
   // Opens that folder: its ancestors and the folders inside it are listed.
@@ -531,7 +552,8 @@ class FolderList is Widget {
   // Opens that folder: its ancestors and the folders inside it are listed.
   folder(path as String) as FolderList
 
-  // The open folder.
+  // The open folder: its path, or a named folder's name while the list is on
+  // no host that knows where it is.
   getFolder() as String
 
   // Reads the open folder again (folders added or removed since show up).
@@ -1001,6 +1023,11 @@ class Select is Widget {
   // key's text.
   onChange(fn as Fn(SelectChangeEvent))
 
+  // The user chose an item from the open list, even the one already shown
+  // (after `onChange` when it changed): for a choice that means "do it"
+  // again, such as installing what the list names.
+  onPick(fn as Fn(SelectPickEvent))
+
   // A row is needed: the closed list's face for the picked key, or a row of
   // the open list. Put its content in `e.row`; the row is the program's until
   // `onRowReleased` gives it back.
@@ -1147,6 +1174,11 @@ class Tree is Widget {
   // the row shows the node's label until `nodes()` says otherwise, so a
   // rejected name simply stays the old one.
   onRename(fn as Fn(TreeRenameEvent))
+
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  onCheck(fn as Fn(TreeCheckEvent))
 
   // A row toggle was pressed: `on` is the state it asks for.
   onRowToggle(fn as Fn(TreeRowToggleEvent))
@@ -2027,6 +2059,17 @@ class SelectChangeEvent(of T as Select) {
   source as T or Null
 }
 
+// What a Select's Pick event carries.
+class SelectPickEvent(of T as Select) {
+  // The user chose an item from the open list, even the one already shown
+  // (after `onChange` when it changed): for a choice that means "do it"
+  // again, such as installing what the list names.
+  value as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // What a Select's SelectionChange event carries.
 class SelectSelectionChangeEvent(of T as Select) {
   // The user picked a row (or the picked row's key left): its index, or null.
@@ -2117,6 +2160,22 @@ class TreeRenameEvent(of T as Tree) {
   // the row shows the node's label until `nodes()` says otherwise, so a
   // rejected name simply stays the old one.
   name as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Tree's Check event carries.
+class TreeCheckEvent(of T as Tree) {
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  id as String
+
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  on as Bool
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

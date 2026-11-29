@@ -1,12 +1,22 @@
-import { expect, test } from "bun:test";
+import { beforeAll, afterAll, expect, test } from "bun:test";
 import { classicubeSavePath, isWebLink } from "./classicube.ts";
+import { bindVfsFolders } from "../system/testing/internal/folders.ts";
 
-test("ClassiCube's saves map into /Home/Library/ClassiCube and nowhere else", () => {
+// Services here ask the bound filesystem for their folders.
+let releaseFolders: () => void = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
+
+test("ClassiCube's saves map into /Home/Library/classicube and nowhere else", () => {
   expect(classicubeSavePath("/classicube/maps/probe.cw")).toBe(
-    "/Home/Library/ClassiCube/maps/probe.cw",
+    "/Home/Library/classicube/maps/probe.cw",
   );
   expect(classicubeSavePath("/classicube/options.txt")).toBe(
-    "/Home/Library/ClassiCube/options.txt",
+    "/Home/Library/classicube/options.txt",
   );
   expect(classicubeSavePath("/classicube/../escape")).toBeNull();
   expect(classicubeSavePath("/elsewhere/file")).toBeNull();

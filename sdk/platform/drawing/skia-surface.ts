@@ -677,11 +677,12 @@ const PAINT_CACHE = 256;
 // PATH_CACHE_MIN, and as many as the last frame drew, up to PATH_CACHE_MAX
 // and about 16 MB of path points (PATH_CACHE_NUMBERS). A count of 256
 // alone made a picture that redraws more paths than that every frame (a
-// map panned by moving what it built: Atlas at road zoom 10, about 640)
-// rebuild every path on every paint; a fixed large count would keep
-// thousands of stale paths for a canvas that draws new ones each frame.
+// map panned by moving what it built: Atlas at road zoom 10, about 640
+// paths, 10,000 with terrain and water on) rebuild every path on every
+// paint; a fixed large count would keep thousands of stale paths for a
+// canvas that draws new ones each frame.
 const PATH_CACHE_MIN = 256;
-const PATH_CACHE_MAX = 8192;
+const PATH_CACHE_MAX = 32768;
 const PATH_CACHE_NUMBERS = 4_000_000;
 
 /** The numbers in a path's recipe: its cost in the paths cache. */

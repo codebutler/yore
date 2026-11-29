@@ -8,7 +8,13 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-10-18 (**native MMU boot handoff, ticket #1908**).
+> **Last updated:** 2026-11-29. Browser Wayland surfaces now bind their window canvas to
+> the Greenfield worker. It draws from the guest shm bitmap and repaints damaged
+> rectangles for consecutive unscaled frames. Browser Skia receives worker canvas
+> commits. Native CanvasKit uses its readable RGBA backing. Enable
+> `yore.linux.wlPixelDebug` in localStorage to log shell payload sizes and worker draw timing.
+>
+> 2026-10-18 (**native MMU boot handoff, ticket #1908**).
 > The MMU guest previously blocked init while exporting more than 50 MiB of
 > boot files through software-MMU 9P. For a pinned baseline or matching durable
 > mirror, the host hides the export directory only during startup and reveals

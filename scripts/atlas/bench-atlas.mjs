@@ -37,7 +37,7 @@
 // Headless numbers are software-GL numbers: the environment (renderer, cores,
 // dpr, GL vendor) is printed with every table.
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
@@ -804,6 +804,216 @@ async function collect(cdp, t0, paints, recorder) {
   };
 }
 
+// --------------------------------------------------------------- seam check
+// `seam-<edition>-z<N>`: the map's slid layer against a fresh picture of the
+// same view (apps/atlas/map-worker.ts). After each pan step (fractional
+// amounts, and a long pan across several layer refreshes) the map settles
+// (`engine.drawSettled()`: nothing in flight, no layer half drawn) and the
+// Atlas window is captured; then `engine.redrawFresh()` lets every layer go
+// and rebuilds the same view, and it is captured again. The two must match
+// within the tolerance below, a pixel differing when a channel is more
+// than --seam-level levels apart (default 0). Also captured, for the eye, are a
+// frame mid-pan and the frame a background layer is swapped in on; the
+// latter is compared too. --seam-out <dir> keeps every capture and a diff
+// image per comparison. Run it with the CT fixture in CI. The Atlas window
+// is first placed clear of the taskbar (whose clock changes).
+// What a seam looks like, and what it does not. The layer is shown only
+// while it covers the screen and is moved by whole device pixels, so its
+// edges are never on screen; a crack, a shifted edge, a blurred copy or a
+// stale strip would differ in thousands of pixels or along a whole edge
+// of the window. What legitimately differs: the GPU computes a stroke's
+// outline in device pixels in 32-bit floats, so the same stroke placed 300
+// pixels further into one layer than into another can take another
+// coverage level here and there (a few dozen isolated pixels, or a stretch
+// of one long hairline such as a state border). Allowed: at most
+// --seam-tolerance of the window's pixels (default 0.2%), no straight run
+// of differing pixels longer than --seam-run (default 120 px; a window
+// edge is 500+).
+const SEAM_TOLERANCE = Number(arg("seam-tolerance", "0.002"));
+const SEAM_RUN = Number(arg("seam-run", "120"));
+const SEAM_LEVEL = Number(arg("seam-level", "0")) || 0;
+const SEAM_OUT = arg("seam-out", "");
+if (SEAM_OUT) mkdirSync(SEAM_OUT, { recursive: true });
+/** The scenario running (seam captures are named after it). */
+let scenarioName = "";
+const ENGINE = `(await (await import("/sdk/system/apps.ts")).loadAppModule("atlas")).active().context.engine`;
+
+/** @param {Cdp} cdp */
+async function settleMap(cdp) {
+  await cdp.eval(`(async () => {
+    const e = ${ENGINE};
+    const t = performance.now();
+    let ok = 0;
+    // Longer than the idle margin rebuild (map-canvas.ts PREBUILD_MS).
+    while (ok < 8) {
+      await new Promise((r) => setTimeout(r, 100));
+      ok = e.drawSettled() ? ok + 1 : 0;
+      if (performance.now() - t > 60000) throw new Error("the map never settled");
+    }
+  })()`);
+}
+
+/** The Atlas window's pixels now.
+ * @param {Cdp} cdp
+ * @returns {Promise<{png: Buffer, width: number, height: number, data: Uint8Array}>} */
+async function captureMap(cdp) {
+  const { PNG } = await import("pngjs");
+  const r = await atlasRect(cdp);
+  const shot = /** @type {{data: string}} */ (
+    await cdp.send("Page.captureScreenshot", {
+      format: "png",
+      clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 },
+    })
+  );
+  const png = Buffer.from(shot.data, "base64");
+  const img = PNG.sync.read(png);
+  return { png, width: img.width, height: img.height, data: img.data };
+}
+
+/** Pixels of `a` and `b` more than SEAM_LEVEL apart in any channel, the
+ *  largest difference, the box they fall in, and a diff picture.
+ * @param {{width: number, height: number, data: Uint8Array}} a
+ * @param {{width: number, height: number, data: Uint8Array}} b */
+async function seamDiff(a, b) {
+  const { PNG } = await import("pngjs");
+  if (a.width !== b.width || a.height !== b.height)
+    return { pixels: -1, maxLevel: 255, box: null, longestRun: -1, png: null };
+  const out = new PNG({ width: a.width, height: a.height });
+  let pixels = 0;
+  let maxLevel = 0;
+  let box = /** @type {[number, number, number, number] | null} */ (null);
+  for (let i = 0; i < a.data.length; i += 4) {
+    let d = 0;
+    for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs((a.data[i + c] ?? 0) - (b.data[i + c] ?? 0)));
+    maxLevel = Math.max(maxLevel, d);
+    const p = i / 4;
+    const x = p % a.width;
+    const y = Math.floor(p / a.width);
+    const g = Math.round(((a.data[i] ?? 0) + (a.data[i + 1] ?? 0) + (a.data[i + 2] ?? 0)) / 12) + 160;
+    if (d > SEAM_LEVEL) {
+      pixels++;
+      box = box
+        ? [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)]
+        : [x, y, x, y];
+      out.data.set([255, 0, 0, 255], i);
+    } else out.data.set([g, g, g, 255], i);
+  }
+  // The longest straight run of differing pixels, across or down: a crack,
+  // a shifted edge or a stale strip is a line; isolated antialiasing
+  // differences are not.
+  const differs = (/** @type {number} */ x, /** @type {number} */ y) =>
+    out.data[(y * a.width + x) * 4] === 255 && out.data[(y * a.width + x) * 4 + 1] === 0;
+  let longestRun = 0;
+  for (let y = 0; y < a.height; y++)
+    for (let x = 0, run = 0; x < a.width; x++) {
+      run = differs(x, y) ? run + 1 : 0;
+      longestRun = Math.max(longestRun, run);
+    }
+  for (let x = 0; x < a.width; x++)
+    for (let y = 0, run = 0; y < a.height; y++) {
+      run = differs(x, y) ? run + 1 : 0;
+      longestRun = Math.max(longestRun, run);
+    }
+  return { pixels, maxLevel, box, longestRun, png: PNG.sync.write(out) };
+}
+
+/** @param {Cdp} cdp */
+async function seamCheck(cdp) {
+  const tag = (/** @type {string} */ s) => s.replace(/[^\w.-]+/g, "_");
+  /** @type {{step: string, share: number, pixels: number, maxLevel: number, longestRun: number, box: unknown}[]} */
+  const checks = [];
+  const save = (/** @type {string} */ name, /** @type {Buffer | null} */ png) => {
+    if (SEAM_OUT && png) writeFileSync(`${SEAM_OUT}/${tag(`${scenarioName}-${name}`)}.png`, png);
+  };
+  /** @param {string} step */
+  const compare = async (step) => {
+    const slid = await captureMap(cdp);
+    await cdp.eval(`(async () => { (${ENGINE}).redrawFresh(); })()`);
+    await settleMap(cdp);
+    const fresh = await captureMap(cdp);
+    const d = await seamDiff(slid, fresh);
+    save(`${step}-slid`, slid.png);
+    save(`${step}-fresh`, fresh.png);
+    save(`${step}-diff`, d.png);
+    checks.push({
+      step,
+      share: d.pixels / (slid.width * slid.height),
+      pixels: d.pixels,
+      maxLevel: d.maxLevel,
+      longestRun: d.longestRun,
+      box: d.box,
+    });
+  };
+  /** @param {number} dx
+   * @param {number} dy */
+  const panBy = (dx, dy) => cdp.eval(`(async () => { (${ENGINE}).panBy(${String(dx)}, ${String(dy)}); })()`);
+  await cdp.eval(`(async () => {
+    const w = (await import("/sdk/system/apps.ts")).appWindows("atlas")[0];
+    w.setGeometry({ left: 0, top: 0, width: innerWidth, height: innerHeight - 80 });
+  })()`);
+  await sleep(500);
+  // Start from a settled, fresh picture.
+  await cdp.eval(`(async () => { (${ENGINE}).redrawFresh(); })()`);
+  await settleMap(cdp);
+  for (const [dx, dy] of [
+    [0.3, 0],
+    [0, 0.3],
+    [0.5, 0.5],
+    [7.25, -3.75],
+    [-0.3, 7.25],
+    [-13.7, -0.5],
+  ]) {
+    await panBy(dx, dy);
+    await settleMap(cdp);
+    await compare(`step ${String(dx)},${String(dy)}`);
+  }
+  // A long pan, one move a display frame, across several layer refreshes
+  // and margin rebuilds: a frame mid-pan for the eye, then it stops on the
+  // first paint a background layer is swapped in on and compares that.
+  const swap = /** @type {{steps: number, swapped: boolean}} */ (
+    await cdp.eval(`(async () => {
+      const e = ${ENGINE};
+      let i = 0;
+      return await new Promise((done) => {
+        (function step() {
+          const paints = window.yoreAtlasPan?.dump().last?.paints ?? [];
+          const last = paints[paints.length - 1];
+          if (i > 60 && last?.swapped) return done({ steps: i, swapped: true });
+          if (i >= 400) return done({ steps: i, swapped: false });
+          e.panBy(i % 120 < 60 ? 7.25 : -2.1, i % 90 < 45 ? 3.1 : -4.35);
+          i++;
+          requestAnimationFrame(step);
+        })();
+      });
+    })()`)
+  );
+  const swapShot = await captureMap(cdp);
+  save("long-pan-swap-frame", swapShot.png);
+  await settleMap(cdp);
+  await compare(`long pan ${String(swap.steps)} moves${swap.swapped ? " (stopped at a swap)" : ""}`);
+  // The pan's mid-flight frame, for the eye.
+  await cdp.eval(`(async () => {
+    const e = ${ENGINE};
+    for (let i = 0; i < 30; i++) {
+      e.panBy(-9.5, 2.25);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  })()`);
+  save("mid-pan", (await captureMap(cdp)).png);
+  await settleMap(cdp);
+  await compare("after a 30-move pan");
+  const worst = checks.reduce((a, c) => Math.max(a, c.pixels), 0);
+  console.log(`seam: ${JSON.stringify(checks)}`);
+  const failed = checks.filter(
+    (c) => c.pixels < 0 || c.share > SEAM_TOLERANCE || c.longestRun > SEAM_RUN,
+  );
+  if (failed.length)
+    throw new Error(
+      `seam check: ${failed.map((c) => `${c.step}: ${String(c.pixels)} px differ (max ${String(c.maxLevel)} levels, longest run ${String(c.longestRun)}) in ${JSON.stringify(c.box)}`).join("; ")}`,
+    );
+  return { seam: checks, seamWorst: worst, longPanSwapped: swap.swapped };
+}
+
 // ---------------------------------------------------------------- scenarios
 const LADDER_EDITIONS = arg("ladder-editions", "base,atlas-1992").split(",").filter(Boolean);
 const LADDER_OVERLAYS = arg("ladder-overlays", "")
@@ -904,6 +1114,7 @@ const SCENARIOS = [
           { kind: "raf", run: rafLap },
           { kind: "wheel", run: wheelPanLap },
           { kind: "static", run: staticLap, noDraws: true },
+          { kind: "seam", run: seamCheck },
         ]).map((v) => ({
           name: `${v.kind}-${ed}-z${String(z)}`,
           edition: ed,
@@ -915,7 +1126,7 @@ const SCENARIOS = [
           noDraws: v.noDraws,
           // A street year's pan at a zoom that draws roads must have drawn them.
           check:
-            ed === "base" || z < 4 || v.kind === "static"
+            ed === "base" || z < 4 || v.kind === "static" || v.kind === "seam"
               ? undefined
               : /** @type {Step} */ (
                   async (cdp) => {
@@ -956,6 +1167,7 @@ async function waitSettled(cdp, recorder, label) {
  * @param {Paints} paints
  * @param {{bootId?: string}} ctx */
 async function runScenario(cdp, sc, paints, ctx) {
+  scenarioName = sc.name;
   /** @type {string[]} */
   const missing = [];
   for (const id of sc.needs ?? []) {

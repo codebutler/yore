@@ -111,6 +111,9 @@ import { scaleBar, type ViewPlace } from "./views.ts";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
  *  so pans up to that far reuse it. */
 const MARGIN = 0.5;
+/** How long the view rests after a build of the screen alone before it is
+ *  built again with the pan margin (ms). */
+const PREBUILD_MS = 250;
 /** A Changes row's stretch as the map tints it (route-changes.ts ChangeRow). */
 export interface ChangeStroke {
   path: [number, number][];
@@ -402,6 +405,13 @@ export interface AtlasEngine {
   currentView(): ViewPlace;
   /** Goes to a view `currentView` gave. */
   restoreView(view: ViewPlace): void;
+  /** Draws the map again from nothing: the worker lets every layer go and
+   *  draws the frame it has at the view as it is now, whole (the seam
+   *  check's reference picture). */
+  redrawFresh(): void;
+  /** True when every frame posted has been painted and the worker is not
+   *  still drawing a layer: what is shown is what the view will show. */
+  drawSettled(): boolean;
   /** Renames a pushpin by id ("Rename Pushpin"). */
   renamePin(id: string, label: string): void;
   /** Removes a pushpin by id ("Remove Pushpin"). */
@@ -529,6 +539,8 @@ export function mountAtlasEngine(
     for (const p of all.slice(panLogged, -1)) pdbg(JSON.stringify(p));
     panLogged = Math.max(panLogged, all.length - 1);
   };
+  // The worker's last paint left a layer half drawn (it asks for more).
+  let layerBusy = false;
   // Main-thread stage times of the draw in progress (panDebug only).
   let stages: Record<string, number> = {};
   let stageAt = 0;
@@ -554,6 +566,10 @@ export function mountAtlasEngine(
     if (typeof ms !== "number") return;
     const seq = (m as { readonly [key: string]: unknown })["seq"];
     if (typeof seq === "number") painted(seq);
+    // The worker is still drawing its next layer (map-worker.ts): another
+    // paint lets it carry on (display-paced, so at most one a frame).
+    layerBusy = (m as { readonly [key: string]: unknown })["more"] === true;
+    if (layerBusy && !isDisposed()) canvasEl.refresh();
     perf.paint(ms);
     if (panTrace) {
       const o = m as { readonly [key: string]: unknown };
@@ -571,6 +587,10 @@ export function mountAtlasEngine(
         points: num("points"),
         built: num("built"),
         shift: o["shift"] === true,
+        ...(o["layer"] === "blit" || o["layer"] === "record" || o["layer"] === "none"
+          ? { layer: o["layer"] }
+          : {}),
+        ...(o["swapped"] === true ? { swapped: true } : {}),
       });
     }
     if (perfDebug) {
@@ -580,6 +600,8 @@ export function mountAtlasEngine(
   });
 
   let steps: MapStep[] = [];
+  // How many leading steps of `steps` are the base (composeSteps).
+  let baseSteps = 0;
   let data: AtlasData | null = null;
   let fitPending = false;
   let disposed = false;
@@ -597,6 +619,8 @@ export function mountAtlasEngine(
     cancelDraw = null;
     if (stuck) clearTimeout(stuck);
     stuck = null;
+    if (prebuild) clearTimeout(prebuild);
+    prebuild = null;
   });
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
@@ -913,6 +937,8 @@ export function mountAtlasEngine(
   let margin = 0;
   // The streamed source's signature the current build drew (perf reasons only).
   let builtTiled = "";
+  // The idle rebuild with the pan margin after a build of the screen alone.
+  let prebuild: ReturnType<typeof setTimeout> | null = null;
   // Everything a build drew besides the view: the edition, the loaded
   // tiles of each source, the pins and the route. A change to any of them
   // means the built paths are stale, whatever the trigger says.
@@ -932,8 +958,21 @@ export function mountAtlasEngine(
       layers,
     ]);
   }
+  // What the base steps show (map-frame.ts MapLayerSpec.key): the content
+  // signature less what is drawn over the base (pins, route, marks…).
+  function baseSignature(d: AtlasData, W: number, H: number): string {
+    return JSON.stringify([
+      d.edition ?? "base",
+      d.tiled?.signature ?? "",
+      (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
+      hasHistory(d) ? historyYear : null,
+      layers,
+      W,
+      H,
+    ]);
+  }
   function post(
-    message: { seq: number; steps: MapStep[] } | { seq: number; offset: [number, number] },
+    message: MapFrame | { seq: number; offset: [number, number] },
     asked: number,
   ): void {
     painter.post(message);
@@ -1010,6 +1049,17 @@ export function mountAtlasEngine(
     const signature = plan.signature;
     margin = trigger === "pan" ? MARGIN : 0;
     built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
+    // A build of the screen alone (a zoom, a resize, new data) is built again
+    // with the pan margin once the view rests, so the worker can draw the
+    // layer the next pan slides (map-worker.ts) before that pan starts.
+    if (prebuild) clearTimeout(prebuild);
+    prebuild =
+      margin === 0
+        ? setTimeout(() => {
+            prebuild = null;
+            if (!isDisposed() && built?.margin === 0) draw("pan");
+          }, PREBUILD_MS)
+        : null;
     builtTiled = d.tiled?.signature ?? "";
     composeSteps(d, (name) => {
       span.mark(name);
@@ -1027,7 +1077,20 @@ export function mountAtlasEngine(
       });
     }
     span.mark("steps");
-    post({ seq: queue.posted(), steps }, asked);
+    post(
+      {
+        seq: queue.posted(),
+        steps,
+        layer: {
+          steps: baseSteps,
+          key: baseSignature(d, W, H),
+          scale: view.scale,
+          origin: [view.cx * view.scale, view.cy * view.scale],
+          extent: [-W * margin, -H * margin, W * (1 + margin), H * (1 + margin)],
+        },
+      },
+      asked,
+    );
     span.mark("post");
     const extra = frameSize(steps);
     span.end({ ...extra, reason });
@@ -1090,6 +1153,7 @@ export function mountAtlasEngine(
       return null;
     };
     steps = [];
+    baseSteps = 0;
     const history = composeHistory(d);
     stage("history");
 
@@ -1239,6 +1303,8 @@ export function mountAtlasEngine(
     stage("roads");
     // Interstates by year: above the roads.
     steps.push(...history.over);
+    // Everything so far is the map's base, kept in the worker's layer.
+    baseSteps = steps.length;
 
     // Compare's other year: faint and dashed, under the route (design
     // 2026-11-22-atlas-time), so where the two part shows at a glance.
@@ -2647,6 +2713,16 @@ export function mountAtlasEngine(
     view.cy = v.cy;
     draw("zoom");
   }
+  function redrawFresh(): void {
+    // The same frame, drawn again from it: a rebuild could adopt another
+    // streamed answer, and then the pictures would differ in what they show.
+    painter.post({ dropLayers: true });
+    layerBusy = true;
+    canvasEl.refresh();
+  }
+  function drawSettled(): boolean {
+    return queue.outstanding() === 0 && !layerBusy;
+  }
 
   // ---- the overview ---------------------------------------------------------
   // Each Overview canvas has a painter worker of its own (the same map
@@ -2907,6 +2983,8 @@ export function mountAtlasEngine(
     printFrame,
     currentView,
     restoreView,
+    redrawFresh,
+    drawSettled,
     renamePin,
     removePin,
     clearPins,

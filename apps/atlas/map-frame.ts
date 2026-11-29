@@ -143,9 +143,32 @@ export type MapStep =
       readonly detail: string;
     };
 
+/** How a frame's base may be kept in an offscreen layer (map-worker.ts). */
+export type MapLayerSpec = {
+  /** The first `steps` steps are the base: drawn into the layer, the rest
+   *  drawn over it each paint. */
+  readonly steps: number;
+  /** What the base shows (edition, loaded tiles, overlays, layer switches,
+   *  size): a layer made from a frame with another key is not used. */
+  readonly key: string;
+  /** The projection's scale (a layer is only good at its own). */
+  readonly scale: number;
+  /** The build's centre in world pixels (view centre × scale): frame point
+   *  (x, y) is world pixel (x + origin.x − W/2, y + origin.y − H/2). */
+  readonly origin: [number, number];
+  /** What the frame holds in full, in its own pixels: x0, y0, x1, y1 (the
+   *  screen and the pan margin it was built for). */
+  readonly extent: [number, number, number, number];
+};
+
 /** One draw; `seq` counts the page's draws, and the worker answers each paint
  *  with the `seq` it drew. */
-export type MapFrame = { readonly seq: number; readonly steps: MapStep[] };
+export type MapFrame = {
+  readonly seq: number;
+  readonly steps: MapStep[];
+  /** Absent for a frame drawn whole each paint (an overview, a print). */
+  readonly layer?: MapLayerSpec;
+};
 
 /** A pan of the last `MapFrame`: the same steps moved by `offset` (x, y
  *  screen pixels), drawn from the worker's built paths. */
@@ -154,6 +177,15 @@ export type MapShift = { readonly seq: number; readonly offset: [number, number]
 /** Drawn over the last frame, in screen pixels, until the next overlay (an
  *  empty list clears it): a drag's preview. Pans do not move it. */
 export type MapOverlay = { readonly overlay: MapStep[] };
+
+/** Let every kept layer go before the next paint (a fresh picture). */
+export type MapDropLayers = { readonly dropLayers: true };
+
+/** Whether a message is a `MapDropLayers`. */
+export function isDropLayers(data: JsonValue): data is MapDropLayers {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  return (data as { readonly [key: string]: JsonValue })["dropLayers"] === true;
+}
 
 /** Whether a message is a `MapOverlay`. */
 export function isMapOverlay(data: JsonValue): data is MapOverlay {

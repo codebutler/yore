@@ -55,7 +55,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   readonly #paints = new Map<string, KitPaint>();
   readonly #paintKeys = new WeakMap<PaintSpec, string>();
   /** Direct drawing keeps object identity; streams supply producer-scoped keys. */
-  readonly #paths = new Map<PathSpec | string, KitPath>();
+  readonly #paths = new Map<PathSpec | string, { path: KitPath; cost: number }>();
+  // The numbers in every cached path's recipe (PATH_CACHE_NUMBERS bounds it).
+  #pathNumbers = 0;
   readonly #images = new Map<Uint8Array | string, KitImage | null>();
   #surface: KitSurfaceHandle;
   #size: DrawingSurfaceSize;
@@ -168,8 +170,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
 
   dispose(): void {
     this.#dropPaints();
-    for (const p of this.#paths.values()) p.delete();
+    for (const p of this.#paths.values()) p.path.delete();
     this.#paths.clear();
+    this.#pathNumbers = 0;
     for (const i of this.#images.values()) i?.delete();
     this.#images.clear();
     this.#surface.dispose();
@@ -373,16 +376,23 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     if (had) {
       this.#paths.delete(key);
       this.#paths.set(key, had);
-      return had;
+      return had.path;
     }
     const path = this.#buildPath(spec);
-    this.#paths.set(key, path);
-    if (this.#paths.size > PATH_CACHE) {
+    const cost = pathNumbers(spec);
+    this.#paths.set(key, { path, cost });
+    this.#pathNumbers += cost;
+    // Oldest first, until both bounds hold; the path just built always stays.
+    while (
+      this.#paths.size > 1 &&
+      (this.#paths.size > PATH_CACHE || this.#pathNumbers > PATH_CACHE_NUMBERS)
+    ) {
       const first = this.#paths.entries().next();
       if (first.done) throw new Error("Nonempty paths cache lost its oldest entry");
       const [oldest, gone] = first.value;
       this.#paths.delete(oldest);
-      gone.delete();
+      this.#pathNumbers -= gone.cost;
+      gone.path.delete();
     }
     return path;
   }
@@ -652,7 +662,21 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
 }
 
 const PAINT_CACHE = 256;
-const PATH_CACHE = 256;
+// Built paths are kept by count and by size: a picture that redraws the same
+// paths every frame (a map panned by moving what it built) keeps all of them
+// built while they fit. A count of 256 alone made a frame of more paths than
+// that rebuild every path on every paint (Atlas at road zoom 10: about 640
+// paths, half its recording time). The size bound is the numbers in the
+// paths' recipes, about 16 MB of points.
+const PATH_CACHE = 8192;
+const PATH_CACHE_NUMBERS = 4_000_000;
+
+/** The numbers in a path's recipe: its cost in the paths cache. */
+function pathNumbers(spec: PathSpec): number {
+  return spec.kind === "op"
+    ? pathNumbers(spec.a) + pathNumbers(spec.b) + 16
+    : spec.verbs.length + 16;
+}
 const IMAGE_CACHE = 32;
 
 /** Our blend mode names as CanvasKit's. */

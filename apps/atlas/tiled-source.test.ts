@@ -46,4 +46,20 @@ describe("TiledSource", () => {
     expect(src.signature).not.toBe(shown);
     expect(src.signature).toContain("8/");
   });
+
+  test("a jump shows nothing of the place it left while the new tiles load", () => {
+    const slow = { ...pm, getZxy: () => new Promise<undefined>(() => {}) };
+    const src = new TiledSource(slow, { minZoom: 0, maxZoom: 12 });
+    // Tiles already loaded where the map was.
+    src.refresh(512, 512, view(-72.7, 41.7), 0.5);
+    for (const e of src.cache.values()) {
+      e.state = "done";
+      e.data = { land: [], water: [], rivers: [] };
+    }
+    src.refresh(512, 512, view(-72.7, 41.7), 0.5);
+    expect(src.signature).not.toBe("");
+    // Across the country, nothing loaded yet: the old set is not kept.
+    src.refresh(512, 512, view(-120, 38), 0.5);
+    expect(src.signature).toBe("");
+  });
 });

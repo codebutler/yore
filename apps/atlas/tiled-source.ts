@@ -247,13 +247,19 @@ export class TiledSource {
     if (!this.#covers()) this.#show(want);
   }
 
-  // Whether the set shown has every loaded tile of the screen.
+  // Whether the set shown holds the screen: some of its tiles, and every one
+  // of them that has loaded. A set with none of them (after a jump or a zoom)
+  // is another place's: what has loaded here is shown instead, as before.
   #covers(): boolean {
+    let some = false;
     for (const key of this.#screen) {
-      if (this.#shown.has(key)) continue;
+      if (this.#shown.has(key)) {
+        some = true;
+        continue;
+      }
       if (this.cache.get(key)?.state === "done") return false;
     }
-    return true;
+    return some;
   }
 
   // Shows the loaded tiles of `keys`: the features, the signature.

@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-30T00:41:55Z</updated>
+  <updated>2026-11-30T01:20:53Z</updated>
+  <entry>
+    <title>A four-megabyte download in a thousand pieces</title>
+    <id>2026-11-30-measuring-durable-appends</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-measuring-durable-appends.md"/>
+    <published>2026-11-30T01:20:53Z</published>
+    <updated>2026-11-30T01:20:53Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="YoreFS"/>
+    <category term="storage"/>
+    <category term="benchmarks"/>
+    <summary>How the durability contract of a small download changes the question we need to ask about browser storage.</summary>
+    <link rel="related" href="codex://threads/01a229f1-f550-7c50-add9-13e57d819fe0" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-measuring-durable-appends.md"/>
+  </entry>
   <entry>
     <title>Waiting for one byte after restoring a machine</title>
     <id>2026-11-30-one-byte-after-restore</id>

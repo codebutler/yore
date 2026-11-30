@@ -1,0 +1,156 @@
+// Level-9 roads in the 0x2711 editions. GeoTag references count every part
+// within (object, sub), including unnamed parts. Preserve that ordinal for
+// consumers joining address runs from a separate stream.
+import { join } from "node:path";
+import {
+  readDirectory,
+  readLevels,
+  readTypes,
+  readCodebook,
+  readLookup,
+  readGeometryCell,
+  readLabelCell,
+  readObjectCell,
+  readTagDirType,
+  placeCell,
+  toLonLat,
+  type ObjectRow,
+  type Part,
+  type CellPlace,
+  type LabelGroup,
+} from "./mad.ts";
+
+export type Bounds = [number, number, number, number];
+export interface ModernRoad extends Part {
+  index: number;
+  category: string;
+  group: number | undefined;
+  labels: LabelGroup["labels"];
+}
+export interface ModernCell {
+  cell: number;
+  place: CellPlace;
+  words: string[];
+  roads: ModernRoad[];
+  towns: { name: string; point: [number, number] }[];
+}
+
+export function openModernStreams(dir: string, prefix: string) {
+  const files = ["CD", "HD"].map((suffix) => {
+    const bytes = Bun.mmap(join(dir, prefix + "_" + suffix + ".mad"), { shared: false });
+    const directory = readDirectory(bytes.subarray(0, 65536));
+    if (directory.version !== 0x2711) throw new Error("Expected 0x2711 map data");
+    return { bytes, directory };
+  });
+  return function stream(name: string) {
+    for (const { bytes, directory } of files) {
+      const s = directory.streams.find((s) => s.name === name);
+      if (s) return bytes.subarray(s.offset, s.offset + s.size);
+    }
+    throw new Error("Missing stream " + name);
+  };
+}
+
+export function* modernCells(
+  dir: string,
+  prefix: string,
+  lcid: string,
+  bbox?: Bounds,
+): Generator<ModernCell> {
+  const stream = openModernStreams(dir, prefix);
+  function grid(name: string, index: string) {
+    const bytes = stream(name);
+    const lookup = readLookup(stream(index));
+    return {
+      lookup,
+      book: readCodebook(bytes),
+      block(cell: number) {
+        const b = lookup.cells.get(cell);
+        return b && bytes.subarray(b.offset, b.offset + b.size);
+      },
+    };
+  }
+  const geometry = grid("GeoGemGrid", "GeoGemLookup");
+  const tags = grid("GeoTag", "GeoTagLookup");
+  const objects = grid("GeoObjGrid" + lcid, "GeoObjLookup" + lcid);
+  const levels = readLevels(stream("GeoFaceScale"));
+  const types = readTypes(stream("PDCAttribute"));
+  const { groups: table, words } = readTagDirType(stream("GeoTagDirType"));
+  const key = (object: number, sub: number) => String(object) + "/" + String(sub);
+  const groups = new Map(table.map((g, i) => [key(g.object, g.sub), i]));
+  const cache = new Map<number, ObjectRow[]>();
+  function objectName(cell: number, sub: number) {
+    let rows = cache.get(cell);
+    if (!rows) {
+      const b = objects.block(cell);
+      if (!b) throw new Error("Missing object cell " + String(cell));
+      rows = readObjectCell(objects.book, b);
+      const oldest = cache.keys().next();
+      if (cache.size >= 512 && !oldest.done) cache.delete(oldest.value);
+      cache.set(cell, rows);
+    }
+    const row = rows[sub];
+    if (!row) throw new Error("Missing object " + key(cell, sub));
+    return row.name;
+  }
+  for (const [cell] of geometry.lookup.cells) {
+    const place = placeCell(levels, cell);
+    if (place.level !== 9) continue;
+    if (bbox) {
+      const [x, y] = toLonLat(place, 0, 0),
+        [xx, yy] = toLonLat(place, 1023, 1023);
+      if (
+        Math.min(x, xx) > bbox[2] ||
+        Math.max(x, xx) < bbox[0] ||
+        Math.min(y, yy) > bbox[3] ||
+        Math.max(y, yy) < bbox[1]
+      )
+        continue;
+    }
+    const block = geometry.block(cell);
+    if (!block) throw new Error("Missing geometry block");
+    const parts = readGeometryCell(geometry.book, types, block).parts;
+    const tag = tags.block(cell);
+    const labels = new Map<number, Map<number, LabelGroup["labels"]>>();
+    for (const g of tag ? readLabelCell(tags.book, tag) : []) {
+      const refs = labels.get(g.group) ?? new Map<number, LabelGroup["labels"]>();
+      labels.set(g.group, refs);
+      for (const l of g.labels)
+        for (const r of l.refs) {
+          const list = refs.get(r) ?? [];
+          list.push(l);
+          refs.set(r, list);
+        }
+    }
+    const ordinals = new Map<string, number>();
+    const roads: ModernRoad[] = [];
+    const towns: ModernCell["towns"] = [];
+    for (const p of parts) {
+      const k = key(p.object, p.sub);
+      const index = ordinals.get(k) ?? 0;
+      ordinals.set(k, index + 1);
+      const type = types[p.type];
+      if (
+        type?.flag === 0 &&
+        /^(?:(?:Major |Minor )?city|Town) - |^Other place$/i.test(type.name)
+      ) {
+        towns.push({
+          name: objectName(p.object, p.sub),
+          point: toLonLat(place, p.xy[0] ?? 0, p.xy[1] ?? 0),
+        });
+      }
+      if (p.xy.length < 4 || !type?.flag) continue;
+      const category = objectName(p.object, p.sub);
+      if (!groups.has(k) && !category.startsWith("{RESERVED}Anonymous Road")) continue;
+      const group = groups.get(k);
+      roads.push({
+        ...p,
+        index,
+        category,
+        group,
+        labels: group === undefined ? [] : (labels.get(group)?.get(index) ?? []),
+      });
+    }
+    yield { cell, place, roads, towns, words };
+  }
+}

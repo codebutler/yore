@@ -331,7 +331,13 @@ async function loadStreetDisc(
   const files = await tigerFilesAt(base, t, editionId);
   const land = await loadBase();
   const tiled = await openStreetSource(
-    { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },
+    {
+      streets: files.streets,
+      lines: files.lines,
+      places: files.places,
+      classes: files.classes,
+      labelRoads: !!t.streetNames,
+    },
     editionId,
     undefined,
     { debug: storage.getBool("yore.atlas.streetDebug") },

@@ -117,6 +117,7 @@ type Request =
       lane: string;
       debug?: boolean;
     }
+  | { id: number; type: "regional"; edition: string; query: string; limit: number; lane: string }
   | { id: number; type: "former"; query: string; limit: number; lane: string }
   | { id: number; type: "changes"; req: ChangesRequest; lane: string }
   | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
@@ -474,17 +475,21 @@ function searchIndex(edition: string): Promise<SearchIndex> {
       isTiger(edition)
         ? tigerSource(edition).then(async (src) => {
             const towns = tigerTowns(src.places);
-            return buildSearchIndex({
-              streets: src.streets,
-              cities: src.streets
-                ? [...towns, ...(await worldCities())]
-                : towns.length
-                  ? towns
-                  : await loadFiles().then(({ us }) => us.towns ?? us.cities),
-              roads: [],
-              pins: [],
-              highways: src.highways,
-            });
+            return {
+              ...(src.regionalStreets ? { regionalEdition: edition } : {}),
+              ...buildSearchIndex({
+                streets: src.streets,
+                cities:
+                  src.streets || src.regionalStreets
+                    ? [...towns, ...(await worldCities())]
+                    : towns.length
+                      ? towns
+                      : await loadFiles().then(({ us }) => us.towns ?? us.cities),
+                roads: [],
+                pins: [],
+                highways: src.highways,
+              }),
+            };
           })
         : editionFile(edition).then(async ({ roads, data }) => {
             const cities =
@@ -554,6 +559,15 @@ async function answer(m: Request): Promise<void> {
       const parsed: unknown = JSON.parse(await inflate(m.places));
       if (!Array.isArray(parsed)) throw new Error("history places: not a list");
       former = buildFormerIndex(parsed as FormerPlace[]);
+      return;
+    }
+    if (m.type === "regional") {
+      const src = await tigerSource(m.edition);
+      const index = await src.regionalStreets?.();
+      scope.postMessage({
+        id: m.id,
+        result: index?.search(m.query, m.limit) ?? { hits: [], total: 0 },
+      });
       return;
     }
     if (m.type === "former") {
@@ -780,6 +794,7 @@ function drain(): void {
   // address and former-place query of each lane run; older ones answer Superseded.
   const lastPlan = new Map<string, number>();
   const lastAddress = new Map<string, number>();
+  const lastRegional = new Map<string, number>();
   const lastFormer = new Map<string, number>();
   const lastSuggest = new Map<string, number>();
   const lastChanges = new Map<string, number>();
@@ -787,6 +802,7 @@ function drain(): void {
     if (m.type === "changes") lastChanges.set(m.lane, i);
     if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
     if (m.type === "address") lastAddress.set(m.lane, i);
+    if (m.type === "regional") lastRegional.set(m.lane, i);
     if (m.type === "former") lastFormer.set(m.lane, i);
     if (m.type === "suggest") lastSuggest.set(m.lane, i);
   });
@@ -795,6 +811,7 @@ function drain(): void {
       (m.type === "plan" &&
         (lastPlan.get(m.lane ?? "plan") !== i || (m.lane && cancels.has(m.lane)))) ||
       (m.type === "address" && lastAddress.get(m.lane) !== i) ||
+      (m.type === "regional" && lastRegional.get(m.lane) !== i) ||
       (m.type === "former" && lastFormer.get(m.lane) !== i) ||
       (m.type === "suggest" && lastSuggest.get(m.lane) !== i) ||
       (m.type === "changes" && lastChanges.get(m.lane) !== i)

@@ -57,6 +57,25 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   const query = ctx.findQuery;
   const selected = signal<string | null>(null);
 
+  const regional = signal<{ edition: string; query: string; answer: FormerAnswer | null } | null>(
+    null,
+  );
+  effect(() => {
+    const q = query.get().trim(),
+      edition = ctx.edition.get();
+    if (!q || ctx.index.get()?.regionalEdition !== edition) return;
+    untrack(() => {
+      ctx.routeClient
+        .regionalStreets(edition, q, FIND_LIMIT)
+        .then((a) => {
+          if (!isSuperseded(a)) regional.set({ edition, query: q, answer: a });
+        })
+        .catch((err: unknown) => {
+          console.warn("atlas: regional street search failed", err);
+          regional.set({ edition, query: q, answer: null });
+        });
+    });
+  });
   // The worker's former places for the query and places file it was asked
   // about; a stale one is not shown, and a failed one shows none.
   const former = signal<{ query: string; places: Blob; answer: FormerAnswer | null } | null>(null);
@@ -188,6 +207,12 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     const idx = ctx.index.get();
     if (!q) return { loading: false, found: null };
     if (!idx) return { loading: true, found: null };
+    const street = regional.get();
+    const edition = ctx.edition.get();
+    const needsStreet = idx.regionalEdition === edition;
+    if (needsStreet && (street?.edition !== edition || street.query !== q))
+      return { loading: true, found: null };
+    const streetAnswer = needsStreet ? street?.answer : null;
     const along = route.get();
     const miles = alongMiles.get();
     const places = placesAnswer.get();
@@ -196,7 +221,7 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
       return {
         loading: false,
         found: alongResult(
-          search(idx, q, 1000, formerAnswer.get(), places, biz),
+          search(idx, q, 1000, formerAnswer.get(), places, biz, streetAnswer),
           along,
           miles,
           FIND_LIMIT,
@@ -206,7 +231,7 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
       };
     return {
       loading: false,
-      found: search(idx, q, FIND_LIMIT, formerAnswer.get(), places, biz),
+      found: search(idx, q, FIND_LIMIT, formerAnswer.get(), places, biz, streetAnswer),
     };
   });
   // The worker's answer for the query and edition it was asked about; a

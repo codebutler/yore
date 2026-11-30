@@ -668,6 +668,10 @@ bun scripts/atlas/mappoint/trip-disc-check.ts atlas-1997-trip.iso
 python3 scripts/atlas/mappoint/trip-connectivity.py "$data_dir"
 ```
 
+The national ISO is 32,309,248 bytes. Its SHA-256 is `666e30bab2d34877c868da1f25b4ad25d46f9cc8427da4582152108bc5671d7b`. Reading it through the Atlas street reader recovered all 454,514 chains, including 451,750 with names. Each state's road count matched the independent connectivity pass.
+
+To reproduce the undirected control, run the builder on the `CT` and `WY` polygon slices in a scratch copy. Set the street builder to `junctions: "noded"` and the builder and disc metadata to `codes: "cfcc"`. Give road categories 1–2 class A1, category 3 class A2, and the rest class A3, with CFCCs A10, A20, and A30 respectively. Enable routing in the control metadata. Run `bun scripts/atlas/tiger/oracle-iso.ts <control.iso> --pairs 150` on each image. On the shipping slices the same command reports that the disc carries no routing data.
+
 ### 5.7 Earlier next steps (superseded by § 5.6)
 
 1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.

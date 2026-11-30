@@ -93,6 +93,20 @@
     <content type="text/markdown" src="2026-11-30-one-byte-after-restore.md"/>
   </entry>
   <entry>
+    <title>Two ways from Middletown to Washington</title>
+    <id>2026-11-29-atlas-long-route-changes</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-atlas-long-route-changes.md"/>
+    <published>2026-11-30T03:22:04Z</published>
+    <updated>2026-11-30T03:22:04Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="routing"/>
+    <category term="measurement"/>
+    <summary>Atlas can trace where two editions send a driver different ways on a long trip. A short stretch of I-91 also gets enough ink to show up on the map.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2542-atlas-route-changes" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-atlas-long-route-changes.md"/>
+  </entry>
+  <entry>
     <title>Drawing where the Wayland bitmap lives</title>
     <id>2026-11-29-drawing-where-the-bitmap-lives</id>
     <link rel="alternate" type="text/markdown" href="2026-11-29-drawing-where-the-bitmap-lives.md"/>

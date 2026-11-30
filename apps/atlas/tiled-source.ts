@@ -118,8 +118,10 @@ function decodeTile(
   const cities: PlaceLabel[] = [];
   eachFeature("places", (f) => {
     const g = f.toGeoJSON(x, y, z).geometry;
-    if (g.type === "Point" && typeof f.properties.name === "string") {
-      const [lon, lat] = g.coordinates as LonLat;
+    if (typeof f.properties.name !== "string" || (g.type !== "Point" && g.type !== "MultiPoint"))
+      return;
+    const points = (g.type === "MultiPoint" ? g.coordinates : [g.coordinates]) as LonLat[];
+    for (const [lon, lat] of points) {
       cities.push({
         name: f.properties.name,
         lon,

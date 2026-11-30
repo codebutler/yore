@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-29T23:34:45Z</updated>
+  <updated>2026-11-29T23:51:03Z</updated>
+  <entry>
+    <title>Drawing where the Wayland bitmap lives</title>
+    <id>2026-11-29-drawing-where-the-bitmap-lives</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-drawing-where-the-bitmap-lives.md"/>
+    <published>2026-11-29T23:51:03Z</published>
+    <updated>2026-11-29T23:51:03Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="linux"/>
+    <category term="wayland"/>
+    <category term="rendering"/>
+    <summary>A 200-pixel-wide flower sent 160,000 bytes to the desktop each time Greenfield reported its picture. Giving the compositor worker the window canvas took those bytes off the shell thread.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2554-wayland-frame-copies" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-drawing-where-the-bitmap-lives.md"/>
+  </entry>
   <entry>
     <title>Three small fixtures and 666 source files</title>
     <id>2026-11-29-three-small-fixtures</id>

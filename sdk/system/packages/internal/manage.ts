@@ -10,6 +10,7 @@ import { removeFiles } from "./files-install.ts";
 import { requirePackageFileStore } from "./file-store.ts";
 import type { Pkg, DiscRec } from "./status.ts";
 import {
+  appPackages,
   ownerOfPackage,
   APPS,
   listRunningProcesses,
@@ -82,7 +83,7 @@ export async function installPackage(pkg: Pkg): Promise<{ cancelled: boolean }> 
 /** Perform the actual removal: for a "files" package, drop the cached files;
  *  for a disc, eject the mounted volume, trash the .iso, and trash any sidecar
  *  paths the row declares (#401). Assumes the running-owner guard already ran. */
-export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<void> {
+async function removePackageFiles(pkg: Pkg, rec: DiscRec | null): Promise<void> {
   if (pkg.kind === "files" && pkg.manifest) {
     await removeFiles(pkg, (await pkg.manifest()).default, requirePackageFileStore());
     return;
@@ -98,5 +99,18 @@ export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<v
     if (!extra) continue;
     if (extra.id) ejectBySourceId(extra.id);
     await moveToTrash(p);
+  }
+}
+
+export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<void> {
+  const id = pkg.pkgId;
+  const owner = ownerOfPackage(id);
+  const cleanup = owner ? appPackages(owner).find((spec) => spec.id === id)?.onRemove : undefined;
+  await removePackageFiles(pkg, rec);
+  try {
+    await cleanup?.(id);
+  } catch (err) {
+    // The package has already been removed. Don't report the uninstall as failed.
+    console.warn(`packages: could not clear derived data for ${id}`, err);
   }
 }

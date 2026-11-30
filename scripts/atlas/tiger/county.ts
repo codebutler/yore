@@ -316,20 +316,8 @@ export function assembleCounty(
   const feats = new Map<number, Feature>();
   for (const r of rt5) feats.set(r.feat, feature(r));
 
-  const stats: CountyStats = {
-    chains: rt1.length,
-    roads: 0,
-    routable: 0,
-    byCfcc: {},
-    a0xRouted: 0,
-    unparsedRouteLike: {},
-    skippedRanges: 0,
-    excludedSides: 0,
-    unnamedCodes: {},
-    nameConflicts: {},
-    undocumentedFlags: {},
-    quirks: {},
-  };
+  const stats = emptyStats();
+  stats.chains = rt1.length;
   for (const r of [...rt1, ...names, ...rt7])
     if (r.quirk !== undefined) stats.quirks[r.quirk] = (stats.quirks[r.quirk] ?? 0) + 1;
   // South Carolina's secondary road numbers ("State Hwy S-10-123") are its own.
@@ -805,5 +793,22 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
     // Each copy counts the sides it could not keep; the larger is the union's
     // best estimate without double-counting a side both filed.
     skippedRanges: Math.max(a.skippedRanges, b.skippedRanges),
+  };
+}
+
+export function emptyStats(): CountyStats {
+  return {
+    chains: 0,
+    roads: 0,
+    routable: 0,
+    byCfcc: {},
+    a0xRouted: 0,
+    unparsedRouteLike: {},
+    skippedRanges: 0,
+    excludedSides: 0,
+    undocumentedFlags: {},
+    unnamedCodes: {},
+    nameConflicts: {},
+    quirks: {},
   };
 }

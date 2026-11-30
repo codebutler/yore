@@ -19,7 +19,12 @@
 import { readFileSync, openSync, readSync, closeSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import type { Feature } from "../../../apps/atlas/tiger/names.ts";
-import type { AssembledCounty, CountyStats, SideRange, TigerChain } from "../tiger/county.ts";
+import {
+  emptyStats,
+  type AssembledCounty,
+  type SideRange,
+  type TigerChain,
+} from "../tiger/county.ts";
 import { readShapefile } from "../shp/shapefile.ts";
 import {
   MadError,
@@ -192,23 +197,6 @@ export interface ExpediaStats {
   noState: number;
   byCode: Record<string, number>;
   categories: Record<string, number>;
-}
-
-export function emptyStats(): CountyStats {
-  return {
-    chains: 0,
-    roads: 0,
-    routable: 0,
-    byCfcc: {},
-    a0xRouted: 0,
-    unparsedRouteLike: {},
-    skippedRanges: 0,
-    excludedSides: 0,
-    undocumentedFlags: {},
-    unnamedCodes: {},
-    nameConflicts: {},
-    quirks: {},
-  };
 }
 
 /** One state's batch of chains, ready for `TigerDiscBuild.addAssembled(state, slot, assembled)`. */

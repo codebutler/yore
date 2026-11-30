@@ -9,7 +9,7 @@
 // directions and the stop triggers.
 
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
-import { ALL_EDITIONS, type EditionDetail } from "./catalog.ts";
+import { ALL_EDITIONS, type AtlasRegion, type EditionDetail } from "./catalog.ts";
 import type { DiscStatus } from "./layers.ts";
 import type { PublishedLookup } from "./map-choice.ts";
 
@@ -42,8 +42,14 @@ export function discPlayable(discs: {
 }
 
 /** The years of the playable editions of `detail`, ascending. */
-export function playableYears(current: Playable, detail: EditionDetail): number[] {
-  return ALL_EDITIONS.filter((e) => e.routable && e.detail === detail && current(e.id))
+export function playableYears(
+  current: Playable,
+  detail: EditionDetail,
+  region?: AtlasRegion,
+): number[] {
+  return ALL_EDITIONS.filter(
+    (e) => e.region === region && e.routable && e.detail === detail && current(e.id),
+  )
     .map((e) => e.year)
     .sort((a, b) => a - b);
 }
@@ -53,8 +59,13 @@ export function playableYears(current: Playable, detail: EditionDetail): number[
  * From one of them (not the last) it starts after it — the map already shows
  * that year — else at the first.
  */
-export function playYears(current: Playable, detail: EditionDetail, from: number): number[] {
-  const years = playableYears(current, detail);
+export function playYears(
+  current: Playable,
+  detail: EditionDetail,
+  from: number,
+  region?: AtlasRegion,
+): number[] {
+  const years = playableYears(current, detail, region);
   const at = years.indexOf(from);
   return at >= 0 && at < years.length - 1 ? years.slice(at + 1) : years;
 }

@@ -35,6 +35,7 @@ export const GROUP_TITLES: Readonly<Record<HitKind, string>> = {
   places: "Places",
   businesses: "Businesses",
   highways: "Highways",
+  streets: "Streets",
   former: "Former places",
   addresses: "Addresses",
   pins: "Pins",

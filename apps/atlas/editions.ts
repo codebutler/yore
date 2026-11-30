@@ -77,6 +77,7 @@ export interface StreetTigerMeta {
   lines: string | null;
   places: string;
   highways: string;
+  streetNames?: string;
   /** "/address/{ss}.bin": `{ss}` is a state FIPS code. */
   address: string;
   states: string[];
@@ -171,6 +172,7 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
     lines: routing || m["lines"] !== undefined ? str("lines") : null,
     places: str("places"),
     highways: str("highways"),
+    ...(top.streetNames === "/find/streets.json.gz" ? { streetNames: top.streetNames } : {}),
     address: str("address"),
     states: stateList,
     classes: classes.map((row, i): StreetClass => {

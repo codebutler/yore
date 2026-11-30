@@ -35,6 +35,15 @@ describe("the edition catalog", () => {
     for (const e of ALL_EDITIONS) {
       // A year's second map (1997 Streets) has its own title and volume.
       // (Joliet keeps 16 characters of a volume id, which names the mount.)
+      if (e.region) {
+        expect(getPackage(e.id)).toMatchObject({
+          channel: true,
+          isoName: e.id + ".iso",
+          title: "Atlas Europe 2005",
+          volumeName: "Atlas EUR 2005",
+        });
+        continue;
+      }
       const trip = e.id === "atlas-1997-trip";
       const second = e.id.endsWith("-streets");
       expect(getPackage(e.id)).toMatchObject({
@@ -51,7 +60,11 @@ describe("the edition catalog", () => {
     const ids = listPackages()
       .map((p) => p.pkgId)
       .filter((id) => /^atlas-\d{4}(-streets|-trip)?$/.test(id));
-    expect(ids.sort()).toEqual(ALL_EDITIONS.map((e) => e.id).sort());
+    expect(ids.sort()).toEqual(
+      ALL_EDITIONS.filter((e) => !e.region)
+        .map((e) => e.id)
+        .sort(),
+    );
   });
 
   test("the manifest offers every edition, optional, by year under Street maps", () => {
@@ -374,15 +387,27 @@ describe("the edition catalog", () => {
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
     // 1994 has street files and addresses but no routing, so it is no TIGER edition.
     const streets = ids([...years, 1994].sort((a, b) => a - b));
-    expect(STREET_FILE_EDITIONS).toEqual(["atlas-1980", ...streets]);
-    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", "atlas-1980", ...streets]);
-    expect(ROAD_ROWS.map((s) => s.id)).toEqual([
+    expect(STREET_FILE_EDITIONS.filter((id) => !editionById(id)?.region)).toEqual([
+      "atlas-1980",
+      ...streets,
+    ]);
+    expect(ROAD_EDITIONS.filter((id) => !editionById(id)?.region)).toEqual([
+      "base",
+      "atlas-data",
+      "atlas-1980",
+      ...streets,
+    ]);
+    expect(ROAD_ROWS.filter((row) => !editionById(row.id)?.region).map((s) => s.id)).toEqual([
       "base",
       "atlas-data",
       ...[...streets].reverse(),
       "atlas-1980",
     ]);
-    expect(ROAD_ROWS.slice(2, -1).map((s) => [s.label, s.sub])).toEqual(
+    expect(
+      ROAD_ROWS.filter((row) => !editionById(row.id)?.region)
+        .slice(2, -1)
+        .map((s) => [s.label, s.sub]),
+    ).toEqual(
       [...years, 1994]
         .sort((a, b) => b - a)
         .flatMap((y) =>

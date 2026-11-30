@@ -13,6 +13,7 @@ export type EditionKind =
   | "dime"
   | "nhpn"
   | "expedia"
+  | "regional"
   | "streets-trips";
 
 /** What an edition draws: every street, or the major roads only. */
@@ -33,7 +34,16 @@ export function surveyOf(year: number): Survey {
 }
 
 /** One road map edition, as its card and the timeline describe it. */
+export const REGIONS = {
+  us: { label: "United States" },
+  europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
+} as const;
+export type AtlasRegion = keyof typeof REGIONS;
+export function isRegionalMap(value: unknown): value is Exclude<AtlasRegion, "us"> {
+  return typeof value === "string" && value !== "us" && Object.hasOwn(REGIONS, value);
+}
 export interface EditionSpec {
+  readonly region?: AtlasRegion;
   /** "atlas-<year>" (or "atlas-<year>-<kind>" for a year's second map): the
    *  edition id and its disc package id. */
   readonly id: string;
@@ -48,7 +58,7 @@ export interface EditionSpec {
   /** The release date, from the release's own documentation; null until read. */
   readonly released: string | null;
   /** The datum the source was filed in. */
-  readonly datum: "NAD27" | "NAD83";
+  readonly datum: "NAD27" | "NAD83" | "WGS84";
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
@@ -380,15 +390,45 @@ export const ALTERNATE_EDITIONS: readonly EditionSpec[] = Object.freeze([
   }),
 ]);
 
+/** Regional rows use independent package channels. Europe 2005 stays
+ * unavailable until the verified MapPoint build is published. */
+const EUROPE_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "europe",
+    id: "atlas-europe-2005",
+    year: 2005,
+    label: "Europe 2005",
+    kind: "regional",
+    source: "MapPoint Europe 2006",
+    publisher: "NAVTEQ 2005 / OS",
+    released: null,
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Europe",
+    note: "Street names only where supplied by the installed disc.",
+    noDirections: "The European street edition has no verified routing graph.",
+    mapLabel: "Europe 2005",
+  },
+];
+
+export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
+  return region === "us" ? EDITIONS : EUROPE_EDITIONS;
+}
+
 /** Every edition, defaults and alternates, ascending by year. */
 export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
-  [...EDITIONS, ...ALTERNATE_EDITIONS].sort((a, b) => a.year - b.year),
+  [...EDITIONS, ...ALTERNATE_EDITIONS, ...EUROPE_EDITIONS].sort((a, b) => a.year - b.year),
 );
 
 /** Every map of a year, the default first; empty for a year with no edition. */
-export function yearMaps(year: number): EditionSpec[] {
-  const main = EDITIONS.find((e) => e.year === year);
-  return main ? [main, ...ALTERNATE_EDITIONS.filter((e) => e.year === year)] : [];
+export function yearMaps(year: number, region: AtlasRegion = "us"): EditionSpec[] {
+  const main = editionsOf(region).find((e) => e.year === year);
+  return main
+    ? [main, ...ALTERNATE_EDITIONS.filter((e) => e.year === year && (e.region ?? "us") === region)]
+    : [];
 }
 
 /** The years Atlas does not have, ascending; Help carries each reason verbatim. */
@@ -424,6 +464,7 @@ export interface RoadRow {
 /** A road row's source in a word or two: "TIGER/Line", "NHPN". */
 export function rowSource(e: EditionSpec): string {
   if (e.kind === "streets-trips") return "Streets & Trips";
+  if (e.kind === "regional") return e.source;
   return e.kind === "nhpn"
     ? "NHPN"
     : e.kind === "dime"
@@ -449,6 +490,8 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
  * edition's own facts.
  */
 export function editionDescription(e: EditionSpec): string {
+  if (e.kind === "regional")
+    return [e.label, e.source, e.publisher, e.note, e.noDirections].filter(Boolean).join(". ");
   const source =
     e.kind === "streets-trips"
       ? e.source + " (GDT and NAVTEQ)"

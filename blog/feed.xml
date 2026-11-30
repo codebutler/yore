@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-30T03:35:00Z</updated>
+  <updated>2026-11-30T04:20:00Z</updated>
+  <entry>
+    <title>What a street map can tell you about Hagåtña</title>
+    <id>2026-11-30-an-address-in-hagatna</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-an-address-in-hagatna.md"/>
+    <published>2026-11-30T04:20:00Z</published>
+    <updated>2026-11-30T04:20:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="census"/>
+    <category term="maps"/>
+    <summary>Two editions of TIGER can take you from Hagåtña to Tamuning. Opening the source archives explains why neither can take you to a house number.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2539-atlas-territories" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-an-address-in-hagatna.md"/>
+  </entry>
   <entry>
     <title>Atlas street discs leave cleanly</title>
     <id>2026-11-30-atlas-street-discs-leave-cleanly</id>

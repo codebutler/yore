@@ -132,7 +132,7 @@ describe("createComparison", () => {
     c.dispose();
   });
 
-  test("a trip past the limit compares totals, not Changes", async () => {
+  test("a long trip requests Changes", async () => {
     const f = fakeClient();
     const c = createComparison({
       plan: signal<PlanResult | null>(plan("atlas-2006", 400 * 1609.344)),
@@ -144,8 +144,8 @@ describe("createComparison", () => {
     await tick();
     await tick();
     expect(c.other.get()?.editionUsed).toBe("atlas-1992");
-    expect(f.asked).toEqual([]);
-    expect(c.problem.get()).toBe("Changes are listed for trips up to 150 mi.");
+    expect(f.asked).toHaveLength(1);
+    expect(c.changes.get()?.otherYear).toBe(1992);
     c.dispose();
   });
 

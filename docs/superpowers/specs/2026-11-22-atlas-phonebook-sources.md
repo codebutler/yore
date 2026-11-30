@@ -607,3 +607,9 @@ both discs, the build prefers Healthcare, which supplies SIC headings.
 For an existing listing it accepts a fax only when the phone, name, ZIP
 and nonempty address match and the matching sources agree on the fax.
 Fax numbers on the card identify their 1997 edition.
+
+The national 1997 ingest retains all 10,793,113 export rows and appends
+207,581 rows on 179,880 distinct additional phones. The two supplements
+share 7,940 of those phones. At this stage 1,350,354 export rows and
+153,958 added rows carry a fax. These counts precede geocoding and the
+join across listing years.

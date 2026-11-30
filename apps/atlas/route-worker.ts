@@ -366,7 +366,10 @@ function suggestSource(edition: string, src: TigerSource): SuggestSource {
 const blockCache = new BlockCache(STREET_BLOCK_CACHE);
 /** The file store, null where there is none or after it failed. */
 let streetStore: StreetStore | null | undefined;
-const store = (): StreetStore | null => (streetStore ??= opfsStreetStore());
+function store(): StreetStore | null {
+  if (streetStore === undefined) streetStore = opfsStreetStore();
+  return streetStore;
+}
 /** In-memory indexes (no file store): `<edition>:<state>` → bytes, oldest first. */
 const memoryIndexes = new Map<string, number>();
 
@@ -414,7 +417,7 @@ async function streetIndexFor(
   if (files && dir) {
     try {
       const bytes = encodeStreetIndex(streetIndexRows(built));
-      await files.write(dir, edition, state, bytes);
+      await files.write(dir, state, bytes);
       const f = await files.open(dir, state);
       if (!f) throw new Error("the file written is not there");
       const idx = await openStreetIndex(f, blockCache);
@@ -575,20 +578,19 @@ async function answer(m: Request): Promise<void> {
       const identity = m.data?.kind === "tiger" ? m.data.files.identity : undefined;
       if (identity !== undefined)
         void store()
-          ?.keepOnly(m.edition, streetDir(m.edition, identity))
+          ?.prune([m.edition], streetDir(m.edition, identity))
           .catch((err: unknown) => {
             console.warn(`atlas: old street indexes of ${m.edition} could not be removed`, err);
           });
       return;
     }
     if (m.type === "streets-keep") {
-      // Editions whose discs are gone (Add/Remove Programs): their files go.
-      const files = store();
-      if (files)
-        for (const edition of m.gone)
-          await files.keepOnly(edition, null).catch((err: unknown) => {
-            console.warn(`atlas: street indexes of ${edition} could not be removed`, err);
-          });
+      // Sweep indexes whose discs disappeared outside package removal.
+      await store()
+        ?.prune(m.gone)
+        .catch((err: unknown) => {
+          console.warn("atlas: street indexes from missing discs could not be removed", err);
+        });
       return;
     }
     if (m.type === "address") {

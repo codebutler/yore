@@ -18,6 +18,7 @@
 // Edition installs are OPTIONAL and user-driven (the Layers panel →
 // loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
+import { worldCities } from "./world-cities.ts";
 import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
@@ -378,8 +379,15 @@ export async function loadBase(): Promise<AtlasDataset> {
       })
       .catch(() => null);
   }
-  const [b, world] = await Promise.all([basePromise, worldPromise]);
-  return { ...b, world: world ?? undefined, detailed: false, source: "base", edition: "base" };
+  const [b, world, cities] = await Promise.all([basePromise, worldPromise, worldCities()]);
+  return {
+    ...b,
+    cities: [...b.cities, ...cities],
+    world: world ?? undefined,
+    detailed: false,
+    source: "base",
+    edition: "base",
+  };
 }
 
 // ---- streamed overlays (optional disc addons) -------------------------------

@@ -122,6 +122,12 @@ export function buildRegionalDisc(
     build.addLocalities(localities);
     build.endCounties();
     const states = [...districts].sort();
+    mkdirSync(join(disc, "find"), { recursive: true });
+    writeFileSync(
+      join(disc, "find", "streets.json.gz"),
+      gzip(new TextEncoder().encode(JSON.stringify([...names.values()]))),
+    );
+    names.clear();
     const { classes } = build.buildStreets(disc, states);
     const meta = discMeta({
       format: "street",
@@ -141,10 +147,6 @@ export function buildRegionalDisc(
           JSON.stringify({ ...meta, region: edition.region, streetNames: "/find/streets.json.gz" }),
         ),
       ),
-    );
-    writeFileSync(
-      join(disc, "find", "streets.json.gz"),
-      gzip(new TextEncoder().encode(JSON.stringify([...names.values()]))),
     );
     writeIsoReplacing({ volumeLabel: edition.volumeLabel, dir: disc, out: output });
   } finally {

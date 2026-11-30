@@ -34,6 +34,7 @@ import {
   type PlanResult,
 } from "../route-plan.ts";
 import type { RouteOptions } from "../router.ts";
+import { openRegionalStreetIndex } from "../regional-street-index.ts";
 import { readStreetNames } from "../dataset-json.ts";
 import type { SearchTown, StreetName } from "../search-index.ts";
 import { routeRuns, type RouteRun } from "../route-runs.ts";
@@ -91,6 +92,7 @@ export interface SourceCounters {
 }
 
 export interface TigerSource {
+  regionalStreets?: () => ReturnType<typeof openRegionalStreetIndex>;
   streets?: StreetName[];
   year: number;
   graph: TigerGraph;
@@ -199,6 +201,14 @@ export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
   const decodeMs = performance.now() - t1;
   const counters: SourceCounters = { tilesRead: 0, bytesRead: 0 };
   const geometry = geometryCache(store);
+  const nameFile = files.streetNames;
+  // Small fixtures can share plain rows with synchronous stop lookups.
+  // Read a single-member gzip's ISIZE trailer before allocating its text.
+  const largeNames =
+    nameFile &&
+    (nameFile.size > 8 * 1024 * 1024 ||
+      new DataView(await nameFile.slice(-4).arrayBuffer()).getUint32(0, true) > 32 * 1024 * 1024);
+  let regional: ReturnType<typeof openRegionalStreetIndex> | undefined;
   return {
     year: files.year,
     graph,
@@ -223,11 +233,17 @@ export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
         pts.push([atIndex(g.coords, 2 * k), atIndex(g.coords, 2 * k + 1)]);
       return pts;
     },
-    ...(files.streetNames
+    ...(nameFile && largeNames
       ? {
-          streets: readStreetNames(JSON.parse(await inflate(files.streetNames))),
+          regionalStreets: () =>
+            (regional ??= openRegionalStreetIndex(nameFile).catch((error: unknown) => {
+              regional = undefined;
+              throw error;
+            })),
         }
-      : {}),
+      : nameFile
+        ? { streets: readStreetNames(JSON.parse(await inflate(nameFile))) }
+        : {}),
     places: JSON.parse(placesText) as PlacesFile,
     highways: JSON.parse(highwaysText) as HighwayRow[],
     counters,

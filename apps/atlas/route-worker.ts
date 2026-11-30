@@ -39,6 +39,7 @@
 // runs) against each other's chains, read through a match reader per
 // edition (match-store.ts: no graph, two at most), and answers
 // `RouteChanges`; queued ones of a lane are superseded by the newest.
+import { worldCities } from "./world-cities.ts";
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
 import type { Network } from "./network.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
@@ -482,9 +483,11 @@ function searchIndex(edition: string): Promise<SearchIndex> {
               highways: src.highways,
             });
           })
-        : editionFile(edition).then(({ roads, data }) =>
-            buildSearchIndex({ cities: data.cities, roads, pins: [], states: data.states }),
-          )
+        : editionFile(edition).then(async ({ roads, data }) => {
+            const cities =
+              edition === "base" ? [...data.cities, ...(await worldCities())] : data.cities;
+            return buildSearchIndex({ cities, roads, pins: [], states: data.states });
+          })
     ).catch((err: unknown) => {
       indexes.delete(edition);
       throw err;

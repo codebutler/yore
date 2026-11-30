@@ -27,7 +27,8 @@ import type { Candidate } from "./stops.ts";
 export interface SearchTown {
   name: string;
   /** Full state name, as us.json has it. */
-  state: string;
+  state?: string;
+  country?: string;
   lon: number;
   lat: number;
   pop?: number;
@@ -92,6 +93,7 @@ export interface SearchResult {
 export const US_BBOX: readonly [number, number, number, number] = [-125, 24, -66.5, 49.5];
 
 interface TownEntry {
+  country?: string;
   id: string;
   name: string;
   abbr: string;
@@ -432,10 +434,11 @@ export function searchFormer(fi: FormerIndex, query: string, limit = FIND_LIMIT)
 
 export function buildSearchIndex(src: SearchSource): SearchIndex {
   const towns: TownEntry[] = src.cities.map((c) => {
-    const abbr = STATE_ABBR[c.state] ?? c.state;
+    const abbr = c.country ?? (c.state && (STATE_ABBR[c.state] ?? c.state)) ?? "";
     const pop = c.pop ?? 0;
     const p = formatPopulation(pop);
     return {
+      ...(c.country ? { country: c.country } : {}),
       id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${abbr}`,
       name: c.name,
       abbr,
@@ -627,7 +630,12 @@ export function search(
  *  coordinates only (a highway or a former place is not somewhere to stop). */
 export function candidates(index: SearchIndex, query: string, limit = 8): Candidate[] {
   // Former places are never offered (search() is not given them).
-  const { groups } = search(index, query, 1000);
+  // The built-in road network has no streets serving the world gazetteer.
+  const { groups } = search(
+    { ...index, towns: index.towns.filter((t) => !t.country) },
+    query,
+    1000,
+  );
   const out: Candidate[] = [];
   for (const g of groups) {
     if (g.kind === "highways") continue;

@@ -391,7 +391,10 @@ async function main() {
 
     await elapsed("county pass", () =>
       pool(tasks, POOL, async ({ st, c }) => {
-        if (unknownIslandDatum(c)) return omitUnknownDatum(c);
+        if (unknownIslandDatum(c)) {
+          omitUnknownDatum(c);
+          return;
+        }
         // A rejection page or a truncated body (HTTP 200) is no zip with an RT1:
         // drop it and fetch again past the edge cache. A county still without
         // one after the tries fails the build here, naming it.
@@ -506,7 +509,10 @@ async function main() {
           prj: (await text(e.zip, `${e.stem}.prj`)) ?? "(no .prj)",
         };
         dropZip(e.zip);
-        if (unknownIslandDatum(c) && edges.prj.trim() === UNDEFINED_PRJ) return omitUnknownDatum(c);
+        if (unknownIslandDatum(c) && edges.prj.trim() === UNDEFINED_PRJ) {
+          omitUnknownDatum(c);
+          return;
+        }
         /** @type {ShpCountyFiles} */
         const files = {
           edges,

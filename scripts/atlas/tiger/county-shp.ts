@@ -39,7 +39,7 @@
 //   2009 file all five in NAD83, and no other state's county differs.
 // - Census's own "Undefined - See Tiger/Line Shapefile User Notes…" text
 //   (`UNDEFINED_PRJ`, exactly) reads as NAD83 unshifted,
-//   quirks["prj-undefined"]. 2007 writes it for Honolulu County alone, whose
+//   quirks["prj-undefined"]. Among the 50 states, 2007 writes it for Honolulu County alone, whose
 //   metadata gives NAD83 for Oahu and local astronomic datums only for the
 //   islands west of 161°W, which have no road edges. Oahu's roads agree with
 //   2008's NAD83 file to a 26 m median (2008's realignment), where Kauai's
@@ -101,7 +101,7 @@ import {
 } from "../shp/dbf.ts";
 import { parsePrj, type Crs } from "../shp/prj.ts";
 import { readShapefile } from "../shp/shapefile.ts";
-import { oldHawaiianToNad83 } from "./datum.ts";
+import { oldHawaiianToNad83, territoryToNad83 } from "./datum.ts";
 import {
   placeLocalities,
   type AssembleOptions,
@@ -130,13 +130,19 @@ export const UNDEFINED_PRJ =
 
 /** How a county's EDGES .prj is read: the datum, and the quirk it is counted under. */
 export interface EdgesDatum {
-  datum: "NAD83" | "OldHawaiian";
-  quirk: "prj-number-format" | "prj-undefined" | "datum-old-hawaiian" | null;
+  datum: "NAD83" | "OldHawaiian" | "Guam1963" | "AmericanSamoa1962";
+  quirk:
+    | "prj-number-format"
+    | "prj-undefined"
+    | "datum-old-hawaiian"
+    | "datum-guam-1963"
+    | "datum-american-samoa-1962"
+    | null;
 }
 
 /**
  * What a county's EDGES .prj says: TIGER_PRJ exactly, TIGER_PRJ with its
- * numbers written another way, `UNDEFINED_PRJ`, or an Old Hawaiian GEOGCS.
+ * numbers written another way, `UNDEFINED_PRJ`, or a supported regional GEOGCS.
  * Anything else throws "not the TIGER/Line NAD83 GEOGCS", naming the file.
  */
 export function edgesDatum(prj: string, what: string): EdgesDatum {
@@ -145,12 +151,16 @@ export function edgesDatum(prj: string, what: string): EdgesDatum {
   if (prj.trim() === UNDEFINED_PRJ) return { datum: "NAD83", quirk: "prj-undefined" };
   let crs: Crs | null = null;
   try {
-    crs = parsePrj(prj, `${what}.prj`, ["OldHawaiian"]);
+    crs = parsePrj(prj, `${what}.prj`, ["OldHawaiian", "Guam1963", "AmericanSamoa1962"]);
   } catch {
     // Named below as the near miss it is.
   }
   if (crs?.kind === "geographic" && crs.datum === "OldHawaiian")
     return { datum: "OldHawaiian", quirk: "datum-old-hawaiian" };
+  if (crs?.kind === "geographic" && crs.datum === "Guam1963")
+    return { datum: crs.datum, quirk: "datum-guam-1963" };
+  if (crs?.kind === "geographic" && crs.datum === "AmericanSamoa1962")
+    return { datum: crs.datum, quirk: "datum-american-samoa-1962" };
   throw new Error(`${what}.prj: not the TIGER/Line NAD83 GEOGCS (${prj})`);
 }
 
@@ -362,6 +372,8 @@ export function assembleShpCounty(
   // TIGER/Line GEOGCS it is taken for.
   const edgesWhat = `${base}_edges`;
   const prjDatum = edgesDatum(files.edges.prj, edgesWhat);
+  if (prjDatum.quirk === "prj-undefined" && Number(state) >= 60)
+    throw new Error(`${edgesWhat}: undefined territory datum; cannot assume NAD83`);
   const sf = readShapefile(
     prjDatum.quirk === "prj-undefined" ? { ...files.edges, prj: TIGER_PRJ } : files.edges,
     { accept: [3], what: edgesWhat, datums: [prjDatum.datum] },
@@ -370,10 +382,12 @@ export function assembleShpCounty(
     throw new Error(`${edgesWhat}.prj: not a geographic coordinate system`);
   // Every point the county keeps goes through this, in microdegrees: a pure
   // function of the point, so two counties' copies of a shared edge agree.
-  const toNad83 =
-    prjDatum.datum === "OldHawaiian"
-      ? oldHawaiianToNad83
-      : (lon: number, lat: number): [number, number] => [lon, lat];
+  const toNad83 = (lon: number, lat: number): [number, number] => {
+    const { datum } = prjDatum;
+    if (datum === "NAD83") return [lon, lat];
+    if (datum === "OldHawaiian") return oldHawaiianToNad83(lon, lat);
+    return territoryToNad83(datum, lon, lat);
+  };
   const edges = new Rows(sf.table, `${edgesWhat}.dbf`, [
     ...EDGES_FIELDS,
     ...(spec.tnid ? TNID_FIELDS : []),

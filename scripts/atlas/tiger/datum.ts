@@ -7,7 +7,7 @@
 // data/SOURCE.md). The
 // grids are cloud-optimised GeoTIFFs: two float32 planes (latitude offset, then
 // longitude offset, arc-seconds, east positive), Deflate, floating-point
-// predictor 3, one strip per plane. This is a minimal reader for exactly that.
+// predictor 3. The territory grids interleave the bands and may use tiles.
 // Points are integer microdegrees in and out; bilinear interpolation, rounded.
 
 import { atIndex, must } from "../../../apps/atlas/must.ts";
@@ -54,6 +54,10 @@ const TAG = {
   stripByteCounts: 279,
   planar: 284,
   predictor: 317,
+  tileWidth: 322,
+  tileHeight: 323,
+  tileOffsets: 324,
+  tileByteCounts: 325,
   sampleFormat: 339,
   pixelScale: 33550,
   tiepoint: 33922,
@@ -100,7 +104,7 @@ function parseGrid(file: string): Grid {
   const spp = one(TAG.samplesPerPixel);
   if (
     spp !== 2 ||
-    one(TAG.planar) !== 2 ||
+    ![1, 2].includes(one(TAG.planar)) ||
     one(TAG.compression) !== 8 ||
     one(TAG.predictor) !== 3 ||
     one(TAG.sampleFormat) !== 3 ||
@@ -108,39 +112,40 @@ function parseGrid(file: string): Grid {
   ) {
     throw new Error(`${file}: not a 2-plane float32 deflate/predictor-3 grid`);
   }
-  const rps = one(TAG.rowsPerStrip);
-  const stripsPerPlane = Math.ceil(h / rps);
-  const offsets = must(tags.get(TAG.stripOffsets), "tags.get(TAG.stripOffsets)");
-  const counts = must(tags.get(TAG.stripByteCounts), "tags.get(TAG.stripByteCounts)");
-  const planes: Float32Array[] = [];
-  for (let band = 0; band < spp; band++) {
-    const plane = new Float32Array(w * h);
-    for (let s = 0; s < stripsPerPlane; s++) {
-      const idx = band * stripsPerPlane + s;
-      const raw = inflateSync(
-        buf.subarray(atIndex(offsets, idx), atIndex(offsets, idx) + atIndex(counts, idx)),
-      );
-      const rows = Math.min(rps, h - s * rps);
-      const rowBytes = w * 4;
-      for (let r = 0; r < rows; r++) {
-        const row = raw.subarray(r * rowBytes, (r + 1) * rowBytes);
-        // Predictor 3: bytes are delta-coded across the row, and laid out
-        // most-significant byte plane first.
-        for (let k = 1; k < rowBytes; k++) row[k] = (atIndex(row, k) + atIndex(row, k - 1)) & 0xff;
-        for (let x = 0; x < w; x++) {
-          const bits =
-            ((atIndex(row, x) << 24) |
-              (atIndex(row, w + x) << 16) |
-              (atIndex(row, 2 * w + x) << 8) |
-              atIndex(row, 3 * w + x)) >>>
-            0;
-          const b = new DataView(new ArrayBuffer(4));
-          b.setUint32(0, bits);
-          plane[(s * rps + r) * w + x] = b.getFloat32(0);
+  // NADCON 4 stores separate band strips. The regional NADCON 5 files
+  // interleave both samples, in strips or padded 256 × 256 tiles.
+  const stride = one(TAG.planar) === 1 ? spp : 1;
+  const tiled = tags.has(TAG.tileWidth);
+  const blockWidth = tiled ? one(TAG.tileWidth) : w;
+  const blockHeight = tiled ? one(TAG.tileHeight) : one(TAG.rowsPerStrip);
+  const across = Math.ceil(w / blockWidth);
+  const perBand = across * Math.ceil(h / blockHeight);
+  const offsets = must(tags.get(tiled ? TAG.tileOffsets : TAG.stripOffsets), "grid block offsets");
+  const counts = must(
+    tags.get(tiled ? TAG.tileByteCounts : TAG.stripByteCounts),
+    "grid block sizes",
+  );
+  const planes = [new Float32Array(w * h), new Float32Array(w * h)];
+  const scratch = new DataView(new ArrayBuffer(4));
+  for (const [block, offset] of offsets.entries()) {
+    const raw = inflateSync(buf.subarray(offset, offset + atIndex(counts, block)));
+    const x0 = (block % across) * blockWidth;
+    const y0 = Math.floor((block % perBand) / across) * blockHeight;
+    const samples = blockWidth * stride;
+    for (let y = 0; y < Math.min(blockHeight, h - y0); y++) {
+      const row = raw.subarray(y * samples * 4, (y + 1) * samples * 4);
+      for (let k = stride; k < row.length; k++)
+        row[k] = (atIndex(row, k) + atIndex(row, k - stride)) & 0xff;
+      for (let x = 0; x < Math.min(blockWidth, w - x0); x++) {
+        for (let channel = 0; channel < stride; channel++) {
+          const i = x * stride + channel;
+          for (let byte = 0; byte < 4; byte++)
+            scratch.setUint8(byte, atIndex(row, i + byte * samples));
+          const band = stride === 1 ? Math.floor(block / perBand) : channel;
+          atIndex(planes, band)[(y0 + y) * w + x0 + x] = scratch.getFloat32(0);
         }
       }
     }
-    planes.push(plane);
   }
   const scale = must(tags.get(TAG.pixelScale), "tags.get(TAG.pixelScale)");
   const tie = must(tags.get(TAG.tiepoint), "tags.get(TAG.tiepoint)");
@@ -180,7 +185,7 @@ function shiftIn(g: Grid, lon: number, lat: number): [number, number] | null {
   const mix = (p: Float32Array): number => {
     const v = [at(p, x0, y0), at(p, x0 + 1, y0), at(p, x0, y0 + 1), at(p, x0 + 1, y0 + 1)];
     if (v.some(NO_DATA)) {
-      throw new Error(`NADCON: no data at (${String(lon / 1e6)}, ${String(lat / 1e6)})`);
+      throw new Error(`NADCON: no data at (${String(lon)}, ${String(lat)})`);
     }
     return (
       atIndex(v, 0) * (1 - tx) * (1 - ty) +
@@ -237,4 +242,38 @@ export function oldHawaiianToNad83(lon: number, lat: number): [number, number] {
       `NADCON: (${String(lon / 1e6)}, ${String(lat / 1e6)}) is outside the Old Hawaiian grid`,
     );
   return [Math.round(lon + s[0]), Math.round(lat + s[1])];
+}
+
+/** The regional horizontal grids use degrees east and arc-second offsets to NAD83. */
+const territoryFiles = {
+  Guam1963: "us_noaa_nadcon5_gu63_nad83_1993_guamcnmi.tif",
+  AmericanSamoa1962: "us_noaa_nadcon5_as62_nad83_1993_as.tif",
+  PuertoRico: "us_noaa_nadcon5_pr40_nad83_1986_prvi.tif",
+};
+export type TerritoryDatum = keyof typeof territoryFiles;
+const territoryGrids = new Map<TerritoryDatum, Grid>();
+
+export function territoryToNad83(
+  datum: TerritoryDatum,
+  lon: number,
+  lat: number,
+): [number, number] {
+  let g = territoryGrids.get(datum);
+  if (!g) {
+    g = parseGrid(territoryFiles[datum]);
+    territoryGrids.set(datum, g);
+  }
+  const x = lon / 1e6;
+  const wrapped = x - 360 * Math.floor((x - g.lon0) / 360);
+  const offset = shiftIn(g, wrapped, lat / 1e6);
+  if (!offset)
+    throw new Error(
+      `${datum}: coordinate outside its NADCON grid: ${String(x)}, ${String(lat / 1e6)}`,
+    );
+  return [Math.round(lon + offset[0]), Math.round(lat + offset[1])];
+}
+
+/** Outlying islands whose early Census metadata gives no usable local datum. */
+export function unknownIslandDatum(countyFips: string): boolean {
+  return ["60030", "60040", "69085"].includes(countyFips);
 }

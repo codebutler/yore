@@ -160,6 +160,32 @@ async function main() {
 
   const land = polygons(await read("ne_110m_land"), 0.05);
   const countries = polygons(await read("ne_110m_admin_0_countries"), 0.05);
+  // At 110m the five inhabited US territories have one island: Puerto Rico
+  // proper. Replace its coarse ring in both layers and bring in the outlying
+  // islands at a scale where the roads have a visible land backdrop.
+  const territories = new Set(["ASM", "GUM", "MNP", "PRI", "VIR"]);
+  const detailed = z
+    .object({
+      features: z.array(
+        z.object({ properties: z.object({ ADM0_A3: z.string() }), geometry: z.unknown() }),
+      ),
+    })
+    .parse(await read("ne_10m_admin_0_countries"));
+  const islands = polygons(
+    { features: detailed.features.filter((f) => territories.has(f.properties.ADM0_A3)) },
+    0.0005,
+  );
+  if (islands.length !== territories.size)
+    throw new Error("Missing Natural Earth territory geometry");
+  for (const layer of [land, countries]) {
+    const coarse = layer.findIndex(
+      (f) =>
+        f.rings.length === 1 &&
+        f.rings[0]?.every(([lon, lat]) => lon > -67.4 && lon < -65.5 && lat > 17.8 && lat < 18.6),
+    );
+    if (coarse < 0) throw new Error("Expected Puerto Rico in the 110m layer");
+    layer.splice(coarse, 1, ...islands);
+  }
   const lakes = polygons(await read("ne_110m_lakes"), 0.03);
   const rivers = lines(await read("ne_110m_rivers_lake_centerlines"), 0.03);
 

@@ -61,6 +61,10 @@ editions** Cities are that year's Census towns, each with its county
 (Clinton, CT reads "CT · Middlesex County"), and Highways are its numbered routes
 ("CT 9", "I-95"), including routes filed only under another street name.
 
+The built-in coastline includes the five inhabited U.S. territories. The published
+TIGER street editions cover the 50 states and DC. On a locally built territory
+edition, Home fits its roads. Find uses the places and address ranges on that disc.
+
 ### Street addresses
 
 On a 1992, 2000 or 2006 edition, type a house number, a street and a town or

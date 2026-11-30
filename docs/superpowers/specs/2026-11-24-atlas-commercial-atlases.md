@@ -411,6 +411,25 @@ with the USA MAD files and the 2020 county boundary shapefile. The default
 street choice uses the May 2004 data. NHPN remains the highway alternate
 and supplies directions. The street disc has no routing graph.
 
+The same topology check as § 5.10 (`expedia-topology.ts --streets-2004`)
+finds 96.93% of road kilometres in Connecticut's largest connected piece
+and 63.39% in Wyoming's. The minimum is 98%. Of apparent freeway
+junctions, 188/214 (87.9%) in CT and 100/147 (68.0%) in WY lie near a
+TIGER 1999 ramp, below the 90% minimum in both states. These checks use
+the final address-split geometry. The separate NHPN map retains its own
+routing eligibility.
+
+The national ISO is 368,246,784 bytes (SHA-256
+`f713edf2ea1a8b68c2bd040926bf32b507a351bc8f708a4d93ab25587b6a5766`).
+It contains 8,719,160 road parts split into 17,695,471 chains in 50 states,
+DC and Puerto Rico. Of these, 13,379,842 chains carry 25,936,032 side
+ranges. The locality list has 23,598 entries. Both town and ZIP queries for
+500 Main St return the same chain, side and coordinates in Middletown
+(41.563044, −72.651144). The Connecticut fixture rebuilt byte-for-byte
+with 285,451 side ranges across 233 towns. The search for
+“1 Microsoft Way 98052” also resolves on the national disc. A probe for
+“1600 Pennsylvania Ave NW 20500” returned no match.
+
 ### 5.5 Expedia Streets 98 (US, data 1997-06) and Automap 1996
 
 Expedia 98's engine (`mapobj03.dll`, 1997-07-02) has its own codecs, all

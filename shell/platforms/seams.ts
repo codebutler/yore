@@ -484,7 +484,7 @@ export const SEAMS = [
     seam: "bindSessionHost",
     module: "sdk/platform/session.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: ["shell/main.ts", BUN_DESKTOP],
+    adapters: ["shell/browser-desktop.ts", BUN_DESKTOP],
     unbound: QUIET,
   },
   {

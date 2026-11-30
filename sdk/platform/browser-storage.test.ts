@@ -43,7 +43,7 @@ test("factory reset rejects blocked and failed deletion instead of claiming succ
   }
 });
 
-test("browser maps publish own changes once, filter external storage areas, and enumerate snapshots", () => {
+test("browser maps publish own changes once, ignore external writes, and enumerate snapshots", () => {
   const originals = ["window", "localStorage", "sessionStorage"].map(
     (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
   );
@@ -91,13 +91,11 @@ test("browser maps publish own changes once, filter external storage areas, and 
       { key: "pref.a", origin: "local" },
       { key: "other", origin: "local" },
       { key: "pref.a", origin: "local" },
-      { key: "pref.external", origin: "external" },
-      { key: null, origin: "external" },
       { key: null, origin: "local" },
     ]);
     stop();
     external(local, "after-dispose");
-    expect(changes).toHaveLength(6);
+    expect(changes).toHaveLength(4);
   } finally {
     stop();
     for (const [key, descriptor] of originals) {

@@ -54,22 +54,6 @@ export {
   liveWriteSizes,
 } from "./open-write.ts";
 
-export type VfsBroadcastEvent = {
-  path: string;
-  kind?: string;
-  id?: string;
-  from?: string;
-  to?: string;
-  fromId?: string;
-  toId?: string;
-  bookkeeping?: boolean;
-};
-
-export interface VfsBroadcastOwner {
-  post(event: VfsBroadcastEvent): void;
-  dispose(): void;
-}
-
 export interface VfsStorageEstimate {
   /** Host filesystem bytes available to this process (statfs.bavail × bsize). */
   readonly available?: number;
@@ -87,7 +71,6 @@ export interface VfsInstanceOptions {
   readonly neighbors?: BackendFs | null;
   readonly sharedPaths?: () => readonly string[];
   readonly storageEstimate?: () => Promise<VfsStorageEstimate | undefined>;
-  readonly broadcast?: (receive: (event: VfsBroadcastEvent) => void) => VfsBroadcastOwner;
   readonly liveWriters?: LiveWriterRegistry;
 }
 
@@ -259,12 +242,6 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // (current folder), trash-icon glyph (/Home/Trash), etc.
 
   const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
-  const broadcastOwner =
-    options.broadcast?.((event) => {
-      notifyChange(event.path, event, true);
-    }) ?? null;
-  const postBroadcast = (event: VfsBroadcastEvent) => broadcastOwner?.post(event);
-
   function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}) {
     const entry = { prefix, fn };
     subscribers.add(entry);
@@ -284,7 +261,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // event payload so callers can distinguish kinds. Modern subscribers
   // look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
   // events carry both fromId/toId (same inode) for legacy bandaid code.
-  function notifyChange(path: string, extra: VfsEvent = {}, remoteTab = false) {
+  function notifyChange(path: string, extra: VfsEvent = {}) {
     // A blob-backed image can be overwritten at the same inode. Revoke its
     // cached URL before observers request the new version.
     if (extra.id) {
@@ -304,7 +281,6 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         }
       }
     }
-    if (!remoteTab) postBroadcast({ path, ...extra });
   }
 
   // True when every field named in `partial` already holds an equivalent
@@ -1904,11 +1880,6 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           }
         }
         liveUrls.clear();
-        try {
-          broadcastOwner?.dispose();
-        } catch (error) {
-          failures.push(error);
-        }
         // Snapshot only after admitted operations and writers have drained:
         // a synchronous mount accepted before disposal owns its backend even
         // when its notification callback initiates disposal reentrantly.

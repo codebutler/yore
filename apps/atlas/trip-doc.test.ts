@@ -575,6 +575,21 @@ describe("bindTrip", () => {
     });
   });
 
+  test("opening a European trip without its disc still puts the European base under it", async () => {
+    const map = { map: "year" as const, year: 2005, region: "europe" as const };
+    const { doc } = fakeDoc(tripValue({ map }));
+    const f = fakeModels();
+    const shown: [string, string | undefined][] = [];
+    f.models.engine.showEdition = (id, region) => {
+      shown.push([id, region]);
+      return Promise.resolve(true);
+    };
+    bindTrip(doc, f.models, env(["base", "atlas-2005"]));
+    await settle();
+    expect(shown).toEqual([["none", "europe"]]);
+    expect(f.models.mapChoice.get()).toEqual(map);
+  });
+
   test("installing the trip's own missing disc clears the note and writes nothing", async () => {
     const { doc, sets } = fakeDoc(tripValue({ map: on("atlas-1992") }));
     const f = fakeModels();

@@ -403,10 +403,12 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
      *  read — the road-less map, never the map shown before (the boot's,
      *  possibly the built-in highways). Null when nothing was. */
     const putUp = async (): Promise<string | null> => {
-      if (await engine.showEdition(shown).catch(() => false)) return shown;
+      if (await engine.showEdition(shown, trip.map.region).catch(() => false)) return shown;
       if (trip.map.map !== "year" || shown === NO_ROADS || disposed || mine !== ticket) return null;
       dbg("unreadable", shown, "→", NO_ROADS);
-      return (await engine.showEdition(NO_ROADS).catch(() => false)) ? NO_ROADS : null;
+      return (await engine.showEdition(NO_ROADS, trip.map.region).catch(() => false))
+        ? NO_ROADS
+        : null;
     };
     void putUp()
       .then((up) => {

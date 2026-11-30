@@ -56,7 +56,7 @@ import {
 } from "./measure.ts";
 import { choiceStep, loadChoice, loadShownEdition } from "./map-editions.ts";
 import { untrack } from "../../sdk/std/signal.ts";
-import { isRegionalMap, NO_ROADS, REGIONS } from "./catalog.ts";
+import { isRegionalMap, NO_ROADS, REGIONS, type AtlasRegion } from "./catalog.ts";
 import type { MapChoice, PublishedLookup } from "./map-choice.ts";
 import {
   MAX_ANNOTATIONS,
@@ -422,7 +422,7 @@ export interface AtlasEngine {
   /** Shows an edition only when its disc is installed and current (or it is
    *  "base" or the road-less "none"), never installing and never
    *  remembering it; false otherwise. */
-  showEdition(id: string): Promise<boolean>;
+  showEdition(id: string, region?: AtlasRegion): Promise<boolean>;
   /** Turns a streamed overlay on or off (installs its disc on first pick). */
   toggleOverlay(id: string): Promise<void>;
   /** Shows and hides layer groups (the Layers panel's switches). */
@@ -2548,20 +2548,20 @@ export function mountAtlasEngine(
     }
   }
 
-  async function showEdition(id: string): Promise<boolean> {
+  async function showEdition(id: string, region?: AtlasRegion): Promise<boolean> {
     const mine = ++showTicket;
     await booted;
     // No map at all (the boot load failed): nothing is shown.
     if (quitting || !data) return false;
     const latest = (): boolean => mine === showTicket && !hasQuit();
-    if (id === (data.edition || "base")) {
+    if (id === (data.edition || "base") && (id !== NO_ROADS || data.region === region)) {
       clearLoading();
       return true;
     }
     try {
       const ds = (await loadShownEdition(id, {
         installed: editionCurrent,
-        load: (id: string) => loadInstalledEdition(id, reuseOverlay),
+        load: (id: string) => loadInstalledEdition(id, reuseOverlay, region),
       })) as AtlasData | null;
       if (!latest()) {
         if (ds) discard(ds);

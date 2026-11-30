@@ -7,9 +7,9 @@
 // pass, then Douglas–Peucker, at 0.5 px of the integer zoom. A chain's
 // first and last points are always kept, so lines still meet.
 //
-// Distances are measured as the map projects them (map-canvas.ts: x =
-// lon·cos 38°, y = −lat), in longitude µdeg: a latitude step counts 1/cos 38°
-// as much, so the tolerance is the same half pixel both ways.
+// Distances use the current map projection. The latitude step in longitude
+// µdeg is scaled by the reciprocal of the regional longitude factor, so
+// the tolerance is the same half pixel in both directions.
 
 import { US_LONGITUDE_SCALE } from "./projection.ts";
 import { atIndex } from "./must.ts";

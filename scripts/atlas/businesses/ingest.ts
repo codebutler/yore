@@ -23,6 +23,7 @@ import {
   type ListingYear,
   type ReadCounts,
 } from "./read.ts";
+import { readSubsets } from "./subsets.ts";
 import { SpillWriter } from "./spill.ts";
 
 export interface IngestReport {
@@ -44,12 +45,14 @@ export async function ingestYear(
   const root = opts.root ?? PHONEBOOKS_ROOT;
   const spill = new SpillWriter(work, year);
   const report: IngestReport = { year, files: [] };
+  const subsets = year === 1997 ? await readSubsets(root) : undefined;
   for (const src of SOURCE_FILES.filter((s) => s.year === year)) {
     const t0 = performance.now();
     const counts = emptyCounts();
     const file = Bun.file(join(root, src.path));
     for await (const line of streamLines(file.stream())) {
       const l = readLine(src.format, year, line, counts);
+      if (l) subsets?.observe(l);
       if (l && (!opts.states || opts.states.has(l.st))) spill.add(l);
     }
     const ms = Math.round(performance.now() - t0);
@@ -102,6 +105,10 @@ export async function ingestYear(
         `${String(counts.business)} business, ${String(counts.malformed)} malformed, ${String(ms)} ms`,
     );
   }
+  subsets?.emitAdded((l) => {
+    if (!opts.states || opts.states.has(l.st)) spill.add(l);
+  });
+  if (subsets) report.files.push(...subsets.files);
   await spill.close();
   writeFileSync(join(work, String(year), "counts.json"), JSON.stringify(report, null, 1));
   return report;

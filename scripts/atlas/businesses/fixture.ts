@@ -145,6 +145,7 @@ export async function fixtureListings(disc: StreetDisc): Promise<Listing[]> {
       name: "FAR END FEED STORE",
       street: `99999 ${[first.dirp, first.core, first.type].filter(Boolean).join(" ")}`,
       phone: "8605559002",
+      fax: "8605550199",
       sic: ["519101"],
     });
     out.push({

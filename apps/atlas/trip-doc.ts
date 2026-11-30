@@ -296,8 +296,8 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         if (k.startsWith(prefix)) next[k] = encodedField(encoded, k);
     } else
       for (const k of keys) {
-        if (k in encoded) next[k] = encodedField(encoded, k);
-        else delete next[k];
+        if (k === "region" && !(k in encoded)) delete next.region;
+        else next[k] = encodedField(encoded, k);
       }
     // Where the map was goes out with each real edit (ruling 4).
     next.view = encodedField(encoded, "view");

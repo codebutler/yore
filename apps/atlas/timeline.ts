@@ -160,7 +160,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
     const first = editions.find((e) => published(e.id)) ?? editions[0];
     return {
       heading:
-        exactUnpublished && exact?.region
+        exactUnpublished && exact.region
           ? `${exact.label} — ${exact.source} (${exact.publisher})`
           : first
             ? `No road map before ${String(first.year)}`

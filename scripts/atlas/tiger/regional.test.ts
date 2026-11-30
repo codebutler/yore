@@ -76,7 +76,7 @@ test("regional chains retain aliases, signed coordinates and optional side range
       [-58399990, -34599990],
       [-58389990, -34589990],
     ]);
-    expect(() =>
+    expect(() => {
       buildRegionalDisc(
         edition,
         [
@@ -89,8 +89,8 @@ test("regional chains retain aliases, signed coordinates and optional side range
           },
         ],
         out,
-      ),
-    ).toThrow();
+      );
+    }).toThrow();
     expect(bytes.equals(readFileSync(out))).toBe(true);
   } finally {
     rmSync(dir, { recursive: true, force: true });

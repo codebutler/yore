@@ -691,6 +691,13 @@ export function mountAtlasEngine(
   function homeParallel(ds: AtlasData): number {
     return ds.region ? (ds.bbox[1] + ds.bbox[3]) / 2 : US_PARALLEL;
   }
+  function isRegionalView(ds: AtlasData): boolean {
+    if (ds.region || parallel !== US_PARALLEL) return true;
+    if (ds.edition !== "base") return false;
+    const [west, south, east, north] = ds.bbox;
+    const lon = view.cx / factor;
+    return lon < west || lon > east || -view.cy < south || -view.cy > north;
+  }
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
     const { width: W, height: H } = size;
@@ -945,6 +952,7 @@ export function mountAtlasEngine(
       stageAt = performance.now();
       stages = drawEntered ? { input: stageAt - drawEntered } : {};
     }
+    state.regionalView.set(isRegionalView(d));
     if (state.scale.get() !== view.scale) state.scale.set(view.scale);
 
     // Streamed editions (the street store): refresh the visible-tile set for
@@ -1295,7 +1303,7 @@ export function mountAtlasEngine(
         }),
       });
     if (layers.scaleBar) {
-      const atRegionalScale = d.region || parallel !== US_PARALLEL;
+      const atRegionalScale = isRegionalView(d);
       const bar = scaleBar(
         atRegionalScale ? (view.scale * factor) / longitudeScale(-view.cy) : view.scale,
       );
@@ -1362,7 +1370,7 @@ export function mountAtlasEngine(
         );
         view.cx = (minX + maxX) / 2 + (right - left) / (2 * view.scale);
         view.cy = (minY + maxY) / 2 + (bottom - top) / (2 * view.scale);
-      } else if (parallel !== US_PARALLEL || data.region) {
+      } else if (isRegionalView(data)) {
         view.scale *= Math.min(
           width / Math.max(1, saved.size.width),
           height / Math.max(1, saved.size.height),
@@ -2462,7 +2470,10 @@ export function mountAtlasEngine(
       data?.region !== ds.region ||
       (!!ds.region && data?.edition === NO_ROADS && ds.edition !== NO_ROADS);
     adoptData(ds);
-    if (changeRegion) fitView(ds);
+    if (changeRegion) {
+      closeCallout();
+      fitView(ds);
+    }
     routePath = null;
     draw("other");
     state.edition.set(ds.edition || "base");
@@ -2651,7 +2662,7 @@ export function mountAtlasEngine(
   function overviewFrame(o: OverviewMount): void {
     if (!baseMap || !o.width || !o.height) return;
     const regional = isRegionalMap(data?.region) ? data.region : null;
-    const worldwide = regional !== null || parallel !== US_PARALLEL;
+    const worldwide = data !== null && isRegionalView(data);
     const [minLon, minLat, maxLon, maxLat] = regional
       ? REGIONS[regional].bounds
       : worldwide

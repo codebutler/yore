@@ -918,6 +918,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     layers,
     pins: state.pins,
     layerSupport: state.layerSupport,
+    regionalView: state.regionalView,
     views,
     dock,
     findRequested: signal(0),
@@ -966,7 +967,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     const name = deps.document?.name;
     return name ? name.replace(/\.trip$/i, "") : window.getTitle() || "Trip";
   };
-  const hasSteps = computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0);
+  const canPrint = computed(
+    () => state.regionalView.get() || (plan.get()?.itinerary.steps.length ?? 0) > 0,
+  );
   /** The link that plans this trip again: the stops as typed (places stay
    *  queries), else as map points; a round trip ends back at the start.
    *  Null with fewer than two resolved stops (or over the link's caps). */
@@ -1047,7 +1050,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .icon("printer")
       .group("Trip")
       .shortcut("mod+p")
-      .bindEnabled(hasSteps)
+      .bindEnabled(canPrint)
       .onRun(() => {
         printTrip(context, tripTitle());
       }),

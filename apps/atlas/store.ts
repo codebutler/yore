@@ -14,19 +14,7 @@
 import { signal, type Signal } from "../../sdk/gui/toolkit.ts";
 import type { TripPin } from "./trip-file.ts";
 
-// Equirectangular projection: scale longitude by cos(midlat) so the lower-48
-// keeps roughly true proportions. World units are degrees; y points down.
-const PROJECTION_K = Math.cos((38 * Math.PI) / 180);
-export function worldX(lon: number): number {
-  return lon * PROJECTION_K;
-}
-export function worldY(lat: number): number {
-  return -lat;
-}
-/** The longitude and latitude of a world point (worldX/worldY reversed). */
-export function lonLatOfWorld(x: number, y: number): [number, number] {
-  return [x / PROJECTION_K, -y];
-}
+export { worldX, worldY, lonLatOfWorld } from "./projection.ts";
 
 const EARTH_MI = 3958.8;
 /** Great-circle distance in miles between two lon/lat points. */

@@ -11,6 +11,7 @@
 // lon·cos 38°, y = −lat), in longitude µdeg: a latitude step counts 1/cos 38°
 // as much, so the tolerance is the same half pixel both ways.
 
+import { US_LONGITUDE_SCALE } from "./projection.ts";
 import { atIndex } from "./must.ts";
 import { drawClass } from "./tiger/classes.ts";
 import { ROAD_MINZOOM } from "./tiger/draw-zoom.ts";
@@ -19,10 +20,6 @@ import type { StreetClass, TileGeometry } from "./tiger/streets.ts";
 
 /** The classes in draw-plan order (ROAD_MINZOOM's key order). */
 const CLASS_ORDER: readonly LineClass[] = ["P", "S", "A", "L", "O"];
-/** The map's projection's x scale (map-canvas.ts `unproject`'s K). */
-const K = Math.cos((38 * Math.PI) / 180);
-const LAT_WEIGHT = 1 / K;
-
 export interface DrawPlan {
   source: "none" | "lines" | "store";
   level?: 0 | 1;
@@ -49,11 +46,19 @@ export function zoomFor(W: number, degSpan: number): number {
   return Math.round(Math.log2(360 / (256 * degPerPx)));
 }
 
-function segDist2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+function segDist2(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  latWeight: number,
+): number {
   const dx = bx - ax;
-  const dy = (by - ay) * LAT_WEIGHT;
+  const dy = (by - ay) * latWeight;
   const qx = px - ax;
-  const qy = (py - ay) * LAT_WEIGHT;
+  const qy = (py - ay) * latWeight;
   const len2 = dx * dx + dy * dy;
   let t = len2 === 0 ? 0 : (qx * dx + qy * dy) / len2;
   t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -79,6 +84,7 @@ export function simplifyChain(
   to: number,
   tol: number,
   out: number[],
+  latWeight = 1 / US_LONGITUDE_SCALE,
 ): void {
   const n = to - from + 1;
   if (n <= 0) return;
@@ -101,7 +107,7 @@ export function simplifyChain(
     const x = atIndex(coords, 2 * i);
     const y = atIndex(coords, 2 * i + 1);
     const dx = x - lx;
-    const dy = (y - ly) * LAT_WEIGHT;
+    const dy = (y - ly) * latWeight;
     if (dx * dx + dy * dy > tol2) {
       kept[m++] = i;
       lx = x;
@@ -129,7 +135,15 @@ export function simplifyChain(
     let at = -1;
     for (let j = lo + 1; j < hi; j++) {
       const p = atIndex(kept, j);
-      const d = segDist2(atIndex(coords, 2 * p), atIndex(coords, 2 * p + 1), ax, ay, bx, by);
+      const d = segDist2(
+        atIndex(coords, 2 * p),
+        atIndex(coords, 2 * p + 1),
+        ax,
+        ay,
+        bx,
+        by,
+        latWeight,
+      );
       if (d > worst) {
         worst = d;
         at = j;
@@ -154,13 +168,13 @@ export function simplifyChain(
  *  the first. Asked of a whole merged polyline (mergeLines), never of one
  *  edge: an isolated speck within half a pixel is under any road's round
  *  cap, so it is not drawn. */
-function collapsed(out: readonly number[], from: number, tol: number): boolean {
+function collapsed(out: readonly number[], from: number, tol: number, latWeight: number): boolean {
   const x0 = atIndex(out, from);
   const y0 = atIndex(out, from + 1);
   const tol2 = tol * tol;
   for (let i = from + 2; i + 1 < out.length; i += 2) {
     const dx = atIndex(out, i) - x0;
-    const dy = (atIndex(out, i + 1) - y0) * LAT_WEIGHT;
+    const dy = (atIndex(out, i + 1) - y0) * latWeight;
     if (dx * dx + dy * dy > tol2) return false;
   }
   return true;
@@ -282,15 +296,21 @@ export function mergeLines(set: LineSet): LineSet {
 }
 
 /** Lines merged (mergeLines) then simplified at `tol` µdeg, isolated specks left out. */
-function mergeAndSimplify(set: LineSet, tol: number, out: number[], outStarts: number[]): void {
+function mergeAndSimplify(
+  set: LineSet,
+  tol: number,
+  out: number[],
+  outStarts: number[],
+  latWeight: number,
+): void {
   const merged = mergeLines(set);
   for (let i = 0; i + 1 < merged.starts.length; i++) {
     const a = atIndex(merged.starts, i);
     const e = atIndex(merged.starts, i + 1) - 1;
     if (e < a) continue;
     const at = out.length;
-    simplifyChain(merged.coords, a, e, tol, out);
-    if (collapsed(out, at, tol)) out.length = at;
+    simplifyChain(merged.coords, a, e, tol, out, latWeight);
+    if (collapsed(out, at, tol, latWeight)) out.length = at;
     else outStarts.push(at / 2);
   }
 }
@@ -321,6 +341,7 @@ export function simplifyTile(
   classes: readonly StreetClass[],
   z: number,
   want: readonly string[],
+  factor = US_LONGITUDE_SCALE,
 ): SimplifiedTile {
   const drawIdx = classes.map(([cfcc, cls]) => {
     const d = drawClass(cls, cfcc);
@@ -355,7 +376,7 @@ export function simplifyTile(
     setStarts[chains.length] = at;
     sets.push([d, { coords, starts: setStarts }]);
   });
-  return simplifiedFrom(tile.index, sets, tol);
+  return simplifiedFrom(tile.index, sets, tol, factor);
 }
 
 /**
@@ -371,13 +392,14 @@ export function simplifyCell(
   index: number,
   batches: readonly LineBatch[],
   z: number,
+  factor = US_LONGITUDE_SCALE,
 ): SimplifiedTile {
   const sets: [number, LineSet][] = [];
   for (const b of batches) {
     const d = CLASS_ORDER.indexOf(b.cls);
     if (d >= 0) sets.push([d, b]);
   }
-  return simplifiedFrom(index, sets, toleranceMicro(z));
+  return simplifiedFrom(index, sets, toleranceMicro(z), factor);
 }
 
 /** Each class's lines (draw-class index, lines) merged and simplified at
@@ -386,6 +408,7 @@ function simplifiedFrom(
   index: number,
   sets: readonly (readonly [number, LineSet])[],
   tol: number,
+  factor: number,
 ): SimplifiedTile {
   const out: number[] = [];
   const starts: number[] = [];
@@ -393,7 +416,7 @@ function simplifiedFrom(
   const box: number[] = [];
   for (const [d, set] of sets) {
     const from = starts.length;
-    mergeAndSimplify(set, tol, out, starts);
+    mergeAndSimplify(set, tol, out, starts, 1 / factor);
     for (let k = from; k < starts.length; k++) {
       cls.push(d);
       const p0 = 2 * atIndex(starts, k);

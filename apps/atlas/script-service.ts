@@ -86,6 +86,7 @@ const KINDS: Record<HitKind, AtlasPlace["kind"]> = {
   places: "place",
   businesses: "business",
   highways: "highway",
+  streets: "street",
   former: "former",
   addresses: "address",
   pins: "pin",

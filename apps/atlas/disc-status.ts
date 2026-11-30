@@ -16,7 +16,7 @@ import {
   type DiscStatus,
 } from "./layers.ts";
 import type { PublishedLookup } from "./map-choice.ts";
-import { isRetiredDisc } from "./editions.ts";
+import { isRetiredDisc, editionById } from "./editions.ts";
 
 /** A catalog row, as `packages()` gives it. */
 export interface CatalogRow {
@@ -132,11 +132,20 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
         const updated = new Map(untrack(() => statuses.get()) ?? next);
         // A TIGER disc in the retired pmtiles layout is stale whatever its
         // version says (the channel could not be read, say): Update is offered.
+        const builtFrom =
+          editionById(id)?.region &&
+          meta &&
+          typeof meta === "object" &&
+          !Array.isArray(meta) &&
+          "builtFrom" in meta &&
+          typeof meta.builtFrom === "string"
+            ? meta.builtFrom
+            : undefined;
         updated.set(
           id,
           isRetiredDisc(id, meta)
             ? { ...st, state: "stale" }
-            : { ...st, directions: hasDirectionsData(meta) },
+            : { ...st, directions: hasDirectionsData(meta), ...(builtFrom ? { builtFrom } : {}) },
         );
         statuses.set(updated);
       } catch (err) {

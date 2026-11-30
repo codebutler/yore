@@ -177,6 +177,12 @@ export function isGhpCode(cfcc: string): boolean {
   return Object.hasOwn(GHP_DRAW_CODES, cfcc);
 }
 
+/** Draw classes supplied directly by a regional edition's decoder. */
+export type RoadDrawClass = "P" | "S" | "A" | "L" | "O";
+export function isRoadDrawClass(code: string): code is RoadDrawClass {
+  return code === "P" || code === "S" || code === "A" || code === "L" || code === "O";
+}
+
 /**
  * The tile `cls` a road draws as: A1 → P, A2 → S, A3 → A, A4 → L, anything
  * else (special roads, ramps, ferries, roads that do not route) → O. Classing
@@ -185,6 +191,7 @@ export function isGhpCode(cfcc: string): boolean {
  * (`DIME_DRAW_CODES`, `GHP_DRAW_CODES`, `EXPEDIA_DRAW_CODES`).
  */
 export function drawClass(c: TigerClass | null, cfcc: string): "P" | "S" | "A" | "L" | "O" {
+  if (c === null && isRoadDrawClass(cfcc)) return cfcc;
   if (c === null && isDimeCode(cfcc)) return DIME_DRAW_CODES[cfcc] ?? "L";
   if (c === null && isExpediaCode(cfcc)) return EXPEDIA_DRAW_CODES[cfcc] ?? "L";
   if (c === null && isGhpCode(cfcc)) return GHP_DRAW_CODES[cfcc] ?? "L";

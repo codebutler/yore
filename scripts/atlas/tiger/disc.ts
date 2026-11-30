@@ -553,6 +553,11 @@ export class TigerDiscBuild {
     this.addAssembled(state, county, a);
   }
 
+  /** Independently located towns, e.g. a regional disc's named point layer. */
+  addLocalities(rows: Iterable<Locality>): void {
+    for (const row of rows) this.#localities.push(row);
+  }
+
   /**
    * One assembled county (any order): its county pass appended to the
    * bucket files, and its places, counties, ZIPs, landmarks and
@@ -618,7 +623,7 @@ export class TigerDiscBuild {
       b[2] = Math.max(b[2], p.bbox[2]);
       b[3] = Math.max(b[3], p.bbox[3]);
     }
-    this.#localities.push(...a.localities);
+    this.addLocalities(a.localities);
     for (const [c, name] of Object.entries(a.counties))
       this.#counties[state + c] = countyDisplayName(name);
     // A ZIP's state is its side's; a ZIP filed in two states keeps the lower

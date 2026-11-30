@@ -646,6 +646,28 @@ for state in CT WY; do
 done
 ```
 
+#### The 1997 Trip Planner highway edition (#2582)
+
+The builder accepts the original TPUSA6 ISO and checks SHA-256 `c020c320f7e0a9f38b0ed1f12f4526e0a15ad0e0be4fbb2726a44f3bf84a9095` before extracting its six route files. The national edition selects the 50 US states and DC by the VLF region byte. The CT and WY measurement slices still use the polygons above, so their counts include some roads assigned to adjacent states on the CD.
+
+**Names and costs.** Each VLF block has separate node and edge payload sizes. The edge entries follow the same reverse DAT order as the shapes. A single FF marks an absent entry. Otherwise a count precedes the road names, followed by a region byte, another attribute byte and either FF or two counted lists of strings. The variable-width integers point to the length byte of Windows-1252 strings at absolute offsets into DCT. All 509,895 edge records consume their blocks exactly and every referenced name starts on a dictionary boundary.
+
+The DAT header stores two little-endian words at byte 524. The second divided by the first gives **65,535 / 5,197 metres per length unit**. Trip Planner's executable loads the ratio at 0x51aed9 and multiplies the edge length by it at 0x51b0c0. Its integer cost function at 0x519e20 computes `1 + floor((length × 2048) / (class speed × edge factor))`. The edge factor is DAT byte 7. The five category defaults in the CD’s road table are 105, 89, 72, 56 and 40. User speed preferences and the additional weighting in the cost function at 0x519e90 can change the original planner's choice of route.
+
+**Direction and turn evidence.** At 0x51ad66 the executable files each nine-byte record in the adjacency list of its local node. At 0x51ada2 it skips insertion at the opposite node when the high bit of byte 8 is set. For cross-block links the other block supplies its own record where reverse travel is allowed. This matches the geometry of I-90 near Buffalo, Wyoming (241/165–166) and I-84 east of Hartford (525/43–48). Four opposing flagged pairs in CT and ten in WY have two shaped arcs between the same IDs. In every pair, following both records local-to-opposite traces the right-hand carriageways, as measured by the signed area of the loop.
+
+A shared ID alone still permits illegal turns. Among the 31 CT and 12 WY native ramp-check misses, node 788/126 joins two SR-15 records and two Riversville Road records. The historical bridge carries the Merritt Parkway over Riversville Road, between the King Street and Round Hill Road interchanges. Node 581/88 joins I-80 and its south service road in Wyoming. The latter needs a site-specific check before accepting any turn there. Other misses include CT Route 9 at Washington Street in Middletown, where lack of a ramp is consistent with an at-grade intersection. The 300 m screen cannot classify all these junctions by itself. [Historic American Engineering Record](https://loc.gov/pictures/item/ct0486/) · [Connecticut DOT, Merritt Parkway landscape plan](https://portal.ct.gov/dot/-/media/dot/highway-operations-and-maintenance/ctdot-vegetation-management-guidelines-2024.pdf)
+
+**Coverage.** The US regions contain 454,514 shaped roads on 310,685 native node IDs. They form 57 weak components with 98.7456% of the encoded road length in the largest. In the state-induced graphs Alaska has eight components (largest 69.39%), Hawaii six (44.11%). Across North America 64 empty class-zero records have zero length and distinct endpoint IDs at identical coordinates. They are excluded from the road totals. Ordinary empty reverse references resolve to shaped links. Some records in Quebec describe partial lines, beyond the extent of the US edition.
+
+**Oracle and release decision.** As a negative control, CT and WY discs using the stock undirected NHPN-style builder passed the composite-versus-exhaustive oracle on 150 near and 150 far pairs per state. The control uses both directions even on the flagged I-90 carriageways and returned a 528.4 m shortest path from (−73.674761, 41.058142) to (−73.674202, 41.062876) over exactly two roads, SR-15 then Riversville Road. The WY run also reported 93 quickest and 65 shortest approximate over-budget legs. The display edition leaves directions disabled. Its `trip-links.tsv.gz` joins each packed street chain ID to its two GeoBlock endpoint IDs, source class, length, factor and flags. This preserves the original topology for further investigation while allowing the current street reader to draw the roads. The 1997 NHPN map continues to provide directions.
+
+```sh
+bun scripts/atlas/build-trip-planner-edition.ts TPUSA6.iso atlas-1997-trip.iso
+bun scripts/atlas/mappoint/trip-disc-check.ts atlas-1997-trip.iso
+python3 scripts/atlas/mappoint/trip-connectivity.py "$data_dir"
+```
+
 ### 5.7 Earlier next steps (superseded by § 5.6)
 
 1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.

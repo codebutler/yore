@@ -194,7 +194,7 @@ export interface ExpediaStats {
   categories: Record<string, number>;
 }
 
-function emptyStats(): CountyStats {
+export function emptyStats(): CountyStats {
   return {
     chains: 0,
     roads: 0,

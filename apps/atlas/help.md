@@ -648,9 +648,8 @@ in **Layers**:
   Every road keeps the class the original map gave it (Interstates and
   limited-access roads, other highways, major roads, local streets). Find
   knows its towns and street addresses, but it has no directions: its roads
-  do not join up into a network Atlas can trust. 1997 has two maps: the **Map** list
-  shows **1997 Streets (Expedia)** and **1997 Highways (NHPN)**; choose the
-  highway map for directions that year.
+  do not join up into a network Atlas can trust. Choose **1997 Highways (NHPN)** for directions that year.
+- **1997 Highways (Trip Planner)**. The August 1997 Trip Planner map shows named highways across all 50 states and DC. Some freeway overpasses share a junction with the road below. Atlas displays these roads without directions.
 - **1995, 1997, 1998 and 2004 Editions** (NHPN): the years no Census
   street map survives for. Each is the Federal Highway Administration's
   National Highway Planning Network of that year: the Interstates, US

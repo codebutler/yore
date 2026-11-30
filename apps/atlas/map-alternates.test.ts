@@ -23,10 +23,17 @@ const nhpn: MapChoice = { map: "year", year: 1997, edition: "atlas-1997" };
 
 describe("a year's alternate maps", () => {
   test("1997's maps: the Expedia streets by default, the NHPN highways second", () => {
-    expect(yearMaps(1997).map((e) => e.id)).toEqual(["atlas-1997-streets", "atlas-1997"]);
+    expect(yearMaps(1997).map((e) => e.id)).toEqual([
+      "atlas-1997-streets",
+      "atlas-1997",
+      "atlas-1997-trip",
+    ]);
     expect(yearMaps(1999).map((e) => e.id)).toEqual(["atlas-1999"]);
     expect(yearMaps(1993)).toEqual([]);
-    expect(ALTERNATE_EDITIONS.map((e) => e.mapLabel)).toEqual(["1997 Highways (NHPN)"]);
+    expect(ALTERNATE_EDITIONS.map((e) => e.mapLabel)).toEqual([
+      "1997 Highways (NHPN)",
+      "1997 Highways (Trip Planner)",
+    ]);
     expect(EXPEDIA_1997).toMatchObject({
       routable: false,
       addresses: true,
@@ -78,9 +85,10 @@ describe("a year's alternate maps", () => {
       (r): r is { value: string; label: string } => "value" in r,
     );
     const i = rows.findIndex((r) => r.value === "y:1997");
-    expect(rows.slice(i, i + 2).map((r) => [r.value, r.label])).toEqual([
+    expect(rows.slice(i, i + 3).map((r) => [r.value, r.label])).toEqual([
       ["y:1997", "1997 Streets (Expedia)"],
       ["y:1997:atlas-1997", "1997 Highways (NHPN)"],
+      ["y:1997:atlas-1997-trip", "1997 Highways (Trip Planner)"],
     ]);
     expect(mapValue(nhpn)).toBe("y:1997:atlas-1997");
     expect(choiceOfValue("y:1997:atlas-1997", 2000)).toEqual(nhpn);

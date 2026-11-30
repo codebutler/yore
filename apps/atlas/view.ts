@@ -267,9 +267,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     editionData,
     storage.getBool("yore.atlas.addressDebug"),
   );
-  // The street index files the worker kept for a disc removed in Add/Remove
-  // Programs go the next time the catalog is read (Atlas is not running when
-  // the disc is removed: the removal quits it first).
+  // Sweep older leftovers and discs removed outside Add/Remove Programs.
   let forgotten = "";
   effect(() => {
     const all = discs.statuses.get();

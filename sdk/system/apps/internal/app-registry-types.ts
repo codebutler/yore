@@ -228,4 +228,7 @@ export interface AppPackageSpec {
   group?: string;
   /** What the wizard's description box says about it. */
   description?: string;
+  /** Deletes derived package data after uninstall, with the app stopped.
+   *  May be called again, so missing data is a successful cleanup. */
+  onRemove?: (packageId: string) => Promise<void>;
 }

@@ -101,8 +101,8 @@ function waitingHost(sqlite: SqliteFileHost, opened: SqliteDatabase[]): SqliteFi
     open(path, options) {
       const database = sqlite.open(path, options);
       try {
-        // Before anything that locks: the switch to WAL and the schema
-        // creation race when two apps start on an empty folder.
+        // The record store preserves this timeout for ordinary writes after
+        // its separate WAL/schema initialization retry.
         database.exec(`PRAGMA busy_timeout=${String(BUSY_TIMEOUT_MS)}`);
       } catch (error) {
         database.close();

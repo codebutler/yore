@@ -30,5 +30,9 @@ export const bunSqliteFileHost: SqliteFileHost = {
   exists: (path) => runtime().file(path).exists(),
   remove: (path) => runtime().file(path).delete(),
   isBusy: (error) =>
-    typeof error === "object" && error !== null && "code" in error && error.code === "SQLITE_BUSY",
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    (error.code === "SQLITE_BUSY" || error.code.startsWith("SQLITE_BUSY_")),
 };

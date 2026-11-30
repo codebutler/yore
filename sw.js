@@ -70,6 +70,12 @@ self.addEventListener("fetch", (event) => {
   }
   if (req.method !== "GET") return;
 
+  // Streaming Wasm compilation can reuse V8's on-disk code cache when the
+  // browser receives the original HTTP response. Reconstructing that response
+  // below loses the cache hit on the next launch. Same-origin fetches are
+  // allowed under require-corp. Keep stamping documents and worker scripts.
+  if (req.destination === "" && url.pathname.endsWith(".wasm")) return;
+
   if (url.pathname.endsWith("/media-proxy") || url.pathname.endsWith("media-proxy")) {
     event.respondWith(mediaProxy(url));
     return;
@@ -92,8 +98,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(transpileAndServe(req, url.pathname));
     return;
   }
-  // The vendored linux-wasm ENGINE modules are the one exception to the
-  // revalidate-everything rule. They are stable per deploy, and the kernel
+  // The vendored linux-wasm runtime also uses normal HTTP freshness for
+  // its worker module graph. Its files are stable per deploy, and the kernel
   // spawns a fresh module Worker per guest task — each re-importing the same
   // ~11 modules (ring.js / blk-device.js / host-call.js / wl-device.js / …) —
   // so a single Linux boot fetches them ~1175× (≈105 task spawns). Forcing a

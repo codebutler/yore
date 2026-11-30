@@ -275,6 +275,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Sts 1997",
   },
+  "atlas-2004-streets": {
+    pkgId: "atlas-2004-streets",
+    title: "Atlas USA 2004 Streets",
+    isoName: "atlas-2004-streets.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2004-streets/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Sts 2004",
+  },
   "atlas-1997-trip": {
     pkgId: "atlas-1997-trip",
     title: "Atlas USA 1997 Trip Planner",

@@ -6,7 +6,14 @@
 // package registry and Help to it. Headless: no storage, no DOM.
 
 /** How an edition's source files are laid out. */
-export type EditionKind = "tiger-rt" | "tiger-shp" | "tiger-ghp" | "dime" | "nhpn" | "expedia";
+export type EditionKind =
+  | "tiger-rt"
+  | "tiger-shp"
+  | "tiger-ghp"
+  | "dime"
+  | "nhpn"
+  | "expedia"
+  | "streets-trips";
 
 /** What an edition draws: every street, or the major roads only. */
 export type EditionDetail = "streets" | "major";
@@ -297,13 +304,24 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(2000, "TIGER/Line 2000", "NAD83", null),
   tigerRt(2002, "TIGER/Line 2002", "NAD83", null, "Issued January 2003"),
   tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
-  nhpn(
-    2004,
-    "2004.06",
-    "Issued 2005",
-    true,
-    "Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.",
-  ),
+  Object.freeze({
+    id: "atlas-2004-streets",
+    year: 2004,
+    label: "2004 Streets",
+    kind: "streets-trips",
+    source: "Microsoft Streets & Trips 2005",
+    publisher: "Microsoft",
+    released: "Data May 2004",
+    datum: "NAD83",
+    routable: false,
+    addresses: true,
+    detail: "streets",
+    survey: "original",
+    coverage: "Every state",
+    note: "Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code.",
+    noDirections: "Choose 2004 Highways (NHPN) for directions.",
+    mapLabel: "2004 Streets (Streets & Trips)",
+  } as const),
   tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
   tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
   // The TIGER/Line Shapefile years, one edition each (scripts/atlas/tiger/shp-years.ts).
@@ -350,6 +368,16 @@ export const ALTERNATE_EDITIONS: readonly EditionSpec[] = Object.freeze([
       "Trip Planner joins some roads at overpasses. Choose 1997 Highways (NHPN) for directions.",
     mapLabel: "1997 Highways (Trip Planner)",
   }),
+  Object.freeze({
+    ...nhpn(
+      2004,
+      "2004.06",
+      "Issued 2005",
+      true,
+      "Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this highway edition shows the national major roads.",
+    ),
+    mapLabel: "2004 Highways (NHPN)",
+  }),
 ]);
 
 /** Every edition, defaults and alternates, ascending by year. */
@@ -395,6 +423,7 @@ export interface RoadRow {
 
 /** A road row's source in a word or two: "TIGER/Line", "NHPN". */
 export function rowSource(e: EditionSpec): string {
+  if (e.kind === "streets-trips") return "Streets & Trips";
   return e.kind === "nhpn"
     ? "NHPN"
     : e.kind === "dime"
@@ -421,23 +450,25 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
  */
 export function editionDescription(e: EditionSpec): string {
   const source =
-    e.kind === "nhpn"
-      ? "National Highway Planning Network"
-      : e.kind === "dime"
-        ? "GBF/DIME"
-        : e.kind === "expedia"
-          ? e.detail === "major"
-            ? e.source
-            : "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
-          : e.kind === "tiger-ghp"
-            ? "TIGER/Line, as a 1996 geocoder kept it"
-            : e.kind === "tiger-shp"
-              ? "TIGER/Line Shapefiles"
-              : "TIGER/Line";
+    e.kind === "streets-trips"
+      ? e.source + " (GDT and NAVTEQ)"
+      : e.kind === "nhpn"
+        ? "National Highway Planning Network"
+        : e.kind === "dime"
+          ? "GBF/DIME"
+          : e.kind === "expedia"
+            ? e.detail === "major"
+              ? e.source
+              : "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
+            : e.kind === "tiger-ghp"
+              ? "TIGER/Line, as a 1996 geocoder kept it"
+              : e.kind === "tiger-shp"
+                ? "TIGER/Line Shapefiles"
+                : "TIGER/Line";
   const what =
     e.detail === "major"
       ? "highways only"
-      : e.kind === "expedia"
+      : e.kind === "expedia" || e.kind === "streets-trips"
         ? "every street in the US, with the names the map labels"
         : e.coverage === "Every county"
           ? `every street, address and highway in the US, as the Census Bureau mapped them in ${String(e.year)}`

@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-29T19:44:04Z</updated>
+  <updated>2026-11-29T23:16:11Z</updated>
+  <entry>
+    <title>The last write before switching tabs</title>
+    <id>2026-11-29-one-tab-per-profile</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-one-tab-per-profile.md"/>
+    <published>2026-11-29T23:16:11Z</published>
+    <updated>2026-11-29T23:16:11Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="storage"/>
+    <category term="filesystem"/>
+    <category term="browser"/>
+    <summary>A second tab can take over a Yore profile once its owner has saved open files and ended the desktop session.</summary>
+    <link rel="related" href="codex://threads/01a22993-ba3c-7692-acc5-528704dfc579" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-one-tab-per-profile.md"/>
+  </entry>
   <entry>
     <title>Panning a whole country&#39;s streets</title>
     <id>2026-11-29-atlas-pans-at-every-zoom</id>

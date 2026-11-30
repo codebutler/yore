@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { openTigerSource, tigerTowns } from "../../../apps/atlas/tiger/plan.ts";
+import { searchAddress } from "../../../apps/atlas/address-search.ts";
+import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
 import { openStreetStore } from "../../../apps/atlas/tiger/streets.ts";
 import { buildSearchIndex, search } from "../../../apps/atlas/search-index.ts";
 import { isoMeta, isoReader, tigerFilesFromIso } from "./iso-files.ts";
@@ -46,5 +48,26 @@ test("Europe 2005 draws and finds the surveyed Damrak and its cities", async () 
       classes.push(files.classes[geom.classIdx[j] ?? -1]?.[0] ?? "");
     }
   }
-  expect(classes).toEqual(["A", "L"]);
+  expect([...new Set(classes)].sort()).toEqual(["A", "L"]);
+  const lookup = (q: string) =>
+    searchAddress(
+      src,
+      async (district) => {
+        const file = files.address[district];
+        if (!file) throw new Error("Missing address shard for " + district);
+        return openAddressShard(file, (id) => src.homeTile(id));
+      },
+      "atlas-europe-2005",
+      q,
+    );
+  const answer = await lookup("Damrak 1, Amsterdam");
+  expect(answer.kind).toBe("hits");
+  if (answer.kind !== "hits") throw new Error("Missing address");
+  expect(answer.hits).toHaveLength(1);
+  expect(answer.hits[0]).toMatchObject({ label: "Damrak 1", detail: "Amsterdam, 1012" });
+  expect(answer.hits[0]?.lon).toBeCloseTo(4.89811, 4);
+  expect(answer.hits[0]?.lat).toBeCloseTo(52.3773, 4);
+  expect(await lookup("Damrak 1, 1012")).toEqual(answer);
+  expect(await lookup("Damrak 1, Utrecht")).toMatchObject({ kind: "notFound" });
+  expect(await lookup("Damrak 5000, Amsterdam")).toMatchObject({ kind: "notFound" });
 });

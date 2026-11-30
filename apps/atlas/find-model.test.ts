@@ -171,18 +171,20 @@ test("alongResult narrows cities to the route, in route order, and keeps highway
         ],
       },
       { kind: "places", items: [hit("p1", "Rest", -103, 40)] },
+      { kind: "businesses", items: [hit("biz:1:0", "Diner", -103, 40)] },
       { kind: "highways", items: [hit("h1", "I-76", -103, 41)] },
     ],
     total: 5,
   };
-  const r = alongResult(result, route, 5, 50, 7);
+  const r = alongResult(result, route, 5, 50, 7, 40);
   expect(r.groups.map((g) => [g.kind, g.items.map((h) => h.label)])).toEqual([
     ["cities", ["West", "East"]],
     ["places", ["Rest"]],
+    ["businesses", ["Diner"]],
     ["highways", ["I-76"]],
   ]);
   expect(r.groups[0]?.items[0]?.detail).toBe("mile 53 · on route · CO");
-  expect(r.total).toBe(2 + 7 + 1);
+  expect(r.total).toBe(2 + 7 + 40 + 1);
   expect(alongResult(result, route, 5, 1, 7).groups.map((g) => g.items.length)).toEqual([1]);
 });
 

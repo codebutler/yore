@@ -1,6 +1,6 @@
 /** @import {ConsoleMessage} from "playwright" */
 /** @import {getStatus} from "../../sdk/system/vnet.ts" */
-import { installBrowserInspection } from "./lib/browser-inspection.mjs";
+import { waitForGuestCanvas, vmWindow } from "./lib/machines-window.mjs";
 // qemu-vnet.mjs — end-to-end proof of the QEMU backend's guest integration.
 //
 // Boots the vendored 64-bit Linux profile (qemu backend), whose rcS runs
@@ -43,7 +43,6 @@ let page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
-await page.addInitScript(installBrowserInspection);
 const T0 = Date.now();
 /** @param {string} msg */
 const stamp = (msg) => {
@@ -75,7 +74,7 @@ page.on("console", onConsole);
 await page.addInitScript(() => {
   localStorage.setItem("yore.machines.teardownDebug", "1");
 });
-await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/?user=E2E&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 // Machines is a .ts app — the page must be SW-controlled before openApp fires
 // the manifest's import("./index.ts") thunk (same dance as
 // machines-guest-services.mjs; see the comment there).
@@ -88,7 +87,7 @@ await page.evaluate(async () => {
 });
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
-await page.waitForTimeout(1500);
+await page.evaluate(() => import("/shell/main.ts"));
 
 // ── 1. vnet up + 9P listening ────────────────────────────────────────────────
 // Host services register their listeners asynchronously after boot, so poll
@@ -133,21 +132,8 @@ await page.evaluate(async () => {
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E QemuNet").first().click();
 await manager.getByText("Start", { exact: true }).click();
-await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 60_000 });
-await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    window.__pcE2E?.root(w)?.querySelector("canvas"),
-  );
-  if (!vm) throw new Error("no canvas in VM window");
-  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
-  if (!mountedCanvas || !(vm instanceof HTMLElement))
-    throw new Error("QEMU window/canvas is missing");
-  window.__vmWin = vm;
-  window.__vmCanvas = mountedCanvas;
-});
+const canvas = await waitForGuestCanvas(page, 60_000);
 console.log("qemu worker constructed; waiting for guest boot…");
-
-const canvas = page.locator("canvas").last();
 
 // Readiness = the guest agent answers. A screen that stops changing, or one
 // that changes after Enter, was the old probe; a late kernel message faked
@@ -254,22 +240,9 @@ console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/
 // status). The window then closes after the grace period.
 // The status bar is a toolkit StatusBar (a plain div) — match on the window's
 // text rather than a tag.
-const statusText = () =>
-  page.evaluate(() => window.__pcE2E?.root(window.__vmWin)?.textContent ?? "");
-// Scope to the VM window — the manager window has its own power button.
-await page
-  .locator('.yore-window[app="machines"]:not([name="Machines"]) button:has(.px-power)')
-  .click();
-let sawShutdown = false;
-for (const end = Date.now() + 15_000; Date.now() < end; ) {
-  const s = await statusText();
-  if (/shutting down/i.test(s)) {
-    sawShutdown = true;
-    break;
-  }
-  await page.waitForTimeout(300);
-}
-if (!sawShutdown) fail("Power Off never reached 'shutting down…' — qemu-ga did not answer");
+const vm = vmWindow(page);
+await vm.getByRole("button", { name: "Power Off", exact: true }).click();
+await vm.getByText(/shutting down/i).waitFor({ timeout: 15_000 });
 await page.screenshot({ path: `${SHOT_DIR}/qemu-ga-shutdown.png` });
 // The VM window must close (grace period, then closeWindow).
 await page
@@ -308,9 +281,8 @@ stamp("VM lock released");
 await page.close();
 page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
-await page.addInitScript(installBrowserInspection);
 page.on("console", onConsole);
-await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/?user=E2E&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 // SW control alone is not enough: the probe mounts through the desktop's UI
 // environment, which exists once the shell has booted (the taskbar is up).
 await page.waitForFunction(

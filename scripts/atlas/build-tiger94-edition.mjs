@@ -32,7 +32,6 @@
 // Never uploads anything.
 
 /** @import {GhpItem} from "./tiger94/ghp.ts" */
-/** @import {CityRow} from "./tiger94/ctyst.ts" */
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
@@ -43,7 +42,13 @@ import { STATE_NAMES } from "./tiger/states.ts";
 import { STATE_ABBR } from "../../apps/atlas/states.ts";
 import { decodePage, PAGE_BYTES } from "./tiger94/ghp.ts";
 import { assembleGhp } from "./tiger94/assemble.ts";
-import { chainsByZip, postalTowns, readCityTable } from "./tiger94/ctyst.ts";
+import {
+  chainsByZip,
+  indexCityRows,
+  mapTownKeys,
+  postalTowns,
+  readCityTable,
+} from "./tiger94/ctyst.ts";
 import { expandSzdd } from "./tiger94/szdd.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -117,16 +122,22 @@ function main() {
   const src = join(work, "ghp");
   mkdirSync(src, { recursive: true });
 
-  // The city table: the Postal Service's names for each ZIP (tiger94/ctyst.ts).
-  const ctystPath = join(src, "GC_CTYST.DB_");
-  const cx = spawnSync(
-    "xorriso",
-    ["-osirrox", "on", "-indev", iso, "-extract", "/GC_CTYST.DB_", ctystPath],
-    { encoding: "utf8" },
-  );
-  if (cx.status !== 0) throw new Error(`xorriso: could not extract /GC_CTYST.DB_: ${cx.stderr}`);
-  const ctyst = expandSzdd(new Uint8Array(readFileSync(ctystPath))).bytes;
-  rmSync(ctystPath, { force: true });
+  /** Extract and expand a pinned source file's SZDD stream. @param {string} name */
+  const readCompressed = (name) => {
+    const path = join(src, name);
+    const x = spawnSync(
+      "xorriso",
+      ["-osirrox", "on", "-indev", iso, "-extract", `/${name}`, path],
+      {
+        encoding: "utf8",
+      },
+    );
+    if (x.status !== 0) throw new Error(`xorriso: could not extract /${name}: ${x.stderr}`);
+    const bytes = expandSzdd(new Uint8Array(readFileSync(path))).bytes;
+    rmSync(path, { force: true });
+    return bytes;
+  };
+  const ctyst = readCompressed("GC_CTYST.DB_");
   const ctystSha = createHash("sha256").update(ctyst).digest("hex");
   if (ctystSha !== CITY_TABLE_SHA256)
     throw new Error(`GC_CTYST.DB: sha256 ${ctystSha}, not ${CITY_TABLE_SHA256}`);
@@ -135,14 +146,19 @@ function main() {
     throw new Error(
       `GC_CTYST.DB: ${String(cityTable.rows.length)} records, not ${String(CITY_TABLE_RECORDS)}`,
     );
-  /** @type {Map<string, CityRow[]>} */
-  const cityRows = new Map();
-  for (const r of cityTable.rows) {
-    const list = cityRows.get(r.state);
-    if (list) list.push(r);
-    else cityRows.set(r.state, [r]);
-  }
-  const towns = { localities: 0, rowsOffDisc: 0, zipsWithoutTown: 0 };
+  const cityIndex = indexCityRows(cityTable.rows);
+  const mapNames = new Set(
+    ["MINPLA", "TOPPLA", "TOP100"].flatMap((layer) => [
+      ...mapTownKeys(readCompressed(`${layer}.AI_`), readCompressed(`${layer}.AG_`)),
+    ]),
+  );
+  const towns = {
+    localities: 0,
+    displayed: 0,
+    zipsWithoutTown: 0,
+    /** @type {Record<string, string[]>} */
+    crossStateZips: {},
+  };
   /** @type {object[]} */
   const files = [];
   /** @type {Record<string, number>} */
@@ -199,14 +215,12 @@ function main() {
     const byZip = chainsByZip(a.assembled.chains);
     const abbr = STATE_ABBR[STATE_NAMES[st] ?? ""];
     if (abbr === undefined) throw new Error(`state ${st}: no postal abbreviation`);
-    const rows = cityRows.get(abbr);
-    if (!rows) throw new Error(`state ${st}: the city table has no rows for ${abbr}`);
-    const t = postalTowns(st, rows, byZip);
+    const t = postalTowns(st, abbr, cityIndex, byZip, mapNames);
     a.assembled.localities = t.localities;
     towns.localities += t.localities.length;
-    towns.rowsOffDisc += t.rowsOffDisc;
-    const named = new Set(t.localities.flatMap((l) => l.zips ?? []));
-    for (const z of byZip.keys()) if (!named.has(z)) towns.zipsWithoutTown++;
+    towns.displayed += t.localities.filter((l) => l.postalTown).length;
+    towns.zipsWithoutTown += t.zipsWithoutTown;
+    if (t.crossStateZips.length) towns.crossStateZips[st] = t.crossStateZips;
     addCounts(items, a.items);
     addCounts(byCode, a.byCode);
     totals.chains += a.chains;

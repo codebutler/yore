@@ -34,7 +34,7 @@ export async function checkEuropeDisc(bytes: Uint8Array) {
         name?.name === "Damrak" ? [files.classes[geometry.classIdx[i] ?? -1]?.[0]] : [],
       ),
     ),
-  ].sort();
+  ].sort((a, b) => (a ?? "").localeCompare(b ?? ""));
   if (
     classes.length !== 2 ||
     !classes.includes("A") ||

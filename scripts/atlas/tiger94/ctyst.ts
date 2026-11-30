@@ -18,6 +18,7 @@
 // atlas-tiger94.md § 9): `postalTowns` turns one state's rows into
 // localities that carry their ZIP codes (`Locality.zips`). Pure.
 
+import { postalTownKey } from "../../../apps/atlas/tiger/vocab.ts";
 import type { Locality } from "../../../apps/atlas/tiger/format.ts";
 import type { TigerChain } from "../tiger/county.ts";
 import { localityPoint } from "../tiger/county.ts";
@@ -86,6 +87,77 @@ export function readCityTable(bytes: Uint8Array): { rows: CityRow[]; deleted: nu
   return { rows, deleted };
 }
 
+/** Atlas*GIS place-layer names, keyed by the state and spelling on the map. */
+export function mapTownKeys(index: Uint8Array, geometry: Uint8Array): Set<string> {
+  const header = 0xfe;
+  const stride = 73;
+  const view = new DataView(index.buffer, index.byteOffset, index.byteLength);
+  const count = new DataView(geometry.buffer, geometry.byteOffset, geometry.byteLength).getUint32(
+    0xb2,
+    true,
+  );
+  const recordsEnd = header + count * stride;
+  if (index.length !== recordsEnd + 2 || view.getUint16(recordsEnd, true) !== 0)
+    throw new Error("invalid Atlas*GIS place index");
+  const keys = new Set<string>();
+  const text = new TextDecoder("latin1");
+  for (let at = header; at < recordsEnd; at += stride) {
+    const start = view.getUint32(at + 2, true);
+    const end = start + view.getUint16(at + 6, true);
+    const names = text.decode(geometry.subarray(start, end - 1));
+    const [name, state] = names.split("\x04");
+    if (name && state && /^[A-Z]{2}$/.test(state) && geometry[end - 1] === 0)
+      keys.add(`${state}:${postalTownKey(name)}`);
+  }
+  return keys;
+}
+
+function officeName(r: CityRow): string {
+  return `${r.state}:${r.finance}:${postalTownKey(r.city)}`;
+}
+
+/** All names keyed by ZIP. Distinct ZIPs per office spelling give a fallback
+ * when the disc's place layers have no matching name. */
+export function indexCityRows(rows: readonly CityRow[]) {
+  const byZip = new Map<string, CityRow[]>();
+  const zipsByName = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const list = byZip.get(r.zip);
+    if (list) list.push(r);
+    else byZip.set(r.zip, [r]);
+    const key = officeName(r);
+    const zips = zipsByName.get(key);
+    if (zips) zips.add(r.zip);
+    else zipsByName.set(key, new Set([r.zip]));
+  }
+  return { byZip, zipsByName };
+}
+
+type CityIndex = ReturnType<typeof indexCityRows>;
+
+/** Choose a display name only when the data distinguishes one. An exact
+ * map name in the streets' state comes first. Otherwise use the unique
+ * widest ZIP coverage within the office, for rows filed in that state. */
+function displayRow(
+  rows: CityRow[],
+  state: string,
+  index: CityIndex,
+  mapNames: ReadonlySet<string>,
+): CityRow | undefined {
+  const mapped = rows.filter((r) => mapNames.has(`${state}:${postalTownKey(r.city)}`));
+  if (mapped.length === 1) return mapped[0];
+  let best: CityRow | undefined;
+  let count = 0;
+  for (const r of mapped.length ? mapped : rows.filter((r) => r.state === state)) {
+    const n = index.zipsByName.get(officeName(r))?.size ?? 0;
+    if (n > count) {
+      best = r;
+      count = n;
+    } else if (n === count) best = undefined;
+  }
+  return best;
+}
+
 /** A capitals name as shown: "WINSTON-SALEM" → "Winston-Salem", "O'FALLON" → "O'Fallon". */
 export function townLabel(city: string): string {
   return city
@@ -93,14 +165,17 @@ export function townLabel(city: string): string {
     .replace(/(^|[\s\-./(])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase())
     .replace(/(^|\s)([od])'(\p{L})/giu, (_, sep: string, p: string, c: string) => {
       return `${sep}${p.toUpperCase()}'${c.toUpperCase()}`;
-    });
+    })
+    .replace(/\bA ?F ?B\b/gi, "AFB");
 }
 
-/** What `postalTowns` made of one state's rows. */
+/** What `postalTowns` made from one state's streets. */
 export interface PostalTowns {
   localities: Locality[];
-  /** Rows whose ZIP no chain of the state's file carries. */
-  rowsOffDisc: number;
+  /** ZIPs with at least one address range but no city table rows. */
+  zipsWithoutTown: number;
+  /** Source ZIPs joined to rows filed in another state. */
+  crossStateZips: string[];
 }
 
 /**
@@ -108,25 +183,44 @@ export interface PostalTowns {
  * locality's `code`) — two offices that share a name (Indiana's fourteen
  * Washingtons) are two towns — carrying the ZIP codes that office files
  * under the name and that some chain in `chainsByZip` carries. Its point is
- * `localityPoint` over those chains, `roads` their count. Sorted by name, then
- * office, so the disc does not depend on the table's order.
+ * `localityPoint` over the chains of the ZIPs it represents in Find (or all
+ * its ZIPs for address aliases). `roads` counts the same chains.
  */
 export function postalTowns(
   state: string,
-  rows: readonly CityRow[],
+  abbr: string,
+  index: CityIndex,
   chainsByZip: ReadonlyMap<string, TigerChain[]>,
+  mapNames: ReadonlySet<string>,
 ): PostalTowns {
-  const towns = new Map<string, { city: string; finance: string; zips: string[] }>();
-  let rowsOffDisc = 0;
-  for (const r of rows) {
-    if (!chainsByZip.has(r.zip)) {
-      rowsOffDisc++;
+  const towns = new Map<
+    string,
+    { city: string; finance: string; zips: Set<string>; displayZips: Set<string> }
+  >();
+  let zipsWithoutTown = 0;
+  const crossStateZips: string[] = [];
+  for (const zip of chainsByZip.keys()) {
+    const candidates = index.byZip.get(zip);
+    if (!candidates) {
+      zipsWithoutTown++;
       continue;
     }
-    const k = `${r.city}|${r.finance}`;
-    const t = towns.get(k);
-    if (!t) towns.set(k, { city: r.city, finance: r.finance, zips: [r.zip] });
-    else if (!t.zips.includes(r.zip)) t.zips.push(r.zip);
+    const local = candidates.filter((r) => r.state === abbr);
+    const rows = local.length ? local : candidates;
+    if (!local.length) crossStateZips.push(zip);
+    // Some rows differ only in spelling of an abbreviation (A F B / AFB).
+    const spellings = new Map<string, CityRow>();
+    for (const r of rows) spellings.set(officeName(r), r);
+    const displayed = displayRow([...spellings.values()], abbr, index, mapNames);
+    for (const [key, r] of spellings) {
+      let town = towns.get(key);
+      if (!town) {
+        town = { city: r.city, finance: r.finance, zips: new Set(), displayZips: new Set() };
+        towns.set(key, town);
+      }
+      town.zips.add(zip);
+      if (r === displayed) town.displayZips.add(zip);
+    }
   }
   const localities: Locality[] = [];
   const sorted = [...towns.values()].sort(
@@ -135,10 +229,9 @@ export function postalTowns(
       (a.finance < b.finance ? -1 : a.finance > b.finance ? 1 : 0),
   );
   for (const t of sorted) {
-    t.zips.sort();
     const seen = new Set<number>();
     const chains: TigerChain[] = [];
-    for (const z of t.zips)
+    for (const z of t.displayZips.size ? t.displayZips : t.zips)
       for (const c of chainsByZip.get(z) ?? [])
         if (!seen.has(c.tlid)) {
           seen.add(c.tlid);
@@ -155,10 +248,11 @@ export function postalTowns(
       lon: lon / 1e6,
       lat: lat / 1e6,
       roads: chains.length,
-      zips: t.zips,
+      zips: [...t.zips].sort(),
+      ...(t.displayZips.size ? { postalTown: true } : {}),
     });
   }
-  return { localities, rowsOffDisc };
+  return { localities, zipsWithoutTown, crossStateZips: crossStateZips.sort() };
 }
 
 /** Each ZIP code a chain's ranges carry, and the chains that carry it. */

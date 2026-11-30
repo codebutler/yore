@@ -39,7 +39,7 @@ import {
 } from "./tiger/address.ts";
 import type { AddressEntry, AddressShard, Locality } from "./tiger/format.ts";
 import { addressCandidates, type TigerSource } from "./tiger/plan.ts";
-import { foldWord } from "./tiger/vocab.ts";
+import { foldWord, postalTownKey } from "./tiger/vocab.ts";
 
 export { addressNote, type AddressAnswer } from "./address-answer.ts";
 
@@ -84,6 +84,14 @@ export function streetLabel(e: Pick<AddressEntry, "dirp" | "core" | "type" | "di
     .join(" ");
 }
 
+function townMatcher(query: string): (locality: Locality) => boolean {
+  const postalQuery = postalTownKey(query);
+  return (locality) =>
+    locality.zips
+      ? postalTownKey(locality.name) === postalQuery
+      : foldWord(locality.name) === query;
+}
+
 /** The states whose shards the query is looked up in, FIPS, in order. */
 function statesFor(q: AddressQuery, src: TigerSource): string[] {
   if (q.state) {
@@ -92,8 +100,9 @@ function statesFor(q: AddressQuery, src: TigerSource): string[] {
   }
   if (q.place !== undefined) {
     const out: string[] = [];
+    const matchesTown = townMatcher(q.place);
     for (const l of src.places.localities)
-      if (foldWord(l.name) === q.place && !out.includes(l.state)) out.push(l.state);
+      if (matchesTown(l) && !out.includes(l.state)) out.push(l.state);
     return out;
   }
   const z = q.zip !== undefined ? src.places.zips[q.zip] : undefined;
@@ -109,8 +118,9 @@ function townCodes(q: AddressQuery, src: TigerSource, state: string): TownCodes 
   const cousubs = new Set<string>();
   const zips = new Set<string>();
   if (q.place === undefined) return { places, cousubs, zips };
+  const matchesTown = townMatcher(q.place);
   for (const l of src.places.localities) {
-    if (l.state !== state || foldWord(l.name) !== q.place) continue;
+    if (l.state !== state || !matchesTown(l)) continue;
     if (l.zips) for (const z of l.zips) zips.add(z);
     else (l.kind === "place" ? places : cousubs).add(l.code);
   }
@@ -160,7 +170,7 @@ function townName(src: TigerSource, state: string, e: AddressEntry, q: AddressQu
   if (q.place !== undefined) {
     if (place && foldWord(place.name) === q.place) return place.name;
     if (cousub && foldWord(cousub.name) === q.place) return cousub.name;
-    const named = byZip.find((l) => foldWord(l.name) === q.place);
+    const named = byZip.find(townMatcher(q.place));
     if (named) return named.name;
   }
   return place?.name ?? cousub?.name ?? (byZip.length === 1 ? atIndex(byZip, 0).name : "");

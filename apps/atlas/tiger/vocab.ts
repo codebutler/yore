@@ -767,6 +767,11 @@ export function foldWord(word: string): string {
   return word.replace(/\./g, "").replace(/\s+/g, " ").trim().toUpperCase();
 }
 
+/** Postal tables spell the air-base suffix with and without spaces. */
+export function postalTownKey(name: string): string {
+  return foldWord(name).replace(/\bA F B\b/g, "AFB");
+}
+
 const TYPE_KEYS: ReadonlyMap<string, string> = (() => {
   const keyOf = new Map<string, string>(); // feature type (folded) → key
   for (const [feature, standard, short] of TYPES_2006)

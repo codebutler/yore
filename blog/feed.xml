@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-29T23:23:00Z</updated>
+  <updated>2026-11-29T23:34:45Z</updated>
+  <entry>
+    <title>Three small fixtures and 666 source files</title>
+    <id>2026-11-29-three-small-fixtures</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-three-small-fixtures.md"/>
+    <published>2026-11-29T23:34:45Z</published>
+    <updated>2026-11-29T23:34:45Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="testing"/>
+    <category term="typescript"/>
+    <category term="ci"/>
+    <summary>Three toolkit migration tests were compiling the GUI tree for a few lines of fixture code. Scoping those fixtures made room for the live-tree checks.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2552-test-flakes" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-three-small-fixtures.md"/>
+  </entry>
   <entry>
     <title>What survived the second CanvasKit launch?</title>
     <id>2026-11-29-wasm-code-cache</id>

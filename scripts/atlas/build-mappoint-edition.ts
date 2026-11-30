@@ -23,7 +23,7 @@ const edition = {
   year: 2005,
   volumeLabel: "Atlas EUR 2005",
   supplier:
-    "Microsoft MapPoint Europe 2006. © 2005 NAVTEQ. Great Britain © Crown Copyright 2005, Ordnance Survey licence 100025500.",
+    "NAVTEQ 2005 / OS. Microsoft MapPoint Europe 2006. © 2005 NAVTEQ. Great Britain © Crown Copyright 2005, Ordnance Survey licence 100025500.",
 };
 const output = resolve(target);
 mkdirSync(dirname(output), { recursive: true });

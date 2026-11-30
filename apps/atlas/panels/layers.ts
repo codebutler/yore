@@ -70,7 +70,8 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
    *  user's default; the map follows without installing anything. */
   const commit = (next: MapChoice): boolean => {
     const prev = untrack(() => ctx.mapChoice.get());
-    if (prev.map === next.map && prev.year === next.year) return true;
+    if (prev.map === next.map && prev.year === next.year && prev.edition === next.edition)
+      return true;
     // A read-only trip keeps the map it was given (its controls are disabled).
     if (!untrack(() => editable.get())) return false;
     ctx.mapChoice.set(next);

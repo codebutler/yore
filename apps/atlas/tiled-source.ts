@@ -91,6 +91,18 @@ function decodeTile(
     for (const line of lines) if (line.length > 1) rivers.push({ pts: line });
   });
 
+  const roads: TransportRoad[] = [];
+  const rail: RiverFeature[] = [];
+  for (const layer of ["roads", "rail"])
+    eachFeature(layer, (f) => {
+      const g = f.toGeoJSON(x, y, z).geometry;
+      const lines = (g.type === "MultiLineString" ? g.coordinates : [g.coordinates]) as LonLat[][];
+      for (const pts of lines)
+        if (pts.length > 1) {
+          if (layer === "rail") rail.push({ pts });
+          else roads.push({ pts, cls: String(f.properties.cls) });
+        }
+    });
   // polygon layers → { rings:[[[lon,lat]…]…] } (rings grouped per polygon so
   // evenodd fill punches holes; matches world.json's shape for drawRings reuse)
   const polys =
@@ -103,7 +115,21 @@ function decodeTile(
   eachFeature("land", polys(land));
   eachFeature("water", polys(water));
 
-  return { land, water, rivers };
+  const cities: PlaceLabel[] = [];
+  eachFeature("places", (f) => {
+    const g = f.toGeoJSON(x, y, z).geometry;
+    if (g.type === "Point" && typeof f.properties.name === "string") {
+      const [lon, lat] = g.coordinates as LonLat;
+      cities.push({
+        name: f.properties.name,
+        lon,
+        lat,
+        pop: 0,
+        weight: Number(f.properties.weight) || 0,
+      });
+    }
+  });
+  return { land, water, rivers, roads, rail, cities };
 }
 
 interface PolyFeature {
@@ -112,13 +138,33 @@ interface PolyFeature {
 interface RiverFeature {
   pts: LonLat[];
 }
+interface PlaceLabel {
+  weight: number;
+  name: string;
+  lon: number;
+  lat: number;
+  pop: number;
+}
+interface TransportRoad extends RiverFeature {
+  cls: string;
+}
 interface DecodedTile {
+  cities: PlaceLabel[];
+  roads: TransportRoad[];
+  rail: RiverFeature[];
   land: PolyFeature[];
   water: PolyFeature[];
   rivers: RiverFeature[];
 }
 
-const EMPTY_TILE = (): DecodedTile => ({ land: [], water: [], rivers: [] });
+const EMPTY_TILE = (): DecodedTile => ({
+  land: [],
+  water: [],
+  rivers: [],
+  roads: [],
+  rail: [],
+  cities: [],
+});
 
 // Structural view of the vendored PMTiles instance this module reads.
 type PmTilesHandle = {
@@ -146,6 +192,9 @@ export class TiledSource {
   land: PolyFeature[];
   water: PolyFeature[];
   rivers: RiverFeature[];
+  roads: TransportRoad[] = [];
+  rail: RiverFeature[] = [];
+  cities: PlaceLabel[] = [];
   z: number;
   /** Which loaded tiles the last refresh collected ("z/x/y" keys): the same
    *  signature means the same features. */
@@ -267,11 +316,17 @@ export class TiledSource {
     const land: PolyFeature[] = [];
     const water: PolyFeature[] = [];
     const rivers: RiverFeature[] = [];
+    const roads: TransportRoad[] = [];
+    const rail: RiverFeature[] = [];
+    const cities: PlaceLabel[] = [];
     const done: string[] = [];
     for (const key of keys) {
       const e = this.cache.get(key);
       if (e?.state !== "done" || !e.data) continue;
       done.push(key);
+      for (const c of e.data.cities) cities.push(c);
+      for (const r of e.data.roads) roads.push(r);
+      for (const r of e.data.rail) rail.push(r);
       for (const f of e.data.land) land.push(f);
       for (const f of e.data.water) water.push(f);
       for (const r of e.data.rivers) rivers.push(r);
@@ -279,6 +334,9 @@ export class TiledSource {
     this.land = land;
     this.water = water;
     this.rivers = rivers;
+    this.roads = roads;
+    this.rail = rail;
+    this.cities = cities.sort((a, b) => b.weight - a.weight);
     this.#shown = new Set(done);
     this.signature = done.join(" ");
   }

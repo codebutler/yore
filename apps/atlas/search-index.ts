@@ -448,12 +448,13 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     const abbr = c.country ?? (c.state && (STATE_ABBR[c.state] ?? c.state)) ?? "";
     const pop = c.pop ?? 0;
     const p = formatPopulation(pop);
+    const location = abbr || c.lat.toFixed(2) + ", " + c.lon.toFixed(2);
     return {
       ...(c.country ? { country: c.country } : {}),
-      id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${abbr}`,
+      id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${location}`,
       name: c.name,
       abbr,
-      detail: [abbr, c.county, p].filter(Boolean).join(" · "),
+      detail: [location, c.county, p].filter(Boolean).join(" · "),
       pop,
       weight: c.weight ?? 0,
       lon: c.lon,
@@ -464,6 +465,12 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   towns.sort((a, b) => b.pop - a.pop || b.weight - a.weight);
   const stateAt = stateLookup(boxStates(src.states ?? []));
   const bbox: [number, number, number, number] = [...US_BBOX];
+  for (const { lon, lat } of src.cities) {
+    bbox[0] = Math.min(bbox[0], lon);
+    bbox[1] = Math.min(bbox[1], lat);
+    bbox[2] = Math.max(bbox[2], lon);
+    bbox[3] = Math.max(bbox[3], lat);
+  }
   for (const r of src.roads)
     for (const [lon, lat] of r.pts) {
       if (lon < bbox[0]) bbox[0] = lon;

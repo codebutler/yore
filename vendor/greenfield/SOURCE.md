@@ -12,8 +12,11 @@ in cb-windows.
   Apply [patches/aura-attention.patch](patches/aura-attention.patch) and then
   [patches/xdg-activation.patch](patches/xdg-activation.patch), then
   [patches/window-attention.patch](patches/window-attention.patch) before building.
-  [patches/cpu-frame-damage.patch](patches/cpu-frame-damage.patch) is applied last.
+  [patches/cpu-frame-damage.patch](patches/cpu-frame-damage.patch) follows those three.
   It exposes commit sequence, optional timing, and buffer-space damage to a window shell.
+  Apply [patches/external-buffer.patch](patches/external-buffer.patch) last. It lets
+  a window hold a web_bitmapbuf_factory bitmap across wl_buffer destruction
+  and releases the resource reference on client disconnect.
   The first three patches add Aura v9 attention, native xdg
   activation handling, and stateful attention set/clear by surface. They are
   also committed locally in the fork as `f2a5233`, `3d22afd`, and `bd4446fa`.

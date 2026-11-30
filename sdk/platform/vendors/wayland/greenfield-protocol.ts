@@ -39,6 +39,9 @@ export interface WaylandSurfaceContent {
  *  a host pipe the guest writes into (wl_data_source.send). */
 export type WaylandGuestFd = Uint8Array | { readonly pipe: number };
 
+/** A browser GPU producer supplies a transferable fd to web_bitmapbuf_factory. */
+export type WaylandInputFd = WaylandGuestFd | ImageBitmap;
+
 export interface WaylandSizeLimits {
   readonly minWidth: number;
   readonly minHeight: number;
@@ -166,7 +169,7 @@ export type GreenfieldCommand =
       readonly type: "feed";
       readonly clientId: string;
       readonly buffer: Uint32Array;
-      readonly fds: WaylandGuestFd[];
+      readonly fds: WaylandInputFd[];
     }
   /** What the guest wrote into a host pipe, then its end (a copy out of the
    *  guest). */

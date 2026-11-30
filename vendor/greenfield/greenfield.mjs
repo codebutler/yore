@@ -22020,16 +22020,25 @@ var ImageBitmapBuffer = class _ImageBitmapBuffer {
   constructor(resource, imageBitmap) {
     this.resource = resource;
     this.imageBitmap = imageBitmap;
+    this.holds = 1;
+    this.drop = () => {
+      if (--this.holds === 0)
+        this.imageBitmap.close();
+    };
     this.released = false;
+    resource.addDestroyListener(this.drop);
     this.contents = {
       contentSerial: 0,
       mimeType: "image/bitmap",
       size: { width: imageBitmap.width, height: imageBitmap.height },
-      pixelContent: imageBitmap
+      pixelContent: imageBitmap,
+      retain: () => {
+        ++this.holds;
+        return this.drop;
+      }
     };
   }
   destroy(resource) {
-    this.imageBitmap.close();
     resource.destroy();
   }
   getContents(surface, serial) {

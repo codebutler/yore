@@ -1,6 +1,6 @@
 # Browser file storage proposal (#2558)
 
-The [revised YoreFS design](yorefs-handles.md) proposes a literal OPFS tree with managed handles, identity sidecars and editing-burst history. It includes the browser recovery trials and matched SQLite measurements. The original hybrid proposal and baseline follow for comparison.
+The [current architecture decision](yorefs-storage.md) preserves the YoreFS/VFS API. The browser uses OPFS for actual files and IndexedDB for extra Yore metadata. Native real files use filesystem attributes where supported. The original proposal and baseline below are retained as measurements and alternatives.
 
 This proposal is ready for discussion. Eric's approval follows the Chrome and Safari baseline. This change only exercises disposable storage from a benchmark.
 

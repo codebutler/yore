@@ -1159,7 +1159,7 @@ export function mountAtlasEngine(
     // The history disc's railroads, canals, steamboat rivers and county
     // lines: after water, before roads.
     steps.push(...history.under);
-    if (layers.rail && d.tiled?.rail?.length)
+    if (layers.editionRail && d.tiled?.rail?.length)
       steps.push({
         op: "line",
         lines: d.tiled.rail.flatMap((r) => roadPieces(r.pts, W, H)),

@@ -230,8 +230,13 @@ export async function editionData(id: string): Promise<EditionData> {
   const base = await ensureDisc(id);
   const meta = await readShard(base, "/meta.json");
   if (isRetiredDisc(id, meta)) throw new RetiredDiscError(id);
-  if (mapMetadata(meta).format === "transport")
-    return { kind: "places", places: await readBlob(base + "/cities.json.gz") };
+  const header = mapMetadata(meta);
+  if (header.format === "transport")
+    return {
+      kind: "places",
+      places: await readBlob(base + "/cities.json.gz"),
+      bbox: mapBounds(header.bbox),
+    };
   if (!editionRoutes(id)) {
     const t = tigerMeta(meta);
     return t ? { kind: "tiger", files: await tigerFilesAt(base, t, id) } : null;

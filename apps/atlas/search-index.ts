@@ -59,6 +59,8 @@ export interface StreetName {
 }
 
 export interface SearchSource {
+  /** Declared coverage for coordinates on an edition with its own extent. */
+  bbox?: [number, number, number, number];
   streets?: StreetName[];
   cities: SearchTown[];
   roads: NetRoad[];
@@ -465,12 +467,6 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   towns.sort((a, b) => b.pop - a.pop || b.weight - a.weight);
   const stateAt = stateLookup(boxStates(src.states ?? []));
   const bbox: [number, number, number, number] = [...US_BBOX];
-  for (const { lon, lat } of src.cities) {
-    bbox[0] = Math.min(bbox[0], lon);
-    bbox[1] = Math.min(bbox[1], lat);
-    bbox[2] = Math.max(bbox[2], lon);
-    bbox[3] = Math.max(bbox[3], lat);
-  }
   for (const r of src.roads)
     for (const [lon, lat] of r.pts) {
       if (lon < bbox[0]) bbox[0] = lon;
@@ -486,7 +482,7 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     towns,
     highways,
     pins: src.pins.slice(),
-    bbox,
+    bbox: src.bbox ?? bbox,
   };
 }
 

@@ -124,7 +124,7 @@ export interface RouteClient {
 /** What an edition routes on: Detailed's routing roads (a gzipped JSON
  *  Blob), a street disc's files, or a transport disc's place index. */
 export type EditionData =
-  | { kind: "places"; places: Blob }
+  | { kind: "places"; places: Blob; bbox: [number, number, number, number] }
   | { kind: "ne"; roads: Blob }
   | { kind: "tiger"; files: TigerFiles }
   | null;

@@ -233,6 +233,7 @@ async function parseRoads(blob: Blob): Promise<RoutingFile> {
 /** What an edition routes and searches on: its roads, states and towns
  *  (Detailed's own reach Alaska and Hawaii; the built-in map's otherwise). */
 interface EditionFile {
+  bbox?: [number, number, number, number];
   roads: ReturnType<typeof routingRoads>;
   data: PlanData;
 }
@@ -247,6 +248,7 @@ function editionFile(edition: string): Promise<EditionFile> {
         const json: unknown = JSON.parse(await inflate(d.places));
         return {
           roads: [],
+          bbox: d.bbox,
           data: {
             states: [],
             cities: cityGeometries(json).map((c) => ({ ...c, state: c.state ?? "" })),
@@ -497,10 +499,10 @@ function searchIndex(edition: string): Promise<SearchIndex> {
               highways: src.highways,
             });
           })
-        : editionFile(edition).then(async ({ roads, data }) => {
+        : editionFile(edition).then(async ({ roads, data, bbox }) => {
             const cities =
               edition === "base" ? [...data.cities, ...(await worldCities())] : data.cities;
-            return buildSearchIndex({ cities, roads, pins: [], states: data.states });
+            return buildSearchIndex({ cities, roads, pins: [], states: data.states, bbox });
           })
     ).catch((err: unknown) => {
       indexes.delete(edition);

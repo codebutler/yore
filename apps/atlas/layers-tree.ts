@@ -215,7 +215,7 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
       }),
       leaf(input, "highways", { label: input.region ? "Other roads" : "Highways", on: v.highways }),
       ...(input.support.rail
-        ? [leaf(input, "editionRail", { label: "Railways", on: v.rail })]
+        ? [leaf(input, "editionRail", { label: "Railways", on: v.editionRail })]
         : []),
       leaf(input, "ferries", {
         label: "Ferries",
@@ -356,6 +356,7 @@ const SWITCHES = new Set<string>([
   "pins",
   "route",
   "scaleBar",
+  "editionRail",
   ...DISC_OF.keys(),
 ]);
 const isSwitch = (id: string): id is SwitchKey => SWITCHES.has(id);
@@ -401,10 +402,6 @@ export function applyCheck(
       } else if (DISC_LEAVES[id].length === 0) {
         if (input.overlays[id].on !== checked) overlays.set(id, checked);
       }
-      continue;
-    }
-    if (id === "editionRail" && input.support.rail) {
-      set.rail = checked;
       continue;
     }
     if (!isSwitch(id)) continue;

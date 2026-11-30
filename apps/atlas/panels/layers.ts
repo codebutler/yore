@@ -220,6 +220,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
         route: L.route.get(),
         scaleBar: L.scaleBar.get(),
         terrainOpacity: L.terrainOpacity.get(),
+        editionRail: L.editionRail.get(),
         rail: L.rail.get(),
         canals: L.canals.get(),
         steamboats: L.steamboats.get(),

@@ -41,4 +41,6 @@ The street grid is 20 microdegrees. The regional NOAA NADCON 5 interpolations ag
 
 The combined territory ISOs measured 3,670,016 bytes for 2000 (88 counties) and 4,784,128 bytes for 2020 (91 counties). Both passed the city, route and San Juan address checks. The source-year table counts the three omitted historical counties as source coverage. In 2020, Puerto Rico supplied 144,252 address entries. The four other territories supplied zero.
 
-To repeat the two city searches, island routes, known San Juan block match and byte ceiling on any combined 2000 or 2020 ISO, run `bun scripts/atlas/verify-territories.ts path/to/disc.iso`. The byte check applies to that exact ISO.
+The other three territories also passed within-island routes on both discs. Pago Pago to Tafuna took 27 steps in 2000 and 54 in 2020, Garapan to San Vicente took 16 and 9, and Cruz Bay to Coral Bay took 8 and 11.
+
+To repeat the city searches, five island routes, known San Juan block match and byte ceiling on any combined 2000 or 2020 ISO, run `bun scripts/atlas/verify-territories.ts path/to/disc.iso`. The byte check applies to that exact ISO.

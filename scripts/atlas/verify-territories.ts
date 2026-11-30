@@ -19,15 +19,18 @@ const year = source.year;
 assert(year === 2000 || year === 2020, "expected the 2000 or 2020 edition");
 const edition = `atlas-${String(year)}`;
 const index = buildSearchIndex({ cities: tigerTowns(source.places), roads: [], pins: [] });
-function city(query: string, label: string) {
+function city(query: string, label = query) {
   const hit = candidates(index, query).find((c) => c.label === label);
   assert(hit, `Find missed ${query}`);
   return hit;
 }
 
 for (const [from, to] of [
+  [city("Pago Pago, AS"), city("Tafuna, AS")],
   [city("Hagåtña, Guam", "Hagåtña, GU"), city("Tamuning, Guam", "Tamuning, GU")],
-  [city("San Juan, PR", "San Juan, PR"), city("Bayamón, PR", "Bayamón, PR")],
+  [city("Garapan, MP"), city("San Vicente, MP")],
+  [city("San Juan, PR"), city("Bayamón, PR")],
+  [city("Cruz Bay, VI"), city("Coral Bay, VI")],
 ] as const) {
   const route = await planTiger(
     source,

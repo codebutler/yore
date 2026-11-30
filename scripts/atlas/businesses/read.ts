@@ -46,6 +46,7 @@ export interface Listing {
   zip4: string;
   /** Ten digits, or "". */
   phone: string;
+  fax?: string;
   /** Six-digit SIC codes, primary first (none on the 1996 disc). */
   sic: string[];
   /** "MM/YYYY" the listing began (Select Phone 2000's Listed Since), or "". */
@@ -352,6 +353,21 @@ export const ABI_DISCS = [
     iso: "Sources/Yellow Pages USA - 1999 (YPPAN98).cdr",
     layout: "abi99",
     dbd: "AYP98.dbd",
+  },
+] as const;
+
+export const SUBSET_DISCS = [
+  {
+    year: 1997,
+    iso: "Sources/PhoneDisc 1997 2nd Edition/Healthcare (HMYP786B).iso",
+    layout: "health97",
+    dbd: "HMD.DBD",
+  },
+  {
+    year: 1997,
+    iso: "Sources/PhoneDisc 1997 2nd Edition/FAX97_R2G.iso",
+    layout: "fax97",
+    dbd: "FAX.DBD",
   },
 ] as const;
 

@@ -244,6 +244,7 @@ export interface BusinessCard {
   where: string;
   /** "(860) 347-1234", or "". */
   phone: string;
+  fax?: string;
   /** "Listed 1995, 1997–2000". */
   listed: string;
   /** Years whose discs do not cover the state ("1998 has no listings for CT"), or "". */
@@ -286,6 +287,7 @@ export function cardOfBusiness(r: BusinessRow, meta: BusinessesMeta): BusinessCa
     address: r.street,
     where: `${r.city}, ${r.st} ${r.zip}`.trim(),
     phone: formatPhone(r.phone),
+    ...(r.fax ? { fax: formatPhone(r.fax) } : {}),
     listed: `Listed ${yearsLabel(r.years)}`,
     gap: missing.length
       ? `${missing.map(String).join(", ")} ${missing.length === 1 ? "has" : "have"} no listings for ${r.st}`

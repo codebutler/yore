@@ -10,13 +10,17 @@ Numbers marked *measured* come from runs on 2026-11-22.
 
 ## What ships
 
-Three discs are decoded with certainty and added to the build:
+Three discs supply whole editions or fill gaps in state coverage:
 
 | Disc | Edition | Data compiled | Records | Kept | Adds |
 |---|---|---|---:|---:|---|
 | Yellow Pages USA 1998 (`AY32738B`) | 1998 | June 1997 | 10,566,913 | 10,566,912 | 1998 in the 28 states the PhoneDisc 1998 export lacks (5,463,926 listings) |
 | Yellow Pages USA 1999 (`YPPAN98`) | 1999 | May 1998 | 10,699,624 | 10,699,622 | a new listing year, every state and DC |
 | Business Credit Ratings USA 2002 (`BrUsV21`) | 2002 | December 2001 | 12,494,531 | 12,494,531 | a new listing year, every state and DC (third round, below) |
+
+The 1997 Healthcare and FAX97 discs supplement that year’s export with
+207,581 US business listings on 179,880 additional phone numbers. The
+fifth round below gives the record accounting and fax-matching results.
 
 So 1998 now covers every state, 1999 has a directory of its own
 instead of falling back to 1998 or 1997, and 2002 follows 2000.
@@ -134,8 +138,6 @@ Each is left out; this says why and how far the work got.
 | "16 Million Businesses" (`16MBUS96`, `B/PHONE*.96`) | 1996 | SIC headings for 1996 (Pro CD has none); 11,367,936 records including Canada | Text decoded in the second round; it carries no SIC and no house numbers, so it is not shipped |
 | PhoneDisc 1998 SE, WR, CN (`SERDISC/WRDISC/CRDISC.DBS`) | 1998 | nothing now: ABI 1998 fills these states | Not decoded |
 | PhoneDisc `BUSNLITE.DBS` (1997 businesses) | 1997 | the development target for the `.DBS` format (business-only, and its export is ground truth) | Not decoded |
-| Healthcare (`HMYP786B`) | 1997 | a business subset of 1997 | Another ABI layout; not decoded |
-| `FAX97` | 1997 | a business subset (fax numbers) of 1997 | Not decoded |
 | Select Phone 2000 ISO | 2000 | possibly businesses the export lacks | Not opened (mixed residential); see the second round |
 
 **16 Million Businesses 1996** is an earlier ABI engine (`ABPB.DBD`,
@@ -195,9 +197,9 @@ emulator changes):
   on the installation disk." Getting past that needs those system files
   in the guest's VFS, not an app patch.
 
-**Healthcare (`HMYP786B`)** has an ABI `.dbd` (`HMD.DBD`, Word, City and
+**Healthcare (`HMYP786B`)** was subsequently decoded in the fifth round. It has an ABI `.dbd` (`HMD.DBD`, Word, City and
 Sic tables like the 1998 disc) but its engine is inside `HMD.EXE`, and
-neither ENGSVR record layout decodes it (*measured*: 6,318 of 20,001
+neither later ENGSVR record layout fits it (*measured*: 6,318 of 20,001
 records with the 1998 layout).
 
 ## Out of scope
@@ -560,3 +562,58 @@ six-character ZIP field: a five-digit ZIP and a blank (49,852 entries) or
 "000000" for Canada (6,013). The records hold a city id, the phone, the fax and the text, with
 every byte accounted for. With no house numbers either, the disc cannot
 name a ZIP+4, so it still adds nothing.
+
+## Fifth round — Healthcare and FAX97 (1997 editions)
+
+Both discs ship Win16 viewers with CodeView NB09 symbols in the executable
+inside `SETUP.Z`. The segment map locates `Decoder::process` at file offset
+0x408a8 in HMD.EXE and 0x4d1c2 in FAX.EXE. Both call
+`Decoder::decodeNameAddress` (0x40e22 and 0x4d3a2 respectively).
+Neither record starts with the 1998 counter bytes. Each starts with a LEB128
+city ID and a count byte. Its low nibble counts company words and its high
+nibble counts full-address words. Both lists use LEB128 word IDs.
+City strings are state/province (2), area code (3), county (3), place (16)
+and ZIP (5). FAX97 also reads a NUL-terminated postal-code string after the
+word lists. Canadian records use it with a zero ZIP. Each phone is a
+little-endian 24-bit local number followed by a LEB128 local fax number.
+
+Healthcare ends with one or more LEB128 SIC ID and flag pairs. Flag 0x80
+continues the SIC list and flag 0x100 introduces a franchise byte chain,
+with bit 7 set on all but its last byte. The viewer displays up to four
+franchise slots. Some on-disc chains extend further. FAX97 ends at the fax
+number. Its DBD defines a SIC counts index for summaries.
+
+The record lengths between offset 6 and the first record on each 2,048-byte
+page are LEB128 values. Twenty-four Healthcare pages need a two-byte
+length. Every page starts at the next expected record ID, and the first IDs
+match the keys in each disc's data index.
+
+| Full-disc result | Healthcare | FAX97 |
+|---|---:|---:|
+| Indexed data pages | 18,034 | 26,958 |
+| Records | 1,370,986 | 2,243,218 |
+| Excluded for a malformed SIC/franchise tail | 3 | 0 |
+| Structurally valid records without a name | 0 | 3 |
+| Named records in the 50 states and DC | 1,370,983 | 2,101,880 |
+| Distinct phones in those records | 899,094 | 1,724,494 |
+| Phones in the 1997 business export | 850,231 | 1,585,537 |
+| Phones absent from the export | 48,863 | 138,957 |
+
+Healthcare record 3,977 has bytes left after the final SIC. Records 290,938
+and 733,441 end during a franchise chain. The reader drops all three.
+FAX97 includes 141,336 records outside the 50 states and DC, one of them
+nameless. The other two nameless records are US listings.
+
+The comparison uses ten-digit voice numbers. The export has 9,591,466
+distinct numbers. The additions in the table are measured against the
+export independently, so the two counts can overlap. For a phone added by
+both discs, the build prefers Healthcare, which supplies SIC headings.
+For an existing listing it accepts a fax only when the phone, name, ZIP
+and nonempty address match and the matching sources agree on the fax.
+Fax numbers on the card identify their 1997 edition.
+
+The national 1997 ingest retains all 10,793,113 export rows and appends
+207,581 rows on 179,880 distinct additional phones. The two supplements
+share 7,940 of those phones. At this stage 1,350,354 export rows and
+153,958 added rows carry a fax. These counts precede geocoding and the
+join across listing years.

@@ -197,6 +197,25 @@ describe("records", () => {
     expect(r.phone).toBe(5550199);
     expect(r.sics).toEqual([9, 11]);
   });
+  test("1997 subsets use two four-bit counts and retain the fax", () => {
+    const prefix = [...leb(128), 0x12, ...leb(34), ...leb(256), ...leb(1)];
+    const numbers = [...u24(5550100), ...leb(5550101)];
+    const health = decodeRecord(
+      "health97",
+      Uint8Array.from([...prefix, ...numbers, 4, ...leb(0x180), 129, 130, 131, 132, 5, 6, 0]),
+      false,
+    );
+    expect(health).toMatchObject({
+      city: 128,
+      company: [34, 256],
+      street: [1],
+      phone: 5550100,
+      fax: 5550101,
+      sics: [4, 6],
+    });
+    const fax = decodeRecord("fax97", Uint8Array.from([...prefix, 65, 66, 0, ...numbers]), false);
+    expect(fax).toMatchObject({ phone: 5550100, fax: 5550101, sics: [] });
+  });
   test("leftover bytes fail, page padding does not", () => {
     const rec = [...leb(1), ...leb(2), 0x00, 0x00, ...leb(0), 0x00, ...u24(1)];
     expect(() => decodeRecord("abi99", Uint8Array.from(rec), false)).not.toThrow();
@@ -231,6 +250,15 @@ describe("pages and the index", () => {
       [1, 2, 2, false],
       [2, 3, 2048 - 8 - 3, true],
       [3, 4, 2042, true],
+    ]);
+  });
+  test("1997 pages count a multibyte length as one record", () => {
+    const data = new Uint8Array(2048);
+    data.set([8, 0, 0xa4, 1], 4);
+    const records = [...dataRecords(data, 0, true)];
+    expect(records.map(([id, bytes, last]) => [id, bytes.length, last])).toEqual([
+      [0, 164, false],
+      [1, 1876, true],
     ]);
   });
   test("a page out of order fails", () => {

@@ -60,6 +60,7 @@ export type EntryRow = [
   number,
   number,
   string,
+  string?,
 ];
 
 interface Entry {
@@ -68,6 +69,7 @@ interface Entry {
   city: string;
   zip: string;
   phone: string;
+  fax: string;
   sic: string;
   years: number;
   lon: number;
@@ -236,6 +238,7 @@ export async function buildState(
           city: l.city,
           zip: l.zip,
           phone: l.phone,
+          fax: l.fax ?? "",
           sic,
           years: yearBit(year),
           lon: point?.lon ?? NaN,
@@ -252,6 +255,14 @@ export async function buildState(
           e.years |= yearBit(year);
           if (!e.sic && sic) e.sic = sic;
           if (!e.phone && l.phone) e.phone = l.phone;
+          if (
+            l.fax &&
+            e.phone === l.phone &&
+            e.street === l.street &&
+            e.zip === l.zip &&
+            e.name === l.name
+          )
+            e.fax = l.fax;
           // A directory's own point is kept (owner's rulings: Select Phone
           // 2000's, Credit Ratings 2002's; the newest year comes first); else
           // the more precise point wins.
@@ -286,7 +297,7 @@ export async function buildState(
       counts.unplacedEntries++;
       continue;
     }
-    rows.push([
+    const row: EntryRow = [
       e.name,
       e.street,
       e.city,
@@ -300,7 +311,9 @@ export async function buildState(
       e.source,
       e.sp,
       e.since,
-    ]);
+    ];
+    if (e.fax) row.push(e.fax);
+    rows.push(row);
   }
   counts.entries = rows.length;
   counts.ms = Math.round(performance.now() - t0);

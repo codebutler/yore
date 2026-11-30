@@ -32,13 +32,15 @@ export function listingLine(l: Listing): string {
     l.lon === undefined ? "" : l.lon.toFixed(6),
     l.lat === undefined ? "" : l.lat.toFixed(6),
     l.prec === undefined ? "" : String(l.prec),
+    ...(l.fax ? [l.fax] : []),
   ].join("\t");
 }
 
 /** A TSV line back to a listing; throws on a line this module did not write. */
 export function parseListingLine(line: string): Listing {
   const f = line.split("\t");
-  if (f.length !== COLUMNS) throw new Error(`spill: a line with ${String(f.length)} columns`);
+  if (f.length !== COLUMNS && f.length !== COLUMNS + 1)
+    throw new Error(`spill: a line with ${String(f.length)} columns`);
   const at = (i: number) => f[i] ?? "";
   const l: Listing = {
     year: Number(at(0)) as ListingYear,
@@ -52,6 +54,7 @@ export function parseListingLine(line: string): Listing {
     sic: at(8) ? at(8).split(",") : [],
     since: at(9),
   };
+  if (at(13)) l.fax = at(13);
   if (at(10) !== "") {
     l.lon = Number(at(10));
     l.lat = Number(at(11));

@@ -331,7 +331,7 @@ Summits, lakes and the other natural features show on every map.
 
 Install **Businesses** by checking its row in Layers. It is one disc of the
 business listings in the phone directories on CD-ROM: PhoneDisc (September
-1995, 1997 and January 1998), Pro CD's Business Phone (1996), ABI's Yellow
+1995, 1997 and January 1998), the 1997 Healthcare and Business Fax directories, Pro CD's Business Phone (1996), ABI's Yellow
 Pages USA (1998 and 1999), Select Phone (2000) and infoUSA's Business
 Credit Ratings USA (2002). Residential listings are not on it.
 
@@ -350,7 +350,7 @@ Credit Ratings USA (2002). Residential listings are not on it.
   "hotels") lists that kind. On a year's map it lists only what that year
   shows; on a modern map, every year's, each with the years it was listed.
 - **The card** (Go To, or What's Here? on a business) gives the name, its
-  Yellow Pages heading, address, phone, the years it was listed, how it was
+  Yellow Pages heading, address, phone, historical fax when available, the years it was listed, how it was
   placed on the map and, for the 2000 listings, the year it was first
   listed.
 

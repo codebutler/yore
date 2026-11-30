@@ -31,7 +31,7 @@ import type { WindowDocument } from "../../sdk/gui/document.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { createAtlasState, formatCoords, formatScale } from "./store.ts";
+import { createAtlasState, formatCoords, formatScale, lonLatOfWorld } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
 import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
@@ -1183,6 +1183,16 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     edition: () => untrack(() => state.edition.get()),
     editable: () => untrack(() => trip.editable.get()),
     index: whenIndex,
+    findOverlays: () =>
+      untrack(() => {
+        const { cx, cy } = engine.currentView();
+        return {
+          center: lonLatOfWorld(cx, cy),
+          year: historyYear.get(),
+          places: places.get(),
+          businesses: businesses.get(),
+        };
+      }),
     routeClient,
     trip: () => untrack(() => directions.trip.get()),
     now,

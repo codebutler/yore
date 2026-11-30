@@ -14,10 +14,9 @@
 // MAX_RESPAWNS failures with no answer between, the source stops. DOM-free.
 
 import { MAX_RESPAWNS, type StreetWorkerLike } from "./street-source.ts";
-import type { BizMark, BusinessCard, BusinessSearch } from "./businesses/model.ts";
+import type { BizMark, BusinessAnswer, BusinessCard, BusinessSearch } from "./businesses/model.ts";
 import type { BusinessesMeta } from "./businesses/format.ts";
 import type { BusinessesRequest } from "./businesses-worker.ts";
-import type { FormerAnswer } from "./search-index.ts";
 
 /** Businesses draw once the view is at most this many degrees wide (about zoom 13). */
 export const BIZ_MAX_SPAN = 0.16;
@@ -29,7 +28,7 @@ export type BusinessCardAnswer = { card: BusinessCard; id: string } | null;
 
 /** The Businesses disc's queries, as the view uses them. */
 export interface BusinessesClient {
-  search(s: BusinessSearch): Promise<FormerAnswer & { category: string | null }>;
+  search(s: BusinessSearch, coalesce?: boolean): Promise<BusinessAnswer>;
   card(q: {
     id?: string;
     lon: number;
@@ -182,11 +181,11 @@ export class BusinessesSource implements BusinessesClient {
     return (await this.#post(m)) as T;
   }
 
-  async search(s: BusinessSearch): Promise<FormerAnswer & { category: string | null }> {
-    const seq = ++this.#searchSeq;
+  async search(s: BusinessSearch, coalesce = true): Promise<BusinessAnswer> {
+    const seq = coalesce ? ++this.#searchSeq : null;
     await Promise.resolve();
     // A newer search asked meanwhile: this one is never posted.
-    if (seq !== this.#searchSeq) return { hits: [], total: 0, category: null };
+    if (seq !== null && seq !== this.#searchSeq) return { hits: [], total: 0, category: null };
     return this.#ask({ type: "search", search: s });
   }
 

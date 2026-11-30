@@ -22,7 +22,7 @@ import { property, type BusProperty } from "../../sdk/system/bus.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
-/** A place Find knows: a town, a highway, a street address, a pushpin or a coordinate pair. */
+/** A match from one of Atlas Find’s groups. */
 export interface AtlasPlace {
   /** Its name as Find lists it ("Denver", "I-25", "42 Elm St"). */
   name: string;
@@ -33,7 +33,9 @@ export interface AtlasPlace {
   /** Latitude, in degrees north. */
   lat: number;
   /** Which of Find's groups it is in. */
-  kind: "city" | "highway" | "former" | "address" | "pin" | "coordinates";
+  kind: "city" | "highway" | "former" | "address" | "pin" | "coordinates" | "place" | "business";
+  /** The years a business was listed, oldest first. Empty for other matches. */
+  years: number[];
 }
 
 /** One row of a route's directions. */
@@ -112,14 +114,22 @@ async function atlas(): Promise<AtlasService> {
 }
 
 /**
- * The places Find lists for `query`, best first: towns, highways, pushpins
- * and coordinates on the map shown, and street addresses on a TIGER map.
+ * Find matches on the shown map, best first within each group. Towns,
+ * highways, former places, addresses, pushpins and coordinates are followed
+ * by matches from the installed Places and Businesses discs. Modern points
+ * of interest stay off year maps before 2021. A year map searches the
+ * business listings in effect for its year. A modern map searches all
+ * listing years.
  *
  * @example
  * ```wren
  * import "atlas" for Atlas
  * var denver = Atlas.find("Denver")[0]
  * System.print("%(denver.name) (%(denver.kind))") //> Denver (city)
+ * var restArea = Atlas.find("rest areas").where {|hit| hit.kind == "place" }.toList[0]
+ * System.print(restArea.kind) //> place
+ * var restaurant = Atlas.find("restaurants").where {|hit| hit.kind == "business" }.toList[0]
+ * System.print(restaurant.years.join(", ")) //> 1995, 1998
  * ```
  */
 export async function find(query: string, signal?: AbortSignal): Promise<AtlasPlace[]> {

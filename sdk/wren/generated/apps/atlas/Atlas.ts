@@ -28,9 +28,9 @@ export const Atlas = defineService("Atlas", {
     find: method(
       { query: t.string },
       t.list(t.value(AtlasPlace)),
-      "The places Find lists for `query`, best first: towns, highways, pushpins and coordinates on the map shown, and street addresses on a TIGER map.",
+      "Find matches on the shown map, best first within each group. Towns, highways, former places, addresses, pushpins and coordinates are followed by matches from the installed Places and Businesses discs. Modern points of interest stay off year maps before 2021. A year map searches the business listings in effect for its year. A modern map searches all listing years.",
       {
-        docs: '```wren\nimport "atlas" for Atlas\nvar denver = Atlas.find("Denver")[0]\nSystem.print("%(denver.name) (%(denver.kind))") //> Denver (city)\n```',
+        docs: '```wren\nimport "atlas" for Atlas\nvar denver = Atlas.find("Denver")[0]\nSystem.print("%(denver.name) (%(denver.kind))") //> Denver (city)\nvar restArea = Atlas.find("rest areas").where {|hit| hit.kind == "place" }.toList[0]\nSystem.print(restArea.kind) //> place\nvar restaurant = Atlas.find("restaurants").where {|hit| hit.kind == "business" }.toList[0]\nSystem.print(restaurant.years.join(", ")) //> 1995, 1998\n```',
       },
     ),
     route: method(

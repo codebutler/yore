@@ -27,7 +27,13 @@ import type {
 } from "../../../platform/vendors/wayland/contract.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { desktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
-import { canvasBlitTarget, type CanvasBlitTarget } from "../../../gui/canvas-surface.ts";
+import {
+  transferCanvasToWorker,
+  commitCanvasWorkerFrame,
+  onCanvasWorkerFrameDue,
+  canvasBlitTarget,
+  type CanvasBlitTarget,
+} from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 /** The toolkit's shapes, by the CSS cursor names guests ask for. A name the
@@ -79,21 +85,37 @@ function applyCursor(canvas: Canvas, cursor: WaylandCursor): void {
   canvas.cursor((CURSOR_NAMES.has(name) ? name : "default") as CanvasCursorName);
 }
 
+function workerView(canvas: Canvas, scale: () => number) {
+  return {
+    scale,
+    transfer(width: number, height: number, due: () => void) {
+      const ratio = scale();
+      const size = waylandSurfaceBacking(width, height, ratio);
+      const transfer = transferCanvasToWorker(canvas, size.width, size.height);
+      if (transfer.displayPaced) onCanvasWorkerFrameDue(canvas, due);
+      return transfer;
+    },
+    committed: () => {
+      commitCanvasWorkerFrame(canvas);
+    },
+  };
+}
+
 function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   let logicalWidth = 1;
   let logicalHeight = 1;
   let blit: CanvasBlitTarget | null = null;
   return {
+    ...workerView(canvas, displayPixelRatio),
     clientRect: () => canvas.measure(),
     backingSize: () => ({ width: logicalWidth, height: logicalHeight }),
     setBacking(width, height) {
       logicalWidth = width;
       logicalHeight = height;
-      const dest = waylandSurfaceBacking(width, height, displayPixelRatio());
-      canvas.backing(dest.width, dest.height);
     },
     blitPixels(pixels) {
       const dest = waylandSurfaceBacking(logicalWidth, logicalHeight, displayPixelRatio());
+      canvas.backing(dest.width, dest.height);
       (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, 0, 0, undefined, dest);
     },
     onPointer(handler: (sample: WaylandPointerSample) => void) {
@@ -198,6 +220,7 @@ function popupView(stack: number): WaylandPopupView {
     .open(desktopEnvironment());
   let blit: CanvasBlitTarget | null = null;
   return {
+    ...workerView(canvas, () => 1),
     place(rect) {
       surface.left(rect.left).top(rect.top).w(rect.width).h(rect.height);
     },

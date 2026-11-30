@@ -12,8 +12,10 @@ export interface WaylandSurfaceRef {
 export interface WaylandSurfaceContent {
   readonly width: number;
   readonly height: number;
+  /** Worker callback start on the shared performance timeline, when tracing. */
+  readonly contentStartedAt?: number;
   /** RGBA, `width × height`. */
-  readonly data: Uint8ClampedArray;
+  readonly data?: Uint8ClampedArray;
   /** A child surface (popup, subsurface): its parent and offset from it. */
   readonly parent?: {
     readonly id: number;
@@ -54,6 +56,7 @@ export type GreenfieldEvent =
   | { readonly type: "cursor"; readonly cursor: GreenfieldCursor }
   /** A trace line from the worker (only when booted with `debug`). */
   | { readonly type: "log"; readonly text: string }
+  | { readonly type: "frame-drawn"; readonly surface: WaylandSurfaceRef }
   | { readonly type: "surface-created"; readonly surface: WaylandSurfaceRef }
   | {
       readonly type: "surface-content";
@@ -121,7 +124,17 @@ export type GreenfieldCommand =
       readonly outputHeight: number;
       readonly debug: boolean;
       readonly trace: boolean;
+      readonly pixelDebug: boolean;
     }
+  | {
+      readonly type: "bind-canvas";
+      readonly surface: WaylandSurfaceRef;
+      readonly canvas: OffscreenCanvas;
+      readonly scale: number;
+      readonly displayPaced: boolean;
+    }
+  | { readonly type: "canvas-scale"; readonly surface: WaylandSurfaceRef; readonly scale: number }
+  | { readonly type: "frame-due"; readonly surface: WaylandSurfaceRef }
   | { readonly type: "output-size"; readonly width: number; readonly height: number }
   | {
       readonly type: "pointer-motion";

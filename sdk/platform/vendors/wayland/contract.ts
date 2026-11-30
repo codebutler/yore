@@ -1,4 +1,4 @@
-import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
+import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type { WindowContentSizeLimits } from "../../renderer/window-frame-contract.ts";
 
 /** A rectangle in desktop pixels. */
@@ -40,9 +40,15 @@ export interface WaylandWindow {
   onContentResize(fn: (width: number, height: number) => void): void;
 }
 
-/** A guest popup (menu, dropdown, tooltip): pixels at a place over every
- *  window, with pointer input in desktop coordinates. */
-export interface WaylandPopupView {
+/** Worker canvas presentation shared by guest windows and popups. */
+interface WaylandCanvasView {
+  scale(): number;
+  transfer(width: number, height: number, due: () => void): CanvasWorkerTransfer;
+  committed(): void;
+}
+
+/** A guest popup above the desktop, with input in desktop coordinates. */
+export interface WaylandPopupView extends WaylandCanvasView {
   /** Where it shows, in desktop pixels. */
   place(rect: WaylandRect): void;
   /** Its picture, at the guest buffer's size. */
@@ -79,7 +85,7 @@ export interface WaylandKeySample {
   };
 }
 
-export interface WaylandSurfaceView {
+export interface WaylandSurfaceView extends WaylandCanvasView {
   readonly clientRect: () => WaylandRect;
   readonly backingSize: () => { readonly width: number; readonly height: number };
   readonly setBacking: (width: number, height: number) => void;

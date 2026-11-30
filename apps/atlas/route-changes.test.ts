@@ -3,6 +3,7 @@ import { MATCH_RULES, type NamedChain } from "./road-match.ts";
 import {
   compareRoutes,
   corridorTiles,
+  longTripChanges,
   milesText,
   minutesText,
   slicePath,
@@ -104,6 +105,17 @@ describe("compareRoutes", () => {
       "2006: 0.6 mi · 1 min via CT 9 Byp; 2000: 1.2 mi · 2 min via River Rd",
     );
     expect(c.rows[0]?.path.length).toBeGreaterThan(1);
+  });
+
+  test("a long trip on either edition compares just the ways taken", () => {
+    const shown = { year: 2006, runs: [main06, bypass] };
+    const other = { year: 1992, runs: [main92, river] };
+    expect(longTripChanges(shown, other, MATCH_RULES)).toBeNull();
+    const long = { ...other, runs: [{ ...main92, meters: 300_000 }, river] };
+    const summary = longTripChanges(shown, long, MATCH_RULES);
+    expect(summary?.waysOnly).toBe(true);
+    expect(summary?.rows.map((r) => r.kind)).toEqual(["different"]);
+    expect(summary?.rows[0]?.detail).toContain("River Rd");
   });
 
   test("the same route on the same roads: no rows", () => {

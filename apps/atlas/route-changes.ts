@@ -66,6 +66,8 @@ export interface RouteChanges {
   shownYear: number;
   otherYear: number;
   rows: ChangeRow[];
+  /** Only route divergences were compared on this trip. */
+  waysOnly?: boolean;
   /** Ruling 5's caveat when the two maps lie on different surveys, else null. */
   note: string | null;
 }
@@ -264,6 +266,84 @@ function nearestAlong(
   return best;
 }
 
+type Span = { on: "shown" | "other"; from: number; to: number };
+
+function differentWays(
+  S: Laid,
+  O: Laid,
+  shownYear: number,
+  otherYear: number,
+  rules: MatchRules,
+  missingSpans: Span[],
+): ChangeRow[] {
+  const rows: ChangeRow[] = [];
+  // Where the routes part with nothing missing inside: a Different way row.
+  const asChains = (L: Laid): MatchChain[] =>
+    L.runs.map((r) => ({ cls: r.cls, identities: [], pts: r.pts }));
+  const sDiv = divergences(S, new ChainIndex(asChains(O)), rules);
+  const oDiv = divergences(O, new ChainIndex(asChains(S)), rules);
+  const used = new Set<number>();
+  const overlaps = (on: "shown" | "other", d: { from: number; to: number }) =>
+    missingSpans.some((m) => m.on === on && m.from < d.to && m.to > d.from);
+  for (const d of sDiv) {
+    const start = pointAt(S, d.from);
+    let pick = -1;
+    let pickD = Infinity;
+    oDiv.forEach((o, k) => {
+      if (used.has(k) || !start) return;
+      const p = pointAt(O, o.from);
+      if (!p) return;
+      const dist = (p[0] - start[0]) ** 2 + (p[1] - start[1]) ** 2;
+      if (dist < pickD) {
+        pickD = dist;
+        pick = k;
+      }
+    });
+    const o = pick >= 0 ? oDiv[pick] : undefined;
+    if (pick >= 0) used.add(pick);
+    if (overlaps("shown", d) || (o && overlaps("other", o))) continue;
+    const here = spanCost(S, d.from, d.to);
+    const there = o ? spanCost(O, o.from, o.to) : null;
+    // Both ways on one road: its two carriageways, or another ramp. No row.
+    if (there && here.road && here.road === there.road) continue;
+    const way = (year: number, c: { meters: number; seconds: number; road: string }) =>
+      `${String(year)}: ${milesText(c.meters)} · ${minutesText(c.seconds)}${c.road ? ` via ${c.road}` : ""}`;
+    rows.push({
+      kind: "different",
+      title: "Different way",
+      detail: there ? `${way(shownYear, here)}; ${way(otherYear, there)}` : way(shownYear, here),
+      at: d.from,
+      to: d.to,
+      tone: "different",
+      path: S.runs.flatMap((r, i) => {
+        const s = atIndex(S.starts, i);
+        const len = atIndex(S.lengths, i);
+        return s + len < d.from || s > d.to ? [] : slicePath(r.pts, d.from - s, d.to - s);
+      }),
+      on: "shown",
+    });
+  }
+
+  return rows;
+}
+
+/** On long trips compare the planned paths directly, without decoding either street corridor. */
+export function longTripChanges(
+  shown: ChangeSide,
+  other: ChangeSide,
+  rules: MatchRules,
+): RouteChanges | null {
+  const long = (s: ChangeSide) => s.runs.reduce((m, r) => m + r.meters, 0) > 150 * MI;
+  if (!long(shown) && !long(other)) return null;
+  return {
+    shownYear: shown.year,
+    otherYear: other.year,
+    waysOnly: true,
+    rows: differentWays(lay(shown.runs), lay(other.runs), shown.year, other.year, rules, []),
+    note: "For trips over 150 mi, Changes shows where the two routes take different ways. Road names and survey geometry can differ between editions.",
+  };
+}
+
 /** The Changes between the shown route and the other year's (see the header). */
 export function compareRoutes(input: CompareInput): RouteChanges {
   const { shown, other, rules } = input;
@@ -289,7 +369,7 @@ export function compareRoutes(input: CompareInput): RouteChanges {
       : `Gone from the ${String(absentYear)} map`;
 
   // The shown route's roads against the other year's chains.
-  const missingSpans: { on: "shown" | "other"; from: number; to: number }[] = [];
+  const missingSpans: Span[] = [];
   S.runs.forEach((run, i) => {
     const base = atIndex(S.starts, i);
     const list = runStretches(run, otherIndex, rules, input.otherChains, {
@@ -376,53 +456,7 @@ export function compareRoutes(input: CompareInput): RouteChanges {
     }
   });
 
-  // Where the routes part with nothing missing inside: a Different way row.
-  const asChains = (L: Laid): MatchChain[] =>
-    L.runs.map((r) => ({ cls: r.cls, identities: [], pts: r.pts }));
-  const sDiv = divergences(S, new ChainIndex(asChains(O)), rules);
-  const oDiv = divergences(O, new ChainIndex(asChains(S)), rules);
-  const used = new Set<number>();
-  const overlaps = (on: "shown" | "other", d: { from: number; to: number }) =>
-    missingSpans.some((m) => m.on === on && m.from < d.to && m.to > d.from);
-  for (const d of sDiv) {
-    const start = pointAt(S, d.from);
-    let pick = -1;
-    let pickD = Infinity;
-    oDiv.forEach((o, k) => {
-      if (used.has(k) || !start) return;
-      const p = pointAt(O, o.from);
-      if (!p) return;
-      const dist = (p[0] - start[0]) ** 2 + (p[1] - start[1]) ** 2;
-      if (dist < pickD) {
-        pickD = dist;
-        pick = k;
-      }
-    });
-    const o = pick >= 0 ? oDiv[pick] : undefined;
-    if (pick >= 0) used.add(pick);
-    if (overlaps("shown", d) || (o && overlaps("other", o))) continue;
-    const here = spanCost(S, d.from, d.to);
-    const there = o ? spanCost(O, o.from, o.to) : null;
-    // Both ways on one road: its two carriageways, or another ramp. No row.
-    if (there && here.road && here.road === there.road) continue;
-    const way = (year: number, c: { meters: number; seconds: number; road: string }) =>
-      `${String(year)}: ${milesText(c.meters)} · ${minutesText(c.seconds)}${c.road ? ` via ${c.road}` : ""}`;
-    rows.push({
-      kind: "different",
-      title: "Different way",
-      detail: there ? `${way(shown.year, here)}; ${way(other.year, there)}` : way(shown.year, here),
-      at: d.from,
-      to: d.to,
-      tone: "different",
-      path: S.runs.flatMap((r, i) => {
-        const s = atIndex(S.starts, i);
-        const len = atIndex(S.lengths, i);
-        return s + len < d.from || s > d.to ? [] : slicePath(r.pts, d.from - s, d.to - s);
-      }),
-      on: "shown",
-    });
-  }
-
+  rows.push(...differentWays(S, O, shown.year, other.year, rules, missingSpans));
   rows.sort((a, b) => a.at - b.at);
   // One row for a road missing across several of its runs.
   const merged: ChangeRow[] = [];

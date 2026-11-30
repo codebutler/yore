@@ -1220,11 +1220,14 @@ export function mountAtlasEngine(
     if (changeAlpha > 0 && layers.route)
       for (const c of changeStrokes) {
         if (c.tone === "different" || c.path.length < 2) continue;
+        const lines = [linePoints(c.path)];
+        // Keep even a short change wider than the route at fit-route zoom.
+        steps.push({ op: "line", lines, ink: "casing", width: 10, alpha: changeAlpha });
         steps.push({
           op: "line",
-          lines: [linePoints(c.path)],
+          lines,
           ink: c.tone === "new" ? "changeNew" : c.tone === "gone" ? "changeGone" : "changeEdit",
-          width: 2.6,
+          width: 7,
           alpha: changeAlpha,
         });
       }

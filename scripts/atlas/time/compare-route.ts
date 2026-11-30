@@ -37,7 +37,7 @@ async function side(iso: string) {
   const res = await planTiger(src, { states: [], cities: [] }, req);
   const planMs = performance.now() - t0;
   const survey = editionById(req.edition)?.survey ?? "original";
-  return { files, res, planMs, survey, reader: await openMatchReader(files) };
+  return { files, res, planMs, survey, reader: () => openMatchReader(files) };
 }
 
 const S = await side(shownIso);

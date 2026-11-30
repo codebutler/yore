@@ -1,4 +1,5 @@
 import type {
+  SqliteDatabase,
   SqliteFileHost,
   SqliteRow,
 } from "../../sdk/system/files/internal/backends/sqlite-host.ts";
@@ -24,6 +25,42 @@ export interface RecordStoreOptions<T> {
   transactionName?: string;
 }
 
+const INIT_TIMEOUT_MS = 5000;
+const INIT_RETRY_INTERVAL_MS = 10;
+
+function initializeStore(database: SqliteDatabase, host: SqliteFileHost, schema: string) {
+  const busyTimeout = database.query("PRAGMA busy_timeout").get()?.timeout;
+  if (typeof busyTimeout !== "number") throw new TypeError("Invalid SQLite busy timeout");
+  // SQLite can skip its busy handler when opening processes both try to
+  // promote a lock to switch to WAL. Give the idempotent WAL/schema setup
+  // one retry budget, then restore the connection's regular write timeout.
+  database.exec("PRAGMA busy_timeout=0");
+  const deadline = performance.now() + INIT_TIMEOUT_MS;
+  let sleeper: Int32Array | undefined;
+  for (;;) {
+    let failure: unknown;
+    try {
+      const mode = database.query("PRAGMA journal_mode=WAL").get()?.journal_mode;
+      if (mode === "wal" || mode === "memory") {
+        database.exec(schema);
+        break;
+      }
+      // A competing opener can also leave the previous journal mode in
+      // effect without raising an SQLite error.
+      failure = new Error(`Could not enable SQLite WAL mode (received ${String(mode)})`);
+    } catch (error) {
+      if (!host.isBusy(error)) throw error;
+      failure = error;
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw failure;
+    sleeper ??= new Int32Array(new SharedArrayBuffer(4));
+    Atomics.wait(sleeper, 0, 0, Math.min(remaining, INIT_RETRY_INTERVAL_MS));
+    if (performance.now() >= deadline) throw failure;
+  }
+  database.exec(`PRAGMA busy_timeout=${String(busyTimeout)}`);
+}
+
 export function createSqliteRecordStore<T>(
   options: RecordStoreOptions<T> & { host: SqliteFileHost },
 ) {
@@ -37,12 +74,20 @@ export function createSqliteRecordStore<T>(
   const within = scope.length ? ` WHERE ${scope.map((key) => `${key}=?`).join(" AND ")}` : "";
   const database = options.host.open(options.path, { create: true });
   try {
-    database.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS ${table} (
+    initializeStore(
+      database,
+      options.host,
+      `CREATE TABLE IF NOT EXISTS ${table} (
       ${keys.map((key) => `${key} TEXT NOT NULL`).join(",")},
       ${encoding ? "encoding TEXT NOT NULL," : ""}
-      value ${options.valueType} NOT NULL, PRIMARY KEY(${keys.join(",")}))`);
+      value ${options.valueType} NOT NULL, PRIMARY KEY(${keys.join(",")}))`,
+    );
   } catch (error) {
-    database.close();
+    try {
+      database.close();
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], `${options.name} initialization and close failed`);
+    }
     throw error;
   }
   const get = database.query(

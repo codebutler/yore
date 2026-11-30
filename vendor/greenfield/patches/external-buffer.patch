@@ -1,0 +1,31 @@
+--- a/packages/compositor/src/ImageBitmapBuffer.ts
++++ b/packages/compositor/src/ImageBitmapBuffer.ts
+@@ -66,6 +66,10 @@
+     return new ImageBitmapBuffer(resource, imageBitmap)
+   }
+
++  private holds = 1
++  private readonly drop = () => {
++    if (--this.holds === 0) this.imageBitmap.close()
++  }
+   private readonly contents: ImageBitmapBufferContents
+   released = false
+
+@@ -73,15 +77,16 @@
+     readonly resource: WlBufferResource,
+     readonly imageBitmap: ImageBitmap,
+   ) {
++    resource.addDestroyListener(this.drop)
+     this.contents = {
+       contentSerial: 0,
+       mimeType: 'image/bitmap',
+       size: { width: imageBitmap.width, height: imageBitmap.height } as const,
+       pixelContent: imageBitmap,
++      retain: () => { ++this.holds; return this.drop },
+     } as const
+   }
+
+   destroy(resource: WlBufferResource): void {
+-    this.imageBitmap.close()
+     resource.destroy()
+   }

@@ -46,6 +46,7 @@ import {
   type GreenfieldCommand,
   type GreenfieldEvent,
   type WaylandGuestFd,
+  type WaylandInputFd,
   type WaylandSurfaceContent,
   type WaylandSurfaceRef,
 } from "./greenfield-protocol.ts";
@@ -112,7 +113,7 @@ export type WaylandCompositor = {
   /** Place the next X11 tray menu next to the host icon that opened it. */
   expectTrayPopup: (x: number, y: number) => void;
   destroyGuestClient: (clientId: number | string) => void;
-  feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: WaylandGuestFd[]) => void;
+  feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: WaylandInputFd[]) => void;
   setPushIn: (
     fn: ((clientId: string | number, bytes: Uint8Array, fds?: WaylandGuestFd[]) => void) | null,
   ) => void;
@@ -1270,12 +1271,16 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   function feedFromGuest(
     clientId: number | string,
     buffer: Uint8Array,
-    fds: WaylandGuestFd[] = [],
+    fds: WaylandInputFd[] = [],
   ) {
     // Greenfield reads the wire as u32 words: copy into a fresh aligned buffer.
     const words = new Uint32Array(Math.ceil(buffer.byteLength / 4));
     new Uint8Array(words.buffer).set(buffer);
-    send({ type: "feed", clientId: String(clientId), buffer: words, fds }, [words.buffer]);
+    const transfer: Transferable[] = [words.buffer];
+    for (const fd of fds) {
+      if (typeof ImageBitmap !== "undefined" && fd instanceof ImageBitmap) transfer.push(fd);
+    }
+    send({ type: "feed", clientId: String(clientId), buffer: words, fds }, transfer);
   }
 
   // The guest closed a ctx vfd (its Wayland client exited, from a window's ×

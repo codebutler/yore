@@ -8,7 +8,10 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-11-29. Browser Wayland surfaces now bind their window canvas to
+> **Last updated:** 2026-11-29. Browser GPU producers can transfer ImageBitmap
+> fds through the Wayland wire bridge. See [External GPU buffers](#external-gpu-buffers).
+>
+> 2026-11-29. Browser Wayland surfaces now bind their window canvas to
 > the Greenfield worker. It draws from the guest shm bitmap and repaints damaged
 > rectangles for consecutive unscaled frames. Browser Skia receives worker canvas
 > commits. Native CanvasKit uses its readable RGBA backing. Enable
@@ -1194,3 +1197,55 @@ The `docs/linux.md §N` references scattered through the code resolve to:
 | §16 | Status at a glance (phasing) |
 | §16.1 | Testing (headless) |
 | §19 | `protocol.js` (9P2000.L codec) |
+
+## External GPU buffers
+
+A browser engine adapter can pass an ImageBitmap in the fd list of
+`feedFromGuest(clientId, bytes, fds)`. The wire global is Greenfield's
+`web_bitmapbuf_factory` v1. Its `create_buffer(new_id wl_buffer, fd bitmap)`
+request consumes one handle. The client attaches that buffer to its real
+`wl_surface`, damages it and commits normally. The fd occupies no wire
+words. The adapter must transfer ownership at each worker hop and supply a
+fresh snapshot for a new buffer. Ordinary shm views and pipes keep their
+existing representation.
+
+The Greenfield worker retains the current picture across mounting, deferred
+Skia frame callbacks, buffer destruction and rescaling. Superseding a frame
+or removing a surface drops the shell reference. Destroying the resource
+or disconnecting drops the buffer reference. The last reference closes the
+bitmap. The worker draws into the window's OffscreenCanvas. DOM presents
+that canvas directly. Browser Skia receives the usual worker frame snapshot.
+The hidden Greenfield scene still has its stub GL context. Neither renderer
+needs a JavaScript pixel array for an external bitmap.
+
+**Guest protocol design.** For a Linux fd carrying a virtio-gpu resource,
+the proposed Yore guest global is `yore_external_buffer_manager_v1`,
+with `create_buffer(new_id wl_buffer, fd resource)`. An engine adapter maps
+the guest global to the host factory and resolves the fd against the client's
+GPU device resource table when exporting the completed render. The guest fd
+must name a supported single-plane color resource, with its producer fence
+satisfied. Resource IDs are scoped to the device/context. The fd can be a
+virtio-wl dmabuf-as-resource export. A host address or an arbitrary integer
+alone is insufficient. nix-wasm's future virtio-gpu/virgl worker would
+snapshot its completed color target and transfer the handle alongside that
+request. unkernel's `wland_external_buffer_manager_v1` adapter could use its
+existing ImageBitmap export and translate its buffer creation to the same
+factory. Each adapter preserves the guest's client and wl_buffer object IDs,
+ordering, release events and disconnect boundary. Guest globals, dmabuf
+import, fences and Mesa drivers remain engine integration work.
+
+**Reproduce in a fresh desktop profile** with no guest running (the test owns
+the compositor's guest reply sink). Open the desktop once with
+`?user=gpu-demo&saver=0&welcome=0` and again with `&renderer=skia`. Run
+the following in each using the pinned agent-browser's eval. Inspect the
+navy window with an orange upper-left corner, a purple lower-right corner,
+and a moving green bar. Worker traces report commit-to-draw, and on Skia
+commit-to-desktop-callback. The shell logs its RGBA transfer byte count.
+
+```js
+localStorage.setItem("yore.linux.wlPixelDebug", "1");
+const { runGpuClient } = await import("./scripts/linux-demo/gpu-buffers.ts");
+const client = await runGpuClient(120);
+// After inspecting the final frame:
+client.close();
+```

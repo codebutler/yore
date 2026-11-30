@@ -664,13 +664,9 @@ async function answer(m: Request): Promise<void> {
     if (m.type === "changes") {
       const t0 = performance.now();
       const { shown, other } = m.req;
-      const [shownReader, otherReader] = await Promise.all([
-        matchReader(shown.edition),
-        matchReader(other.edition),
-      ]);
       const result = await changesBetween(
-        { ...shown, reader: shownReader },
-        { ...other, reader: otherReader },
+        { ...shown, reader: () => matchReader(shown.edition) },
+        { ...other, reader: () => matchReader(other.edition) },
       );
       scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
       return;

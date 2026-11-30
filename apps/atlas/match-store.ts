@@ -12,6 +12,7 @@ import type { Survey } from "./catalog.ts";
 import { acrossSurveys, rulesFor, type NamedChain } from "./road-match.ts";
 import {
   compareRoutes,
+  longTripChanges,
   corridorTiles,
   type ChangeSide,
   type RouteChanges,
@@ -42,17 +43,19 @@ export interface MatchSide {
   year: number;
   survey: Survey;
   runs: readonly RouteRun[];
-  reader: TileReader;
+  reader(): Promise<TileReader>;
 }
 
 /** The Changes between two years' routes, each matched against the other's chains. */
 export async function changesBetween(shown: MatchSide, other: MatchSide): Promise<RouteChanges> {
   const rules = rulesFor(shown.survey, other.survey);
+  const summary = longTripChanges(shown, other, rules);
+  if (summary) return summary;
   // Chains a tolerance and a little beyond away still cover a sample.
   const tiles = corridorTiles([shown.runs, other.runs], rules.meters + 40);
   const [shownChains, otherChains] = await Promise.all([
-    chainsIn(shown.reader, tiles),
-    chainsIn(other.reader, tiles),
+    shown.reader().then((r) => chainsIn(r, tiles)),
+    other.reader().then((r) => chainsIn(r, tiles)),
   ]);
   const side = (s: MatchSide): ChangeSide => ({ year: s.year, runs: s.runs });
   return compareRoutes({

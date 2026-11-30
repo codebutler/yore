@@ -402,7 +402,9 @@ before it, and that year's route is the dashed one. The changed stretches
 are tinted on the map and on the strip map's band: green where only the
 newer map has the road, red where only the older one does, and blue where
 the road was renamed, renumbered or reclassified. A tick beside the band
-marks where the other year's route went its own way.
+marks where the other year's route went its own way. For trips over 150 mi,
+Changes summarizes those different ways with each route’s main road, distance
+and driving time.
 
 ## The map's right-click menu
 

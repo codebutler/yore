@@ -363,6 +363,13 @@ describe("assembleShpCounty strict paths", () => {
     expect(lat - 21_978_900).toBeLessThan(-3000);
   });
 
+  test("a Guam 1963 EDGES projection transforms road vertices using the regional grid", () => {
+    const prj = OLD_HAWAIIAN.replaceAll("Old_Hawaiian", "Guam_1963");
+    const result = run(build([{ tlid: 10, parts: [[144.75, 13.475, 144.751, 13.476]] }], { prj }));
+    expect(result.stats.quirks["datum-guam-1963"]).toBe(1);
+    expect(result.chains[0]?.pts[0]).toEqual([144752421, 13476430]);
+  });
+
   test("an Old Hawaiian point outside the Hawaii grid throws", () => {
     expect(() => run(build([{ tlid: 10 }], { prj: OLD_HAWAIIAN }))).toThrow(
       /outside the Old Hawaiian grid/,

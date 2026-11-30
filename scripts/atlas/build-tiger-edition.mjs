@@ -41,6 +41,7 @@
 //     [--cache <dir>] [--work <dir>]
 //
 //   --states all     every state and DC (≈3,200 counties; the CI path)
+//   --states all,60,66,69,72,78   also build the five inhabited territories
 //   --dp-meters N    the street pass's Douglas–Peucker
 //                    tolerance, meters (default: the year row's `dpMeters`
 //                    for a shapefile year, STREET_DP_METERS for a record
@@ -107,7 +108,7 @@ import {
   peakRssMb,
   sampleRss,
 } from "./tiger/disc.ts";
-import { assembleShpCounty, readShpNames } from "./tiger/county-shp.ts";
+import { assembleShpCounty, readShpNames, UNDEFINED_PRJ } from "./tiger/county-shp.ts";
 import { shpStateCountyPath } from "./tiger/shp-paths.ts";
 import { STREET_DP_METERS } from "./tiger/quantize.ts";
 import { SHP_YEARS, isShpYear, shpYear } from "./tiger/shp-years.ts";
@@ -115,7 +116,8 @@ import { memProbe } from "./tiger/mem-debug.ts";
 import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 import { RELEASE_TYPES } from "./tiger/layouts.ts";
 import { recordFileName } from "./tiger/reader.ts";
-import { ALL_STATES, stateName } from "./tiger/states.ts";
+import { unknownIslandDatum } from "./tiger/datum.ts";
+import { buildStates } from "./tiger/states.ts";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
@@ -256,8 +258,7 @@ async function main() {
   }
   const allowOversize = argv.includes("--allow-oversize");
   const tools = { xorriso: xorrisoVersion() };
-  const states = statesArg === "all" ? [...ALL_STATES] : statesArg.split(",");
-  for (const st of states) stateName(st); // throws on a code that is not a state
+  const states = buildStates(statesArg);
   const keepWork = argv.includes("--keep-work");
   const cache = arg("--cache", "");
   const out = arg(
@@ -338,6 +339,8 @@ async function main() {
   /** Every county built, `{st, c}` with `c` the five-digit FIPS. */
   /** @type {{st: string, c: string}[]} */
   const tasks = [];
+  /** Counties with no documented local datum, listed in both metadata records. @type {string[]} */
+  const datumGaps = [];
   /** Per-state names a shapefile county reads (place, county subdivision, county). */
   /** @type {Map<string, ShpNames>} */
   const shpNames = new Map();
@@ -354,6 +357,13 @@ async function main() {
       logp(
         `[${String(year)}]   ${String(done)}/${String(tasks.length)} counties; rss ${mb(sampleRss())}`,
       );
+  };
+
+  /** @param {string} county */
+  const omitUnknownDatum = (county) => {
+    datumGaps.push(county);
+    logp(`[${String(year)}] ${county}: omitted, unknown local datum`);
+    countyDone();
   };
 
   // A record year: list every county, and for 1992 read every state's NAM,
@@ -381,6 +391,7 @@ async function main() {
 
     await elapsed("county pass", () =>
       pool(tasks, POOL, async ({ st, c }) => {
+        if (unknownIslandDatum(c)) return omitUnknownDatum(c);
         // A rejection page or a truncated body (HTTP 200) is no zip with an RT1:
         // drop it and fetch again past the edge cache. A county still without
         // one after the tries fails the build here, naming it.
@@ -495,6 +506,7 @@ async function main() {
           prj: (await text(e.zip, `${e.stem}.prj`)) ?? "(no .prj)",
         };
         dropZip(e.zip);
+        if (unknownIslandDatum(c) && edges.prj.trim() === UNDEFINED_PRJ) return omitUnknownDatum(c);
         /** @type {ShpCountyFiles} */
         const files = {
           edges,
@@ -559,7 +571,11 @@ async function main() {
     classes: r.classes,
     ...(shp ? { codes: /** @type {const} */ ("mtfcc") } : {}),
   });
-  writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
+  const coverage = datumGaps.length ? { datumGaps: datumGaps.sort() } : {};
+  writeFileSync(
+    join(disc, "meta.json"),
+    gzip(new TextEncoder().encode(JSON.stringify({ ...meta, ...coverage }))),
+  );
   /** The parts and counts in `<iso>.json`. */
   const made = {
     parts: r.parts,
@@ -629,7 +645,8 @@ async function main() {
     sha256,
     parts: made.parts,
     counts: sortKeys({
-      counties: tasks.length,
+      counties: tasks.length - datumGaps.length,
+      ...coverage,
       ...totals,
       ...(Object.keys(quirks).length ? { quirks } : {}),
       ...(Object.keys(archiveGaps).length ? { archiveGaps } : {}),

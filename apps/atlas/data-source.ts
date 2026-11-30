@@ -332,8 +332,12 @@ async function loadStreetDisc(
     undefined,
     { debug: storage.getBool("yore.atlas.streetDebug") },
   );
+  const hasTerritories = t.states.some((st) => Number(st) >= 60);
   return {
-    bbox: land.bbox,
+    // Keep the national overview for existing discs. A disc with territory roads
+    // extends beyond it, so Home fits the bounds recorded by its builder.
+    bbox: hasTerritories ? mapBounds(meta.bbox) : land.bbox,
+    ...(hasTerritories && land.world ? { world: land.world } : {}),
     states: land.states,
     lakes: land.lakes,
     towns: land.towns,

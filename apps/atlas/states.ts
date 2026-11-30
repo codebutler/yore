@@ -2,7 +2,7 @@
 // US state names and their postal abbreviations. A leaf: Find's index and
 // the TIGER address parser both read it.
 
-/** State name → postal abbreviation (50 states, DC and Puerto Rico). */
+/** State name → postal abbreviation (50 states, DC and the five inhabited territories). */
 export const STATE_ABBR: Readonly<Record<string, string>> = {
   Alabama: "AL",
   Alaska: "AK",
@@ -55,10 +55,14 @@ export const STATE_ABBR: Readonly<Record<string, string>> = {
   "West Virginia": "WV",
   Wisconsin: "WI",
   Wyoming: "WY",
+  "American Samoa": "AS",
+  Guam: "GU",
+  "Northern Mariana Islands": "MP",
   "Puerto Rico": "PR",
+  "U.S. Virgin Islands": "VI",
 };
 
-/** State FIPS code → name: the 50 states and DC (TIGER files key states by FIPS). */
+/** State FIPS code → name: states, DC and inhabited territories (TIGER files key states by FIPS). */
 export const STATE_FIPS: Readonly<Record<string, string>> = {
   "01": "Alabama",
   "02": "Alaska",
@@ -111,4 +115,9 @@ export const STATE_FIPS: Readonly<Record<string, string>> = {
   "54": "West Virginia",
   "55": "Wisconsin",
   "56": "Wyoming",
+  "60": "American Samoa",
+  "66": "Guam",
+  "69": "Northern Mariana Islands",
+  "72": "Puerto Rico",
+  "78": "U.S. Virgin Islands",
 };

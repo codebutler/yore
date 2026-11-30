@@ -254,8 +254,8 @@ describe("listed years (UChicago-first)", () => {
     const dirs = stateDirs(names, 2002);
     expect(dirs.get("02")).toBe("02_AK/");
     expect(dirs.get("01")).toBe("01_al/");
-    expect(dirs.has("60")).toBe(false);
-    expect(dirs.size).toBe(ALL_STATES.length);
+    expect(dirs.get("60")).toBe("60_AS/");
+    expect(dirs.size).toBe(ALL_STATES.length + 1);
     expect(() => stateDirs(["01_al/"], 2002)).toThrow(/no directory for 02/);
     const real = (file: string, prefix: string) =>
       parseListing(
@@ -267,9 +267,10 @@ describe("listed years (UChicago-first)", () => {
     );
     const y1999 = stateDirs(real("uchicago-root-1999.json", "tiger/TIGER1999/"), 1999);
     expect(y1999.get("09")).toBe("CT/");
-    expect(y1999.size).toBe(ALL_STATES.length); // PR, UM, AS… ignored
+    expect(y1999.get("72")).toBe("PR/");
+    expect(y1999.has("74")).toBe(false);
     expect(stateFips("ct")).toBe("09");
-    expect(() => stateFips("PR")).toThrow();
+    expect(stateFips("PR")).toBe("72");
   });
 
   test("county archives, the oracle's sample and the mirror's volume", () => {

@@ -1,6 +1,6 @@
 # Atlas
 
-A road atlas of the United States: find places, plan a trip with any number
+The built-in map shows country outlines, capitals and major cities worldwide from Natural Earth. US road editions add highways and streets for their year. Find places, plan a trip with any number
 of stops, read it as a strip map and a table of steps, and mark the map with
 pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail

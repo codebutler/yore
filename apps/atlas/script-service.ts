@@ -103,9 +103,10 @@ export function placesFor(
   query: string,
   address?: AddressAnswer | null,
   former: FormerAnswer | null = null,
+  regional: FormerAnswer | null = null,
 ): AtlasPlace[] {
   const out: AtlasPlace[] = [];
-  for (const g of search(index, query, FIND_LIMIT, former).groups)
+  for (const g of search(index, query, FIND_LIMIT, former, null, null, regional).groups)
     for (const h of g.items) out.push(placeValue(h, KINDS[g.kind]));
   if (address?.kind === "hits") for (const h of address.hits) out.push(placeValue(h, "address"));
   return out;
@@ -247,7 +248,7 @@ export interface WindowTargetDeps {
     places: Pick<PlacesClient, "search"> | null;
     businesses: Pick<BusinessesClient, "search"> | null;
   };
-  routeClient: Pick<RouteClient, "plan" | "address" | "former" | "cancel">;
+  routeClient: Pick<RouteClient, "plan" | "address" | "former" | "regionalStreets" | "cancel">;
   readonly trip: () => TripSettings;
   readonly now: () => number;
   readonly pins: () => readonly TripPin[];
@@ -282,9 +283,9 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
       signal?.removeEventListener("abort", drop);
     }
   };
-  /** The history disc's former places for `query`, searched in the worker in
-   *  a lane of its own: null without them (or when the query was dropped). */
-  const formerPlaces = async (
+  /** Query a worker-owned name index in this script's own cancellation lane. */
+  const workerNames = async (
+    edition: string | undefined,
     query: string,
     signal?: AbortSignal,
   ): Promise<FormerAnswer | null> => {
@@ -294,7 +295,9 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
     };
     signal?.addEventListener("abort", drop, { once: true });
     try {
-      const a = await deps.routeClient.former(query, FIND_LIMIT, own);
+      const a = edition
+        ? await deps.routeClient.regionalStreets(edition, query, FIND_LIMIT, own)
+        : await deps.routeClient.former(query, FIND_LIMIT, own);
       return a && !isSuperseded(a) ? a : null;
     } finally {
       signal?.removeEventListener("abort", drop);
@@ -311,11 +314,12 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
       ended(signal);
       const { center, year, places, businesses } = deps.findOverlays();
       const request = { query: q, limit: FIND_LIMIT, center, year };
-      const [found, former, placeMatches, businessMatches] = await Promise.all([
+      const [found, former, regional, placeMatches, businessMatches] = await Promise.all([
         looksLikeAddress(q, deps.edition() === "atlas-europe-2005")
           ? address(deps.edition(), q, signal)
           : null,
-        formerPlaces(q, signal),
+        workerNames(undefined, q, signal),
+        index.regionalEdition ? workerNames(index.regionalEdition, q, signal) : null,
         places?.search(request, false).catch((err: unknown) => {
           console.warn("atlas: the Places search failed", err);
           return null;
@@ -329,7 +333,7 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
       ]);
       ended(signal);
       return [
-        ...placesFor(index, q, found, former),
+        ...placesFor(index, q, found, former, regional),
         ...(placeMatches?.hits.map((hit) => placeValue(hit, "place")) ?? []),
         ...(businessMatches?.hits.map((hit) => placeValue(hit, "business", hit.years)) ?? []),
       ];

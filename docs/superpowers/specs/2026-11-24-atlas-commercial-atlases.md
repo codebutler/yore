@@ -724,3 +724,35 @@ The 2026-11-30 query returned all 498 matching sections. The comparison
 uses every vertex of these modern on- and off-ramps as an independent
 control for the 2005 survey. Run
 `bun scripts/atlas/mappoint/europe-topology.ts <MAD directory> <ramps.geojson>`.
+
+### Building and checking the full Europe 2005 edition
+
+On the owner's MapPoint Europe 2006 DVD, the English European data directory
+contains `EUR_CD.mad` and `EUR_HD.mad`. The builder checks both SHA-256
+digests before reading the survey. Run the verifier, builder and installed
+layout reader with Bun and xorriso available.
+
+```sh
+bun scripts/atlas/mappoint/verify.ts "$mad_dir" EUR
+bun scripts/atlas/build-mappoint-edition.ts "$mad_dir" atlas-europe-2005.iso
+bun scripts/atlas/mappoint/europe-disc-check.ts atlas-europe-2005.iso
+```
+
+Append `--fixture` to the builder command to reproduce the Amsterdam–Utrecht
+window. The checker compares the file size, hash, total chains and localities
+with the build report, then opens the survey using the same street and Find
+readers as Atlas. It checks which street Enter selects for Damrak and reads
+both draw classes back from its home tile.
+
+The full name file contains 4,073,959 distinct street and district pairs.
+Its 170,868,619 gzip bytes expand to 736,549,128 UTF-8 bytes. Atlas streams
+the JSON array through the routing worker in batches. It keeps coordinates
+in numeric pages and sends the matching rows back to Find and Wren. A
+headless run during the build took 36 seconds to open the name index and
+0.59 seconds to find Damrak among 81 matching streets. Single-letter
+`D` returned the first 50 of 1,949,297 street matches in 0.30 seconds.
+
+All 16 street countries fit on one 470,220,800-byte CD image (448.44 MiB).
+The writer produced 14,908,193 chains, 9,342,461 with names, and 272,686
+locality records. SHA-256 of the edition without house-number ranges is
+`b103d57279c922bb5f9cb0f03dfe88cf7277659e344650d415de6235c1c94d48`.

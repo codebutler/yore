@@ -10,7 +10,7 @@ summary: >
   and leaves directions disabled.
 ---
 
-Type **Damrak** into Atlas with Europe 2005 installed and Find offers three
+Type **Damrak** into the Amsterdam–Utrecht slice and Find offers three
 streets. Damraklaan lies southeast of Amsterdam. Damraksteeg is a side
 street. The exact hit takes you to Damrak, where the map records two
 ten-vertex lines under the same name. One has arterial styling and one has
@@ -47,3 +47,9 @@ with 498 on- and off-ramp sections from the Dutch road register. Sixteen
 had a ramp within 300 metres. Atlas requires 90%. A search result can
 take you to Damrak with considerably more confidence than these lines
 can tell you how to drive there.
+
+Across the full survey, the same search reaches just over four million
+street names and districts. The name list alone expands to 737 MB, too
+large for a single string in Chromium. Atlas now reads it in batches in
+a worker and returns the visible matches. The entire 16-country edition,
+including 14.9 million road chains, fits on one 448 MiB disc.

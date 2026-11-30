@@ -880,14 +880,20 @@ export class TigerDiscBuild {
         });
     const addressEntries: Record<string, number> = {};
     let address = 0;
+    const emptyShard = new AddressShard3Builder().finish(deflateRaw9);
     for (const st of addressStates) {
       const path = join(addrDir, `${st}.ndjson`);
+      if (!addrLedger.appended(path)) {
+        addressEntries[st] = 0;
+        writeFileSync(join(disc, "address", st + ".bin"), emptyShard);
+        address += emptyShard.length;
+        continue;
+      }
       const shard = this.clock.time("address shards", () => {
         const builder = new AddressShard3Builder();
-        if (addrLedger.appended(path))
-          addrLedger.forEachLine(path, (l) => {
-            builder.add(JSON.parse(l) as AddressPosting);
-          });
+        addrLedger.forEachLine(path, (l) => {
+          builder.add(JSON.parse(l) as AddressPosting);
+        });
         addressEntries[st] = builder.count;
         sampleRss();
         memProbe(`address ${st}: ${String(builder.count)} ranges read`);

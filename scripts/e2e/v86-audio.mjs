@@ -1,4 +1,4 @@
-import { installBrowserInspection } from "./lib/browser-inspection.mjs";
+import { waitForGuestCanvas, vmWindow } from "./lib/machines-window.mjs";
 // v86-audio.mjs — end-to-end proof of the v86 audio bus mirror (#727): the
 // worker's SB16/PC-speaker bus events reach the main-thread v86-audio-bridge.
 //
@@ -42,7 +42,6 @@ await suppressBootWindows(page);
 // The bridge's [machines-audio] lines are the assertion channel.
 /** @type {string[]} */
 const audioLog = [];
-await page.addInitScript(installBrowserInspection);
 page.on("console", (m) => {
   const t = m.text();
   if (t.startsWith("[machines-audio]")) {
@@ -94,18 +93,7 @@ await page.evaluate(async (imageUrl) => {
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E FreeDOS").first().click();
 await manager.getByText("Start", { exact: true }).click();
-await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
-await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    window.__pcE2E?.root(w)?.querySelector("canvas"),
-  );
-  if (!vm) throw new Error("no canvas in VM window");
-  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
-  if (!(vm instanceof HTMLElement) || !mountedCanvas)
-    throw new Error("VM window/canvas is missing");
-  window.__vmWin = vm;
-  window.__vmCanvas = mountedCanvas;
-});
+await waitForGuestCanvas(page, 30_000);
 console.log("v86 worker constructed; waiting for FreeDOS boot…");
 
 // Wait for the console to settle at the DOS prompt (canvas-hash settle, the
@@ -165,7 +153,7 @@ while (Date.now() < deadline) {
   if (sawOn) break;
   await page.waitForTimeout(500);
 }
-const vmWin = page.locator('.yore-window[app="machines"]').last();
+const vmWin = vmWindow(page);
 await vmWin.screenshot({ path: `${SHOT_DIR}/v86-audio-freedos.png` });
 if (!sawOn) {
   fail(

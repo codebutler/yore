@@ -2,7 +2,7 @@
 // bridge + the DHCP guest lease (#658).
 //
 // Boots the vendored riscv64 busybox guest in the TinyEMU backend (all assets
-// local — nothing streams), then types commands into the guest's xterm console
+// local — nothing streams), then types commands into the guest's terminal
 // and verifies their effects host-side THROUGH the 9P mount itself:
 //   1. /mnt/yore is mounted with trans=virtio on the "yorevfs" tag (native path,
 //      no network involved) — proven from the guest's /proc/mounts
@@ -14,6 +14,7 @@
 // Usage: node scripts/e2e/tinyemu-9p.mjs [port]
 // (expects dev-server.py already running on the port; default 8934)
 
+import { vmWindow } from "./lib/machines-window.mjs";
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
@@ -84,8 +85,7 @@ const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E TinyEMU").first().click();
 await manager.getByText("Start", { exact: true }).click();
 
-// The VM window mounts the xterm terminal in its shadow root.
-const term = page.locator('.yore-window[app="machines"] .xterm');
+const term = vmWindow(page).locator('canvas:visible:has(+ textarea[aria-label="Terminal input"])');
 await term.waitFor({ timeout: 30_000 });
 console.log("tinyemu worker constructed; waiting for guest boot…");
 
@@ -94,7 +94,7 @@ console.log("tinyemu worker constructed; waiting for guest boot…");
 // through the mount and polling the host VFS until it lands. The probe doubles
 // as the "shell is up AND /mnt/yore is mounted" gate.
 await page.waitForTimeout(4000);
-await term.click(); // activate the VM window; xterm's textarea takes the keys
+await term.click(); // activate the VM window; the terminal input takes the keys
 /** @param {string} cmd @param {number} [settleMs] */
 async function guestRun(cmd, settleMs = 800) {
   await page.keyboard.type(cmd, { delay: 12 });
@@ -171,7 +171,7 @@ console.log(`OK: DHCP lease from the pool → eth0 = ${String(lease)}`);
 // ── 7. screenshot + cleanup ─────────────────────────────────────────────────
 await guestRun("mount | grep 9p; ifconfig eth0 | grep inet", 1200);
 await page.waitForTimeout(800);
-const vmWin = page.locator('.yore-window[app="machines"]').last();
+const vmWin = vmWindow(page);
 await vmWin.screenshot({ path: `${SHOT_DIR}/tinyemu-9p-verified.png` });
 await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");

@@ -1,5 +1,5 @@
 /** @import {getStatus} from "../../sdk/system/vnet.ts" */
-import { installBrowserInspection } from "./lib/browser-inspection.mjs";
+import { waitForGuestCanvas } from "./lib/machines-window.mjs";
 // machines-guest-services.mjs — end-to-end proof of Machines guest/host
 // integration over the virtual LAN (sdk/system/vnet/internal/guest-services.js).
 //
@@ -58,13 +58,12 @@ const page = await browser.newPage({
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
-await page.addInitScript(installBrowserInspection);
 page.on("console", (m) => {
   const t = m.text();
   if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
 });
-await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/?user=E2E&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 // This e2e loads .ts modules (apps/machines/store.ts + index.ts) below, which
 // the sw.js transpiler only serves once it CONTROLS the page. The app registers
 // sw.js at boot, but it doesn't always claim the page before we get here in
@@ -83,7 +82,7 @@ await page.evaluate(async () => {
 });
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
-await page.waitForTimeout(1500);
+await page.evaluate(() => import("/shell/main.ts"));
 
 // ── 1. vnet up + services listening ─────────────────────────────────────────
 // Same race as qemu-vnet.mjs: the 9P + /Ctl listeners register asynchronously
@@ -146,19 +145,7 @@ await page.evaluate(async (imageUrl) => {
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E Buildroot").first().click();
 await manager.getByText("Start", { exact: true }).click();
-// The VM window mounts with the guest canvas in its shadow root.
-await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
-await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    window.__pcE2E?.root(w)?.querySelector("canvas"),
-  );
-  if (!vm) throw new Error("no canvas in VM window");
-  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
-  if (!(vm instanceof HTMLElement) || !mountedCanvas)
-    throw new Error("VM window/canvas is missing");
-  window.__vmWin = vm;
-  window.__vmCanvas = mountedCanvas;
-});
+const canvas = await waitForGuestCanvas(page, 30_000);
 console.log("v86 worker constructed; waiting for guest boot…");
 
 // Wait for the console to settle (buildroot boots to an autologin shell).
@@ -192,7 +179,6 @@ while (Date.now() < bootDeadline) {
 }
 if (!settled) fail("guest console never settled (boot timeout)");
 await page.waitForTimeout(2000);
-const canvas = page.locator("canvas").last();
 await canvas.screenshot({ path: `${SHOT_DIR}/guest-booted.png` });
 console.log("guest console settled; screenshot: guest-booted.png");
 

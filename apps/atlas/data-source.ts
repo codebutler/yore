@@ -181,7 +181,7 @@ export function getMapChoice(): MapChoice {
 
 /** Remembers the user's map choice (their pick in Layers). */
 export function setMapChoice(c: MapChoice): void {
-  writeSetting(MAP_KEY, JSON.stringify({ map: c.map, year: c.year }));
+  writeSetting(MAP_KEY, JSON.stringify(c));
 }
 
 // STOPGAP: the packages service keeps installed discs in its data folder

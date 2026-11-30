@@ -331,6 +331,25 @@ export const ALTERNATE_EDITIONS: readonly EditionSpec[] = Object.freeze([
     ),
     mapLabel: "1997 Highways (NHPN)",
   }),
+  Object.freeze({
+    id: "atlas-1997-trip",
+    year: 1997,
+    label: "1997 Trip Planner",
+    kind: "expedia",
+    source: "Microsoft Expedia Trip Planner 98",
+    publisher: "Microsoft",
+    released: "Data August 1997",
+    datum: "NAD83",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "50 states and DC",
+    note: "The August 1997 Trip Planner map shows named highways across all 50 states and DC. Some freeway overpasses share a junction with the road below.",
+    noDirections:
+      "Trip Planner joins some roads at overpasses. Choose 1997 Highways (NHPN) for directions.",
+    mapLabel: "1997 Highways (Trip Planner)",
+  }),
 ]);
 
 /** Every edition, defaults and alternates, ascending by year. */
@@ -407,7 +426,9 @@ export function editionDescription(e: EditionSpec): string {
       : e.kind === "dime"
         ? "GBF/DIME"
         : e.kind === "expedia"
-          ? "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
+          ? e.detail === "major"
+            ? e.source
+            : "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
           : e.kind === "tiger-ghp"
             ? "TIGER/Line, as a 1996 geocoder kept it"
             : e.kind === "tiger-shp"

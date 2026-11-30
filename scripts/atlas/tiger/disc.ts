@@ -670,6 +670,7 @@ export class TigerDiscBuild {
     disc: string,
     states: string[],
     log: (msg: string) => void = () => {},
+    keepTlids = false,
   ): StreetResult {
     const routing = this.#routing;
     for (const d of routing ? ["routing", "find", "address"] : ["find", "address"])
@@ -692,7 +693,7 @@ export class TigerDiscBuild {
     const pass = this.clock.time("street passes (merge + layer + home tiles)", () =>
       runStreetBuckets(
         fileBuckets(join(this.#work, "buckets"), this.#buckets),
-        { ...this.#o, classes, dpMeters: this.#dpMeters, junctions: this.#junctions },
+        { ...this.#o, classes, dpMeters: this.#dpMeters, junctions: this.#junctions, keepTlids },
         {
           tile: (index, tx, ty, block, chains, reachE, reachN) => {
             writer.tile(index, tx, ty, block, chains, reachE, reachN);

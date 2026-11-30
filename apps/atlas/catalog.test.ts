@@ -35,17 +35,22 @@ describe("the edition catalog", () => {
     for (const e of ALL_EDITIONS) {
       // A year's second map (1997 Streets) has its own title and volume.
       // (Joliet keeps 16 characters of a volume id, which names the mount.)
-      const second = e.id !== `atlas-${String(e.year)}`;
+      const trip = e.id === "atlas-1997-trip";
+      const second = e.id.endsWith("-streets");
       expect(getPackage(e.id)).toMatchObject({
         channel: true,
         isoName: `${e.id}.iso`,
-        title: `Atlas USA ${String(e.year)}${second ? " Streets" : ""}`,
-        volumeName: second ? `Atlas Sts ${String(e.year)}` : `Atlas Data ${String(e.year)}`,
+        title: `Atlas USA ${String(e.year)}${trip ? " Trip Planner" : second ? " Streets" : ""}`,
+        volumeName: trip
+          ? "Atlas Trip 1997"
+          : second
+            ? `Atlas Sts ${String(e.year)}`
+            : `Atlas Data ${String(e.year)}`,
       });
     }
     const ids = listPackages()
       .map((p) => p.pkgId)
-      .filter((id) => /^atlas-\d{4}(-streets)?$/.test(id));
+      .filter((id) => /^atlas-\d{4}(-streets|-trip)?$/.test(id));
     expect(ids.sort()).toEqual(ALL_EDITIONS.map((e) => e.id).sort());
   });
 
@@ -355,7 +360,9 @@ describe("the edition catalog", () => {
     // 1997 has two maps: the Expedia streets (its default) before the NHPN highways.
     const ids = (ys: number[]) =>
       ys.flatMap((y) =>
-        y === 1997 ? ["atlas-1997-streets", "atlas-1997"] : [`atlas-${String(y)}`],
+        y === 1997
+          ? ["atlas-1997-streets", "atlas-1997", "atlas-1997-trip"]
+          : [`atlas-${String(y)}`],
       );
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
     // 1994 has street files and addresses but no routing, so it is no TIGER edition.
@@ -374,6 +381,7 @@ describe("the edition catalog", () => {
         .flatMap((y) =>
           y === 1997
             ? [
+                ["1997 Highways (Trip Planner)", "Expedia"],
                 ["1997 Highways (NHPN)", "NHPN"],
                 ["1997 Streets (Expedia)", "Expedia"],
               ]

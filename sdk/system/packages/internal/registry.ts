@@ -226,10 +226,10 @@ const PACKAGES: Record<string, PackageEntry> = {
     title: "Atlas USA 1994",
     isoName: "atlas-1994.iso",
     channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/2.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/3.iso",
     bytes: 0,
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
-    version: 2,
+    version: 3,
     volumeName: "Atlas Data 1994",
   },
   // The NHPN gap years (1995, 1997, 1998, 2004): major roads only, from the

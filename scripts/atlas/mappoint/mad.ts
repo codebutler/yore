@@ -1459,7 +1459,7 @@ export function readTagDirType(b: Uint8Array): TagDirType97 {
 
 export interface StreetName {
   name: string;
-  /** Level-9 cells the name occurs in, each with its (s7, s8) pairs. Not part indices; what they index (they look like street-type and locality ids) is unverified. */
+  /** Level-9 cells the name occurs in. Each pair selects a country geometry and counts its consecutive NP rows. */
   cells: Array<{ cell: number; refs: Array<[number, number]> }>;
 }
 

@@ -98,7 +98,7 @@ export function countryAddresses(stream: (name: string) => Uint8Array, id: strin
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u32 = (i: number) => v.getUint32(i, true);
   if (u32(8) % 6) throw new MadError("Incomplete address geometry table");
-  const geometries = [];
+  const geometries: Array<{ object: number; sub: number }> = [];
   for (let i = 0; i < u32(8); i += 6) {
     const off = u32(4) + i;
     geometries.push({ object: u32(off), sub: v.getUint16(off + 4, true) });

@@ -16,6 +16,7 @@ export const AtlasPlace = defineValue("AtlasPlace", {
     lat: t.num,
     kind: t.enum([
       "city",
+      "street",
       "highway",
       "former",
       "address",

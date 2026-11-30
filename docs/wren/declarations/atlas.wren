@@ -74,7 +74,7 @@ class AtlasPlace {
   lat as Num
 
   // Which of Find's groups it is in.
-  kind as "city" or "highway" or "former" or "address" or "pin" or "coordinates" or "place" or "business"
+  kind as "city" or "street" or "highway" or "former" or "address" or "pin" or "coordinates" or "place" or "business"
 
   // The years a business was listed, oldest first. Empty for other matches.
   years as List(of Num)

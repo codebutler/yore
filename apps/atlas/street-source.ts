@@ -25,6 +25,7 @@
 // Lifetime: map-canvas.ts disposes the source when it stops showing its
 // dataset; nothing else does. DOM-free.
 
+import { US_LONGITUDE_SCALE } from "./projection.ts";
 import type { LineBatch } from "./tiger/lines.ts";
 import { zoomFor } from "./street-draw.ts";
 import type { StreetFiles, ViewStats } from "./street-worker.ts";
@@ -70,6 +71,7 @@ type OutMessage =
   | { type: "error"; seq: number; message: string };
 
 interface View {
+  factor: number;
   seq: number;
   box: Box;
   z: number;
@@ -143,7 +145,7 @@ export class StreetSource {
   // margin) at the zoom of the last refresh.
   #shown: View | null = null;
   #held: { view: View; m: RoadsMessage } | null = null;
-  #screen: { box: Box; z: number } | null = null;
+  #screen: { factor: number; box: Box; z: number } | null = null;
   #failures = 0;
   #stopped = false;
   #disposed = false;
@@ -231,7 +233,13 @@ export class StreetSource {
   /** Whether `view`'s answer covers the screen of the last refresh at its zoom. */
   #covers(view: View | null): boolean {
     const screen = this.#screen;
-    return !!view && !!screen && view.z === screen.z && contains(view.box, screen.box);
+    return (
+      !!view &&
+      !!screen &&
+      view.z === screen.z &&
+      view.factor === screen.factor &&
+      contains(view.box, screen.box)
+    );
   }
 
   #adopt(view: View, m: RoadsMessage): void {
@@ -271,21 +279,33 @@ export class StreetSource {
       return;
     }
     this.#open();
-    if (this.#last) this.#post(this.#last.box, this.#last.z);
+    if (this.#last) this.#post(this.#last.box, this.#last.z, this.#last.factor);
   }
 
-  #post(box: Box, z: number): void {
+  #post(box: Box, z: number, factor: number): void {
     if (!this.#worker) return;
     // An answer held for another zoom never shows: the new view's answer replaces it.
     if (this.#held && this.#held.view.z !== z) this.#held = null;
-    const view: View = { seq: ++this.#seq, box, z };
+    const view: View = { factor, seq: ++this.#seq, box, z };
     this.#last = view;
     this.#postedAt = performance.now();
-    this.#worker.postMessage({ type: "view", seq: view.seq, box, z });
+    this.#worker.postMessage({
+      type: "view",
+      seq: view.seq,
+      box,
+      z,
+      ...(factor === US_LONGITUDE_SCALE ? {} : { factor }),
+    });
   }
 
   /** Asks for the view: the screen grown by `margin` of its size on every side. */
-  refresh(W: number, H: number, unproject: Unproject, margin = 0): void {
+  refresh(
+    W: number,
+    H: number,
+    unproject: Unproject,
+    margin = 0,
+    factor = US_LONGITUDE_SCALE,
+  ): void {
     if (this.#disposed) return;
     const z = zoomFor(W, unproject(W, 0)[0] - unproject(0, 0)[0]);
     const mx = W * margin;
@@ -306,6 +326,7 @@ export class StreetSource {
     const n = Math.ceil(Math.max(...lats) / g);
     const sx = [unproject(0, 0), unproject(W, 0), unproject(0, H), unproject(W, H)];
     this.#screen = {
+      factor,
       box: [
         Math.min(...sx.map((c) => c[0])),
         Math.min(...sx.map((c) => c[1])),
@@ -316,8 +337,9 @@ export class StreetSource {
     };
     // The screen left the shown answer: show the held one in this draw.
     const held = this.#held;
-    if (held && held.view.z === z && !this.#covers(this.#shown)) this.#adopt(held.view, held.m);
-    const key = `${String(z)}|${String(w)}|${String(s)}|${String(e)}|${String(n)}`;
+    if (held && held.view.z === z && held.view.factor === factor && !this.#covers(this.#shown))
+      this.#adopt(held.view, held.m);
+    const key = `${String(factor)}|${String(z)}|${String(w)}|${String(s)}|${String(e)}|${String(n)}`;
     if (key === this.#key) return;
     this.#key = key;
     if (this.#stopped) {
@@ -326,7 +348,7 @@ export class StreetSource {
       this.#failures = 0;
       this.#open();
     }
-    this.#post([w * g, s * g, e * g, n * g], z);
+    this.#post([w * g, s * g, e * g, n * g], z, factor);
   }
 
   /** The last answered view's seq (tests, debug). */

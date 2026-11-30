@@ -22,6 +22,7 @@
 //
 // DOM-free: no document, no window.
 
+import { US_LONGITUDE_SCALE } from "./projection.ts";
 import { atIndex } from "./must.ts";
 import { simplifyChain, toleranceMicro } from "./street-draw.ts";
 import {
@@ -79,17 +80,29 @@ export interface HistoryDrawer {
     layers: readonly HistoryLayer[],
     places: boolean,
     current?: () => boolean,
+    factor?: number,
   ): Promise<HistoryAnswer | null>;
 }
 
 /** One layer's lines simplified at `tol` µdeg (a line keeps at least its ends). */
-export function simplifyLines(b: HistoryLines, tol: number): HistoryLines {
+export function simplifyLines(
+  b: HistoryLines,
+  tol: number,
+  factor = US_LONGITUDE_SCALE,
+): HistoryLines {
   const n = b.starts.length - 1;
   const out: number[] = [];
   const starts = new Uint32Array(n + 1);
   for (let i = 0; i < n; i++) {
     starts[i] = out.length / 2;
-    simplifyChain(b.coords, atIndex(b.starts, i), atIndex(b.starts, i + 1) - 1, tol, out);
+    simplifyChain(
+      b.coords,
+      atIndex(b.starts, i),
+      atIndex(b.starts, i + 1) - 1,
+      tol,
+      out,
+      1 / factor,
+    );
   }
   starts[n] = out.length / 2;
   return {
@@ -244,9 +257,6 @@ function isPlaceList(v: unknown): v is FormerPlace[] {
   return Array.isArray(v);
 }
 
-/** A pixel's height over its width in degrees (the map's projection: store.ts `worldX`). */
-const PX_LAT = Math.cos((38 * Math.PI) / 180);
-
 /** Simplified (cell, zoom) entries kept, and their bytes. */
 export const HISTORY_SIMPLIFIED_CACHE = 4096;
 export const HISTORY_SIMPLIFIED_CACHE_BYTES = 64_000_000;
@@ -310,7 +320,7 @@ export async function openHistoryDrawer(
 
   return {
     simplifiedCells: () => simplifiedMisses,
-    async view(box, z, layers, wantPlaces, current = () => true) {
+    async view(box, z, layers, wantPlaces, current = () => true, factor = US_LONGITUDE_SCALE) {
       const t0 = performance.now();
       const level = historyPlan(z, new Set(layers)).level;
       const tol = toleranceMicro(z);
@@ -332,25 +342,28 @@ export async function openHistoryDrawer(
         while (next < hits.length) {
           const j = next++;
           const ci = atIndex(hits, j);
-          cells[j] = await simplified.get(`${String(ci)}:${String(z)}`, async () => {
-            simplifiedMisses++;
-            const raw = await reader.cellLines(ci, level, HISTORY_LAYERS);
-            return {
-              batches: raw.map((b) => {
-                const sb = joinLines(simplifyLines(b, tol));
-                const boxes = lineBoxes(sb);
-                // Railroads only: tens of thousands of pieces, most of the
-                // overview's cost, and a 1 px line under a mesh of them.
-                // The view's zoom is rounded (street-draw.ts `zoomFor`), so
-                // it shows at up to √2 this zoom's scale: under 1/√2 of a
-                // pixel here is under one pixel on screen.
-                const px = 2 * tol * Math.SQRT1_2;
-                return b.layer === "rail"
-                  ? dropSubPixel(sb, boxes, px, px * PX_LAT)
-                  : { ...sb, boxes };
-              }),
-            };
-          });
+          cells[j] = await simplified.get(
+            `${String(ci)}:${String(z)}:${String(factor)}`,
+            async () => {
+              simplifiedMisses++;
+              const raw = await reader.cellLines(ci, level, HISTORY_LAYERS);
+              return {
+                batches: raw.map((b) => {
+                  const sb = joinLines(simplifyLines(b, tol, factor));
+                  const boxes = lineBoxes(sb);
+                  // Railroads only: tens of thousands of pieces, most of the
+                  // overview's cost, and a 1 px line under a mesh of them.
+                  // The view's zoom is rounded (street-draw.ts `zoomFor`), so
+                  // it shows at up to √2 this zoom's scale: under 1/√2 of a
+                  // pixel here is under one pixel on screen.
+                  const px = 2 * tol * Math.SQRT1_2;
+                  return b.layer === "rail"
+                    ? dropSubPixel(sb, boxes, px, px * factor)
+                    : { ...sb, boxes };
+                }),
+              };
+            },
+          );
         }
       };
       await Promise.all(
@@ -440,6 +453,7 @@ type InMessage =
       seq: number;
       box: [number, number, number, number];
       z: number;
+      factor?: number;
       layers: HistoryLayer[];
       places: boolean;
     };
@@ -464,7 +478,7 @@ function serve(scope: WorkerScope): void {
     if (!drawer) throw new Error("history worker: a view before open");
     const d = await drawer;
     if (m.seq !== latest) return;
-    const a = await d.view(m.box, m.z, m.layers, m.places, () => m.seq === latest);
+    const a = await d.view(m.box, m.z, m.layers, m.places, () => m.seq === latest, m.factor);
     if (!a) return;
     const transfer: ArrayBuffer[] = [];
     for (const b of a.lines)

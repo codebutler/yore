@@ -6,6 +6,7 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { providePainterWorkers } from "../../sdk/gui/internal/painter-workers.ts";
 import { buildAtlasView } from "./view.ts";
 import { createDiscStatuses } from "./disc-status.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { bookletContent } from "./print.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import type { WorkerLike } from "./route-client.ts";
@@ -288,6 +289,9 @@ test("the perf dump global is set with its flag and goes on quit", () => {
 test("the booklet is page 1 and one strip page per 16 steps, each after a page break", () => {
   const view = build();
   expect(bookletContent(view.context, "Trip")).toBeNull();
+  const regional = { ...view.context, regionalView: signal(true) };
+  const map = requiredFixtureValue(bookletContent(regional, "Amsterdam"), "regional print page");
+  expect(map.childNodes).toHaveLength(2); // title and map, with no route to describe
   const steps = Array.from({ length: 40 }, (_, i) => ({
     kind: i === 0 ? ("depart" as const) : i === 39 ? ("arrive" as const) : ("continue" as const),
     heading: "E" as const,

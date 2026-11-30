@@ -62,6 +62,7 @@ export interface OverlayState {
 
 /** Everything the tree is built from. */
 export interface LayersTreeInput {
+  readonly region?: string;
   readonly values: LayerValues;
   readonly overlays: Readonly<Record<DiscId, OverlayState>>;
   /** Pushpins on the map. */
@@ -202,19 +203,22 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
   rows.push(
     group(GROUP.roads, "Roads & Borders", [
       leaf(input, "interstates", {
-        label: "Interstates",
+        label: input.region ? "Primary roads" : "Interstates",
         on: v.interstates,
         why: input.support.interstates
           ? null
           : "This edition's roads don't mark Interstates; they all draw as Highways.",
       }),
-      leaf(input, "highways", { label: "Highways", on: v.highways }),
+      leaf(input, "highways", { label: input.region ? "Other roads" : "Highways", on: v.highways }),
       leaf(input, "ferries", {
         label: "Ferries",
         on: v.ferries,
         why: input.support.ferries ? null : "This edition carries no ferry routes.",
       }),
-      leaf(input, "stateLines", { label: "State lines", on: v.stateLines }),
+      leaf(input, "stateLines", {
+        label: input.region ? "Country borders" : "State lines",
+        on: v.stateLines,
+      }),
     ]),
   );
 

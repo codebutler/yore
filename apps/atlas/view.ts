@@ -727,9 +727,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       });
     });
   const playback = createPlayback({
-    steps: () => untrack(() => playYears(playable, playDetail(), mapChoice.get().year)),
+    steps: () =>
+      untrack(() =>
+        playYears(playable, playDetail(), mapChoice.get().year, mapChoice.get().region),
+      ),
     go: async (year, signal) => {
-      await engine.showChoice({ map: "year", year }, { install: false });
+      await engine.showChoice({ ...mapChoice.get(), map: "year", year }, { install: false });
       if (signal.aborted || quitting) return;
       // The Directions note says which year is driven (playNote); the trip's
       // own note comes back with the restore. Nothing is written.
@@ -755,7 +758,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       byYear: mapChoice.get().map === "year",
       started: directions.started.get(),
       request: directions.request.get().kind,
-      playable: playableYears(playable, playDetail()).length,
+      playable: playableYears(playable, playDetail(), mapChoice.get().region).length,
     }),
   );
   // Play stops at once when the user acts: a map change (the Map pick, a
@@ -778,7 +781,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // shows no map of its own, so Play must not skip its restore for it).
   const choiceKey = computed(() => {
     const c = mapChoice.get();
-    return `${c.map}:${String(c.year)}`;
+    return JSON.stringify(c);
   });
   effect(() => {
     choiceKey.get();
@@ -915,6 +918,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     layers,
     pins: state.pins,
     layerSupport: state.layerSupport,
+    regionalView: state.regionalView,
     views,
     dock,
     findRequested: signal(0),
@@ -963,7 +967,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     const name = deps.document?.name;
     return name ? name.replace(/\.trip$/i, "") : window.getTitle() || "Trip";
   };
-  const hasSteps = computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0);
+  const canPrint = computed(
+    () => state.regionalView.get() || (plan.get()?.itinerary.steps.length ?? 0) > 0,
+  );
   /** The link that plans this trip again: the stops as typed (places stay
    *  queries), else as map points; a round trip ends back at the start.
    *  Null with fewer than two resolved stops (or over the link's caps). */
@@ -1044,7 +1050,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .icon("printer")
       .group("Trip")
       .shortcut("mod+p")
-      .bindEnabled(hasSteps)
+      .bindEnabled(canPrint)
       .onRun(() => {
         printTrip(context, tripTitle());
       }),
@@ -1153,7 +1159,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     discs.statuses.get(); // follows the catalog
     // While Play drives the map, the status describes Play's year, not the trip's.
     const playing = playback.year.get();
-    const choice = playing === null ? mapChoice.get() : { map: "year" as const, year: playing };
+    const choice =
+      playing === null
+        ? mapChoice.get()
+        : { ...mapChoice.get(), map: "year" as const, year: playing };
     return statusText(choice, state.edition.get(), discs.published);
   });
 

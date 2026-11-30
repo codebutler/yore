@@ -43,6 +43,7 @@ import {
   DIME_CODE,
   drawClass,
   isDimeCode,
+  isRoadDrawClass,
   isExpediaCode,
   isGhpCode,
 } from "../../../apps/atlas/tiger/classes.ts";
@@ -88,9 +89,9 @@ export type EditionYear = Vintage | ShpYear | NhpnYear;
 export type DiscYear = EditionYear | 1980 | 1994;
 
 /** The code systems whose discs draw and find addresses but never route. */
-type DrawOnlyCodes = "dime" | "expedia" | "ghp";
+type DrawOnlyCodes = "dime" | "expedia" | "ghp" | "regional";
 const isDrawOnly = (codes: string): codes is DrawOnlyCodes =>
-  codes === "dime" || codes === "expedia" || codes === "ghp";
+  codes === "dime" || codes === "expedia" || codes === "ghp" || codes === "regional";
 
 /** A 650 MiB CD: no disc's ISO may be larger (the shapefile years' gate). */
 export const CD_BYTES = 681_574_400;
@@ -426,7 +427,7 @@ export interface StreetResult {
 }
 
 export class TigerDiscBuild {
-  readonly #year: DiscYear;
+  readonly #year: DiscYear | null;
   readonly #codes: "cfcc" | "mtfcc" | DrawOnlyCodes;
   readonly #routing: boolean;
   readonly #dpMeters: number;
@@ -480,16 +481,18 @@ export class TigerDiscBuild {
    */
   constructor(
     o: {
-      year: DiscYear;
       work: string;
       keepStages?: boolean;
-      codes?: "cfcc" | "mtfcc" | DrawOnlyCodes;
       dpMeters?: number;
       /** street-pass.ts `StreetPassOptions.junctions` (a street build only). */
       junctions?: "layered" | "noded";
-    } & BucketOptions,
+    } & BucketOptions &
+      (
+        | { codes: "regional"; year: number }
+        | { codes?: "cfcc" | "mtfcc" | Exclude<DrawOnlyCodes, "regional">; year: DiscYear }
+      ),
   ) {
-    this.#year = o.year;
+    this.#year = o.codes === "regional" ? null : o.year;
     this.#codes = o.codes ?? "cfcc";
     this.#routing = !isDrawOnly(this.#codes);
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
@@ -532,6 +535,7 @@ export class TigerDiscBuild {
   /** A record-year county from its RT files: `assembleCounty`, then `addAssembled`. */
   addCounty(state: string, county: string, files: Partial<Record<RecordType, string>>): void {
     const year = this.#year;
+    if (year === null) throw new Error("Regional editions use assembled geometry");
     if (year === 1980 || year === 1994)
       throw new Error(
         `addCounty reads TIGER record files; ${String(year)} is a draw-only build (use addAssembled)`,
@@ -561,21 +565,25 @@ export class TigerDiscBuild {
     const dime = this.#codes === "dime";
     const expedia = this.#codes === "expedia";
     const ghp = this.#codes === "ghp";
-    const drawOnly = dime || expedia || ghp;
+    const regional = this.#codes === "regional";
+    const drawOnly = isDrawOnly(this.#codes);
     for (const c of a.chains) {
-      const ok = dime
-        ? isDimeCode(c.cfcc)
-        : expedia
-          ? isExpediaCode(c.cfcc)
-          : ghp
-            ? isGhpCode(c.cfcc)
-            : !isDimeCode(c.cfcc) &&
-              !isExpediaCode(c.cfcc) &&
-              !isGhpCode(c.cfcc) &&
-              MTFCC_CODE.test(c.cfcc) === mtfcc;
+      const ok = regional
+        ? isRoadDrawClass(c.cfcc) && c.cls === null
+        : dime
+          ? isDimeCode(c.cfcc)
+          : expedia
+            ? isExpediaCode(c.cfcc)
+            : ghp
+              ? isGhpCode(c.cfcc)
+              : !isRoadDrawClass(c.cfcc) &&
+                !isDimeCode(c.cfcc) &&
+                !isExpediaCode(c.cfcc) &&
+                !isGhpCode(c.cfcc) &&
+                MTFCC_CODE.test(c.cfcc) === mtfcc;
       if (!ok)
         throw new Error(
-          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${dime ? DIME_CODE : expedia ? "an Expedia code" : ghp ? "a GHP draw code" : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
+          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${regional ? "a regional draw class" : dime ? DIME_CODE : expedia ? "an Expedia code" : ghp ? "a GHP draw code" : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
         );
     }
     const p = this.clock.time("county pass (bucket filing)", () =>
@@ -908,7 +916,7 @@ export class TigerDiscBuild {
 /** meta.json of a street-format TIGER (or draw-only 1980 DIME, 1994 GHP) disc. */
 export function discMeta(o: {
   format: "street";
-  year: DiscYear;
+  year: number;
   volumeLabel: string;
   bbox: [number, number, number, number];
   builtFrom: string;
@@ -930,7 +938,7 @@ export function discMeta(o: {
     bbox: o.bbox,
     builtFrom: o.builtFrom,
     ...(routing ? { routing: 1 } : {}),
-    datum: "NAD83",
+    datum: o.codes === "regional" ? "WGS84" : "NAD83",
     tiger: {
       year: o.year,
       tileDeg: STREET_TILE_MICRO / 1e6,

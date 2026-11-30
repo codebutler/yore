@@ -475,9 +475,12 @@ function searchIndex(edition: string): Promise<SearchIndex> {
         ? tigerSource(edition).then(async (src) => {
             const towns = tigerTowns(src.places);
             return buildSearchIndex({
-              cities: towns.length
-                ? towns
-                : await loadFiles().then(({ us }) => us.towns ?? us.cities),
+              streets: src.streets,
+              cities: src.streets
+                ? [...towns, ...(await worldCities())]
+                : towns.length
+                  ? towns
+                  : await loadFiles().then(({ us }) => us.towns ?? us.cities),
               roads: [],
               pins: [],
               highways: src.highways,

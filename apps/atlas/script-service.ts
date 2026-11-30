@@ -312,7 +312,9 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
       const { center, year, places, businesses } = deps.findOverlays();
       const request = { query: q, limit: FIND_LIMIT, center, year };
       const [found, former, placeMatches, businessMatches] = await Promise.all([
-        looksLikeAddress(q) ? address(deps.edition(), q, signal) : null,
+        looksLikeAddress(q, deps.edition() === "atlas-europe-2005")
+          ? address(deps.edition(), q, signal)
+          : null,
         formerPlaces(q, signal),
         places?.search(request, false).catch((err: unknown) => {
           console.warn("atlas: the Places search failed", err);

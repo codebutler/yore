@@ -210,7 +210,7 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   effect(() => {
     const q = query.get().trim();
     const edition = ctx.edition.get();
-    if (!looksLikeAddress(q)) return;
+    if (!looksLikeAddress(q, edition === "atlas-europe-2005")) return;
     untrack(() => {
       ctx.routeClient
         .address(edition, q)
@@ -237,7 +237,12 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   const rows = computed(() => {
     const found = result.get().found;
     return found
-      ? findRows(found, address.get(), suggested.get(), looksLikeAddress(query.get().trim()))
+      ? findRows(
+          found,
+          address.get(),
+          suggested.get(),
+          looksLikeAddress(query.get().trim(), ctx.edition.get() === "atlas-europe-2005"),
+        )
       : [];
   });
 
@@ -270,7 +275,10 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     if (!query.get().trim()) return HINT;
     if (r.loading) return "Loading places…";
     const total = r.found ? findTotal(r.found, address.get(), suggested.get()) : 0;
-    if (looksLikeAddress(query.get().trim()) && !suggested.get().length) {
+    if (
+      looksLikeAddress(query.get().trim(), ctx.edition.get() === "atlas-europe-2005") &&
+      !suggested.get().length
+    ) {
       if (addressFailed.get())
         return total ? countLine(total) : "The address could not be looked up.";
       if (!address.get()) return "Looking up the address…";

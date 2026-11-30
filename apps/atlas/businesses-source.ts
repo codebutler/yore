@@ -186,7 +186,7 @@ export class BusinessesSource implements BusinessesClient {
     await Promise.resolve();
     // A newer search asked meanwhile: this one is never posted.
     if (seq !== null && seq !== this.#searchSeq) return { hits: [], total: 0, category: null };
-    return this.#ask({ type: "search", search: s });
+    return this.#ask({ type: "search", search: s, interactive: coalesce });
   }
 
   card(q: {

@@ -151,8 +151,22 @@ All four come from one new overlay disc, **`atlas-businesses`**
    listings or is 1.6° wide, and lists the nearest first. A query that is a
    category's plural ("restaurants", "gas stations", "churches") lists the
    category; any other matches name words by prefix, or the SIC heading.
-   Along route does not narrow the Businesses group: the worker lists the
-   businesses nearest the map's centre, not along a route (a follow-up).
+   With **Along route**, the worker reads tiles that can intersect the 1, 5,
+   10 or 25 mile corridor. It projects matching listings onto the route
+   using the same geometry as Places, sorts by mile from the start, and
+   reports that mile and the offset. The same listing-year rules apply
+   in both modes.
+
+   **Compare/Changes decision (#2548).** Keep Changes focused on road and
+   route changes. Its geometry matcher can tell when a road's alignment
+   changed. A business listing can drop out because directories have
+   different coverage or because its name, category, or geocode changed.
+   Calling those events openings or closures would overstate the evidence,
+   and even a list of directory differences across a route would bury road
+   changes in dense areas. The year map, Find, and the card already let a
+   reader inspect which listings each directory recorded. A future
+   directory comparison would need to explain coverage and qualify the
+   differences as listings gained or lost.
 
 10. **Categories from SIC.** Fourteen map categories, each a range of
     four-digit 1987 SIC codes (restaurants and bars 5812–5813, groceries

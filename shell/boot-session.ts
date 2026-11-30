@@ -385,6 +385,8 @@ export function showLogin({
               return;
             }
             const abort = () => {
+              if (finished) return; // A submitted identity write must settle first.
+              finished = true;
               off?.();
               resolve();
             };
@@ -548,7 +550,7 @@ function mobileWarningDismissed() {
 
 // Retro "your display may be too small" notice. Single OK button plus an
 // unchecked "Don't show this again" checkbox that persists suppression.
-function showMobileWarning() {
+function showMobileWarning(signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     loadToolkit()
       .then((tk) => {
@@ -597,6 +599,17 @@ function showMobileWarning() {
         })
           .then((w) => {
             win = w;
+            const abort = () => {
+              finished = true;
+              w.dispose();
+              resolve();
+            };
+            if (signal?.aborted) {
+              abort();
+              return;
+            }
+            signal?.addEventListener("abort", abort, { once: true });
+            w.own(() => signal?.removeEventListener("abort", abort));
             off = pushHandler("boot-mobile-warning", (e) => {
               if (e.key === "Enter" || e.key === "Escape") {
                 finish();
@@ -625,8 +638,9 @@ export async function runBootSession(
   reportBootProgress("Preparing your profile…", 0.25);
   if (isMobile() && !mobileWarningDismissed()) {
     setBootCurtainReadout(c, null);
-    await showMobileWarning();
+    await showMobileWarning(options.signal);
   }
+  options.signal?.throwIfAborted();
   const id = await loadOrCreate();
   options.signal?.throwIfAborted();
   if (!id.screenName) {

@@ -786,14 +786,6 @@ export function installFocusGuard(el: HTMLElement, opts?: { isLive?(): boolean }
   win.addEventListener("focusin", refocus, true);
 }
 
-/** Fires on any localStorage mutation (including from other tabs/windows). */
-export function onStorageChange(fn: () => void): Dispose {
-  window.addEventListener("storage", fn);
-  return () => {
-    window.removeEventListener("storage", fn);
-  };
-}
-
 /** Fires when the browser's online/offline status flips. */
 export function onWindowNetworkEvents(fn: () => void): Dispose {
   window.addEventListener("online", fn);

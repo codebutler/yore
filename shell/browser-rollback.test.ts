@@ -209,7 +209,7 @@ module("sdk/system/files/internal/boot.ts", { init: async () => {
   calls.push("vfs"); if (stage === "vfs") throw original;
 } });
 let settled = false;
-const loading = import(root + "shell/main.ts").catch(error => { settled = true; return error; });
+const loading = import(root + "shell/browser-desktop.ts").then(m => m.boot()).catch(error => { settled = true; return error; });
 while (!calls.includes("dispose-start") && !settled) await new Promise(resolve => setTimeout(resolve, 0));
 assert.ok(calls.includes("dispose-start"));
 assert.equal(settled, false);
@@ -226,3 +226,43 @@ if (stage === "reveal") assert.equal(calls.includes("shell-dispose"), true);
 `);
   });
 }
+
+test("simultaneous profile boots admit one desktop and handoff waits for its flush", async () => {
+  await runIsolated(`
+import { mock } from "bun:test";
+import { strict as assert } from "node:assert";
+const root = ${JSON.stringify(root)};
+const { createMemoryLockManager, acquireResourceLock } = await import(root + "sdk/system/locks.ts");
+Object.defineProperty(navigator, "locks", {value: createMemoryLockManager()});
+const notices = [];
+mock.module(root + "sdk/platform/renderer/dom/profile-notice.ts", () => ({
+  showProfileNotice() {
+    const notice = {onRequest(fn) { this.click = fn; }, title() {}, wait() {}, retry() {}, close() {}};
+    notices.push(notice);
+    return notice;
+  }
+}));
+mock.module(root + "sdk/platform/browser-storage.ts", () => ({
+  browserStorage: {session: {get: () => null}}
+}));
+const { enterBrowserProfile } = await import(root + "shell/browser-profile.ts");
+const first = enterBrowserProfile();
+const second = enterBrowserProfile();
+let granted = false;
+void second.then(() => { granted = true; });
+const owner = await first;
+const flushing = Promise.withResolvers();
+const stopped = Promise.withResolvers();
+owner(async () => { stopped.resolve(); await flushing.promise; });
+assert.equal(notices.length, 1);
+notices[0].click();
+await stopped.promise;
+assert.equal(granted, false);
+assert.equal(await acquireResourceLock("yore.profile"), null);
+flushing.resolve();
+await second;
+assert.equal(granted, true);
+assert.equal(await acquireResourceLock("yore.profile"), null);
+process.exit(0);
+`);
+});

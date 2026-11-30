@@ -87,7 +87,7 @@ import {
   type WispPhase,
 } from "./wisp-client.ts";
 
-const DEFAULT_REAP_MS = 15000;
+const DEFAULT_IDLE_MS = 30000;
 
 /** A pair of raw-IP-packet streams — the lwIP L3 TUN (wan0) wan0 attaches to.
  *  readable = packets lwIP forwarded off-LAN; writable = replies to route back. */
@@ -199,6 +199,9 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
   });
 
   const writer = tun.writable.getWriter();
+  const now = deps.now ?? Date.now;
+  const idleMs = cfg.idleMs ?? DEFAULT_IDLE_MS;
+  const halfClosed = new Map<WispStream, { conn: TCPConnection; lastActivity: number }>();
   let up = true;
 
   const ctx: WanCtx = {
@@ -237,17 +240,23 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
         stream.send(data);
       };
       conn.onShutdown = () => {
-        stream.close();
+        // Wisp CLOSE tears down both directions. Keep receiving after guest FIN
+        // until the relay closes or the half-closed flow goes idle.
+        halfClosed.set(stream, { conn, lastActivity: now() });
       };
       conn.onClose = () => {
+        halfClosed.delete(stream);
         stream.close();
       };
       // Internet → guest.
       stream.onData = (data) => {
+        const flow = halfClosed.get(stream);
+        if (flow) flow.lastActivity = now();
         if (wanDebugEnabled()) dbg("wisp→guest", dest, `${String(data.length)}B`);
         conn.write(data);
       };
       stream.onClose = (reason?: unknown) => {
+        halfClosed.delete(stream);
         // A Wisp close before the guest ever completes its handshake is the
         // tell-tale for a relay that couldn't reach the destination (the guest
         // then sees a reset / failed connect).
@@ -288,9 +297,16 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
   };
   void pump();
 
-  const reapMs = Math.max(1000, Math.floor((cfg.idleMs ?? 30000) / 2)) || DEFAULT_REAP_MS;
+  const reapMs = Math.max(1000, Math.floor(idleMs / 2));
   const reapTimer = setIntervalFn(() => {
     conntrack.reap();
+    const cutoff = now() - idleMs;
+    for (const [stream, flow] of halfClosed) {
+      if (flow.lastActivity > cutoff) continue;
+      halfClosed.delete(stream);
+      stream.close();
+      flow.conn.close();
+    }
   }, reapMs);
 
   return {
@@ -300,6 +316,7 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       clearIntervalFn(reapTimer);
       reader.cancel().catch(() => {});
       conntrack.clear();
+      halfClosed.clear();
       client.destroy();
       writer.releaseLock();
     },

@@ -38,12 +38,16 @@ function asEth(ipPkt: Uint8Array) {
   f.set(ipPkt, 14);
   return parseEthernet(f);
 }
-function synFrame(): Uint8Array {
+function tcpFrame(tcp: Partial<NonNullable<PacketSpec["tcp"]>>, data?: Uint8Array): Uint8Array {
   return rawIp({
     eth: { ethertype: ETHERTYPE_IPV4, src: VM_MAC, dest: GW_MAC },
     ipv4: { proto: IPV4_PROTO_TCP, src: VM_IP, dest: DEST_IP },
-    tcp: { sport: 51000, dport: 80, seq: 1000, ackn: 0, winsize: 64240, syn: true },
+    tcp: { sport: 51000, dport: 80, seq: 1000, ackn: 0, winsize: 64240, ...tcp },
+    tcp_data: data,
   });
+}
+function synFrame(): Uint8Array {
+  return tcpFrame({ syn: true });
 }
 function udpFrame(): Uint8Array {
   return rawIp({
@@ -161,6 +165,78 @@ test("SYN in → Wisp CONNECT out; server data reaches the guest", async () => {
   wan.disable();
   expect(fc.destroyed).toBe(true);
 });
+
+test.each(["relay close", "idle timeout"] as const)(
+  "guest FIN preserves Wisp replies until %s",
+  async (end) => {
+    const fc = new FakeClient();
+    const { tun, written, push } = fakeTun();
+    let time = 0;
+    const reaper = { run: () => {} };
+    const wan = enableWan(tun, cfg, {
+      createClient: () => fc,
+      now: () => time,
+      clearInterval: () => {},
+      setInterval: (fn) => {
+        reaper.run = fn;
+        return 0;
+      },
+    });
+    try {
+      push(synFrame());
+      await settle();
+      const stream = requiredFixture(fc.opened[0], "Expected a Wisp CONNECT").stream;
+      const request = new TextEncoder().encode("GET / HTTP/1.0\r\n\r\n");
+      const guestNextSeq = 1002 + request.length;
+      const fin = tcpFrame({ seq: guestNextSeq - 1, ackn: 1338, ack: true, fin: true });
+      if (end === "relay close") {
+        push(tcpFrame({ seq: 1001, ackn: 1338, ack: true }, request));
+        push(fin);
+      } else {
+        push(tcpFrame({ seq: 1001, ackn: 1338, ack: true, fin: true }, request));
+      }
+      await settle();
+      expect(stream.sent).toEqual([request]);
+      expect(stream.closed).toBe(false);
+
+      push(fin); // Lost FIN ACK: the retransmission must not close the stream.
+      await settle();
+      expect(asEth(requiredFixture(written.at(-1), "Expected a FIN ACK")).tcp?.ackn).toBe(
+        guestNextSeq,
+      );
+      expect(stream.sent).toEqual([request]);
+      expect(stream.closed).toBe(false);
+
+      time = 20000;
+      const response = new TextEncoder().encode("HTTP/1.0 200 OK\r\n\r\nHello");
+      requiredFixtureProperty(stream, "onData", "Expected a Wisp data handler").onData(response);
+      await settle();
+      expect(asEth(requiredFixture(written.at(-1), "Expected a guest reply")).tcp_data).toEqual(
+        response,
+      );
+      const nextRelaySeq = 1338 + response.length;
+      if (end === "relay close") {
+        requiredFixtureProperty(stream, "onClose", "Expected a Wisp close handler").onClose(0x02);
+      } else {
+        time = 30000;
+        reaper.run();
+        expect(stream.closed).toBe(false); // Reply data refreshed the idle window.
+        time = 50000;
+        reaper.run();
+        expect(stream.closed).toBe(true);
+      }
+      push(tcpFrame({ seq: guestNextSeq, ackn: nextRelaySeq, ack: true }));
+      await settle();
+      expect(asEth(requiredFixture(written.at(-1), "Expected a relay FIN")).tcp?.fin).toBe(true);
+
+      push(tcpFrame({ seq: guestNextSeq, ackn: nextRelaySeq + 1, ack: true }));
+      await settle();
+      expect(wan.status().tcpFlows).toBe(0);
+    } finally {
+      wan.disable();
+    }
+  },
+);
 
 test("guest UDP opens a Wisp UDP stream; the reply reaches the guest", async () => {
   const fc = new FakeClient();

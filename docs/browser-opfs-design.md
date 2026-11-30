@@ -1,5 +1,7 @@
 # Browser file storage proposal (#2558)
 
+The [revised YoreFS design](yorefs-handles.md) uses matched SQLite measurements and considers a handle-based public API. The original hybrid proposal and baseline follow for comparison.
+
 This proposal is ready for discussion. Eric's approval follows the Chrome and Safari baseline. This change only exercises disposable storage from a benchmark.
 
 ## Proposed storage layout

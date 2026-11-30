@@ -10,13 +10,17 @@ Numbers marked *measured* come from runs on 2026-11-22.
 
 ## What ships
 
-Three discs are decoded with certainty and added to the build:
+Three discs supply whole editions or fill gaps in state coverage:
 
 | Disc | Edition | Data compiled | Records | Kept | Adds |
 |---|---|---|---:|---:|---|
 | Yellow Pages USA 1998 (`AY32738B`) | 1998 | June 1997 | 10,566,913 | 10,566,912 | 1998 in the 28 states the PhoneDisc 1998 export lacks (5,463,926 listings) |
 | Yellow Pages USA 1999 (`YPPAN98`) | 1999 | May 1998 | 10,699,624 | 10,699,622 | a new listing year, every state and DC |
 | Business Credit Ratings USA 2002 (`BrUsV21`) | 2002 | December 2001 | 12,494,531 | 12,494,531 | a new listing year, every state and DC (third round, below) |
+
+The 1997 Healthcare and FAX97 discs supplement that year’s export with
+207,581 US business listings on 179,880 additional phone numbers. The
+fifth round below gives the record accounting and fax-matching results.
 
 So 1998 now covers every state, 1999 has a directory of its own
 instead of falling back to 1998 or 1997, and 2002 follows 2000.

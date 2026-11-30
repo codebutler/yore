@@ -611,6 +611,41 @@ overpass from a crossing by.
 So the 1997 street edition stays non-routable (`routable: false`), and
 NHPN 1997 keeps 1997's directions.
 
+### 5.11 Trip Planner 98 has a separate highway graph
+
+**Decision (b) for [#2527](https://github.com/codebutler/pc/issues/2527).** Pursue an alternate 1997 highway edition. Trip Planner meets both topology bars in Connecticut and Wyoming and adds about 3,500 and 2,500 road km respectively over NHPN. Local street coverage rules out using it for general address-to-address directions on 1997 Streets. Building and route-testing the edition is tracked in [#2582](https://github.com/codebutler/pc/issues/2582).
+
+**Source and structure.** The [catalogued TPUSA6.ISO](https://archive.org/details/microsoft-tripplanner-98-cd-rom-iso) is 576,608,256 bytes (MD5 `c283db5a38aa1293ddff9abbb4c01055`). In its `data/` directory, `mad.ts`'s `readDirectory` opens USA_CD, USA_HD and USAF as MOBB 3.0 (8, 11 and 6 streams). The routing layer has its own August 1997 files:
+
+- `USARoute.NDX` indexes 2,102 blocks. Its node and edge counts sum to the two counts in `USARoute.DAT`: 316,227 nodes and 509,895 edge records across the disc.
+- Each nine-byte DAT record supplies the opposite block (little-endian u16), opposite and local node numbers (u8), a length field (u16), a road class, another attribute and a final flag/ordinal byte. All endpoint references resolve. `USAGeom.DAT` supplies the node positions, then per-edge polylines in reverse record order within each block. Every decoded node block reproduces its four stored coordinate extrema. In CT and WY every empty shape has a corresponding shaped record with the same endpoints, class and length. The measurements count the shaped copy and retain parallel carriageways.
+- The one-based classes index `USARoads.DAT` (66 entries). For the A1 test, classes 21–26 and 39–44 are the table's top two road categories. An independent check against 1999 TIGER A1 shape and end points puts 98–100% of CT endpoints of each observed class in those groups within 100 m. The dictionary (`USARoute.DCT`) includes exit and road names. The measurement does not need the variable-length attributes in `USARoute.VLF`.
+- The graph distinguishes roads at the same location by node ID. Rounding to µdeg merges 18 pairs of distinct nodes in CT and four in WY. Use IDs for turns. The final DAT byte's high bit is a candidate direction flag: all 189 flagged CT records and 65 flagged WY records belong to the freeway classes. For example, WY block 241 has flagged, oppositely ordered 167→168 and 168→167 records on separate carriageway curves with different lengths. Confirm legal travel direction and turn restrictions before routing. No elevation field was established.
+
+**Measurement.** Select each link by the midpoint of its two graph nodes in the CT or WY polygon in `apps/atlas/us.json`; this is an approximate state boundary. Keep the exact graph endpoints and the intermediate shape vertices. The shared-end, ramp and crossing rows below use the same µdeg keys, TIGER/Line 1999 A63 ramp points and sampling rules as §5.10. The native-ID row checks how many apparent freeway junctions survive when turns require a common graph node. NHPN uses its own state assignment; its reference values are in `scripts/atlas/nhpn/measurements.json`.
+
+| Measure | Trip Planner CT | NHPN 1997 CT | Trip Planner WY | NHPN 1997 WY |
+|---|---:|---:|---:|---:|
+| Links | 5,036 | 1,388 | 3,272 | 848 |
+| Road km | 7,697 | 4,221 | 13,237 | 10,775 |
+| Largest component, share of km (bar 98%) | 99.85% | 99.95% | 99.89% | 99.61% |
+| Freeway junctions within 300 m of a ramp (bar 90%) | 342/378 (90.48%) | 39/40 (97.50%) | 123/136 (90.44%) | 76/84 (90.48%) |
+| Base rate at freeway shape points | 63.12% | 48.91% | 32.28% | 31.15% |
+| Ramp hits using Trip Planner node IDs | 329/360 (91.39%) | — | 120/132 (90.91%) | — |
+| Freeway crossings without a node | 176 | 3 | 22 | 0 |
+| Ends on another end / inner vertex only / free | 9,974 / 0 / 98 | — | 6,356 / 0 / 188 | — |
+
+**Can Streets use it?** In the committed CT Streets fixture, take the middle vertex (index ⌊point count / 2⌋) of every chain and measure to the closest Trip Planner segment, using a CT-local planar scale of 83,000 m/degree longitude and 111,100 m/degree latitude. Within 30 m are 753/771 EXP-P chains, 4,800/4,924 EXP-S and 17,756/18,622 EXP-A. Only **7,224/125,369 (5.8%)** of the local EXP chains meet that distance; even at 100 m only 19,408 (15.5%) do. Proximity at one vertex is already a generous screen for matching a whole street. The highway graph can locate many major roads on the Streets map, but it cannot supply the missing local turns.
+
+To reproduce the graph measurements, extract the ISO's `data/` directory, then run from the repo root with the TIGER mirror containing `1999/TIGER1999/{CT,WY}`:
+
+```sh
+for state in CT WY; do
+  python3 scripts/atlas/mappoint/trip-planner.py "$data_dir" "$state" > "/tmp/trip-$state.json"
+  bun scripts/atlas/mappoint/trip-planner-check.ts "/tmp/trip-$state.json" "$state" "$tiger_mirror"
+done
+```
+
 ### 5.7 Earlier next steps (superseded by § 5.6)
 
 1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.

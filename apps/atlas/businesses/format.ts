@@ -224,6 +224,7 @@ export interface BusinessRow {
   zip: string;
   /** Ten digits or "". */
   phone: string;
+  fax?: string;
   /** Six digits or "". */
   sic: string;
   years: number;
@@ -251,6 +252,7 @@ export interface TileColumns {
   city: number[];
   zip: string[];
   phone: string[];
+  fax?: Record<number, string>;
   sic: string[];
   years: number[];
   prec: number[];
@@ -326,6 +328,7 @@ export function encodeTile(rows: readonly BusinessRow[], states: readonly string
     c.city.push(ci);
     c.zip.push(r.zip);
     c.phone.push(r.phone);
+    if (r.fax) (c.fax ??= {})[c.phone.length - 1] = r.fax;
     c.sic.push(r.sic);
     c.years.push(r.years);
     c.prec.push(r.prec);
@@ -354,6 +357,7 @@ export function decodeTile(c: TileColumns, states: readonly string[]): BusinessR
       st: states[c.st[i] ?? 0] ?? "",
       zip: c.zip[i] ?? "",
       phone: c.phone[i] ?? "",
+      ...(c.fax?.[i] ? { fax: c.fax[i] } : {}),
       sic: c.sic[i] ?? "",
       years: c.years[i] ?? 0,
       lon: x,

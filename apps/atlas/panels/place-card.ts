@@ -51,6 +51,7 @@ export function businessCardLines(b: BusinessCard): CardLines {
   const facts = [
     b.address ? `${b.address}, ${b.where}` : b.where,
     b.phone,
+    b.fax ? `Fax (1997) ${b.fax}` : "",
     b.gap ? `${b.listed} (${b.gap})` : b.listed,
     b.since,
     b.placed,

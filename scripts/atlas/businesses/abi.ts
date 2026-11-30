@@ -43,7 +43,7 @@ import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso96
 import { extractIsZ } from "./installshield.ts";
 import { type Listing, type ListingYear, type ReadCounts } from "./read.ts";
 
-export type AbiLayout = "abi98" | "abi99";
+export type AbiLayout = "abi98" | "abi99" | "health97" | "fax97";
 
 export interface AbiDisc {
   year: ListingYear;
@@ -65,7 +65,7 @@ export interface Dbd {
 }
 
 /** Reads the parts of a `.dbd` the reader needs. Throws on anything missing. */
-export function parseDbd(text: string): Dbd {
+export function parseDbd(text: string, layout?: AbiLayout): Dbd {
   const sections: Record<string, Record<string, string>> = {};
   let cur: Record<string, string> | null = null;
   for (const raw of text.split(/\r?\n/)) {
@@ -91,16 +91,17 @@ export function parseDbd(text: string): Dbd {
       physical[k] = (parts(v)[0] ?? "").replace(/^[?*.]:?\\/, "").replace(/\\/g, "/");
   }
   const logical: Dbd["logical"] = {};
-  for (const name of ["Word", "City", "Sic"]) {
+  for (const name of layout === "fax97" ? ["Word", "City"] : ["Word", "City", "Sic"]) {
     const [file, , start, end] = parts(need("Logical Files", name));
     logical[name] = { file: file ?? "", start: Number(start), end: Number(end) };
   }
-  const [dfile, dstart] = parts(need("Data", "Data"));
-  const [ifile, istart, iend] = parts(need("Data", "Index"));
+  const [dfile, dstart, split] = parts(need("Data", "Data"));
+  const [ifile, istart, iend] =
+    layout === "fax97" ? [dfile, dstart, split] : parts(need("Data", "Index"));
   return {
     physical,
     logical,
-    data: { file: dfile ?? "", start: Number(dstart) },
+    data: { file: dfile ?? "", start: Number(layout === "fax97" ? split : dstart) },
     index: { file: ifile ?? "", start: Number(istart), end: Number(iend) },
   };
 }
@@ -155,6 +156,7 @@ export interface AbiRecord {
   contactFirst: number[] | string;
   zip4: number;
   phone: number;
+  fax?: number;
   sics: number[];
 }
 
@@ -209,7 +211,28 @@ export function decodeRecord(layout: AbiLayout, b: Uint8Array, last: boolean): A
     phone: 0,
     sics: [],
   };
-  if (layout === "abi98") {
+  if (layout === "health97" || layout === "fax97") {
+    r.city = c.leb();
+    const n = c.u8();
+    r.company = c.words(n & 15);
+    r.street = c.words(n >> 4);
+    if (layout === "fax97") {
+      // Canadian postal code (empty for US records).
+      while (c.u8() !== 0) {}
+    }
+    r.phone = c.u24();
+    r.fax = c.leb();
+    if (layout === "health97") {
+      let flags: number;
+      do {
+        r.sics.push(c.leb());
+        flags = c.leb();
+        if (flags & 0x100) {
+          while (c.u8() & 0x80) {}
+        }
+      } while (flags & 0x80);
+    }
+  } else if (layout === "abi98") {
     c.u8();
     c.u8();
     r.city = c.leb();
@@ -271,6 +294,7 @@ export function decodeRecord(layout: AbiLayout, b: Uint8Array, last: boolean): A
 export function* dataRecords(
   d: Uint8Array,
   start: number,
+  variableLengths = false,
 ): Generator<[number, Uint8Array, boolean]> {
   const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
   let expect = 0;
@@ -280,14 +304,14 @@ export function* dataRecords(
     if (first !== expect || h < 6 || h > PAGE)
       throw new Error(`data page at ${String(p)} is out of order`);
     let o = p + h;
-    const n = h - 6;
-    for (let k = 0; k <= n; k++) {
-      const len = k < n ? (d[p + 6 + k] ?? 0) : p + PAGE - o;
+    const header = new Cursor(d.subarray(p + 6, o));
+    while (header.i < header.b.length) {
+      const len = variableLengths ? header.leb() : header.u8();
       if (o + len > p + PAGE) throw new Error(`data page at ${String(p)} overflows`);
-      yield [first + k, d.subarray(o, o + len), k === n];
+      yield [expect++, d.subarray(o, o + len), false];
       o += len;
     }
-    expect = first + n + 1;
+    yield [expect++, d.subarray(o, p + PAGE), true];
   }
 }
 
@@ -315,6 +339,12 @@ export function parseCity(
   layout: AbiLayout,
   s: string,
 ): { st: string; ac: string; zip: string; city: string } | null {
+  if (layout === "health97" || layout === "fax97") {
+    const match = /^[A-Z]{2}\d{3}.{19}\d{5}$/.test(s);
+    return match
+      ? { st: s.slice(0, 2), ac: s.slice(2, 5), city: s.slice(8, 24).trim(), zip: s.slice(24) }
+      : null;
+  }
   if (layout === "abi98") {
     // ST AC(3) county(3) PLACE~ZIP(5) coordinates
     const m = /^([A-Z]{2})(\d{3})\d{3}([^~]*)~(\d{5})/.exec(s);
@@ -365,8 +395,9 @@ export async function readAbiDisc(
     if (!n || n.isDir) throw new Error(`${disc.iso}: no ${path}`);
     return new Uint8Array(await img.slice(n.lba * PAGE, n.lba * PAGE + n.size).arrayBuffer());
   };
-  const setup = await read("_SETUP.1");
-  const dbd = parseDbd(new TextDecoder("latin1").decode(extractIsZ(setup, disc.dbd)));
+  const subset = disc.layout === "health97" || disc.layout === "fax97";
+  const setup = await read(subset ? "SETUP.Z" : "_SETUP.1");
+  const dbd = parseDbd(new TextDecoder("latin1").decode(extractIsZ(setup, disc.dbd)), disc.layout);
   const files: Record<string, Uint8Array> = {};
   const file = async (letter: string): Promise<Uint8Array> => {
     const have = files[letter];
@@ -386,7 +417,7 @@ export async function readAbiDisc(
   };
   const words = await table("Word");
   const cities = await table("City");
-  const sics = await table("Sic");
+  const sics = disc.layout === "fax97" ? null : await table("Sic");
   const data = await file(dbd.data.file);
   const index = await file(dbd.index.file);
   const keys = indexKeys(index, dbd.index.start, dbd.index.end);
@@ -412,7 +443,7 @@ export async function readAbiDisc(
   let records = 0;
   let pages = 0;
   const bad: AbiReport["malformed"] = { decode: 0, city: 0, word: 0, sic: 0, name: 0 };
-  for (const [id, bytes, last] of dataRecords(data, dbd.data.start)) {
+  for (const [id, bytes, last] of dataRecords(data, dbd.data.start, subset)) {
     if (last) pages++;
     records = id + 1;
     counts.rows++;
@@ -439,7 +470,7 @@ export async function readAbiDisc(
     const codes: string[] = [];
     let sicOk = true;
     for (const s of r.sics) {
-      const e = sics.get(s);
+      const e = sics?.get(s) ?? null;
       if (e === null || !/^\d{6}/.test(e)) sicOk = false;
       else codes.push(e.slice(0, 6));
     }
@@ -462,6 +493,7 @@ export async function readAbiDisc(
     counts.byState[place.st] = (counts.byState[place.st] ?? 0) + 1;
     emit({
       year: disc.year,
+      ...(r.fax && r.fax <= 9999999 ? { fax: place.ac + String(r.fax).padStart(7, "0") } : {}),
       name,
       street: line,
       city: place.city,

@@ -21,6 +21,7 @@
 //
 // DOM-free: no document, no window.
 
+import { US_LONGITUDE_SCALE } from "./projection.ts";
 import { atIndex } from "./must.ts";
 import {
   assembleBatches,
@@ -94,6 +95,7 @@ export interface StreetDrawer {
     box: readonly [number, number, number, number],
     z: number,
     current?: () => boolean,
+    factor?: number,
   ): Promise<ViewAnswer | null>;
 }
 
@@ -122,7 +124,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
   });
 
   return {
-    async view(box, z, current = () => true) {
+    async view(box, z, current = () => true, factor = US_LONGITUDE_SCALE) {
       const t0 = performance.now();
       const plan = drawPlan(z);
       const [w, s, e, n] = box;
@@ -163,8 +165,10 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
           lines
             .cellsMeeting(micro)
             .map((ci) =>
-              simplified.get(`L${String(level)}:${String(ci)}:${String(z)}`, async () =>
-                simplifyCell(ci, await lines.cellLines(ci, level, plan.classes), z),
+              simplified.get(
+                `L${String(level)}:${String(ci)}:${String(z)}:${String(factor)}`,
+                async () =>
+                  simplifyCell(ci, await lines.cellLines(ci, level, plan.classes), z, factor),
               ),
             ),
         );
@@ -192,7 +196,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
 
       // Tiles with neither this zoom's simplified chains nor a decoded copy,
       // read in coalesced runs; a run's gap tiles are sliced but never decoded.
-      const key = (i: number): string => `${String(i)}:${String(z)}`;
+      const key = (i: number): string => `${String(i)}:${String(z)}:${String(factor)}`;
       const missing = [...want].filter((i) => !simplified.has(key(i)) && !geometry.has(i));
       const missingSet = new Set(missing);
       const pending = new Map<number, Promise<TileGeometry>>();
@@ -226,6 +230,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
               files.classes,
               z,
               plan.classes,
+              factor,
             ),
           ),
         ),
@@ -240,7 +245,13 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
 
 type InMessage =
   | ({ type: "open"; debug?: boolean } & StreetFiles)
-  | { type: "view"; seq: number; box: [number, number, number, number]; z: number };
+  | {
+      type: "view";
+      seq: number;
+      box: [number, number, number, number];
+      z: number;
+      factor?: number;
+    };
 
 interface WorkerScope {
   onmessage: ((e: { data: InMessage }) => void) | null;
@@ -261,7 +272,7 @@ function serve(scope: WorkerScope): void {
     if (!drawer) throw new Error("street worker: a view before open");
     const d = await drawer;
     if (m.seq !== latest) return;
-    const a = await d.view(m.box, m.z, () => m.seq === latest);
+    const a = await d.view(m.box, m.z, () => m.seq === latest, m.factor);
     if (!a) return;
     const transfer: ArrayBuffer[] = [];
     for (const b of a.batches)

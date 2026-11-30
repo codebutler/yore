@@ -24,6 +24,7 @@ export interface TigerFiles {
   lines: Blob | null;
   places: Blob;
   highways: Blob;
+  streetNames?: Blob;
   address: Record<string, Blob>;
   classes: StreetClass[];
   /** The installed disc's identity (overlay-merge.ts `discIdentityOf`: the
@@ -48,6 +49,7 @@ export async function tigerFilesOf(
     lines: t.lines === null ? null : await at(t.lines),
     places: await at(t.places),
     highways: await at(t.highways),
+    ...(t.streetNames ? { streetNames: await at(t.streetNames) } : {}),
     address,
     classes: t.classes,
   };

@@ -33,7 +33,16 @@ export interface AtlasPlace {
   /** Latitude, in degrees north. */
   lat: number;
   /** Which of Find's groups it is in. */
-  kind: "city" | "highway" | "former" | "address" | "pin" | "coordinates" | "place" | "business";
+  kind:
+    | "city"
+    | "street"
+    | "highway"
+    | "former"
+    | "address"
+    | "pin"
+    | "coordinates"
+    | "place"
+    | "business";
   /** The years a business was listed, oldest first. Empty for other matches. */
   years: number[];
 }

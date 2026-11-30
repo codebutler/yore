@@ -28,7 +28,7 @@ A match from one of Atlas Find’s groups.
 - `detail` — `detail as String`. The dim line beside it: the state, population or kind of place.
 - `lon` — `lon as Num`. Longitude, in degrees east.
 - `lat` — `lat as Num`. Latitude, in degrees north.
-- `kind` — `kind as "city" or "highway" or "former" or "address" or "pin" or "coordinates" or "place" or "business"`. Which of Find's groups it is in.
+- `kind` — `kind as "city" or "street" or "highway" or "former" or "address" or "pin" or "coordinates" or "place" or "business"`. Which of Find's groups it is in.
 - `years` — `years as List(of Num)`. The years a business was listed, oldest first. Empty for other matches.
 
 ## AtlasRoute (value, import "atlas")

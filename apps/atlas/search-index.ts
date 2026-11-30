@@ -50,7 +50,16 @@ export interface SearchPin {
   label: string;
 }
 
+export interface StreetName {
+  extent: [number, number, number, number];
+  name: string;
+  district: string;
+  lon: number;
+  lat: number;
+}
+
 export interface SearchSource {
+  streets?: StreetName[];
   cities: SearchTown[];
   roads: NetRoad[];
   pins: SearchPin[];
@@ -65,6 +74,7 @@ export type HitKind =
   | "cities"
   | "places"
   | "businesses"
+  | "streets"
   | "highways"
   | "former"
   | "addresses"
@@ -123,6 +133,7 @@ export interface FormerEntry {
 }
 
 export interface SearchIndex {
+  streets?: StreetName[];
   towns: TownEntry[];
   highways: HighwayEntry[];
   pins: SearchPin[];
@@ -463,7 +474,13 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   const highways = src.highways
     ? src.highways.map(prebuiltHighway)
     : buildHighways(src.roads, stateAt);
-  return { towns, highways, pins: src.pins.slice(), bbox };
+  return {
+    ...(src.streets ? { streets: src.streets } : {}),
+    towns,
+    highways,
+    pins: src.pins.slice(),
+    bbox,
+  };
 }
 
 // ---------------------------------------------------------------- query
@@ -584,7 +601,10 @@ export function search(
     room -= take.length;
     if (take.length) groups.push({ kind, items: take });
   };
-  const coord = coordinateHit(q, index.bbox);
+  const coord = coordinateHit(
+    q,
+    index.towns.some((town) => town.country) ? [-180, -90, 180, 90] : index.bbox,
+  );
   if (coord) add("coordinates", [coord]);
   add(
     "cities",
@@ -597,6 +617,19 @@ export function search(
       lat: t.lat,
     })),
   );
+  if (index.streets)
+    add(
+      "streets",
+      rank(q, index.streets, (st) => st.name).map(({ item, marks }) => ({
+        id: `street:${item.district}|${item.name}`,
+        label: item.name,
+        detail: item.district,
+        extent: item.extent,
+        lon: item.lon,
+        lat: item.lat,
+        marks,
+      })),
+    );
   if (places) add("places", places.hits, places.total);
   if (businesses) add("businesses", businesses.hits, businesses.total);
   add(

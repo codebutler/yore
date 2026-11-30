@@ -16,3 +16,5 @@ Find and Directions share an index. Adding all those places to both would offer 
 ![Atlas centered on Amsterdam, with the Dutch coast, The Hague, London and Brussels visible](assets/atlas-world-cities/amsterdam.png)
 
 In the DOM and Skia desktops, selecting Amsterdam in Find brought up the same place at 52.35° N, 4.91° E. Zooming out put London across the North Sea and Brussels to the south. Back in Colorado, a pin dropped at 39.74° N, 104.99° W appeared at the same Denver road junction as on the reference map. The gazetteer answers where to look. Street geometry and address ranges still have to come from the edition that surveyed them.
+
+The first regional test disc contains three schematic Amsterdam streets. Its builder takes WGS84 points, road classes, names and optional house-number ranges. In Layers, selecting Europe and the 2005 map draws those streets. Searching for Damrak puts the marker on its middle vertex at 52.3758° N, 4.8956° E. The same trip remembers the map region and local projection when reopened. The public Europe edition still needs the street survey identified in its catalog entry.

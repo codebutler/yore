@@ -261,6 +261,7 @@ export interface DiscStatus {
   published: boolean | null;
   /** Undefined until the disc's meta has been read. */
   directions?: boolean;
+  builtFrom?: string;
   /** Why this desktop cannot install it (state "unavailable"). */
   unavailableReason?: string | null;
 }

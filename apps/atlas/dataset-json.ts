@@ -1,5 +1,6 @@
 // The JSON map/disc boundary. Keep accepted data and extra metadata in place;
 // only the fields the renderer reads are admitted here.
+import type { StreetName } from "./search-index.ts";
 import { isUnknownArray } from "../../sdk/std/array.ts";
 
 export type Position = [number, number, ...number[]];
@@ -165,5 +166,37 @@ function isWorldLayer(value: unknown): value is WorldLayer {
 }
 export function worldLayer(value: unknown): WorldLayer {
   if (!isWorldLayer(value)) throw new TypeError("Invalid Atlas world map");
+  return value;
+}
+
+/** The independent name index on a regional street disc. */
+export function readStreetNames(value: unknown): StreetName[] {
+  const coord = (n: unknown, limit: number): n is number =>
+    typeof n === "number" && Math.abs(n) <= limit;
+  const valid = (r: unknown): r is StreetName => {
+    if (
+      !record(r) ||
+      typeof r.name !== "string" ||
+      !r.name.trim() ||
+      typeof r.district !== "string" ||
+      !coord(r.lon, 180) ||
+      !coord(r.lat, 90) ||
+      !isUnknownArray(r.extent) ||
+      r.extent.length !== 4
+    )
+      return false;
+    const [w, s, e, n] = r.extent;
+    return (
+      coord(w, 180) &&
+      coord(e, 180) &&
+      coord(s, 90) &&
+      coord(n, 90) &&
+      w <= r.lon &&
+      r.lon <= e &&
+      s <= r.lat &&
+      r.lat <= n
+    );
+  };
+  if (!arrayOf(value, valid)) throw new Error("Invalid regional street name index");
   return value;
 }

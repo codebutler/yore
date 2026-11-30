@@ -27,7 +27,7 @@ import { BUCKET_DEG } from "./tiger/buckets.ts";
 import type { TigerChain } from "./tiger/county.ts";
 import { TigerDiscBuild, discMeta, gzip } from "./tiger/disc.ts";
 import { writeIsoReplacing } from "./tiger/iso-out.mjs";
-import { emptyStats } from "./mappoint/expedia.ts";
+import { emptyStats } from "./tiger/county.ts";
 
 const [iso, output, scope = "all"] = process.argv.slice(2);
 if (!iso || !output || !["all", "CT", "WY"].includes(scope))

@@ -33,7 +33,12 @@ import type { ChangesSide, PlanRequest, PlanResult } from "./route-plan.ts";
  *  routable ones of the shown detail, the shown one left out, ascending. */
 export function compareChoices(current: Playable, detail: EditionDetail, shown: string): string[] {
   return ALL_EDITIONS.filter(
-    (e) => e.routable && e.detail === detail && e.id !== shown && current(e.id),
+    (e) =>
+      e.region === editionById(shown)?.region &&
+      e.routable &&
+      e.detail === detail &&
+      e.id !== shown &&
+      current(e.id),
   ).map((e) => e.id);
 }
 

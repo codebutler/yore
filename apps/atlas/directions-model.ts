@@ -89,6 +89,7 @@ export function dataLimitsLine(
   if (shown === NO_ROADS) {
     const inEffect = editionInEffect(choice, published);
     const spec = inEffect === null ? null : editionById(inEffect);
+    if (spec?.region && spec.noDirections) return spec.noDirections;
     return spec
       ? `The ${spec.label} is not installed. Install it from Layers to get directions.`
       : `No road map for ${String(choice.year)}.`;

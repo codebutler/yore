@@ -34,7 +34,8 @@ import {
   type PlanResult,
 } from "../route-plan.ts";
 import type { RouteOptions } from "../router.ts";
-import type { SearchTown } from "../search-index.ts";
+import { readStreetNames } from "../dataset-json.ts";
+import type { SearchTown, StreetName } from "../search-index.ts";
 import { routeRuns, type RouteRun } from "../route-runs.ts";
 import { STATE_FIPS } from "../states.ts";
 import type { ResolvedStop } from "../trip.ts";
@@ -90,6 +91,7 @@ export interface SourceCounters {
 }
 
 export interface TigerSource {
+  streets?: StreetName[];
   year: number;
   graph: TigerGraph;
   /** The local tiles (the street store), behind an LRU cache of `TILE_CACHE` decoded tiles. */
@@ -221,6 +223,11 @@ export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
         pts.push([atIndex(g.coords, 2 * k), atIndex(g.coords, 2 * k + 1)]);
       return pts;
     },
+    ...(files.streetNames
+      ? {
+          streets: readStreetNames(JSON.parse(await inflate(files.streetNames))),
+        }
+      : {}),
     places: JSON.parse(placesText) as PlacesFile,
     highways: JSON.parse(highwaysText) as HighwayRow[],
     counters,

@@ -24,6 +24,7 @@
 //
 // Lifetime: map-canvas.ts disposes the source when no map shows it. DOM-free.
 
+import { US_LONGITUDE_SCALE } from "./projection.ts";
 import { MAX_RESPAWNS, type StreetSourceOptions, type StreetWorkerLike } from "./street-source.ts";
 import { zoomFor } from "./street-draw.ts";
 import {
@@ -59,6 +60,7 @@ type OutMessage =
 type LinesMessage = Extract<OutMessage, { type: "lines" }>;
 
 interface View {
+  factor: number;
   seq: number;
   box: Box;
   z: number;
@@ -124,8 +126,14 @@ export class HistorySource {
   #last: (View & { layers: HistoryLayer[]; places: boolean }) | null = null;
   #shown: View | null = null;
   #held: { view: View; m: LinesMessage } | null = null;
-  #screen: { box: Box; z: number; ask: string } | null = null;
-  #refreshArgs: { W: number; H: number; unproject: Unproject; margin: number } | null = null;
+  #screen: { factor: number; box: Box; z: number; ask: string } | null = null;
+  #refreshArgs: {
+    W: number;
+    H: number;
+    unproject: Unproject;
+    margin: number;
+    factor: number;
+  } | null = null;
   #failures = 0;
   #idle = false;
   #stopped = false;
@@ -213,6 +221,7 @@ export class HistorySource {
       !!view &&
       !!screen &&
       view.z === screen.z &&
+      view.factor === screen.factor &&
       view.ask === screen.ask &&
       contains(view.box, screen.box)
     );
@@ -266,22 +275,36 @@ export class HistorySource {
     this.#log(`worker failed (${message}); respawn ${String(this.#failures)}`);
     this.#open();
     const last = this.#last;
-    if (last) this.#post(last.box, last.z, last.layers, last.places);
+    if (last) this.#post(last.box, last.z, last.layers, last.places, last.factor);
   }
 
-  #post(box: Box, z: number, layers: HistoryLayer[], places: boolean): void {
+  #post(box: Box, z: number, layers: HistoryLayer[], places: boolean, factor: number): void {
     if (!this.#worker) return;
     const ask = `${layers.join(",")}|${String(places)}`;
     if (this.#held && (this.#held.view.z !== z || this.#held.view.ask !== ask)) this.#held = null;
-    const view = { seq: ++this.#seq, box, z, ask, layers, places };
+    const view = { factor, seq: ++this.#seq, box, z, ask, layers, places };
     this.#last = view;
-    this.#worker.postMessage({ type: "view", seq: view.seq, box, z, layers, places });
+    this.#worker.postMessage({
+      type: "view",
+      seq: view.seq,
+      box,
+      z,
+      layers,
+      places,
+      ...(factor === US_LONGITUDE_SCALE ? {} : { factor }),
+    });
   }
 
   /** Asks for the view: the screen grown by `margin` of its size on every side. */
-  refresh(W: number, H: number, unproject: Unproject, margin = 0): void {
+  refresh(
+    W: number,
+    H: number,
+    unproject: Unproject,
+    margin = 0,
+    factor = US_LONGITUDE_SCALE,
+  ): void {
     if (this.#disposed || this.#stopped) return;
-    this.#refreshArgs = { W, H, unproject, margin };
+    this.#refreshArgs = { W, H, unproject, margin, factor };
     const z = zoomFor(W, unproject(W, 0)[0] - unproject(0, 0)[0]);
     const plan = historyPlan(z, this.#on);
     const ask = `${plan.layers.join(",")}|${String(plan.placeDots)}`;
@@ -310,11 +333,11 @@ export class HistorySource {
     const gn = Math.ceil(n / g);
     const sw = unproject(0, H);
     const ne = unproject(W, 0);
-    this.#screen = { box: [sw[0], sw[1], ne[0], ne[1]], z, ask };
+    this.#screen = { factor, box: [sw[0], sw[1], ne[0], ne[1]], z, ask };
     const held = this.#held;
     if (held && this.#covers(held.view) && !this.#covers(this.#shown))
       this.#adopt(held.view, held.m);
-    const key = `${String(z)}|${String(gw)}|${String(gs)}|${String(ge)}|${String(gn)}|${ask}`;
+    const key = `${String(factor)}|${String(z)}|${String(gw)}|${String(gs)}|${String(ge)}|${String(gn)}|${ask}`;
     if (key === this.#key) return;
     this.#key = key;
     // Nothing asked (not a year's map, every switch off, or below every
@@ -327,7 +350,7 @@ export class HistorySource {
       this.#idle = true;
       this.#held = null;
       this.#shown = null;
-      this.#post([gw * g, gs * g, ge * g, gn * g], z, [], false);
+      this.#post([gw * g, gs * g, ge * g, gn * g], z, [], false, factor);
       this.#last = null;
       if (this.view !== EMPTY) {
         this.view = EMPTY;
@@ -337,14 +360,14 @@ export class HistorySource {
       return;
     }
     this.#idle = false;
-    this.#post([gw * g, gs * g, ge * g, gn * g], z, plan.layers, plan.placeDots);
+    this.#post([gw * g, gs * g, ge * g, gn * g], z, plan.layers, plan.placeDots, factor);
   }
 
   /** Which layers (and former places) the source asks for; asks again for the last screen. */
   setLayers(on: On): void {
     this.#on = new Set(on);
     const a = this.#refreshArgs;
-    if (a) this.refresh(a.W, a.H, a.unproject, a.margin);
+    if (a) this.refresh(a.W, a.H, a.unproject, a.margin, a.factor);
   }
 
   /** Ends the worker; later calls do nothing. */

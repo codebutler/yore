@@ -185,7 +185,12 @@ function decodeViewPlace(v: unknown): ViewPlace | null {
   if (!isObj(v)) return null;
   const { cx, cy, scale } = v;
   if (!finite(cx) || !finite(cy) || !finite(scale) || scale <= 0) return null;
-  return { cx, cy, scale };
+  return {
+    cx,
+    cy,
+    scale,
+    ...(finite(v.parallel) && Math.abs(v.parallel) <= 90 ? { parallel: v.parallel } : {}),
+  };
 }
 
 /** Saved views from untrusted JSON: damaged ones dropped, at most MAX_VIEWS. */
@@ -257,7 +262,12 @@ const byOrder = (a: { n: number; id: string }, b: { n: number; id: string }): nu
 function decodeMap(value: Obj, fallback: MapChoice): MapChoice {
   const { edition, mapEdition } = value;
   // `edition` is the edition in effect: a year's alternate when the trip chose one.
-  const choice = parseChoice({ map: value.map, year: value.year, edition: value.edition });
+  const choice = parseChoice({
+    map: value.map,
+    year: value.year,
+    region: value.region,
+    edition: value.edition,
+  });
   if (choice && mapEdition === edition) return choice;
   if (typeof edition === "string" && isRoadEdition(edition))
     return choiceFromEdition(edition, choice?.year ?? fallback.year);
@@ -338,9 +348,16 @@ export function encodeMap(
   year: number;
   edition: string;
   mapEdition: string;
+  region?: string;
 } {
   const edition = editionInEffect(map, published) ?? "base";
-  return { map: map.map, year: map.year, edition, mapEdition: edition };
+  return {
+    map: map.map,
+    year: map.year,
+    edition,
+    mapEdition: edition,
+    ...(map.region ? { region: map.region } : {}),
+  };
 }
 
 /** The trip as the flat object that is written to disk (`published` as for

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
+import { TILE_DEG, type Locality } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { TigerDiscBuild, discMeta, gzip } from "./tiger/disc.ts";
 import type { StreetName } from "../../apps/atlas/search-index.ts";
@@ -41,6 +41,7 @@ export function buildRegionalDisc(
   edition: RegionalEdition,
   records: Iterable<unknown>,
   output: string,
+  localities: Iterable<Locality> = [],
 ): void {
   const work = mkdtempSync(join(tmpdir(), "atlas-region-"));
   try {
@@ -118,8 +119,15 @@ export function buildRegionalDisc(
     }
     for (const [district, chains] of pending) flush(district, chains);
     if (!id) throw new Error("Regional street edition has no geometry");
+    build.addLocalities(localities);
     build.endCounties();
     const states = [...districts].sort();
+    mkdirSync(join(disc, "find"), { recursive: true });
+    writeFileSync(
+      join(disc, "find", "streets.json.gz"),
+      gzip(new TextEncoder().encode(JSON.stringify([...names.values()]))),
+    );
+    names.clear();
     const { classes } = build.buildStreets(disc, states);
     const meta = discMeta({
       format: "street",
@@ -139,10 +147,6 @@ export function buildRegionalDisc(
           JSON.stringify({ ...meta, region: edition.region, streetNames: "/find/streets.json.gz" }),
         ),
       ),
-    );
-    writeFileSync(
-      join(disc, "find", "streets.json.gz"),
-      gzip(new TextEncoder().encode(JSON.stringify([...names.values()]))),
     );
     writeIsoReplacing({ volumeLabel: edition.volumeLabel, dir: disc, out: output });
   } finally {

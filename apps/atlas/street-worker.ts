@@ -66,6 +66,7 @@ export interface StreetFiles {
   lines: Blob | null;
   places: Blob;
   classes: StreetClass[];
+  labelRoads?: boolean;
 }
 
 /** What one view read (a debug line's numbers). */
@@ -83,7 +84,12 @@ export interface ViewStats {
   ms: number;
 }
 
+export interface RoadLabel extends Landmark {
+  primary: boolean;
+}
+
 export interface ViewAnswer {
+  roadLabels: RoadLabel[];
   batches: LineBatch[];
   landmarks: Landmark[];
   stats: ViewStats;
@@ -149,10 +155,11 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
         points: 0,
         ms: 0,
       };
+      const roadLabels: RoadLabel[] = [];
       const done = (batches: LineBatch[]): ViewAnswer => {
         for (const b of batches) stats.points += b.coords.length / 2;
         stats.ms = performance.now() - t0;
-        return { batches, landmarks: shown, stats };
+        return { batches, landmarks: shown, roadLabels, stats };
       };
       if (plan.source === "none") return done([]);
       if (plan.source === "lines") {
@@ -236,6 +243,58 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
         ),
       );
       if (!current()) return null;
+      if (files.labelRoads && z >= 14) {
+        // Keep one legible street per screen-sized cell. Use a stable grid
+        // so panning preserves anchors, and prefer longer named geometry.
+        const degreesPerPixel = 360 / (256 * 2 ** z);
+        const labels = new Map<string, { label: RoadLabel; length: number }>();
+        for (const tile of want) {
+          if (!current()) return null;
+          const [names, g] = await Promise.all([
+            store.names(tile),
+            geometry.get(tile, () => store.geometry(tile)),
+          ]);
+          for (const [i, f] of names.primary.entries()) {
+            if (!f) continue;
+            const start = atIndex(g.starts, i),
+              last = atIndex(g.starts, i + 1) - 1;
+            const mid = Math.floor((start + last) / 2) * 2;
+            const lon = atIndex(g.coords, mid) / 1e6,
+              lat = atIndex(g.coords, mid + 1) / 1e6;
+            if (lon < w || lon > e || lat < s || lat > n) continue;
+            const width = (atIndex(g.coords, last * 2) - atIndex(g.coords, start * 2)) / 1e6;
+            const height =
+              (atIndex(g.coords, last * 2 + 1) - atIndex(g.coords, start * 2 + 1)) / 1e6 / factor;
+            const length = Math.hypot(width, height) / degreesPerPixel;
+            if (length < 35) continue;
+            const key =
+              String(Math.floor(lon / (degreesPerPixel * 150))) +
+              "," +
+              String(Math.floor(lat / (degreesPerPixel * 75 * factor)));
+            if ((labels.get(key)?.length ?? 0) >= length) continue;
+            const name = [f.dirp, f.name, f.type, f.dirs].filter(Boolean).join(" ");
+            labels.set(key, {
+              length,
+              label: { name, lon, lat, primary: files.classes[g.classIdx[i] ?? -1]?.[0] === "P" },
+            });
+          }
+        }
+        const byName = new Map<string, RoadLabel[]>();
+        for (const { label } of [...labels.values()].sort((a, b) => b.length - a.length)) {
+          const others = byName.get(label.name) ?? [];
+          if (
+            others.some(
+              (other) =>
+                Math.hypot(other.lon - label.lon, (other.lat - label.lat) / factor) <
+                degreesPerPixel * 280,
+            )
+          )
+            continue;
+          others.push(label);
+          byName.set(label.name, others);
+          roadLabels.push(label);
+        }
+      }
       return done(assembleBatches(tiles, plan.classes, micro));
     },
   };
@@ -283,6 +342,7 @@ function serve(scope: WorkerScope): void {
         seq: m.seq,
         batches: a.batches,
         landmarks: a.landmarks,
+        roadLabels: a.roadLabels,
         // A few numbers: always sent, for the engine's pan trace.
         stats: a.stats,
       },

@@ -180,6 +180,7 @@ interface TiledSource {
   cities: TiledCityFeature[];
   /** A street disc's roads (street-source.ts): µdeg lines by draw class. */
   batches?: readonly LineBatch[];
+  roadLabels?: readonly { lon: number; lat: number; name: string; primary: boolean }[];
   /** Ends what the source holds (a street disc's worker); the engine calls it when it stops showing the dataset. */
   dispose?(): void;
   /** Shows an answer the source held back (street-source.ts); the engine calls it before a
@@ -1280,8 +1281,17 @@ export function mountAtlasEngine(
     if (biz.step) steps.push(biz.step);
     stage("businesses");
     // Former places are labelled as towns are: not at all with City labels Off.
-    if (layers.cityLabels !== "off")
-      drawCities(d, [...history.labels, ...pois.labels, ...biz.labels]);
+    const roadLabels = (d.tiled?.roadLabels ?? [])
+      .filter((l) => (l.primary ? layers.interstates : layers.highways))
+      .map((l) => {
+        const [x, y] = project(l.lon, l.lat);
+        return { x, y, name: l.name };
+      });
+    if (layers.cityLabels !== "off" || roadLabels.length)
+      drawCities(d, [
+        ...(layers.cityLabels === "off" ? [] : [...history.labels, ...pois.labels, ...biz.labels]),
+        ...roadLabels,
+      ]);
     stage("labels");
     // Former places' dots follow the cities.
     steps.push(...history.dots);
@@ -1552,8 +1562,9 @@ export function mountAtlasEngine(
       cities.push([sx, sy, !!c.cap, String(c.name)]);
     };
     const major = dataset.tiled ? dataset.tiled.cities : dataset.cities;
-    for (const c of major) add(c);
-    if (dataset.tiled && dataset.region) for (const c of dataset.cities) add(c);
+    if (layers.cityLabels !== "off") for (const c of major) add(c);
+    if (layers.cityLabels !== "off" && dataset.tiled && dataset.region)
+      for (const c of dataset.cities) add(c);
     if (layers.cityLabels === "all") {
       const limit = townRankLimit(view.scale);
       for (const t of towns) {

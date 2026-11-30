@@ -28,7 +28,7 @@
 import { US_LONGITUDE_SCALE } from "./projection.ts";
 import type { LineBatch } from "./tiger/lines.ts";
 import { zoomFor } from "./street-draw.ts";
-import type { StreetFiles, ViewStats } from "./street-worker.ts";
+import type { RoadLabel, StreetFiles, ViewStats } from "./street-worker.ts";
 
 /** The slice of Worker the source uses. */
 export interface StreetWorkerLike {
@@ -66,6 +66,7 @@ type OutMessage =
       seq: number;
       batches: LineBatch[];
       landmarks: { lon: number; lat: number; name: string }[];
+      roadLabels?: RoadLabel[];
       stats?: ViewStats;
     }
   | { type: "error"; seq: number; message: string };
@@ -128,6 +129,7 @@ export class StreetSource {
   signature: string;
   readonly roads: never[] = [];
   cities: StreetCity[] = [];
+  roadLabels: RoadLabel[] = [];
   batches: readonly LineBatch[] = [];
   readonly #files: StreetFiles;
   readonly #edition: string;
@@ -186,8 +188,7 @@ export class StreetSource {
     w.onerror = (e) => {
       if (w === this.#worker && !this.#disposed) this.#fail(String(e));
     };
-    const { streets, lines, places, classes } = this.#files;
-    w.postMessage({ type: "open", streets, lines, places, classes, debug: this.#debug });
+    w.postMessage({ type: "open", ...this.#files, debug: this.#debug });
   }
 
   #receive(m: OutMessage): void {
@@ -247,6 +248,7 @@ export class StreetSource {
     this.#shown = view;
     this.#answered = m.seq;
     this.batches = m.batches;
+    this.roadLabels = m.roadLabels ?? [];
     this.cities = m.landmarks.map((l) => ({ lon: l.lon, lat: l.lat, name: l.name, pop: 0 }));
     this.signature = `${this.#edition}:${String(m.seq)}`;
     if (this.#debug) console.debug("[atlas-street]", `show seq ${String(m.seq)}`);

@@ -69,6 +69,13 @@ export interface RouteClient {
    *  own once its roads are sent; the built-in map's otherwise; no pins),
    *  built in the worker and sent as plain data. */
   index(edition?: string): Promise<SearchIndex>;
+  /** The bounded street-name matches on a large regional edition. */
+  regionalStreets(
+    edition: string,
+    query: string,
+    limit: number,
+    lane?: string,
+  ): Promise<FormerAnswer | Superseded>;
   /** The history disc's former places matching `query`, searched in the
    *  worker (search-index.ts `searchFormer`, the first `limit`): null when
    *  the worker holds none. Resolves Superseded when a newer query in the
@@ -342,6 +349,15 @@ export function createRouteClient(
         Promise.all([shown, other]).then(() => undefined),
       );
     },
+    regionalStreets(edition, query, limit, lane = "find") {
+      const key = "regional:" + lane;
+      supersede(key);
+      return send<FormerAnswer | Superseded>(
+        { type: "regional", edition, query, limit, lane },
+        key,
+        roadsFor(edition),
+      );
+    },
     former(query, limit, lane = "find") {
       supersede(`former:${lane}`);
       return send<FormerAnswer | null | Superseded>(
@@ -357,6 +373,7 @@ export function createRouteClient(
       supersede(`address:${lane}`);
       supersede(`suggest:${lane}`);
       supersede(`former:${lane}`);
+      supersede(`regional:${lane}`);
       worker?.postMessage({ type: "cancel", lane });
     },
     forgetEdition(edition) {

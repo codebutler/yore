@@ -1,6 +1,6 @@
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
-import { datumFor, nad27ToNad83, oldHawaiianToNad83 } from "./datum.ts";
+import { datumFor, nad27ToNad83, oldHawaiianToNad83, territoryToNad83 } from "./datum.ts";
 import { ctRecords } from "./fixture.ts";
 import { readRecords } from "./reader.ts";
 
@@ -127,4 +127,20 @@ describe("datum", () => {
   test("1992's NAD27 shift leaves Hawaii alone (the Hawaii grid is not one of its grids)", () => {
     expect(nad27ToNad83(-159_371_100, 21_978_900)).toEqual([-159_371_100, 21_978_900]);
   });
+});
+
+// NCAT llh, 2026-11-30. Inputs in degrees; expected µdeg rounded from
+// destLon/destLat. Target NAD83(1993) for GU63/AS62, NAD83(1986) for PR40.
+test("territory grid shifts match NOAA NCAT within one microdegree", () => {
+  for (const [datum, lon, lat, east, north] of [
+    ["Guam1963", 144.75, 13.475, 144752421, 13476430],
+    ["Guam1963", 145.75, 15.2, 145752449, 15201306],
+    ["AmericanSamoa1962", -170.7, -14.28, -170701216, -14275047],
+    ["PuertoRico", -64.93, 18.34, -64929588, 18338010],
+    ["PuertoRico", -66.1, 18.46, -66099611, 18458001],
+  ] as const) {
+    const [x, y] = territoryToNad83(datum, lon * 1e6, lat * 1e6);
+    expect(Math.abs(x - east)).toBeLessThanOrEqual(1);
+    expect(Math.abs(y - north)).toBeLessThanOrEqual(1);
+  }
 });

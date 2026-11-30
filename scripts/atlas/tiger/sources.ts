@@ -22,7 +22,7 @@
 import { parseCounties } from "./retry.ts";
 import { shpFileOf } from "./shp-paths.ts";
 import { isShpYear, SHP_YEARS, shpYear, type ShpYear } from "./shp-years.ts";
-import { ALL_STATES, stateAbbr } from "./states.ts";
+import { ALL_STATES, STATE_NAMES, stateAbbr } from "./states.ts";
 
 /** The fixed-width (Record Type) releases: one archive per county. */
 export type RtYear = 1992 | 1999 | 2000 | 2002 | 2003 | 2005 | 2006;
@@ -110,17 +110,17 @@ export function isConstructedYear(y: number): y is ConstructedYear {
 /**
  * The state directories of a release root's listing, by state FIPS: names
  * as listed, with their trailing slash. "09_ct/" and "09_CT/" are state 09,
- * "CT/" (1999) is `stateFips("CT")`; anything else (territories, `metadata/`,
+ * "CT/" (1999) is `stateFips("CT")`; anything else (`metadata/`,
  * files) is ignored. Throws when a state has no directory.
  */
 export function stateDirs(names: readonly string[], year: RtYear): Map<string, string> {
-  const byAbbr = new Map(ALL_STATES.map((st) => [stateAbbr(st), st]));
+  const byAbbr = new Map(Object.keys(STATE_NAMES).map((st) => [stateAbbr(st), st]));
   const out = new Map<string, string>();
   for (const name of names) {
     const fips = /^(\d{2})_[A-Za-z]{2}\/$/.exec(name)?.[1];
     const abbr = /^([A-Za-z]{2})\/$/.exec(name)?.[1];
     const st = fips ?? (abbr ? byAbbr.get(abbr.toUpperCase()) : undefined);
-    if (st !== undefined && ALL_STATES.includes(st)) out.set(st, name);
+    if (st !== undefined && Object.hasOwn(STATE_NAMES, st)) out.set(st, name);
   }
   for (const st of ALL_STATES)
     if (!out.has(st))

@@ -19,13 +19,23 @@ import {
   type ManifestFile,
   type SourceYear,
 } from "./sources.ts";
-import { ALL_STATES } from "./states.ts";
+import { ALL_STATES, buildStates } from "./states.ts";
 
 const CT = ["09001", "09003", "09005", "09007", "09009", "09011", "09013", "09015"];
 const ALL_YEARS = Object.keys(RELEASE_ROOT).map(Number).filter(isSourceYear);
 const YEARS = ALL_YEARS.filter(isRtYear);
 
 describe("expectedCounties", () => {
+  test("all plus inhabited territories includes each geography once, with 91 extra counties", () => {
+    const national = buildStates("all,60,66,69,72,78,72");
+    expect(national).toHaveLength(56);
+    for (const year of ALL_YEARS) {
+      const territories = national.filter((st) => !ALL_STATES.includes(st));
+      expect(territories.map((st) => expectedCounties(year, st).length)).toEqual([5, 1, 4, 78, 3]);
+    }
+    expect(() => buildStates("all,74")).toThrow(/state FIPS/);
+  });
+
   test("every state of every release has counties, 3,141 in all for 1992 and 2000–2006", () => {
     for (const y of YEARS) {
       let n = 0;

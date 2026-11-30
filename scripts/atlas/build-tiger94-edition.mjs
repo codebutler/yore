@@ -38,7 +38,7 @@ import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { TigerDiscBuild, cdVerdict, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
 import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 import { sha256File } from "./tiger/archive.mjs";
-import { STATE_NAMES } from "./tiger/states.ts";
+import { ALL_STATES, STATE_NAMES } from "./tiger/states.ts";
 import { STATE_ABBR } from "../../apps/atlas/states.ts";
 import { decodePage, PAGE_BYTES } from "./tiger94/ghp.ts";
 import { assembleGhp } from "./tiger94/assemble.ts";
@@ -103,14 +103,9 @@ function main() {
   const isoSha = sha256File(iso);
   if (isoSha !== STREETS_ISO_SHA256)
     throw new Error(`${iso}: sha256 ${isoSha}, not the STREETS disc's ${STREETS_ISO_SHA256}`);
-  const wanted =
-    statesArg === "all"
-      ? Object.keys(STATE_NAMES)
-          .filter((s) => Number(s) <= 56)
-          .sort()
-      : statesArg.split(",");
+  const wanted = statesArg === "all" ? ALL_STATES : statesArg.split(",");
   for (const s of wanted)
-    if (STATE_NAMES[s] === undefined) throw new Error(`--states: ${s} is not a state FIPS code`);
+    if (!ALL_STATES.includes(s)) throw new Error(`--states: ${s} is not a state FIPS code`);
 
   const build = new TigerDiscBuild({
     year: 1994,

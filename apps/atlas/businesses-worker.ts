@@ -7,36 +7,40 @@
 // Protocol, request { id, req: { type, … } } → response { id, result } | { id, error }:
 //   open    { tiles: Blob, meta: BusinessesMeta } → { tiles, count }
 //   marks   { box, year } → BizMark[] (the businesses a map of `year` shows in the box)
-//   search  BusinessSearch → { hits, total, category }
+//   search  { search: BusinessSearch, interactive: boolean } → { hits, total, category }
 //   card    { id?, lon, lat, year } → { card: BusinessCard, id } | null
 //
 // `localStorage["yore.atlas.businessesDebug"]="1"` (sent as `debug` on open)
 // logs `[atlas-businesses]` lines: each request's kind, ms, tiles read. DOM-free.
 
+import { alongRoute } from "./places/along-route.ts";
 import { inflateRaw } from "./tiger/codec.ts";
 import { promiseLru } from "./tiger/promise-lru.ts";
 import {
   decodeTile,
   readTileDirectory,
+  tileBox,
   type BusinessRow,
   type BusinessesMeta,
   type TileColumns,
   type TileEntry,
 } from "./businesses/format.ts";
 import {
+  businessSearch,
   cardOfBusiness,
   marksInBox,
   nearestBusiness,
   parseBizId,
   searchBusinesses,
   tilesInBox,
+  type BusinessAnswer,
   type BusinessSearch,
 } from "./businesses/model.ts";
 
 export type BusinessesRequest =
   | { type: "open"; tiles: Blob; meta: BusinessesMeta; debug?: boolean }
   | { type: "marks"; box: [number, number, number, number]; year: number | null }
-  | { type: "search"; search: BusinessSearch }
+  | { type: "search"; search: BusinessSearch; interactive: boolean }
   | { type: "card"; id?: string; lon: number; lat: number; year: number | null };
 
 interface WorkerScope {
@@ -48,6 +52,7 @@ const scope = self as unknown as WorkerScope;
 let disc: { blob: Blob; dir: TileEntry[]; meta: BusinessesMeta } | null = null;
 let debug = false;
 let tilesRead = 0;
+let latestInteractiveSearch = 0;
 // Decoded tiles, bounded by their row count (a dense downtown tile is ~3k rows).
 const tiles = promiseLru<number, BusinessRow[]>({
   count: 512,
@@ -87,7 +92,25 @@ async function load(indices: readonly number[]): Promise<Map<number, BusinessRow
   return out;
 }
 
-async function answer(m: BusinessesRequest): Promise<unknown> {
+async function searchCorridor(
+  s: BusinessSearch,
+  corridor: NonNullable<BusinessSearch["corridor"]>,
+  current: () => boolean,
+): Promise<BusinessAnswer> {
+  const route = alongRoute(corridor.line);
+  const empty = { hits: [], total: 0, category: null };
+  if (!route) return empty;
+  const d = need();
+  const search = businessSearch(d.meta, s, { route, miles: corridor.miles });
+  for (const [i, entry] of d.dir.entries()) {
+    if (!route.mayReach(tileBox(entry), corridor.miles)) continue;
+    if (!current()) return empty;
+    search.scan(i, await tile(i));
+  }
+  return search.answer();
+}
+
+async function answer(m: BusinessesRequest, id: number): Promise<unknown> {
   const t0 = performance.now();
   const read0 = tilesRead;
   const ms = () => `${(performance.now() - t0).toFixed(1)} ms`;
@@ -117,6 +140,24 @@ async function answer(m: BusinessesRequest): Promise<unknown> {
       return marks;
     }
     case "search": {
+      if (m.interactive) latestInteractiveSearch = id;
+      if (m.search.corridor) {
+        const a = await searchCorridor(
+          m.search,
+          m.search.corridor,
+          () => !m.interactive || latestInteractiveSearch === id,
+        );
+        log(
+          "along route",
+          m.search.corridor.miles,
+          a.total,
+          "matches",
+          tilesRead - read0,
+          "read",
+          ms(),
+        );
+        return a;
+      }
       const d = need();
       const [cx, cy] = m.search.center;
       let half = 0.05;
@@ -154,7 +195,7 @@ async function answer(m: BusinessesRequest): Promise<unknown> {
 
 scope.onmessage = (e) => {
   const { id, req } = e.data as { id: number; req: BusinessesRequest };
-  answer(req).then(
+  answer(req, id).then(
     (result) => {
       scope.postMessage({ id, result });
     },

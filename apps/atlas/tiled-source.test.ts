@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { TiledSource } from "./tiled-source.ts";
+import { openTiledSource, TiledSource } from "./tiled-source.ts";
 
 // A tile archive with no tiles: every tile loads, empty.
 const pm = {
@@ -54,12 +54,50 @@ describe("TiledSource", () => {
     src.refresh(512, 512, view(-72.7, 41.7), 0.5);
     for (const e of src.cache.values()) {
       e.state = "done";
-      e.data = { land: [], water: [], rivers: [] };
+      e.data = {
+        land: [],
+        water: [],
+        rivers: [],
+        roads: [],
+        rail: [],
+        boundaries: [
+          {
+            pts: [
+              [-72.7, 41.7],
+              [-72.69, 41.71],
+            ],
+          },
+        ],
+        cities: [],
+      };
     }
     src.refresh(512, 512, view(-72.7, 41.7), 0.5);
     expect(src.signature).not.toBe("");
+    expect(src.boundaries.length).toBeGreaterThan(0);
     // Across the country, nothing loaded yet: the old set is not kept.
     src.refresh(512, 512, view(-120, 38), 0.5);
     expect(src.signature).toBe("");
+    expect(src.boundaries).toEqual([]);
   });
+});
+
+test("transport tiles keep road class, rail geometry and place names distinct", async () => {
+  const blob = Bun.file(new URL("../../test-fixtures/atlas-vmap0-sample.pmtiles", import.meta.url));
+  const source = await openTiledSource(blob);
+  const project = (x: number, y: number): [number, number] => [
+    30.15 + (x - 128) / 1000,
+    59.92 - (y - 128) / 1000,
+  ];
+  let loaded = () => {};
+  const ready = new Promise<void>((resolve) => {
+    loaded = resolve;
+  });
+  source.onLoad = loaded;
+  source.refresh(256, 256, project);
+  await ready;
+  source.adoptHeld();
+  expect(source.roads.map((r) => r.cls)).toEqual(["P"]);
+  expect(source.rail).toHaveLength(1);
+  expect(source.cities.map((c) => c.name)).toEqual(["Sample"]);
+  expect(source.rivers).toEqual([]);
 });

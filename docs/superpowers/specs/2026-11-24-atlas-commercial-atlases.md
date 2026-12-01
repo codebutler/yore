@@ -724,3 +724,67 @@ To reproduce the undirected control, run the builder on the `CT` and `WY` polygo
 3. **What the app needs before any European disc ships:** the items in § 4. A disc can be staged as a `--prerelease` release then, but not published while the app cannot show it.
 4. **Streets & Trips 2009 already opens unchanged** (§ 5.2). MapPoint Europe 2009 (`EU.ZE.CD.1109`) and Streets & Trips 2005–2008 share the container and should too. They are untested. US 2005 (data 2004) fills a TIGER gap.
 
+
+### Amsterdam–Utrecht source fixture (#2523)
+
+The source window is 4.84–5.15° E and 52.07–52.40° N. The reader takes a
+road part when its middle vertex is in the window, including the west and
+south edges. It keeps the entire part. At a 0/1023 cell edge, two ends
+join if they are the only two at that coordinate, come from different
+cells and have the same category, draw type, names and index district.
+Junctions with several possible continuations retain their original ends.
+
+The fixture has 23,463 chains, 19,926 named. Its 8,807 street name and
+district pairs include Damrak, represented by two ten-vertex parts. The
+79 named places come from city, town and other-place point geometries
+joined to the English object table. Districts are one-degree geographic
+bins; a repeated name within one bin has a single Find result.
+
+**Routing measurement.** The Amsterdam–Utrecht slice has 5,019 km in
+12,819 components. The largest holds 4.62% of the kilometres (98% required).
+Of 46,926 ends, 19,262 meet another end, 20,216 coincide only with an
+interior vertex and 7,448 meet neither. The NHPN junction test finds
+16/24 freeway junctions within 300 m of a Dutch road-register ramp
+(66.7%, 90% required). The same test on every seventh freeway shape point
+scores 42.9% over 536 points. These measurements rule out directions.
+
+To repeat the ramp control, request the Rijkswaterstaat NWB-Wegen WFS
+`nwbwegen:wegvakken` layer in EPSG:4326 GeoJSON from
+`https://service.pdok.nl/rws/nwbwegen/wfs/v1_0`. Filter to
+`bstCode IN ('AFR','OPR')` and the box 4.83–5.16° E, 52.065–52.405° N.
+The 2026-11-30 query returned all 498 matching sections. The comparison
+uses every vertex of these modern on- and off-ramps as an independent
+control for the 2005 survey. Run
+`bun scripts/atlas/mappoint/europe-topology.ts <MAD directory> <ramps.geojson>`.
+
+### Building and checking the full Europe 2005 edition
+
+On the owner's MapPoint Europe 2006 DVD, the English European data directory
+contains `EUR_CD.mad` and `EUR_HD.mad`. The builder checks both SHA-256
+digests before reading the survey. Run the verifier, builder and installed
+layout reader with Bun and xorriso available.
+
+```sh
+bun scripts/atlas/mappoint/verify.ts "$mad_dir" EUR
+bun scripts/atlas/build-mappoint-edition.ts "$mad_dir" atlas-europe-2005.iso
+bun scripts/atlas/mappoint/europe-disc-check.ts atlas-europe-2005.iso
+```
+
+Append `--fixture` to the builder command to reproduce the Amsterdam–Utrecht
+window. The checker compares the file size, hash, total chains and localities
+with the build report, then opens the survey using the same street and Find
+readers as Atlas. It checks which street Enter selects for Damrak and reads
+both draw classes back from its home tile.
+
+The full name file contains 4,073,959 distinct street and district pairs.
+Its 170,868,619 gzip bytes expand to 736,549,128 UTF-8 bytes. Atlas streams
+the JSON array through the routing worker in batches. It keeps coordinates
+in numeric pages and sends the matching rows back to Find and Wren. A
+headless run during the build took 36 seconds to open the name index and
+0.59 seconds to find Damrak among 81 matching streets. Single-letter
+`D` returned the first 50 of 1,949,297 street matches in 0.30 seconds.
+
+All 16 street countries fit on one 470,220,800-byte CD image (448.44 MiB).
+The writer produced 14,908,193 chains, 9,342,461 with names, and 272,686
+locality records. SHA-256 of the edition without house-number ranges is
+`b103d57279c922bb5f9cb0f03dfe88cf7277659e344650d415de6235c1c94d48`.

@@ -39,6 +39,7 @@
 // runs) against each other's chains, read through a match reader per
 // edition (match-store.ts: no graph, two at most), and answers
 // `RouteChanges`; queued ones of a lane are superseded by the newest.
+import { cityGeometries } from "./dataset-json.ts";
 import { worldCities } from "./world-cities.ts";
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
 import type { Network } from "./network.ts";
@@ -74,7 +75,7 @@ import {
   type SuggestSource,
   type SuggestTrace,
 } from "./address-suggest.ts";
-import { addressEditionYear, editionRoutes } from "./editions.ts";
+import { addressEditionYear, editionRoutes, editionById } from "./editions.ts";
 import { changesBetween, openMatchReader } from "./match-store.ts";
 import type { ChangesRequest } from "./route-plan.ts";
 import type { TileReader } from "./tiger/format.ts";
@@ -117,6 +118,7 @@ type Request =
       lane: string;
       debug?: boolean;
     }
+  | { id: number; type: "regional"; edition: string; query: string; limit: number; lane: string }
   | { id: number; type: "former"; query: string; limit: number; lane: string }
   | { id: number; type: "changes"; req: ChangesRequest; lane: string }
   | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
@@ -232,6 +234,7 @@ async function parseRoads(blob: Blob): Promise<RoutingFile> {
 /** What an edition routes and searches on: its roads, states and towns
  *  (Detailed's own reach Alaska and Hawaii; the built-in map's otherwise). */
 interface EditionFile {
+  bbox?: [number, number, number, number];
   roads: ReturnType<typeof routingRoads>;
   data: PlanData;
 }
@@ -241,8 +244,19 @@ function editionFile(edition: string): Promise<EditionFile> {
   let p = editionFiles.get(edition);
   if (!p) {
     p = (async () => {
-      const { routing, us } = await loadFiles();
       const d = editionData.get(edition);
+      if (d?.kind === "places") {
+        const json: unknown = JSON.parse(await inflate(d.places));
+        return {
+          roads: [],
+          bbox: d.bbox,
+          data: {
+            states: [],
+            cities: cityGeometries(json).map((c) => ({ ...c, state: c.state ?? "" })),
+          },
+        };
+      }
+      const { routing, us } = await loadFiles();
       if (d?.kind === "tiger") throw new Error(`${edition} is a TIGER edition`);
       const file = d ? await parseRoads(d.roads) : routing;
       return {
@@ -474,22 +488,28 @@ function searchIndex(edition: string): Promise<SearchIndex> {
       isTiger(edition)
         ? tigerSource(edition).then(async (src) => {
             const towns = tigerTowns(src.places);
-            return buildSearchIndex({
-              streets: src.streets,
-              cities: src.streets
-                ? [...towns, ...(await worldCities())]
-                : towns.length
-                  ? towns
-                  : await loadFiles().then(({ us }) => us.towns ?? us.cities),
-              roads: [],
-              pins: [],
-              highways: src.highways,
-            });
+            return {
+              ...(src.regionalStreets ? { regionalEdition: edition } : {}),
+              ...buildSearchIndex({
+                streets: src.streets,
+                cities:
+                  editionById(edition)?.region === "france"
+                    ? towns
+                    : src.streets || src.regionalStreets
+                      ? [...towns, ...(await worldCities())]
+                      : towns.length
+                        ? towns
+                        : await loadFiles().then(({ us }) => us.towns ?? us.cities),
+                roads: [],
+                pins: [],
+                highways: src.highways,
+              }),
+            };
           })
-        : editionFile(edition).then(async ({ roads, data }) => {
+        : editionFile(edition).then(async ({ roads, data, bbox }) => {
             const cities =
               edition === "base" ? [...data.cities, ...(await worldCities())] : data.cities;
-            return buildSearchIndex({ cities, roads, pins: [], states: data.states });
+            return buildSearchIndex({ cities, roads, pins: [], states: data.states, bbox });
           })
     ).catch((err: unknown) => {
       indexes.delete(edition);
@@ -505,7 +525,7 @@ function searchIndex(edition: string): Promise<SearchIndex> {
  *  1980 city maps too, which never route). */
 function editionOf(m: Request): string {
   if (m.type === "plan") return editionFor(m.req.edition, (e) => editionData.has(e));
-  if (m.type === "index" && m.edition !== undefined && isTiger(m.edition)) return m.edition;
+  if (m.type === "index" && m.edition !== undefined && editionData.has(m.edition)) return m.edition;
   if (m.type === "optimize" || m.type === "index")
     return editionFor(m.edition ?? "base", (e) => editionData.has(e));
   return "base";
@@ -554,6 +574,15 @@ async function answer(m: Request): Promise<void> {
       const parsed: unknown = JSON.parse(await inflate(m.places));
       if (!Array.isArray(parsed)) throw new Error("history places: not a list");
       former = buildFormerIndex(parsed as FormerPlace[]);
+      return;
+    }
+    if (m.type === "regional") {
+      const src = await tigerSource(m.edition);
+      const index = await src.regionalStreets?.();
+      scope.postMessage({
+        id: m.id,
+        result: index?.search(m.query, m.limit) ?? { hits: [], total: 0 },
+      });
       return;
     }
     if (m.type === "former") {
@@ -679,7 +708,15 @@ async function answer(m: Request): Promise<void> {
     }
     if (m.type === "index") {
       const t0 = performance.now();
-      const [result] = await onEdition(editionOf(m), searchIndex);
+      // Historical place names are an edition layer. A damaged disc must
+      // surface an error instead of quietly searching the modern gazetteer.
+      const edition = m.edition ?? "base";
+      const historical = editionById(edition)?.kind === "vmap0";
+      if (historical && editionData.get(edition)?.kind !== "places")
+        throw new Error("The historical place index could not be read.");
+      const result = historical
+        ? await searchIndex(edition)
+        : (await onEdition(editionOf(m), searchIndex))[0];
       scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
       return;
     }
@@ -780,6 +817,7 @@ function drain(): void {
   // address and former-place query of each lane run; older ones answer Superseded.
   const lastPlan = new Map<string, number>();
   const lastAddress = new Map<string, number>();
+  const lastRegional = new Map<string, number>();
   const lastFormer = new Map<string, number>();
   const lastSuggest = new Map<string, number>();
   const lastChanges = new Map<string, number>();
@@ -787,6 +825,7 @@ function drain(): void {
     if (m.type === "changes") lastChanges.set(m.lane, i);
     if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
     if (m.type === "address") lastAddress.set(m.lane, i);
+    if (m.type === "regional") lastRegional.set(m.lane, i);
     if (m.type === "former") lastFormer.set(m.lane, i);
     if (m.type === "suggest") lastSuggest.set(m.lane, i);
   });
@@ -795,6 +834,7 @@ function drain(): void {
       (m.type === "plan" &&
         (lastPlan.get(m.lane ?? "plan") !== i || (m.lane && cancels.has(m.lane)))) ||
       (m.type === "address" && lastAddress.get(m.lane) !== i) ||
+      (m.type === "regional" && lastRegional.get(m.lane) !== i) ||
       (m.type === "former" && lastFormer.get(m.lane) !== i) ||
       (m.type === "suggest" && lastSuggest.get(m.lane) !== i) ||
       (m.type === "changes" && lastChanges.get(m.lane) !== i)

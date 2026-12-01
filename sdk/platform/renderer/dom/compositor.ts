@@ -387,6 +387,28 @@ function winId(win: HTMLElement | undefined) {
   return win ? win.getAttribute("app") || win.getAttribute("name") || win.tagName : "(none)";
 }
 
+/**
+ * Make a canvas an html-in-canvas host. Chromium up to ~157 reads
+ * `layoutsubtree`; Chrome 158 renamed it to `content="drawable"` and throws
+ * "DrawElementImage requires the canvas to have the content=drawable
+ * attribute" without it, so the whole desktop painted nothing. Both are set
+ * so either build composites.
+ */
+function markDrawableHost(canvas: HTMLCanvasElement) {
+  canvas.setAttribute("layoutsubtree", "");
+  canvas.setAttribute("content", "drawable");
+}
+
+/**
+ * Chrome 158 also requires every element passed to `drawElementImage` to
+ * carry `drawable` ("Descendants passed to DrawElementImage must have the
+ * 'drawable' attribute"). Older builds ignore it. Compare-before-write: a
+ * repeated attribute write queues a mutation the hosts answer with a paint.
+ */
+function markDrawable(el: Element) {
+  if (!el.hasAttribute("drawable")) el.setAttribute("drawable", "");
+}
+
 /** Flat drawElementImage present (flag on). */
 export function isSupported() {
   if (_supported === null) {
@@ -410,17 +432,19 @@ export function isNestedSupported() {
     return false;
   }
   const outer = document.createElement("canvas");
-  outer.setAttribute("layoutsubtree", "");
+  markDrawableHost(outer);
   outer.width = 2;
   outer.height = 2;
   outer.style.cssText =
     "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1";
   const inner = document.createElement("canvas");
-  inner.setAttribute("layoutsubtree", "");
+  markDrawableHost(inner);
+  markDrawable(inner);
   inner.width = 1;
   inner.height = 1;
   const d = document.createElement("div");
   d.style.cssText = "width:1px;height:1px";
+  markDrawable(d);
   inner.appendChild(d);
   outer.appendChild(inner);
   document.body.appendChild(outer);
@@ -636,6 +660,7 @@ function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
     if (current && current !== "none" && current !== IDENTITY_TRANSFORM)
       el.style.transform = "none";
   }
+  markDrawable(el);
   const t = ctx.drawElementImage(el, x * dpr, y * dpr);
   // Nested layoutsubtree canvases keep their picture on the 2D backing
   // store. drawElementImage still supplies the hit-test matrix, but in
@@ -1871,7 +1896,7 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
 
   const host = document.createElement("canvas") as HostCanvas;
   host.className = WIN_HOST_CLASS;
-  host.setAttribute("layoutsubtree", "");
+  markDrawableHost(host);
   host._cbHostKind = "window";
   host._cbHostChild = win;
 
@@ -2036,7 +2061,7 @@ export function installDesktopHost(): HostCanvas | null {
   const host = document.createElement("canvas") as HostCanvas;
   host.id = "yore-screen";
   host.className = SCREEN_HOST_CLASS;
-  host.setAttribute("layoutsubtree", "");
+  markDrawableHost(host);
   host._cbHostKind = "screen";
 
   // The retained background mounts through the desktop UI environment onto
@@ -2126,7 +2151,7 @@ function adoptTaskbar(host: HostCanvas) {
 
   const barHost = document.createElement("canvas") as HostCanvas;
   barHost.className = TASKBAR_HOST_CLASS;
-  barHost.setAttribute("layoutsubtree", "");
+  markDrawableHost(barHost);
   barHost._cbHostKind = "taskbar";
   barHost._cbHostChild = bar;
   document.body.appendChild(barHost);
@@ -2392,7 +2417,7 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
   const mirror = needsMirror ? (document.createElement("canvas") as HostCanvas) : null;
   if (mirror) {
     mirror.className = CAPTURE_MIRROR_CLASS;
-    mirror.setAttribute("layoutsubtree", "");
+    markDrawableHost(mirror);
     mirror.width = screen.width;
     mirror.height = screen.height;
     mirror.style.cssText =
@@ -2487,6 +2512,7 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
           if (!mirror || !mirrorCtx || !clone)
             throw new Error("Capture layer has no mirrored surface");
           mirrorCtx.clearRect(0, 0, mirror.width, mirror.height);
+          markDrawable(clone);
           mirrorCtx.drawElementImage(clone, rect.left * dpr, rect.top * dpr);
           ctx.drawImage(mirror, 0, 0);
           const key = leafKeys[i];

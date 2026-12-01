@@ -6,7 +6,7 @@
 
 import { atIndex } from "../must.ts";
 import { fuzzyMatch } from "../../../sdk/std/fuzzy.ts";
-import { segMiles, type AlongRoute } from "./along-route.ts";
+import { routeDetail, segMiles, type AlongRoute } from "./along-route.ts";
 import {
   FLAG_NHL,
   MODERN_YEAR,
@@ -223,10 +223,7 @@ export function searchPlaces(ix: PlacesIndex, s: PlaceSearch): PlaceAnswer {
     const label = atIndex(t.name, i);
     const w = where.get(i);
     const base = placeDetail(t, i);
-    const detail =
-      w && w.mile !== null
-        ? `mile ${String(Math.round(w.mile))} · ${w.off < 0.1 ? "on route" : `${w.off.toFixed(1)} mi off`} · ${base}`
-        : base;
+    const detail = w && w.mile !== null ? routeDetail({ miles: w.mile, off: w.off }, base) : base;
     return {
       id: placeId(i),
       label,

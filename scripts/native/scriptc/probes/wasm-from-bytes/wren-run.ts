@@ -1,4 +1,3 @@
-import { promiseFrom } from "../../../../../sdk/std/promise.ts";
 // Runs one Wren program through sdk/wren/wasm.ts, the typed loader, given a
 // wasm host. Under Bun the host is the engine's own WebAssembly (bun.ts);
 // natively it is wasm-api.ts over Wasmtime (main.ts), per the plan's D5.
@@ -20,16 +19,19 @@ export async function runWren(host: WasmHost, source: string) {
       errors.push(`error ${String(type)} ${module}:${String(line)} ${message}`);
     },
     call(_id: number, name: string, arg: string) {
-      return promiseFrom(() => {
-        calls++;
-        return `${name}(${arg})`;
-      });
+      calls++;
+      const answer = `${name}(${arg})`;
+      return calls % 2
+        ? new Promise<string>((resolve) => {
+            queueMicrotask(() => {
+              resolve(answer);
+            });
+          })
+        : answer;
     },
     callBin(_id: number, _name: string, bytes: Uint8Array) {
-      return promiseFrom(() => {
-        calls++;
-        return bytes.toReversed();
-      });
+      calls++;
+      return bytes.toReversed();
     },
     callSync: refuse("debugger call"),
     callBinSync: refuse("debugger call"),
@@ -59,7 +61,7 @@ export async function runWren(host: WasmHost, source: string) {
   const ran = performance.now();
   const result = await run(source);
   const runMs = performance.now() - ran;
-  // Host-call round trips: each suspends the stack and rewinds it.
+  // Alternating synchronous/pending replies, then synchronous binary bytes.
   const rounds = 2000;
   const callsStarted = performance.now();
   const callResult = await run(

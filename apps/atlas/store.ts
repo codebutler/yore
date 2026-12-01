@@ -69,6 +69,7 @@ export interface AtlasState {
 }
 
 export interface LayerSupport {
+  rail?: boolean;
   interstates: boolean;
   ferries: boolean;
 }

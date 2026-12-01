@@ -230,6 +230,13 @@ export async function editionData(id: string): Promise<EditionData> {
   const base = await ensureDisc(id);
   const meta = await readShard(base, "/meta.json");
   if (isRetiredDisc(id, meta)) throw new RetiredDiscError(id);
+  const header = mapMetadata(meta);
+  if (header.format === "transport")
+    return {
+      kind: "places",
+      places: await readBlob(base + "/cities.json.gz"),
+      bbox: mapBounds(header.bbox),
+    };
   if (!editionRoutes(id)) {
     const t = tigerMeta(meta);
     return t ? { kind: "tiger", files: await tigerFilesAt(base, t, id) } : null;
@@ -281,7 +288,8 @@ type AtlasDataset = {
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
-  tiled?: StreetSource;
+  boundaryTiles?: TiledSource;
+  tiled?: StreetSource | TiledSource;
   overlays?: OverlayRecord[];
 };
 
@@ -295,6 +303,24 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   const meta = mapMetadata(raw);
   // TIGER editions stream their roads from streets.bin instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
+  if (meta.format === "transport") {
+    const region = editionById(editionId)?.region;
+    if (!region) throw new Error("Transport disc requires a region");
+    const land = await loadBase();
+    return {
+      bbox: mapBounds(meta.bbox),
+      region,
+      detailed: true,
+      source: "disc",
+      edition: editionId,
+      world: land.world,
+      states: [],
+      lakes: [],
+      roads: [],
+      cities: [],
+      tiled: await openTiledSource(await readBlob(base + "/transport.pmtiles")),
+    };
+  }
   if (meta.format === "street") return loadStreetDisc(base, meta, editionId);
   const layers = layerFlags(meta.layers);
   const ds: AtlasDataset = {
@@ -331,7 +357,13 @@ async function loadStreetDisc(
   const files = await tigerFilesAt(base, t, editionId);
   const land = await loadBase();
   const tiled = await openStreetSource(
-    { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },
+    {
+      streets: files.streets,
+      lines: files.lines,
+      places: files.places,
+      classes: files.classes,
+      labelRoads: !!t.streetNames,
+    },
     editionId,
     undefined,
     { debug: storage.getBool("yore.atlas.streetDebug") },
@@ -344,6 +376,9 @@ async function loadStreetDisc(
     bbox: region || hasTerritories ? mapBounds(meta.bbox) : land.bbox,
     ...(region ? { region } : {}),
     ...((region || hasTerritories) && land.world ? { world: land.world } : {}),
+    ...(meta.communeBoundaries === true
+      ? { boundaryTiles: await openTiledSource(await readBlob(base + "/boundaries.pmtiles")) }
+      : {}),
     states: land.states,
     lakes: land.lakes,
     towns: land.towns,

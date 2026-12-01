@@ -130,7 +130,10 @@ export function* modernCells(
       const index = ordinals.get(k) ?? 0;
       ordinals.set(k, index + 1);
       const type = types[p.type];
-      if (type?.flag === 0 && /^(?:(?:Major |Minor )?city|Town) - /i.test(type.name)) {
+      if (
+        type?.flag === 0 &&
+        /^(?:(?:Major |Minor )?city|Town) - |^Other place$/i.test(type.name)
+      ) {
         towns.push({
           name: objectName(p.object, p.sub),
           point: toLonLat(place, p.xy[0] ?? 0, p.xy[1] ?? 0),

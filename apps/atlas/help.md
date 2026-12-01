@@ -6,9 +6,21 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Netherlands street editions
+
+Choose Netherlands in Layers for the 1997, 2006, 2016 and 2026 NWB-Wegen maps from Rijkswaterstaat. Find accepts a street and town such as **Damrak, Amsterdam** and house numbers where the source supplies ranges.
+
+Each edition shows the register filtered to 1 January of its year. Before about 1997 its folders show roads present at the start of the record. Directions use sections recorded as bidirectional.
+
+The bidirectional 2026 road sections do not connect the Amsterdam and Utrecht test stops. Choose 2016 for directions. The 2026 register names Damrak but supplies no house numbers on its Amsterdam sections.
+
 ## European street editions
 
 Choose Europe in Layers to step through European map years. The Europe 2005 catalog row is reserved for MapPoint Europe 2006, whose road data is credited to NAVTEQ 2005 and Ordnance Survey in Great Britain. Street names only where supplied by the installed disc. The European street edition has no verified routing graph. A year before the first installed European disc shows the base geography.
+
+## France road editions
+
+Choose France in Layers for the 1999, 2000, 2001, 2003, 2006 and 2007 IGN editions. Classified roads and commune boundaries. Directions omit turn restrictions and one-way rules. Find uses the GEOFLA names from the selected edition, including the arrondissements of Paris. Zoom in with Country borders enabled to see commune boundaries.
 
 ## The window
 
@@ -184,8 +196,8 @@ and a few rows may be the survey rather than the road.
 ### What directions cannot know
 
 The line under the route options says what the roads behind the route
-cannot tell. No edition's data has one-way streets, turn restrictions or
-speed limits, so a route follows the roads as drawn, not the road signs.
+cannot tell. Atlas does not model one-way streets, turn restrictions or
+posted speed limits, so a route follows the roads as drawn, not the road signs.
 
 On the **built-in** and **Detailed** maps (Natural Earth highways, which have
 no ramps either) drive times are estimates from each road's class:
@@ -356,7 +368,10 @@ Credit Ratings USA (2002). Residential listings are not on it.
   whose name holds the words typed, or whose heading does ("florists"). A
   kind typed in the plural ("restaurants", "gas stations", "churches",
   "hotels") lists that kind. On a year's map it lists only what that year
-  shows; on a modern map, every year's, each with the years it was listed.
+  shows. On a modern map it searches every year's listings and gives the
+  years for each business. With a route, choose **Along route** to find
+  businesses within 1, 5, 10 or 25 miles of it. The results show the mile
+  from the start and the distance off the route.
 - **The card** (Go To, or What's Here? on a business) gives the name, its
   Yellow Pages heading, address, phone, historical fax when available, the years it was listed, how it was
   placed on the map and, for the 2000 listings, the year it was first
@@ -597,6 +612,10 @@ then returns to the trip's own year. It changes nothing in the trip. A
 change of map, an edit to the stops or options, or **Stop Playing** stops it.
 It is greyed out until the map is a year's, there is a route and at least two
 editions are installed.
+
+## World c. 1980s
+
+Select World under Region for the VMap0 edition. Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers. The backdrop uses the Atlas world base.
 
 ## History layers
 

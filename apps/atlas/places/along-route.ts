@@ -23,9 +23,20 @@ export interface AlongRoute {
   /** The route's length, miles. */
   miles: number;
   locate(lon: number, lat: number, maxMiles: number): RouteLocation | null;
+  /** Whether a box could contain a point within maxMiles of the line. */
+  mayReach(box: readonly [number, number, number, number], maxMiles: number): boolean;
   /** The point `miles` along the route (clamped to its ends). */
   pointAt(miles: number): [number, number];
 }
+
+/** The Find detail shared by Places, Businesses, Cities and Former places. */
+export function routeDetail(at: RouteLocation, detail: string): string {
+  const offset = at.off < 0.1 ? "on route" : `${at.off.toFixed(1)} mi off`;
+  return `mile ${String(Math.round(at.miles))} · ${offset} · ${detail}`;
+}
+
+const latitudeDegrees = (miles: number) => (miles * MI) / 1000 / KM_PER_DEG;
+const longitudeScale = (lat: number) => Math.max(0.05, Math.cos((lat * Math.PI) / 180));
 
 const key = (cx: number, cy: number) => cx * 100_000 + cy;
 
@@ -58,9 +69,17 @@ export function alongRoute(line: readonly (readonly [number, number])[]): AlongR
   }
   return {
     miles: total,
+    mayReach([w, s, e, n], maxMiles) {
+      const degLat = latitudeDegrees(maxMiles);
+      const degLon = degLat / longitudeScale(Math.max(Math.abs(s), Math.abs(n)));
+      for (let cx = Math.floor((w - degLon) * CELL); cx <= Math.floor((e + degLon) * CELL); cx++)
+        for (let cy = Math.floor((s - degLat) * CELL); cy <= Math.floor((n + degLat) * CELL); cy++)
+          if (grid.has(key(cx, cy))) return true;
+      return false;
+    },
     locate(lon, lat, maxMiles) {
-      const degLat = (maxMiles * MI) / 1000 / KM_PER_DEG;
-      const degLon = degLat / Math.max(0.05, Math.cos((lat * Math.PI) / 180));
+      const degLat = latitudeDegrees(maxMiles);
+      const degLon = degLat / longitudeScale(lat);
       const x0 = Math.floor((lon - degLon) * CELL);
       const x1 = Math.floor((lon + degLon) * CELL);
       const y0 = Math.floor((lat - degLat) * CELL);

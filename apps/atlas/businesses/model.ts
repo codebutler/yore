@@ -1,8 +1,9 @@
 // The Businesses disc's queries over decoded tiles (businesses-worker.ts runs
 // them; pure and headless, bun-tested): which entries a map year shows, the
-// marks for the view, Find's search near the map's centre, What's Here?'s
+// marks for the view, Find's searches, What's Here?'s
 // nearest business, and the card. No node: imports.
 
+import { routeDetail, type AlongRoute, type RouteLocation } from "../places/along-route.ts";
 import { haversineMeters } from "../network.ts";
 import type { Hit } from "../search-index.ts";
 import {
@@ -140,6 +141,8 @@ export interface BusinessSearch {
   /** The map's year (null: a modern map, where every listing year is searched). */
   year: number | null;
   limit: number;
+  /** A corridor in miles around the route, independent of the map's centre. */
+  corridor?: { line: readonly [number, number][]; miles: number };
 }
 
 export interface BusinessAnswer {
@@ -148,64 +151,96 @@ export interface BusinessAnswer {
   category: string | null;
 }
 
-/**
- * Find's Businesses group (spec ruling 9): businesses near the map's centre
- * whose name has every query word as a word prefix, or whose SIC heading
- * holds the query, or — a query naming a category — every business of that
- * category; on a year's map only those listed in the year it shows. Nearest
- * first. `tiles` are the loaded tiles around the centre.
- */
+/** Finds matching listings, keeping only the best hits as tiles are read. */
+export function businessSearch(
+  meta: BusinessesMeta,
+  s: BusinessSearch,
+  corridor?: { route: AlongRoute; miles: number },
+) {
+  const qw = words(s.query);
+  const cat = categoryOfQuery(s.query);
+  const phrase = s.query.trim().toUpperCase();
+  const found: { row: BusinessRow; ti: number; ri: number; d: number; at: RouteLocation | null }[] =
+    [];
+  let total = 0;
+  return {
+    scan(ti: number, rows: readonly BusinessRow[]): void {
+      if (!qw.length) return;
+      for (const [ri, r] of rows.entries()) {
+        if (s.year !== null && !shownAt(r, s.year, meta)) continue;
+        if (cat !== null) {
+          if (categoryOfSic(r.sic) !== cat) continue;
+        } else {
+          const nw = words(r.name);
+          const name = qw.every((w) => nw.some((x) => x.startsWith(w)));
+          if (
+            !name &&
+            !(phrase.length >= 4 && headingOf(r.sic, meta).toUpperCase().includes(phrase))
+          )
+            continue;
+        }
+        const lon = r.lon / 1e5;
+        const lat = r.lat / 1e5;
+        const at = corridor?.route.locate(lon, lat, corridor.miles) ?? null;
+        if (corridor && !at) continue;
+        found.push({
+          row: r,
+          ti,
+          ri,
+          d: at?.miles ?? haversineMeters(lon, lat, s.center[0], s.center[1]),
+          at,
+        });
+        total++;
+      }
+      found.sort(
+        (a, b) => a.d - b.d || (a.row.name < b.row.name ? -1 : a.row.name > b.row.name ? 1 : 0),
+      );
+      if (found.length > s.limit) found.length = s.limit;
+    },
+    answer(): BusinessAnswer {
+      return {
+        hits: found.map(({ row: r, ti, ri, at }) => {
+          const lon = r.lon / 1e5;
+          const lat = r.lat / 1e5;
+          const detail = [
+            headingOf(r.sic, meta),
+            `${r.city}, ${r.st}`,
+            s.year === null ? yearsLabel(r.years) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return {
+            id: bizId(ti, ri),
+            label: r.name,
+            detail: at ? routeDetail(at, detail) : detail,
+            marks: [],
+            lon,
+            lat,
+            extent: [
+              lon - HIT_EXTENT_DEG,
+              lat - HIT_EXTENT_DEG,
+              lon + HIT_EXTENT_DEG,
+              lat + HIT_EXTENT_DEG,
+            ],
+            years: yearsOf(r.years),
+          };
+        }),
+        total,
+        category: cat === null ? null : (BUSINESS_CATEGORIES[cat]?.label ?? null),
+      };
+    },
+  };
+}
+
+/** Find's map-centred Businesses search, nearest first. */
 export function searchBusinesses(
   tiles: LoadedTiles,
   meta: BusinessesMeta,
   s: BusinessSearch,
 ): BusinessAnswer {
-  const qw = words(s.query);
-  if (!qw.length) return { hits: [], total: 0, category: null };
-  const cat = categoryOfQuery(s.query);
-  const phrase = s.query.trim().toUpperCase();
-  const found: { hit: Hit; years: number; d: number }[] = [];
-  for (const [ti, rows] of tiles)
-    for (const [ri, r] of rows.entries()) {
-      if (s.year !== null && !shownAt(r, s.year, meta)) continue;
-      let ok: boolean;
-      if (cat !== null) ok = categoryOfSic(r.sic) === cat;
-      else {
-        const nw = words(r.name);
-        ok = qw.every((w) => nw.some((x) => x.startsWith(w)));
-        if (!ok && phrase.length >= 4) ok = headingOf(r.sic, meta).toUpperCase().includes(phrase);
-      }
-      if (!ok) continue;
-      const lon = r.lon / 1e5;
-      const lat = r.lat / 1e5;
-      const heading = headingOf(r.sic, meta);
-      found.push({
-        years: r.years,
-        d: haversineMeters(lon, lat, s.center[0], s.center[1]),
-        hit: {
-          id: bizId(ti, ri),
-          label: r.name,
-          detail: [heading, `${r.city}, ${r.st}`, s.year === null ? yearsLabel(r.years) : ""]
-            .filter(Boolean)
-            .join(" · "),
-          marks: [],
-          lon,
-          lat,
-          extent: [
-            lon - HIT_EXTENT_DEG,
-            lat - HIT_EXTENT_DEG,
-            lon + HIT_EXTENT_DEG,
-            lat + HIT_EXTENT_DEG,
-          ],
-        },
-      });
-    }
-  found.sort((a, b) => a.d - b.d || (a.hit.label < b.hit.label ? -1 : 1));
-  return {
-    hits: found.slice(0, s.limit).map(({ hit, years }) => ({ ...hit, years: yearsOf(years) })),
-    total: found.length,
-    category: cat === null ? null : (BUSINESS_CATEGORIES[cat]?.label ?? null),
-  };
+  const search = businessSearch(meta, s);
+  for (const [i, rows] of tiles) search.scan(i, rows);
+  return search.answer();
 }
 
 /** What's Here? finds a business at most this far from the point, metres. */

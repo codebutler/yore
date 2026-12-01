@@ -69,7 +69,9 @@ describe("the tree's rows", () => {
   });
 
   test("every switch the panel had is a row", () => {
-    const ids = rows(layersTree(input()));
+    const ids = rows(
+      layersTree(input({ support: { interstates: true, ferries: true, rail: true } })),
+    );
     for (const key of Object.keys(DEFAULT_LAYERS))
       if (key === "cityLabels") expect(ids.has("cities") && ids.has("towns")).toBe(true);
       else if (key === "terrainOpacity") expect(ids.get("atlas-terrain")?.label).toContain("60%");
@@ -289,4 +291,17 @@ describe("what a check does", () => {
     const off = input({}, { cityLabels: "off" });
     expect(applyCheck(off, ["cities"], true).set).toEqual({ cityLabels: "major" });
   });
+});
+
+test("edition railway visibility is independent of the installed History disc", () => {
+  const both = input({ support: { interstates: true, ferries: false, rail: true } });
+  const editionOff = applyCheck(both, ["editionRail"], false);
+  expect(editionOff.set).toEqual({ editionRail: false });
+  expect(editionOff.overlays.size).toBe(0);
+  const next = { ...both, values: { ...both.values, ...editionOff.set } };
+  expect(row(next, "editionRail").check).toBe("off");
+  expect(row(next, "rail").check).toBe("on");
+  const historyOff = applyCheck(both, ["rail"], false);
+  expect(historyOff.set).toMatchObject({ rail: false });
+  expect(historyOff.set.editionRail).toBeUndefined();
 });

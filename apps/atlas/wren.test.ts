@@ -125,6 +125,7 @@ function fakeWindow(
         if (opts.dropAddresses) return SUPERSEDED;
         return answer(lane, opts.address ?? { kind: "needTiger" });
       },
+      regionalStreets: () => Promise.resolve({ hits: [], total: 0 }),
       former: async (_query, _limit, lane = "find") => {
         await new Promise((r) => setTimeout(r, 1));
         return answer(lane, opts.former ?? null);

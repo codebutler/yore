@@ -177,9 +177,11 @@ interface TiledSource {
   onLoad?: () => void;
   signature: string;
   roads: RoadFeature[];
+  rail?: LineFeature[];
   cities: TiledCityFeature[];
   /** A street disc's roads (street-source.ts): µdeg lines by draw class. */
   batches?: readonly LineBatch[];
+  roadLabels?: readonly { lon: number; lat: number; name: string; primary: boolean }[];
   /** Ends what the source holds (a street disc's worker); the engine calls it when it stops showing the dataset. */
   dispose?(): void;
   /** Shows an answer the source held back (street-source.ts); the engine calls it before a
@@ -255,6 +257,7 @@ interface AtlasData {
   /** Built-in map towns (us.json), ranked 0 (biggest) to 8. */
   towns?: TownFeature[];
   tiled?: TiledSource;
+  boundaryTiles?: TiledSource & { boundaries: LineFeature[] };
   overlays?: OverlayRec[];
 }
 interface SourceRow {
@@ -827,12 +830,16 @@ export function mountAtlasEngine(
     // JSON edition marks Interstates only if its roads say so.
     state.layerSupport.set(
       ds.tiled
-        ? { interstates: true, ferries: false }
+        ? { interstates: true, ferries: false, rail: ds.tiled.rail !== undefined }
         : {
             interstates: ds.roads.some((r) => r.lvl === "I" || !!r.xw),
             ferries: ds.roads.some((r) => r.type === "Ferry Route"),
           },
     );
+    if (ds.boundaryTiles)
+      ds.boundaryTiles.onLoad = () => {
+        if (data === ds) scheduleDraw("tile");
+      };
     if (ds.tiled)
       ds.tiled.onLoad = () => {
         scheduleDraw("tile");
@@ -919,6 +926,7 @@ export function mountAtlasEngine(
       d.edition ?? "base",
       parallel,
       d.tiled?.signature ?? "",
+      d.boundaryTiles?.signature ?? "",
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
       // A year's history draws differently: rebuilt, never panned.
       hasHistory(d) ? historyYear : null,
@@ -958,6 +966,7 @@ export function mountAtlasEngine(
     // Streamed editions (the street store): refresh the visible-tile set for
     // this view — collects loaded tiles into data.tiled.roads/.cities and
     // lazy-loads the rest (which trigger a redraw as they arrive).
+    if (layers.stateLines && view.scale > 350) d.boundaryTiles?.refresh(W, H, unproject, MARGIN);
     if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN, factor);
     // Streamed overlays (terrain, hydro, future datasets): refresh each for
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
@@ -977,6 +986,7 @@ export function mountAtlasEngine(
     const tiled = d.tiled;
     // Every source that held an answer back shows it in a rebuild (no short-circuit).
     const holders = [
+      ...(d.boundaryTiles?.adoptHeld ? [() => d.boundaryTiles?.adoptHeld?.() ?? false] : []),
       ...(tiled?.adoptHeld ? [() => tiled.adoptHeld?.() ?? false] : []),
       ...(d.overlays ?? []).flatMap((o) => {
         const src = o.src;
@@ -1122,6 +1132,13 @@ export function mountAtlasEngine(
       for (const co of d.counties) drawRings(co.rings, null, 0.4);
     }
 
+    if (layers.stateLines && view.scale > 350 && d.boundaryTiles)
+      steps.push({
+        op: "line",
+        ink: "ink",
+        width: 0.4,
+        lines: d.boundaryTiles.boundaries.map((line) => linePoints(line.pts)),
+      });
     stage("backdrop");
     // lakes/waterbodies punch water back through the land — the coarse world +
     // finer US lakes for context, then EVERY overlay's water polygons on top
@@ -1158,6 +1175,14 @@ export function mountAtlasEngine(
     // The history disc's railroads, canals, steamboat rivers and county
     // lines: after water, before roads.
     steps.push(...history.under);
+    if (layers.editionRail && d.tiled?.rail?.length)
+      steps.push({
+        op: "line",
+        lines: d.tiled.rail.flatMap((r) => roadPieces(r.pts, W, H)),
+        ink: "rail",
+        width: 1,
+        dash: [4, 2],
+      });
 
     mark("project");
 
@@ -1280,8 +1305,17 @@ export function mountAtlasEngine(
     if (biz.step) steps.push(biz.step);
     stage("businesses");
     // Former places are labelled as towns are: not at all with City labels Off.
-    if (layers.cityLabels !== "off")
-      drawCities(d, [...history.labels, ...pois.labels, ...biz.labels]);
+    const roadLabels = (d.tiled?.roadLabels ?? [])
+      .filter((l) => (l.primary ? layers.interstates : layers.highways))
+      .map((l) => {
+        const [x, y] = project(l.lon, l.lat);
+        return { x, y, name: l.name };
+      });
+    if (layers.cityLabels !== "off" || roadLabels.length)
+      drawCities(d, [
+        ...(layers.cityLabels === "off" ? [] : [...history.labels, ...pois.labels, ...biz.labels]),
+        ...roadLabels,
+      ]);
     stage("labels");
     // Former places' dots follow the cities.
     steps.push(...history.dots);
@@ -1552,8 +1586,9 @@ export function mountAtlasEngine(
       cities.push([sx, sy, !!c.cap, String(c.name)]);
     };
     const major = dataset.tiled ? dataset.tiled.cities : dataset.cities;
-    for (const c of major) add(c);
-    if (dataset.tiled && dataset.region) for (const c of dataset.cities) add(c);
+    if (layers.cityLabels !== "off") for (const c of major) add(c);
+    if (layers.cityLabels !== "off" && dataset.tiled && dataset.region)
+      for (const c of dataset.cities) add(c);
     if (layers.cityLabels === "all") {
       const limit = townRankLimit(view.scale);
       for (const t of towns) {

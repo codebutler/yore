@@ -52,10 +52,14 @@ function applyPaperProps(win: Window): void {
 }
 
 /** Re-applies every open sticky's paper palette whenever the OS/browser
- *  dark/light preference flips. Returns a disposer. */
-export function wireDarkModeSync(): Dispose {
+ *  dark/light preference flips, then calls `onFlip` for each (the curled
+ *  corner is painted, not inherited). Returns a disposer. */
+export function wireDarkModeSync(onFlip: (win: Window) => void): Dispose {
   return onColorSchemeChange(() => {
-    for (const win of liveStickyWindows()) applyPaperProps(win);
+    for (const win of liveStickyWindows()) {
+      applyPaperProps(win);
+      onFlip(win);
+    }
   });
 }
 

@@ -169,15 +169,23 @@ export async function ensureStickiesFolder(dirIcon: FileIcon): Promise<void> {
 export async function createStickyFile(
   placement: { x: number; y: number },
   dirIcon: FileIcon,
-  sheet: { body?: string; color?: string; w?: number; h?: number } = {},
+  sheet: {
+    name?: string;
+    body?: string;
+    color?: string;
+    pinned?: boolean;
+    w?: number;
+    h?: number;
+  } = {},
 ): Promise<string> {
   await ensureStickiesFolder(dirIcon);
-  const path = stickiesDir() + "/" + (await nextStickyName());
+  const path = stickiesDir() + "/" + (sheet.name ?? (await nextStickyName()));
   await vfsWrite(path, {
     type: "note",
     creator: "stickies",
     body: sheet.body ?? "",
     ...(sheet.color ? { color: sheet.color } : {}),
+    ...(sheet.pinned === undefined ? {} : { pinned: sheet.pinned }),
     x: placement.x,
     y: placement.y,
     w: sheet.w ?? DEFAULT_W,

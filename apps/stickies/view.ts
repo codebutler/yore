@@ -14,7 +14,7 @@
 // crosses the shadow boundary — no app stylesheet at all (the window window
 // rides the system paper skin in sdk/gui/window-surface.ts's FRAME_CSS).
 
-import { computed, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -55,6 +55,8 @@ interface StickyBodyViewControls {
   setValue(v: string): void;
   getValue(): string;
   focusEnd(): void;
+  /** Redraws the curled corner (after the paper's colour or theme changed). */
+  repaintPeel(): void;
 }
 
 export interface StickyBodyOpts {
@@ -160,7 +162,7 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): StickyBodyViewControl
     );
   }
   const sheet = new Box().relative().flexCol().grow().minH(0).child(area);
-  if (opts.onTearOff) addPeel(sheet, opts, opts.onTearOff);
+  const repaintPeel = opts.onTearOff ? addPeel(sheet, opts, opts.onTearOff) : () => {};
   root.child(banner).child(sheet);
 
   return {
@@ -170,6 +172,7 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): StickyBodyViewControl
     focusEnd: () => {
       area.focus();
     },
+    repaintPeel,
   };
 }
 
@@ -201,6 +204,10 @@ const RULE_STEP = 24;
 
 function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number): void {
   const rgb = look.paper;
+  // Light catches the back of the flap; on dark paper only a little, or
+  // the flap reads as grey card.
+  const luma = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+  const lit = luma < 0.5 ? 0.3 : 1;
   const [a, b] = peel.fold;
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const n = peel.normal;
@@ -210,13 +217,6 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
   // shades it. It hides the note's text that went with the lifted part.
   const under = polygon(peel.lifted);
   painter.drawPath(under, new Paint().fill().color(shade(rgb, 0)));
-  painter.save();
-  painter.clipPath(under);
-  const rule = new Paint().fill().color(Color.rgb(look.line[0], look.line[1], look.line[2]));
-  for (let y = RULE_TOP + RULE_STEP; y <= height; y += RULE_STEP) {
-    painter.drawRect(0, y - 1, 10_000, 1, rule);
-  }
-  painter.restore();
   painter.drawPath(
     under,
     new Paint()
@@ -231,6 +231,13 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
         ),
       ),
   );
+  painter.save();
+  painter.clipPath(under);
+  const rule = new Paint().fill().color(Color.rgb(look.line[0], look.line[1], look.line[2]));
+  for (let y = RULE_TOP + RULE_STEP; y <= height; y += RULE_STEP) {
+    painter.drawRect(0, y - 1, 10_000, 1, rule);
+  }
+  painter.restore();
   // The flap's shadow, then the flap: the back of the sheet, lit along
   // the fold and curling into shade at its tip.
   const flap = polygon(peel.flap);
@@ -256,7 +263,7 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
           mid.y,
           mid.x + n.x * reach,
           mid.y + n.y * reach,
-          [shade(rgb, -0.1), shade(rgb, 0.5), shade(rgb, 0.3), shade(rgb, -0.15)],
+          [shade(rgb, -0.1), shade(rgb, 0.5 * lit), shade(rgb, 0.3 * lit), shade(rgb, -0.15)],
           [0, 0.3, 0.75, 1],
         ),
       ),
@@ -264,7 +271,8 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
   painter.drawPath(flap, new Paint().stroke(0.75).color(shade(rgb, -0.35)).alpha(0.7));
 }
 
-function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => void): void {
+/** Adds the peelable corner to `sheet`; answers its repaint. */
+function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => void): () => void {
   const canvas = new Canvas().absolute().left(0).top(0).noPointer();
   const grip = new Box()
     .absolute()
@@ -369,6 +377,13 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
       }
     }
   });
+
+  // A read-only note has no corner to pull.
+  effect(() => {
+    opts.readOnly.get();
+    paint();
+  });
+  return paint;
 }
 
 export function buildStickyBody(window: Window, opts: StickyBodyOpts): StickyBodyHandle {

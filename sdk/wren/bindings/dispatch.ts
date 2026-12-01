@@ -875,6 +875,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
    *  the next wait answers early with them; an interpret that ends without
    *  waiting queues them, as before. */
   const nextWait: Call[] = [];
+  const releasesAfterInterpret = new Set<number>();
 
   function dueOf(ticket: number): Call[] {
     let list = due.get(ticket);
@@ -930,6 +931,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
     calls.sort((a, b) => a[2] - b[2]);
     for (const call of calls) deliver(call, merges.get(call));
+    for (const id of releasesAfterInterpret) releaseInVM(id);
+    releasesAfterInterpret.clear();
   }
 
   function park(ticket: number): Promise<string> {
@@ -1092,6 +1095,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return state;
   }
 
+  function releaseInVM(id: number): void {
+    if (!disposed) void queue(`Callbacks_.release(${String(id)})`, "release", id);
+  }
+
   /** Let go of block `id`: the host forgets it (its owner, its event
    *  subscriptions) and the VM releases it, once. */
   function releaseBlock(id: number, later = false): void {
@@ -1100,7 +1107,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     state.released = true;
     forget(id);
     const inVm = () => {
-      if (!disposed) void queue(`Callbacks_.release(${String(id)})`, "release", id);
+      // A one-shot callback fires and releases in the same turn. If its
+      // invocation is waiting for the next host call, ENDED may still have
+      // to enqueue it. Keep the VM reference until that enqueue happens.
+      if (nextWait.some(([block]) => block === id)) releasesAfterInterpret.add(id);
+      else releaseInVM(id);
     };
     if (later) queueMicrotask(inVm);
     else inVm();
@@ -1974,6 +1985,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       for (const run of awaitedRuns.keys()) runDropped(run);
       answerFrames.length = 0;
       nextWait.length = 0;
+      releasesAfterInterpret.clear();
       lifetime.abort();
       for (const entry of live.values()) {
         try {

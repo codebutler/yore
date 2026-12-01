@@ -375,6 +375,7 @@ export function createUnkernelService(
         },
       };
     },
+    applicationsDir: () => "/Linux/usr/share/applications",
     launchGuestApp(cmd) {
       return queued(async () => {
         await boot();

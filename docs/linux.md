@@ -8,9 +8,12 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-01 (**Debian Wayland display**).
+> **Last updated:** 2026-12-01 (**Debian Applications menu**).
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
+> The Linux tray reads Debian's live `/usr/share/applications` and launches the selected
+> command in a detached login shell as the boot user. The shell loads the guest image's
+> display environment.
 > For Debian, the kernel worker listens on vsock port 1023 for the image's wland relay.
 > It keeps shared-memory damage for each surface and draws changed regions onto a worker-owned
 > window or popup canvas. Subsurfaces follow their client's stacking order. GTK's own headerbar
@@ -718,7 +721,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 | `sdk/system/files/internal/backends/guest-9p.ts` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
 | `vendor/linux-wasm/runtime/ninep/server.ts` | pc as 9P2000.L **server** for `/mnt/yore`. Sequential guest writes use one VFS `openWrite()` stream per fid and close it on `Tclunk`, avoiding whole-file read/modify/write amplification for boot artifacts and other large files; seek/random writes retain the compatible fallback. Synced from nix-wasm. |
 | `vendor/linux-wasm/runtime/boot.ts` | Creates the host 9P exports at stock Linux virtio-9P's exact 500 KiB `msize` ceiling, avoiding a misleading oversized negotiation that the guest would clamp. Synced from nix-wasm. |
-| `sdk/lib/linux/internal/desktop-entries.ts` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). Feeds the tray menu's live Applications submenu off `/Linux/run/current-system/sw/share/applications`. |
+| `sdk/lib/linux/internal/desktop-entries.ts` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). The tray menu reads the live mount at `/Linux/usr/share/applications` for Debian and `/Linux/run/current-system/sw/share/applications` for nix-wasm. |
 | `sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
 
 The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the

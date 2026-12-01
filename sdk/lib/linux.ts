@@ -1190,6 +1190,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     hasFreeConsole,
     onActivity,
     ensureWaylandProxy,
+    applicationsDir: () => "/Linux/run/current-system/sw/share/applications",
     launchGuestApp,
   };
 }

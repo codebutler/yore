@@ -18,6 +18,7 @@ export interface LinuxKernelService {
   ensureBooted(): Promise<void>;
   openConsole(cols?: number, rows?: number): Promise<ShellSessionLike>;
   hasFreeConsole(): boolean;
+  applicationsDir(): string;
   launchGuestApp(cmd: string): Promise<void>;
   shutdown(opts?: { releaseLock?: boolean }): Promise<void>;
   reset(opts: { deleteHome: boolean }): Promise<void>;
@@ -71,6 +72,7 @@ export function selectLinuxService(
     ensureBooted: () => run((s) => s.ensureBooted()),
     openConsole: (cols, rows) => run((s) => s.openConsole(cols, rows)),
     hasFreeConsole: () => current().hasFreeConsole(),
+    applicationsDir: () => current().applicationsDir(),
     launchGuestApp: (cmd) => run((s) => s.launchGuestApp(cmd)),
     shutdown: (opts) => run((s) => s.shutdown(opts)),
     reset: (opts) => run((s) => s.reset(opts)),

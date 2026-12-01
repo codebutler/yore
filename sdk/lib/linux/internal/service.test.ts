@@ -26,6 +26,7 @@ function fixture(boot?: () => Promise<void>) {
         hasFreeConsole: () => true,
         onActivity: () => () => {},
         flushCachedDiskOnPageHide() {},
+        applicationsDir: () => engine + "/applications",
         launchGuestApp: (cmd) => record(cmd),
       };
     },
@@ -43,6 +44,13 @@ test("routes to the chosen engine", async () => {
   const f = fixture();
   await f.service.ensureBooted();
   expect(f.events).toEqual(["debian boot"]);
+});
+test("reads the selected engine's applications directory without booting", () => {
+  const f = fixture();
+  expect(f.service.applicationsDir()).toBe("debian/applications");
+  f.switchEngine();
+  expect(f.service.applicationsDir()).toBe("mmu/applications");
+  expect(f.events).toEqual([]);
 });
 test("switching engine shuts down the live one before booting the other", async () => {
   const f = fixture();

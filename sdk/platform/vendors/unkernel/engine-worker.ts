@@ -190,7 +190,8 @@ async function handle(m: WorkerRequest) {
       ptys.get(m.id)?.kill();
       break;
     case "exec-detached": {
-      const process = await vm.spawn("sh", ["-c", m.cmd], { pty: false, user: guestUser });
+      // The login shell loads the guest image's display environment.
+      const process = await vm.spawn("sh", ["-lc", m.cmd], { pty: false, user: guestUser });
       send({ t: "launched" });
       void Promise.all([
         process.stdin.close(),

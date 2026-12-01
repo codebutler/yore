@@ -49,6 +49,10 @@ function setup(
       terminate,
       post(m) {
         posts.push(m);
+        if (m.t === "exec-detached")
+          queueMicrotask(() => {
+            emit({ t: "launched" });
+          });
         if (m.t === "boot")
           queueMicrotask(() => {
             beforeBooted();
@@ -113,6 +117,16 @@ function setup(
     },
   };
 }
+test("applicationsDir is /Linux/usr/share/applications", () => {
+  expect(setup().service.applicationsDir()).toBe("/Linux/usr/share/applications");
+});
+test("launchGuestApp posts exec-detached with the exact cmd", async () => {
+  const { service, posts } = setup();
+  const cmd = 'mousepad "/home/spike/notes and ideas.txt"';
+  await service.launchGuestApp(cmd);
+  expect(posts.at(-1)).toEqual({ t: "exec-detached", cmd });
+  await service.shutdown();
+});
 test("deduplicates boot, passes image, cache and sanitized identity", async () => {
   const { service, posts } = setup();
   const p = service.ensureBooted();

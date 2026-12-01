@@ -27,7 +27,6 @@ import {
   collectApplications,
   groupApplications,
 } from "../../sdk/lib/linux/internal/desktop-entries.ts";
-import { GUEST_FS_MOUNT } from "../../sdk/lib/linux/internal/guest-fs.ts";
 import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
 import {
@@ -197,12 +196,8 @@ export function create() {
   }
 
   // ── Guest app launcher (issue #472) ────────────────────────────────────
-  // The running guest's filesystem is mounted LIVE at /Linux (reverse 9P —
-  // sdk/lib/linux/internal/guest-fs.js), so the Applications submenu reads the guest system
-  // profile's .desktop entries off that mount on every open: a `nix-env -iA`
-  // install in the guest appears the next time the menu opens, no reboot, no
-  // image republish. Entries group into classic GNOME/KDE category subfolders.
-  const APPLICATIONS_DIR = GUEST_FS_MOUNT + "/run/current-system/sw/share/applications";
+  // The Applications submenu reads the selected guest's .desktop entries from
+  // the live /Linux mount on every open. Entries group by GNOME/KDE category.
   /** Category folder → px- glyph (menu items must never fall back to text). */
   const CATEGORY_ICONS: Record<string, string> = {
     Games: "px-gamepad",
@@ -224,7 +219,7 @@ export function create() {
     try {
       // The live mount is the source of truth — consult it first, and use the
       // kernel state only to word the placeholder when it isn't there.
-      entries = (await vfs.list(APPLICATIONS_DIR)) as DesktopFileEntry[];
+      entries = (await vfs.list(kernel.applicationsDir())) as DesktopFileEntry[];
     } catch {
       return [
         new Menu(
@@ -362,12 +357,8 @@ export function create() {
     return loadAppModule("terminal").then((terminal) => terminal.openWith?.({ shell: "linux" }));
   }
 
-  // Published intent (Phase 4a): launch a guest GUI app. Boots the kernel on
-  // demand, loads Greenfield, then runs the client in the guest — its toplevels
-  // surface as yore-windows that the host compositor maps. Guest Sommelier and
-  // login-shell env are image-owned (do not type them onto an hvc —
-  // `.claude/rules/linux.md`). Tray Applications entries route here; toast on
-  // failure (boot/compositor errors).
+  // Published intent used by the tray. The selected engine boots on demand
+  // and launches the app with the guest image's login environment.
   async function launchGuestApp(cmd: string) {
     ensureTray();
     try {

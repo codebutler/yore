@@ -107,7 +107,7 @@ For the image itself:
 
 ### unkernel engine
 
-- **Placement:** the SDK and kernel run in a module worker (`sdk/platform/vendors/unkernel/`, as in the spike), with the SDK's `worker: true`, one CPU, and guest RAM sized by device (2 GiB on desktops, less on small devices).
+- **Placement:** the SDK and kernel run **inline in one Yore module worker** (`sdk/platform/vendors/unkernel/`; `worker: false` inside that worker, see Network), one CPU, and guest RAM sized by device (2 GiB on desktops, less on small devices).
 - **Terminal sessions:** each Terminal "Linux" session is an unkernel `kwtty` pty (vsock port 1022, a node-pty-shaped API), with real resize. The kernel console goes to the service log.
 
 ### Network: Yore LAN and the Internet
@@ -118,7 +118,7 @@ For the image itself:
   - the "Connect to the Internet?" consent;
   - every Network setting;
   - the Wisp uplink.
-- unkernel's SDK accepts a raw-Ethernet device, but in worker mode only serializable specs cross into the kernel's worker. Our fork therefore needs a frame bridge: a `MessagePort`/SAB frame channel from the kernel worker to the page's vnet port. This is a generic SDK feature, upstreamed only to our fork.
+- unkernel's SDK accepts a raw-Ethernet `NetDevice` (`send(frame)` out, `kernel.receiveFrame(frame)` in), but only when the kernel runs inline: in its own `worker: true` mode it takes serializable specs only. So **Yore's engine worker hosts the kernel inline** (`createKernel({ worker: false, … })` inside our module worker, which keeps it off the page's main thread). The worker then bridges frames over a `MessagePort` to the page's `vnet.addPort` stream. No fork change is needed for this. The same inline hosting lets us pass a `SoundSink`, `Fs` mounts and vsock listeners directly.
 - The SDK's built-in Wisp socket backend is **not** used.
 - **Off means off:** with the virtual network disabled, the guest has no network device. With the Internet uplink off, the guest still has the LAN, and the consent prompt behaves as on nix-wasm.
 
@@ -129,12 +129,12 @@ For the image itself:
 
 ### Guest services: the kw layer
 
-Yore's guest-side pieces ship as **static aarch64 binaries plus config in the kw layer** of our kernel bundle. That layer is in memory, sits above the distro (`lowerdir=/kw/layer:/kw/distro`), and is built from `codebutler/unkernel`. They start from the distro's init, through the kw layer's hooks. They are never typed in. They are:
+Yore's guest-side pieces ship as **static aarch64 binaries plus config in the kw layer** of our kernel bundle. That layer is in memory, sits above the distro (`lowerdir=/kw/layer:/kw/distro`), and is built from `codebutler/unkernel`. They start from Debian's `kw-init`, which runs sysv runlevel 2: the kw layer adds `/etc/init.d/yore-guest` and its `/etc/rc2.d` link, which the overlay places in the root. They are never typed in. They are:
 
-- the **`/Ctl` agent** (open app, clipboard, notify), reusing the transport-independent `/Ctl` dispatch (`sdk/lib/emulator/internal/guest-ctl`);
+- the **`/Ctl` agent** (open app, clipboard, notify): nix-wasm's `userspace/yorectl.c` built static for aarch64, on vsock 1024 (keep unkernel's `va` device off; its `VA_PORT` is also 1024). It reuses the transport-independent `/Ctl` dispatch (`sdk/lib/emulator/internal/guest-ctl`);
 - the **clipboard bridge**: text, through wland's selection operations and Yore's clipboard seam;
-- the **guest tray agent**: tray icons and notifications, on the same protocol as nix-wasm's `guest-tray.ts`, port 1026;
-- the **reverse-9P server** for `/Linux`;
+- the **guest tray agents**: tray icons and notifications on the protocol `guest-tray.ts` reads (port 1026), from nix-wasm's `userspace/guest-status-notifier.c` and `userspace/x11-tray-bridge.c` (branch `feat/x11-tray-bridge-main`) built static for aarch64;
+- the **reverse-9P server** for `/Linux`: nix-wasm's `userspace/ninepd.c` built static for aarch64 (vsock 1025, dials out to CID 2);
 - **identity**: the default user and hostname are set from Yore's screen name and computer name, which the agent reads from boot configuration;
 - the **apt-list refresher**: a timer that runs `apt update` when the lists are over a week old and the network is up.
 
@@ -171,7 +171,7 @@ Guest GL (virgl) also comes in phase 1 for parity of capability. GL Wayland clie
 - **Source:** unkernel's published Debian image, chosen from their `distros.json` by `abi` match, checked against its sha256, and copied **unchanged** to R2 (`pc-packages`) under a versioned key, with a `latest.json` channel pointer.
 - **Mirroring** is a manual workflow on the heavy runner, run with Eric's go-ahead (`publish=true`, like the Atlas discs).
 - The workflow records the image's Debian package versions beside it.
-- **Reading:** the page reads the image with **HTTP range requests** through the preview Worker. That needs a new byte-range route for `.erofs` objects; today's `<id>/<start>-<end>.img` route only slices `disk.img` (`infra/preview-worker/src/index.js`). The Worker deploy is a separate step.
+- **Reading:** the engine worker reads the image with **HTTP range requests** through the preview Worker. unkernel's `HttpBase` requires `206 Partial Content` with `Content-Range` and an `ETag`. Today's `/packages` route ignores `Range` (a 200 with the whole body, sometimes gzip-encoded). It must answer `Range` requests with 206, `Content-Range`, `Accept-Ranges` and `ETag`, expose those headers to CORS, and skip gzip on ranged responses. The Worker deploy is a separate step.
 - **Read order:** the boot prefix first, the warm set second, the rest on first read. This follows unkernel's erofs layout, whose header gives prefetch and background offsets.
 - **Caching:** read pieces are cached in OPFS (Cache API as a fallback).
 - **Registry:** a channel row in `sdk/system/packages/internal/registry.ts`, owned by the Linux app's `packages` field. Add/Remove Programs shows its size and offers:
@@ -181,11 +181,12 @@ Guest GL (virgl) also comes in phase 1 for parity of capability. GL Wayland clie
 ### Persistence and Reset
 
 - **Changes disk:** unkernel's overlay root, with the read-only Debian image below and an **ext4 changes disk** above (their `kwdata` template). `~` lives on it.
-- **Storage:** unkernel's OPFS extent backend (8 MiB extents) where OPFS sync access is available, IndexedDB otherwise. Either can move to the shared store later (#2558).
+- **Storage:** unkernel's OPFS data-disk backend (`backend: "opfs"`, present in source 0.3.0 and later; the npm 0.2.0 build only has IndexedDB) where OPFS sync access is available, IndexedDB otherwise. Either can move to the shared store later (#2558).
 - **Exclusive access:** one-tab ownership (#2560). Until that lands, take a per-disk Web Lock (`sdk/system/locks.ts`).
 - **Flush:** on shutdown and page hide.
 - **Persistent storage:** request `navigator.storage.persist()` before the first large write (#2559).
-- **Image updates:** when the pinned image changes, the changes disk is reset, after telling the user.
+- **Image updates:** when the pinned image changes, the system part of the changes disk is reset (`~` kept, as with Reset's first option), after telling the user.
+- **How a system reset runs:** the host boots with `yore.reset=system` on the kernel command line. Our fork's initramfs `init` (the kw base, which we build) clears `/data/distros/<name>/{upper,work}` except `upper/home` before mounting the overlay. This is image behavior triggered by boot configuration, not host puppeteering. "Also delete my home folder" deletes the whole changes-disk store on the host.
 - **Reset Linux** (tray menu): a confirm with two separate options, "reset the system" and "also delete my home folder". It acts on the current engine only.
 
 ### Vendoring and build

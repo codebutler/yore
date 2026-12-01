@@ -8,9 +8,13 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-01 (**Debian engine preference and guest identity**).
+> **Last updated:** 2026-12-01 (**Debian guest services and system reset**).
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
+> The Debian kw layer sets the uid-1000 account and hostname before login. It installs
+> the `yorectl` command and starts reverse 9P and the tray services at runlevel 2.
+> A system reset clears the distro overlay before mount and retains its `home` directory.
+> The fork commit and bundle checksums are recorded in [SOURCE.md](../vendor/unkernel/SOURCE.md).
 >
 > 2026-11-29. Browser GPU producers can transfer ImageBitmap
 > fds through the Wayland wire bridge. See [External GPU buffers](#external-gpu-buffers).

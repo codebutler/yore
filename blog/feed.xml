@@ -5,7 +5,52 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-01T16:32:00Z</updated>
+  <updated>2026-12-01T21:26:20Z</updated>
+  <entry>
+    <title>Putting Gecko back on disc</title>
+    <id>2026-12-01-gecko-on-disc</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-gecko-on-disc.md"/>
+    <published>2026-12-01T21:26:20Z</published>
+    <updated>2026-12-01T21:26:20Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="surf"/>
+    <category term="gecko"/>
+    <category term="machines"/>
+    <category term="packages"/>
+    <summary>Moving Yore to Cloudflare turned up three oversized files. Two belonged to Surf&#39;s browser engine. The third was the disk behind every System 7.5 VM.</summary>
+    <link rel="related" href="paseo://agent/dd4758b9-e2a4-4b03-a8bc-1b6fe010c7c6" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-gecko-on-disc.md"/>
+  </entry>
+  <entry>
+    <title>Files that die when you rename them</title>
+    <id>2026-12-01-files-that-die-when-renamed</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-files-that-die-when-renamed.md"/>
+    <published>2026-12-01T17:54:19Z</published>
+    <updated>2026-12-01T17:54:19Z</updated>
+    <category term="yorefs"/>
+    <category term="storage"/>
+    <category term="opfs"/>
+    <category term="indexeddb"/>
+    <category term="recovery"/>
+    <category term="testing"/>
+    <summary>The first slice of YoreFS on a real file tree: a storage adapter that keeps names and bytes in a literal tree and everything else in a metadata store, shaped by two surprises from a ten-minute Chrome probe and checked by killing the store at every mutation point.</summary>
+    <link rel="related" href="paseo://agent/82bab8bc-fde9-48b9-ba4a-45ff16149abd" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-files-that-die-when-renamed.md"/>
+  </entry>
+  <entry>
+    <title>Which Lambert puts Marseille in Marseille?</title>
+    <id>2026-12-01-atlas-france-lambert</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-atlas-france-lambert.md"/>
+    <published>2026-12-01T16:39:00Z</published>
+    <updated>2026-12-01T16:39:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="geography"/>
+    <category term="france"/>
+    <summary>Matching IGN’s road and commune archives by year exposed three different places to look for a coordinate system, sometimes in the same shapefile.</summary>
+    <link rel="related" href="paseo:0f28e475-65a2-499a-a940-a8808a649c7b" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-atlas-france-lambert.md"/>
+  </entry>
   <entry>
     <title>The even numbers on Damrak</title>
     <id>2026-12-01-atlas-nwb-wegen</id>

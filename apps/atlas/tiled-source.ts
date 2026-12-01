@@ -93,13 +93,15 @@ function decodeTile(
 
   const roads: TransportRoad[] = [];
   const rail: RiverFeature[] = [];
-  for (const layer of ["roads", "rail"])
+  const boundaries: RiverFeature[] = [];
+  for (const layer of ["roads", "rail", "boundaries"])
     eachFeature(layer, (f) => {
       const g = f.toGeoJSON(x, y, z).geometry;
       const lines = (g.type === "MultiLineString" ? g.coordinates : [g.coordinates]) as LonLat[][];
       for (const pts of lines)
         if (pts.length > 1) {
-          if (layer === "rail") rail.push({ pts });
+          if (layer === "boundaries") boundaries.push({ pts });
+          else if (layer === "rail") rail.push({ pts });
           else roads.push({ pts, cls: String(f.properties.cls) });
         }
     });
@@ -131,7 +133,7 @@ function decodeTile(
       });
     }
   });
-  return { land, water, rivers, roads, rail, cities };
+  return { land, water, rivers, roads, rail, boundaries, cities };
 }
 
 interface PolyFeature {
@@ -154,6 +156,7 @@ interface DecodedTile {
   cities: PlaceLabel[];
   roads: TransportRoad[];
   rail: RiverFeature[];
+  boundaries: RiverFeature[];
   land: PolyFeature[];
   water: PolyFeature[];
   rivers: RiverFeature[];
@@ -165,6 +168,7 @@ const EMPTY_TILE = (): DecodedTile => ({
   rivers: [],
   roads: [],
   rail: [],
+  boundaries: [],
   cities: [],
 });
 
@@ -196,6 +200,7 @@ export class TiledSource {
   rivers: RiverFeature[];
   roads: TransportRoad[] = [];
   rail: RiverFeature[] = [];
+  boundaries: RiverFeature[] = [];
   cities: PlaceLabel[] = [];
   z: number;
   /** Which loaded tiles the last refresh collected ("z/x/y" keys): the same
@@ -320,6 +325,7 @@ export class TiledSource {
     const rivers: RiverFeature[] = [];
     const roads: TransportRoad[] = [];
     const rail: RiverFeature[] = [];
+    const boundaries: RiverFeature[] = [];
     const cities: PlaceLabel[] = [];
     const done: string[] = [];
     for (const key of keys) {
@@ -328,6 +334,7 @@ export class TiledSource {
       done.push(key);
       for (const c of e.data.cities) cities.push(c);
       for (const r of e.data.roads) roads.push(r);
+      for (const r of e.data.boundaries) boundaries.push(r);
       for (const r of e.data.rail) rail.push(r);
       for (const f of e.data.land) land.push(f);
       for (const f of e.data.water) water.push(f);
@@ -337,6 +344,7 @@ export class TiledSource {
     this.water = water;
     this.rivers = rivers;
     this.roads = roads;
+    this.boundaries = boundaries;
     this.rail = rail;
     this.cities = cities.sort((a, b) => b.weight - a.weight);
     this.#shown = new Set(done);

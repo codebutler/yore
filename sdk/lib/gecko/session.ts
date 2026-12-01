@@ -241,11 +241,6 @@ export async function startGecko(
   const disc = await controller.resources();
   signal.throwIfAborted();
   progress("Loading engine…");
-  const response = await fetch(disc.wasmUrl);
-  if (!response.ok) throw new Error(`Gecko wasm: ${String(response.status)}`);
-  const wasm = await response.blob();
-  signal.throwIfAborted();
-
   const box = canvas.measureLayout();
   let width = Math.max(1, Math.round(box.width));
   let height = Math.max(1, Math.round(box.height));
@@ -823,8 +818,8 @@ export async function startGecko(
       width,
       height,
       displayPaced: transfer.displayPaced,
-      wasm,
-      compressed: disc.compressed,
+      wasm: disc.wasm,
+      data: disc.data,
       env: engineEnv(),
       software,
       glTrace: readLocalStorage("yore.gecko.glTrace") === "1",

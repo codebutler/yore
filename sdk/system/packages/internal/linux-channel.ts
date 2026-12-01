@@ -156,7 +156,7 @@ interface LinuxVfs {
 }
 
 interface LinuxInstaller {
-  installerUI: () => InstallDeps["ui"];
+  installerUI: (owner?: { id: string; label: string }) => InstallDeps["ui"];
 }
 
 // The guest image and the vendored engine must speak the EXACT SAME ABI: every
@@ -409,7 +409,7 @@ export async function ensureLinuxImage(
     write: vfs.write,
     mountIso,
     verify,
-    ui: installer.installerUI(),
+    ui: installer.installerUI({ id: "linux", label: "Linux" }),
     unmountExisting: ejectBySourceId,
     fetchImpl,
   });

@@ -135,23 +135,25 @@ const PACKAGES: Record<string, PackageEntry> = {
     pkgId: "gecko",
     title: "Gecko Engine",
     isoName: "gecko.iso",
-    // CHANNEL package: the live version + digest come from
-    // packages/gecko/latest.json on R2 (sdk/system/packages/internal/channel.js); the fields
-    // below are only the seed / offline fallback. gecko-disc.yml verifies and
-    // packages a codebutler/firefox-wasm release as an immutable candidate.
-    // gecko-promote.yml changes the live pointer after Surf verification,
-    // preserving the previous pointer for rollback. Publishing is R2 writes, with no
-    // commit-back here and no redeploy. The seed below MUST match the object
-    // currently at the seed url — keep it in sync whenever the seed url moves.
-    // Current 7.iso is the RELEASE build of fork commit 04d149a — geckoOnContextMenu
-    // is always on Module (pthread-visible). Popup Surfaces + target=_blank too.
-    channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/7.iso",
-    bytes: 38666240,
-    sha256: "d006cb9d61f68c63bd58bc50f52e599274ca8e40184268aefdc72f9f6957e52c",
-    version: 7,
-    volumeName: "Gecko Engine",
+    // Pair the disc with the shipped module glue. The legacy Gecko channel
+    // serves older desktops and used a different disc layout.
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko-runtime/1.iso",
+    bytes: 60882944,
+    sha256: "f08fa6dc2d58e2d702c4635ede74a60db92f415e4d0820b5785fbe885a4c4aa1",
+    version: "runtime-1",
+    volumeName: "GECKO",
     icon: "px-frame",
+  },
+  system75: {
+    pkgId: "system75",
+    title: "Mac OS — System 7.5",
+    isoName: "system75.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/system75/1.iso",
+    bytes: 8585216,
+    sha256: "f429b409d8b87cadb23c3ce0899fe76a6b0510a8b74aa274dab01169a999192d",
+    version: 1,
+    volumeName: "SYSTEM75",
+    icon: "px-computer",
   },
   omnia: {
     pkgId: "omnia",
@@ -310,6 +312,25 @@ const PACKAGES: Record<string, PackageEntry> = {
           sha256: "0".repeat(64),
           version: 1,
           volumeName: "Atlas NL " + String(year),
+        } satisfies PackageEntry,
+      ];
+    }),
+  ),
+  ...Object.fromEntries(
+    [1999, 2000, 2001, 2003, 2006, 2007].map((year) => {
+      const id = "atlas-france-" + String(year);
+      return [
+        id,
+        {
+          pkgId: id,
+          title: "Atlas France " + String(year),
+          isoName: id + ".iso",
+          channel: true,
+          url: `https://pc-previews.eric-c6b.workers.dev/packages/${id}/1.iso`,
+          bytes: 0,
+          sha256: "0".repeat(64),
+          version: 1,
+          volumeName: "Atlas FR " + String(year),
         } satisfies PackageEntry,
       ];
     }),

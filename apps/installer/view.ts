@@ -98,6 +98,9 @@ interface InstallerViewControls {
   setFooter(cfg: FooterCfg): void;
   /** Resolve with the mapped key when one of the mapped buttons is clicked. */
   awaitClick(map: Partial<Record<"back" | "next" | "cancel", string>>): Promise<string>;
+  /** The window is closing: answer a pending wait as Cancel would, or as
+   *  Next when the page has no Cancel (the Finish page). */
+  dismiss(): void;
 }
 
 function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
@@ -405,6 +408,9 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
     },
     setFooter: (cfg) => {
       footer.set(cfg);
+    },
+    dismiss: () => {
+      clicked(pending?.map.cancel != null ? "cancel" : "next");
     },
     awaitClick: (map) =>
       new Promise<string>((resolve) => {

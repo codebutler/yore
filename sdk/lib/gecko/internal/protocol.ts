@@ -10,7 +10,7 @@ export interface GeckoBoot {
   readonly displayPaced: boolean;
   /** Matching vendored engine wasm; the glue is statically imported. */
   readonly wasm: Blob;
-  readonly compressed: boolean;
+  readonly data: Blob;
   readonly env: Record<string, string>;
   /** The popup overlay (GPU mode draws popups here, above the page). */
   readonly overlay?: unknown;

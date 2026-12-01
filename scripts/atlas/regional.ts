@@ -1,6 +1,6 @@
 // A decoder hands Atlas WGS84 geometry and display classes. Road names are
 // independent of house-number ranges: an edition can supply the former alone.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -37,6 +37,7 @@ export interface RegionalEdition {
   supplier: string;
   volumeLabel: string;
   routable?: boolean;
+  boundaries?: string;
 }
 
 /** Build in scratch and replace the output only after the ISO has been written. */
@@ -134,6 +135,9 @@ export function buildRegionalDisc(
     );
     names.clear();
     const { classes } = build.buildStreets(disc, states);
+    if (edition.boundaries) {
+      copyFileSync(edition.boundaries, join(disc, "boundaries.pmtiles"));
+    }
     const meta = discMeta({
       format: "street",
       year: edition.year,
@@ -149,7 +153,12 @@ export function buildRegionalDisc(
       join(disc, "meta.json"),
       gzip(
         new TextEncoder().encode(
-          JSON.stringify({ ...meta, region: edition.region, streetNames: "/find/streets.json.gz" }),
+          JSON.stringify({
+            ...meta,
+            ...(edition.boundaries ? { communeBoundaries: true } : {}),
+            region: edition.region,
+            streetNames: "/find/streets.json.gz",
+          }),
         ),
       ),
     );

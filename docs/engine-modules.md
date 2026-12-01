@@ -27,10 +27,10 @@ Gecko's generic module support is maintained in
 [codebutler/firefox-wasm](https://github.com/codebutler/firefox-wasm/pull/31).
 `vendor/gecko/build.mjs` pins the wrapper commit and a checksum-verified
 engine release, recovers its original link inputs, runs the maintained
-module converter, and bundles the wrapper. Its glue, compressed WASM, and
-compressed engine data are vendored together and load lazily. Surf no longer
-requires an installed Gecko disc. The old disc packager remains compatible
-with historical releases and includes both module assets in new releases.
+module converter, and bundles the wrapper. The site ships the module glue. Surf installs the
+matching compressed WASM and engine data on first use through the Gecko
+Engine package. The registry pins the disc alongside the glue. Older desktop
+versions continue to use their original Gecko release channel.
 Pthread startup begins the factory and replays early messages to its
 synchronously installed handler, preserving the classic bootstrap's ordering.
 

@@ -534,7 +534,7 @@ export function ensureDisc(pkgId: string): Promise<string> {
   if (inflight.has(pkgId)) return inflight.get(pkgId) as Promise<string>;
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
-    const { deps } = await wireDeps();
+    const { deps } = await wireDeps(await installerOwner(pkgId));
     // Channel packages (omnia) resolve their live version/digest from
     // latest.json on R2; non-channel rows pass through unchanged (#297).
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
@@ -594,7 +594,7 @@ export function ensurePackage(pkgId: string): Promise<string | undefined> {
     await installFilesCore(entry, manifest, {
       store,
       verify: verifyBlob,
-      ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
+      ui: (installer as unknown as InstallerApp).installerUI(await installerOwner(pkgId)),
     });
     return undefined;
   })();
@@ -605,7 +605,7 @@ export function ensurePackage(pkgId: string): Promise<string | undefined> {
 // Build the real (VFS / iso-mount / installer-app) deps for installCore /
 // installAppCore. Kept lazy so install.js stays importable headless — the
 // unit tests inject fakes and never reach this.
-async function wireDeps() {
+async function wireDeps(owner: InstallerOwner) {
   const { verifyBlob } = await import("./verify.ts");
   const vfs = await import("../../files.ts");
   const { mountIso, ejectBySourceId } = await import("../../files/internal/iso-mount.ts");
@@ -620,10 +620,38 @@ async function wireDeps() {
     write: vfs.write as InstallDeps["write"],
     mountIso,
     verify: verifyBlob,
-    ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
+    ui: (installer as unknown as InstallerApp).installerUI(owner),
     unmountExisting: ejectBySourceId,
   };
   return { deps };
+}
+
+/** Who an install is for: the Setup wizard opens one window per app and
+ *  refuses a second install for an app while its first is still open. */
+export interface InstallerOwner {
+  id: string;
+  label: string;
+}
+
+/** The installer app's published instance surface. */
+interface InstallerApp {
+  installerUI: (owner?: InstallerOwner) => InstallDeps["ui"];
+}
+
+/** The owner of `pkgId`'s install: the app that declares it, else the
+ *  package itself. */
+async function installerOwner(pkgId: string): Promise<InstallerOwner> {
+  const { ownerOfPackage } = await import("../../apps.ts");
+  const owner = ownerOfPackage(pkgId);
+  if (owner) return appOwner(owner);
+  const { getPackage } = await import("./registry.ts");
+  return { id: pkgId, label: getPackage(pkgId).title };
+}
+
+async function appOwner(id: string): Promise<InstallerOwner> {
+  const { APPS } = await import("../../apps.ts");
+  const app = (APPS as Record<string, { label?: string }>)[id];
+  return { id, label: app?.label || id };
 }
 
 /** The app that declares `pkgId` when it places its packages in groups, so
@@ -690,7 +718,7 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
       return { [onlySpec.id]: path };
     }
 
-    const { deps } = await wireDeps();
+    const { deps } = await wireDeps(await appOwner(appId));
     return installApp(appId, deps);
   })();
   inflightApps.set(appId, work);
@@ -726,7 +754,7 @@ export function ensurePackageBlob(pkgId: string): Promise<Blob> {
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
     const vfs = await import("../../files.ts");
-    const { deps } = await wireDeps();
+    const { deps } = await wireDeps(await installerOwner(pkgId));
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
     const path = discPath(String(entry.isoName));
     // Identity "mount": no /Discs volume — return the persisted path so

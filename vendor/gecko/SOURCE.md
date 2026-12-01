@@ -1,7 +1,7 @@
 # Gecko engine modules
 
 - Maintained embedding source: https://github.com/codebutler/firefox-wasm
-- Wrapper commit: `a92d38272f8fa15700c388c94f2420bf66e835ef`
+- Wrapper commit: `ef955ecc2affb8e4980644be0c396115d3eda134`
 - Module support: https://github.com/codebutler/firefox-wasm/pull/31
 - Prebuilt engine release: `surf-gecko-candidate-dd9faf4`
 - Release wrapper/engine source identity: `dd9faf40ca228b2c8bb13cc8a9250cf881e51283`
@@ -16,16 +16,17 @@ Run `bun vendor/gecko/build.mjs` to reproduce these files. It checks out the
 pinned maintained source, verifies the release archive, recovers its linked
 engine JS and compressed data, and runs the fork's module converter. Bun
 installs the wrapper's pinned workspace dependencies before bundling. The
-matching WASM and data are copied without modification; `manifest.json`
-records artifact hashes. Optional arguments are an existing wrapper checkout
-and a cached release archive.
+builder also writes the matching compressed WASM and data to a reproducible
+`gecko-runtime.iso` and prints its path, size and SHA-256. Optional arguments
+are the wrapper checkout, release archive and output ISO path. Publish the
+ISO and its report with `publish-staged-disc.yml` (package `gecko-runtime`).
+Pin its immutable URL, size and digest in the Gecko registry row, and bump
+the installed version when its contents change.
 
 `gecko.mjs` statically includes the wrapper and factory. `gecko-engine.mjs`
-exports the same factory for pthread bootstraps, with an explicit
-`startPthread()` function. Engine data stays in `gecko.data.zst` rather than a
-base64 JavaScript literal. `gecko.wasm.zst` and the data load only when Gecko
-starts. They are local vendored assets, paired with their glue; the desktop
-no longer evaluates code from an installed disc.
+exports the factory for pthread bootstraps. The Gecko worker receives both
+compressed files from the installed disc and supplies worker-local blob URLs
+to the wrapper. The earlier `gecko` release channel serves older desktops.
 
 The generic changes belong in the maintained fork. Do not patch these
 artifacts or change its original upstream repositories. See

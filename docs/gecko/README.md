@@ -4,6 +4,11 @@ This work updates the community Firefox-in-Wasm port used by Surf. The
 `codebutler/firefox-wasm` repository is a downstream embedding fork; it did
 not originate the Wasm port.
 
+Current Surf builds pin the compressed WASM and data disc alongside their
+module glue. Follow the [Gecko module build instructions](../../vendor/gecko/SOURCE.md)
+to build and publish a matching pair. The candidate ISO and promotion workflow
+documented below target the earlier desktop loader.
+
 For the shared YoreNet HTML document pipeline, reader themes, navigation,
 and browser verification procedure, see [YoreNet documents in Surf](./yorenet.md).
 

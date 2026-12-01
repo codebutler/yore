@@ -493,11 +493,13 @@ function searchIndex(edition: string): Promise<SearchIndex> {
               ...buildSearchIndex({
                 streets: src.streets,
                 cities:
-                  src.streets || src.regionalStreets
-                    ? [...towns, ...(await worldCities())]
-                    : towns.length
-                      ? towns
-                      : await loadFiles().then(({ us }) => us.towns ?? us.cities),
+                  editionById(edition)?.region === "france"
+                    ? towns
+                    : src.streets || src.regionalStreets
+                      ? [...towns, ...(await worldCities())]
+                      : towns.length
+                        ? towns
+                        : await loadFiles().then(({ us }) => us.towns ?? us.cities),
                 roads: [],
                 pins: [],
                 highways: src.highways,

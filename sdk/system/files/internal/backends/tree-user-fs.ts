@@ -1111,6 +1111,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     writes: MetaWrites;
     /** Set when the plan is one live write (or append) and metadata. */
     direct: { path: string; blob: Blob; append: boolean } | null;
+    /** Set when the plan only creates one file or folder: its row commits
+     *  first, then the item appears. A crash between leaves a row with no
+     *  file, which nothing shows. */
+    create: { id: string; path: string; blob: Blob | null } | null;
     /** Cache updates once everything committed. */
     after: Array<() => Promise<void>>;
     needsIntent: boolean;
@@ -1152,6 +1156,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     let liveWrites = 0;
     let coupled = false;
     const directs: NonNullable<Plan["direct"]>[] = [];
+    const creates: NonNullable<Plan["create"]>[] = [];
     /** An item leaving `path` takes its path id with it. */
     const vacated = new Set<string>();
     const vacate = async (path: string, id: string) => {
@@ -1417,8 +1422,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
       if (kind === "directory") {
         if (!existing) {
-          mkdirs.push({ op: "mkdir", path: homePath(target) });
-          coupled = true;
+          creates.push({ id: put.id, path: homePath(target), blob: null });
+          liveWrites += 1;
         } else if (moved) {
           coupled = true;
           await planDirectoryMove(overlay, existing, target, mkdirs, moves, writes, vacate);
@@ -1507,6 +1512,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         } else if (existing && !rotatedTo && !moved) {
           directs.push({ path: homePath(target), blob, append: false });
           installed = { blob, inline: source.presented, parts: source.parts.slice() };
+        } else if (!existing) {
+          creates.push({ id: put.id, path: homePath(target), blob });
+          installed = { blob, inline: source.presented, parts: source.parts.slice() };
         } else {
           installs.push({ op: "move", from: stage(blob), to: homePath(target) });
           installed = { blob, inline: source.presented, parts: source.parts.slice() };
@@ -1536,7 +1544,6 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       if (forksChanged) coupled = true;
       if (!priorRow || !sameAttrs(priorRow.attrs, attrs)) {
         if (installed && existing) coupled = true;
-        if (!existing) coupled = true;
       }
       // Bytes read back under the row's kind: a save that changes the kind
       // must publish both together.
@@ -1544,6 +1551,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       const family = (kind: ContentKind) => (kind === "blobs" ? "blob" : kind);
       if (
         installed &&
+        existing &&
         (family(priorContent) !== family(source.content) || priorType !== source.contentType)
       )
         coupled = true;
@@ -1658,6 +1666,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       .map((path) => ({ op: "mkdir", path }));
     const needsIntent = coupled || liveWrites > 1 || directs.length > 1;
     let direct: Plan["direct"] = null;
+    let create: Plan["create"] = null;
     if (needsIntent) {
       // A coupled operation stages its bytes like any other.
       for (const pending of directs) {
@@ -1666,7 +1675,14 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           : pending.blob;
         installs.push({ op: "move", from: stage(blob), to: pending.path });
       }
-    } else direct = directs[0] ?? null;
+      for (const made of creates) {
+        if (made.blob) installs.push({ op: "move", from: stage(made.blob), to: made.path });
+        else mkdirs.push({ op: "mkdir", path: made.path });
+      }
+    } else {
+      direct = directs[0] ?? null;
+      create = creates[0] ?? null;
+    }
     return {
       opId,
       stages,
@@ -1681,6 +1697,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       ],
       writes,
       direct,
+      create,
       after,
       needsIntent,
     };
@@ -1812,6 +1829,22 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       steps: p.steps.length,
       stages: p.stages.length,
     });
+    if (!p.needsIntent && p.create) {
+      const made = p.create;
+      await commitWrites(p.writes, null);
+      try {
+        if (made.blob) await tree.write(made.path, made.blob);
+        else await tree.mkdir(made.path);
+      } catch (error) {
+        // Nothing shows a row without its file; drop it anyway.
+        await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null).catch(
+          () => undefined,
+        );
+        throw storageError(error, "create this file");
+      }
+      await refresh(p.after);
+      return;
+    }
     if (!p.needsIntent) {
       if (p.direct) {
         try {
@@ -1844,7 +1877,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       writes: p.writes,
     };
     try {
-      await meta.transact("readwrite", (tx) => tx.put("intents", intent));
+      await meta.transact("readwrite", (tx) => tx.put("intents", intent), { durable: true });
     } catch (error) {
       await tree
         .remove(`${STAGE_DIR}/${encodeName(p.opId)}`, { recursive: true })

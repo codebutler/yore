@@ -205,7 +205,8 @@ describe("tree storage layout", () => {
     );
     for (let i = 0; i < 5; i++) await writer.write(new Uint8Array(100_000).fill(i));
     await writer.close();
-    expect(writes).toEqual(["append", "append", "append", "append", "append"]);
+    // The empty file is created, then every chunk lands in place.
+    expect(writes).toEqual(["replace", "append", "append", "append", "append", "append"]);
     const resumed = await createWriter(
       "/dl.bin",
       {
@@ -395,7 +396,8 @@ describe("tree storage recovery at every kill point", () => {
       },
     },
     {
-      name: "create with attributes",
+      name: "create with attributes (row, then file)",
+      direct: true,
       seed: () => Promise.resolve(""),
       run: (fs) => fs.write("/n.txt", { type: "note", body: "new", icon: "px-note" }),
       async check(fs, _id, done) {

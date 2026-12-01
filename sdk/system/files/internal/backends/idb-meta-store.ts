@@ -71,9 +71,15 @@ export function createIdbMetaStore(name = TREE_META_DATABASE): MetaStore {
   const database = () => (db ??= openDatabase(name));
 
   return {
-    async transact<T>(mode: "readonly" | "readwrite", operation: (tx: MetaTx) => Promise<T>) {
+    async transact<T>(
+      mode: "readonly" | "readwrite",
+      operation: (tx: MetaTx) => Promise<T>,
+      options?: { readonly durable?: boolean },
+    ) {
       const idb = await database();
-      const t = idb.transaction(STORES, mode, { durability: "strict" });
+      const t = idb.transaction(STORES, mode, {
+        durability: options?.durable ? "strict" : "default",
+      });
       const done = new Promise<void>((resolve, reject) => {
         t.oncomplete = () => {
           resolve();

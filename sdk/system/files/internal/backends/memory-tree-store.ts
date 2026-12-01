@@ -326,7 +326,7 @@ class Table {
 export interface MemoryMetaStoreOptions {
   /** Writes each committed transaction somewhere durable first; a rejection
    *  aborts the transaction (the mirror of an IndexedDB store). */
-  readonly persist?: (ops: readonly MetaOp[]) => Promise<void>;
+  readonly persist?: (ops: readonly MetaOp[], durable: boolean) => Promise<void>;
 }
 
 export interface MemoryMetaStore extends MetaStore {
@@ -359,7 +359,11 @@ export function createMemoryMetaStore(
     seed(name, rows) {
       for (const row of rows) table(name).put(structuredClone(row));
     },
-    transact<T>(mode: "readonly" | "readwrite", operation: (tx: MetaTx) => Promise<T>) {
+    transact<T>(
+      mode: "readonly" | "readwrite",
+      operation: (tx: MetaTx) => Promise<T>,
+      transactOptions?: { readonly durable?: boolean },
+    ) {
       const run = async () => {
         const overlay = new Map<MetaStoreName, Map<MetaPrimaryKey, object | typeof DELETED>>();
         const ops: MetaOp[] = [];
@@ -427,7 +431,7 @@ export function createMemoryMetaStore(
           const result = await operation(tx);
           if (mode === "readwrite" && ops.length) {
             faults.before?.({ kind: "meta-commit" });
-            await options.persist?.(ops);
+            await options.persist?.(ops, transactOptions?.durable ?? false);
             for (const op of ops)
               if (op.kind === "put") table(op.store).put(op.value);
               else table(op.store).delete(op.key);

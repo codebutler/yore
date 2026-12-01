@@ -16,12 +16,16 @@ export function createMirroredMetaStore(durable: MetaStore): MetaStore {
       const memory = createMemoryMetaStore(
         {},
         {
-          persist: (ops) =>
-            durable.transact("readwrite", async (tx) => {
-              for (const op of ops)
-                if (op.kind === "put") await tx.put(op.store, op.value as never);
-                else await tx.delete(op.store, op.key);
-            }),
+          persist: (ops, strict) =>
+            durable.transact(
+              "readwrite",
+              async (tx) => {
+                for (const op of ops)
+                  if (op.kind === "put") await tx.put(op.store, op.value as never);
+                  else await tx.delete(op.store, op.key);
+              },
+              { durable: strict },
+            ),
         },
       );
       await durable.transact("readonly", async (tx) => {
@@ -33,8 +37,8 @@ export function createMirroredMetaStore(durable: MetaStore): MetaStore {
       throw error;
     }));
   return {
-    async transact(mode, operation) {
-      return (await open()).transact(mode, operation);
+    async transact(mode, operation, options) {
+      return (await open()).transact(mode, operation, options);
     },
     async close() {
       mirror = null;

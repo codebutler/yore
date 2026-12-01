@@ -1,0 +1,62 @@
+{
+  "1999": {
+    "ROUTE500": {
+      "url": "https://data.geopf.fr/telechargement/download/ROUTE500/ROUTE500_1-0__SHP_LAMB93_FXX_1999-01-01/ROUTE500_1-0__SHP_LAMB93_FXX_1999-01-01.7z",
+      "sha256": "ccee705d2c6c58347a3f72970dbbb23cbc23dba60ce44ecac51a7cf1ee59954b"
+    },
+    "GEOFLA": {
+      "url": "https://data.geopf.fr/telechargement/download/GEOFLA/GEOFLA_1-0__SHP_LAMB93_FXX_1999-01-01/GEOFLA_1-0__SHP_LAMB93_FXX_1999-01-01.7z",
+      "sha256": "87fce6cf4d462b1c62aa21d74412e98f6818dd25211e0c527a0a7403952b8007"
+    }
+  },
+  "2000": {
+    "ROUTE500": {
+      "url": "https://data.geopf.fr/telechargement/download/ROUTE500/ROUTE500_1-0__SHP_LAMB93_FXX_2000-01-01/ROUTE500_1-0__SHP_LAMB93_FXX_2000-01-01.7z",
+      "sha256": "b392832d4bd3701d0d901d6ac2ed443eb42bf05e0cf4945f76b12bf4415a5b90"
+    },
+    "GEOFLA": {
+      "url": "https://data.geopf.fr/telechargement/download/GEOFLA/GEOFLA_1-0__SHP_LAMB93_FXX_2000-01-01/GEOFLA_1-0__SHP_LAMB93_FXX_2000-01-01.7z",
+      "sha256": "b9fef17eda1d48795cdef6360089a77b6f6c5427c35be3d55f7f0a7043ac7bad"
+    }
+  },
+  "2001": {
+    "ROUTE500": {
+      "url": "https://data.geopf.fr/telechargement/download/ROUTE500/ROUTE500_1-0__SHP_LAMB93_FXX_2001-01-01/ROUTE500_1-0__SHP_LAMB93_FXX_2001-01-01.7z",
+      "sha256": "19fe1f88dbbb1abe7d951d901c86f29a160945c8759642da9bfc24f3489b4ddc"
+    },
+    "GEOFLA": {
+      "url": "https://data.geopf.fr/telechargement/download/GEOFLA/GEOFLA_1-0__SHP_LAMB93_FXX_2001-01-01/GEOFLA_1-0__SHP_LAMB93_FXX_2001-01-01.7z",
+      "sha256": "22840bfc121c4cb8928f7d51037c27a9048e45561a0936ffb6eaf360edfb651b"
+    }
+  },
+  "2003": {
+    "ROUTE500": {
+      "url": "https://data.geopf.fr/telechargement/download/ROUTE500/ROUTE500_1-0__SHP_LAMB93_FXX_2003-01-01/ROUTE500_1-0__SHP_LAMB93_FXX_2003-01-01.7z",
+      "sha256": "5df0c1f2b5bb4ebe68e0edd99dace3a49701edcf7e5035dd61f65faf7b74de0c"
+    },
+    "GEOFLA": {
+      "url": "https://data.geopf.fr/telechargement/download/GEOFLA/GEOFLA_1-0__SHP_LAMB93_FXX_2003-01-01/GEOFLA_1-0__SHP_LAMB93_FXX_2003-01-01.7z",
+      "sha256": "73dfc59910f0288f708f12d8b5577160be7324edfd8b999a5eaf0b072b7b31a8"
+    }
+  },
+  "2006": {
+    "ROUTE500": {
+      "url": "https://data.geopf.fr/telechargement/download/ROUTE500/ROUTE500_1-0__SHP_LAMB93_FXX_2006-01-01/ROUTE500_1-0__SHP_LAMB93_FXX_2006-01-01.7z",
+      "sha256": "0eeada26713a754f1fc794952f13a00a1a6ad53b69c12a3c856556db9ced5489"
+    },
+    "GEOFLA": {
+      "url": "https://data.geopf.fr/telechargement/download/GEOFLA/GEOFLA_1-1_TOUSTHEMES_SHP_LAMB93_FXX_2006-01-01/GEOFLA_1-1_TOUSTHEMES_SHP_LAMB93_FXX_2006-01-01.7z",
+      "sha256": "abfda7d79b2a8f35d2a01bcb122457edfe75fe400c9ff776cc9c6dbb68e500d2"
+    }
+  },
+  "2007": {
+    "ROUTE500": {
+      "url": "https://data.geopf.fr/telechargement/download/ROUTE500/ROUTE500_1-0__SHP_LAMB93_FXX_2007-01-01/ROUTE500_1-0__SHP_LAMB93_FXX_2007-01-01.7z",
+      "sha256": "adfd8bffe960c248ea7f42df5529080c942901efc789984a37ca96ff3dcc2bae"
+    },
+    "GEOFLA": {
+      "url": "https://data.geopf.fr/telechargement/download/GEOFLA/GEOFLA_1-1_TOUSTHEMES_SHP_LAMB93_FXX_2007-01-01/GEOFLA_1-1_TOUSTHEMES_SHP_LAMB93_FXX_2007-01-01.7z",
+      "sha256": "7e82a1d588a043b396349665bc8cb4388913af80203ecf2c917ec2964b8f153d"
+    }
+  }
+}

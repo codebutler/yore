@@ -325,6 +325,7 @@ type AtlasDataset = {
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
+  boundaryTiles?: TiledSource;
   tiled?: StreetSource | TiledSource;
   overlays?: OverlayRecord[];
 };
@@ -412,6 +413,9 @@ async function loadStreetDisc(
     bbox: region || hasTerritories ? mapBounds(meta.bbox) : land.bbox,
     ...(region ? { region } : {}),
     ...((region || hasTerritories) && land.world ? { world: land.world } : {}),
+    ...(meta.communeBoundaries === true
+      ? { boundaryTiles: await openTiledSource(await readBlob(base + "/boundaries.pmtiles")) }
+      : {}),
     states: land.states,
     lakes: land.lakes,
     towns: land.towns,

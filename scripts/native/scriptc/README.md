@@ -52,7 +52,14 @@ and compares both with its `expected.txt` ("time " lines are reported, not
 compared). The command exits nonzero if any build/run fails or output differs;
 `runProbes()` still returns all results. Refreshed 2026-11-05 on macOS arm64 at
 `SCRIPTC_REF=dbfc88bf8d66b1600626bd6ba54711f01ef7c338` after integrating main
-`0702299fa`, including its strict indexed-access checks.
+`0702299fa`, including its strict indexed-access checks. At
+`SCRIPTC_REF=e4723960314777a6eb19f896f685e2538cf10345` (scriptc#5's
+dynamic Promise and thenable adoption) after integrating main `b9c0f5b94`,
+`host-result`, `worker-through-argument`, `worker-shared-buffer`,
+`broadcast-channel` and `typed-worker-service` pass on macOS arm64.
+`fork-session` is refused at type checking (SC0001 on `process.disconnect()`, which
+may be undefined) by both this pin and `dbfc88bf`; the Skia, Yoga and Wasmtime
+probes were not rerun.
 
 For `wasm-from-bytes`, first build the static Wasmtime library as described in
 `probes/wasmtime/README.md`, then set `YORE_NATIVE_ROOT` to the directory holding

@@ -13,7 +13,8 @@ export type EditionKind =
   | "dime"
   | "nhpn"
   | "expedia"
-  | "regional";
+  | "regional"
+  | "vmap0";
 
 /** What an edition draws: every street, or the major roads only. */
 export type EditionDetail = "streets" | "major";
@@ -34,6 +35,7 @@ export function surveyOf(year: number): Survey {
 
 /** One road map edition, as its card and the timeline describe it. */
 export const REGIONS = {
+  world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
   europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
 } as const;
@@ -392,13 +394,37 @@ const EUROPE_EDITIONS: readonly EditionSpec[] = [
   },
 ];
 
+const WORLD_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "world",
+    id: "atlas-world-1985",
+    year: 1985,
+    label: "World c. 1980s",
+    kind: "vmap0",
+    source: "Vector Map Level 0 (VMap0)",
+    publisher: "NIMA / GIS-Lab",
+    released: null,
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "World",
+    note: "Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers.",
+    noDirections:
+      "VMap0 classifies roads by route type. Access control and freeway junctions are unverified.",
+    mapLabel: "World c. 1980s",
+  },
+];
 export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
-  return region === "us" ? EDITIONS : EUROPE_EDITIONS;
+  return region === "us" ? EDITIONS : region === "world" ? WORLD_EDITIONS : EUROPE_EDITIONS;
 }
 
 /** Every edition, defaults and alternates, ascending by year. */
 export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
-  [...EDITIONS, ...ALTERNATE_EDITIONS, ...EUROPE_EDITIONS].sort((a, b) => a.year - b.year),
+  [...EDITIONS, ...ALTERNATE_EDITIONS, ...EUROPE_EDITIONS, ...WORLD_EDITIONS].sort(
+    (a, b) => a.year - b.year,
+  ),
 );
 
 /** Every map of a year, the default first; empty for a year with no edition. */
@@ -441,7 +467,7 @@ export interface RoadRow {
 
 /** A road row's source in a word or two: "TIGER/Line", "NHPN". */
 export function rowSource(e: EditionSpec): string {
-  if (e.kind === "regional") return e.source;
+  if (e.region) return e.source;
   return e.kind === "nhpn"
     ? "NHPN"
     : e.kind === "dime"
@@ -467,7 +493,7 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
  * edition's own facts.
  */
 export function editionDescription(e: EditionSpec): string {
-  if (e.kind === "regional")
+  if (e.region)
     return [e.label, e.source, e.publisher, e.note, e.noDirections].filter(Boolean).join(". ");
   const source =
     e.kind === "nhpn"

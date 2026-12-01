@@ -580,3 +580,14 @@ describe("former places", () => {
     expect(roomy.groups.map((g) => g.kind)).toEqual(["former", "pins"]);
   });
 });
+
+test("world coordinate Find keeps latitude first beyond the northern and southern settlements", () => {
+  const index = buildSearchIndex({
+    bbox: [-180, -90, 180, 90],
+    cities: towns,
+    roads: [],
+    pins: [],
+  });
+  for (const lat of [80, -60])
+    expect(search(index, String(lat) + ", 0").groups[0]?.items[0]).toMatchObject({ lon: 0, lat });
+});

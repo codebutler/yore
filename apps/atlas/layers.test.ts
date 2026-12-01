@@ -42,6 +42,7 @@ describe("layer visibility", () => {
       route: true,
       scaleBar: true,
       terrainOpacity: 0.6,
+      editionRail: true,
       rail: true,
       canals: true,
       steamboats: true,

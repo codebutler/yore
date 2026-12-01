@@ -601,6 +601,10 @@ change of map, an edit to the stops or options, or **Stop Playing** stops it.
 It is greyed out until the map is a year's, there is a route and at least two
 editions are installed.
 
+## World c. 1980s
+
+Select World under Region for the VMap0 edition. Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers. The backdrop uses the Atlas world base.
+
 ## History layers
 
 Install **History** by checking its row in Layers, pick a year in the **Map**

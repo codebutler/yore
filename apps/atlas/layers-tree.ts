@@ -72,7 +72,11 @@ export interface LayersTreeInput {
   /** The year the map draws (Play's or the trip's), null off a year's map. */
   readonly year: number | null;
   /** What the shown edition's roads can mark (map-canvas layerSupport). */
-  readonly support: { readonly interstates: boolean; readonly ferries: boolean };
+  readonly support: {
+    readonly rail?: boolean;
+    readonly interstates: boolean;
+    readonly ferries: boolean;
+  };
   /** A row's legend sample, by row id. */
   readonly legend?: (id: string) => TreeNode["legend"];
 }
@@ -210,6 +214,9 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
           : "This edition's roads don't mark Interstates; they all draw as Highways.",
       }),
       leaf(input, "highways", { label: input.region ? "Other roads" : "Highways", on: v.highways }),
+      ...(input.support.rail
+        ? [leaf(input, "editionRail", { label: "Railways", on: v.editionRail })]
+        : []),
       leaf(input, "ferries", {
         label: "Ferries",
         on: v.ferries,
@@ -349,6 +356,7 @@ const SWITCHES = new Set<string>([
   "pins",
   "route",
   "scaleBar",
+  "editionRail",
   ...DISC_OF.keys(),
 ]);
 const isSwitch = (id: string): id is SwitchKey => SWITCHES.has(id);

@@ -177,6 +177,7 @@ interface TiledSource {
   onLoad?: () => void;
   signature: string;
   roads: RoadFeature[];
+  rail?: LineFeature[];
   cities: TiledCityFeature[];
   /** A street disc's roads (street-source.ts): µdeg lines by draw class. */
   batches?: readonly LineBatch[];
@@ -828,7 +829,7 @@ export function mountAtlasEngine(
     // JSON edition marks Interstates only if its roads say so.
     state.layerSupport.set(
       ds.tiled
-        ? { interstates: true, ferries: false }
+        ? { interstates: true, ferries: false, rail: ds.tiled.rail !== undefined }
         : {
             interstates: ds.roads.some((r) => r.lvl === "I" || !!r.xw),
             ferries: ds.roads.some((r) => r.type === "Ferry Route"),
@@ -1159,6 +1160,14 @@ export function mountAtlasEngine(
     // The history disc's railroads, canals, steamboat rivers and county
     // lines: after water, before roads.
     steps.push(...history.under);
+    if (layers.editionRail && d.tiled?.rail?.length)
+      steps.push({
+        op: "line",
+        lines: d.tiled.rail.flatMap((r) => roadPieces(r.pts, W, H)),
+        ink: "rail",
+        width: 1,
+        dash: [4, 2],
+      });
 
     mark("project");
 

@@ -71,8 +71,21 @@ export const PRIVATE_DIR = "private";
 const STAGE_DIR = `${PRIVATE_DIR}/stage`;
 const HISTORY_DIR = `${PRIVATE_DIR}/history`;
 const FORKS_DIR = `${PRIVATE_DIR}/forks`;
-/** Ids of tree items that have no entry row. */
-const PATH_ID = "p:";
+/** The id of an unrowed item at `path`: `p:<path>`, or `p<n>:<path>` once
+ *  n earlier occupants of the path left it (moved or removed) taking their
+ *  path ids with them, so a newcomer never inherits a former occupant's id. */
+function pathId(path: string, salt: number): string {
+  return salt ? `p${String(salt)}:${path}` : `p:${path}`;
+}
+
+function pathOfPathId(id: string): string | null {
+  const match = /^p(\d*):/.exec(id);
+  return match ? id.slice(match[0].length) : null;
+}
+
+function saltKey(path: string): string {
+  return `salt:${path}`;
+}
 /** Main streams up to this size are held in memory once read, so the record's
  *  Blob outlives later changes to its file. Larger ones are the live file. */
 const INLINE_BLOB_BYTES = 64 * 1024;
@@ -563,7 +576,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     const row = await meta.transact("readonly", (tx) => tx.get("entries", id));
     let path: string | null = null;
     if (row) path = await rowPath(row, seen);
-    else if (id.startsWith(PATH_ID)) path = id.slice(PATH_ID.length);
+    else path = pathOfPathId(id);
     seen.set(id, path);
     return path;
   }
@@ -583,6 +596,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     base(id: string): Promise<Located | null>;
     baseRow(id: string): Promise<EntryRow | null>;
     baseVersions(recordId: string): Promise<VersionMetaRow[]>;
+    saltOf(path: string): Promise<number>;
     close(): void;
   }
 
@@ -596,6 +610,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     const stats = new Map<string, TreeEntry | null>();
     const paths = new Map<string, string | null>();
     const versionRows = new Map<number, VersionMetaRow | null>();
+    const salts = new Map<string, number>();
     const versionsByRecord = new Map<string, VersionMetaRow[]>();
     const puts = new Map<string, UserRecord>();
     const deletes = new Set<string>();
@@ -633,6 +648,24 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       return row;
     }
 
+    async function saltOf(path: string): Promise<number> {
+      let salt = salts.get(path);
+      if (salt === undefined) {
+        salt = (await read((tx) => tx.get("counters", saltKey(path))))?.value ?? 0;
+        salts.set(path, salt);
+      }
+      return salt;
+    }
+
+    async function loadSalts(paths: readonly string[]) {
+      const missing = paths.filter((path) => !salts.has(path));
+      if (!missing.length) return;
+      const values = await read((tx) =>
+        Promise.all(missing.map((path) => tx.get("counters", saltKey(path)))),
+      );
+      missing.forEach((path, i) => salts.set(path, values[i]?.value ?? 0));
+    }
+
     /** The id of the item at a tree path, walking down from the root. */
     async function idAtPath(path: string): Promise<string | null> {
       let id = USER_FS_ROOT_ID;
@@ -641,7 +674,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         at = join(at, segment);
         const entry = await statPath(at);
         if (!entry) return null;
-        id = (await rowAt(id, segment, entry.kind))?.id ?? PATH_ID + at;
+        id = (await rowAt(id, segment, entry.kind))?.id ?? pathId(at, await saltOf(at));
       }
       return id;
     }
@@ -717,7 +750,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       const entry = await statPath(path);
       if (!entry) return null;
       const row = await rowAt(parentId, name, entry.kind);
-      const id = row?.id ?? PATH_ID + path;
+      const id = row?.id ?? pathId(path, await saltOf(path));
       if (movedAway(id, parentId, name)) return null;
       const loc: Located = { id, parentId, name, path, entry, row };
       located.set(id, loc);
@@ -738,12 +771,17 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         for (const row of childRows.sort((a, b) => a.modifiedAt - b.modifiedAt))
           byName.set(`${row.kind}:${row.name}`, row);
         const locs: Located[] = [];
+        await loadSalts(
+          entries
+            .filter((entry) => !byName.has(`${entry.kind}:${entry.name}`))
+            .map((entry) => join(parentPath, entry.name)),
+        );
         for (const entry of entries) {
           const path = join(parentPath, entry.name);
           stats.set(path, entry);
           const row = byName.get(`${entry.kind}:${entry.name}`) ?? null;
           if (row) rows.set(row.id, row);
-          const id = row?.id ?? PATH_ID + path;
+          const id = row?.id ?? pathId(path, salts.get(path) ?? 0);
           if (movedAway(id, parentId, entry.name)) continue;
           const loc: Located = { id, parentId, name: entry.name, path, entry, row };
           located.set(id, loc);
@@ -971,6 +1009,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       base,
       baseRow,
       baseVersions,
+      saltOf,
       close() {
         active = false;
       },
@@ -1031,7 +1070,30 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     const privateDirs = new Set<string>();
     let liveWrites = 0;
     let coupled = false;
-    let direct: Plan["direct"] = null;
+    const directs: NonNullable<Plan["direct"]>[] = [];
+    /** An item leaving `path` takes its path id with it. */
+    const vacated = new Set<string>();
+    const vacate = async (path: string, id: string) => {
+      if (vacated.has(path)) return;
+      const salt = await overlay.saltOf(path);
+      if (id !== pathId(path, salt)) return;
+      vacated.add(path);
+      writes.counters.push({ name: saltKey(path), value: salt + 1 });
+    };
+    const vacateTree = async (dirId: string, path: string) => {
+      const [entries, childRows] = await Promise.all([
+        tree.list(homePath(path)),
+        meta.transact("readonly", (tx) => tx.getAllBy("entries", "byParent", dirId)),
+      ]);
+      const byName = new Map(childRows.map((row) => [`${row.kind}:${row.name}`, row]));
+      for (const entry of entries) {
+        const childPath = join(path, entry.name);
+        const row = byName.get(`${entry.kind}:${entry.name}`);
+        const id = row?.id ?? pathId(childPath, await overlay.saltOf(childPath));
+        await vacate(childPath, id);
+        if (entry.kind === "directory") await vacateTree(id, childPath);
+      }
+    };
     const stage = (blob: Blob) => {
       const path = `${stageRoot}/${String(stages.length)}`;
       stages.push({ path, blob });
@@ -1197,6 +1259,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       coupled = true;
       if (loc.row) writes.deleteEntries.push(id);
       deletedIds.add(id);
+      await vacate(loc.path, id);
+      if (loc.entry.kind === "directory") await vacateTree(id, loc.path);
       if (loc.entry.kind === "directory") {
         const queue = [id];
         while (queue.length) {
@@ -1276,7 +1340,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           coupled = true;
         } else if (moved) {
           coupled = true;
-          await planDirectoryMove(overlay, existing, target, mkdirs, moves, writes);
+          await planDirectoryMove(overlay, existing, target, mkdirs, moves, writes, vacate);
+          await vacate(existing.path, existing.id);
           after.push(() => {
             // Moving a folder moved its files: their live Blobs are gone.
             for (const [id, value] of handed) if (value.liveBacked) handed.delete(id);
@@ -1330,6 +1395,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       if (moved) {
         coupled = true;
         moves.push({ op: "move", from: homePath(existing.path), to: homePath(target) });
+        await vacate(existing.path, existing.id);
       }
       let rotatedTo: string | null = null;
       if (!unchanged && existing && holders.length) {
@@ -1355,10 +1421,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         liveWrites += 1;
         if (appendable && !rotatedTo && !moved) {
           const tail = new Blob(extra);
-          direct = { path: homePath(target), blob: tail, append: true };
+          directs.push({ path: homePath(target), blob: tail, append: true });
           installed = { blob: tail, inline: undefined, parts: source.parts.slice() };
         } else if (existing && !rotatedTo && !moved) {
-          direct = { path: homePath(target), blob, append: false };
+          directs.push({ path: homePath(target), blob, append: false });
           installed = { blob, inline: source.presented, parts: source.parts.slice() };
         } else {
           installs.push({ op: "move", from: stage(blob), to: homePath(target) });
@@ -1391,6 +1457,15 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         if (installed && existing) coupled = true;
         if (!existing) coupled = true;
       }
+      // Bytes read back under the row's kind: a save that changes the kind
+      // must publish both together.
+      const priorType = priorRow ? priorRow.contentType : mimeForName(put.name);
+      const family = (kind: ContentKind) => (kind === "blobs" ? "blob" : kind);
+      if (
+        installed &&
+        (family(priorContent) !== family(source.content) || priorType !== source.contentType)
+      )
+        coupled = true;
 
       const row: EntryRow = {
         id: put.id,
@@ -1499,20 +1574,17 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     const privateMkdirs: TreeStep[] = [...privateDirs]
       .sort((a, b) => a.split("/").length - b.split("/").length)
       .map((path) => ({ op: "mkdir", path }));
-    const needsIntent = coupled || liveWrites > 1 || (direct !== null && liveWrites !== 1);
-    if (needsIntent && direct) {
+    const needsIntent = coupled || liveWrites > 1 || directs.length > 1;
+    let direct: Plan["direct"] = null;
+    if (needsIntent) {
       // A coupled operation stages its bytes like any other.
-      const pending = direct as { path: string; blob: Blob; append: boolean };
-      if (pending.append) {
-        const current = await tree.read(pending.path);
-        installs.push({
-          op: "move",
-          from: stage(new Blob([current, pending.blob])),
-          to: pending.path,
-        });
-      } else installs.push({ op: "move", from: stage(pending.blob), to: pending.path });
-      direct = null;
-    }
+      for (const pending of directs) {
+        const blob = pending.append
+          ? new Blob([await tree.read(pending.path), pending.blob])
+          : pending.blob;
+        installs.push({ op: "move", from: stage(blob), to: pending.path });
+      }
+    } else direct = directs[0] ?? null;
     return {
       opId,
       stages,
@@ -1539,6 +1611,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     mkdirs: TreeStep[],
     moves: TreeStep[],
     writes: MetaWrites,
+    vacate: (path: string, id: string) => Promise<void>,
   ) {
     // Unrowed descendants keep their path ids: store them before the move.
     const persist = async (dirId: string, path: string) => {
@@ -1550,9 +1623,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       for (const entry of entries) {
         const childPath = join(path, entry.name);
         const row = byName.get(`${entry.kind}:${entry.name}`);
-        const id = row?.id ?? PATH_ID + childPath;
+        const id = row?.id ?? pathId(childPath, await overlay.saltOf(childPath));
         if (overlay.puts.has(id) || overlay.deletes.has(id)) continue;
         if (!row) writes.putEntries.push(unrowedEntry(id, dirId, entry));
+        await vacate(childPath, id);
         if (entry.kind === "directory") await persist(id, childPath);
       }
     };
@@ -1637,6 +1711,19 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       .catch(() => undefined);
   }
 
+  /** Cache updates after a commit. The commit stands whatever happens here:
+   *  a failed refresh only drops what the cache knew. */
+  async function refresh(updates: ReadonlyArray<() => Promise<void>>) {
+    for (const update of updates) {
+      try {
+        await update();
+      } catch (error) {
+        dbg("cache refresh failed", error);
+        handed.clear();
+      }
+    }
+  }
+
   async function commit(overlay: Overlay) {
     const p = await plan(overlay);
     dbg("commit", p.opId, p.needsIntent ? "intent" : p.direct ? "direct" : "metadata", {
@@ -1652,7 +1739,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         }
       }
       await commitWrites(p.writes, null);
-      for (const update of p.after) await update();
+      await refresh(p.after);
       return;
     }
     // 1. Stage new bytes privately. Failure leaves everything as it was.
@@ -1690,7 +1777,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       handed.clear();
       throw repairError(p.opId, error);
     }
-    for (const update of p.after) await update();
+    await refresh(p.after);
   }
 
   // ── Recovery ──────────────────────────────────────────────────────

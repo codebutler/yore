@@ -93,10 +93,22 @@ describe("tree storage layout", () => {
     expect(renamed.id).toBe("p:Drop/photo.png");
     expect(await fs.pathFor("p:Drop/photo.png")).toBe("/Drop/renamed.png");
     expect(await fs.statById("p:Drop/photo.png")).toMatchObject({ name: "renamed.png", size: 3 });
-    // The old path names nothing now, and a new file there gets its own id.
+    // A newcomer at the old path never inherits the id the renamed file took.
     await disk.tree.write("home/Drop/photo.png", new Blob(["new"]));
-    expect((await fs.stat("/Drop/photo.png"))?.id).toBe("p:Drop/photo.png");
-    expect((await fs.stat("/Drop/renamed.png"))?.id).toBe("p:Drop/photo.png");
+    const newcomer = await fs.stat("/Drop/photo.png");
+    expect(newcomer?.id).toBe("p1:Drop/photo.png");
+    await fs.writeById(newcomer?.id ?? "", { type: "file", blob: new Blob(["newer"]) });
+    expect(await (await disk.tree.read("home/Drop/photo.png")).text()).toBe("newer");
+    const kept = await fs.stat("/Drop/renamed.png");
+    expect(kept?.id).toBe("p:Drop/photo.png");
+    const keptBlob = kept?.blob;
+    if (!(keptBlob instanceof Blob)) throw new Error("renamed file has no Blob");
+    expect(new Uint8Array(await keptBlob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    // The same holds once the newcomer is removed and another arrives.
+    await fs.remove("/Drop/photo.png");
+    await disk.tree.write("home/Drop/photo.png", new Blob(["third"]));
+    expect((await fs.stat("/Drop/photo.png"))?.id).toBe("p2:Drop/photo.png");
+    expect(await fs.statById("p1:Drop/photo.png")).toBeNull();
   });
 
   test("data URL bodies are stored as their bytes and read back unchanged", async () => {
@@ -301,12 +313,66 @@ describe("tree storage layout", () => {
 describe("tree storage recovery at every kill point", () => {
   type Scenario = {
     name: string;
+    /** Commits without an intent (bytes, then metadata). */
+    direct?: boolean;
     seed(fs: UserFsBackend, disk: Disk): Promise<string>;
     run(fs: UserFsBackend, id: string): Promise<unknown>;
     check(fs: UserFsBackend, id: string, done: boolean): Promise<void>;
   };
 
   const scenarios: Scenario[] = [
+    {
+      name: "autosave inside a burst (direct replace)",
+      direct: true,
+      async seed(fs, disk) {
+        const doc = await fs.write("/s.txt", { type: "note", body: "v0" }, { source: "ed" });
+        disk.clock.now += QUIET_MS + 1;
+        await fs.writeById(doc.id, { type: "note", body: "v1" }, { source: "ed" });
+        disk.clock.now += 1000;
+        return doc.id;
+      },
+      run: (fs, id) => fs.writeById(id, { type: "note", body: "v2" }, { source: "ed" }),
+      async check(fs, id, done) {
+        expect((await fs.readById(id)).body).toBe(done ? "v2" : "v1");
+        const versions = await fs.listVersionsById(id);
+        expect(versions).toHaveLength(1);
+        expect((await fs.readVersionById(id, versions[0]?.vid ?? -1))?.snapshot.body).toBe("v0");
+      },
+    },
+    {
+      name: "progressive append (direct append)",
+      direct: true,
+      async seed(fs) {
+        const first = new Blob(["abc"]);
+        await fs.write("/a.bin", { type: "file", blobs: [first], versioning: false });
+        return (await fs.stat("/a.bin"))?.id ?? "";
+      },
+      async run(fs) {
+        const rec = await fs.stat("/a.bin");
+        const parts = recordParts(rec);
+        return fs.write("/a.bin", {
+          type: "file",
+          blobs: [...parts, new Blob(["def"])],
+          versioning: false,
+        });
+      },
+      async check(fs, _id, done) {
+        const parts = recordParts(await fs.stat("/a.bin"));
+        expect(await new Blob(parts).text()).toBe(done ? "abcdef" : "abc");
+      },
+    },
+    {
+      name: "save that changes the content kind",
+      async seed(fs) {
+        return (await fs.write("/k", { type: "image", body: "plain text" })).id;
+      },
+      run: (fs, id) => fs.writeById(id, { type: "image", body: "data:image/png;base64,AAEC" }),
+      async check(fs, id, done) {
+        expect((await fs.readById(id)).body).toBe(
+          done ? "data:image/png;base64,AAEC" : "plain text",
+        );
+      },
+    },
     {
       name: "first edit after idle (capture + replace)",
       async seed(fs, disk) {
@@ -398,9 +464,10 @@ describe("tree storage recovery at every kill point", () => {
         const id = await scenario.seed(first.fs, disk);
         let points = 0;
         const seen: FaultPoint[] = [];
+        // Death is sticky: the dead owner runs no cleanup of its own.
         disk.faults.before = (point) => {
           seen.push(point);
-          if (points++ === kill) throw new Error(`killed at ${JSON.stringify(point)}`);
+          if (points++ >= kill) throw new Error(`killed at ${JSON.stringify(point)}`);
         };
         let finished = true;
         try {
@@ -432,7 +499,8 @@ describe("tree storage recovery at every kill point", () => {
       // Every scenario was cut both before and after its decision.
       expect(kills).toBeGreaterThan(1);
       expect(rollbacks).toBeGreaterThan(0);
-      expect(replays).toBeGreaterThan(0);
+      if (scenario.direct) expect(replays).toBe(0);
+      else expect(replays).toBeGreaterThan(0);
     });
   }
 

@@ -83,19 +83,23 @@ export function canvasWorkerBitmapSink(token: CanvasWorkerTransfer) {
     const forward = workerBitmapForwarder(
       { [WORKER_FRAME_PORTS]: { canvas: binding.framePort } },
       "canvas",
+      true,
     );
-    if (forward) return forward;
+    if (forward) return { present: forward, stop: forward.stop };
   }
   const canvas = binding.surface as OffscreenCanvas;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Missing GPU presentation context");
-  return (bitmap: ImageBitmap) => {
-    try {
-      if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
-      if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
-      context.drawImage(bitmap, 0, 0);
-    } finally {
-      bitmap.close();
-    }
+  return {
+    stop: () => {},
+    present(bitmap: ImageBitmap) {
+      try {
+        if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
+        if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+        context.drawImage(bitmap, 0, 0);
+      } finally {
+        bitmap.close();
+      }
+    },
   };
 }

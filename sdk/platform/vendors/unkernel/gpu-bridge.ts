@@ -8,6 +8,7 @@ export type GpuMessage = { width: number; height: number } & (
 export function attachGpu(
   gpu: NonNullable<NonNullable<KernelInstance["gl"]>["gpu"]>,
   port: MessagePort,
+  makeCanvas = (width: number, height: number) => new OffscreenCanvas(width, height),
 ) {
   let pending = false;
   let canvas: OffscreenCanvas | undefined;
@@ -21,13 +22,14 @@ export function attachGpu(
       height: scanout.height,
     } satisfies GpuMessage);
   }
-  port.onmessage = () => {
+  port.onmessage = ({ data }: MessageEvent<{ gpu: "draw" | "skip" }>) => {
     pending = false;
+    if (data.gpu === "skip") return;
     const scanout = gpu.scanout;
     if (!scanout) return;
     const { width, height } = scanout;
     if (!canvas || canvas.width !== width || canvas.height !== height)
-      canvas = new OffscreenCanvas(width, height);
+      canvas = makeCanvas(width, height);
     const ctx = canvas.getContext("2d");
     if (ctx && gpu.drawFrame(ctx)) {
       const bitmap = canvas.transferToImageBitmap();

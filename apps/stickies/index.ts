@@ -79,6 +79,7 @@ import {
   wireStickyWindowEvents,
   wireDarkModeSync,
   paperSwatch,
+  sheetLook,
   bringWindowToFront,
 } from "./stickies-window.ts";
 
@@ -542,6 +543,13 @@ export function create() {
           onBlur: () => {
             flushSave(entryOf(win));
           },
+          sheet: () => sheetLook(window.paperColorId() ?? undefined),
+          onTearOff: isMobileViewport()
+            ? undefined
+            : (at) => {
+                const entry = entryOf(win);
+                if (entry) void track(tearOff(entry, at));
+              },
           mobileCard: mobileCardLabel
             ? {
                 label: mobileCardLabel,
@@ -606,6 +614,32 @@ export function create() {
     }
     ensureTrayIcon();
     return mountedWin;
+  }
+
+  // ── Tear-off ──────────────────────────────────────────────────────────
+  // The sheet you wrote on comes away where it was dropped, as a sticky of
+  // its own; this sticky stays behind as the pad, a fresh blank sheet of
+  // the same colour. Its old text stays in the file's Version History.
+  async function tearOff(entry: StickyEntry, at: { x: number; y: number }): Promise<void> {
+    if (!isWritablePath(entry.path) || isQuitting()) return;
+    flushSave(entry);
+    const geom = readGeom(entry.win);
+    const w = geom?.w ?? DEFAULT_W;
+    const h = geom?.h ?? DEFAULT_H;
+    const path = await createStickyFile(
+      { x: snap(at.x - w / 2), y: snap(at.y - h / 2) },
+      STICKIES_DIR_ICON,
+      {
+        body: entry.body.handle.getValue(),
+        color: normalizeColor(entry.win.paperColorId() ?? undefined),
+        w,
+        h,
+      },
+    );
+    if (isQuitting()) return;
+    entry.body.handle.setValue("");
+    flushSave(entry);
+    await openSticky(path, { focus: true });
   }
 
   // ── X-button / delete flow ────────────────────────────────────────────

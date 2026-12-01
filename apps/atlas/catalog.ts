@@ -37,6 +37,7 @@ export function surveyOf(year: number): Survey {
 export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
+  france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
   europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
 } as const;
 export type AtlasRegion = keyof typeof REGIONS;
@@ -59,7 +60,7 @@ export interface EditionSpec {
   /** The release date, from the release's own documentation; null until read. */
   readonly released: string | null;
   /** The datum the source was filed in. */
-  readonly datum: "NAD27" | "NAD83" | "WGS84";
+  readonly datum: "RGF93" | "NAD27" | "NAD83" | "WGS84";
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
@@ -394,6 +395,27 @@ const EUROPE_EDITIONS: readonly EditionSpec[] = [
   },
 ];
 
+const FRANCE_EDITIONS: readonly EditionSpec[] = [1999, 2000, 2001, 2003, 2006, 2007].map(
+  (year) => ({
+    region: "france",
+    id: `atlas-france-${String(year)}`,
+    year,
+    label: `France ${String(year)}`,
+    kind: "regional",
+    source: "ROUTE 500 and GEOFLA",
+    publisher: "IGN",
+    released: null,
+    datum: "RGF93",
+    routable: true,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Metropolitan France",
+    note: "Classified roads and commune boundaries. Directions omit turn restrictions and one-way rules.",
+    noDirections: null,
+    mapLabel: `France ${String(year)}`,
+  }),
+);
 const WORLD_EDITIONS: readonly EditionSpec[] = [
   {
     region: "world",
@@ -417,14 +439,20 @@ const WORLD_EDITIONS: readonly EditionSpec[] = [
   },
 ];
 export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
-  return region === "us" ? EDITIONS : region === "world" ? WORLD_EDITIONS : EUROPE_EDITIONS;
+  return { us: EDITIONS, world: WORLD_EDITIONS, europe: EUROPE_EDITIONS, france: FRANCE_EDITIONS }[
+    region
+  ];
 }
 
 /** Every edition, defaults and alternates, ascending by year. */
 export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
-  [...EDITIONS, ...ALTERNATE_EDITIONS, ...EUROPE_EDITIONS, ...WORLD_EDITIONS].sort(
-    (a, b) => a.year - b.year,
-  ),
+  [
+    ...EDITIONS,
+    ...ALTERNATE_EDITIONS,
+    ...EUROPE_EDITIONS,
+    ...FRANCE_EDITIONS,
+    ...WORLD_EDITIONS,
+  ].sort((a, b) => a.year - b.year),
 );
 
 /** Every map of a year, the default first; empty for a year with no edition. */

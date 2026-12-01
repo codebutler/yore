@@ -488,13 +488,13 @@ export class TigerDiscBuild {
       junctions?: "layered" | "noded";
     } & BucketOptions &
       (
-        | { codes: "regional"; year: number }
+        | { codes: "regional"; year: number; routing?: boolean }
         | { codes?: "cfcc" | "mtfcc" | Exclude<DrawOnlyCodes, "regional">; year: DiscYear }
       ),
   ) {
     this.#year = o.codes === "regional" ? null : o.year;
     this.#codes = o.codes ?? "cfcc";
-    this.#routing = !isDrawOnly(this.#codes);
+    this.#routing = o.codes === "regional" ? o.routing === true : !isDrawOnly(this.#codes);
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
     this.#junctions = o.junctions ?? "layered";
     this.#work = o.work;
@@ -571,10 +571,10 @@ export class TigerDiscBuild {
     const expedia = this.#codes === "expedia";
     const ghp = this.#codes === "ghp";
     const regional = this.#codes === "regional";
-    const drawOnly = isDrawOnly(this.#codes);
+    const drawOnly = !this.#routing;
     for (const c of a.chains) {
       const ok = regional
-        ? isRoadDrawClass(c.cfcc) && c.cls === null
+        ? isRoadDrawClass(c.cfcc) && (this.#routing || c.cls === null)
         : dime
           ? isDimeCode(c.cfcc)
           : expedia

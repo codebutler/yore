@@ -40,7 +40,12 @@ describe("the edition catalog", () => {
           channel: true,
           isoName: e.id + ".iso",
           title: "Atlas " + e.label,
-          volumeName: e.region === "world" ? "Atlas World 1985" : "Atlas EUR 2005",
+          volumeName:
+            e.region === "france"
+              ? "Atlas FR " + String(e.year)
+              : e.region === "world"
+                ? "Atlas World 1985"
+                : "Atlas EUR 2005",
         });
         continue;
       }

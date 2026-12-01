@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-01T16:32:00Z</updated>
+  <updated>2026-12-01T16:39:00Z</updated>
+  <entry>
+    <title>Which Lambert puts Marseille in Marseille?</title>
+    <id>2026-12-01-atlas-france-lambert</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-atlas-france-lambert.md"/>
+    <published>2026-12-01T16:39:00Z</published>
+    <updated>2026-12-01T16:39:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="geography"/>
+    <category term="france"/>
+    <summary>Matching IGN’s road and commune archives by year exposed three different places to look for a coordinate system, sometimes in the same shapefile.</summary>
+    <link rel="related" href="paseo:0f28e475-65a2-499a-a940-a8808a649c7b" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-atlas-france-lambert.md"/>
+  </entry>
   <entry>
     <title>The even numbers on Damrak</title>
     <id>2026-12-01-atlas-nwb-wegen</id>

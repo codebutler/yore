@@ -887,12 +887,14 @@ async function seamDiff(a, b) {
   let box = /** @type {[number, number, number, number] | null} */ (null);
   for (let i = 0; i < a.data.length; i += 4) {
     let d = 0;
-    for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs((a.data[i + c] ?? 0) - (b.data[i + c] ?? 0)));
+    for (let c = 0; c < 3; c++)
+      d = Math.max(d, Math.abs((a.data[i + c] ?? 0) - (b.data[i + c] ?? 0)));
     maxLevel = Math.max(maxLevel, d);
     const p = i / 4;
     const x = p % a.width;
     const y = Math.floor(p / a.width);
-    const g = Math.round(((a.data[i] ?? 0) + (a.data[i + 1] ?? 0) + (a.data[i + 2] ?? 0)) / 12) + 160;
+    const g =
+      Math.round(((a.data[i] ?? 0) + (a.data[i + 1] ?? 0) + (a.data[i + 2] ?? 0)) / 12) + 160;
     if (d > SEAM_LEVEL) {
       pixels++;
       box = box

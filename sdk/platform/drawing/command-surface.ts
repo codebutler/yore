@@ -217,8 +217,7 @@ export class CommandSurface implements DrawingSurface {
         return true;
       },
       dropLayer: (name) => {
-        if (this.#active?.name === name)
-          throw new Error("Painter: end a layer before dropping it");
+        if (this.#active?.name === name) throw new Error("Painter: end a layer before dropping it");
         this.#layers.delete(name);
       },
       clipRect: (...args) => {

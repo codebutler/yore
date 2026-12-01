@@ -310,7 +310,12 @@ interface StepPass {
 }
 
 /** A line step's cell paths, built on first use. */
-function lineChunks(fs: FrameState, i: number, step: Extract<MapStep, { op: "line" }>, pass: StepPass): Path[] {
+function lineChunks(
+  fs: FrameState,
+  i: number,
+  step: Extract<MapStep, { op: "line" }>,
+  pass: StepPass,
+): Path[] {
   let chunks = fs.linePaths[i];
   if (chunks) return chunks;
   const buildStarted = performance.now();
@@ -465,7 +470,12 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
         callout(p, step.x, step.y, step.title, step.detail);
         break;
       case "annotations":
-        annotations(p, step, pass.textWidths, (fs.notePaths[i] ??= annotationPaths(step, fs.shift)));
+        annotations(
+          p,
+          step,
+          pass.textWidths,
+          (fs.notePaths[i] ??= annotationPaths(step, fs.shift)),
+        );
         break;
     }
     pass.ops[step.op] = (pass.ops[step.op] ?? 0) + performance.now() - opStarted;
@@ -572,7 +582,10 @@ function drawPending(p: Painter, pend: PendingLayer, pass: StepPass, deadline: n
   }
   // Frame coordinates to the layer's: frame point x is world x + origin − W/2,
   // the layer's x is world − anchor + W/2.
-  p.translate(moveOnGrid(fs.origin[0] - layer.anchor[0]), moveOnGrid(fs.origin[1] - layer.anchor[1]));
+  p.translate(
+    moveOnGrid(fs.origin[0] - layer.anchor[0]),
+    moveOnGrid(fs.origin[1] - layer.anchor[1]),
+  );
   const steps = fs.frame.steps;
   while (pend.step < geo.steps) {
     if (performance.now() > deadline) break;
@@ -694,7 +707,8 @@ canvas
       pending = null;
     }
     let liveFrom = 0;
-    let layerUse: "blit" | "record" | "none" = "none";
+    // How the base was shown (set inside recordWhole too, so not narrowed).
+    const shownAs: { use: "blit" | "record" | "none" } = { use: "none" };
     let more = false;
     // A layer drawn over several paints completed and is shown from this one.
     let swapped = false;
@@ -746,7 +760,7 @@ canvas
         const made = pending.layer;
         shown.push(made);
         pending = null;
-        layerUse = "record";
+        shownAs.use = "record";
         return made;
       };
       // The newest good layer to show, else one that stands in.
@@ -762,7 +776,12 @@ canvas
         const base = front ?? standIn;
         if (!pending && base) {
           const [s0, s1, s2, s3] = screen(base);
-          const room = Math.min(s0 - base.rect[0], s1 - base.rect[1], base.rect[2] - s2, base.rect[3] - s3);
+          const room = Math.min(
+            s0 - base.rect[0],
+            s1 - base.rect[1],
+            base.rect[2] - s2,
+            base.rect[3] - s3,
+          );
           if (!front || room < reach * LAYER_RENEW) {
             const next = newLayer(fs, vx, vy, 0, 0, reach, W, H);
             // Worth it only when it reaches further than the shown one.
@@ -801,7 +820,7 @@ canvas
         const made = recordWhole();
         p.drawLayer(made.name, made.anchor[0] - vx, made.anchor[1] - vy);
       } else if (use) {
-        if (layerUse === "none") layerUse = "blit";
+        if (shownAs.use === "none") shownAs.use = "blit";
         standingIn = use !== front;
         // The one in use last, so a new layer replaces the other.
         shown = [...shown.filter((l) => l !== use), use];
@@ -825,7 +844,7 @@ canvas
       points: pass.points,
       built: pass.built,
       shift: framePaints++ > 0,
-      layer: layerUse,
+      layer: shownAs.use,
       swapped,
       standIn: standingIn,
       // A layer is still being drawn: the page asks for another paint.

@@ -763,7 +763,8 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   }
 
   drawLayer(name: string, dx: number, dy: number): boolean {
-    if (this.#active?.name === name) throw new Error("Painter: a layer cannot be drawn into itself");
+    if (this.#active?.name === name)
+      throw new Error("Painter: a layer cannot be drawn into itself");
     const layer = this.#layers.get(name);
     if (!layer) return false;
     const matrix = this.#transform.current;
@@ -798,7 +799,8 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
 
   #dropLayers(): void {
     if (this.#active) this.endLayer();
-    for (const name of [...this.#layers.keys()]) this.dropLayer(name);
+    // Deleting the entry being visited is safe in a Map's iteration.
+    for (const name of this.#layers.keys()) this.dropLayer(name);
   }
 }
 

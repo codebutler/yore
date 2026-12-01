@@ -176,9 +176,14 @@ for (const density of [1, 2, 1.5]) {
   test(`a command stream replays a layer onto the same pixels (density ${String(density)})`, () => {
     const metrics = kitSurface(1);
     let picture: DrawingPicture | null = null;
-    const commands = new CommandSurface({ width: W, height: H, density }, appearance, metrics, (pic) => {
-      picture = pic;
-    });
+    const commands = new CommandSurface(
+      { width: W, height: H, density },
+      appearance,
+      metrics,
+      (pic) => {
+        picture = pic;
+      },
+    );
     const direct = kitSurface(density);
     const replayed = kitSurface(density);
     registerSurface(2, commands);

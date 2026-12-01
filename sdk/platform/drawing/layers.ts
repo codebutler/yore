@@ -110,7 +110,8 @@ export interface LayerGeometry {
   readonly matrix: Affine;
 }
 
-const near = (u: number, v: number) => Math.abs(u - v) <= 1e-9 * Math.max(1, Math.abs(u), Math.abs(v));
+const near = (u: number, v: number) =>
+  Math.abs(u - v) <= 1e-9 * Math.max(1, Math.abs(u), Math.abs(v));
 
 /** Whether two transforms scale, rotate and skew alike (they may move apart). */
 export function sameLinear(m: Affine, n: Affine): boolean {

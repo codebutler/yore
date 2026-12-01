@@ -229,5 +229,28 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.",
     ),
+    beginLayer: method(
+      { name: t.string, x: t.num, y: t.num, width: t.num, height: t.num },
+      t.bool,
+      "Draws everything until `endLayer` into the offscreen layer named name, covering the rectangle x, y, width × height, instead of onto the canvas; true when it carries on drawing into a layer of that name, rectangle and scale, false when the layer starts empty.",
+      {
+        docs: 'A layer is a picture the canvas keeps between frames: draw an\nexpensive picture into it once, then `drawLayer` it each frame, moved,\nfor the cost of copying its pixels. Its rectangle is rounded out to\nwhole device pixels, and a move is rounded to whole device pixels too,\nso the copy is exactly what drawing the same picture moved would give:\nno blur, no seam at its edges. The canvas lets its layers go when its\nsize, its density or the theme changes (`drawLayer` then answers\nfalse: draw the layer again), and keeps them otherwise until\n`dropLayer`. A layer may be drawn over several frames (begin it again\nwith the same rectangle to carry on) and shows what has been drawn into\nit so far. Inside a layer the canvas\'s clip does not apply, `clear` is\nrefused, and layers do not nest; the transform may not rotate or skew.\n\n```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Paint\nimport "std/color" for Color\nvar dx = 0\nCanvas.new().onPaint {|e|\n  var p = e.painter\n  if (!p.drawLayer("grid", dx, 0)) {\n    p.beginLayer("grid", -200, 0, p.width + 400, p.height)\n    for (x in 0...100) p.drawLine(x * 8 - 200, 0, x * 8 - 200, p.height, Paint.new().stroke(1).color(Color.accent))\n    p.endLayer()\n    p.drawLayer("grid", dx, 0)\n  }\n}\n```',
+      },
+    ),
+    endLayer: method(
+      {},
+      t.void,
+      "Ends what `beginLayer` began: drawing goes onto the canvas again.",
+    ),
+    drawLayer: method(
+      { name: t.string, dx: t.optional(t.num), dy: t.optional(t.num) },
+      t.bool,
+      "Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed.",
+    ),
+    dropLayer: method(
+      { name: t.string },
+      t.void,
+      "Lets the layer named name go (nothing happens when there is none).",
+    ),
   },
 });

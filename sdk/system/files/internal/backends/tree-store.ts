@@ -147,6 +147,8 @@ export interface IntentRow {
   steps: TreeStep[];
   /** Private files staged before the decision; removed after publication. */
   staged: string[];
+  /** The caller's id for an adopted file's publication attempt. */
+  attempt?: string;
   writes: MetaWrites;
 }
 

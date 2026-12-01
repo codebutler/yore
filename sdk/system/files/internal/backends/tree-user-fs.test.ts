@@ -36,7 +36,10 @@ function newDisk(): Disk {
   };
 }
 
-function open(disk: Disk): { fs: UserFsBackend; storage: TreeUserFsStorage } {
+function open(disk: Disk): {
+  fs: ReturnType<typeof createTreeUserFs>;
+  storage: TreeUserFsStorage;
+} {
   const storage = createTreeUserFsStorage({
     tree: disk.tree,
     meta: disk.meta,
@@ -610,4 +613,122 @@ test("an empty path segment names nothing, as in the IndexedDB store", async () 
   await Promise.resolve();
   expect(await fs.stat("/Docs/")).toBeNull();
   expect((await fs.list("/Docs")).length).toBe(0);
+});
+
+describe("adopting a verified file", () => {
+  const disc = (fill: number, size = 300_000) => new Blob([new Uint8Array(size).fill(fill)]);
+  /** Stands in for the installer's move: the file appears at the stage path. */
+  const taker = (disk: Disk, blob: Blob) => (stagePath: string) => disk.tree.write(stagePath, blob);
+  const record = {
+    type: "file",
+    mime: "application/x-iso9660-image",
+    sha256: "ab",
+    versioning: false,
+  };
+
+  test("publishes by moving the staged file in; an update keeps the id", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Discs");
+    const homeWrites: string[] = [];
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = (path, data, options) => {
+      if (path.startsWith("home/")) homeWrites.push(path);
+      return write(path, data, options);
+    };
+    const first = await fs.adoptVerified("/Discs/a.iso", taker(disk, disc(1)), {
+      bytes: 300_000,
+      attempt: "attempt-1",
+      record: { ...record, pkgVersion: 1 },
+    });
+    const second = await fs.adoptVerified("/Discs/a.iso", taker(disk, disc(2)), {
+      bytes: 300_000,
+      attempt: "attempt-2",
+      record: { ...record, pkgVersion: 2 },
+    });
+    expect(second.id).toBe(first.id);
+    expect(homeWrites).toEqual([]);
+    const bytes = new Uint8Array(await (await disk.tree.read("home/Discs/a.iso")).arrayBuffer());
+    expect(bytes.length).toBe(300_000);
+    expect(bytes.every((b) => b === 2)).toBe(true);
+    expect(await fs.stat("/Discs/a.iso")).toMatchObject({ pkgVersion: 2, sha256: "ab" });
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+    ).toEqual([]);
+  });
+
+  test("a file of the wrong length is refused and nothing of it is kept", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Discs");
+    await fs.adoptVerified("/Discs/a.iso", taker(disk, disc(1)), {
+      bytes: 300_000,
+      attempt: "a1",
+      record,
+    });
+    expect(
+      fs.adoptVerified("/Discs/a.iso", taker(disk, disc(2, 1000)), {
+        bytes: 300_000,
+        attempt: "a2",
+        record,
+      }),
+    ).rejects.toMatchObject({ code: "EIO" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const bytes = new Uint8Array(await (await disk.tree.read("home/Discs/a.iso")).arrayBuffer());
+    expect(bytes.every((b) => b === 1)).toBe(true);
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+    ).toEqual([]);
+  });
+
+  test("an adoption killed at any point is wholly published or wholly not after restart", async () => {
+    let replays = 0;
+    let rollbacks = 0;
+    for (let kill = 0; kill < 40; kill++) {
+      const disk = newDisk();
+      const first = open(disk);
+      await first.fs.init();
+      await first.fs.mkdir("/Discs");
+      await first.fs.adoptVerified("/Discs/a.iso", taker(disk, disc(1)), {
+        bytes: 300_000,
+        attempt: "seed",
+        record,
+      });
+      let points = 0;
+      disk.faults.before = () => {
+        if (points++ >= kill) throw new Error("killed");
+      };
+      const finished = await first.fs
+        .adoptVerified("/Discs/a.iso", taker(disk, disc(2)), {
+          bytes: 300_000,
+          attempt: "next",
+          record,
+        })
+        .then(
+          () => true,
+          () => false,
+        );
+      disk.faults.before = undefined;
+      const second = open(disk);
+      await second.fs.init();
+      replays += second.storage.recovery?.replayed ?? 0;
+      const head = new Uint8Array(
+        await (await disk.tree.read("home/Discs/a.iso")).slice(0, 1).arrayBuffer(),
+      )[0];
+      const tail = new Uint8Array(
+        await (await disk.tree.read("home/Discs/a.iso")).slice(299_999).arrayBuffer(),
+      )[0];
+      expect(head).toBe(tail);
+      if (!finished && head === 1) rollbacks += 1;
+      expect(disk.meta.rows("intents")).toEqual([]);
+      expect(
+        disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+      ).toEqual([]);
+      if (finished) break;
+    }
+    expect(rollbacks).toBeGreaterThan(0);
+    expect(replays).toBeGreaterThan(0);
+  });
 });

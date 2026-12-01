@@ -250,11 +250,7 @@ The CLI is pinned in this repository; invoke it through `bunx agent-browser` so 
 - **Determinism:** freeze `animation`/`transition` via an adopted no-op sheet — and do it INSIDE each window's shadow root too (a document-level sheet can't cross the boundary). What you can't freeze: RNG (card deals in Hearts/Solitaire), the live clock, mid-game state, and audio visualizers — those show *false* diffs, so eyeball them in the report rather than trusting the pixel %.
 
 ## Deploy & PR previews
-No build step — the repo *is* the site, hosted on GitHub Pages from the **`gh-pages`** branch root (Settings → Pages → Source → *Deploy from a branch* → `gh-pages` / `(root)`). Pages serves a single source, so production lives on `gh-pages`, not `main`. Two no-build workflows (actions pinned to version tags) keep it current:
-- **`.github/workflows/deploy.yml`** — on push to `main`, publishes the tree to the `gh-pages` root via `JamesIves/github-pages-deploy-action@v4` with `clean-exclude: pr-preview` + `force: false`, so a production deploy never wipes an in-flight preview.
-- **`.github/workflows/pr-preview.yml`** — on PR open/reopen/sync, deploys the PR to `gh-pages/pr-preview/pr-<N>/` via `rossjrw/pr-preview-action@v1`, comments a preview link; production canonical URL is **https://yore.computer/** (custom domain on gh-pages). Preview URLs may still use the `codebutler.github.io/pc/pr-preview/…` project path until Pages is reconfigured.
-- **Relative paths only.** Previews/custom-domain subpaths break root-absolute asset refs (`/img/…`, `url(/…)`). Keep every asset/import path relative.
-- **Merge-race caveat (fixed via shared concurrency).** Merging fires the prod deploy and the close-teardown together; unserialized, the deploy's `clean-exclude` snapshot re-preserved the just-removed `pr-preview/pr-<N>/` on virtually every merge. Both workflows now share the `gh-pages-writes` concurrency group so every gh-pages write is serialized — keep any new gh-pages-writing workflow in that group.
+No app build step. [Production hosting](infra/production/README.md) covers the Cloudflare Worker, staged cutover from GitHub Pages, and rollback. PRs use the [R2 preview Worker](infra/preview-worker/README.md) with a per-PR overlay on the shared main tree. Keep app asset/import paths relative so previews work under their path prefix.
 
 ## Vendored third-party code
 - **Ghostty is source-only, never npm.** The terminal engine comes from

@@ -264,10 +264,11 @@ async function runInstall(
         trace(`download ${MB(loaded)}/${MB(bytes)}`);
       }
     };
+    const matchesReceipt = (record: DiscRecord | null) =>
+      record?.pkgVersion === entry.version && record.sha256 === sha256 && record.size === bytes;
     const installed = async () => {
       const record = await deps.stat(isoPath);
-      if (record?.pkgVersion === entry.version && record.sha256 === sha256 && record.size === bytes)
-        return record;
+      if (matchesReceipt(record)) return record;
       // Setup may have waited for another installer. Even two releases with
       // identical bytes can have different versions.
       if (
@@ -307,8 +308,9 @@ async function runInstall(
         } catch (error) {
           // A lost reply can follow a successful commit. Reconcile under the
           // package lock before reporting failure. The source may have moved.
-          const committed = await installed();
-          if (committed?.adoptAttempt === stage.attempt) return committed;
+          const committed = await deps.stat(isoPath);
+          if (committed?.adoptAttempt === stage.attempt && matchesReceipt(committed))
+            return committed;
           throw error;
         }
       }

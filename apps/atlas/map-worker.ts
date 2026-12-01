@@ -806,9 +806,11 @@ canvas
       ];
       const showsScreen = (l: MapLayer) => l.scale === geo.scale && covers(l.rect, ...screen(l));
       const good = (l: MapLayer) => l.key === geo.key && showsScreen(l);
-      // A pending layer of another key or scale, or from a frame whose
-      // key the current frame no longer has, is no use.
-      if (pending && (pending.layer.key !== geo.key || pending.layer.scale !== geo.scale)) {
+      // A pending layer of another scale is no use. One of an older key
+      // (tiles landed since it was begun) is finished all the same and
+      // stands in until this key's is drawn: dropping it at every new tile
+      // left a pan over streaming overlays with no layer ever finished.
+      if (pending && pending.layer.scale !== geo.scale) {
         p.dropLayer(pending.layer.name);
         pending = null;
       }

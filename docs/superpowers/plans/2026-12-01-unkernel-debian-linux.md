@@ -15,7 +15,7 @@
 - TypeScript (pc, no build step, `bun test`)
 - unkernel SDK and kernel 0.3.x (fork)
 - wland (fork)
-- Cloudflare Worker (`infra/preview-worker`)
+- Cloudflare production Worker (`infra/production`, PR #2591)
 - GitHub Actions, on the lima `heavy` runner
 - Zig or clang for static aarch64 agents
 - agent-browser for verification
@@ -46,9 +46,7 @@
 - **One CPU, `jit: true`.** Guest RAM is 2048 MiB on desktop; on small devices, `autoMemoryMiB()`-style fallbacks 1024/512.
 - **Debug flag:** `localStorage["yore.linux.unkernelDebug"]="1"`. Log prefix `[linux-unkernel-<area>]`.
 - **Gates before push:** `bun run lint && bun run format:check && bun run typecheck`, plus targeted `bun test <paths>`. Never the full suite locally (shared host).
-- **Outward actions that need Eric's go-ahead at the time:**
-  - publishing to R2 (`publish=true`);
-  - deploying the preview Worker.
+- **Outward actions that need Eric's go-ahead at the time:** publishing to R2 (`publish=true`).
 
   Creating the two `codebutler/` forks is allowed.
 
@@ -86,35 +84,32 @@
 - [ ] **Step 5:** Run `bun test vendor/unkernel/pin.test.ts`. Expected: PASS. Add the `vendor/unkernel` entry to `scripts/vendored-engine-imports.test.js` if that test enumerates engines, and run it.
 - [ ] **Step 6: Commit** `chore(unkernel): vendor kernel, SDK and wland from codebutler forks`.
 
-### Task 2: Preview Worker answers byte ranges with 206
+### Task 2: The production Worker serves Linux images with byte ranges
+
+**Depends on:** PR #2591 (Cloudflare production hosting, `infra/production/`) being merged. Rebase onto it.
 
 **Files:**
-- Create: `infra/preview-worker/src/range.js`, `infra/preview-worker/src/range.test.js`
-- Modify: `infra/preview-worker/src/index.js:115-162` (the `/packages` route)
+- Create: `infra/production/range.js`, `infra/production/range.test.js` (extract `worker.js`'s existing range handling into a tested helper)
+- Modify: `infra/production/worker.js` (a `/packages/linux-debian/*` route), `infra/production/wrangler.toml` (bind `PACKAGES` to the `pc-packages` bucket)
 
 **Interfaces:**
 - Produces:
-  - `parseRange(header: string | null, size: number): { offset: number; length: number } | "unsatisfiable" | null`
-  - `/packages/<key>` with a `Range: bytes=a-b` header returns **206** with `Content-Range: bytes a-b/size`, `Accept-Ranges: bytes`, `ETag`, `Access-Control-Expose-Headers: Content-Range, Accept-Ranges, ETag, Content-Length`, and **no** `Content-Encoding`.
-  - An unsatisfiable range returns 416 with `Content-Range: bytes */size`.
-  - Without `Range`, behavior is unchanged.
+  - `parseRange(header: string | null, ifRange: string | null, etag: string, size: number): { offset: number; length: number } | "unsatisfiable" | null`, moved from `worker.js` unchanged in behavior. Single ranges only; `If-Range` must equal the ETag.
+  - `GET|HEAD /packages/linux-debian/<version>/<file>` on the production Worker reads `env.PACKAGES` key `linux-debian/<version>/<file>`. A range returns **206** with `Content-Range`, `Accept-Ranges: bytes` and `ETag` (the object's `httpEtag`). The headers also include `Access-Control-Expose-Headers: Content-Range, Accept-Ranges, ETag, Content-Length`, so a cross-origin page (PR previews, localhost) can read them. `latest.json` gets `Cache-Control: no-store`; versioned files get `public, max-age=31536000, immutable`.
+  - `debianImageBase(): string`, in `sdk/system/packages/internal/linux-debian-channel.ts` (Task 7). On the production origin it returns the same-origin `/packages/linux-debian/`. Elsewhere (previews, localhost) it returns the production origin's absolute URL from one constant, `PRODUCTION_ORIGIN` (the workers.dev staging host until DNS cutover, then `https://yore.computer`).
 
 - [ ] **Step 1: Write the failing test** `range.test.js` (bun):
-  - `parseRange("bytes=0-99", 1000)` → `{offset:0,length:100}`
-  - `parseRange("bytes=900-", 1000)` → `{offset:900,length:100}`
-  - `parseRange("bytes=-100", 1000)` → `{offset:900,length:100}`
-  - `parseRange("bytes=1000-1001", 1000)` → `"unsatisfiable"`
-  - `parseRange("bytes=0-1,5-6", 1000)` → `null` (multi-range unsupported; serve whole)
-  - `parseRange(null, 1000)` → `null`
-- [ ] **Step 2:** Run `bun test infra/preview-worker/src/range.test.js`. Expected: FAIL.
-- [ ] **Step 3:** Implement `parseRange`. In `index.js`, for non-pointer `/packages` objects:
-  1. call `env.PACKAGES.head(key)` for the size;
-  2. on a range, call `env.PACKAGES.get(key, { range: { offset, length } })` and return 206 with the headers above;
-  3. skip the gzip path when ranged.
-
-  Keep the `.img` part route.
-- [ ] **Step 4:** Run the test. Expected: PASS. Check by hand with `bunx wrangler dev` in `infra/preview-worker`: `curl -sI -H 'Range: bytes=0-15' http://127.0.0.1:8787/packages/<an existing key>` shows `206`, `content-range`, `access-control-expose-headers`.
-- [ ] **Step 5: Commit** `feat(preview-worker): serve byte ranges as 206 for package objects`. **Do not deploy.** Note in the PR that deploying needs Eric's go-ahead.
+  - `parseRange("bytes=0-99", null, '"e"', 1000)` → `{offset:0,length:100}`
+  - `("bytes=900-", …)` → `{offset:900,length:100}`
+  - `("bytes=-100", …)` → `{offset:900,length:100}`
+  - `("bytes=1000-1001", …)` → `"unsatisfiable"`
+  - `("bytes=0-1,5-6", …)` → `null`
+  - `("bytes=0-9", '"other"', '"e"', 1000)` → `null` (a stale If-Range serves the whole object)
+  - `(null, …)` → `null`
+- [ ] **Step 2:** Run `bun test infra/production/range.test.js`. Expected: FAIL.
+- [ ] **Step 3:** Extract the helper and use it in the existing large-asset path, which must behave exactly as before. Add the `/packages/linux-debian/` route and the `PACKAGES` binding.
+- [ ] **Step 4:** Run the test. Expected: PASS. Check by hand with `bunx wrangler dev` in `infra/production`: `curl -sI -H 'Range: bytes=0-15' http://127.0.0.1:8787/packages/linux-debian/<v>/debian.erofs` shows `206`, `content-range` and `access-control-expose-headers` (seed the object with `wrangler r2 object put --local`).
+- [ ] **Step 5: Commit** `feat(production): serve Linux images with byte ranges`. It deploys with the site from `main` through `deploy-cloudflare.yml`; no separate Worker deploy.
 
 ### Task 3: Mirror upstream's Debian image to R2
 
@@ -127,7 +122,7 @@
 - Consumes: `KERNEL_ABI` from `vendor/unkernel/SOURCE.md` (Task 1).
 - Produces:
   - R2 keys `pc-packages/linux-debian/<version>/debian.erofs` and `pc-packages/linux-debian/<version>/packages.txt`;
-  - the pointer `pc-packages/linux-debian/latest.json`: `{ "version": "<sha256[0:16]>", "abi": <int>, "image": { "url": "https://pc-previews.eric-c6b.workers.dev/packages/linux-debian/<version>/debian.erofs", "bytes": <int>, "sha256": "<hex>" }, "packages": "<url of packages.txt>" }`;
+  - the pointer `pc-packages/linux-debian/latest.json`: `{ "version": "<sha256[0:16]>", "abi": <int>, "image": { "url": "/packages/linux-debian/<version>/debian.erofs", "bytes": <int>, "sha256": "<hex>" }, "packages": "<url of packages.txt>" }`;
   - exported pure helpers:
     - `pickDistro(index: { abi: number | null; distros: { name: string; file: string; size: number; sha256: string }[] }, name: string, abi: number): { file: string; size: number; sha256: string }` (throws on a missing name or ABI mismatch);
     - `pointerFor(entry, base: string): LatestPointer`.
@@ -580,7 +575,7 @@ EngineClient {
 - Modify: `.github/workflows/linux-persistence-e2e.yml` (add a Debian job, only once the image is published)
 - Create: `blog/2026-12-01-<slug>.md` (via the `session-blog-post` skill)
 
-- [ ] **Step 1:** Prerequisites, with Eric's go-ahead: deploy the preview Worker (Task 2), then run the mirror workflow with `publish=true` (Task 3). Check that `curl -sI -H 'Range: bytes=0-15' <image url>` gives `206`.
+- [ ] **Step 1:** Prerequisites: #2591 merged and Task 2 deployed with the site; then, with Eric's go-ahead, run the mirror workflow with `publish=true` (Task 3). Check that `curl -sI -H 'Range: bytes=0-15' <image url>` gives `206`.
 - [ ] **Step 2:** Write `scripts/e2e/linux-debian.mjs` covering acceptance items 1–3 and 6 from the spec:
   - boot, `id -un` = sanitized screen name, `hostname`;
   - `apt-get install -y cowsay && /usr/games/cowsay hi`;
@@ -600,5 +595,5 @@ EngineClient {
   - `/Ctl` open and notify;
   - a guest tray icon;
   - the JSPI message (simulate with a browser lacking JSPI, or `--js-flags=--no-experimental-wasm-jspi`).
-- [ ] **Step 5:** Run all four gates (`bun run lint && bun run format:check && bun run typecheck`, plus targeted `bun test sdk/lib/linux apps/linux sdk/platform/vendors/unkernel sdk/system/packages vendor/unkernel infra/preview-worker scripts/linux`).
+- [ ] **Step 5:** Run all four gates (`bun run lint && bun run format:check && bun run typecheck`, plus targeted `bun test sdk/lib/linux apps/linux sdk/platform/vendors/unkernel sdk/system/packages vendor/unkernel infra/production scripts/linux`).
 - [ ] **Step 6:** Write the blog post (`session-blog-post` skill). Open the PR with screenshots via `gh pr create --attach`. Link #2554, #2555, #2559, #2560, #2562. Commit `test(linux): Debian acceptance e2e` and push.

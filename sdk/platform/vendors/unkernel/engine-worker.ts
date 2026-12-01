@@ -1,3 +1,4 @@
+import { portFs } from "./yore-fs.ts";
 import { bridgeVsock } from "./vsock-bridge.ts";
 import { workerNetDevice, guestMac } from "./net-bridge.ts";
 import { openImageCache } from "./image-cache.ts";
@@ -82,6 +83,7 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     progress("guest-ready-check");
     const result = await vm.exec("sh", ["-c", "exit 0"]);
     if (result.exitCode !== 0) throw new Error("Guest readiness check failed");
+    await vm.mount("/mnt/yore", portFs(request.files));
     progress("ready");
     send({ t: "booted", ms: performance.now() - start });
   } catch (err) {

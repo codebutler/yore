@@ -1,3 +1,7 @@
+import * as files from "../../../system/files.ts";
+import { ninePVfs } from "../../../system/files/internal/ninep-vfs.ts";
+import { serveFsOverPort } from "../../../platform/vendors/unkernel/yore-fs.ts";
+import { linuxBootDir } from "./linux-store.ts";
 import { pageVsockDevice } from "../../../platform/vendors/unkernel/vsock-bridge.ts";
 import { serveCtlVsock } from "../../emulator/internal/guest-ctl/vsock.ts";
 import { serveGuestFs } from "./guest-fs.ts";
@@ -203,6 +207,14 @@ export function createUnkernelService(
       } catch (error) {
         console.warn("[linux] Debian vnet attach failed", error);
       }
+      startService("/mnt/yore", () =>
+        serveFsOverPort(
+          ninePVfs(files),
+          engine.ports.files,
+          ["/Linux", linuxBootDir()],
+          files.isWritablePath,
+        ),
+      );
       await exchange(
         () => {
           engine.post({

@@ -53,4 +53,16 @@ for name in os.fsdecode(tracked).split("\0"):
 (release / "large-assets.json").write_text(json.dumps(manifest, sort_keys=True))
 for name in ("worker.js", "wrangler.toml"):
     shutil.copyfile(here / name, release / name)
-shutil.copyfile(here / "_headers", assets / "_headers")
+# Cloudflare can inject a Web Analytics script into HTML on the custom domain.
+# Cover the clean URLs served by Static Assets as well as literal .html paths.
+with (assets / "_headers").open("w") as headers:
+    headers.write((here / "_headers").read_text())
+    html_paths = {"/*.html"}
+    for page in assets.rglob("*.html"):
+        path = "/" + page.relative_to(assets).as_posix()
+        if page.name == "index.html":
+            html_paths.add(path.removesuffix("index.html"))
+        else:
+            html_paths.add(path.removesuffix(".html"))
+    for path in sorted(html_paths):
+        headers.write(f"\n{path}\n  Cache-Control: public, max-age=0, no-transform\n")

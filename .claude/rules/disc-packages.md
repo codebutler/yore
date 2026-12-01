@@ -34,9 +34,13 @@ const text = await readBlob(`${mountPath}/some/file.txt`); // normal VFS reads
 
 For an ordinary browser ISO, Setup streams the response into a private OPFS
 scratch file and hashes the arriving bytes in the same worker. Cancellation
-stops the worker's fetch. After verification, Setup publishes the Blob and its
-receipt in one YoreFS write. An update keeps the old mount until that write
-commits. The scratch file and the published copy can both count toward quota.
+stops the worker's fetch. After verification, tree-backed Home can take the
+closed file handle and move the bytes into place. When the storage declines
+before taking ownership, Setup publishes the verified Blob with Files.write.
+That path may need quota for both copies. An update keeps the old mount until
+publication commits. Setup supplies the digest it expects to replace. After
+a lost acknowledgement it checks the attempt ID, version, size and digest
+under the package lock. Older receipts without a digest use Files.write.
 Startup removes abandoned scratch files while no download holds the directory
 lock. Native installs, the Linux image, and browsers without the required
 storage capabilities use the buffered download and verification path.

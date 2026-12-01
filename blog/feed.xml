@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-01T17:54:19Z</updated>
+  <updated>2026-12-01T21:26:20Z</updated>
+  <entry>
+    <title>Putting Gecko back on disc</title>
+    <id>2026-12-01-gecko-on-disc</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-gecko-on-disc.md"/>
+    <published>2026-12-01T21:26:20Z</published>
+    <updated>2026-12-01T21:26:20Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="surf"/>
+    <category term="gecko"/>
+    <category term="machines"/>
+    <category term="packages"/>
+    <summary>Moving Yore to Cloudflare turned up three oversized files. Two belonged to Surf&#39;s browser engine. The third was the disk behind every System 7.5 VM.</summary>
+    <link rel="related" href="paseo://agent/dd4758b9-e2a4-4b03-a8bc-1b6fe010c7c6" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-gecko-on-disc.md"/>
+  </entry>
   <entry>
     <title>Files that die when you rename them</title>
     <id>2026-12-01-files-that-die-when-renamed</id>

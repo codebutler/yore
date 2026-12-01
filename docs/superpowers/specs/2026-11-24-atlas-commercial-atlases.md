@@ -347,7 +347,7 @@ by `0x60125400`):
 - The US 2005 label text holds the base name. Columns 5, 6 and 7 supply the type, prefix and suffix as one-based indexes into `GeoTagDirType` words. In cell 3141106, “Main” with (11, 7, 0) reads “S Main St” and (11, 5, 0) reads “E Main St”.
 
 Other per-country streams, decoded exactly:
-- `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. The US layout uses geometry IDs and piece counts (§ 5.4).
+- `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. Each pair selects a geometry and consumes consecutive NP rows, as measured below.
   - Europe: 2,204,595 names across 16 countries.
   - US 2005: 1,880,120 names; Canada: 118,178.
 - `GeoStreetNPGrid<geoid>` (`0x60134390`) is street pieces with house-number ranges: hundreds plus units, zigzag offsets, and odd/even rules (`0x60133da0`, `0x60133e30`).

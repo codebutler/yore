@@ -1467,7 +1467,7 @@ export function readTagDirType(b: Uint8Array): TagDirType97 {
 
 export interface StreetName {
   name: string;
-  /** Level-9 cells and their (s7, s8) pairs. In the compact US layout each pair names a geometry and counts the consecutive NP pieces belonging to it. */
+  /** Level-9 cells the name occurs in. Each pair selects a country geometry and counts its consecutive NP rows. */
   cells: Array<{ cell: number; refs: Array<[number, number]> }>;
 }
 
@@ -1685,7 +1685,7 @@ function v22(b: Uint8Array, p: { p: number }): number {
  * characters, and with `payload` a varint; 0xff ends the block. Every
  * block must hold exactly the ids its last-id entry gives.
  */
-function readNameList97(b: Uint8Array, off: number, payload: boolean | "u32"): NameList97 {
+export function readNameList97(b: Uint8Array, off: number, payload: boolean | "u32"): NameList97 {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint32(off, true) !== 0x494e4c46) throw new MadError(`no FLNI at ${String(off)}`);
   const dataOff = v.getUint32(off + 8, true);

@@ -6,8 +6,7 @@ const IMAGE_ROOT = "yore-debian-images";
 function storageManager(): Partial<StorageManager> | undefined {
   return typeof navigator === "undefined" ? undefined : navigator.storage;
 }
-async function imageRoot(create: boolean) {
-  const storage = storageManager();
+async function imageRoot(create: boolean, storage = storageManager()) {
   if (!storage?.getDirectory) return null;
   try {
     return await (await storage.getDirectory()).getDirectoryHandle(IMAGE_ROOT, { create });
@@ -34,11 +33,55 @@ export async function removeDebianImagePieces() {
     for (const name of await caches.keys())
       if (name.startsWith("linux-debian-")) await caches.delete(name);
 }
-export async function openImageCache(url: string, size: number, name: string) {
-  const root = await imageRoot(true);
+interface VersionDirectories {
+  keys(): Iterable<string> | AsyncIterable<string>;
+  removeEntry(name: string, options: { recursive: true }): Promise<unknown>;
+}
+interface VersionStores {
+  root: VersionDirectories | null;
+  cache?: Pick<CacheStorage, "keys" | "delete">;
+}
+export async function pruneDebianImagePieces(version: string, stores?: VersionStores) {
+  const { root, cache } = stores ?? {
+    root: (await imageRoot(false)) as (FileSystemDirectoryHandle & VersionDirectories) | null,
+    cache: globalThis.caches,
+  };
+  const obsolete = (name: string) =>
+    name.startsWith("linux-debian-") && name !== "linux-debian-" + version;
+  if (root) {
+    const names: string[] = [];
+    for await (const name of root.keys()) if (obsolete(name)) names.push(name);
+    for (const name of names) await root.removeEntry(name, { recursive: true });
+  }
+  if (cache) for (const name of await cache.keys()) if (obsolete(name)) await cache.delete(name);
+}
+interface CacheOptions {
+  network?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  storage?: Partial<StorageManager>;
+  openCache?: (name: string) => Promise<{
+    match(key: string): Promise<Response | undefined>;
+    put(key: string, r: Response): Promise<void>;
+  }>;
+  baseURL?: string;
+  debug?: boolean;
+}
+export async function openImageCache(
+  imageURL: string,
+  size: number,
+  name: string,
+  options: CacheOptions = {},
+) {
+  const base = options.baseURL ?? globalThis.location.href;
+  function absoluteURL(input: RequestInfo | URL) {
+    const parsed = new URL(input instanceof Request ? input.url : input, base);
+    parsed.hash = "";
+    return parsed.href;
+  }
+  const url = absoluteURL(imageURL);
+  const root = await imageRoot(true, options.storage);
   const dir = await root?.getDirectoryHandle(name, { create: true });
-  const cache = dir ? null : await caches.open(name);
-  const network = globalThis.fetch.bind(globalThis);
+  const cache = dir ? null : await (options.openCache ?? ((key: string) => caches.open(key)))(name);
+  const network = options.network ?? globalThis.fetch.bind(globalThis);
   const pending = new Map<number, Promise<ArrayBuffer>>();
   async function load(start: number) {
     const key = new URL(url);
@@ -54,6 +97,7 @@ export async function openImageCache(url: string, size: number, name: string) {
     }
     const hit = await cache?.match(key.href);
     if (hit) return hit.arrayBuffer();
+    if (options.debug) console.debug("[linux-unkernel-boot]", "image piece miss", name, start);
     const res = await network(url, { headers: { Range: `bytes=${String(start)}-${String(end)}` } });
     if (
       res.status !== 206 ||
@@ -91,34 +135,40 @@ export async function openImageCache(url: string, size: number, name: string) {
         progress(Math.min(size, offset + PIECE), size);
       }
     },
-    install() {
-      globalThis.fetch = async (input, init) => {
-        if (input !== url) return network(input, init);
-        const range = new Headers(init?.headers).get("range");
-        const match = range && /^bytes=(\d+)-(\d*)$/.exec(range);
-        if (range && !match) return network(input, init);
-        let offset = Number(match?.[1] ?? 0);
-        const end = Math.min(size - 1, Number(match?.[2] || size - 1));
-        const headers = new Headers({ "content-length": String(end - offset + 1) });
-        if (match)
-          headers.set("content-range", `bytes ${String(offset)}-${String(end)}/${String(size)}`);
-        return new Response(
-          new ReadableStream<Uint8Array>({
-            async pull(out) {
-              if (offset > end) {
-                out.close();
-                return;
-              }
-              const start = Math.floor(offset / PIECE) * PIECE;
-              const bytes = new Uint8Array(await piece(start));
-              const part = bytes.subarray(offset - start, end - start + 1);
-              offset += part.length;
-              out.enqueue(part);
-            },
-          }),
-          { status: match ? 206 : 200, headers },
-        );
-      };
+    async fetch(this: void, input: RequestInfo | URL, init?: RequestInit) {
+      const request = input instanceof Request ? input : null;
+      const href = absoluteURL(input);
+      if (href !== url || (init?.method ?? request?.method ?? "GET") !== "GET") {
+        if (options.debug) console.debug("[linux-unkernel-boot]", "image cache bypass", href);
+        return network(input, init);
+      }
+      const range = new Headers(init?.headers ?? request?.headers).get("range");
+      const match = range && /^bytes=(\d+)-(\d*)$/.exec(range);
+      if (range && !match) {
+        if (options.debug) console.debug("[linux-unkernel-boot]", "image cache bypass", range);
+        return network(input, init);
+      }
+      let offset = Number(match?.[1] ?? 0);
+      const end = Math.min(size - 1, Number(match?.[2] || size - 1));
+      const headers = new Headers({ "content-length": String(end - offset + 1) });
+      if (match)
+        headers.set("content-range", `bytes ${String(offset)}-${String(end)}/${String(size)}`);
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async pull(out) {
+            if (offset > end) {
+              out.close();
+              return;
+            }
+            const start = Math.floor(offset / PIECE) * PIECE;
+            const bytes = new Uint8Array(await piece(start));
+            const part = bytes.subarray(offset - start, end - start + 1);
+            offset += part.length;
+            out.enqueue(part);
+          },
+        }),
+        { status: match ? 206 : 200, headers },
+      );
     },
   };
 }

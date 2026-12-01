@@ -2,8 +2,15 @@ import type { CtlSeams } from "../../emulator/internal/guest-ctl/protocol.ts";
 import type { LinuxBootProgress } from "../../linux.ts";
 import { startEngine, type EngineClient } from "../../../platform/vendors/unkernel/client.ts";
 import { buildCmdline, type FromWorker } from "../../../platform/vendors/unkernel/protocol.ts";
-import { deleteDebianChanges } from "../../../platform/vendors/unkernel/image-cache.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
+import {
+  deleteDebianChanges,
+  pruneDebianImagePieces,
+} from "../../../platform/vendors/unkernel/image-cache.ts";
+import {
+  readLocalStorage,
+  writeLocalStorage,
+  removeLocalStorage,
+} from "../../../platform/storage.ts";
 import { requestPersistence } from "../../../system/storage.ts";
 import { acquireResourceLock } from "../../../system/locks.ts";
 import { publicIdentity } from "../../../system/identity.ts";
@@ -12,6 +19,7 @@ import { notify } from "../../../system/notify.ts";
 import {
   resolveDebianImage,
   bootVersionKey,
+  offlineVersionKey,
 } from "../../../system/packages/internal/linux-debian-channel.ts";
 import type { LinuxKernelService, LinuxActivity } from "./service.ts";
 import { unixUserName, unixHostName } from "./guest-identity.ts";
@@ -29,6 +37,16 @@ const defaults = {
     writeLocalStorage(bootVersionKey, version);
   },
   erase: deleteDebianChanges,
+  prune: async (version: string) => {
+    const lock = await acquireResourceLock("yore.linux.debian.download", { ifAvailable: false });
+    if (!lock) throw new Error("Debian image cache is busy");
+    try {
+      await pruneDebianImagePieces(version);
+      if (readLocalStorage(offlineVersionKey) !== version) removeLocalStorage(offlineVersionKey);
+    } finally {
+      await lock.release();
+    }
+  },
   notify: (message: string) => {
     notify(message, { title: "Linux" });
   },
@@ -40,6 +58,7 @@ export function createUnkernelService(
     onBootProgress?: (p: LinuxBootProgress) => void;
     ctl?: CtlSeams;
     deps?: typeof defaults;
+    shutdownTimeoutMs?: number;
   } = {},
 ): LinuxKernelService {
   const deps = opts.deps ?? defaults;
@@ -163,6 +182,13 @@ export function createUnkernelService(
         "boot",
       );
       for (const cb of activity) cb(null);
+      if (version !== image.version) {
+        try {
+          await deps.prune(image.version);
+        } catch (err) {
+          console.warn("[linux] Could not prune older Debian image pieces", err);
+        }
+      }
       deps.record(image.version);
       needsReset = false;
       ready = true;
@@ -187,16 +213,32 @@ export function createUnkernelService(
   }
   async function stop() {
     const engine = client;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (engine)
-        await exchange(
+      if (!engine) return;
+      // The worker normally completes its five-second sync and stops itself.
+      // A hung worker may never dispatch the request or return an error.
+      await Promise.race([
+        exchange(
           () => {
             engine.post({ t: "shutdown" });
           },
           "exited",
           "shutdown",
-        );
+        ),
+        new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => {
+            reject(new Error("Debian worker shutdown timed out"));
+          }, opts.shutdownTimeoutMs ?? 8000);
+        }),
+      ]);
+    } catch (err) {
+      console.warn("[linux] Forcing Debian worker shutdown", {
+        op: "shutdown",
+        message: String(err),
+      });
     } finally {
+      clearTimeout(deadline);
       dispose();
     }
   }

@@ -10,20 +10,24 @@ function cmdline(m: ToWorker | undefined) {
   if (m?.t !== "boot") throw new Error("Expected boot");
   return m.cmdline;
 }
-function setup(fail = false, busy = false) {
+function setup(fail = false, busy = false, shutdown: "ok" | "silent" | "timeout" = "ok") {
   const posts: ToWorker[] = [];
   let emit!: (m: FromWorker) => void;
   let version: string | null = null;
   const notify = mock(() => {}),
     erase = mock(async () => {});
+  const terminate = mock(() => {}),
+    release = mock(() => Promise.resolve()),
+    prune = mock(() => Promise.resolve());
   const service = createUnkernelService({
+    shutdownTimeoutMs: 15,
     startEngine: () => ({
       ports: {} as EnginePorts,
       on(cb) {
         emit = cb;
         return () => {};
       },
-      terminate() {},
+      terminate,
       post(m) {
         posts.push(m);
         if (m.t === "boot")
@@ -34,9 +38,17 @@ function setup(fail = false, busy = false) {
                 : { t: "booted", ms: 1 },
             );
           });
-        if (m.t === "shutdown")
+        if (m.t === "shutdown" && shutdown !== "silent")
           queueMicrotask(() => {
-            emit({ t: "exited" });
+            emit(
+              shutdown === "timeout"
+                ? {
+                    t: "error",
+                    op: "shutdown",
+                    message: "Changes disk sync timed out during shutdown",
+                  }
+                : { t: "exited" },
+            );
           });
       },
     }),
@@ -50,18 +62,22 @@ function setup(fail = false, busy = false) {
       }),
     deps: {
       identity: () => Promise.resolve({ screenName: "Spíke!", host: "My PC" }),
-      lock: () => Promise.resolve(busy ? null : { release: () => Promise.resolve() }),
+      lock: () => Promise.resolve(busy ? null : { release }),
       persist: () => Promise.resolve(true),
       version: () => version,
       record: (v) => {
         version = v;
       },
+      prune,
       erase,
       notify,
     },
   });
   return {
     service,
+    terminate,
+    release,
+    prune,
     posts,
     emit: (m: FromWorker) => {
       emit(m);
@@ -121,4 +137,31 @@ test("new image notifies and resets once", async () => {
   await service.ensureBooted();
   expect(cmdline(posts.at(-1))).not.toContain("yore.reset");
   expect(notify).toHaveBeenCalledTimes(1);
+});
+
+for (const shutdown of ["timeout", "silent"] as const) {
+  test(
+    "reset and quit complete when shutdown is " + shutdown,
+    async () => {
+      const f = setup(false, false, shutdown);
+      await f.service.ensureBooted();
+      await f.service.reset({ deleteHome: true });
+      expect(f.erase).toHaveBeenCalledTimes(1);
+      expect(f.service.isBooted()).toBe(true);
+      await f.service.shutdown();
+      expect(f.terminate).toHaveBeenCalledTimes(2);
+      expect(f.release).toHaveBeenCalledTimes(1);
+    },
+    300,
+  );
+}
+test("prunes obsolete pieces only after the new guest boots", async () => {
+  const failed = setup(true);
+  failed.old();
+  await failed.service.ensureBooted().catch(() => {});
+  expect(failed.prune).not.toHaveBeenCalled();
+  const f = setup();
+  f.old();
+  await f.service.ensureBooted();
+  expect(f.prune).toHaveBeenCalledWith("2");
 });

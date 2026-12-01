@@ -42,8 +42,10 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
   // The named ports on request are the attachment points for device options
   // here and for services that need the running VM below.
   if (request.imageCache) {
-    imageCache = await openImageCache(request.imageUrl, request.imageBytes, request.imageCache);
-    imageCache.install();
+    imageCache = await openImageCache(request.imageUrl, request.imageBytes, request.imageCache, {
+      debug,
+    });
+    globalThis.fetch = imageCache.fetch;
   }
   vm = await createKernel({
     worker: false,
@@ -165,10 +167,15 @@ async function handle(m: WorkerRequest) {
       send({ t: "synced" });
       break;
     case "shutdown":
-      if (!(await vm.sync({ timeout: 5000 })))
-        throw new Error("Changes disk sync timed out during shutdown");
-      await vm.stop();
-      vm = undefined;
+      try {
+        if (!(await vm.sync({ timeout: 5000 })))
+          throw new Error("Changes disk sync timed out during shutdown");
+      } finally {
+        // Stop even when sync times out. The dispatcher reports the original
+        // failure with op:shutdown after the VM has stopped.
+        await vm.stop();
+        vm = undefined;
+      }
       send({ t: "exited" });
       break;
   }

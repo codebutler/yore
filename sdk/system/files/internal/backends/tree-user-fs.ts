@@ -1627,13 +1627,13 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       const adopted = source.blob ? prestaged.get(source.blob) : undefined;
       if (adopted && adopted.replaces !== undefined) {
         // Compare and set: publish only over the install the caller expects
-        // (by its digest; null: none), never over a newer one.
-        const current = existing?.row
-          ? (str(existing.row.attrs.sha256) ?? null)
-          : existing
-            ? ""
-            : null;
-        if (current !== adopted.replaces)
+        // (by its digest), and with null only where nothing is there at all
+        // (a user's file or folder that appeared meanwhile wins).
+        const expected =
+          adopted.replaces === null
+            ? loc === null
+            : existing?.row != null && str(existing.row.attrs.sha256) === adopted.replaces;
+        if (!expected)
           throw new YoreError(
             `${put.name} changed since this install began; it was not replaced`,
             "EEXIST",

@@ -29,7 +29,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The codebutler/scriptc `main` commit Yore builds and verifies against. */
-export const SCRIPTC_REF = "dbfc88bf8d66b1600626bd6ba54711f01ef7c338";
+export const SCRIPTC_REF = "e4723960314777a6eb19f896f685e2538cf10345";
 
 const FORK = "https://github.com/codebutler/scriptc";
 // The pnpm the fork's lockfile was installed with (its node_modules records

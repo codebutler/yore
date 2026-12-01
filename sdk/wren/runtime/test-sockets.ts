@@ -24,6 +24,9 @@ interface End {
   /** How it closed, for a Close handler given after (as the real Connection). */
   closedWith: { error: boolean } | null;
   peer: End | null;
+  /** A server end the test plays (serve): what the program sends is kept the
+   *  moment it sends it, so a synchronous `received()` sees it. */
+  record?: (bytes: Uint8Array) => void;
 }
 
 /** A server a test plays (createTestNetwork().serve). */
@@ -78,6 +81,10 @@ export function createTestNetwork(): {
           const peer = end.peer;
           if (!end.open || !peer?.open) return;
           const copy = bytes.slice();
+          if (peer.record) {
+            peer.record(copy);
+            return;
+          }
           later(() => {
             if (peer.early) peer.early.push(copy);
             else for (const fire of peer.data) fire({ e: { bytes: copy } });
@@ -181,7 +188,9 @@ export function createTestNetwork(): {
     listeners.set(port, [() => {}]);
     serving.set(port, (server) => {
       open.push(server);
-      server.data.push(({ e }) => void chunks.push(e.bytes));
+      server.record = (bytes) => {
+        chunks.push(bytes);
+      };
       server.early = null;
     });
     return {

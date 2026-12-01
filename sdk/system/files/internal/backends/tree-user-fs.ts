@@ -129,6 +129,27 @@ export interface TreeUserFsStorage extends UserFsStorage {
   stabilize<T>(value: T): Promise<{ value: T } | null>;
   /** Whether `blob` is a tree file's Blob that dies with the file. */
   isTreeBlob(blob: Blob): boolean;
+  /**
+   * A ranged reader over the file `id` as it is now. It pins that
+   * generation: until it closes, a rewrite, append, truncation or removal
+   * first moves those bytes to a private name, a rename or a move to the
+   * Trash is followed, and a read that races a change retries on the same
+   * generation, never a newer one.
+   */
+  openReader(id: string): Promise<TreeReader>;
+}
+
+export interface TreeReader {
+  readonly size: number;
+  read(offset: number, length: number): Promise<Uint8Array>;
+  close(): Promise<void>;
+}
+
+/** Readers holding one generation of a file; `path` once it left the live
+ *  tree. */
+interface Pin {
+  count: number;
+  path: string | null;
 }
 
 /** Where a handed-out Blob's bytes are: a tree file it dies with. */
@@ -426,6 +447,11 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
   let opened: Promise<void> | null = null;
   let nextVid = 1;
   let pendingRepair: { opId: string; error: unknown } | null = null;
+  const pins = new Map<string, Map<number, Pin>>();
+  const livePin = (id: string, gen: number) => {
+    const pin = pins.get(id)?.get(gen);
+    return pin && pin.path === null ? pin : undefined;
+  };
   let recovery: TreeRecoveryReport | null = null;
 
   function enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -1323,10 +1349,23 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     }
     let displaced = 0;
     const deletedIds = new Set<string>();
+    /** Records whose history folder holds bytes a reader still needs. */
+    const keptForPins = new Set<string>();
     for (const id of overlay.deletes) {
       const loc = await overlay.base(id);
       if (!loc || id === USER_FS_ROOT_ID) continue;
-      if (reoccupied.has(loc.path) && loc.entry.kind === "file") {
+      const deletedGen = loc.row?.gen ?? 0;
+      const pinnedDeleted = loc.entry.kind === "file" ? livePin(id, deletedGen) : undefined;
+      if (pinnedDeleted) {
+        const kept = `${HISTORY_DIR}/r${encodeName(id)}/${String(deletedGen)}`;
+        ensurePrivate(parentPathOf(kept));
+        rotations.push({ op: "rotate", from: homePath(loc.path), to: kept });
+        keptForPins.add(id);
+        after.push(() => {
+          pinnedDeleted.path = kept;
+          return Promise.resolve();
+        });
+      } else if (reoccupied.has(loc.path) && loc.entry.kind === "file") {
         removals.push({ op: "mkdir", path: stageRoot });
         removals.push({
           op: "rotate",
@@ -1346,7 +1385,25 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       if (loc.row) writes.deleteEntries.push(id);
       deletedIds.add(id);
       await vacate(loc.path, id);
-      if (loc.entry.kind === "directory") await vacateTree(id, loc.path);
+      if (loc.entry.kind === "directory") {
+        await vacateTree(id, loc.path);
+        // Pinned files inside move aside before the folder goes.
+        for (const [pinId, gens] of pins) {
+          const at = await overlay.base(pinId);
+          if (!at || !at.path.startsWith(`${loc.path}/`)) continue;
+          const gen = at.row?.gen ?? 0;
+          const pin = gens.get(gen);
+          if (!pin || pin.path !== null) continue;
+          const kept = `${HISTORY_DIR}/r${encodeName(pinId)}/${String(gen)}`;
+          ensurePrivate(parentPathOf(kept));
+          rotations.push({ op: "rotate", from: homePath(at.path), to: kept });
+          keptForPins.add(pinId);
+          after.push(() => {
+            pin.path = kept;
+            return Promise.resolve();
+          });
+        }
+      }
       if (loc.entry.kind === "directory") {
         const queue = [id];
         while (queue.length) {
@@ -1484,11 +1541,19 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         await vacate(existing.path, existing.id);
       }
       let rotatedTo: string | null = null;
-      if (!unchanged && existing && holders.length) {
+      const pinned = existing ? livePin(put.id, gen) : undefined;
+      if (!unchanged && existing && (holders.length || pinned)) {
         rotatedTo = `${HISTORY_DIR}/r${encodeName(put.id)}/${String(gen)}`;
         ensurePrivate(parentPathOf(rotatedTo));
         rotations.push({ op: "rotate", from: homePath(existing.path), to: rotatedTo });
         coupled = true;
+        if (pinned) {
+          const kept = rotatedTo;
+          after.push(() => {
+            pinned.path = kept;
+            return Promise.resolve();
+          });
+        }
         for (const holder of holders) {
           const updated: VersionMetaRow = {
             ...holder,
@@ -1633,7 +1698,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       for (const fork of Object.values(row?.forks ?? {})) addRef(priorRefs, id, fork.path);
     }
     for (const id of deletedIds) {
-      if (!overlay.deletes.has(id)) {
+      if (!overlay.deletes.has(id) && !keptForPins.has(id)) {
         const row = await overlay.baseRow(id);
         for (const fork of Object.values(row?.forks ?? {})) addRef(priorRefs, id, fork.path);
         collect.push({
@@ -2040,6 +2105,74 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       });
     },
     isTreeBlob: (blob) => unstable.has(blob),
+    openReader(id) {
+      return enqueue(async () => {
+        await guard();
+        const overlay = createOverlay(false);
+        const loc = await overlay.base(id);
+        overlay.close();
+        if (!loc) throw new YoreError(`ENOENT: id ${id}`, "ENOENT");
+        if (loc.entry.kind !== "file") throw new YoreError(`Is a directory: ${id}`, "EISDIR");
+        const gen = loc.row?.gen ?? 0;
+        let gens = pins.get(id);
+        if (!gens) pins.set(id, (gens = new Map<number, Pin>()));
+        let pin = gens.get(gen);
+        if (!pin) gens.set(gen, (pin = { count: 0, path: null }));
+        pin.count += 1;
+        const held = pin;
+        const size = loc.entry.size;
+        let closed = false;
+        /** Where this generation's bytes are now. */
+        const fileNow = () =>
+          enqueue(async () => {
+            if (held.path !== null) return tree.read(held.path);
+            const now = createOverlay(false);
+            const at = await now.base(id);
+            now.close();
+            if (!at || (at.row?.gen ?? 0) !== gen)
+              throw new YoreError(`The bytes of ${id} being read are gone`, "EIO");
+            return tree.read(homePath(at.path));
+          });
+        return {
+          size,
+          async read(offset, length) {
+            if (closed) throw new YoreError("The reader is closed", "EBADF");
+            const end = Math.min(size, offset + length);
+            if (offset >= end) return new Uint8Array(0);
+            let lastError: unknown = null;
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const file = await fileNow();
+              try {
+                return new Uint8Array(await file.slice(offset, end).arrayBuffer());
+              } catch (error) {
+                // The file changed under this read: find the same bytes again.
+                if (errorName(error) !== "NotReadableError" && errorName(error) !== "NotFoundError")
+                  throw error;
+                lastError = error;
+              }
+            }
+            throw repairError(`read ${id}`, lastError);
+          },
+          close() {
+            if (closed) return Promise.resolve();
+            closed = true;
+            return enqueue(async () => {
+              held.count -= 1;
+              if (held.count > 0) return;
+              gens.delete(gen);
+              if (!gens.size) pins.delete(id);
+              if (held.path === null) return;
+              const versions = await meta.transact("readonly", (tx) =>
+                tx.getAllBy("versions", "byRecord", id),
+              );
+              const kept = held.path;
+              if (!versions.some((row) => streamRefsOf(row).includes(kept)))
+                await tree.remove(kept);
+            });
+          },
+        };
+      });
+    },
     stabilize<T>(value: T): Promise<{ value: T } | null> {
       return enqueue(async () => {
         const result = await stabilizeValue(value);
@@ -2103,7 +2236,7 @@ function withoutTreeBlobs<R extends UserRecord>(record: R, isTreeBlob: (b: Blob)
 export function createTreeUserFs(
   storage: TreeUserFsStorage,
   options: { now?: () => number; createId?: () => string } = {},
-): UserFsBackend {
+): UserFsBackend & { openReadSource(subPath: string): Promise<TreeReader> } {
   const engine = createUserFs({ storage, ...options });
   const strip = <R extends UserRecord>(record: R) =>
     withoutTreeBlobs(record, (blob) => storage.isTreeBlob(blob));
@@ -2122,6 +2255,13 @@ export function createTreeUserFs(
     statById: (id) => stable(() => engine.statById(id)),
     readById: (id) => stable(() => engine.readById(id)),
     readVersionById: (id, vid) => stable(() => engine.readVersionById(id, vid)),
+    /** A ranged reader that keeps the file's current bytes while it is
+     *  open: no copy, whatever happens to the file. */
+    async openReadSource(subPath: string) {
+      const record = await engine.stat(subPath);
+      if (!record) throw new YoreError(`ENOENT: ${subPath}`, "ENOENT");
+      return storage.openReader(record.id);
+    },
     async list(subPath) {
       return (await engine.list(subPath)).map(strip);
     },

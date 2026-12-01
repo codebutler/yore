@@ -147,3 +147,64 @@ test("Blobs a caller keeps outlive overwrite, rename, Trash and removal", async 
     await vfs.dispose();
   }
 });
+
+test("a range reader keeps its generation through every change, then lets it go", async () => {
+  const { vfs, tree } = treeVfs();
+  try {
+    await vfs.init();
+    await vfs.mkdir("/Home/Documents");
+    await vfs.mkdir("/Home/Trash");
+    const path = "/Home/Documents/disk.img";
+    const original = new Uint8Array(300_000).map((_, i) => (i * 7) % 256);
+    const bytesAt = (offset: number, length: number) => original.slice(offset, offset + length);
+    type Source = {
+      size: number;
+      read(o: number, n: number): Promise<Uint8Array>;
+      close(): Promise<void>;
+    };
+    const open = async () => (await vfs.openReadSource(path)) as unknown as Source;
+
+    await vfs.write(path, { type: "file", blob: new Blob([original]) });
+    const changes: Array<[string, () => Promise<unknown>]> = [
+      ["overwrite", () => vfs.write(path, { type: "file", blob: new Blob(["short"]) })],
+      [
+        "append in place",
+        async () => {
+          const writer = await vfs.openWrite(path, { append: true });
+          await writer.write(new Uint8Array([1, 2, 3]));
+          await writer.close();
+        },
+      ],
+      [
+        "truncate",
+        async () => {
+          const writer = await vfs.openWrite(path, { append: true });
+          await writer.truncate(10);
+          await writer.close();
+        },
+      ],
+      ["rename", () => vfs.rename(path, "/Home/Documents/renamed.img")],
+      ["Trash", () => vfs.moveToTrash(path)],
+      ["remove", () => vfs.remove(path)],
+    ];
+    for (const [label, change] of changes) {
+      await vfs.write(path, { type: "file", blobs: [new Blob([original])] });
+      const source = await open();
+      expect(source.size).toBe(original.length);
+      expect(await source.read(1000, 16)).toEqual(bytesAt(1000, 16));
+      await change();
+      expect({ label, bytes: await source.read(250_000, 32) }).toEqual({
+        label,
+        bytes: bytesAt(250_000, 32),
+      });
+      await source.close();
+      // Nothing a closed reader held stays in the private area.
+      expect(tree.paths().filter((p) => /^private\/history\/r[^/]+\/\d+$/.test(p))).toEqual([]);
+      for (const leftover of ["/Home/Documents/renamed.img", path])
+        if (await vfs.stat(leftover)) await vfs.remove(leftover);
+      for (const entry of await vfs.list("/Home/Trash")) await vfs.remove(entry.path ?? "");
+    }
+  } finally {
+    await vfs.dispose();
+  }
+});

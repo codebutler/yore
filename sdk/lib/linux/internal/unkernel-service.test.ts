@@ -17,6 +17,7 @@ function setup(
   networkPreferred = false,
   options: NonNullable<Parameters<typeof createUnkernelService>[0]> = {},
   beforeBooted = () => {},
+  execReply: FromWorker = { t: "launched" },
 ) {
   const posts: ToWorker[] = [];
   let emit!: (m: FromWorker) => void;
@@ -51,7 +52,7 @@ function setup(
         posts.push(m);
         if (m.t === "exec-detached")
           queueMicrotask(() => {
-            emit({ t: "launched" });
+            emit(execReply);
           });
         if (m.t === "boot")
           queueMicrotask(() => {
@@ -125,6 +126,34 @@ test("launchGuestApp posts exec-detached with the exact cmd", async () => {
   const cmd = 'mousepad "/home/spike/notes and ideas.txt"';
   await service.launchGuestApp(cmd);
   expect(posts.at(-1)).toEqual({ t: "exec-detached", cmd });
+  await service.shutdown();
+});
+test("an early detached exit notifies Linux without shutting it down", async () => {
+  const { service, emit, notify } = setup();
+  await service.launchGuestApp("missing-app");
+  emit({
+    t: "exec-exit",
+    cmd: "missing-app",
+    code: 127,
+    stderrTail: "sh: missing-app: not found\n",
+  });
+  expect(notify).toHaveBeenCalledTimes(1);
+  expect(notify).toHaveBeenCalledWith(
+    'Couldn\'t launch "missing-app" — exit status 127: sh: missing-app: not found',
+  );
+  expect(service.isBooted()).toBe(true);
+  await service.shutdown();
+});
+test("a detached spawn error rejects the launch for the app to notify", async () => {
+  const { service, notify } = setup(false, false, "ok", false, {}, undefined, {
+    t: "error",
+    op: "exec-detached",
+    message: "guest unavailable",
+  });
+  const error = await service.launchGuestApp("mousepad").catch((err: unknown) => err);
+  expect(error).toEqual(new Error("guest unavailable"));
+  expect(notify).not.toHaveBeenCalled();
+  expect(service.isBooted()).toBe(true);
   await service.shutdown();
 });
 test("deduplicates boot, passes image, cache and sanitized identity", async () => {

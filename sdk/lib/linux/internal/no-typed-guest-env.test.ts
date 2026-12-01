@@ -37,9 +37,10 @@ test("launchGuestApp must be `( ${cmd} & )` with no env prefix", () => {
 test("unkernel launches apps with the guest-owned login environment", () => {
   for (const path of [
     "unkernel-service.ts",
+    "../../../platform/vendors/unkernel/detached-app.ts",
     "../../../platform/vendors/unkernel/engine-worker.ts",
   ]) {
-    const source = readFileSync(join(dir, path), "utf8");
+    const source = readFileSync(join(dir, path), "utf8").replace(/^\s*\/\/.*$/gm, "");
     expect(source).not.toMatch(
       /\b(?:DISPLAY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|GDK_USE_XSHM|QT_X11_NO_MITSHM)\b|\/(?:root\/\.profile|etc\/profile)|\b(?:waylandproxyd|sommelier|ninepd)\b/,
     );

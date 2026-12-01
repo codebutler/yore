@@ -8,12 +8,14 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-01 (**Debian Applications menu**).
+> **Last updated:** 2026-12-01 (**Debian Applications menu and launch failures**).
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
 > The Linux tray reads Debian's live `/usr/share/applications` and launches the selected
 > command in a detached login shell as the boot user. The shell loads the guest image's
-> display environment.
+> display environment from `/etc/profile` and the `/etc/profile.d` scripts it sources.
+> The first five seconds of a detached app launch are monitored for a nonzero exit.
+> Linux reports the exit status and up to 1 KiB of trailing stderr.
 > For Debian, the kernel worker listens on vsock port 1023 for the image's wland relay.
 > It keeps shared-memory damage for each surface and draws changed regions onto a worker-owned
 > window or popup canvas. Subsurfaces follow their client's stacking order. GTK's own headerbar

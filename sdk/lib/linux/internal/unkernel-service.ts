@@ -131,6 +131,12 @@ export function createUnkernelService(
   }
   function receive(m: FromWorker) {
     reply?.(m);
+    if (m.t === "exec-exit") {
+      const detail = m.stderrTail.trim();
+      (opts.ctl?.notify ?? deps.notify)(
+        `Couldn't launch "${m.cmd}" — exit status ${String(m.code)}${detail ? ": " + detail : ""}`,
+      );
+    }
     if (m.t === "pty-data") {
       for (const cb of sessions.get(m.id) ?? []) cb(m.bytes);
     }

@@ -39,6 +39,7 @@ export type FromWorker =
   | { t: "pty-exit"; id: number; code: number }
   | { t: "prefetch-progress"; loaded: number; total: number }
   | { t: "launched" }
+  | { t: "exec-exit"; cmd: string; code: number; stderrTail: string }
   | { t: "prefetched" }
   | { t: "synced" }
   | { t: "exited" };

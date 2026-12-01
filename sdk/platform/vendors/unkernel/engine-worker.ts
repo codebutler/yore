@@ -5,6 +5,7 @@ import { bridgeVsock } from "./vsock-bridge.ts";
 import { workerNetDevice, guestMac } from "./net-bridge.ts";
 import { openImageCache } from "./image-cache.ts";
 import { createDispatcher, failureMessage } from "./dispatch.ts";
+import { spawnDetachedApp, watchDetachedApp } from "./detached-app.ts";
 import type { KernelInstance, Pty } from "../../../../vendor/unkernel/dist/web.mjs";
 import type { FromWorker, WorkerRequest } from "./protocol.ts";
 
@@ -190,16 +191,11 @@ async function handle(m: WorkerRequest) {
       ptys.get(m.id)?.kill();
       break;
     case "exec-detached": {
-      // The login shell loads the guest image's display environment.
-      const process = await vm.spawn("sh", ["-lc", m.cmd], { pty: false, user: guestUser });
+      const process = await spawnDetachedApp(vm, m.cmd, guestUser);
       send({ t: "launched" });
-      void Promise.all([
-        process.stdin.close(),
-        process.stdout.cancel(),
-        process.stderr.cancel(),
-        process.ended,
-      ]).catch((err: unknown) => {
-        if (debug) console.debug("[linux-unkernel-boot]", "detached process ended", err);
+      void watchDetachedApp(process, m.cmd, send).catch((err: unknown) => {
+        if (debug)
+          console.debug("[linux-unkernel-boot]", "detached process monitoring failed", err);
       });
       break;
     }

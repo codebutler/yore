@@ -539,8 +539,8 @@ const LAYER_REACH = 0.25;
 /** Begin the next layer once the shown one's room past the screen falls
  *  below this fraction of the reach (soon: a layer takes many paints). */
 const LAYER_RENEW = 0.9;
-/** The reach of a layer drawn whole because the background one is not
- *  ready (px): the screen and a few moves. */
+/** The least reach of a layer drawn whole because the background one is
+ *  not ready (px): the screen and a few moves. */
 const LAYER_FALLBACK_REACH = 24;
 /** Recording time a paint gives the layer being drawn (ms). */
 const LAYER_BUDGET_MS = 4;
@@ -725,8 +725,14 @@ function newLayer(
 /** Lets layers go until at most `keep` are shown (oldest first). */
 function trim(p: Painter, keep: number): void {
   while (shown.length > keep) {
-    const gone = shown.shift();
-    if (gone) p.dropLayer(gone.name);
+    // The smallest of those not in use (the last) goes first: a stopgap of
+    // the screen alone is no stand-in for a layer with reach.
+    const area = (l: MapLayer) => (l.rect[2] - l.rect[0]) * (l.rect[3] - l.rect[1]);
+    const rest = shown.slice(0, -1);
+    const gone = keep === 0 ? shown[0] : rest.reduce((a, b) => (area(b) < area(a) ? b : a));
+    if (!gone) break;
+    shown = shown.filter((l) => l !== gone);
+    p.dropLayer(gone.name);
   }
 }
 
@@ -815,6 +821,8 @@ canvas
         pending = null;
       }
       const recordStarted = performance.now();
+      // How far the view moved since the last paint (px).
+      const speed = lastView ? Math.hypot(vx - lastView[0], vy - lastView[1]) : 0;
       /** Draws a layer of this frame whole, in this paint, and shows it. */
       const recordWhole = (): MapLayer => {
         const again = freshAnchor;
@@ -837,7 +845,17 @@ canvas
         const made = (
           again && showsScreen(again)
             ? { ...again, name: `map${String(++layerSerial)}`, key: geo.key }
-            : newLayer(fs, vx, vy, 0, 0, pending ? LAYER_FALLBACK_REACH : reach, W, H)
+            : newLayer(
+                fs,
+                vx,
+                vy,
+                0,
+                0,
+                // A few moves' worth at the speed the view moves.
+                pending ? Math.min(reach, Math.max(LAYER_FALLBACK_REACH, speed * 6)) : reach,
+                W,
+                H,
+              )
         ) satisfies MapLayer;
         drawPending(p, { layer: made, fs, step: 0, chunk: 0 }, pass, Infinity);
         shown.push(made);
@@ -886,7 +904,6 @@ canvas
               using.rect[2] - s2,
               using.rect[3] - s3,
             );
-            const speed = lastView ? Math.hypot(vx - lastView[0], vy - lastView[1]) : 0;
             budget = layerBudget(pending, room, speed);
           }
           const begun = performance.now();

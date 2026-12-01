@@ -6,11 +6,9 @@
 // old files untouched.
 
 import { readLocalStorage } from "../../../../platform/storage.ts";
-import type { UserFsBackend } from "../user-fs-contract.ts";
 import { createIdbMetaStore } from "./idb-meta-store.ts";
 import { createMirroredMetaStore } from "./mirrored-meta-store.ts";
-import { createOpfsTree, createOpfsWriter } from "./opfs-tree.ts";
-import type { ByteTree } from "./tree-store.ts";
+import { createOpfsTree, createOpfsWriter, type OpfsTree } from "./opfs-tree.ts";
 import { createTreeUserFs, createTreeUserFsStorage } from "./tree-user-fs.ts";
 
 export const TREE_OPFS_ROOT = "yorefs";
@@ -24,8 +22,8 @@ export function treeBackendRequested(): boolean {
 
 /** A tree whose OPFS directory and writer are opened on first use. A browser
  *  without OPFS fails that use loudly: no silent empty profile. */
-function lazyOpfsTree(): ByteTree {
-  let opened: Promise<ByteTree> | null = null;
+function lazyOpfsTree(): OpfsTree {
+  let opened: Promise<OpfsTree> | null = null;
   const open = () =>
     (opened ??= (async () => {
       const storage = (navigator as { storage?: StorageManager }).storage;
@@ -50,18 +48,36 @@ function lazyOpfsTree(): ByteTree {
     truncate: async (path, size) => (await open()).truncate(path, size),
     move: async (from, to) => (await open()).move(from, to),
     remove: async (path, options) => (await open()).remove(path, options),
+    adoptFile: async (handle, to) => (await open()).adoptFile(handle, to),
   };
 }
 
-export function createBrowserTreeUserFs(): UserFsBackend {
+export function createBrowserTreeUserFs() {
   const ownerId = crypto.randomUUID();
+  const tree = lazyOpfsTree();
   const storage = createTreeUserFsStorage({
-    tree: lazyOpfsTree(),
+    tree,
     meta: createMirroredMetaStore(createIdbMetaStore()),
     name: "opfs:yorefs",
     ownerId,
     // One tab owns a profile (#2568): any other session's owner is gone.
     aliveOwners: () => Promise.resolve(new Set([ownerId])),
   });
-  return createTreeUserFs(storage);
+  const backend = createTreeUserFs(storage);
+  return {
+    ...backend,
+    /** Publishes a verified file from elsewhere in OPFS by moving it into
+     *  /Home (see adoptVerifiedFile in browser-file-operations.ts). */
+    adoptVerifiedHandle(
+      subPath: string,
+      handle: FileSystemFileHandle,
+      options: Parameters<typeof backend.adoptVerified>[2],
+    ) {
+      return backend.adoptVerified(
+        subPath,
+        (stagePath) => tree.adoptFile(handle, stagePath),
+        options,
+      );
+    },
+  };
 }

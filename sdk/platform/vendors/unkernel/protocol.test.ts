@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildCmdline, type ToWorker } from "./protocol.ts";
+import { buildCmdline, type FromWorker, type ToWorker } from "./protocol.ts";
 
 test("Debian kernel command line", () => {
   expect(buildCmdline({ user: "eric", host: "yore" })).toBe(
@@ -24,4 +24,9 @@ test("boot options survive structured clone", () => {
     memoryMiB: 1024,
   };
   expect(structuredClone(boot)).toEqual(boot);
+});
+
+test("worker errors keep their operation across structured clone", () => {
+  const error: FromWorker = { t: "error", message: "Changes disk sync timed out", op: "sync" };
+  expect(structuredClone(error)).toEqual(error);
 });

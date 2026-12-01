@@ -1,3 +1,4 @@
+import { createDispatcher, failureMessage } from "./dispatch.ts";
 import type { KernelInstance, Pty } from "../../../../vendor/unkernel/dist/web.mjs";
 import type { FromWorker, WorkerRequest } from "./protocol.ts";
 
@@ -10,8 +11,16 @@ function send(message: FromWorker, transfer: Transferable[] = []) {
   self.postMessage(message, { transfer });
 }
 
-function report(err: unknown) {
-  send({ t: "error", message: err instanceof Error ? err.message : String(err) });
+function report(m: WorkerRequest, err: unknown) {
+  if ("id" in m) {
+    if (debug) console.debug("[linux-unkernel-boot]", m.t, m.id, err);
+    const pty = ptys.get(m.id);
+    ptys.delete(m.id);
+    // The page has one terminal per id. Retire the old session as well
+    // when a duplicate open invalidates that id.
+    if (pty) void pty.close().catch(() => {});
+  }
+  send(failureMessage(m, err));
 }
 
 function progress(stage: string, detail?: string) {
@@ -69,22 +78,26 @@ async function streamPty(id: number, pty: Pty) {
       pty.output.pipeTo(
         new WritableStream({
           write(chunk) {
+            if (ptys.get(id) !== pty) return;
             const bytes = chunk.slice();
             send({ t: "pty-data", id, bytes }, [bytes.buffer]);
           },
         }),
       ),
     ]);
+    if (ptys.get(id) !== pty) return;
     send({
       t: "pty-exit",
       id,
       code: end.type === "exit" ? end.code : end.type === "signal" ? 128 + end.signal : -1,
     });
   } catch (err) {
-    report(err);
-    send({ t: "pty-exit", id, code: -1 });
+    if (ptys.get(id) === pty) {
+      if (debug) console.debug("[linux-unkernel-boot]", "pty-output", id, err);
+      send({ t: "pty-exit", id, code: -1 });
+    }
   } finally {
-    ptys.delete(id);
+    if (ptys.get(id) === pty) ptys.delete(id);
   }
 }
 
@@ -124,7 +137,9 @@ async function handle(m: WorkerRequest) {
         process.stdout.cancel(),
         process.stderr.cancel(),
         process.ended,
-      ]).catch(report);
+      ]).catch((err: unknown) => {
+        report(m, err);
+      });
       break;
     }
     case "sync":
@@ -139,9 +154,7 @@ async function handle(m: WorkerRequest) {
   }
 }
 
-// Preserve message order across boot and PTY creation, while output and
-// detached processes run independently of the control queue.
-let pending = Promise.resolve();
+const dispatch = createDispatcher(handle, report);
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
-  pending = pending.then(() => handle(event.data)).catch(report);
+  void dispatch(event.data);
 };

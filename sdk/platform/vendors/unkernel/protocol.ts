@@ -26,7 +26,7 @@ export type WorkerRequest = Exclude<ToWorker, Boot> | (Boot & EnginePorts & { de
 export type FromWorker =
   | { t: "progress"; stage: string; detail?: string }
   | { t: "booted"; ms: number }
-  | { t: "error"; message: string }
+  | { t: "error"; message: string; op?: "boot" | "sync" | "exec-detached" | "shutdown" }
   | { t: "pty-data"; id: number; bytes: Uint8Array }
   | { t: "pty-exit"; id: number; code: number }
   | { t: "synced" }

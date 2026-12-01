@@ -58,3 +58,19 @@ test("an exact regional street is selectable before a distant fuzzy city", () =>
     total: 82,
   });
 });
+
+test("a town qualifies a street before the result limit", async () => {
+  const rows = ["Diemen", "Amsterdam"].map((district) => ({
+    name: "Damrak",
+    district,
+    lon: 4.895,
+    lat: 52.375,
+    extent: [4.89, 52.37, 4.9, 52.38],
+  }));
+  const index = await openRegionalStreetIndex(gzip(JSON.stringify(rows)));
+  expect(index.search("damrak, amsterdam", 1)).toMatchObject({
+    total: 1,
+    hits: [{ label: "Damrak", detail: "Amsterdam" }],
+  });
+  expect(index.search("damrak, Parijs", 1).total).toBe(0);
+});

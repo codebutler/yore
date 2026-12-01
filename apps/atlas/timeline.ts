@@ -171,7 +171,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       size: null,
       action: null,
       unavailable: exactUnpublished ? (exactUnreachable ? UNREACHABLE : NOT_PUBLISHED) : null,
-      note: exact && missing ? missing.reason : null,
+      note: exact && missing ? missing.reason : exact?.region ? exact.note : null,
       onMap: null,
       overlays:
         !c.region && first && c.year < first.year

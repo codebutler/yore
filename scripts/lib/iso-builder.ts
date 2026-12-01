@@ -69,12 +69,18 @@ export function buildIsoFromDir({
   out,
   joliet = true,
   rockRidge = true,
+}: {
+  volumeLabel?: string;
+  dir: string;
+  out: string;
+  joliet?: boolean;
+  rockRidge?: boolean;
 }) {
   execFileSync(
     "xorriso",
     [
       "-outdev",
-      `stdio:${String(out)}`,
+      `stdio:${out}`,
       "-blank",
       "as_needed",
       "-volid",

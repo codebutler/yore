@@ -100,11 +100,13 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     const owner = pkg.running;
     const label = pkg.ownerTitle;
     const ok = await confirmDialog(
-      owner
-        ? `${label} is currently running and using ${pkg.title}. Shut down ${label} and remove the package?`
-        : pkg.kind === "files"
-          ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
-          : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`,
+      pkg.kind === "remote-image"
+        ? `Remove ${pkg.title}? This deletes the cached image, system changes, and Linux home folder.${owner ? " Linux will shut down." : ""}`
+        : owner
+          ? `${label} is currently running and using ${pkg.title}. Shut down ${label} and remove the package?`
+          : pkg.kind === "files"
+            ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
+            : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`,
       {
         parent: cx.window,
         title: "Remove Package",

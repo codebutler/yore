@@ -42,6 +42,7 @@ export function saveLinuxMode(
   }
 }
 
-export function linuxModeLabel(mode: NixWasmMode): string {
+export function linuxModeLabel(mode: LinuxEngineChoice): string {
+  if (mode === "debian") return "Debian";
   return mode === "mmu" ? "MMU" : "NOMMU";
 }

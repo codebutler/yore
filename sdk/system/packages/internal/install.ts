@@ -538,6 +538,7 @@ export function ensureDisc(pkgId: string): Promise<string> {
     // Channel packages (omnia) resolve their live version/digest from
     // latest.json on R2; non-channel rows pass through unchanged (#297).
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
+    if (entry.kind === "remote-image") throw new Error("A remote image has no disc to mount");
     // A disc that must be fetched, of an app that groups its packages into a
     // component tree, opens that app's whole tree with the disc checked: the
     // user sees everything the app offers at the one moment they install.
@@ -577,6 +578,10 @@ export function ensurePackage(pkgId: string): Promise<string | undefined> {
   const work = (async () => {
     const { getPackage } = await import("./registry.ts");
     const entry = getPackage(pkgId);
+    if (entry.kind === "remote-image") {
+      await (await import("./linux-debian-package.ts")).makeDebianOffline();
+      return undefined;
+    }
     if (entry.kind !== "files") return ensureDisc(pkgId);
     if (!entry.manifest) throw new Error(`files package without manifest: ${pkgId}`);
     const manifest = (await entry.manifest()).default;
@@ -637,7 +642,8 @@ async function installApp(
 ): Promise<Record<string, string>> {
   const { resolvePackageEntry } = await import("./channel.ts");
   const { appPackages, APPS } = await import("../../apps.ts");
-  const specs = appPackages(appId);
+  const { getPackage } = await import("./registry.ts");
+  const specs = appPackages(appId).filter((s) => getPackage(s.id).kind !== "remote-image");
   const entries = await Promise.all(
     specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
   );

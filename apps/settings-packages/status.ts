@@ -18,7 +18,7 @@ export function fmtVersion(v: number | string | undefined | null): string {
   return s.length > 16 ? `${s.slice(0, 12)}…` : s;
 }
 
-export type PackageAction = "Install" | "Update" | "Remove";
+export type PackageAction = "Install" | "Update" | "Remove" | "Make available offline";
 
 /** A row's status line and buttons. */
 export interface PackageRowStatus {
@@ -28,7 +28,9 @@ export interface PackageRowStatus {
 }
 
 export function packageRowStatus(
-  pkg: Pick<PackageInfo, "state" | "published" | "bytes" | "ownerTitle" | "installedVersion">,
+  pkg: Pick<PackageInfo, "state" | "published" | "bytes" | "ownerTitle" | "installedVersion"> & {
+    kind?: string;
+  },
 ): PackageRowStatus {
   const { state } = pkg;
   // Only a missing package can be unpublished or unknown: an installed one
@@ -38,15 +40,17 @@ export function packageRowStatus(
   const status =
     state === "current"
       ? "Installed"
-      : state === "stale"
-        ? "Update available"
-        : state === "unavailable"
-          ? "Not available on this computer"
-          : unpublished
-            ? "Not published yet"
-            : unreachable
-              ? "Can't reach the package host"
-              : "Not installed";
+      : state === "partial"
+        ? "Partially downloaded"
+        : state === "stale"
+          ? "Update available"
+          : state === "unavailable"
+            ? "Not available on this computer"
+            : unpublished
+              ? "Not published yet"
+              : unreachable
+                ? "Can't reach the package host"
+                : "Not installed";
   // Show the INSTALLED version when present (the recorded pkgVersion) so the
   // currently-downloaded build is visible — the linux channel especially.
   const installed = pkg.installedVersion ? `v${fmtVersion(pkg.installedVersion)}` : "";
@@ -59,10 +63,14 @@ export function packageRowStatus(
   const actions: PackageAction[] =
     state === "unavailable" || unpublished || unreachable
       ? []
-      : state === "missing"
-        ? ["Install"]
-        : state === "stale"
-          ? ["Update", "Remove"]
-          : ["Remove"];
+      : pkg.kind === "remote-image" && state !== "current"
+        ? state === "missing"
+          ? ["Make available offline"]
+          : ["Make available offline", "Remove"]
+        : state === "missing"
+          ? ["Install"]
+          : state === "stale"
+            ? ["Update", "Remove"]
+            : ["Remove"];
   return { line, actions };
 }

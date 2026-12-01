@@ -9,8 +9,8 @@
 > the **Section map** at the bottom).
 >
 > **Last updated:** 2026-12-01 (**Debian engine preference and guest identity**).
-> A missing or invalid engine preference defaults to Debian. Until the engine
-> selector lands, the Linux app runs that preference in nix-wasm NOMMU mode.
+> A missing or invalid engine preference defaults to Debian. The Debian preference boots
+> unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
 >
 > 2026-11-29. Browser GPU producers can transfer ImageBitmap
 > fds through the Wayland wire bridge. See [External GPU buffers](#external-gpu-buffers).

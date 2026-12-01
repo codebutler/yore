@@ -100,7 +100,7 @@ export async function packages(): Promise<PackageInfo[]> {
     id: pkg.pkgId,
     title: pkg.title,
     icon: pkg.icon || "px-cd",
-    kind: pkg.kind === "files" ? "files" : "disc",
+    kind: pkg.kind ?? "disc",
     bytes: pkg.bytes ?? 0,
     version: String(pkg.version ?? ""),
     state,

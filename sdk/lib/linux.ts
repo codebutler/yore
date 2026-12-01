@@ -1,3 +1,4 @@
+import { createUnkernelService } from "./linux/internal/unkernel-service.ts";
 // kernel-service.js — the singleton linux-wasm kernel behind the Linux app
 // (ticket #74, docs/linux.md §13.1). ONE kernel boots and stays resident as a
 // background service (tray icon; survives all windows closing — booting is
@@ -130,27 +131,27 @@ interface NixConsoleSession {
 }
 
 export type LinuxBootProgress =
-  | { stage: "preparing"; mode: NixWasmMode }
+  | { stage: "preparing"; mode: LinuxEngineChoice }
   | {
       stage: "restoring";
-      mode: NixWasmMode;
+      mode: LinuxEngineChoice;
       installed: boolean;
       written?: number;
       total?: number;
     }
-  | { stage: "starting"; mode: NixWasmMode; installed: boolean }
+  | { stage: "starting"; mode: LinuxEngineChoice; installed: boolean }
   | {
       stage: "installing";
-      mode: NixWasmMode;
+      mode: LinuxEngineChoice;
       written?: number;
       total?: number;
       detail?: string;
       file?: string;
       copying?: boolean;
     }
-  | { stage: "saving"; mode: NixWasmMode; written?: number; total?: number }
-  | { stage: "ready"; mode: NixWasmMode }
-  | { stage: "error"; mode: NixWasmMode; message: string };
+  | { stage: "saving"; mode: LinuxEngineChoice; written?: number; total?: number }
+  | { stage: "ready"; mode: LinuxEngineChoice }
+  | { stage: "error"; mode: LinuxEngineChoice; message: string };
 
 /**
  * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => NixWasmMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
@@ -1197,10 +1198,10 @@ export function createLinuxService(
   opts: KernelServiceOptions & { engine: () => LinuxEngineChoice },
 ): LinuxKernelService {
   return selectLinuxService(opts.engine, (choice) => {
-    // The Debian service will replace this temporary NOMMU fallback.
+    if (choice === "debian") return createUnkernelService(opts);
     const kernel = createKernelService({
       ...opts,
-      mode: () => (choice === "debian" ? "nommu" : choice),
+      mode: () => choice,
     });
     return {
       ...kernel,

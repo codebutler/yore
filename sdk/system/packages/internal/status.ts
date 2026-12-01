@@ -22,7 +22,7 @@ export interface Pkg {
   version?: number | string;
   channel?: boolean;
   icon?: string;
-  kind?: "files";
+  kind?: "files" | "remote-image";
   manifest?: () => Promise<{ default: Parameters<typeof removeFiles>[1] }>;
   minEngine?: number;
   /** A channel package with nothing published yet (channel.ts). */
@@ -36,7 +36,7 @@ export interface DiscRec {
   id?: string;
   pkgVersion?: number | string;
 }
-export type PkgState = "missing" | "current" | "stale" | "unavailable";
+export type PkgState = "missing" | "current" | "stale" | "partial" | "unavailable";
 export interface Row {
   pkg: Pkg;
   state: PkgState;
@@ -58,6 +58,18 @@ export function publishedOf(state: PkgState, pkg: Pick<Pkg, "unpublished" | "unr
 export async function pkgStatus(
   pkg: Pkg,
 ): Promise<{ state: PkgState; rec: DiscRec | null; reason?: string }> {
+  if (pkg.kind === "remote-image") {
+    const { readLocalStorage } = await import("../../../platform/storage.ts");
+    const { bootVersionKey, offlineVersionKey } = await import("./linux-debian-channel.ts");
+    const offline = readLocalStorage(offlineVersionKey),
+      boot = readLocalStorage(bootVersionKey);
+    if (offline)
+      return { state: offline === pkg.version ? "current" : "stale", rec: { pkgVersion: offline } };
+    const { hasDebianImagePieces } =
+      await import("../../../platform/vendors/unkernel/image-cache.ts");
+    const partial = boot || (await hasDebianImagePieces());
+    return { state: partial ? "partial" : "missing", rec: null };
+  }
   if (pkg.kind === "files" && pkg.manifest) {
     const store = packageFileStore();
     if (!store) return { state: "unavailable", rec: null, reason: NO_FILE_STORE };

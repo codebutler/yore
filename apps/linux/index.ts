@@ -393,8 +393,8 @@ export function create() {
   function onQuit() {
     unbindPageHide?.();
     unbindPageHide = null;
-    void kernel.shutdown();
     tray.remove(TRAY_ID);
+    return kernel.shutdown();
   }
 
   return {

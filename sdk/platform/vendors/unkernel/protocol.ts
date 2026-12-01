@@ -3,6 +3,7 @@ export type EnginePorts = Record<(typeof portNames)[number], MessagePort>;
 
 export interface Boot {
   t: "boot";
+  imageCache?: string;
   imageUrl: string;
   imageBytes: number;
   imageSha256: string;
@@ -18,6 +19,7 @@ export type ToWorker =
   | { t: "pty-resize"; id: number; cols: number; rows: number }
   | { t: "pty-kill"; id: number }
   | { t: "exec-detached"; cmd: string }
+  | { t: "prefetch-all"; image?: { url: string; bytes: number; cache: string } }
   | { t: "sync" }
   | { t: "shutdown" };
 
@@ -26,9 +28,16 @@ export type WorkerRequest = Exclude<ToWorker, Boot> | (Boot & EnginePorts & { de
 export type FromWorker =
   | { t: "progress"; stage: string; detail?: string }
   | { t: "booted"; ms: number }
-  | { t: "error"; message: string; op?: "boot" | "sync" | "exec-detached" | "shutdown" }
+  | {
+      t: "error";
+      message: string;
+      op?: "prefetch-all" | "boot" | "sync" | "exec-detached" | "shutdown";
+    }
   | { t: "pty-data"; id: number; bytes: Uint8Array }
   | { t: "pty-exit"; id: number; code: number }
+  | { t: "prefetch-progress"; loaded: number; total: number }
+  | { t: "launched" }
+  | { t: "prefetched" }
   | { t: "synced" }
   | { t: "exited" };
 

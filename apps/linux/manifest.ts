@@ -3,12 +3,9 @@ export const manifest = {
   kind: "app",
   category: "legacy",
   icon: "px-linux",
-  description: "Linux with selectable MMU and NOMMU modes over YoreFS via 9P.",
+  description: "Debian Linux and the nix-wasm MMU and NOMMU engines.",
   keywords: ["linux", "kernel", "busybox", "shell", "9p", "unix", "wasm", "terminal"],
   help: "apps/linux/help.md",
-  // The guest image is a channel package (sdk/system/packages/internal/registry.js `linux`); declaring
-  // it here makes Add/Remove Programs list it under this app and ownerOfPackage("linux")
-  // resolve to "linux". The boot path still installs/updates it via linux-channel.js.
-  packages: ["linux"],
+  packages: ["linux", "linux-debian"],
   module: () => import("./index.ts"),
 };

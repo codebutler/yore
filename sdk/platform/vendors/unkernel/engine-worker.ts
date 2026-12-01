@@ -1,9 +1,11 @@
+import { openImageCache } from "./image-cache.ts";
 import { createDispatcher, failureMessage } from "./dispatch.ts";
 import type { KernelInstance, Pty } from "../../../../vendor/unkernel/dist/web.mjs";
 import type { FromWorker, WorkerRequest } from "./protocol.ts";
 
 let vm: KernelInstance | undefined;
 let guestUser: string | undefined;
+let imageCache: Awaited<ReturnType<typeof openImageCache>> | undefined;
 let debug = false;
 const ptys = new Map<number, Pty>();
 
@@ -39,13 +41,17 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
   progress("data-disk", backend);
   // The named ports on request are the attachment points for device options
   // here and for services that need the running VM below.
+  if (request.imageCache) {
+    imageCache = await openImageCache(request.imageUrl, request.imageBytes, request.imageCache);
+    imageCache.install();
+  }
   vm = await createKernel({
     worker: false,
     cpus: 1,
     jit: true,
     memoryMiB: request.memoryMiB,
     cmdline: request.cmdline,
-    distro: { kind: "http", url: request.imageUrl, readOnly: true },
+    distro: { kind: "http", url: request.imageUrl, readOnly: true, persist: request.imageCache },
     disks: [{ kind: "data", backend, name: request.dataDisk.name, template: "bundled" }],
     vsock: true,
     shm: true,
@@ -107,6 +113,17 @@ async function handle(m: WorkerRequest) {
     await boot(m);
     return;
   }
+  if (m.t === "prefetch-all") {
+    const cache = m.image
+      ? await openImageCache(m.image.url, m.image.bytes, m.image.cache)
+      : imageCache;
+    if (!cache) throw new Error("Missing Debian image");
+    await cache.prefetch((loaded, total) => {
+      send({ t: "prefetch-progress", loaded, total });
+    });
+    send({ t: "prefetched" });
+    return;
+  }
   if (!vm) throw new Error("Engine is not running");
   switch (m.t) {
     case "pty-open": {
@@ -132,13 +149,14 @@ async function handle(m: WorkerRequest) {
       break;
     case "exec-detached": {
       const process = await vm.spawn("sh", ["-c", m.cmd], { pty: false, user: guestUser });
+      send({ t: "launched" });
       void Promise.all([
         process.stdin.close(),
         process.stdout.cancel(),
         process.stderr.cancel(),
         process.ended,
       ]).catch((err: unknown) => {
-        report(m, err);
+        if (debug) console.debug("[linux-unkernel-boot]", "detached process ended", err);
       });
       break;
     }
@@ -147,6 +165,8 @@ async function handle(m: WorkerRequest) {
       send({ t: "synced" });
       break;
     case "shutdown":
+      if (!(await vm.sync({ timeout: 5000 })))
+        throw new Error("Changes disk sync timed out during shutdown");
       await vm.stop();
       vm = undefined;
       send({ t: "exited" });

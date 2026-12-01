@@ -67,3 +67,23 @@ export function startEngine(opts: { debug?: boolean } = {}): EngineClient {
     terminate,
   };
 }
+
+export async function prefetchDebianImage(
+  image: NonNullable<Extract<ToWorker, { t: "prefetch-all" }>["image"]>,
+  progress: (loaded: number, total: number) => void,
+  start = startEngine,
+) {
+  const client = start();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      client.on((m) => {
+        if (m.t === "prefetched") resolve();
+        if (m.t === "prefetch-progress") progress(m.loaded, m.total);
+        if (m.t === "error") reject(new Error(m.message));
+      });
+      client.post({ t: "prefetch-all", image });
+    });
+  } finally {
+    client.terminate();
+  }
+}

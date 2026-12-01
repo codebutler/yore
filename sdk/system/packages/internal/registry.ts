@@ -275,6 +275,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Sts 1997",
   },
+  "atlas-japan-boundaries": {
+    pkgId: "atlas-japan-boundaries",
+    title: "Atlas Japan municipal boundaries",
+    isoName: "atlas-japan-boundaries.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-japan-boundaries/1.iso",
+    bytes: 41484288,
+    sha256: "240bdb211c109e8d7230271fc511ca5671d952a774a560e5ac199eda575593d0",
+    version: 1,
+    volumeName: "Atlas Japan",
+  },
   "atlas-world-1985": {
     pkgId: "atlas-world-1985",
     title: "Atlas World c. 1980s",

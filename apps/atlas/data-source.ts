@@ -33,6 +33,7 @@ import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import type { CatalogRow } from "./disc-status.ts";
 import { hasDirectionsData } from "./layers.ts";
 import {
   editionRoutes,
@@ -103,9 +104,10 @@ export interface RoadSource {
 }
 /** A Layers overlay row: a composable streamed layer. */
 export const JAPAN_VOLUME = "/Atlas Japan";
+export const JAPAN_BOUNDARIES = "atlas-japan-boundaries";
 
 /** A Filer-mounted owner build can contain boundaries, transport, or both. */
-export async function japanHistoryStatus() {
+export async function japanHistoryStatus(boundaries: CatalogRow | undefined) {
   const row = { id: "atlas-japan-history", published: false, bytes: 0 };
   if (isEjectable(JAPAN_VOLUME)) {
     try {
@@ -126,11 +128,13 @@ export async function japanHistoryStatus() {
       unavailableReason: "The mounted volume has no readable Japan history metadata.",
     };
   }
+  if (boundaries) return { ...boundaries, id: row.id, historyLayers: ["county"] };
   return { ...row, state: "unavailable", unavailableReason: "Open the Atlas Japan ISO in Filer." };
 }
 
 export interface OverlaySource {
   mountedVolume?: string;
+  packageId?: string;
   id: string;
   overlay: true;
   label: string;
@@ -163,6 +167,7 @@ export const LAYER_SOURCES: LayerSource[] = [
   {
     id: "atlas-japan-history",
     mountedVolume: JAPAN_VOLUME,
+    packageId: JAPAN_BOUNDARIES,
     overlay: true,
     label: "Japan history",
     sub: "MLIT N03 · N05 · N06",
@@ -487,10 +492,12 @@ function setOverlayEnabled(id: string, on: boolean) {
 }
 /** The installed disc's identity (package, installed version, stored .iso), or null when none is installed. */
 async function overlayIdentity(id: string): Promise<string | null> {
-  const volume = overlayOf(id)?.mountedVolume;
-  if (volume && !isEjectable(volume)) return null;
-  const file = await vfsStat(volume ? volume + "/history.bin" : isoPathOf(id));
-  return file ? discIdentityOf(id, file) : null;
+  const overlay = overlayOf(id);
+  const volume = overlay?.mountedVolume;
+  const local = volume && isEjectable(volume);
+  const backing = local ? volume : (overlay?.packageId ?? id);
+  const file = await vfsStat(local ? volume + "/history.bin" : isoPathOf(backing));
+  return file ? discIdentityOf(backing, file) : null;
 }
 
 // Open an overlay's disc (instant when already installed; ensureDisc runs
@@ -502,7 +509,9 @@ async function overlayIdentity(id: string): Promise<string | null> {
 async function openOverlaySource(
   id: string,
 ): Promise<TiledSource | HistorySource | PlacesSource | BusinessesSource> {
-  const base = overlayOf(id)?.mountedVolume ?? (await ensureDisc(id));
+  const overlay = overlayOf(id);
+  const volume = overlay?.mountedVolume;
+  const base = volume && isEjectable(volume) ? volume : await ensureDisc(overlay?.packageId ?? id);
   const meta = mapMetadata(await readShard(base, "/meta.json"));
   if (meta.format === "history") {
     const h = mapMetadata(meta.history);

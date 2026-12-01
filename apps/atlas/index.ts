@@ -23,6 +23,7 @@ import { parseSchemeUrl } from "../../sdk/system/urls.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
 import {
   japanHistoryStatus,
+  JAPAN_BOUNDARIES,
   JAPAN_VOLUME,
   OVERLAY_SOURCES,
   ROAD_SOURCES,
@@ -109,7 +110,10 @@ export function create(context: AppFactoryContext) {
   // the map, the trip binding, Directions and the status line.
   const discs = createDiscStatuses({
     ids: [...ROAD_SOURCES, ...OVERLAY_SOURCES].map((s) => s.id),
-    list: async () => [...(await packages()), await japanHistoryStatus()],
+    list: async () => {
+      const catalog = await packages();
+      return [...catalog, await japanHistoryStatus(catalog.find((p) => p.id === JAPAN_BOUNDARIES))];
+    },
     meta: discMeta,
     log: storage.getBool("yore.atlas.discDebug")
       ? (...a) => {

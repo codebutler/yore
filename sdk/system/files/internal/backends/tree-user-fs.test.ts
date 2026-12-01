@@ -1,0 +1,447 @@
+import { describe, expect, test } from "bun:test";
+
+import { defineUserFsConformance } from "../user-fs-conformance.test.ts";
+import type { UserFsBackend } from "../user-fs-contract.ts";
+import { createUserFs } from "../user-fs-core.ts";
+import { createWriter, recordParts, storedPartsPayload } from "../open-write.ts";
+import { QUIET_MS } from "../versions-policy.ts";
+import {
+  createMemoryByteTree,
+  createMemoryMetaStore,
+  type FaultPoint,
+  type Faults,
+  type MemoryByteTree,
+  type MemoryMetaStore,
+} from "./memory-tree-store.ts";
+import { createTreeUserFsStorage, type TreeUserFsStorage } from "./tree-user-fs.ts";
+
+interface Disk {
+  tree: MemoryByteTree;
+  meta: MemoryMetaStore;
+  faults: Faults;
+  clock: { now: number };
+}
+
+function newDisk(): Disk {
+  const faults: Faults = {};
+  const clock = { now: 1_000_000 };
+  return {
+    tree: createMemoryByteTree(faults, () => clock.now),
+    meta: createMemoryMetaStore(faults),
+    faults,
+    clock,
+  };
+}
+
+function open(disk: Disk): { fs: UserFsBackend; storage: TreeUserFsStorage } {
+  const storage = createTreeUserFsStorage({
+    tree: disk.tree,
+    meta: disk.meta,
+    name: "tree:test",
+    ownerId: "owner",
+    now: () => disk.clock.now,
+  });
+  return { fs: createUserFs({ storage, now: () => disk.clock.now }), storage };
+}
+
+async function text(tree: MemoryByteTree, path: string) {
+  return (await tree.read(path)).text();
+}
+
+defineUserFsConformance("tree storage (memory)", () => open(newDisk()).fs, {
+  preservesBlobParts: false,
+});
+
+describe("tree storage layout", () => {
+  test("names and bytes are the literal tree; attributes are rows", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Documents", { icon: "px-folder" });
+    const note = await fs.write("/Documents/a.txt", {
+      type: "note",
+      body: "hello",
+      icon: "px-note",
+    });
+    expect(disk.tree.paths().filter((p) => p.startsWith("home/") && p !== "home/")).toEqual([
+      "home/Documents/",
+      "home/Documents/a.txt",
+    ]);
+    expect(await text(disk.tree, "home/Documents/a.txt")).toBe("hello");
+    const row = disk.meta.rows("entries").find((r) => r.id === note.id);
+    expect(row?.attrs).toEqual({ type: "note", icon: "px-note" });
+    expect(JSON.stringify(row)).not.toContain("hello");
+    const listed = await fs.list("/Documents");
+    expect(listed.map((r) => [r.name, r.type, r.body, r.icon])).toEqual([
+      ["a.txt", "note", "hello", "px-note"],
+    ]);
+  });
+
+  test("an ordinary file has a path id until identity is promised, then keeps it", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await disk.tree.mkdir("home/Drop");
+    await disk.tree.write("home/Drop/photo.png", new Blob([new Uint8Array([1, 2, 3])]));
+    const [found] = await fs.list("/Drop");
+    expect(found?.id).toBe("p:Drop/photo.png");
+    expect(found?.type).toBe("file");
+    expect(found?.mime).toBe("image/png");
+    expect(found?.size).toBe(3);
+    expect(disk.meta.rows("entries")).toEqual([]);
+    const renamed = await fs.renameById(found?.id ?? "", { name: "renamed.png" });
+    expect(renamed.id).toBe("p:Drop/photo.png");
+    expect(await fs.pathFor("p:Drop/photo.png")).toBe("/Drop/renamed.png");
+    expect(await fs.statById("p:Drop/photo.png")).toMatchObject({ name: "renamed.png", size: 3 });
+    // The old path names nothing now, and a new file there gets its own id.
+    await disk.tree.write("home/Drop/photo.png", new Blob(["new"]));
+    expect((await fs.stat("/Drop/photo.png"))?.id).toBe("p:Drop/photo.png");
+    expect((await fs.stat("/Drop/renamed.png"))?.id).toBe("p:Drop/photo.png");
+  });
+
+  test("data URL bodies are stored as their bytes and read back unchanged", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const body = "data:image/png;base64,iVBORw0KGgo=";
+    await fs.write("/pic.png", { type: "image", body });
+    expect([...new Uint8Array(await (await disk.tree.read("home/pic.png")).arrayBuffer())]).toEqual(
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    );
+    expect((await fs.stat("/pic.png"))?.body).toBe(body);
+    const loose = "data:text/plain,hi%20there";
+    await fs.write("/loose.txt", { type: "note", body: loose });
+    expect((await fs.stat("/loose.txt"))?.body).toBe(loose);
+  });
+
+  test("autosaves in a burst replace live bytes directly; the pre-burst file moves to history", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const doc = await fs.write("/doc.txt", { type: "note", body: "v0" }, { source: "editor" });
+    disk.clock.now += QUIET_MS + 1;
+    const commitsBefore = disk.meta.commits;
+    await fs.writeById(doc.id, { type: "note", body: "v1" }, { source: "editor" });
+    const firstSave = disk.meta.commits - commitsBefore;
+    expect(firstSave).toBe(2); // intent, then metadata with the intent's removal
+    for (const body of ["v2", "v3", "v4"]) {
+      disk.clock.now += 1000;
+      const before = disk.meta.commits;
+      await fs.writeById(doc.id, { type: "note", body }, { source: "editor" });
+      expect(disk.meta.commits - before).toBe(1);
+    }
+    expect(await text(disk.tree, "home/doc.txt")).toBe("v4");
+    const versions = await fs.listVersionsById(doc.id);
+    expect(versions).toHaveLength(1);
+    const kept = await fs.readVersionById(doc.id, versions[0]?.vid ?? -1);
+    expect(kept?.snapshot.body).toBe("v0");
+    expect(disk.tree.paths().filter((p) => p.startsWith("private/history/r"))).toHaveLength(2);
+    expect(disk.meta.rows("intents")).toEqual([]);
+  });
+
+  test("a checkpoint costs no copy; the next edit moves the file into history", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const big = new Uint8Array(200_000).fill(7);
+    const doc = await fs.write("/big.bin", { type: "file", blob: new Blob([big]) });
+    const before = disk.tree.paths();
+    const version = await fs.checkpointById(doc.id, "milestone");
+    expect(disk.tree.paths()).toEqual(before);
+    await fs.writeById(doc.id, { type: "file", blob: new Blob(["small"]) });
+    const restored = await fs.readVersionById(doc.id, version?.vid ?? -1);
+    const blob = restored?.snapshot.blob;
+    if (!(blob instanceof Blob)) throw new Error("version has no Blob");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    expect(bytes.length).toBe(200_000);
+    expect(bytes.every((b) => b === 7)).toBe(true);
+    expect(await text(disk.tree, "home/big.bin")).toBe("small");
+  });
+
+  test("progressive writes append in place", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const writes: string[] = [];
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = (path, data, options) => {
+      if (path.startsWith("home/")) writes.push(options?.append ? "append" : "replace");
+      return write(path, data, options);
+    };
+    const writer = await createWriter(
+      "/dl.bin",
+      {
+        async load() {
+          const rec = await fs.stat("/dl.bin");
+          return rec ? { parts: recordParts(rec) } : null;
+        },
+        async save(parts, meta) {
+          await fs.write("/dl.bin", {
+            type: "file",
+            ...storedPartsPayload(parts),
+            mime: "application/octet-stream",
+            size: meta.size,
+            versioning: meta.versioning,
+          });
+        },
+      },
+      {},
+      new Map(),
+    );
+    for (let i = 0; i < 5; i++) await writer.write(new Uint8Array(100_000).fill(i));
+    await writer.close();
+    expect(writes).toEqual(["append", "append", "append", "append", "append"]);
+    const resumed = await createWriter(
+      "/dl.bin",
+      {
+        async load() {
+          const rec = await fs.stat("/dl.bin");
+          return rec ? { parts: recordParts(rec) } : null;
+        },
+        async save(parts, meta) {
+          await fs.write("/dl.bin", {
+            type: "file",
+            ...storedPartsPayload(parts),
+            size: meta.size,
+          });
+        },
+      },
+      { append: true },
+      new Map(),
+    );
+    await resumed.write(new Uint8Array([9]));
+    await resumed.close();
+    expect(writes.at(-1)).toBe("append");
+    const blob = (await fs.stat("/dl.bin"))?.blobs as Blob[];
+    expect(blob[0]?.size).toBe(500_001);
+  });
+
+  test("renaming a folder moves its files and keeps every id", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/A");
+    await fs.mkdir("/A/B");
+    const inner = await fs.write("/A/B/c.txt", { type: "note", body: "c" });
+    await disk.tree.write("home/A/plain.bin", new Blob(["plain"]));
+    await fs.move("/A", "/Z");
+    expect(disk.tree.paths().filter((p) => p.startsWith("home/") && p !== "home/")).toEqual([
+      "home/Z/",
+      "home/Z/B/",
+      "home/Z/B/c.txt",
+      "home/Z/plain.bin",
+    ]);
+    expect(await fs.pathFor(inner.id)).toBe("/Z/B/c.txt");
+    expect(await fs.pathFor("p:A/plain.bin")).toBe("/Z/plain.bin");
+  });
+
+  test("forks are private files that versions share until they change", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const rec = await fs.write("/app", {
+      type: "file",
+      blob: new Blob(["data"]),
+      forks: { rsrc: new Blob(["rsrc-1"], { type: "application/x-mac-resource-fork" }) },
+    });
+    const version = await fs.checkpointById(rec.id);
+    await fs.patchById(rec.id, { forks: { rsrc: new Blob(["rsrc-2"]) } });
+    const live = await fs.stat("/app");
+    expect(await (live?.forks as Record<string, Blob> | undefined)?.rsrc?.text()).toBe("rsrc-2");
+    const prior = await fs.readVersionById(rec.id, version?.vid ?? -1);
+    const fork = (prior?.snapshot.forks as Record<string, Blob> | undefined)?.rsrc;
+    expect(await fork?.text()).toBe("rsrc-1");
+    expect(fork?.type).toBe("application/x-mac-resource-fork");
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/forks/") && !p.endsWith("/")),
+    ).toHaveLength(2);
+    await fs.deleteVersionById(rec.id, version?.vid ?? -1);
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/forks/") && !p.endsWith("/")),
+    ).toHaveLength(1);
+  });
+
+  test("removing a folder removes its descendants' rows and history", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/F");
+    const doc = await fs.write("/F/d.txt", { type: "note", body: "1" });
+    await fs.checkpointById(doc.id);
+    await fs.writeById(doc.id, { type: "note", body: "2" });
+    await fs.remove("/F");
+    expect(disk.tree.paths().filter((p) => !p.endsWith("/"))).toEqual([]);
+    expect(disk.meta.rows("entries")).toEqual([]);
+    expect(disk.meta.rows("versions")).toEqual([]);
+  });
+
+  test("a quota failure before the decision leaves the old file and no stage", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const doc = await fs.write("/q.txt", { type: "note", body: "old" });
+    disk.clock.now += QUIET_MS + 1;
+    disk.tree.quota = 10;
+    expect(fs.writeById(doc.id, { type: "note", body: "x".repeat(100) })).rejects.toMatchObject({
+      code: "ENOSPC",
+    });
+    await Promise.resolve();
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    expect((await fs.stat("/q.txt"))?.body).toBe("old");
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+    ).toEqual([]);
+    expect(disk.meta.rows("intents")).toEqual([]);
+  });
+});
+
+// Every mutation point of an operation, killed in turn: a fresh storage over
+// the same bytes and rows must show the operation wholly done or wholly not,
+// with nothing staged or unreferenced left behind.
+describe("tree storage recovery at every kill point", () => {
+  type Scenario = {
+    name: string;
+    seed(fs: UserFsBackend, disk: Disk): Promise<string>;
+    run(fs: UserFsBackend, id: string): Promise<unknown>;
+    check(fs: UserFsBackend, id: string, done: boolean): Promise<void>;
+  };
+
+  const scenarios: Scenario[] = [
+    {
+      name: "first edit after idle (capture + replace)",
+      async seed(fs, disk) {
+        const doc = await fs.write("/d.txt", { type: "note", body: "before" });
+        disk.clock.now += QUIET_MS + 1;
+        return doc.id;
+      },
+      run: (fs, id) => fs.writeById(id, { type: "note", body: "after" }),
+      async check(fs, id, done) {
+        expect((await fs.readById(id)).body).toBe(done ? "after" : "before");
+        const versions = await fs.listVersionsById(id);
+        expect(versions).toHaveLength(done ? 1 : 0);
+        if (done)
+          expect((await fs.readVersionById(id, versions[0]?.vid ?? -1))?.snapshot.body).toBe(
+            "before",
+          );
+      },
+    },
+    {
+      name: "create with attributes",
+      seed: () => Promise.resolve(""),
+      run: (fs) => fs.write("/n.txt", { type: "note", body: "new", icon: "px-note" }),
+      async check(fs, _id, done) {
+        const rec = await fs.stat("/n.txt");
+        if (done) expect(rec).toMatchObject({ type: "note", body: "new", icon: "px-note" });
+        else expect(rec).toBeNull();
+      },
+    },
+    {
+      name: "rename over an existing file",
+      async seed(fs) {
+        await fs.write("/dest", { type: "note", body: "dest" });
+        return (await fs.write("/src", { type: "note", body: "src", icon: "px-src" })).id;
+      },
+      run: (fs) => fs.move("/src", "/dest"),
+      async check(fs, id, done) {
+        const dest = await fs.stat("/dest");
+        expect(dest?.body).toBe(done ? "src" : "dest");
+        if (done) expect(dest).toMatchObject({ id, icon: "px-src" });
+        expect((await fs.stat("/src"))?.body).toBe(done ? undefined : "src");
+      },
+    },
+    {
+      name: "folder rename",
+      async seed(fs) {
+        await fs.mkdir("/Old");
+        await fs.mkdir("/Old/In");
+        await fs.write("/Old/In/a", { type: "note", body: "a" });
+        return (await fs.write("/Old/b", { type: "note", body: "b" })).id;
+      },
+      run: (fs) => fs.move("/Old", "/New"),
+      async check(fs, id, done) {
+        expect(await fs.pathFor(id)).toBe(done ? "/New/b" : "/Old/b");
+        expect((await fs.stat(done ? "/New/In/a" : "/Old/In/a"))?.body).toBe("a");
+      },
+    },
+    {
+      name: "restore a version",
+      async seed(fs, disk) {
+        const doc = await fs.write("/r.txt", { type: "note", body: "one" });
+        await fs.checkpointById(doc.id);
+        disk.clock.now += QUIET_MS + 1;
+        await fs.writeById(doc.id, { type: "note", body: "two" });
+        return doc.id;
+      },
+      async run(fs, id) {
+        const [oldest] = (await fs.listVersionsById(id)).slice(-1);
+        return fs.restoreVersionById(id, oldest?.vid ?? -1);
+      },
+      async check(fs, id, done) {
+        expect((await fs.readById(id)).body).toBe(done ? "one" : "two");
+        for (const v of await fs.listVersionsById(id))
+          expect(["one", "two"]).toContain(
+            String((await fs.readVersionById(id, v.vid))?.snapshot.body),
+          );
+      },
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    test(scenario.name, async () => {
+      let replays = 0;
+      let rollbacks = 0;
+      let kills = 0;
+      for (let kill = 0; kill < 64; kill++) {
+        const disk = newDisk();
+        const first = open(disk);
+        await first.fs.init();
+        const id = await scenario.seed(first.fs, disk);
+        let points = 0;
+        const seen: FaultPoint[] = [];
+        disk.faults.before = (point) => {
+          seen.push(point);
+          if (points++ === kill) throw new Error(`killed at ${JSON.stringify(point)}`);
+        };
+        let finished = true;
+        try {
+          await scenario.run(first.fs, id);
+        } catch (error) {
+          finished = false;
+          expect(String(error)).toContain("killed at");
+        }
+        disk.faults.before = undefined;
+        const second = open(disk);
+        await second.fs.init();
+        replays += second.storage.recovery?.replayed ?? 0;
+        const done = finished || (await scenarioDone(scenario, second.fs, id));
+        if (!finished) {
+          kills += 1;
+          if (!done) rollbacks += 1;
+        }
+        await scenario.check(second.fs, id, done);
+        expect(disk.meta.rows("intents")).toEqual([]);
+        expect(
+          disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+        ).toEqual([]);
+        // A second recovery has nothing left to do.
+        const third = open(disk);
+        await third.fs.init();
+        expect(third.storage.recovery).toEqual({ replayed: 0, abandonedStages: 0, collected: 0 });
+        if (finished) break;
+      }
+      // Every scenario was cut both before and after its decision.
+      expect(kills).toBeGreaterThan(1);
+      expect(rollbacks).toBeGreaterThan(0);
+      expect(replays).toBeGreaterThan(0);
+    });
+  }
+
+  async function scenarioDone(scenario: Scenario, fs: UserFsBackend, id: string) {
+    try {
+      await scenario.check(fs, id, true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+});

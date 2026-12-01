@@ -7,8 +7,10 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 
+import { writeDisc } from "../../scripts/lib/write-disc.mjs";
+
 const here = fileURLToPath(new URL(".", import.meta.url));
-const wrapperRef = "a92d38272f8fa15700c388c94f2420bf66e835ef";
+const wrapperRef = "ef955ecc2affb8e4980644be0c396115d3eda134";
 const release = "surf-gecko-candidate-dd9faf4";
 const archiveHash = "bfb5e0407dd7f83dc4bc40180399c15694a4858e545f10b17f8df63b80888b24";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -70,7 +72,7 @@ const build = await Bun.build({
   plugins: [{ name: "external-engine-data", setup(build) {
     build.onResolve({ filter: /gecko\.data\.zst\?inline$/ }, () => ({ path: "data", namespace: "engine-data" }));
     build.onLoad({ filter: /.*/, namespace: "engine-data" }, () => ({
-      contents: 'export default new URL("./gecko.data.zst", import.meta.url).href;', loader: "js",
+      contents: 'export default undefined;', loader: "js",
     }));
   }}],
 });
@@ -78,12 +80,14 @@ if (!build.success) throw new AggregateError(build.logs, "Gecko wrapper build fa
 writeFileSync(join(here, "gecko.mjs"), await build.outputs[0].text());
 copyFileSync(join(pkg, "wasm/gecko-engine.mjs"), join(here, "gecko-engine.mjs"));
 copyFileSync(join(pkg, "dist/gecko-pthread.mjs"), join(here, "gecko-pthread.mjs"));
-copyFileSync(join(dist, "gecko.wasm.zst"), join(here, "gecko.wasm.zst"));
-writeFileSync(join(here, "gecko.data.zst"), data);
+writeDisc(process.argv[4] ?? join(scratch, "gecko-runtime.iso"), "GECKO", {
+  "gecko.wasm.zst": readFileSync(join(dist, "gecko.wasm.zst")),
+  "gecko.data.zst": data,
+});
 copyFileSync(join(checkout, "LICENSE"), join(here, "LICENSE"));
 copyFileSync(join(pkg, "node_modules/@mercuryworkshop/wisp-js/LICENSE"), join(here, "LICENSE.wisp-js"));
 copyFileSync(join(pkg, "node_modules/zstddec/LICENSE"), join(here, "LICENSE.zstddec"));
-const names = ["gecko.mjs", "gecko-engine.mjs", "gecko-pthread.mjs", "gecko.wasm.zst", "gecko.data.zst",
+const names = ["gecko.mjs", "gecko-engine.mjs", "gecko-pthread.mjs",
   "LICENSE", "LICENSE.wisp-js", "LICENSE.zstddec"];
 writeFileSync(join(here, "manifest.json"), JSON.stringify({ wrapperRef, release, archiveHash,
   sha256: Object.fromEntries(names.map((name) => [name, hash(readFileSync(join(here, name)))])),

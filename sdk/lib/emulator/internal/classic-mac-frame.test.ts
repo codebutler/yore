@@ -1,6 +1,7 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../../gui/internal/widgets/box.ts";
@@ -122,7 +123,14 @@ test("Basilisk II publishes a visible frame to a retained Skia Canvas in Bun", a
       engineUrl: new URL("../../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href,
       canvas: guest.canvas,
       romBytes: await bundled("basiliskii/Quadra-650.rom"),
-      diskBytes: await bundled("basiliskii/System-7.5.HD.dsk"),
+      diskBytes: gunzipSync(
+        await readFile(
+          new URL(
+            "../../../../infra/package-inputs/system75/System-7.5.HD.dsk.gz",
+            import.meta.url,
+          ),
+        ),
+      ),
       extraDisks: [{ name: "/Infinite HD", bytes: await bundled("basiliskii/Infinite-HD.dsk") }],
     });
     await waitForWhite(() => guest.pixel(256, 0), 23000);

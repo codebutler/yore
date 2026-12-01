@@ -20,6 +20,7 @@ export const manifest = {
     "riscv",
     "os",
   ],
+  packages: [{ id: "system75", optional: true }],
   help: "apps/machines/help.md",
   module: () => import("./index.ts"),
 };

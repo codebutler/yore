@@ -1,0 +1,12 @@
+name = "yore-computer"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[assets]
+directory = "./assets"
+not_found_handling = "none"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "pc-previews"

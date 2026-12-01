@@ -388,6 +388,32 @@ function winId(win: HTMLElement | undefined) {
 }
 
 /**
+ * A paint failure that clears by itself: the element has not been through a
+ * rendering update since it entered its host, so it has no paint record yet.
+ */
+const TRANSIENT_PAINT_FAILURE = /no cached paint record/i;
+
+let _paintFaultReported = false;
+
+/**
+ * Report a host paint that threw. A transient failure only warns. Any other
+ * failure means the compositor cannot draw the desktop, so it is reported as
+ * an uncaught error (once — the next frame would fail the same way), which
+ * reaches the crash screen. A console warning alone left Chrome 158 users a
+ * blank desktop with no sign anything was wrong.
+ */
+function hostPaintFailed(kind: string, err: unknown) {
+  const message = err instanceof Error ? err.message : String(err);
+  if (TRANSIENT_PAINT_FAILURE.test(message)) {
+    console.warn(`[compositor] ${kind} host paint failed:`, message);
+    return;
+  }
+  if (_paintFaultReported) return;
+  _paintFaultReported = true;
+  reportError(new Error(`Compositor ${kind} host paint failed: ${message}`, { cause: err }));
+}
+
+/**
  * Make a canvas an html-in-canvas host. Chromium up to ~157 reads
  * `layoutsubtree`; Chrome 158 renamed it to `content="drawable"` and throws
  * "DrawElementImage requires the canvas to have the content=drawable
@@ -453,9 +479,15 @@ export function isNestedSupported() {
     _nestedSupported = true;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    // Only the explicit nested-block means "too old". A missing paint
-    // snapshot (or similar) still means nesting is allowed.
-    _nestedSupported = !/nested canvases are not supported/i.test(msg);
+    // A detached probe has never been through a rendering update, so a
+    // working API answers "no cached paint record" here. Anything else —
+    // "Nested canvases are not supported" (Chrome 149), a renamed attribute
+    // (Chrome 158's content=drawable) — means the hosts cannot paint, and
+    // the desktop must stay on plain DOM rather than turn on hosts that
+    // composite nothing. (Before this, any message but the nested one counted
+    // as supported, and Chrome 158 showed a blank desktop with no error.)
+    _nestedSupported = TRANSIENT_PAINT_FAILURE.test(msg);
+    if (!_nestedSupported) console.warn("[compositor] html-in-canvas hosts disabled:", msg);
   }
   outer.remove();
   return _nestedSupported;
@@ -981,7 +1013,7 @@ function paintWindowHost(host: HostCanvas) {
     // original behaviour below (warn, no retry).
     if (
       !hostOnDesktop(host) &&
-      /no cached paint record/i.test(message) &&
+      TRANSIENT_PAINT_FAILURE.test(message) &&
       (host._cbPaintRetry ?? 0) < 3
     ) {
       host._cbPaintRetry = (host._cbPaintRetry ?? 0) + 1;
@@ -990,7 +1022,7 @@ function paintWindowHost(host: HostCanvas) {
       });
       return;
     }
-    console.warn("[compositor] window host paint failed:", message);
+    hostPaintFailed(host._cbHostKind ?? "window", err);
   }
 }
 
@@ -1717,7 +1749,7 @@ function paintScreenHost(host: HostCanvas) {
       });
     }
   } catch (err) {
-    console.warn("[compositor] screen host paint failed:", (err as Error).message);
+    hostPaintFailed("screen", err);
   }
 }
 

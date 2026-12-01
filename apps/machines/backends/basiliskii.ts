@@ -56,6 +56,8 @@ import {
   readSystemClipboard,
 } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
+import { ensureDisc } from "../../../sdk/system/packages.ts";
+import { gunzipBlob } from "../../../sdk/system/packages/internal/gz.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
 import { createBackendLifetime, runBackendCleanup } from "./backend-lifetime.ts";
 import {
@@ -68,6 +70,7 @@ const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.m
 
 interface BasiliskConfig {
   rom: string;
+  diskPackage: string;
   disk: string;
   /** CBHD of blocks a new machine (no saved overlay) boots on top of `disk`
    *  (disk-overlay.ts bootDiskImage); the first save keeps them. */
@@ -295,7 +298,6 @@ export const basiliskiiBackend: Backend = {
       const romBytes = await readCatalogAsset(config.rom);
       let diskBytes: Uint8Array;
       let restoredBlocks: { indices: number[]; blockSize: number } | undefined;
-      const base = await readCatalogAsset(config.disk);
       if (savedState && savedState.size > 0 && !(diskOverlay && diskOverlay.size > 0)) {
         // Legacy: treat a non-empty snapshot as a full disk image.
         diskBytes = new Uint8Array(await savedState.arrayBuffer());
@@ -303,6 +305,9 @@ export const basiliskiiBackend: Backend = {
         // Base + the machine's own overlay, or the profile's first-boot layer
         // when it has none (disk-overlay.ts bootDiskImage). Either way the
         // next save must still carry those blocks: it replaces the overlay.
+        const root = await ensureDisc(config.diskPackage);
+        const disk = await readBlob(`${root}/${config.disk}`);
+        const base = new Uint8Array(await (await gunzipBlob(disk)).arrayBuffer());
         const overlay =
           diskOverlay && diskOverlay.size > 0
             ? new Uint8Array(await diskOverlay.arrayBuffer())

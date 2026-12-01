@@ -9,9 +9,14 @@ test.each([
   ["bin", "user"],
   ["sys", "user"],
   ["nobody", "user"],
+  ["Mail", "user"],
+  ["Games", "user"],
+  ["www-data", "user"],
+  ["Staff", "user"],
   ["", "user"],
   ["9lives", "u9lives"],
   ["a".repeat(40), "a".repeat(32)],
+  ["a".repeat(31) + " b", "a".repeat(31)],
 ])("derives Unix username from %j", (input, expected) => {
   expect(unixUserName(input)).toBe(expected);
 });

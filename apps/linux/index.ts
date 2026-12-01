@@ -48,7 +48,7 @@ interface DesktopFileEntry {
 
 export function create() {
   let selectedMode = loadLinuxMode();
-  // Task 5 introduces the engine selector.
+  // The Debian engine is pending, so use NOMMU until the engine selector lands.
   const nixWasmMode = (): NixWasmMode => (selectedMode === "debian" ? "nommu" : selectedMode);
   let bootToast: ReturnType<typeof notifyProgress> | null = null;
 

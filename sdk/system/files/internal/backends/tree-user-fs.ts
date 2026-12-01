@@ -147,6 +147,7 @@ export interface TreeUserFsStorage extends UserFsStorage {
     take: (stagePath: string) => Promise<void>,
     bytes: number,
     attempt: string,
+    replaces?: string | null,
   ): Promise<{ file: Blob; release: () => Promise<void> }>;
 }
 
@@ -158,6 +159,9 @@ export interface AdoptOptions {
   readonly attempt: string;
   /** The record to write, without `blob`. */
   readonly record: Record<string, unknown>;
+  /** The `sha256` of the install this replaces (null: none); absent, no
+   *  check. A different one now at the path refuses the publication. */
+  readonly replaces?: string | null;
 }
 
 export interface TreeReader {
@@ -473,7 +477,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
   const pins = new Map<string, Map<number, Pin>>();
   /** Adopted files waiting to be published: the Blob read from the stage →
    *  where it is and whose attempt it is. */
-  const prestaged = new WeakMap<Blob, { path: string; attempt: string }>();
+  const prestaged = new WeakMap<
+    Blob,
+    { path: string; attempt: string; replaces: string | null | undefined }
+  >();
   /** Creates whose file is still being written after their row committed
    *  (tree path → settles when it is). Operations wait for the ones they
    *  touch, so independent creates overlap. */
@@ -1618,6 +1625,20 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
       let installed: { blob: Blob; inline: Blob | string | undefined; parts: Blob[] } | null = null;
       const adopted = source.blob ? prestaged.get(source.blob) : undefined;
+      if (adopted && adopted.replaces !== undefined) {
+        // Compare and set: publish only over the install the caller expects
+        // (by its digest; null: none), never over a newer one.
+        const current = existing?.row
+          ? (str(existing.row.attrs.sha256) ?? null)
+          : existing
+            ? ""
+            : null;
+        if (current !== adopted.replaces)
+          throw new YoreError(
+            `${put.name} changed since this install began; it was not replaced`,
+            "EEXIST",
+          );
+      }
       if (adopted && (!existing || !unchanged)) {
         // Someone else's verified file, already in the stage: publish it by
         // moving it into place.
@@ -2198,7 +2219,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       });
     },
     isTreeBlob: (blob) => unstable.has(blob),
-    async adoptStaged(take, bytes, attempt) {
+    async adoptStaged(take, bytes, attempt, replaces) {
       const dir = `${STAGE_DIR}/adopt-${encodeName(attempt)}-${encodeName(createId())}`;
       const path = `${dir}/file`;
       await enqueue(async () => {
@@ -2206,7 +2227,12 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         await tree.mkdir(dir);
       });
       // Before this resolves the file is the caller's; after, the storage's.
-      await take(path);
+      try {
+        await take(path);
+      } catch (error) {
+        await enqueue(() => tree.remove(dir, { recursive: true })).catch(() => undefined);
+        throw error;
+      }
       const release = () =>
         enqueue(async () => {
           // Kept while an intent still names it; a sweep at boot otherwise.
@@ -2222,7 +2248,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           "EIO",
         );
       }
-      prestaged.set(file, { path, attempt });
+      prestaged.set(file, { path, attempt, replaces });
       return { file, release };
     },
     openReader(id) {
@@ -2390,11 +2416,28 @@ export function createTreeUserFs(
     /** Publishes a file someone else wrote and verified by moving it in. The
      *  caller owns the file until `take` has moved it; then this does. */
     async adoptVerified(subPath, take, options) {
-      const { file, release } = await storage.adoptStaged(take, options.bytes, options.attempt);
+      let adopted: Awaited<ReturnType<typeof storage.adoptStaged>>;
       try {
-        return strip(await engine.write(subPath, { ...options.record, blob: file }));
+        adopted = await storage.adoptStaged(take, options.bytes, options.attempt, options.replaces);
+      } catch (error) {
+        // A retry whose file this storage already took: if that attempt was
+        // published, its receipt is the answer — never a second publish.
+        if (error instanceof Error && error.name === "NotFoundError") {
+          const current = await engine.stat(subPath);
+          if (current && current.adoptAttempt === options.attempt) return strip(current);
+        }
+        throw error;
+      }
+      try {
+        return strip(
+          await engine.write(subPath, {
+            ...options.record,
+            adoptAttempt: options.attempt,
+            blob: adopted.file,
+          }),
+        );
       } finally {
-        await release();
+        await adopted.release();
       }
     },
     /** A ranged reader that keeps the file's current bytes while it is

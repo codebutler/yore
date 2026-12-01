@@ -11,8 +11,9 @@
 > **Last updated:** 2026-12-01 (**Debian guest services and system reset**).
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
-> The Debian kw layer sets the uid-1000 account and hostname before login. It installs
-> the `yorectl` command and starts reverse 9P and the tray services at runlevel 2.
+> The Debian kw layer installs `yorectl`. On boots with `yore.user` or `yore.host`,
+> it sets the uid-1000 account and hostname before login. Runlevel 2 starts reverse 9P
+> and the session-bus tray agent. The X11 bridge requires a live local display socket.
 > A system reset clears the distro overlay before mount and retains its `home` directory.
 > The fork commit and bundle checksums are recorded in [SOURCE.md](../vendor/unkernel/SOURCE.md).
 >

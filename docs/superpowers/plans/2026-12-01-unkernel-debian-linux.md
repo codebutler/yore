@@ -33,7 +33,7 @@
 
 - **Workers:** no engine work on the page's main thread. The kernel, 9P/vsock serving, wland decoding and virgl all run in the engine worker (`.claude/rules/workers.md`).
 - **No host puppeteering of the guest:** nothing types into a console to configure the guest (`.claude/rules/linux.md`). Guest behavior lives in the kw layer and reads boot configuration from `/proc/cmdline`.
-- **No runtime third-party fetches.** Images come from `https://pc-previews.eric-c6b.workers.dev/packages/…`, and guest traffic goes only through vnet.
+- **No runtime third-party fetches.** Images come from the production site's own `/packages/linux-debian/…` route (`infra/production`; same-origin on yore.computer, CORS from previews and localhost), and guest traffic goes only through vnet.
 - **Upstream:** never contact pithings or any upstream. Forks are `codebutler/unkernel` and `codebutler/wland`, and they are pinned by commit.
 - **Platform layering:** `sdk/platform/vendors/unkernel/` is private. `sdk/lib/linux.ts` is the public face. Apps stay DOM-free (`bun run typecheck` gates).
 - **Engine choice values:** `"debian" | "mmu" | "nommu"`, under storage key `yore.linux.mode`. Unknown or missing means `"debian"`. Clean break: no conversion of old values.

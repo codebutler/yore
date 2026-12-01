@@ -410,7 +410,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // The VM's side waits a microtask: a program ending disposes its VM
       // right after its lifetime aborts, and a disposed VM releases nothing.
       const release = () => {
-        releaseBlock(id, true);
+        releaseBlock(id, "abort");
       };
       if (signal.aborted) queueMicrotask(release);
       else {
@@ -1101,7 +1101,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   /** Let go of block `id`: the host forgets it (its owner, its event
    *  subscriptions) and the VM releases it, once. */
-  function releaseBlock(id: number, later = false): void {
+  function releaseBlock(id: number, origin: "callback" | "abort" | "vm"): void {
     const state = blockStates.get(id);
     if (!state || state.released) return;
     state.released = true;
@@ -1110,10 +1110,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // A one-shot callback fires and releases in the same turn. If its
       // invocation is waiting for the next host call, ENDED may still have
       // to enqueue it. Keep the VM reference until that enqueue happens.
-      if (nextWait.some(([block]) => block === id)) releasesAfterInterpret.add(id);
+      if (origin === "callback" && nextWait.some(([block]) => block === id))
+        releasesAfterInterpret.add(id);
       else releaseInVM(id);
     };
-    if (later) queueMicrotask(inVm);
+    if (origin === "abort") queueMicrotask(inVm);
     else inVm();
   }
 
@@ -1144,7 +1145,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     };
     return Object.assign(call, {
       release: () => {
-        releaseBlock(id);
+        releaseBlock(id, "callback");
       },
     });
   }
@@ -1760,7 +1761,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const id: unknown = JSON.parse(json);
       if (typeof id !== "number" || !Number.isInteger(id) || id < 1)
         throw new Error("Invalid callback release id.");
-      releaseBlock(id);
+      releaseBlock(id, "vm");
       return "null";
     });
   methods[ANSWER] = (json) =>

@@ -26,6 +26,9 @@ export type Xattrs = Record<string, unknown>;
 export type BackendFs = {
   name?: string;
   readOnly?: boolean;
+  /** How many independent creates the backend overlaps usefully (folder
+   *  copy issues up to this many at once); absent means one at a time. */
+  concurrentCreates?: number;
   init?(): Promise<void>;
   dispose?(): void | Promise<void>;
   list(sub: string): Promise<Array<object | null>>;

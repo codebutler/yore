@@ -2277,7 +2277,10 @@ function withoutTreeBlobs<R extends UserRecord>(record: R, isTreeBlob: (b: Blob)
 export function createTreeUserFs(
   storage: TreeUserFsStorage,
   options: { now?: () => number; createId?: () => string } = {},
-): UserFsBackend & { openReadSource(subPath: string): Promise<TreeReader> } {
+): UserFsBackend & {
+  openReadSource(subPath: string): Promise<TreeReader>;
+  concurrentCreates: number;
+} {
   const engine = createUserFs({ storage, ...options });
   const strip = <R extends UserRecord>(record: R) =>
     withoutTreeBlobs(record, (blob) => storage.isTreeBlob(blob));
@@ -2291,6 +2294,9 @@ export function createTreeUserFs(
   }
   return {
     ...engine,
+    // Creates overlap their file writes (commit()); folder copy may issue
+    // a few at once.
+    concurrentCreates: 4,
     stat: (subPath) => stable(() => engine.stat(subPath)),
     read: (subPath) => stable(() => engine.read(subPath)),
     statById: (id) => stable(() => engine.statById(id)),

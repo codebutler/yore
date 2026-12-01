@@ -35,7 +35,7 @@ function setup(
     network: { enable, addPort, isEnabled: () => enabled, loadEnabledPref: () => networkPreferred },
     shutdownTimeoutMs: 15,
     startEngine: () => ({
-      ports: { net: new MessageChannel().port1 } as EnginePorts,
+      ports: { vsock: new MessageChannel().port1, net: new MessageChannel().port1 } as EnginePorts,
       on(cb) {
         emit = cb;
         return () => {};

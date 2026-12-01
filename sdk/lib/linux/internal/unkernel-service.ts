@@ -1,3 +1,9 @@
+import { pageVsockDevice } from "../../../platform/vendors/unkernel/vsock-bridge.ts";
+import { serveCtlVsock } from "../../emulator/internal/guest-ctl/vsock.ts";
+import { serveGuestFs } from "./guest-fs.ts";
+import { serveGuestTray } from "./guest-tray.ts";
+import { mount } from "../../../system/files/internal/mount-table.ts";
+import { unmount } from "../../../system/files.ts";
 import { pageNetStreams, guestMac } from "../../../platform/vendors/unkernel/net-bridge.ts";
 import { on } from "../../../system/bus.ts";
 import * as vnet from "../../../system/vnet.ts";
@@ -66,6 +72,7 @@ export function createUnkernelService(
   } = {},
 ): LinuxKernelService {
   const network = opts.network ?? vnet;
+  const stopServices: (() => void)[] = [];
   let detachNetwork: (() => void) | undefined;
   const deps = opts.deps ?? defaults;
   let lock: Awaited<ReturnType<typeof defaults.lock>> = null;
@@ -95,6 +102,7 @@ export function createUnkernelService(
     await held?.release();
   }
   function dispose() {
+    while (stopServices.length) stopServices.pop()?.();
     detachNetwork?.();
     detachNetwork = undefined;
     client?.terminate();
@@ -213,6 +221,13 @@ export function createUnkernelService(
         "booted",
         "boot",
       );
+      const device = pageVsockDevice(engine.ports.vsock);
+      stopServices.push(() => {
+        device.dispose();
+      });
+      if (opts.ctl) stopServices.push(serveCtlVsock(device, opts.ctl));
+      stopServices.push(serveGuestFs(device, { vfs: { mount, unmount } }));
+      stopServices.push(serveGuestTray(device));
       for (const cb of activity) cb(null);
       if (version !== image.version) {
         try {

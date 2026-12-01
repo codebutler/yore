@@ -1,3 +1,4 @@
+import { bridgeVsock } from "./vsock-bridge.ts";
 import { workerNetDevice, guestMac } from "./net-bridge.ts";
 import { openImageCache } from "./image-cache.ts";
 import { createDispatcher, failureMessage } from "./dispatch.ts";
@@ -7,6 +8,7 @@ import type { FromWorker, WorkerRequest } from "./protocol.ts";
 let vm: KernelInstance | undefined;
 let guestUser: string | undefined;
 let imageCache: Awaited<ReturnType<typeof openImageCache>> | undefined;
+let stopVsock: (() => void) | undefined;
 let debug = false;
 const ptys = new Map<number, Pty>();
 
@@ -63,6 +65,7 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
         )
       : undefined,
     vsock: true,
+    va: false,
     shm: true,
     gl: true,
     gpu: true,
@@ -71,6 +74,8 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     },
   });
   try {
+    if (!vm.vsock) throw new Error("Guest vsock unavailable");
+    stopVsock = bridgeVsock(vm.vsock, request.vsock, [1024, 1025, 1026]);
     // The SDK prepends the read-only distro at wda. The changes disk is wdb.
     const disk = vm.kernel.block.disks[1];
     if (!disk?.persistent) throw new Error("Changes disk is not persistent");
@@ -80,6 +85,8 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     progress("ready");
     send({ t: "booted", ms: performance.now() - start });
   } catch (err) {
+    stopVsock?.();
+    stopVsock = undefined;
     await vm.stop();
     vm = undefined;
     throw err;
@@ -180,6 +187,8 @@ async function handle(m: WorkerRequest) {
       } finally {
         // Stop even when sync times out. The dispatcher reports the original
         // failure with op:shutdown after the VM has stopped.
+        stopVsock?.();
+        stopVsock = undefined;
         await vm.stop();
         vm = undefined;
       }

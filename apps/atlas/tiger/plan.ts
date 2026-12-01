@@ -333,7 +333,7 @@ export async function planTiger(
   req: PlanRequest,
   opts: TigerPlanOptions = {},
 ): Promise<PlanResult> {
-  const editionUsed = `atlas-${String(src.year)}`;
+  const editionUsed = req.edition;
   const stops: ResolvedStop[] = req.stops.map((s, i) => ({
     lon: s.lon,
     lat: s.lat,

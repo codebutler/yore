@@ -89,9 +89,9 @@ export type EditionYear = Vintage | ShpYear | NhpnYear;
 export type DiscYear = EditionYear | 1980 | 1994;
 
 /** The code systems whose discs draw and find addresses but never route. */
-type DrawOnlyCodes = "dime" | "expedia" | "ghp" | "regional";
+type DrawOnlyCodes = "dime" | "expedia" | "ghp";
 const isDrawOnly = (codes: string): codes is DrawOnlyCodes =>
-  codes === "dime" || codes === "expedia" || codes === "ghp" || codes === "regional";
+  codes === "dime" || codes === "expedia" || codes === "ghp";
 
 /** A 650 MiB CD: no disc's ISO may be larger (the shapefile years' gate). */
 export const CD_BYTES = 681_574_400;
@@ -428,7 +428,7 @@ export interface StreetResult {
 
 export class TigerDiscBuild {
   readonly #year: DiscYear | null;
-  readonly #codes: "cfcc" | "mtfcc" | DrawOnlyCodes;
+  readonly #codes: "cfcc" | "mtfcc" | "regional" | DrawOnlyCodes;
   readonly #routing: boolean;
   readonly #dpMeters: number;
   readonly #junctions: "layered" | "noded";
@@ -488,13 +488,13 @@ export class TigerDiscBuild {
       junctions?: "layered" | "noded";
     } & BucketOptions &
       (
-        | { codes: "regional"; year: number }
-        | { codes?: "cfcc" | "mtfcc" | Exclude<DrawOnlyCodes, "regional">; year: DiscYear }
+        | { codes: "regional"; year: number; routing?: boolean }
+        | { codes?: "cfcc" | "mtfcc" | DrawOnlyCodes; year: DiscYear }
       ),
   ) {
     this.#year = o.codes === "regional" ? null : o.year;
     this.#codes = o.codes ?? "cfcc";
-    this.#routing = !isDrawOnly(this.#codes);
+    this.#routing = o.codes === "regional" ? o.routing === true : !isDrawOnly(this.#codes);
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
     this.#junctions = o.junctions ?? "layered";
     this.#work = o.work;
@@ -513,7 +513,7 @@ export class TigerDiscBuild {
   }
 
   /** The code system the build's chains carry (meta's `tiger.codes` when not "cfcc"). */
-  get codes(): "cfcc" | "mtfcc" | DrawOnlyCodes {
+  get codes(): "cfcc" | "mtfcc" | "regional" | DrawOnlyCodes {
     return this.#codes;
   }
 
@@ -571,10 +571,10 @@ export class TigerDiscBuild {
     const expedia = this.#codes === "expedia";
     const ghp = this.#codes === "ghp";
     const regional = this.#codes === "regional";
-    const drawOnly = isDrawOnly(this.#codes);
+    const drawOnly = !this.#routing;
     for (const c of a.chains) {
       const ok = regional
-        ? isRoadDrawClass(c.cfcc) && c.cls === null
+        ? isRoadDrawClass(c.cfcc) && (this.#routing || c.cls === null)
         : dime
           ? isDimeCode(c.cfcc)
           : expedia
@@ -934,7 +934,7 @@ export function discMeta(o: {
   states: string[];
   classes: StreetClass[];
   /** Written as `tiger.codes` only when given (an MTFCC or DIME disc); absent means CFCC. */
-  codes?: "mtfcc" | DrawOnlyCodes;
+  codes?: "mtfcc" | "regional" | DrawOnlyCodes;
   /**
    * False for a disc with no routing (the 1980 DIME disc): no top-level
    * `routing` and no `graph` path (its lines.bin is the overview alone).

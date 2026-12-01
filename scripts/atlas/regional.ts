@@ -24,6 +24,8 @@ const range = z.object({
 const road = z.object({
   points: z.array(coordinate).min(2),
   names: z.array(name),
+  town: name.optional(),
+  routingClass: z.enum(["A1", "A2", "A3", "A4"]).nullable().default(null),
   draw: z.enum(["P", "S", "A", "L", "O"]),
   district: z.string().regex(/^[a-zA-Z0-9_-]+$/),
   ranges: z.array(range).default([]),
@@ -34,6 +36,7 @@ export interface RegionalEdition {
   year: number;
   supplier: string;
   volumeLabel: string;
+  routable?: boolean;
 }
 
 /** Build in scratch and replace the output only after the ISO has been written. */
@@ -49,6 +52,8 @@ export function buildRegionalDisc(
     mkdirSync(disc);
     const build = new TigerDiscBuild({
       codes: "regional",
+      routing: edition.routable ?? false,
+      junctions: "noded",
       year: edition.year,
       work,
       bucketDeg: BUCKET_DEG,
@@ -88,7 +93,7 @@ export function buildRegionalDisc(
         primary: features[0] ?? null,
         alts: features.slice(1),
         cfcc: row.draw,
-        cls: null,
+        cls: row.routingClass,
         stateL: row.district,
         stateR: row.district,
         addressed: true,
@@ -99,10 +104,10 @@ export function buildRegionalDisc(
       const point = row.points[Math.floor(row.points.length / 2)];
       if (point)
         for (const name of row.names) {
-          const key = JSON.stringify([row.district, name]);
+          const key = JSON.stringify([row.town ?? row.district, name]);
           const street: StreetName = names.get(key) ?? {
             name,
-            district: row.district,
+            district: row.town ?? row.district,
             lon: point[0],
             lat: point[1],
             extent: [Infinity, Infinity, -Infinity, -Infinity],
@@ -138,7 +143,7 @@ export function buildRegionalDisc(
       states,
       classes,
       codes: "regional",
-      routing: false,
+      routing: build.routing,
     });
     writeFileSync(
       join(disc, "meta.json"),

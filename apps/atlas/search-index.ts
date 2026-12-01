@@ -411,6 +411,7 @@ export function rankedNameRows(
   label: (i: number) => string,
   query: string,
   limit: number,
+  include?: (i: number) => boolean,
 ) {
   const q = query.trim();
   if (!q) return { picked: [], total: 0 };
@@ -422,7 +423,7 @@ export function rankedNameRows(
   const scattered: number[] = [];
   const m = lq.length;
   lower.forEach((lt, i) => {
-    if (lt.length < m) return;
+    if (lt.length < m || (include && !include(i))) return;
     if (lt === lq) whole.push(i);
     else if (lt.startsWith(lq)) starts.push(i);
     else if (lt.includes(lq)) inside.push(i);

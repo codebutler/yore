@@ -1,11 +1,15 @@
 import * as browserFiles from "../sdk/system/files/internal/browser-file-operations.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
 import { appVolumes } from "../sdk/system/apps/internal/app-volumes.ts";
-import { userFS } from "../sdk/system/files/internal/user-fs.ts";
 import { APP_TABLE } from "./app-table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "./bundled-wap-catalog.ts";
 
-for (const volume of appVolumes(userFS, APP_TABLE, undefined, SHIPPED_WRAP_PROJECTS))
+for (const volume of appVolumes(
+  browserFiles.browserUserFs,
+  APP_TABLE,
+  undefined,
+  SHIPPED_WRAP_PROJECTS,
+))
   browserFiles.browserFileSystem.mount(volume.path, volume.fs, {
     removable: false,
     before: "/Neighbors",

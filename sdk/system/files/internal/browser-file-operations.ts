@@ -3,6 +3,7 @@ import { createFetchFileContentHost } from "../../../platform/fetch-file-content
 import { createVfsInstance, appFolderIcon } from "./vfs-instance.ts";
 import { defaultLiveWriterRegistry } from "./open-write.ts";
 import { userFS } from "./user-fs.ts";
+import { createBrowserTreeUserFs, treeBackendRequested } from "./backends/browser-tree-user-fs.ts";
 import { netFS } from "../../neighbors.ts";
 import { getSharedPathsSync } from "../../neighbors/identity.ts";
 import { identityParticipants } from "./session-participants.ts";
@@ -48,11 +49,14 @@ export type { AppVfs } from "./vfs-instance.ts";
 export { FileWatch, type WatchOptions } from "./file-watch.ts";
 export { appFolderIcon };
 export const TRASH = "/Home/Trash";
+/** The /Home store this page runs on: the tree-backed one is opt-in until
+ *  its default cutover (#2558). */
+export const browserUserFs = treeBackendRequested() ? createBrowserTreeUserFs() : userFS;
 export const browserFileSystem = createVfsInstance({
   fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
   liveWriters: defaultLiveWriterRegistry(),
   onSuspend: onPageHide,
-  userFs: userFS,
+  userFs: browserUserFs,
   neighbors: netFS,
   sharedPaths: getSharedPathsSync,
   participants: identityParticipants,

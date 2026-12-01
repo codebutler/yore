@@ -256,18 +256,27 @@ export function createMemoryByteTree(
   return tree;
 }
 
-type Tables = { [S in MetaStoreName]: Map<MetaPrimaryKey, MetaSchema[S]> };
+/** One write a metadata transaction made, in order. */
+export type MetaOp =
+  | { readonly kind: "put"; readonly store: MetaStoreName; readonly value: object }
+  | { readonly kind: "delete"; readonly store: MetaStoreName; readonly key: MetaPrimaryKey };
 
-function emptyTables(): Tables {
-  return {
-    entries: new Map(),
-    versions: new Map(),
-    sessions: new Map(),
-    states: new Map(),
-    intents: new Map(),
-    counters: new Map(),
-  };
-}
+const INDEXES: Partial<Record<MetaStoreName, string[]>> = {
+  entries: ["byLocation", "byParent"],
+  versions: ["byRecord"],
+  sessions: ["byRecord"],
+};
+
+const STORE_NAMES: MetaStoreName[] = [
+  "entries",
+  "versions",
+  "sessions",
+  "states",
+  "intents",
+  "counters",
+];
+
+const DELETED = Symbol("deleted");
 
 function sameKey(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b))
@@ -275,81 +284,153 @@ function sameKey(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
+class Table {
+  readonly rows = new Map<MetaPrimaryKey, object>();
+  readonly indexes = new Map<string, Map<string, Set<MetaPrimaryKey>>>();
+  constructor(readonly store: MetaStoreName) {
+    for (const name of INDEXES[store] ?? []) this.indexes.set(name, new Map());
+  }
+  #indexKeys(row: object): [string, string][] {
+    const out: [string, string][] = [];
+    for (const name of this.indexes.keys()) {
+      const key = metaIndexKey(this.store, name, row);
+      if (key !== undefined) out.push([name, JSON.stringify(key)]);
+    }
+    return out;
+  }
+  put(value: object) {
+    const key = metaKey(this.store, value);
+    this.delete(key);
+    this.rows.set(key, value);
+    for (const [name, indexKey] of this.#indexKeys(value)) {
+      const index = this.indexes.get(name);
+      if (!index) continue;
+      let keys = index.get(indexKey);
+      if (!keys) index.set(indexKey, (keys = new Set()));
+      keys.add(key);
+    }
+  }
+  delete(key: MetaPrimaryKey) {
+    const prior = this.rows.get(key);
+    if (!prior) return;
+    this.rows.delete(key);
+    for (const [name, indexKey] of this.#indexKeys(prior))
+      this.indexes.get(name)?.get(indexKey)?.delete(key);
+  }
+  by(index: string, key: unknown): object[] {
+    const keys = this.indexes.get(index)?.get(JSON.stringify(key));
+    return keys ? [...keys].map((k) => this.rows.get(k) as object) : [];
+  }
+}
+
+export interface MemoryMetaStoreOptions {
+  /** Writes each committed transaction somewhere durable first; a rejection
+   *  aborts the transaction (the mirror of an IndexedDB store). */
+  readonly persist?: (ops: readonly MetaOp[]) => Promise<void>;
+}
+
 export interface MemoryMetaStore extends MetaStore {
   /** Rows of one store, for assertions. */
   rows<S extends MetaStoreName>(store: S): MetaSchema[S][];
+  /** Loads rows without a transaction (opening a mirror). */
+  seed<S extends MetaStoreName>(store: S, rows: readonly MetaSchema[S][]): void;
   /** Committed transactions so far. */
   readonly commits: number;
 }
 
-/** Copy-on-write tables: a transaction that throws leaves nothing behind. */
-export function createMemoryMetaStore(faults: Faults = {}): MemoryMetaStore {
-  let tables = emptyTables();
+/** Indexed in-memory tables. A transaction's writes stay in its own overlay
+ *  until it commits: one that throws leaves nothing behind. */
+export function createMemoryMetaStore(
+  faults: Faults = {},
+  options: MemoryMetaStoreOptions = {},
+): MemoryMetaStore {
+  const tables = new Map<MetaStoreName, Table>(STORE_NAMES.map((name) => [name, new Table(name)]));
+  const table = (name: MetaStoreName) => tables.get(name) as Table;
   let commits = 0;
   let queue: Promise<unknown> = Promise.resolve();
-
-  function clone(source: Tables): Tables {
-    const out = emptyTables();
-    for (const store of Object.keys(source) as MetaStoreName[]) {
-      const target = out[store] as Map<MetaPrimaryKey, unknown>;
-      for (const [key, value] of source[store] as Map<MetaPrimaryKey, unknown>)
-        target.set(key, value);
-    }
-    return out;
-  }
 
   const store: MemoryMetaStore = {
     get commits() {
       return commits;
     },
-    rows(name) {
-      return [...tables[name].values()].map((row) => structuredClone(row));
+    rows<S extends MetaStoreName>(name: S) {
+      return [...table(name).rows.values()].map((row) => structuredClone(row)) as MetaSchema[S][];
+    },
+    seed(name, rows) {
+      for (const row of rows) table(name).put(structuredClone(row));
     },
     transact<T>(mode: "readonly" | "readwrite", operation: (tx: MetaTx) => Promise<T>) {
       const run = async () => {
-        const working = mode === "readwrite" ? clone(tables) : tables;
+        const overlay = new Map<MetaStoreName, Map<MetaPrimaryKey, object | typeof DELETED>>();
+        const ops: MetaOp[] = [];
         let active = true;
         const check = () => {
           if (!active) throw new Error("Metadata transaction is no longer active");
         };
-        const table = <S extends MetaStoreName>(name: S) =>
-          working[name] as Map<MetaPrimaryKey, MetaSchema[S]>;
+        const changes = (name: MetaStoreName) => {
+          let map = overlay.get(name);
+          if (!map) overlay.set(name, (map = new Map<MetaPrimaryKey, object | typeof DELETED>()));
+          return map;
+        };
+        const current = (name: MetaStoreName, key: MetaPrimaryKey) => {
+          const changed = overlay.get(name)?.get(key);
+          if (changed === DELETED) return undefined;
+          return changed ?? table(name).rows.get(key);
+        };
+        const merged = (name: MetaStoreName, base: object[], match: (row: object) => boolean) => {
+          const changed = overlay.get(name);
+          if (!changed) return base;
+          const out = base.filter((row) => !changed.has(metaKey(name, row)));
+          for (const row of changed.values()) if (row !== DELETED && match(row)) out.push(row);
+          return out;
+        };
+        const clone = <R>(rows: object[]) => rows.map((row) => structuredClone(row)) as R[];
         const tx: MetaTx = {
           get(name, key) {
             check();
-            const row = table(name).get(key);
-            return Promise.resolve(row === undefined ? undefined : structuredClone(row));
+            const row = current(name, key);
+            return Promise.resolve(
+              row === undefined ? undefined : (structuredClone(row) as MetaSchema[typeof name]),
+            );
           },
           getAll(name) {
             check();
-            return Promise.resolve([...table(name).values()].map((row) => structuredClone(row)));
+            return Promise.resolve(clone(merged(name, [...table(name).rows.values()], () => true)));
           },
           getAllBy(name, index, key) {
             check();
             return Promise.resolve(
-              [...table(name).values()]
-                .filter((row) => sameKey(metaIndexKey(name, index, row), key))
-                .map((row) => structuredClone(row)),
+              clone(
+                merged(name, table(name).by(index, key), (row) =>
+                  sameKey(metaIndexKey(name, index, row), key),
+                ),
+              ),
             );
           },
           put(name, value) {
             check();
             if (mode !== "readwrite") throw new Error("Readonly metadata transaction");
-            table(name).set(metaKey(name, value), structuredClone(value));
+            const copy = structuredClone(value);
+            changes(name).set(metaKey(name, copy), copy);
+            ops.push({ kind: "put", store: name, value: copy });
             return Promise.resolve();
           },
           delete(name, key) {
             check();
             if (mode !== "readwrite") throw new Error("Readonly metadata transaction");
-            table(name).delete(key);
+            changes(name).set(key, DELETED);
+            ops.push({ kind: "delete", store: name, key });
             return Promise.resolve();
           },
         };
         try {
           const result = await operation(tx);
-          if (mode === "readwrite") {
+          if (mode === "readwrite" && ops.length) {
             faults.before?.({ kind: "meta-commit" });
-            tables = working;
+            await options.persist?.(ops);
+            for (const op of ops)
+              if (op.kind === "put") table(op.store).put(op.value);
+              else table(op.store).delete(op.key);
             commits += 1;
           }
           return result;

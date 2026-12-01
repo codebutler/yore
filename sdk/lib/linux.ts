@@ -31,7 +31,7 @@ import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
 import { ensureLinuxImage } from "../system/packages/internal/linux-channel.ts";
 import { readLocalStorage } from "../platform/storage.ts";
-import type { LinuxMode } from "./linux/internal/mode.ts";
+import type { NixWasmMode } from "./linux/internal/mode.ts";
 import { lastGuestStatusLine } from "./linux/internal/boot-progress.ts";
 import { liveWriteSizes } from "../system/files/internal/open-write.ts";
 import { ninePVfs } from "../system/files/internal/ninep-vfs.ts";
@@ -124,36 +124,36 @@ interface NixConsoleSession {
 }
 
 export type LinuxBootProgress =
-  | { stage: "preparing"; mode: LinuxMode }
+  | { stage: "preparing"; mode: NixWasmMode }
   | {
       stage: "restoring";
-      mode: LinuxMode;
+      mode: NixWasmMode;
       installed: boolean;
       written?: number;
       total?: number;
     }
-  | { stage: "starting"; mode: LinuxMode; installed: boolean }
+  | { stage: "starting"; mode: NixWasmMode; installed: boolean }
   | {
       stage: "installing";
-      mode: LinuxMode;
+      mode: NixWasmMode;
       written?: number;
       total?: number;
       detail?: string;
       file?: string;
       copying?: boolean;
     }
-  | { stage: "saving"; mode: LinuxMode; written?: number; total?: number }
-  | { stage: "ready"; mode: LinuxMode }
-  | { stage: "error"; mode: LinuxMode; message: string };
+  | { stage: "saving"; mode: NixWasmMode; written?: number; total?: number }
+  | { stage: "ready"; mode: NixWasmMode }
+  | { stage: "error"; mode: NixWasmMode; message: string };
 
 /**
- * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => LinuxMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
+ * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => NixWasmMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
  */
 export function createKernelService(
   opts: {
     vfs?: typeof vfs & { mount: typeof mountBackend };
     ctl?: CtlSeams;
-    mode?: () => LinuxMode;
+    mode?: () => NixWasmMode;
     onBootProgress?: (progress: LinuxBootProgress) => void;
   } = {},
 ) {
@@ -201,7 +201,7 @@ export function createKernelService(
   // #177: one persistent state disk, guarded across tabs. saveDisk() returns
   // incremental CBHD frames; linux-store appends them as a durable journal.
   let stateLock: ResourceLock | null = null;
-  let activeMode: LinuxMode | null = null;
+  let activeMode: NixWasmMode | null = null;
   let stateDiskBytes = DEFAULT_STATE_DISK_BYTES;
   // True after a compatible guest boot export is observed. Disk progress is
   // persisted before this flips; installed metadata is committed only after
@@ -263,7 +263,7 @@ export function createKernelService(
     return path.includes(`${linuxRoot()}/boot/`);
   }
 
-  async function reportInstallingProgress(mode: LinuxMode) {
+  async function reportInstallingProgress(mode: NixWasmMode) {
     const progress = await guestBootExportProgress(
       bootExportExpected ?? undefined,
       undefined,

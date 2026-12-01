@@ -34,7 +34,7 @@ import {
   linuxModeLabel,
   loadLinuxMode,
   saveLinuxMode,
-  type LinuxMode,
+  type NixWasmMode,
 } from "../../sdk/lib/linux/internal/mode.ts";
 
 const TRAY_ID = "linux";
@@ -48,6 +48,8 @@ interface DesktopFileEntry {
 
 export function create() {
   let selectedMode = loadLinuxMode();
+  // Task 5 introduces the engine selector.
+  const nixWasmMode = (): NixWasmMode => (selectedMode === "debian" ? "nommu" : selectedMode);
   let bootToast: ReturnType<typeof notifyProgress> | null = null;
 
   function onBootProgress(progress: Parameters<typeof presentLinuxBootProgress>[0]) {
@@ -97,7 +99,7 @@ export function create() {
   };
   const kernel = createKernelService({
     ctl,
-    mode: () => selectedMode,
+    mode: nixWasmMode,
     onBootProgress,
   });
 
@@ -107,13 +109,13 @@ export function create() {
 
   // Linux has no window of its own — it lives in the tray, and these confirms
   // are raised from the tray menu, so they stay centered screen modals.
-  async function selectMode(mode: LinuxMode) {
+  async function selectMode(mode: NixWasmMode) {
     if (mode === selectedMode) return;
     if (kernel.isStarting()) {
       notify("Linux is still starting. Switch modes after startup completes.", { title: "Linux" });
       return;
     }
-    if (kernel.isBooted()) {
+    if (kernel.isBooted() && mode !== nixWasmMode()) {
       const ok = await confirmDialog(
         `Switching to ${linuxModeLabel(mode)} will shut down Linux and end all guest processes.`,
         { title: "Switch Linux Mode", okLabel: "Shut Down & Switch", cancelLabel: "Cancel" },
@@ -127,10 +129,10 @@ export function create() {
   }
 
   function modeItems(): Menu[] {
-    const item = (mode: LinuxMode, label: string) =>
+    const item = (mode: NixWasmMode, label: string) =>
       new Menu(label)
         .indicator("radio")
-        .checked(selectedMode === mode)
+        .checked(nixWasmMode() === mode)
         .onClick(() => void selectMode(mode));
     return [item("mmu", "MMU (virtual memory + fork)"), item("nommu", "NOMMU")];
   }
@@ -273,7 +275,7 @@ export function create() {
     applications.onOpen(() => {
       void applicationItems().then((items) => applications.replaceItems(items));
     });
-    const mode = new Menu(`Memory Mode: ${linuxModeLabel(selectedMode)}`);
+    const mode = new Menu(`Memory Mode: ${linuxModeLabel(nixWasmMode())}`);
     mode.onOpen(() => mode.replaceItems(modeItems()));
     openMenu(
       {

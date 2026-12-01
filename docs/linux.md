@@ -8,7 +8,11 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-10-18 (**native MMU boot handoff, ticket #1908**).
+> **Last updated:** 2026-12-01 (**Debian engine preference and guest identity**).
+> A missing or invalid engine preference defaults to Debian. Until the engine
+> selector lands, the Linux app runs that preference in nix-wasm NOMMU mode.
+>
+> **2026-10-18 update:** (**native MMU boot handoff, ticket #1908**).
 > The MMU guest previously blocked init while exporting more than 50 MiB of
 > boot files through software-MMU 9P. For a pinned baseline or matching durable
 > mirror, the host hides the export directory only during startup and reveals
@@ -679,7 +683,8 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 |---|---|
 | `sdk/lib/linux.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes that mode's sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It reports preparation/install/durable-save/readiness progress to the Linux app, including first-boot export byte counts and the last guest/kernel line while waiting for that copy. It journals incremental saves on dirty/autosave/pagehide/Shut Down once an installed boot mirror exists; first-install seed dirties remain in the live image and become one frame after activation, avoiding a queued 30-second snapshot series and cumulative IndexedDB amplification. It wires `serveCtlVsock` plus `serveGuestFs`, holds the singleton kernel service + tray, and publishes `openConsole()`. |
 | `sdk/lib/linux/internal/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: independent MMU/NOMMU state metadata and append-only concatenated-CBHD state-disk journals, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. `guestBootExportProgress` stats growing `boot/current` / `generation-N` payloads without reading their bodies. MMU keeps the original `state.json` + `disks/vdb` paths and NOMMU uses `state-nommu.json` + `disks/vdb-nommu`. External journal records are gzip-compressed in 4 MiB pieces and durably committed in bounded batches of up to eight, with byte progress reported after each transaction. `boot/current/manifest.json` resolves to the matching retained `generation-N` blobs, so cold boot and rollback do not duplicate the kernel/initramfs. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
-| `sdk/lib/linux/internal/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), conservatively defaulting to NOMMU while honoring an explicit saved choice. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
+| `sdk/lib/linux/internal/guest-identity.ts` | Derives Unix usernames and hostnames from Yore screen and computer names. |
+| `sdk/lib/linux/internal/mode.ts` | Persists the Debian, MMU, or NOMMU preference under `yore.linux.mode` and defaults to Debian. The current nix-wasm service uses NOMMU for the Debian choice. The tray selector shuts down a running guest before changing modes. |
 | `sdk/system/packages/internal/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
 | `sdk/lib/linux/internal/guest-fs.ts` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `sdk/system/files/internal/backends/guest-9p.ts` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
 | `sdk/lib/linux/internal/guest-tray.ts` | Listens on vsock port **1026** for the guest XEmbed tray manager, mirrors its 24×24 RGBA icons into Yore's app-owned tray, returns left/right clicks with screen coordinates, and removes icons when the connection or kernel ends. The counterpart is on the isolated nix-wasm `feat/x11-tray-bridge-main` branch; no published channel includes it yet. |

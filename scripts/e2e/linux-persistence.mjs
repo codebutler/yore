@@ -1,4 +1,4 @@
-/** @import { LinuxMode } from "../../sdk/lib/linux/internal/mode.ts" */
+/** @import { NixWasmMode } from "../../sdk/lib/linux/internal/mode.ts" */
 // Production-backed acceptance for nix-wasm#177.
 //
 // This deliberately drives the real Linux application and the live dual-mode
@@ -36,7 +36,7 @@ const page = await context.newPage();
 const pageErrors = [];
 /** @type {string[]} */
 const consoleErrors = [];
-/** @type {{mode:LinuxMode,label:string,installer:boolean,durationMs:number}[]} */
+/** @type {{mode:NixWasmMode,label:string,installer:boolean,durationMs:number}[]} */
 const bootTimings = [];
 let currentStep = "startup";
 page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -87,7 +87,7 @@ async function loadDesktop() {
   await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
 }
 
-/** @param {LinuxMode} mode */
+/** @param {NixWasmMode} mode */
 async function setMode(mode) {
   await page.evaluate((value) => {
     localStorage.setItem("yore.linux.mode", value);
@@ -134,7 +134,7 @@ async function finishInstallerIfPresent() {
   return true;
 }
 
-/** @param {LinuxMode} mode @param {string} label @param {{expectInstaller?:boolean}} [options] */
+/** @param {NixWasmMode} mode @param {string} label @param {{expectInstaller?:boolean}} [options] */
 async function boot(mode, label, { expectInstaller = false } = {}) {
   const startedAt = Date.now();
   step(`${label}: boot ${mode.toUpperCase()}`);
@@ -284,7 +284,7 @@ async function guestGeneration(expected) {
   return actual;
 }
 
-/** @param {LinuxMode} mode */
+/** @param {NixWasmMode} mode */
 async function state(mode) {
   return page.evaluate(async (selectedMode) => {
     const store = await import("/sdk/lib/linux/internal/linux-store.ts");
@@ -335,7 +335,7 @@ async function confirmAction(method, buttonName) {
   if (error) throw new Error(`${method} failed: ${error}`);
 }
 
-/** @param {LinuxMode} mode */
+/** @param {NixWasmMode} mode */
 async function proveMode(mode) {
   const upper = mode.toUpperCase();
   await setMode(mode);
@@ -417,7 +417,7 @@ try {
     localStorage.removeItem("yore.linux.mode");
     return (await import("/sdk/lib/linux/internal/mode.ts")).loadLinuxMode();
   });
-  check(defaultMode === "nommu", "NOMMU is the default memory mode");
+  check(defaultMode === "debian", "Debian is the default engine preference");
 
   await proveMode("nommu");
   await proveMode("mmu");

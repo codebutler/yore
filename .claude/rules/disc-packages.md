@@ -659,3 +659,18 @@ accepts both). What stays linux-specific:
 
 The generic xorriso flow ("Adding a new package" above) still applies to
 `sample`, `omnia`, `omnia-images`, and any future standard disc package.
+
+## `linux-debian` — unkernel Debian image
+
+Dispatch `linux-debian-mirror.yml` with an unkernel release tag. The default
+run checks the release's Debian image against the vendored kernel ABI and
+release hash, reads the installed package versions from the image's dpkg
+status, and prints the output sizes. Publishing requires Eric's go-ahead
+and `publish=true`.
+
+In the `pc-packages` bucket, `linux-debian/<version>/debian.erofs` is the
+unchanged image and `linux-debian/<version>/packages.txt` lists each
+installed package and version. The version is the first 16 hex characters
+of the image SHA-256. The workflow uploads both files before updating
+`linux-debian/latest.json`, whose URLs are site-relative under
+`/packages/linux-debian/<version>/`.

@@ -906,3 +906,32 @@ describe("adoption interrupted at the move, retried, or stale", () => {
     expect(stages(disk)).toEqual([]);
   });
 });
+
+test("replaces: null publishes only where nothing is there", async () => {
+  for (const intruder of ["file", "folder"] as const) {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Discs");
+    // A user's own file (no digest) or folder appears while the download runs.
+    if (intruder === "file") await fs.write("/Discs/a.iso", { type: "file", body: "mine" });
+    else await fs.mkdir("/Discs/a.iso");
+    const take = (stagePath: string) =>
+      disk.tree.write(stagePath, new Blob([new Uint8Array(1000).fill(7)]));
+    expect(
+      fs.adoptVerified("/Discs/a.iso", take, {
+        bytes: 1000,
+        attempt: "fresh",
+        record: { type: "file", versioning: false, sha256: "z" },
+        replaces: null,
+      }),
+    ).rejects.toMatchObject({ code: "EEXIST" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const still = await fs.stat("/Discs/a.iso");
+    if (intruder === "file") expect(still?.body).toBe("mine");
+    else expect(still?.type).toBe("folder");
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+    ).toEqual([]);
+  }
+});

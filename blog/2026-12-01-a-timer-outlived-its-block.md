@@ -41,3 +41,12 @@ pixel diff. The test now presents the twenty frames at a controlled 60 Hz.
 The worker still computes the real layout, and the final image still has to
 match a fresh synchronous render. Separate tests drive the clock through the
 safety cap at both 60 and 120 Hz.
+
+The form-debugger test also had an independent timing dependency. Its test VM
+started a second VM to run the program. In twelve simultaneous cold runs,
+eleven timed out and only one reached the breakpoint. A failing trace showed
+the test VM parked waiting for startup with its watchdog disarmed. The page
+backstop could expire before the form had a chance to stop. The test now
+advances the host timers by 2.5 seconds inside the form's pause notification
+and checks the observed form and line. As a negative control, leaving the page
+backstop armed made the revised test fail with the original timeout.

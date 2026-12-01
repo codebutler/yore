@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   blankProject,
@@ -2878,20 +2878,25 @@ Testie.test("A") {|it|
   }, 30000);
 
   test("a stop in the form holds every time limit: stopped past the backstop, the test still passes", async () => {
-    const { handle, results } = debugRun({
-      breakpoints: [["f_1", [5]]],
-      filter: "one",
-      // The backstop is budget + 1 s (1.4 s); the watchdogs' budgets are
-      // 400 ms (room for a loaded CI host's ordinary compute). Stopped 2.5 s.
-      timeoutMs: 400,
-      onStop: (_, h) => {
-        setTimeout(() => {
-          requireFixture(h.debug, "runner.test.ts:2757: expected h.debug").resume("continue");
-        }, 2500);
-      },
-    });
-    await handle.done;
-    expect(results.map((r) => [r.status, r.failure?.message ?? null])).toEqual([["pass", null]]);
+    jest.useFakeTimers();
+    try {
+      const { handle, results, seen } = debugRun({
+        breakpoints: [["f_1", [5]]],
+        filter: "one",
+        timeoutMs: 400,
+        onStop: (_, h) => {
+          // Only time spent stopped counts in this scenario. Cross both
+          // the 400 ms watchdog budgets and the 1.4 s page backstop.
+          jest.advanceTimersByTime(2500);
+          requireFixture(h.debug, "expected the stopped debugger").resume("continue");
+        },
+      });
+      await handle.done;
+      expect(seen.map((stop) => [stop.unit, stop.line])).toEqual([["f_1", 5]]);
+      expect(results.map((r) => [r.status, r.failure?.message ?? null])).toEqual([["pass", null]]);
+    } finally {
+      jest.useRealTimers();
+    }
   }, 30000);
 
   test("Stop while the form is stopped ends the run", async () => {

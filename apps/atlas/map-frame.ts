@@ -178,8 +178,9 @@ export type MapShift = { readonly seq: number; readonly offset: [number, number]
  *  empty list clears it): a drag's preview. Pans do not move it. */
 export type MapOverlay = { readonly overlay: MapStep[] };
 
-/** Let every kept layer go before the next paint (a fresh picture). */
-export type MapDropLayers = { readonly dropLayers: true };
+/** Let every kept layer go before the next paint (a fresh picture); with
+ *  `keepAnchor`, draw the next one where the shown one was anchored. */
+export type MapDropLayers = { readonly dropLayers: true; readonly keepAnchor?: boolean };
 
 /** Whether a message is a `MapDropLayers`. */
 export function isDropLayers(data: JsonValue): data is MapDropLayers {

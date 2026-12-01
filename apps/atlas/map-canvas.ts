@@ -407,8 +407,14 @@ export interface AtlasEngine {
   restoreView(view: ViewPlace): void;
   /** Draws the map again from nothing: the worker lets every layer go and
    *  draws the frame it has at the view as it is now, whole (the seam
-   *  check's reference picture). */
-  redrawFresh(): void;
+   *  check's reference picture). With `sameAnchor` the new layer is placed
+   *  where the shown one was, not at the view (the check's control). */
+  redrawFresh(sameAnchor?: boolean): void;
+  /** What the map's base shows (map-frame.ts MapLayerSpec.key), for checks. */
+  baseKey(): string;
+  /** Paints the worker drew without the map's base layer (for checks: a
+   *  frame with a layer spec should never be painted without it). */
+  baselessPaints(): number;
   /** True when every frame posted has been painted and the worker is not
    *  still drawing a layer: what is shown is what the view will show. */
   drawSettled(): boolean;
@@ -541,6 +547,8 @@ export function mountAtlasEngine(
   };
   // The worker's last paint left a layer half drawn (it asks for more).
   let layerBusy = false;
+  // Paints reported without the base layer (engine.baselessPaints).
+  let baseless = 0;
   // Main-thread stage times of the draw in progress (panDebug only).
   let stages: Record<string, number> = {};
   let stageAt = 0;
@@ -569,6 +577,7 @@ export function mountAtlasEngine(
     // The worker is still drawing its next layer (map-worker.ts): another
     // paint lets it carry on (display-paced, so at most one a frame).
     layerBusy = (m as { readonly [key: string]: unknown })["more"] === true;
+    if ((m as { readonly [key: string]: unknown })["layer"] === "none") baseless++;
     if (layerBusy && !isDisposed()) canvasEl.refresh();
     perf.paint(ms);
     if (panTrace) {
@@ -591,6 +600,8 @@ export function mountAtlasEngine(
           ? { layer: o["layer"] }
           : {}),
         ...(o["swapped"] === true ? { swapped: true } : {}),
+        ...(o["more"] === true ? { more: true } : {}),
+        ...(o["standIn"] === true ? { standIn: true } : {}),
       });
     }
     if (perfDebug) {
@@ -1512,14 +1523,25 @@ export function mountAtlasEngine(
     const my = H * margin + 50;
     const pieces: number[][] = [];
     let piece: number[] | null = null;
+    let prev: [number, number] | null = null;
     for (const point of points) {
       const [x, y] = project(point[0], point[1]);
-      if (x < -mx || x > W + mx || y < -my || y > H + my) {
-        piece = null;
-        continue;
+      // A segment is kept, both its ends, while its box meets the grown
+      // screen: one that only passes through is still drawn there (the
+      // worker cuts what it is given to the frame, clip-line.ts).
+      if (prev) {
+        const [px, py] = prev;
+        const meets =
+          Math.max(px, x) >= -mx &&
+          Math.min(px, x) <= W + mx &&
+          Math.max(py, y) >= -my &&
+          Math.min(py, y) <= H + my;
+        if (meets) {
+          if (!piece) pieces.push((piece = [px, py]));
+          piece.push(x, y);
+        } else piece = null;
       }
-      if (!piece) pieces.push((piece = []));
-      piece.push(x, y);
+      prev = [x, y];
     }
     return pieces;
   }
@@ -2713,12 +2735,15 @@ export function mountAtlasEngine(
     view.cy = v.cy;
     draw("zoom");
   }
-  function redrawFresh(): void {
+  function redrawFresh(sameAnchor = false): void {
     // The same frame, drawn again from it: a rebuild could adopt another
     // streamed answer, and then the pictures would differ in what they show.
-    painter.post({ dropLayers: true });
+    painter.post({ dropLayers: true, keepAnchor: sameAnchor });
     layerBusy = true;
     canvasEl.refresh();
+  }
+  function baseKey(): string {
+    return data ? baseSignature(data, size.width, size.height) : "";
   }
   function drawSettled(): boolean {
     return queue.outstanding() === 0 && !layerBusy;
@@ -2985,6 +3010,8 @@ export function mountAtlasEngine(
     restoreView,
     redrawFresh,
     drawSettled,
+    baseKey,
+    baselessPaints: () => baseless,
     renamePin,
     removePin,
     clearPins,

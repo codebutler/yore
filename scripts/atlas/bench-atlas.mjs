@@ -812,7 +812,7 @@ async function collect(cdp, t0, paints, recorder) {
 // Atlas window is captured; then `engine.redrawFresh()` lets every layer go
 // and rebuilds the same view, and it is captured again. The two must match
 // within the tolerance below, a pixel differing when a channel is more
-// than --seam-level levels apart (default 0). Also captured, for the eye, are a
+// than --seam-level levels apart (default 1). Also captured, for the eye, are a
 // frame mid-pan and the frame a background layer is swapped in on; the
 // latter is compared too. --seam-out <dir> keeps every capture and a diff
 // image per comparison. Run it with the CT fixture in CI. The Atlas window
@@ -831,7 +831,10 @@ async function collect(cdp, t0, paints, recorder) {
 // edge is 500+).
 const SEAM_TOLERANCE = Number(arg("seam-tolerance", "0.002"));
 const SEAM_RUN = Number(arg("seam-run", "120"));
-const SEAM_LEVEL = Number(arg("seam-level", "0")) || 0;
+// One level is noise outside the map: the Skia desktop's window chrome (the
+// splitter's edge, the resize grip) comes out a level apart between two
+// captures of a still window. A blurred or shifted copy differs by tens.
+const SEAM_LEVEL = Number(arg("seam-level", "1"));
 const SEAM_OUT = arg("seam-out", "");
 if (SEAM_OUT) mkdirSync(SEAM_OUT, { recursive: true });
 /** The scenario running (seam captures are named after it). */
@@ -920,41 +923,69 @@ async function seamDiff(a, b) {
 /** @param {Cdp} cdp */
 async function seamCheck(cdp) {
   const tag = (/** @type {string} */ s) => s.replace(/[^\w.-]+/g, "_");
-  /** @type {{step: string, share: number, pixels: number, maxLevel: number, longestRun: number, box: unknown}[]} */
+  /** @typedef {{tier: string, step: string, share: number, pixels: number, maxLevel: number, longestRun: number, box: unknown, exact: boolean, note?: string}} SeamResult */
+  /** @type {SeamResult[]} */
   const checks = [];
   const save = (/** @type {string} */ name, /** @type {Buffer | null} */ png) => {
     if (SEAM_OUT && png) writeFileSync(`${SEAM_OUT}/${tag(`${scenarioName}-${name}`)}.png`, png);
   };
-  /** @param {string} step */
-  const compare = async (step) => {
-    const slid = await captureMap(cdp);
-    await cdp.eval(`(async () => { (${ENGINE}).redrawFresh(); })()`);
-    await settleMap(cdp);
-    const fresh = await captureMap(cdp);
-    const d = await seamDiff(slid, fresh);
-    save(`${step}-slid`, slid.png);
-    save(`${step}-fresh`, fresh.png);
-    save(`${step}-diff`, d.png);
+  /** Compares two captures and records the result.
+   * @param {string} tier
+   * @param {string} step
+   * @param {{png: Buffer, width: number, height: number, data: Uint8Array}} a
+   * @param {{png: Buffer, width: number, height: number, data: Uint8Array}} b
+   * @param {boolean} exact the two must match to the pixel
+   * @param {string} [note] */
+  const record = async (tier, step, a, b, exact, note) => {
+    const d = await seamDiff(a, b);
+    save(`${tier} ${step} a`, a.png);
+    save(`${tier} ${step} b`, b.png);
+    save(`${tier} ${step} diff`, d.png);
     checks.push({
+      tier,
       step,
-      share: d.pixels / (slid.width * slid.height),
+      share: d.pixels / (a.width * a.height),
       pixels: d.pixels,
       maxLevel: d.maxLevel,
       longestRun: d.longestRun,
       box: d.box,
+      exact,
+      ...(note ? { note } : {}),
     });
+  };
+  /** @param {boolean} sameAnchor */
+  const fresh = async (sameAnchor) => {
+    await cdp.eval(`(async () => { (${ENGINE}).redrawFresh(${String(sameAnchor)}); })()`);
+    await settleMap(cdp);
+    return captureMap(cdp);
+  };
+  /** The slid picture now against the same frame drawn afresh: anchored
+   *  where the slid layer is (must match exactly: the same strokes at the
+   *  same device pixels, so any difference is placement), and anchored at
+   *  the view (what a new layer here would draw).
+   * @param {string} step
+   * @param {boolean} sameFrame no rebuild since the slid layer was drawn:
+   *   then the control must match to the pixel. After a long pan the slid
+   *   layer may come from an older frame of the same content, whose few
+   *   strokes cut at its edge can differ, so the tolerance applies.
+   */
+  const compareSlid = async (step, sameFrame) => {
+    const slid = await captureMap(cdp);
+    await record("anchor", step, slid, await fresh(true), sameFrame);
+    await record("fresh", step, slid, await fresh(false), false);
   };
   /** @param {number} dx
    * @param {number} dy */
-  const panBy = (dx, dy) => cdp.eval(`(async () => { (${ENGINE}).panBy(${String(dx)}, ${String(dy)}); })()`);
+  const panBy = (dx, dy) =>
+    cdp.eval(`(async () => { (${ENGINE}).panBy(${String(dx)}, ${String(dy)}); })()`);
   await cdp.eval(`(async () => {
     const w = (await import("/sdk/system/apps.ts")).appWindows("atlas")[0];
     w.setGeometry({ left: 0, top: 0, width: innerWidth, height: innerHeight - 80 });
   })()`);
   await sleep(500);
   // Start from a settled, fresh picture.
-  await cdp.eval(`(async () => { (${ENGINE}).redrawFresh(); })()`);
-  await settleMap(cdp);
+  await fresh(false);
+  const baselessBefore = Number(await cdp.eval(`(async () => (${ENGINE}).baselessPaints())()`));
   for (const [dx, dy] of [
     [0.3, 0],
     [0, 0.3],
@@ -965,12 +996,14 @@ async function seamCheck(cdp) {
   ]) {
     await panBy(dx, dy);
     await settleMap(cdp);
-    await compare(`step ${String(dx)},${String(dy)}`);
+    await compareSlid(`step ${String(dx)},${String(dy)}`, true);
   }
   // A long pan, one move a display frame, across several layer refreshes
-  // and margin rebuilds: a frame mid-pan for the eye, then it stops on the
-  // first paint a background layer is swapped in on and compares that.
-  const swap = /** @type {{steps: number, swapped: boolean}} */ (
+  // and margin rebuilds, stopped while a background layer is half drawn:
+  // the picture then (the old layer, slid) against the picture once that
+  // layer is done and swapped in, the view unmoved. That is the swap a
+  // user sees.
+  const swap = /** @type {{steps: number, pending: boolean}} */ (
     await cdp.eval(`(async () => {
       const e = ${ENGINE};
       let i = 0;
@@ -978,8 +1011,10 @@ async function seamCheck(cdp) {
         (function step() {
           const paints = window.yoreAtlasPan?.dump().last?.paints ?? [];
           const last = paints[paints.length - 1];
-          if (i > 60 && last?.swapped) return done({ steps: i, swapped: true });
-          if (i >= 400) return done({ steps: i, swapped: false });
+          // A refresh of the same content (not new content replacing a
+          // stand-in: that swap shows what streamed in meanwhile).
+          if (i > 60 && last?.more && !last.standIn) return done({ steps: i, pending: true });
+          if (i >= 400) return done({ steps: i, pending: false });
           e.panBy(i % 120 < 60 ? 7.25 : -2.1, i % 90 < 45 ? 3.1 : -4.35);
           i++;
           requestAnimationFrame(step);
@@ -987,11 +1022,18 @@ async function seamCheck(cdp) {
       });
     })()`)
   );
-  const swapShot = await captureMap(cdp);
-  save("long-pan-swap-frame", swapShot.png);
+  const beforeSwap = await captureMap(cdp);
   await settleMap(cdp);
-  await compare(`long pan ${String(swap.steps)} moves${swap.swapped ? " (stopped at a swap)" : ""}`);
-  // The pan's mid-flight frame, for the eye.
+  await record(
+    "swap",
+    `long pan ${String(swap.steps)} moves`,
+    beforeSwap,
+    await captureMap(cdp),
+    false,
+    swap.pending ? "stopped with a same-content layer half drawn" : "no layer was pending",
+  );
+  await compareSlid("after the long pan", false);
+  // A frame mid-flight, for the eye.
   await cdp.eval(`(async () => {
     const e = ${ENGINE};
     for (let i = 0; i < 30; i++) {
@@ -1001,17 +1043,50 @@ async function seamCheck(cdp) {
   })()`);
   save("mid-pan", (await captureMap(cdp)).png);
   await settleMap(cdp);
-  await compare("after a 30-move pan");
-  const worst = checks.reduce((a, c) => Math.max(a, c.pixels), 0);
-  console.log(`seam: ${JSON.stringify(checks)}`);
-  const failed = checks.filter(
-    (c) => c.pixels < 0 || c.share > SEAM_TOLERANCE || c.longestRun > SEAM_RUN,
+  await compareSlid("after a 30-move pan", false);
+  // A real rebuild of the same view (new projection, new frame), for the
+  // record: its base key says whether it shows the same content.
+  const keyBefore = String(await cdp.eval(`(async () => (${ENGINE}).baseKey())()`));
+  const slid = await captureMap(cdp);
+  await cdp.eval(`(async () => { const e = ${ENGINE}; e.restoreView(e.currentView()); })()`);
+  await settleMap(cdp);
+  const keyAfter = String(await cdp.eval(`(async () => (${ENGINE}).baseKey())()`));
+  await record(
+    "rebuild",
+    "same view rebuilt",
+    slid,
+    await captureMap(cdp),
+    false,
+    keyBefore === keyAfter ? "same base key" : "base key changed: different content",
   );
-  if (failed.length)
-    throw new Error(
-      `seam check: ${failed.map((c) => `${c.step}: ${String(c.pixels)} px differ (max ${String(c.maxLevel)} levels, longest run ${String(c.longestRun)}) in ${JSON.stringify(c.box)}`).join("; ")}`,
-    );
-  return { seam: checks, seamWorst: worst, longPanSwapped: swap.swapped };
+  // A theme flip and a resize let the canvas's layers go: no paint may
+  // show the map without its base meanwhile.
+  await scheme(cdp, "dark");
+  await settleMap(cdp);
+  await scheme(cdp, "light");
+  await settleMap(cdp);
+  await cdp.send("Emulation.setEmulatedMedia", { features: [] });
+  await cdp.eval(`(async () => {
+    const w = (await import("/sdk/system/apps.ts")).appWindows("atlas")[0];
+    w.setGeometry({ left: 0, top: 0, width: innerWidth - 120, height: innerHeight - 140 });
+  })()`);
+  await settleMap(cdp);
+  const baseless =
+    Number(await cdp.eval(`(async () => (${ENGINE}).baselessPaints())()`)) - baselessBefore;
+  console.log(`seam: ${JSON.stringify({ checks, baseless })}`);
+  const failed = checks.filter((c) =>
+    c.tier === "rebuild"
+      ? false
+      : c.pixels < 0 ||
+        (c.exact ? c.pixels > 0 : c.share > SEAM_TOLERANCE || c.longestRun > SEAM_RUN),
+  );
+  const problems = failed.map(
+    (c) =>
+      `${c.tier} ${c.step}: ${String(c.pixels)} px differ (max ${String(c.maxLevel)} levels, longest run ${String(c.longestRun)}) in ${JSON.stringify(c.box)}`,
+  );
+  if (baseless > 0) problems.push(`${String(baseless)} paints drew the map without its base`);
+  if (problems.length) throw new Error(`seam check: ${problems.join("; ")}`);
+  return { seam: checks, seamBaseless: baseless };
 }
 
 // ---------------------------------------------------------------- scenarios

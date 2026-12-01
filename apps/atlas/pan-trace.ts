@@ -44,6 +44,11 @@ export interface PanPaint {
   readonly layer?: "blit" | "record" | "none";
   /** A layer drawn over several paints was shown first in this one. */
   readonly swapped?: boolean;
+  /** A layer is still being drawn in the background after this paint. */
+  readonly more?: boolean;
+  /** The layer shown was another key's, standing in (new content was
+   *  still being drawn). */
+  readonly standIn?: boolean;
 }
 
 export interface PanAnswer {
@@ -85,6 +90,8 @@ export interface PanSummary {
   readonly recordMax: number;
   /** Layers drawn in the background and swapped in. */
   readonly swaps: number;
+  /** Paints that showed a stale layer while new content was drawn. */
+  readonly standIns: number;
   /** Main-thread ms of every draw summed, its longest, and the rebuild stage means. */
   readonly mainBusy: number;
   readonly mainMax: number;
@@ -183,6 +190,7 @@ export function summarizePan(p: Pan): PanSummary {
     ),
     recordMax: round(max(p.paints.filter((x) => x.layer === "record").map((x) => x.paintMs))),
     swaps: p.paints.filter((x) => x.swapped).length,
+    standIns: p.paints.filter((x) => x.standIn).length,
     pointsMax: max(p.paints.map((x) => x.points)),
     mainBusy: round(main.reduce((a, b) => a + b, 0)),
     mainMax: round(max(main)),

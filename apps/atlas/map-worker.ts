@@ -7,6 +7,7 @@
 // change repaints with no code here.
 
 import { atIndex } from "./must.ts";
+import { clipPolyline } from "./clip-line.ts";
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -47,9 +48,18 @@ interface FrameState {
   readonly linePaths: (Path[] | null)[];
   // An annotations step's paths, built with the frame like the others.
   readonly notePaths: (AnnotationPaths | null)[];
+  /** The frame's build origin on the 1/64 px grid, and what that moved it
+   *  by: its points are placed `shift` further, so they land on the world's
+   *  grid (the same for every frame) and not on this frame's. */
+  readonly origin: readonly [number, number];
+  readonly shift: readonly [number, number];
 }
 let current: FrameState | null = null;
 const CELL = 128;
+/** How far past a frame's extent its lines are kept (px), rounded out to
+ *  a world grid of CLIP_GRID px. */
+const CLIP_PAD = 2048;
+const CLIP_GRID = 1024;
 // The latest draw the page sent (a frame or a pan of it), and the pan.
 let seq = 0;
 let offset: [number, number] = [0, 0];
@@ -83,16 +93,24 @@ const stroke = (c: Color, width: number) =>
 const onGrid = (v: number) => Math.round(v * 64) / 64;
 const moveOnGrid = (v: number) => Math.round(v * 256) / 256;
 
-function polyline(path: Path, pts: readonly number[], close: boolean): void {
+/** `shift` is the frame's (FrameState.shift): points go on the WORLD's grid,
+ *  so two frames built at different centres put a point on the same spot. */
+function polyline(
+  path: Path,
+  pts: readonly number[],
+  close: boolean,
+  shift: readonly [number, number] = [0, 0],
+): void {
   if (pts.length < 2) return;
   const firstX = pts[0];
   const firstY = pts[1];
   if (firstX === undefined || firstY === undefined) return;
-  path.moveTo(onGrid(firstX), onGrid(firstY));
+  const [sx, sy] = shift;
+  path.moveTo(onGrid(firstX + sx), onGrid(firstY + sy));
   for (let i = 2; i + 1 < pts.length; i += 2) {
     const x = pts[i];
     const y = pts[i + 1];
-    if (x !== undefined && y !== undefined) path.lineTo(onGrid(x), onGrid(y));
+    if (x !== undefined && y !== undefined) path.lineTo(onGrid(x + sx), onGrid(y + sy));
   }
   if (close) path.close();
 }
@@ -228,16 +246,19 @@ interface AnnotationPaths {
   highlights: Path[];
   lines: Path | null;
 }
-function annotationPaths(step: Extract<MapStep, { op: "annotations" }>): AnnotationPaths {
+function annotationPaths(
+  step: Extract<MapStep, { op: "annotations" }>,
+  shift: readonly [number, number] = [0, 0],
+): AnnotationPaths {
   const highlights = step.highlights.map((pts) => {
     const path = new Path();
-    polyline(path, pts, false);
+    polyline(path, pts, false, shift);
     return path;
   });
   let lines: Path | null = null;
   if (step.lines.length) {
     lines = new Path();
-    for (const pts of step.lines) polyline(lines, pts, false);
+    for (const pts of step.lines) polyline(lines, pts, false, shift);
   }
   return { highlights, lines };
 }
@@ -294,15 +315,46 @@ function lineChunks(fs: FrameState, i: number, step: Extract<MapStep, { op: "lin
   if (chunks) return chunks;
   const buildStarted = performance.now();
   const cells = new Map<number, Path>();
+  // Cells on the world's grid, not the frame's, so two frames built at
+  // different centres group the same pieces into the same paths (and a
+  // layer drawn from either is the same picture).
+  const [ox, oy] = fs.origin;
   const cell = (x: number, y: number): Path => {
-    const key = Math.floor(x / CELL) * 4096 + Math.floor(y / CELL);
+    // A row has fewer than 10⁶ cells at any zoom (2²⁴ px / CELL).
+    const key = Math.floor((x + ox) / CELL) * 1e6 + Math.floor((y + oy) / CELL);
     let path = cells.get(key);
     if (!path) cells.set(key, (path = new Path()));
     return path;
   };
+  const [sx, sy] = fs.shift;
+  const add = (piece: readonly number[]) => {
+    const path = cell(atIndex(piece, 0), atIndex(piece, 1));
+    path.moveTo(onGrid(atIndex(piece, 0) + sx), onGrid(atIndex(piece, 1) + sy));
+    for (let q = 2; q + 1 < piece.length; q += 2)
+      path.lineTo(onGrid(atIndex(piece, q) + sx), onGrid(atIndex(piece, q + 1) + sy));
+  };
+  // Cut to what the frame holds, and a stroke's width and a margin past it
+  // (clip-line.ts: a stroke tens of thousands of pixels long is placed a
+  // fraction of a pixel off by the GPU).
+  // The box is far out and on a world grid, so two frames of one place
+  // mostly cut a line at the same points, and where they do not, the cuts
+  // are thousands of pixels off screen (a cut moves the stroke's ends, and
+  // a GPU stroke shifts with its ends by a hair).
+  const ext = fs.frame.layer?.extent;
+  const grid = (v: number, o: number, up: boolean) =>
+    (up ? Math.ceil : Math.floor)((v + o) / CLIP_GRID) * CLIP_GRID - o;
+  const box: [number, number, number, number] | null = ext
+    ? [
+        grid(ext[0] - CLIP_PAD, ox, false),
+        grid(ext[1] - CLIP_PAD, oy, false),
+        grid(ext[2] + CLIP_PAD, ox, true),
+        grid(ext[3] + CLIP_PAD, oy, true),
+      ]
+    : null;
   for (const line of step.lines) {
-    if (line.length < 2) continue;
-    polyline(cell(atIndex(line, 0), atIndex(line, 1)), line, false);
+    if (line.length < 4) continue;
+    if (box) clipPolyline(line, 0, line.length / 2, box, add);
+    else add(line);
   }
   const flat = step.flat;
   if (flat)
@@ -310,11 +362,8 @@ function lineChunks(fs: FrameState, i: number, step: Extract<MapStep, { op: "lin
       const a = atIndex(flat.starts, k);
       const b = atIndex(flat.starts, k + 1);
       if (b - a < 2) continue;
-      const xy = flat.xy;
-      const path = cell(atIndex(xy, 2 * a), atIndex(xy, 2 * a + 1));
-      path.moveTo(onGrid(atIndex(xy, 2 * a)), onGrid(atIndex(xy, 2 * a + 1)));
-      for (let q = a + 1; q < b; q++)
-        path.lineTo(onGrid(atIndex(xy, 2 * q)), onGrid(atIndex(xy, 2 * q + 1)));
+      if (box) clipPolyline(flat.xy, a, b, box, add);
+      else add(flat.xy.slice(2 * a, 2 * b));
     }
   chunks = fs.linePaths[i] = [...cells.values()];
   pass.built += chunks.length;
@@ -346,7 +395,7 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
         let path = fs.paths[i];
         if (!path) {
           path = fs.paths[i] = new Path().fillRule("evenOdd");
-          for (const ring of step.rings) polyline(path, ring, true);
+          for (const ring of step.rings) polyline(path, ring, true, fs.shift);
           pass.built++;
         }
         pass.drawn++;
@@ -416,7 +465,7 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
         callout(p, step.x, step.y, step.title, step.detail);
         break;
       case "annotations":
-        annotations(p, step, pass.textWidths, (fs.notePaths[i] ??= annotationPaths(step)));
+        annotations(p, step, pass.textWidths, (fs.notePaths[i] ??= annotationPaths(step, fs.shift)));
         break;
     }
     pass.ops[step.op] = (pass.ops[step.op] ?? 0) + performance.now() - opStarted;
@@ -480,8 +529,12 @@ interface PendingLayer {
   chunk: number;
 }
 let shown: MapLayer[] = [];
-// Asked to let every layer go (the page's redrawFresh), at the next paint.
+// Asked to let every layer go (the page's redrawFresh), at the next paint;
+// with keepAnchor the next layer is the one shown drawn again (the seam
+// check's control: the same layer, drawn afresh at once).
 let dropAll = false;
+let keepAnchor = false;
+let freshAnchor: MapLayer | null = null;
 let pending: PendingLayer | null = null;
 let layerSerial = 0;
 
@@ -519,7 +572,7 @@ function drawPending(p: Painter, pend: PendingLayer, pass: StepPass, deadline: n
   }
   // Frame coordinates to the layer's: frame point x is world x + origin − W/2,
   // the layer's x is world − anchor + W/2.
-  p.translate(moveOnGrid(geo.origin[0] - layer.anchor[0]), moveOnGrid(geo.origin[1] - layer.anchor[1]));
+  p.translate(moveOnGrid(fs.origin[0] - layer.anchor[0]), moveOnGrid(fs.origin[1] - layer.anchor[1]));
   const steps = fs.frame.steps;
   while (pend.step < geo.steps) {
     if (performance.now() > deadline) break;
@@ -548,25 +601,36 @@ function drawPending(p: Painter, pend: PendingLayer, pass: StepPass, deadline: n
   return pend.step >= geo.steps;
 }
 
-/** A new layer from `fs`, anchored at the view (vx, vy): the screen plus
- *  `reach` each way, within what the frame holds. */
-function newLayer(fs: FrameState, vx: number, vy: number, reach: number, W: number, H: number): MapLayer {
+/** A new layer from `fs` anchored at (ax, ay) (the view's snapped origin,
+ *  or another for the seam check's control): the screen, whose top-left
+ *  is (sx, sy) in the layer's coordinates, plus `reach` each way, within
+ *  what the frame holds. */
+function newLayer(
+  fs: FrameState,
+  ax: number,
+  ay: number,
+  sx: number,
+  sy: number,
+  reach: number,
+  W: number,
+  H: number,
+): MapLayer {
   const geo = fs.frame.layer;
   if (!geo) throw new Error("newLayer: a frame without a layer spec");
-  // The frame's extent in the layer's coordinates (anchored at the view).
-  const dx = geo.origin[0] - vx;
-  const dy = geo.origin[1] - vy;
+  // The frame's extent in the layer's coordinates.
+  const dx = fs.origin[0] - ax;
+  const dy = fs.origin[1] - ay;
   const [ex0, ey0, ex1, ey1] = geo.extent;
   return {
     name: `map${String(++layerSerial)}`,
     key: geo.key,
     scale: geo.scale,
-    anchor: [vx, vy],
+    anchor: [ax, ay],
     rect: [
-      Math.max(ex0 + dx, -reach),
-      Math.max(ey0 + dy, -reach),
-      Math.min(ex1 + dx, W + reach),
-      Math.min(ey1 + dy, H + reach),
+      Math.max(ex0 + dx, sx - reach),
+      Math.max(ey0 + dy, sy - reach),
+      Math.min(ex1 + dx, sx + W + reach),
+      Math.min(ey1 + dy, sy + H + reach),
     ],
   };
 }
@@ -583,7 +647,16 @@ const canvas = workerCanvas();
 canvas
   .onMessage((data) => {
     if (isMapFrame(data)) {
-      current = { frame: data, paths: [], linePaths: [], notePaths: [] };
+      const o = data.layer?.origin ?? [0, 0];
+      const origin: [number, number] = [onGrid(o[0]), onGrid(o[1])];
+      current = {
+        frame: data,
+        paths: [],
+        linePaths: [],
+        notePaths: [],
+        origin,
+        shift: [o[0] - origin[0], o[1] - origin[1]],
+      };
       seq = data.seq;
       offset = [0, 0];
       framePaints = 0;
@@ -594,6 +667,7 @@ canvas
       overlay = data.overlay;
     } else if (isDropLayers(data)) {
       dropAll = true;
+      keepAnchor = data.keepAnchor === true;
     }
   })
   .onPaint(({ painter: p }) => {
@@ -614,6 +688,7 @@ canvas
     };
     if (dropAll) {
       dropAll = false;
+      freshAnchor = keepAnchor ? (shown.at(-1) ?? null) : null;
       trim(p, 0);
       if (pending) p.dropLayer(pending.layer.name);
       pending = null;
@@ -623,6 +698,8 @@ canvas
     let more = false;
     // A layer drawn over several paints completed and is shown from this one.
     let swapped = false;
+    // The layer shown is another key's, standing in while this key's is drawn.
+    let standingIn = false;
     const W = p.width;
     const H = p.height;
     const reach = geo ? layerReach(W, H, p.density) : null;
@@ -630,7 +707,7 @@ canvas
       const d = p.density;
       const vx = snapTo(geo.origin[0] - offset[0], d);
       const vy = snapTo(geo.origin[1] - offset[1], d);
-      pass.t = [moveOnGrid(geo.origin[0] - vx), moveOnGrid(geo.origin[1] - vy)];
+      pass.t = [moveOnGrid(fs.origin[0] - vx), moveOnGrid(fs.origin[1] - vy)];
       // The screen in a layer's coordinates.
       const screen = (l: MapLayer): Rect => [
         vx - l.anchor[0],
@@ -647,21 +724,38 @@ canvas
         pending = null;
       }
       const recordStarted = performance.now();
+      /** Draws a layer of this frame whole, in this paint, and shows it. */
+      const recordWhole = (): MapLayer => {
+        const again = freshAnchor;
+        freshAnchor = null;
+        if (!pending || !showsScreen(pending.layer)) {
+          if (pending) p.dropLayer(pending.layer.name);
+          pending = {
+            // The seam check's control: the layer that was shown, drawn
+            // again whole from this frame, at its place and size.
+            layer:
+              again && showsScreen(again)
+                ? { ...again, name: `map${String(++layerSerial)}`, key: geo.key }
+                : newLayer(fs, vx, vy, 0, 0, reach, W, H),
+            fs,
+            step: 0,
+            chunk: 0,
+          };
+        }
+        drawPending(p, pending, pass, Infinity);
+        const made = pending.layer;
+        shown.push(made);
+        pending = null;
+        layerUse = "record";
+        return made;
+      };
       // The newest good layer to show, else one that stands in.
       let front = [...shown].reverse().find(good) ?? null;
       const standIn = front ? null : ([...shown].reverse().find(showsScreen) ?? null);
       if (!front && !standIn) {
         // Nothing covers the screen: finish the pending layer if it would,
         // else draw a new one, whole, in this paint.
-        if (!pending || !showsScreen(pending.layer)) {
-          if (pending) p.dropLayer(pending.layer.name);
-          pending = { layer: newLayer(fs, vx, vy, reach, W, H), fs, step: 0, chunk: 0 };
-        }
-        drawPending(p, pending, pass, Infinity);
-        shown.push(pending.layer);
-        front = pending.layer;
-        pending = null;
-        layerUse = "record";
+        front = recordWhole();
       } else {
         // Begin the next layer when the view nears the shown one's edge or
         // the shown one is stale.
@@ -670,13 +764,13 @@ canvas
           const [s0, s1, s2, s3] = screen(base);
           const room = Math.min(s0 - base.rect[0], s1 - base.rect[1], base.rect[2] - s2, base.rect[3] - s3);
           if (!front || room < reach * LAYER_RENEW) {
-            const next = newLayer(fs, vx, vy, reach, W, H);
+            const next = newLayer(fs, vx, vy, 0, 0, reach, W, H);
             // Worth it only when it reaches further than the shown one.
             const nextRoom = Math.min(
-              vx - next.anchor[0] - next.rect[0],
-              vy - next.anchor[1] - next.rect[1],
-              next.rect[2] - (vx - next.anchor[0] + W),
-              next.rect[3] - (vy - next.anchor[1] + H),
+              -next.rect[0],
+              -next.rect[1],
+              next.rect[2] - W,
+              next.rect[3] - H,
             );
             if (!front || nextRoom > room + 1) pending = { layer: next, fs, step: 0, chunk: 0 };
           }
@@ -696,16 +790,21 @@ canvas
       pass.ops["layer:record"] = performance.now() - recordStarted;
       const blitStarted = performance.now();
       const use = front ?? standIn;
-      if (use) {
-        if (!p.drawLayer(use.name, use.anchor[0] - vx, use.anchor[1] - vy)) {
-          // Let go by the canvas (a new theme or size): draw it again next paint.
-          shown = shown.filter((l) => l !== use);
-          more = true;
-        } else {
-          if (layerUse === "none") layerUse = "blit";
-          // The one in use last, so a new layer replaces the other.
-          shown = [...shown.filter((l) => l !== use), use];
-        }
+      if (use && !p.drawLayer(use.name, use.anchor[0] - vx, use.anchor[1] - vy)) {
+        // The canvas let its layers go (a new theme, size or density): the
+        // ones listed are gone, and a half-drawn one with them. Draw this
+        // frame's whole now, so no paint shows the map without its base.
+        shown = [];
+        pending = null;
+        more = false;
+        swapped = false;
+        const made = recordWhole();
+        p.drawLayer(made.name, made.anchor[0] - vx, made.anchor[1] - vy);
+      } else if (use) {
+        if (layerUse === "none") layerUse = "blit";
+        standingIn = use !== front;
+        // The one in use last, so a new layer replaces the other.
+        shown = [...shown.filter((l) => l !== use), use];
       }
       trim(p, 2);
       pass.ops["layer:blit"] = performance.now() - blitStarted;
@@ -728,6 +827,7 @@ canvas
       shift: framePaints++ > 0,
       layer: layerUse,
       swapped,
+      standIn: standingIn,
       // A layer is still being drawn: the page asks for another paint.
       more,
     });

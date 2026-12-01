@@ -5,6 +5,7 @@ test("guest and page exchange frames and drop both directions while down", async
   const { port1, port2 } = new MessageChannel();
   try {
     const dev = workerNetDevice(port1, new Uint8Array(6));
+    expect(dev.offload).toBe(false);
     const page = pageNetStreams(port2);
     const reader = page.readable.getReader();
     const writer = page.writable.getWriter();

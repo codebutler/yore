@@ -22533,7 +22533,7 @@ var Kernel = class Kernel {
 				k.netMac = (net.mac ?? /* @__PURE__ */ new Uint8Array(6)).slice(0, 6);
 				k.u8().set(k.netMac, Number(mac));
 				net.attach?.(k);
-				return 0n;
+				return net.offload === false ? 1n : 0n;
 			},
 			wasm_driver_net_send(buf, len) {
 				const p = Number(buf);

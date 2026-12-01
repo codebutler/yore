@@ -2,7 +2,7 @@
 # Rebuild the browser runtime. See README.md for host prerequisites.
 set -euo pipefail
 dest=$(cd "$(dirname "$0")" && pwd -P)
-UNKERNEL_REF=ad2302694d52105f94d9ea5afeaf92ad22deca12
+UNKERNEL_REF=979f44df65c98cf75b0a1d6f8952677ad76b409b
 WLAND_REF=002383796c74597894915157484431dd4afdf1f0
 work=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/unkernel.XXXXXX")}
 mkdir -p "$work"

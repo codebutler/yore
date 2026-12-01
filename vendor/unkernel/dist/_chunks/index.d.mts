@@ -5091,6 +5091,8 @@ export interface ExitResult {
  * the guest go through Kernel.receiveFrame().
  */
 export interface NetDevice {
+  /** Accept partially checksummed and TSO frames. Defaults to true for existing backends. Set false for wire-ready Ethernet frames. */
+  offload?: boolean;
   /** The guest's MAC address (6 bytes). */
   mac?: Uint8Array;
   /** Called once when the guest's driver initialises. */

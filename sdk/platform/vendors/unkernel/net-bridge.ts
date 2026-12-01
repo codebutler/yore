@@ -4,6 +4,7 @@ export function workerNetDevice(port: MessagePort, mac: Uint8Array) {
   let up = true;
   return {
     mac,
+    offload: false,
     attach(kernel: { receiveFrame(frame: Uint8Array): void }) {
       port.onmessage = ({ data }: MessageEvent<Uint8Array | { link: boolean }>) => {
         if (data instanceof Uint8Array) {

@@ -129,7 +129,9 @@ setDevHook("vfs", vfsApi);
  * touching the file, where that cannot happen; the caller then writes its
  * Blob as usual. Once this has moved the file it is the storage's: a
  * rejection after that leaves the old file and record in place, and an
- * interrupted publication finishes at the next boot.
+ * interrupted publication finishes at the next boot. A retry of an attempt
+ * already published returns its receipt; a retry whose file was moved but
+ * not published rejects with NotFoundError (download again).
  */
 export async function adoptVerifiedFile(
   path: string,
@@ -138,6 +140,9 @@ export async function adoptVerifiedFile(
     readonly attempt: string;
     readonly bytes: number;
     readonly record: Record<string, unknown>;
+    /** The `sha256` of the install this replaces (null: none): a different
+     *  one at `path` refuses the publication with EEXIST. */
+    readonly replaces?: string | null;
   },
 ): Promise<FileEntry | null> {
   if (!("adoptVerifiedHandle" in browserUserFs)) return null;

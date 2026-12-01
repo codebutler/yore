@@ -69,24 +69,23 @@ function join(parent: string, name: string): string {
 /** The Yore attribute holding a file's Yore-only fields (icon, desktop
  *  position, creator, …) as JSON, where the volume keeps attributes. */
 const STORED_FIELDS = "attrs";
-/** Fields a real file states for itself, never stored. */
-const COMPUTED_FIELDS = new Set([
-  "id",
-  "parentId",
-  "type",
-  "name",
-  "path",
-  "parent",
-  "mime",
-  "size",
-  "modifiedAt",
-  "writable",
-  "body",
-  "blob",
-  "blobs",
-  "file",
-  "forks",
-]);
+/**
+ * The Yore-only fields a real file may carry, each checked by type. An
+ * attribute can arrive with a file from anywhere (an archive, a copy from
+ * another machine), so only display fields are read from one: nothing that
+ * chooses an app, an alias target, bytes or identity.
+ */
+const STORED_FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
+  icon: (value) => typeof value === "string" && /^px-[a-z0-9-]+$/.test(value),
+  x: (value) => typeof value === "number" && Number.isFinite(value),
+  y: (value) => typeof value === "number" && Number.isFinite(value),
+};
+
+function allowedFields(fields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([key, value]) => STORED_FIELD_TYPES[key]?.(value) === true),
+  );
+}
 
 function errorCode(error: unknown): unknown {
   return typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
@@ -209,7 +208,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       if (!bytes) return {};
       const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
       return value && typeof value === "object" && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
+        ? allowedFields(value as Record<string, unknown>)
         : {};
     } catch {
       return {};
@@ -220,7 +219,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
    *  (null or undefined removes one). A volume without attributes leaves them
    *  out, as before; any other failure is the caller's error. */
   async function storeFields(path: string, partial: FileRecord): Promise<void> {
-    const fields = Object.entries(partial).filter(([key]) => !COMPUTED_FIELDS.has(key));
+    const fields = Object.entries(partial).filter(
+      ([key, value]) =>
+        key in STORED_FIELD_TYPES &&
+        (value === null || value === undefined || STORED_FIELD_TYPES[key]?.(value) === true),
+    );
     if (!fields.length || !ops.attributes) return;
     const next = new Map(Object.entries(await storedFields(path)));
     for (const [key, value] of fields)
@@ -622,18 +625,12 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     // where the volume keeps them; elsewhere they are left out.
     const at = entry.path ?? path;
     await storeFields(at, partial);
-    return { ...entry, ...(await storedFields(at)), ...pickComputed(entry) };
+    return { ...entry, ...(await storedFields(at)) };
   }
 
   /** Where a patch renames its file to, if it does. */
   function patchTarget(path: string, partial: FileRecord): string | null {
     return typeof partial.name === "string" ? join(dirname(path), partial.name) : null;
-  }
-
-  function pickComputed(entry: FileEntry): FileEntry {
-    return Object.fromEntries(
-      Object.entries(entry).filter(([key]) => COMPUTED_FIELDS.has(key)),
-    ) as FileEntry;
   }
 
   async function patch(path: string, partial: FileRecord) {
@@ -752,13 +749,13 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
         await copyInto(join(from, item.name), join(to, item.name));
     } else await ops.copy(from, to);
     // A copy is a new file, with the original's Yore-only fields.
-    if (ops.attributes) {
-      const fields = await ops.attributes.get(from, STORED_FIELDS).catch(() => null);
-      if (fields)
-        await ops.attributes.set(to, STORED_FIELDS, fields).catch((error: unknown) => {
+    const fields = await storedFields(from);
+    if (ops.attributes && Object.keys(fields).length)
+      await ops.attributes
+        .set(to, STORED_FIELDS, new TextEncoder().encode(JSON.stringify(fields)))
+        .catch((error: unknown) => {
           if (errorCode(error) !== "ENOTSUP") throw error;
         });
-    }
   }
 
   async function copy(from: string, to: string): Promise<FileEntry> {

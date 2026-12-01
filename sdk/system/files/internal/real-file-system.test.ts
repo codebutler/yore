@@ -775,6 +775,22 @@ const yoreAttributes = bunRealFileAttributes();
     const copy = join(home, "Documents", "copy.txt");
     await withAttributes.copy(renamed, copy);
     expect(await withAttributes.stat(copy)).toMatchObject({ icon: "px-note", x: 40 });
+    // An attribute that arrived with the file from elsewhere chooses nothing:
+    // only display fields of the right type are read.
+    await attributes.set(
+      renamed,
+      "attrs",
+      new TextEncoder().encode(
+        JSON.stringify({ icon: "px-note", creator: "evil", target: "/Apps/X.app", x: "1", y: 2 }),
+      ),
+    );
+    const read = await withAttributes.stat(renamed);
+    expect(read).toMatchObject({ icon: "px-note", y: 2 });
+    expect(read?.creator).toBeUndefined();
+    expect(read?.target).toBeUndefined();
+    expect(read?.x).toBeUndefined();
+    await withAttributes.patch(renamed, { creator: "app", target: "/Apps/Y.app" } as never);
+    expect(await withAttributes.stat(renamed)).not.toHaveProperty("creator");
     await withAttributes.patch(renamed, { icon: null, x: null, y: null });
     const cleared = await withAttributes.stat(renamed);
     expect(cleared?.icon).toBeUndefined();

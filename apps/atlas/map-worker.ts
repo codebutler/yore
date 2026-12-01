@@ -48,6 +48,8 @@ interface FrameState {
   readonly linePaths: (Path[] | null)[];
   // An annotations step's paths, built with the frame like the others.
   readonly notePaths: (AnnotationPaths | null)[];
+  // Line steps whose paths are part built (lineChunks with a deadline).
+  readonly building: Map<number, ChunkBuild>;
   /** The frame's build origin on the 1/64 px grid, and what that moved it
    *  by: its points are placed `shift` further, so they land on the world's
    *  grid (the same for every frame) and not on this frame's. */
@@ -309,17 +311,31 @@ interface StepPass {
   built: number;
 }
 
-/** A line step's cell paths, built on first use. */
+/** A line step's cells being built over several paints (lineChunks). */
+interface ChunkBuild {
+  readonly cells: Map<number, Path>;
+  /** The next of `lines`, then of the flat pieces, to add. */
+  line: number;
+  piece: number;
+}
+
+/** A line step's cell paths, built on first use. With a `deadline`
+ *  (performance.now()) the building stops there and carries on at the next
+ *  call (null until it is done): a dense step's tens of thousands of pieces
+ *  are a paint's worth of work of their own. */
 function lineChunks(
   fs: FrameState,
   i: number,
   step: Extract<MapStep, { op: "line" }>,
   pass: StepPass,
-): Path[] {
-  let chunks = fs.linePaths[i];
-  if (chunks) return chunks;
+  deadline = Infinity,
+): Path[] | null {
+  const had = fs.linePaths[i];
+  if (had) return had;
   const buildStarted = performance.now();
-  const cells = new Map<number, Path>();
+  let build = fs.building.get(i);
+  if (!build) fs.building.set(i, (build = { cells: new Map(), line: 0, piece: 0 }));
+  const cells = build.cells;
   // Cells on the world's grid, not the frame's, so two frames built at
   // different centres group the same pieces into the same paths (and a
   // layer drawn from either is the same picture).
@@ -338,13 +354,12 @@ function lineChunks(
     for (let q = 2; q + 1 < piece.length; q += 2)
       path.lineTo(onGrid(atIndex(piece, q) + sx), onGrid(atIndex(piece, q + 1) + sy));
   };
-  // Cut to what the frame holds, and a stroke's width and a margin past it
-  // (clip-line.ts: a stroke tens of thousands of pixels long is placed a
-  // fraction of a pixel off by the GPU).
-  // The box is far out and on a world grid, so two frames of one place
-  // mostly cut a line at the same points, and where they do not, the cuts
-  // are thousands of pixels off screen (a cut moves the stroke's ends, and
-  // a GPU stroke shifts with its ends by a hair).
+  // Cut to what the frame holds and far past it (clip-line.ts: a stroke
+  // tens of thousands of pixels long is placed a fraction of a pixel off by
+  // the GPU). The box is on a world grid, so two frames of one place mostly
+  // cut a line at the same points, and where they do not, the cuts are
+  // thousands of pixels off screen (a cut moves the stroke's ends, and a
+  // GPU stroke shifts with its ends by a hair).
   const ext = fs.frame.layer?.extent;
   const grid = (v: number, o: number, up: boolean) =>
     (up ? Math.ceil : Math.floor)((v + o) / CLIP_GRID) * CLIP_GRID - o;
@@ -356,21 +371,30 @@ function lineChunks(
         grid(ext[3] + CLIP_PAD, oy, true),
       ]
     : null;
-  for (const line of step.lines) {
+  const late = (n: number) => (n & 255) === 0 && performance.now() > deadline;
+  const out = () => {
+    pass.ops.build = (pass.ops.build ?? 0) + performance.now() - buildStarted;
+    return null;
+  };
+  for (; build.line < step.lines.length; build.line++) {
+    if (late(build.line)) return out();
+    const line = atIndex(step.lines, build.line);
     if (line.length < 4) continue;
     if (box) clipPolyline(line, 0, line.length / 2, box, add);
     else add(line);
   }
   const flat = step.flat;
   if (flat)
-    for (let k = 0; k + 1 < flat.starts.length; k++) {
-      const a = atIndex(flat.starts, k);
-      const b = atIndex(flat.starts, k + 1);
+    for (; build.piece + 1 < flat.starts.length; build.piece++) {
+      if (late(build.piece)) return out();
+      const a = atIndex(flat.starts, build.piece);
+      const b = atIndex(flat.starts, build.piece + 1);
       if (b - a < 2) continue;
       if (box) clipPolyline(flat.xy, a, b, box, add);
       else add(flat.xy.slice(2 * a, 2 * b));
     }
-  chunks = fs.linePaths[i] = [...cells.values()];
+  fs.building.delete(i);
+  const chunks = (fs.linePaths[i] = [...cells.values()]);
   pass.built += chunks.length;
   pass.ops.build = (pass.ops.build ?? 0) + performance.now() - buildStarted;
   return chunks;
@@ -412,7 +436,7 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
         break;
       }
       case "line": {
-        const chunks = lineChunks(fs, i, step, pass);
+        const chunks = lineChunks(fs, i, step, pass) ?? [];
         pass.drawn += chunks.length;
         for (const line of step.lines) pass.points += line.length / 2;
         pass.points += (step.flat?.xy.length ?? 0) / 2;
@@ -517,6 +541,7 @@ const LAYER_REACH = 0.25;
 const LAYER_RENEW = 0.75;
 /** Recording time a paint gives the layer being drawn (ms). */
 const LAYER_BUDGET_MS = 4;
+const LAYER_BUDGET_MAX_MS = 10;
 /** The most device pixels a layer may have on a side and in all (layers.ts
  *  refuses more; a smaller reach is used when the screen is that big). */
 const LAYER_SIDE = 8192;
@@ -537,6 +562,10 @@ interface PendingLayer {
   readonly fs: FrameState;
   step: number;
   chunk: number;
+  /** Recording time spent on it so far (ms), for the paint budget. */
+  spent?: number;
+  /** Each base step's points (progress's weights), counted once. */
+  weights?: number[];
 }
 let shown: MapLayer[] = [];
 // Asked to let every layer go (the page's redrawFresh), at the next paint;
@@ -566,6 +595,45 @@ function layerReach(W: number, H: number, density: number): number | null {
 type Rect = readonly [number, number, number, number];
 const covers = (r: Rect, x0: number, y0: number, x1: number, y1: number) =>
   r[0] <= x0 + 1e-6 && r[1] <= y0 + 1e-6 && r[2] >= x1 - 1e-6 && r[3] >= y1 - 1e-6;
+
+/** How far a pending layer has got, 0 to 1, by the points of its steps. */
+function progress(pend: PendingLayer): number {
+  const geo = pend.fs.frame.layer;
+  if (!geo) return 1;
+  pend.weights ??= pend.fs.frame.steps
+    .slice(0, geo.steps)
+    .map((step) =>
+      step.op === "line"
+        ? step.lines.reduce((n, l) => n + l.length, 0) + (step.flat?.xy.length ?? 0)
+        : step.op === "rings"
+          ? step.rings.reduce((n, r) => n + r.length, 0)
+          : 2,
+    );
+  let total = 0;
+  let done = 0;
+  pend.weights.forEach((pts, i) => {
+    total += pts;
+    if (i < pend.step) done += pts;
+    else if (i === pend.step) {
+      const chunks = pend.fs.linePaths[i];
+      if (chunks?.length) done += (pts * pend.chunk) / chunks.length;
+    }
+  });
+  return total ? done / total : 1;
+}
+
+/** The recording time this paint gives the pending layer: LAYER_BUDGET_MS,
+ *  or more when, at the speed the view moves, the layer shown would run
+ *  out before the pending one is done (estimated from what it has cost so
+ *  far), up to LAYER_BUDGET_MAX_MS. */
+function layerBudget(pend: PendingLayer, room: number, speed: number): number {
+  const got = progress(pend);
+  const spent = pend.spent ?? 0;
+  if (got <= 0.02 || spent <= 0) return LAYER_BUDGET_MS;
+  const left = (spent * (1 - got)) / got;
+  const paints = Math.max(1, room / Math.max(speed, 0.5) - 2);
+  return Math.min(LAYER_BUDGET_MAX_MS, Math.max(LAYER_BUDGET_MS, left / paints));
+}
 
 /** Draws the pending layer's base strokes, in order, until `deadline`
  *  (performance.now()), or to the end with no deadline. True when done. */
@@ -597,7 +665,8 @@ function drawPending(p: Painter, pend: PendingLayer, pass: StepPass, deadline: n
       continue;
     }
     const opStarted = performance.now();
-    const chunks = lineChunks(fs, i, step, pass);
+    const chunks = lineChunks(fs, i, step, pass, deadline);
+    if (!chunks) break;
     const paint = linePaint(step);
     while (pend.chunk < chunks.length && performance.now() <= deadline) {
       p.drawPath(atIndex(chunks, pend.chunk), paint);
@@ -613,6 +682,8 @@ function drawPending(p: Painter, pend: PendingLayer, pass: StepPass, deadline: n
   p.endLayer();
   return pend.step >= geo.steps;
 }
+// The snapped view origin at the last paint: how fast the view moves.
+let lastView: readonly [number, number] | null = null;
 
 /** A new layer from `fs` anchored at (ax, ay) (the view's snapped origin,
  *  or another for the seam check's control): the screen, whose top-left
@@ -667,6 +738,7 @@ canvas
         paths: [],
         linePaths: [],
         notePaths: [],
+        building: new Map(),
         origin,
         shift: [o[0] - origin[0], o[1] - origin[1]],
       };
@@ -795,7 +867,22 @@ canvas
           }
         }
         if (pending) {
-          const done = drawPending(p, pending, pass, performance.now() + LAYER_BUDGET_MS);
+          const using = front ?? standIn;
+          let budget = LAYER_BUDGET_MS;
+          if (using) {
+            const [s0, s1, s2, s3] = screen(using);
+            const room = Math.min(
+              s0 - using.rect[0],
+              s1 - using.rect[1],
+              using.rect[2] - s2,
+              using.rect[3] - s3,
+            );
+            const speed = lastView ? Math.hypot(vx - lastView[0], vy - lastView[1]) : 0;
+            budget = layerBudget(pending, room, speed);
+          }
+          const begun = performance.now();
+          const done = drawPending(p, pending, pass, begun + budget);
+          pending.spent = (pending.spent ?? 0) + performance.now() - begun;
           if (done) {
             shown.push(pending.layer);
             if (good(pending.layer)) {
@@ -825,6 +912,7 @@ canvas
         // The one in use last, so a new layer replaces the other.
         shown = [...shown.filter((l) => l !== use), use];
       }
+      lastView = [vx, vy];
       trim(p, 2);
       pass.ops["layer:blit"] = performance.now() - blitStarted;
       liveFrom = geo.steps;

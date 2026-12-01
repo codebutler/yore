@@ -943,7 +943,13 @@ function flushWindowHostVisibility() {
   eachWindowHost(syncWindowHostVisibility);
 }
 
-function paintWindowHost(host: HostCanvas) {
+/**
+ * `backing` sizes the host's backing store just before it draws (the
+ * taskbar host, whose size follows the viewport — see paintScreenHost for
+ * why that must not happen in a resize handler). It is applied only when the
+ * paint goes ahead, so a frozen or hidden host keeps its bitmap.
+ */
+function paintWindowHost(host: HostCanvas, backing?: { width: number; height: number } | null) {
   const win = host._cbHostChild;
   // drawElementImage only accepts immediate children of this canvas. A
   // `win.remove()` that forgot to drop the host leaves an orphaned canvas
@@ -962,6 +968,7 @@ function paintWindowHost(host: HostCanvas) {
   if (win.style.visibility === "hidden" || !hostPresented(host)) return;
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
+  if (backing) syncBackingStore(host, backing.width, backing.height);
   // Identity context — any scaling lives in drawChild's coordinates.
   ctx.reset();
   try {
@@ -2142,13 +2149,6 @@ function taskbarHostFrame(): { left: number; top: number; width: number; height:
         : { left: vw - t, top: 0, width: t, height: vh };
 }
 
-/** Size the taskbar host's backing store to its frame. Called from the
- *  host's own paint (see paintScreenHost for why a resize must not). */
-function syncTaskbarBackingStore(host: HostCanvas) {
-  const frame = taskbarHostFrame();
-  if (frame) syncBackingStore(host, frame.width, frame.height);
-}
-
 function applyTaskbarHostFrame() {
   const host = _taskbarHost;
   const frame = taskbarHostFrame();
@@ -2183,11 +2183,12 @@ function adoptTaskbar(host: HostCanvas) {
     _taskbarDock = { edge: "bottom", thickness };
   }
   applyTaskbarHostFrame();
-  syncTaskbarBackingStore(barHost);
+  const frame = taskbarHostFrame();
+  if (frame) syncBackingStore(barHost, frame.width, frame.height);
 
+  // The frame follows the viewport; its backing store is sized in the paint.
   barHost.onpaint = () => {
-    syncTaskbarBackingStore(barHost);
-    paintWindowHost(barHost);
+    paintWindowHost(barHost, taskbarHostFrame());
   };
   watchContextLoss(barHost);
 

@@ -66,6 +66,32 @@ function join(parent: string, name: string): string {
   return parent === "/" ? `/${name}` : `${parent}/${name}`;
 }
 
+/** The Yore attribute holding a file's Yore-only fields (icon, desktop
+ *  position, creator, …) as JSON, where the volume keeps attributes. */
+const STORED_FIELDS = "attrs";
+/** Fields a real file states for itself, never stored. */
+const COMPUTED_FIELDS = new Set([
+  "id",
+  "parentId",
+  "type",
+  "name",
+  "path",
+  "parent",
+  "mime",
+  "size",
+  "modifiedAt",
+  "writable",
+  "body",
+  "blob",
+  "blobs",
+  "file",
+  "forks",
+]);
+
+function errorCode(error: unknown): unknown {
+  return typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
+}
+
 function inodeKey(stat: Pick<RealStat, "device" | "inode">): string {
   return `${String(stat.device)}:${String(stat.inode)}`;
 }
@@ -174,6 +200,45 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     });
   }
 
+  /** The Yore-only fields stored on `path`; none where the volume keeps no
+   *  attributes, the file has none, or they cannot be read. */
+  async function storedFields(path: string): Promise<Record<string, unknown>> {
+    if (!ops.attributes) return {};
+    try {
+      const bytes = await ops.attributes.get(path, STORED_FIELDS);
+      if (!bytes) return {};
+      const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /** Stores `partial`'s Yore-only fields on `path`, merged with those it has
+   *  (null or undefined removes one). A volume without attributes leaves them
+   *  out, as before; any other failure is the caller's error. */
+  async function storeFields(path: string, partial: FileRecord): Promise<void> {
+    const fields = Object.entries(partial).filter(([key]) => !COMPUTED_FIELDS.has(key));
+    if (!fields.length || !ops.attributes) return;
+    const next = new Map(Object.entries(await storedFields(path)));
+    for (const [key, value] of fields)
+      if (value === null || value === undefined) next.delete(key);
+      else next.set(key, value);
+    try {
+      if (next.size)
+        await ops.attributes.set(
+          path,
+          STORED_FIELDS,
+          new TextEncoder().encode(JSON.stringify(Object.fromEntries(next))),
+        );
+      else await ops.attributes.remove(path, STORED_FIELDS);
+    } catch (error) {
+      if (errorCode(error) !== "ENOTSUP") throw error;
+    }
+  }
+
   function idFor(stat: RealStat): string {
     const key = inodeKey(stat);
     return canonical.get(key) ?? `real:${key}`;
@@ -242,9 +307,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
     const writable = await ops.isWritable(path);
+    const stored = await storedFields(path);
     if (stat.kind === "directory")
-      return { id, type: "folder", name, path, parent: dirname(path), writable };
+      return { ...stored, id, type: "folder", name, path, parent: dirname(path), writable };
     return {
+      ...stored,
       id,
       type: "file",
       name,
@@ -551,14 +618,22 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       const to = join(dirname(path), partial.name);
       entry = await move(path, to);
     }
-    // Other fields (icon, desktop position, …) have nowhere to live on a
-    // real file; they are left out, as a host directory's are.
-    return entry;
+    // Other fields (icon, desktop position, …) live in a Yore attribute
+    // where the volume keeps them; elsewhere they are left out.
+    const at = entry.path ?? path;
+    await storeFields(at, partial);
+    return { ...entry, ...(await storedFields(at)), ...pickComputed(entry) };
   }
 
   /** Where a patch renames its file to, if it does. */
   function patchTarget(path: string, partial: FileRecord): string | null {
     return typeof partial.name === "string" ? join(dirname(path), partial.name) : null;
+  }
+
+  function pickComputed(entry: FileEntry): FileEntry {
+    return Object.fromEntries(
+      Object.entries(entry).filter(([key]) => COMPUTED_FIELDS.has(key)),
+    ) as FileEntry;
   }
 
   async function patch(path: string, partial: FileRecord) {
@@ -676,6 +751,14 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       for (const item of await ops.list(from))
         await copyInto(join(from, item.name), join(to, item.name));
     } else await ops.copy(from, to);
+    // A copy is a new file, with the original's Yore-only fields.
+    if (ops.attributes) {
+      const fields = await ops.attributes.get(from, STORED_FIELDS).catch(() => null);
+      if (fields)
+        await ops.attributes.set(to, STORED_FIELDS, fields).catch((error: unknown) => {
+          if (errorCode(error) !== "ENOTSUP") throw error;
+        });
+    }
   }
 
   async function copy(from: string, to: string): Promise<FileEntry> {

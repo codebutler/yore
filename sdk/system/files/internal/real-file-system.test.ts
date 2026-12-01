@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import type { RealFileOperations } from "../../../platform/real-files.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
@@ -748,4 +749,35 @@ test(
     }
   },
   WATCH_TIMEOUT,
+);
+
+const yoreAttributes = bunRealFileAttributes();
+(yoreAttributes ? test : test.skip)(
+  "Yore-only fields live in a Yore attribute: kept across saves and renames, copied, removable",
+  async () => {
+    const attributes = yoreAttributes;
+    if (!attributes) return;
+    const withAttributes = createRealFileSystem({
+      ops: {
+        ...bunRealFileOperations(scanInodePath(root), { attributes }),
+        homeDirectory: () => home,
+      },
+      appDataRoot: appData,
+    });
+    const path = join(home, "Documents", "note.txt");
+    await withAttributes.write(path, { type: "file", body: "one" });
+    const patched = await withAttributes.patch(path, { icon: "px-note", x: 40, y: 80 });
+    expect(patched).toMatchObject({ icon: "px-note", x: 40, y: 80, type: "file" });
+    await withAttributes.write(path, { type: "file", body: "two" });
+    await withAttributes.rename(path, join(home, "Documents", "renamed.txt"));
+    const renamed = join(home, "Documents", "renamed.txt");
+    expect(await withAttributes.stat(renamed)).toMatchObject({ icon: "px-note", x: 40, y: 80 });
+    const copy = join(home, "Documents", "copy.txt");
+    await withAttributes.copy(renamed, copy);
+    expect(await withAttributes.stat(copy)).toMatchObject({ icon: "px-note", x: 40 });
+    await withAttributes.patch(renamed, { icon: null, x: null, y: null });
+    const cleared = await withAttributes.stat(renamed);
+    expect(cleared?.icon).toBeUndefined();
+    expect(await attributes.list(renamed)).toEqual([]);
+  },
 );

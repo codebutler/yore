@@ -72,3 +72,54 @@ export function clipPolyline(
   }
   flush();
 }
+
+/** Cuts a polyline where it crosses a grid of `cell`-pixel squares whose
+ *  lines fall at multiples of `cell` after adding `ox`, `oy` (the world's
+ *  grid, for a frame at that offset), handing each run inside one square to
+ *  `emit` with the square's column and row. A long stroke becomes strokes
+ *  no longer than a square or two, cut at the same world points in every
+ *  frame. Pure. */
+export function splitOnGrid(
+  piece: readonly number[],
+  cell: number,
+  ox: number,
+  oy: number,
+  emit: (run: number[], col: number, row: number) => void,
+): void {
+  if (piece.length < 4) return;
+  const sq = (x: number, y: number): [number, number] => [
+    Math.floor((x + ox) / cell),
+    Math.floor((y + oy) / cell),
+  ];
+  let run: number[] = [piece[0] ?? 0, piece[1] ?? 0];
+  let [col, row] = sq(run[0] ?? 0, run[1] ?? 0);
+  for (let i = 2; i + 1 < piece.length; i += 2) {
+    const ax = piece[i - 2] ?? 0;
+    const ay = piece[i - 1] ?? 0;
+    const bx = piece[i] ?? 0;
+    const by = piece[i + 1] ?? 0;
+    // Where the segment crosses grid lines, in order along it.
+    const ts: number[] = [];
+    const cross = (a: number, b: number, o: number) => {
+      if (a === b) return;
+      const lo = Math.min(a, b) + o;
+      const hi = Math.max(a, b) + o;
+      for (let g = Math.floor(lo / cell) + 1; g * cell < hi; g++)
+        ts.push((g * cell - o - a) / (b - a));
+    };
+    cross(ax, bx, ox);
+    cross(ay, by, oy);
+    ts.sort((p, q) => p - q);
+    for (const t of ts) {
+      const x = ax + t * (bx - ax);
+      const y = ay + t * (by - ay);
+      run.push(x, y);
+      emit(run, col, row);
+      run = [x, y];
+      // The square past the crossing: a little further along the segment.
+      [col, row] = sq(ax + (t + 1e-9) * (bx - ax), ay + (t + 1e-9) * (by - ay));
+    }
+    run.push(bx, by);
+  }
+  if (run.length >= 4) emit(run, col, row);
+}

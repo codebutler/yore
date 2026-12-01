@@ -28,3 +28,14 @@ test("points a..b−1 of a longer list", () => {
   clipPolyline([0, 0, 1, 1, 2, 2, 50, 2], 1, 4, [0, 0, 10, 10], (p) => out.push(p));
   expect(out).toEqual([[1, 1, 2, 2, 10, 2]]);
 });
+
+test("splitOnGrid cuts a long stroke at grid lines into runs, each with its square", async () => {
+  const { splitOnGrid } = await import("./clip-line.ts");
+  const out: [number[], number, number][] = [];
+  splitOnGrid([10, 5, 250, 5, 250, 20], 100, 0, 0, (r, c, w) => out.push([r, c, w]));
+  expect(out).toEqual([
+    [[10, 5, 100, 5], 0, 0],
+    [[100, 5, 200, 5], 1, 0],
+    [[200, 5, 250, 5, 250, 20], 2, 0],
+  ]);
+});

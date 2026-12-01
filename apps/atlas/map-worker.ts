@@ -7,7 +7,7 @@
 // change repaints with no code here.
 
 import { atIndex } from "./must.ts";
-import { clipPolyline } from "./clip-line.ts";
+import { clipPolyline, splitOnGrid } from "./clip-line.ts";
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -39,6 +39,8 @@ interface FrameState {
   readonly frame: MapFrame;
   // The frame's paths, built on first use and kept while pans move them.
   readonly paths: (Path | null)[];
+  // A rings step's outline, cut to the clip box (ringOutline).
+  readonly outlines: (Path[] | null)[];
   // A line step's paths: one path per CELL-pixel screen cell its pieces
   // start in. One path per piece paid a native build and a draw for each of
   // thousands of road and river pieces (overlays@2x record p95 128 ms); one
@@ -311,6 +313,55 @@ interface StepPass {
   built: number;
 }
 
+/** Where a frame's strokes are cut (clip-line.ts): what the frame holds and
+ *  far past it, on a world grid. A stroke tens of thousands of pixels long
+ *  is placed a fraction of a pixel off by the GPU; on the grid, two frames
+ *  of one place mostly cut a line at the same points, and where they do
+ *  not, the cuts are thousands of pixels off screen (a cut moves a
+ *  stroke's ends, and a GPU stroke shifts with its ends by a hair). Null
+ *  for a frame with no extent (drawn whole, uncut). */
+function clipBox(fs: FrameState): [number, number, number, number] | null {
+  const ext = fs.frame.layer?.extent;
+  if (!ext) return null;
+  const [ox, oy] = fs.origin;
+  const grid = (v: number, o: number, up: boolean) =>
+    (up ? Math.ceil : Math.floor)((v + o) / CLIP_GRID) * CLIP_GRID - o;
+  return [
+    grid(ext[0] - CLIP_PAD, ox, false),
+    grid(ext[1] - CLIP_PAD, oy, false),
+    grid(ext[2] + CLIP_PAD, ox, true),
+    grid(ext[3] + CLIP_PAD, oy, true),
+  ];
+}
+
+/** A rings step's outline as small paths: each ring cut to the clip box,
+ *  then where it crosses the world's cells (clip-line.ts splitOnGrid), one
+ *  path per cell (the outline's caps are butt, so the cuts do not show). A state border is one stroke
+ *  thousands of pixels long; whole, it crossed the edge of every layer,
+ *  and the GPU drew it a level apart along its length in two layers at
+ *  different places (a swap showed a line flicker). The fill keeps the
+ *  whole rings. */
+function ringOutline(fs: FrameState, step: Extract<MapStep, { op: "rings" }>): Path[] {
+  const box = clipBox(fs);
+  const cells = new Map<number, Path>();
+  const [ox, oy] = fs.origin;
+  const add = (piece: readonly number[]) => {
+    splitOnGrid(piece, CELL, ox, oy, (run, col, row) => {
+      const key = col * 1e6 + row;
+      let path = cells.get(key);
+      if (!path) cells.set(key, (path = new Path()));
+      polyline(path, run, false, fs.shift);
+    });
+  };
+  for (const ring of step.rings) {
+    if (ring.length < 4) continue;
+    const closed = [...ring, atIndex(ring, 0), atIndex(ring, 1)];
+    if (box) clipPolyline(closed, 0, closed.length / 2, box, add);
+    else add(closed);
+  }
+  return [...cells.values()];
+}
+
 /** A line step's cells being built over several paints (lineChunks). */
 interface ChunkBuild {
   readonly cells: Map<number, Path>;
@@ -348,29 +399,28 @@ function lineChunks(
     return path;
   };
   const [sx, sy] = fs.shift;
-  const add = (piece: readonly number[]) => {
-    const path = cell(atIndex(piece, 0), atIndex(piece, 1));
+  const into = (path: Path, piece: readonly number[]) => {
     path.moveTo(onGrid(atIndex(piece, 0) + sx), onGrid(atIndex(piece, 1) + sy));
     for (let q = 2; q + 1 < piece.length; q += 2)
       path.lineTo(onGrid(atIndex(piece, q) + sx), onGrid(atIndex(piece, q + 1) + sy));
   };
-  // Cut to what the frame holds and far past it (clip-line.ts: a stroke
-  // tens of thousands of pixels long is placed a fraction of a pixel off by
-  // the GPU). The box is on a world grid, so two frames of one place mostly
-  // cut a line at the same points, and where they do not, the cuts are
-  // thousands of pixels off screen (a cut moves the stroke's ends, and a
-  // GPU stroke shifts with its ends by a hair).
-  const ext = fs.frame.layer?.extent;
-  const grid = (v: number, o: number, up: boolean) =>
-    (up ? Math.ceil : Math.floor)((v + o) / CLIP_GRID) * CLIP_GRID - o;
-  const box: [number, number, number, number] | null = ext
-    ? [
-        grid(ext[0] - CLIP_PAD, ox, false),
-        grid(ext[1] - CLIP_PAD, oy, false),
-        grid(ext[2] + CLIP_PAD, ox, true),
-        grid(ext[3] + CLIP_PAD, oy, true),
-      ]
-    : null;
+  // An opaque, solid stroke is cut where it crosses the cells, so no path
+  // runs far past its cell (a long stroke crossing a layer's edge was drawn
+  // a level apart in two layers at different places). A translucent one is
+  // not: its round caps would overlap at every cut and ink a darker dot; a
+  // dashed one would restart its dashes.
+  const cut = !step.dash && (step.alpha ?? 1) >= 1;
+  const add = (piece: readonly number[]) => {
+    if (cut)
+      splitOnGrid(piece, CELL, ox, oy, (run, col, row) => {
+        const key = col * 1e6 + row;
+        let path = cells.get(key);
+        if (!path) cells.set(key, (path = new Path()));
+        into(path, run);
+      });
+    else into(cell(atIndex(piece, 0), atIndex(piece, 1)), piece);
+  };
+  const box = clipBox(fs);
   const late = (n: number) => (n & 255) === 0 && performance.now() > deadline;
   const out = () => {
     pass.ops.build = (pass.ops.build ?? 0) + performance.now() - buildStarted;
@@ -432,7 +482,8 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
         if (step.fill) p.drawPath(path, fill(faded(INKS[step.fill], step.alpha)));
         // Width 0 is no outline (state lines off), not a hairline.
         if (step.width > 0)
-          p.drawPath(path, new Paint().stroke(step.width).color(faded(BORDER, step.alpha)));
+          for (const outline of (fs.outlines[i] ??= ringOutline(fs, step)))
+            p.drawPath(outline, new Paint().stroke(step.width).color(faded(BORDER, step.alpha)));
         break;
       }
       case "line": {
@@ -745,6 +796,7 @@ canvas
       current = {
         frame: data,
         paths: [],
+        outlines: [],
         linePaths: [],
         notePaths: [],
         building: new Map(),

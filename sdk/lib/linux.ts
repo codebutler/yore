@@ -31,7 +31,13 @@ import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
 import { ensureLinuxImage } from "../system/packages/internal/linux-channel.ts";
 import { readLocalStorage } from "../platform/storage.ts";
-import type { NixWasmMode } from "./linux/internal/mode.ts";
+import {
+  selectLinuxService,
+  type LinuxKernelService,
+  type LinuxActivity,
+} from "./linux/internal/service.ts";
+export type { LinuxKernelService } from "./linux/internal/service.ts";
+import type { LinuxEngineChoice, NixWasmMode } from "./linux/internal/mode.ts";
 import { lastGuestStatusLine } from "./linux/internal/boot-progress.ts";
 import { liveWriteSizes } from "../system/files/internal/open-write.ts";
 import { ninePVfs } from "../system/files/internal/ninep-vfs.ts";
@@ -149,14 +155,13 @@ export type LinuxBootProgress =
 /**
  * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => NixWasmMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
  */
-export function createKernelService(
-  opts: {
-    vfs?: typeof vfs & { mount: typeof mountBackend };
-    ctl?: CtlSeams;
-    mode?: () => NixWasmMode;
-    onBootProgress?: (progress: LinuxBootProgress) => void;
-  } = {},
-) {
+export interface KernelServiceOptions {
+  vfs?: typeof vfs & { mount: typeof mountBackend };
+  ctl?: CtlSeams;
+  mode?: () => NixWasmMode;
+  onBootProgress?: (progress: LinuxBootProgress) => void;
+}
+export function createKernelService(opts: KernelServiceOptions = {}) {
   let handle: NixSystemHandle | null = null;
   // nix-wasm#10 option 3 (#66, nix-wasm#60 Phase 2): the /Ctl desktop-control
   // bridge rides AF_VSOCK (virtio-vsock) — the standard host↔guest socket. The
@@ -307,12 +312,7 @@ export function createKernelService(
   // bytes, from the closure store's lazy blob fetch) then 'preparing' (the opaque
   // stream+compile tail, closed by the host's on_module_cached). null = idle.
   /** @type {{ tool: string, loaded: number, total: number, phase: 'download'|'preparing' } | null} */
-  let activity: {
-    tool: string;
-    loaded: number;
-    total: number;
-    phase: "download" | "preparing";
-  } | null = null;
+  let activity: LinuxActivity = null;
   /** @type {Set<(a: typeof activity) => void>} */
   const activityListeners: Set<(a: typeof activity) => void> = new Set();
   const emitActivity = () => {
@@ -1191,4 +1191,27 @@ export function createKernelService(
     ensureWaylandProxy,
     launchGuestApp,
   };
+}
+
+export function createLinuxService(
+  opts: KernelServiceOptions & { engine: () => LinuxEngineChoice },
+): LinuxKernelService {
+  return selectLinuxService(opts.engine, (choice) => {
+    // The Debian service will replace this temporary NOMMU fallback.
+    const kernel = createKernelService({
+      ...opts,
+      mode: () => (choice === "debian" ? "nommu" : choice),
+    });
+    return {
+      ...kernel,
+      ensureBooted: async () => {
+        await kernel.ensureBooted();
+      },
+      openConsole: () => kernel.openConsole(),
+      reset: ({ deleteHome }) => kernel.resetLinux({ keepHome: !deleteHome }),
+      rollback: async () => {
+        await kernel.rollbackLinux();
+      },
+    };
+  });
 }

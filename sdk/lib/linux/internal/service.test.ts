@@ -1,0 +1,66 @@
+import { expect, test } from "bun:test";
+import type { LinuxEngineChoice } from "./mode.ts";
+import { selectLinuxService, type LinuxKernelService } from "./service.ts";
+
+function fixture() {
+  let choice: LinuxEngineChoice = "debian";
+  const events: string[] = [];
+  const service = selectLinuxService(
+    () => choice,
+    (engine): LinuxKernelService => {
+      const record = (action: string) => {
+        events.push(engine + " " + action);
+        return Promise.resolve();
+      };
+      return {
+        ensureBooted: () => record("boot"),
+        openConsole: () => Promise.reject(new Error("unused")),
+        shutdown: async () => {
+          await record("shutdown");
+          await record("stopped");
+        },
+        reset: ({ deleteHome }) => record(String(deleteHome)),
+        rollback: engine === "debian" ? undefined : () => record("rollback"),
+        isBooted: () => false,
+        isStarting: () => false,
+        hasFreeConsole: () => true,
+        onActivity: () => () => {},
+        flushCachedDiskOnPageHide() {},
+        launchGuestApp() {},
+      };
+    },
+  );
+  return {
+    service,
+    events,
+    switchEngine() {
+      choice = "mmu";
+    },
+  };
+}
+
+test("routes to the chosen engine", async () => {
+  const f = fixture();
+  await f.service.ensureBooted();
+  expect(f.events).toEqual(["debian boot"]);
+});
+test("switching engine shuts down the live one before booting the other", async () => {
+  const f = fixture();
+  await f.service.ensureBooted();
+  f.switchEngine();
+  await f.service.ensureBooted();
+  expect(f.events).toEqual(["debian boot", "debian shutdown", "debian stopped", "mmu boot"]);
+});
+test("rollback is undefined when the inner service lacks it", async () => {
+  const f = fixture();
+  expect(f.service.rollback).toBeUndefined();
+  f.switchEngine();
+  await f.service.rollback?.();
+  expect(f.events).toContain("mmu rollback");
+});
+test("reset passes deleteHome through", async () => {
+  const f = fixture();
+  await f.service.reset({ deleteHome: true });
+  await f.service.reset({ deleteHome: false });
+  expect(f.events).toEqual(["debian true", "debian false"]);
+});

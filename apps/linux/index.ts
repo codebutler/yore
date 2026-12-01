@@ -21,7 +21,7 @@ import * as vfs from "../../sdk/system/files.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
-import { createKernelService } from "../../sdk/lib/linux.ts";
+import { createLinuxService } from "../../sdk/lib/linux.ts";
 import { presentLinuxBootProgress } from "../../sdk/lib/linux/internal/boot-progress.ts";
 import {
   collectApplications,
@@ -48,8 +48,6 @@ interface DesktopFileEntry {
 
 export function create() {
   let selectedMode = loadLinuxMode();
-  // The Debian engine is pending, so use NOMMU until the engine selector lands.
-  const nixWasmMode = (): NixWasmMode => (selectedMode === "debian" ? "nommu" : selectedMode);
   let bootToast: ReturnType<typeof notifyProgress> | null = null;
 
   function onBootProgress(progress: Parameters<typeof presentLinuxBootProgress>[0]) {
@@ -97,9 +95,9 @@ export function create() {
     setClipboard: (s: string) => copyText(s),
     notify: (s: string) => notify(s, { title: "Linux" }),
   };
-  const kernel = createKernelService({
+  const kernel = createLinuxService({
     ctl,
-    mode: nixWasmMode,
+    engine: () => selectedMode,
     onBootProgress,
   });
 
@@ -115,7 +113,7 @@ export function create() {
       notify("Linux is still starting. Switch modes after startup completes.", { title: "Linux" });
       return;
     }
-    if (kernel.isBooted() && mode !== nixWasmMode()) {
+    if (kernel.isBooted()) {
       const ok = await confirmDialog(
         `Switching to ${linuxModeLabel(mode)} will shut down Linux and end all guest processes.`,
         { title: "Switch Linux Mode", okLabel: "Shut Down & Switch", cancelLabel: "Cancel" },
@@ -132,7 +130,7 @@ export function create() {
     const item = (mode: NixWasmMode, label: string) =>
       new Menu(label)
         .indicator("radio")
-        .checked(nixWasmMode() === mode)
+        .checked(selectedMode === mode)
         .onClick(() => void selectMode(mode));
     return [item("mmu", "MMU (virtual memory + fork)"), item("nommu", "NOMMU")];
   }
@@ -195,7 +193,7 @@ export function create() {
     });
     tray.onClick(TRAY_ID, openTrayMenu);
     tray.onContextMenu(TRAY_ID, openTrayMenu);
-    registerService(TRAY_ID, { isActive: kernel.isBooted });
+    registerService(TRAY_ID, { isActive: () => kernel.isBooted() });
   }
 
   // ── Guest app launcher (issue #472) ────────────────────────────────────
@@ -275,7 +273,9 @@ export function create() {
     applications.onOpen(() => {
       void applicationItems().then((items) => applications.replaceItems(items));
     });
-    const mode = new Menu(`Memory Mode: ${linuxModeLabel(nixWasmMode())}`);
+    const mode = new Menu(
+      `Memory Mode: ${selectedMode === "debian" ? "Debian" : linuxModeLabel(selectedMode)}`,
+    );
     mode.onOpen(() => mode.replaceItems(modeItems()));
     openMenu(
       {
@@ -284,7 +284,9 @@ export function create() {
           applications,
           mode,
           new Menu().separator(),
-          new Menu("Roll Back Linux…").onClick(() => void rollbackLinux()),
+          ...(kernel.rollback
+            ? [new Menu("Roll Back Linux…").onClick(() => void rollbackLinux())]
+            : []),
           new Menu("Reset Linux…").onClick(() => void resetLinux()),
           new Menu("Shut Down Linux").onClick(() => void shutDownLinux()),
         ]),
@@ -314,7 +316,7 @@ export function create() {
     );
     if (!ok) return;
     try {
-      await kernel.resetLinux({ keepHome: true });
+      await kernel.reset({ deleteHome: false });
       notify("Linux reset — next start installs from the selected image.", { title: "Linux" });
     } catch (error) {
       console.error("[linux] reset failed", error);
@@ -330,8 +332,9 @@ export function create() {
     );
     if (!ok) return;
     try {
-      const selected = await kernel.rollbackLinux();
-      notify(`Linux generation ${String(selected.generation)} will start on the next boot.`, {
+      if (!kernel.rollback) return;
+      await kernel.rollback();
+      notify("The previous Linux generation will start on the next boot.", {
         title: "Linux",
       });
     } catch (error) {
@@ -368,7 +371,8 @@ export function create() {
   async function launchGuestApp(cmd: string) {
     ensureTray();
     try {
-      await kernel.launchGuestApp(cmd);
+      // The selector forwards completion from engines that launch asynchronously.
+      await (kernel.launchGuestApp as (cmd: string) => void | Promise<void>).call(kernel, cmd);
     } catch (e) {
       console.error("[linux] launchGuestApp failed", e);
       const msg = e instanceof Error ? e.message : String(e);

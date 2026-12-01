@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-01T16:39:00Z</updated>
+  <updated>2026-12-01T17:54:19Z</updated>
+  <entry>
+    <title>Files that die when you rename them</title>
+    <id>2026-12-01-files-that-die-when-renamed</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-files-that-die-when-renamed.md"/>
+    <published>2026-12-01T17:54:19Z</published>
+    <updated>2026-12-01T17:54:19Z</updated>
+    <category term="yorefs"/>
+    <category term="storage"/>
+    <category term="opfs"/>
+    <category term="indexeddb"/>
+    <category term="recovery"/>
+    <category term="testing"/>
+    <summary>The first slice of YoreFS on a real file tree: a storage adapter that keeps names and bytes in a literal tree and everything else in a metadata store, shaped by two surprises from a ten-minute Chrome probe and checked by killing the store at every mutation point.</summary>
+    <link rel="related" href="paseo://agent/82bab8bc-fde9-48b9-ba4a-45ff16149abd" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-files-that-die-when-renamed.md"/>
+  </entry>
   <entry>
     <title>Which Lambert puts Marseille in Marseille?</title>
     <id>2026-12-01-atlas-france-lambert</id>

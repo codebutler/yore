@@ -54,13 +54,30 @@ describe("TiledSource", () => {
     src.refresh(512, 512, view(-72.7, 41.7), 0.5);
     for (const e of src.cache.values()) {
       e.state = "done";
-      e.data = { land: [], water: [], rivers: [], roads: [], rail: [], cities: [] };
+      e.data = {
+        land: [],
+        water: [],
+        rivers: [],
+        roads: [],
+        rail: [],
+        boundaries: [
+          {
+            pts: [
+              [-72.7, 41.7],
+              [-72.69, 41.71],
+            ],
+          },
+        ],
+        cities: [],
+      };
     }
     src.refresh(512, 512, view(-72.7, 41.7), 0.5);
     expect(src.signature).not.toBe("");
+    expect(src.boundaries.length).toBeGreaterThan(0);
     // Across the country, nothing loaded yet: the old set is not kept.
     src.refresh(512, 512, view(-120, 38), 0.5);
     expect(src.signature).toBe("");
+    expect(src.boundaries).toEqual([]);
   });
 });
 

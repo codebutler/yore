@@ -260,6 +260,7 @@ interface AtlasData {
   /** Built-in map towns (us.json), ranked 0 (biggest) to 8. */
   towns?: TownFeature[];
   tiled?: TiledSource;
+  boundaryTiles?: TiledSource & { boundaries: LineFeature[] };
   overlays?: OverlayRec[];
 }
 interface SourceRow {
@@ -871,6 +872,10 @@ export function mountAtlasEngine(
             ferries: ds.roads.some((r) => r.type === "Ferry Route"),
           },
     );
+    if (ds.boundaryTiles)
+      ds.boundaryTiles.onLoad = () => {
+        if (data === ds) scheduleDraw("tile");
+      };
     if (ds.tiled)
       ds.tiled.onLoad = () => {
         scheduleDraw("tile");
@@ -959,6 +964,7 @@ export function mountAtlasEngine(
       d.edition ?? "base",
       parallel,
       d.tiled?.signature ?? "",
+      d.boundaryTiles?.signature ?? "",
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
       // A year's history draws differently: rebuilt, never panned.
       hasHistory(d) ? historyYear : null,
@@ -1011,6 +1017,7 @@ export function mountAtlasEngine(
     // Streamed editions (the street store): refresh the visible-tile set for
     // this view — collects loaded tiles into data.tiled.roads/.cities and
     // lazy-loads the rest (which trigger a redraw as they arrive).
+    if (layers.stateLines && view.scale > 350) d.boundaryTiles?.refresh(W, H, unproject, MARGIN);
     if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN, factor);
     // Streamed overlays (terrain, hydro, future datasets): refresh each for
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
@@ -1030,6 +1037,7 @@ export function mountAtlasEngine(
     const tiled = d.tiled;
     // Every source that held an answer back shows it in a rebuild (no short-circuit).
     const holders = [
+      ...(d.boundaryTiles?.adoptHeld ? [() => d.boundaryTiles?.adoptHeld?.() ?? false] : []),
       ...(tiled?.adoptHeld ? [() => tiled.adoptHeld?.() ?? false] : []),
       ...(d.overlays ?? []).flatMap((o) => {
         const src = o.src;
@@ -1200,6 +1208,13 @@ export function mountAtlasEngine(
       for (const co of d.counties) drawRings(co.rings, null, 0.4);
     }
 
+    if (layers.stateLines && view.scale > 350 && d.boundaryTiles)
+      steps.push({
+        op: "line",
+        ink: "ink",
+        width: 0.4,
+        lines: d.boundaryTiles.boundaries.map((line) => linePoints(line.pts)),
+      });
     stage("backdrop");
     // lakes/waterbodies punch water back through the land — the coarse world +
     // finer US lakes for context, then EVERY overlay's water polygons on top

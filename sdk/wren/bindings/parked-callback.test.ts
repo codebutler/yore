@@ -8,6 +8,11 @@ import { defineService, implement, method, type WrenCallback } from "./index.ts"
 import { emitWren, reachable } from "./emit-wren.ts";
 import { t } from "./types.ts";
 
+/** Resume a parked call; a synchronous answer or throw becomes a promise. */
+async function resume(binding: HostBindings, ticket: string): Promise<string> {
+  return strictFixture(binding.methods[RESUME], "expected binding.methods[RESUME]")(ticket);
+}
+
 for (const outcome of ["resolve", "reject", "outer first"] as const) {
   test(`an enclosing resume gap survives nested ${outcome}`, async () => {
     const queued: string[] = [];
@@ -28,10 +33,7 @@ for (const outcome of ["resolve", "reject", "outer first"] as const) {
       if (outcome === "outer first") outer.resolve('"outer"');
       if (outcome === "reject") inner.reject(new Error("inner failed"));
       else inner.resolve('"inner"');
-      const result = await strictFixture(
-        binding.methods[RESUME],
-        "expected binding.methods[RESUME]",
-      )(JSON.stringify(b.__wren_resume)).then(
+      const result = await resume(binding, JSON.stringify(b.__wren_resume)).then(
         (value) => value,
         (error: unknown) => error,
       );
@@ -58,10 +60,9 @@ for (const outcome of ["resolve", "reject", "outer first"] as const) {
           "expected binding.methods[RESUME]",
         )(JSON.stringify(a.__wren_resume)),
       ).toBe('"outer"');
-      const stale = await strictFixture(
-        binding.methods[RESUME],
-        "expected binding.methods[RESUME]",
-      )(JSON.stringify(a.__wren_resume)).catch((error: unknown) => error);
+      const stale = await resume(binding, JSON.stringify(a.__wren_resume)).catch(
+        (error: unknown) => error,
+      );
       expect(stale).toBeInstanceOf(Error);
       if (!(stale instanceof Error)) throw new Error("Expected stale ticket rejection");
       expect(stale.message).toBe("wren bindings: nothing is waiting on that call.");
@@ -99,10 +100,7 @@ test("ending nested resume gaps requeues every undelivered callback once in fire
     outer.resolve("null");
     inner.resolve("null");
     for (const ticket of [a.__wren_resume, b.__wren_resume]) {
-      const stale = await strictFixture(
-        binding.methods[RESUME],
-        "expected binding.methods[RESUME]",
-      )(JSON.stringify(ticket)).catch((error: unknown) => error);
+      const stale = await resume(binding, JSON.stringify(ticket)).catch((error: unknown) => error);
       expect(stale).toBeInstanceOf(Error);
       if (!(stale instanceof Error)) throw new Error("Expected stale ticket rejection");
       expect(stale.message).toBe("wren bindings: nothing is waiting on that call.");

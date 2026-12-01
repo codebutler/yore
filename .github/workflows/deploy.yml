@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: vars.YORE_DISABLE_GITHUB_PAGES != 'true'
     runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - uses: actions/checkout@v4.2.2

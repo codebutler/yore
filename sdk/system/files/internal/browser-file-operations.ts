@@ -146,7 +146,13 @@ export async function adoptVerifiedFile(
   },
 ): Promise<FileEntry | null> {
   if (!("adoptVerifiedHandle" in browserUserFs)) return null;
-  if (path !== "/Home" && !path.startsWith("/Home/")) return null;
+  // Only where /Home itself owns the path: a volume mounted inside /Home (a
+  // package directory placed elsewhere) routes its own writes.
+  // The same first match the dispatcher routes a write by.
+  const owner = browserFileSystem
+    .listMounts()
+    .find((mount) => path === mount.path || path.startsWith(`${mount.path}/`));
+  if (owner?.path !== "/Home") return null;
   const movable = options.handle as FileSystemFileHandle & { move?: unknown };
   if (typeof movable.move !== "function") return null;
   const record = await browserUserFs.adoptVerifiedHandle(

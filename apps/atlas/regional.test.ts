@@ -1,3 +1,4 @@
+import { yearMaps, editionRoutes, hasStreetFiles } from "./editions.ts";
 import { expect, test } from "bun:test";
 import { hitAnnotation } from "./annotations.ts";
 import { readStreetNames } from "./dataset-json.ts";
@@ -65,4 +66,12 @@ test("a disc cannot move a street outside its reported extent", () => {
       { name: "Damrak", district: "NL", lon: 4.8956, lat: 52.3758, extent: [-80, 30, -70, 40] },
     ]),
   ).toThrow();
+});
+
+test("world transport has its own year, name index and no directions", () => {
+  const id = "atlas-world-1985";
+  expect(yearMaps(1985, "world").map((e) => e.id)).toEqual([id]);
+  expect(yearMaps(1985, "europe")).toEqual([]);
+  expect(editionRoutes(id)).toBe(false);
+  expect(hasStreetFiles(id)).toBe(false);
 });

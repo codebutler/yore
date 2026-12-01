@@ -300,7 +300,7 @@ function append(out: [number, number][], pts: [number, number][]): void {
 
 // ---------------------------------------------------------------- points in states
 
-function inRings(rings: [number, number][][], x: number, y: number): boolean {
+export function inRings(rings: [number, number][][], x: number, y: number): boolean {
   let inside = false;
   for (const ring of rings)
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

@@ -39,8 +39,8 @@ describe("the edition catalog", () => {
         expect(getPackage(e.id)).toMatchObject({
           channel: true,
           isoName: e.id + ".iso",
-          title: "Atlas Europe 2005",
-          volumeName: "Atlas EUR 2005",
+          title: "Atlas " + e.label,
+          volumeName: e.region === "world" ? "Atlas World 1985" : "Atlas EUR 2005",
         });
         continue;
       }

@@ -61,6 +61,7 @@ function overlaysLine(year: number, st: DiscStatus | null): string {
 /** What an edition's map can do, in one line. `directions` false means an
  *  installed disc built before routing data. */
 export function supportsLine(e: EditionSpec, directions?: boolean): string {
+  if (e.kind === "vmap0") return "Roads by class, railways and named places";
   if (directions === false && !e.region) return "Streets; directions use the built-in highways";
   if (e.detail === "major")
     return `Major roads only, ${e.routable ? "with directions" : "no directions"}`;

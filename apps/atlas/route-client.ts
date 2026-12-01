@@ -129,8 +129,12 @@ export interface RouteClient {
 }
 
 /** What an edition routes on: Detailed's routing roads (a gzipped JSON
- *  Blob), a TIGER disc's files, or null when its disc has none. */
-export type EditionData = { kind: "ne"; roads: Blob } | { kind: "tiger"; files: TigerFiles } | null;
+ *  Blob), a street disc's files, or a transport disc's place index. */
+export type EditionData =
+  | { kind: "places"; places: Blob; bbox: [number, number, number, number] }
+  | { kind: "ne"; roads: Blob }
+  | { kind: "tiger"; files: TigerFiles }
+  | null;
 
 /** An edition's data for the worker; never asked for "base", whose roads
  *  the worker fetches. */
@@ -254,7 +258,9 @@ export function createRouteClient(
               ? "none"
               : data.kind === "ne"
                 ? `${String(data.roads.size)} B`
-                : `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`,
+                : data.kind === "places"
+                  ? "edition places"
+                  : `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
           if (worker === w)

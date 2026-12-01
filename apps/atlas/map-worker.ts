@@ -536,9 +536,12 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
 /** How far a layer reaches past each edge of the screen: a quarter of the
  *  screen's longer side, both ways. */
 const LAYER_REACH = 0.25;
-/** Begin the next layer once the view is within this fraction of the
- *  reach of the shown layer's edge. */
-const LAYER_RENEW = 0.75;
+/** Begin the next layer once the shown one's room past the screen falls
+ *  below this fraction of the reach (soon: a layer takes many paints). */
+const LAYER_RENEW = 0.9;
+/** The reach of a layer drawn whole because the background one is not
+ *  ready (px): the screen and a few moves. */
+const LAYER_FALLBACK_REACH = 24;
 /** Recording time a paint gives the layer being drawn (ms). */
 const LAYER_BUDGET_MS = 4;
 const LAYER_BUDGET_MAX_MS = 10;
@@ -814,24 +817,28 @@ canvas
       const recordWhole = (): MapLayer => {
         const again = freshAnchor;
         freshAnchor = null;
-        if (!pending || !showsScreen(pending.layer)) {
-          if (pending) p.dropLayer(pending.layer.name);
-          pending = {
-            // The seam check's control: the layer that was shown, drawn
-            // again whole from this frame, at its place and size.
-            layer:
-              again && showsScreen(again)
-                ? { ...again, name: `map${String(++layerSerial)}`, key: geo.key }
-                : newLayer(fs, vx, vy, 0, 0, reach, W, H),
-            fs,
-            step: 0,
-            chunk: 0,
-          };
+        // A layer half drawn in the background that would cover the screen
+        // and is mostly done is finished now.
+        if (pending && showsScreen(pending.layer) && progress(pending) >= 0.5) {
+          drawPending(p, pending, pass, Infinity);
+          const made = pending.layer;
+          shown.push(made);
+          pending = null;
+          shownAs.use = "record";
+          return made;
         }
-        drawPending(p, pending, pass, Infinity);
-        const made = pending.layer;
+        // Otherwise the screen alone, drawn whole: what a paint cost before
+        // there were layers, so running out of layer (a pan faster than the
+        // next one is drawn) costs what every paint did, not a big layer's
+        // worth. The background layer carries on; the full reach comes with
+        // it. The seam check's control redraws the shown layer as it was.
+        const made = (
+          again && showsScreen(again)
+            ? { ...again, name: `map${String(++layerSerial)}`, key: geo.key }
+            : newLayer(fs, vx, vy, 0, 0, pending ? LAYER_FALLBACK_REACH : reach, W, H)
+        ) satisfies MapLayer;
+        drawPending(p, { layer: made, fs, step: 0, chunk: 0 }, pass, Infinity);
         shown.push(made);
-        pending = null;
         shownAs.use = "record";
         return made;
       };

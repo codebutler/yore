@@ -1024,6 +1024,13 @@ async function seamCheck(cdp) {
       });
     })()`)
   );
+  // The view's last move painted (the layer may still be half drawn).
+  await cdp.eval(`(async () => {
+    const e = ${ENGINE};
+    const t = performance.now();
+    while (!e.drawSettled(false) && performance.now() - t < 5000)
+      await new Promise((r) => requestAnimationFrame(r));
+  })()`);
   const beforeSwap = await captureMap(cdp);
   await settleMap(cdp);
   await record(

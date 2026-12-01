@@ -415,9 +415,10 @@ export interface AtlasEngine {
   /** Paints the worker drew without the map's base layer (for checks: a
    *  frame with a layer spec should never be painted without it). */
   baselessPaints(): number;
-  /** True when every frame posted has been painted and the worker is not
-   *  still drawing a layer: what is shown is what the view will show. */
-  drawSettled(): boolean;
+  /** True when every frame posted has been painted and (unless `layers` is
+   *  false) the worker is not still drawing a layer: what is shown is what
+   *  the view will show. */
+  drawSettled(layers?: boolean): boolean;
   /** Renames a pushpin by id ("Rename Pushpin"). */
   renamePin(id: string, label: string): void;
   /** Removes a pushpin by id ("Remove Pushpin"). */
@@ -2745,8 +2746,8 @@ export function mountAtlasEngine(
   function baseKey(): string {
     return data ? baseSignature(data, size.width, size.height) : "";
   }
-  function drawSettled(): boolean {
-    return queue.outstanding() === 0 && !layerBusy;
+  function drawSettled(layers = true): boolean {
+    return queue.outstanding() === 0 && !(layers && layerBusy);
   }
 
   // ---- the overview ---------------------------------------------------------

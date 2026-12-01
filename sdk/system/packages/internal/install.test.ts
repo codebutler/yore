@@ -240,6 +240,65 @@ test("checksum mismatch then cancel: rejects with CancelError, nothing written",
   expect(wrote).toBe(false);
 });
 
+test("an update keeps its old mount until verified bytes commit to the VFS", async () => {
+  const events: string[] = [];
+  const old = { id: "old", path: "/old.iso", pkgVersion: 1 };
+  const deps = baseDeps({
+    stat: () => Promise.resolve(old),
+    stageDisc: (_download, _signal, progress, publish) => {
+      progress(3);
+      return publish(new Blob(["iso"]));
+    },
+    write: () => {
+      events.push("write rejected");
+      return Promise.reject(new Error("quota"));
+    },
+    unmountExisting: () => events.push("eject"),
+    mountIso: () => {
+      events.push("mount");
+      return Promise.resolve("/Discs/Test");
+    },
+  });
+  const failure = await installCore(ENTRY, deps).catch((reason: unknown) => reason);
+  expect(failure).toBeInstanceOf(CancelError);
+  expect(events).toEqual(["write rejected"]);
+  deps.write = () => {
+    events.push("committed");
+    return Promise.resolve(old);
+  };
+  await installCore(ENTRY, deps);
+  expect(events).toEqual(["write rejected", "committed", "eject", "mount"]);
+});
+
+test("Cancel can stop a verified download until publication starts", async () => {
+  const controller = new AbortController();
+  const deps = baseDeps({
+    mkdirp: () =>
+      fixturePromise(() => {
+        controller.abort();
+      }),
+  });
+  deps.ui.begin = () => Promise.resolve({ signal: controller.signal });
+  const write = spyOn(deps, "write");
+  const result = await installCore(ENTRY, deps).catch((reason: unknown) => reason);
+  expect(result).toBeInstanceOf(CancelError);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test("closing Setup after publication begins lets the committed disc mount", async () => {
+  const controller = new AbortController();
+  const deps = baseDeps();
+  deps.ui.begin = () =>
+    Promise.resolve({
+      signal: controller.signal,
+      beginPublishing() {
+        controller.abort();
+      },
+    });
+  expect(await installCore(ENTRY, deps)).toBe("/Discs/Sample Disc");
+  expect(controller.signal.aborted).toBe(true);
+});
+
 test("stale version: goes straight to update (no confirm screen), unmount + fetch + write + mount", async () => {
   let unmountCalledWith: string | null = null;
   let fetched = false;

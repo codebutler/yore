@@ -176,9 +176,12 @@ export function create(context: AppFactoryContext) {
           next: { enabled: false },
           cancel: { enabled: true },
         });
-        // Cancel (or the close box) aborts the in-flight download.
+        // Cancel (or the close box) aborts the in-flight download and closes
+        // the window, which frees the app for another install.
+        const cancelled = session;
         void view.awaitClick({ cancel: "cancel" }).then(() => {
           controller.abort();
+          closeSession(cancelled);
         });
         return { signal: controller.signal };
       },

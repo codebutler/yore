@@ -601,3 +601,13 @@ test("independent creates overlap; reads of their folder wait for their files", 
   for (const [name, body] of names) expect(body).toBe(`note ${String(name).slice(1, -4)}`);
   expect((await fs.list("/Bulk")).length).toBe(8);
 });
+
+test("an empty path segment names nothing, as in the IndexedDB store", async () => {
+  const { fs } = open(newDisk());
+  await fs.init();
+  await fs.mkdir("/Docs");
+  expect(fs.write("/Docs//n.txt", { type: "note", body: "x" })).rejects.toThrow("ENOENT");
+  await Promise.resolve();
+  expect(await fs.stat("/Docs/")).toBeNull();
+  expect((await fs.list("/Docs")).length).toBe(0);
+});

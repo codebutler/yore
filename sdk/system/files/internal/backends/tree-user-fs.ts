@@ -866,6 +866,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
     async function getChild(parentId: string | null, name: string): Promise<UserRecord | null> {
       check();
+      // No item is named "" (a doubled slash): never the folder itself.
+      if (!name || name === "." || name === "..") return null;
       for (const put of puts.values())
         if (put.parentId === parentId && put.name === name) return put;
       if (parentId === null) return null;

@@ -4,9 +4,9 @@
 // synchronous access handle, so an append writes in place. Where sync
 // handles are missing the writes fall back to `createWritable`.
 //
-// A replacement is atomic: the bytes go to a private temporary file that
-// then moves over the target. Files under `private/stage/` are written in
-// place — nothing reads them until an intent publishes them.
+// A replacement is atomic: `createWritable` writes a swap file and swaps it
+// in on close. Appends go through the writer worker's sync access handle,
+// in place.
 //
 // Debug: localStorage["yore.files.opfsDebug"]="1" → `[vfs-opfs]` lines,
 // including which write path this browser got (once).
@@ -21,7 +21,6 @@ function dbg(...args: unknown[]) {
 }
 
 const WRITE_WORKER_URL = new URL("./opfs-write-worker.ts", import.meta.url);
-const STAGE_PREFIX = "private/stage/";
 const LIST_CONCURRENCY = 16;
 
 type WriteRequest = OpfsWriteRequest extends infer R
@@ -165,7 +164,6 @@ export function createOpfsTree(
   rootPath: readonly string[],
   writer: OpfsWriter,
 ): ByteTree {
-  let temps = 0;
   // Every change to the tree passes through here (one owner per profile), so
   // handles and stats can be cached and invalidated exactly.
   const dirs = new Map<string, FileSystemDirectoryHandle>([["", root]]);
@@ -259,17 +257,21 @@ export function createOpfsTree(
     async write(path, data, options) {
       forget(path);
       const parts = segments(path);
-      if (options?.append || path.startsWith(STAGE_PREFIX)) {
-        await writer.write([...rootPath, ...parts], data, options?.append ?? false);
+      if (options?.append) {
+        // In place, through a sync access handle (no copy of the file).
+        await writer.write([...rootPath, ...parts], data, true);
         return;
       }
-      // A replacement lands whole: write a private temporary, then move it.
-      const temp = `${STAGE_PREFIX}.w-${String(Date.now())}-${String(++temps)}`;
-      await writer.write([...rootPath, ...segments(temp)], data, false);
+      // createWritable writes a swap file and swaps it in on close: the
+      // replacement lands whole, with no temporary of our own to move.
+      const { dir: parent, name } = await parentOf(path);
+      const file = await parent.getFileHandle(name, { create: true });
+      const stream = await file.createWritable({ keepExistingData: false });
       try {
-        await tree.move(temp, path);
+        await stream.write(data);
+        await stream.close();
       } catch (error) {
-        await tree.remove(temp).catch(() => undefined);
+        await stream.abort().catch(() => undefined);
         throw error;
       }
     },

@@ -8,8 +8,16 @@
 //     is no separate Update/Keep confirmation screen.
 //   - finish() shows the Finish page and WAITS for Finish, then closes.
 // Both are awaited by installCore, so the install gates on the user's clicks.
+//
+// Each installerUI() is one session with its own Setup window, so installs
+// for different apps run side by side. A second install for an app whose
+// Setup window is still open is refused with an alert (CancelError).
 
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import { CancelError } from "../../sdk/system/packages/cancel.ts";
+import { closeWindow } from "../../sdk/system/windows.ts";
 import { persisted } from "../../sdk/system/storage.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildInstallerView, type ComponentsRequest, type InstallerView } from "./view.ts";
@@ -24,50 +32,114 @@ interface BeginOpts {
   isUpdate?: boolean;
 }
 
+/** The app an install session is for: one Setup window at a time each. */
+export interface InstallerOwner {
+  id: string;
+  label: string;
+}
+
+/** One Setup window, opened for one install session. */
+interface Session {
+  view: InstallerView["handle"];
+  win: Window;
+  closed: boolean;
+}
+
 export function create(context: AppFactoryContext) {
-  const app = toolkitApp<InstallerView>(
+  // Each install session gets a window of its own, so an install another
+  // app starts opens beside this one instead of taking its window over.
+  const app = toolkitApp<{ view: InstallerView; win: Window }>(
     context,
     {
       app: "installer",
       title: "Setup",
-      singleton: true,
       noResize: true,
       noMaximize: true,
       // NSIS Modern UI's proportions, with room for the component tree.
       width: 560,
       height: 460,
     },
-    (window) => buildInstallerView(window),
+    (window) => ({ view: buildInstallerView(window), win: window }),
     {
-      onQuit: (view) => {
+      // The close box answers the page as Cancel would (Finish on the Finish
+      // page), so the install it is waiting on ends.
+      onClose: ({ view, win }) => {
+        const session = sessions.get(win);
+        if (session) session.closed = true;
+        sessions.delete(win);
+        for (const [id, w] of busy) if (w === win) busy.delete(id);
+        view.handle.dismiss();
+      },
+      onQuit: ({ view }) => {
         view.dispose();
       },
     },
   );
 
-  // Step changes reuse the active view. Showing an already-mounted window
-  // replays its arrival animation, making the wizard appear to reopen.
-  async function ensureView(): Promise<InstallerView["handle"]> {
-    const view = app.active() ?? (await app.show());
-    if (!view) throw new Error("installer: window failed to mount");
-    return view.handle;
+  const sessions = new Map<Window, Session>();
+  // The window each app's install is running in.
+  const busy = new Map<string, Window>();
+
+  async function openSession(): Promise<Session> {
+    const value = await app.show();
+    if (!value) throw new Error("installer: window failed to mount");
+    const session: Session = { view: value.view.handle, win: value.win, closed: false };
+    sessions.set(value.win, session);
+    return session;
   }
 
-  function installerUI() {
+  function closeSession(session: Session | null): void {
+    if (!session || session.closed) return;
+    session.closed = true;
+    void closeWindow(session.win);
+  }
+
+  function installerUI(owner?: InstallerOwner) {
+    let session: Session | null = null;
     let welcomed = false;
     let pkgTitle = "";
     // The title the Choose Components page set: the window and the Finish
     // page keep it while each of its discs downloads under its own name.
     let setupTitle: string | null = null;
     let updating = false;
+
+    // The session's window, opened on first use. An app has one install at
+    // a time: a second one is refused while its first Setup window is open.
+    async function ensureView(): Promise<InstallerView["handle"]> {
+      if (session) return session.view;
+      if (owner) {
+        const running = busy.get(owner.id);
+        if (running) {
+          running.activate();
+          void alertDialog(
+            `Setup is already installing ${owner.label}. Finish or cancel it before starting another installation.`,
+            { title: "Setup", parent: running },
+          );
+          throw new CancelError(owner.id);
+        }
+      }
+      session = await openSession();
+      if (owner) busy.set(owner.id, session.win);
+      return session.view;
+    }
+
+    function current(): InstallerView["handle"] | null {
+      return session && !session.closed ? session.view : null;
+    }
+
     return {
       async begin({ title, totalBytes, isUpdate = false }: BeginOpts) {
+        const controller = new AbortController();
+        // The user closed the window while the previous disc finished.
+        if (session?.closed) {
+          controller.abort();
+          return { signal: controller.signal };
+        }
         const view = await ensureView();
         pkgTitle = title;
         updating = isUpdate;
         const verb = isUpdate ? "Update" : "Install";
         view.retitle(`${setupTitle ?? title} Setup`);
-        const controller = new AbortController();
 
         // Welcome page (first attempt only — retries skip straight to install).
         if (!welcomed) {
@@ -89,7 +161,7 @@ export function create(context: AppFactoryContext) {
             // Hand installCore an already-aborted signal → its downloadStream
             // throws AbortError → CancelError, the normal cancel path.
             controller.abort();
-            app.hide();
+            closeSession(session);
             return { signal: controller.signal };
           }
           welcomed = true;
@@ -104,7 +176,7 @@ export function create(context: AppFactoryContext) {
           next: { enabled: false },
           cancel: { enabled: true },
         });
-        // Cancel now aborts the in-flight download instead of resolving a wait.
+        // Cancel (or the close box) aborts the in-flight download.
         void view.awaitClick({ cancel: "cancel" }).then(() => {
           controller.abort();
         });
@@ -112,13 +184,13 @@ export function create(context: AppFactoryContext) {
       },
 
       progress(loaded: number) {
-        app.active()?.handle.progress(loaded);
+        current()?.progress(loaded);
       },
 
       // Post-download: verify → write → mount have no byte-level progress, so
       // drop the stuck 100% bar for a marching indeterminate hatch.
       beginInstalling() {
-        const view = app.active()?.handle;
+        const view = current();
         if (!view) return;
         view.showProgress(
           updating ? "Updating" : "Installing",
@@ -129,6 +201,7 @@ export function create(context: AppFactoryContext) {
       },
 
       async fail(message: string) {
+        if (session?.closed) return "cancel";
         const view = await ensureView();
         view.showProgress("Error", `Couldn't install: ${message}`, true);
         view.freezeProgress();
@@ -138,7 +211,7 @@ export function create(context: AppFactoryContext) {
           cancel: { enabled: true },
         });
         await view.awaitClick({ cancel: "cancel" });
-        app.hide();
+        closeSession(session);
         return "cancel";
       },
 
@@ -167,7 +240,7 @@ export function create(context: AppFactoryContext) {
         });
         const choice = await view.awaitClick({ next: "next", cancel: "cancel" });
         if (choice === "cancel") {
-          app.hide();
+          closeSession(session);
           return null;
         }
         const picked = view.checkedComponents();
@@ -178,10 +251,11 @@ export function create(context: AppFactoryContext) {
       // Close the wizard without a Finish page (used when a component
       // selection required no actual download).
       close() {
-        app.hide();
+        closeSession(session);
       },
 
       async finish({ isUpdate = false }: { isUpdate?: boolean } = {}) {
+        if (session?.closed) return;
         const view = await ensureView();
         view.showBanner(
           "finish",
@@ -194,16 +268,16 @@ export function create(context: AppFactoryContext) {
           next: { enabled: true, label: "Finish" },
         });
         await view.awaitClick({ next: "finish" });
-        app.hide();
+        closeSession(session);
       },
     };
   }
 
   async function show() {
-    await app.show();
-    const view = await ensureView();
     // Direct launch (Start menu): a benign idle Welcome page, not a half-built
-    // progress view. When ensureDisc drives the wizard, begin() takes over.
+    // progress view. Installs open windows of their own.
+    const session = await openSession();
+    const view = session.view;
     view.showBanner("welcome", "Setup", "No installation in progress.");
     view.setFooter({
       back: { enabled: false },
@@ -211,7 +285,7 @@ export function create(context: AppFactoryContext) {
       cancel: { enabled: true, label: "Close" },
     });
     void view.awaitClick({ cancel: "close" }).then(() => {
-      app.hide();
+      closeSession(session);
     });
   }
 

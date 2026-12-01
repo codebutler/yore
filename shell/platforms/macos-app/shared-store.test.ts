@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -140,6 +141,15 @@ test("two processes writing at once on an empty root lose nothing and create one
   // Both apps ended up holding the one identity that was stored.
   const [first, second] = results;
   expect(first?.pubkey).toBe(second?.pubkey ?? "");
+  // Inspect the files before another store open can switch their journal mode.
+  for (const name of ["settings.sqlite3", "identity.sqlite3"]) {
+    const database = new Database(join(root, name), { readonly: true });
+    try {
+      expect(database.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+    } finally {
+      database.close();
+    }
+  }
   const store = open(root);
   try {
     expect(store.preferences.local.entries("yore.race.").length).toBe(400);

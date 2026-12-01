@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { BusinessRow, BusinessesMeta } from "./format.ts";
+import { alongRoute } from "../places/along-route.ts";
+import { yearBit, type BusinessRow, type BusinessesMeta } from "./format.ts";
 import {
+  businessSearch,
   cardOfBusiness,
   categoryOfQuery,
   formatPhone,
@@ -98,6 +100,41 @@ describe("Find", () => {
       0,
     );
   });
+  test("along a route, searches across tiles before taking the first hits", () => {
+    const route = alongRoute([
+      [-72.75, 41.55],
+      [-72.55, 41.55],
+    ]);
+    if (!route) throw new Error("no route");
+    const nearStart = row({ name: "West Diner", lon: -7273000, years: yearBit(1995) });
+    const nearEnd = row({ name: "East Diner", lon: -7257000 });
+    const offRoute = row({ name: "Hill Diner", lat: 4158000 });
+    const search = (year: number, miles: number) => {
+      const q = businessSearch(
+        meta,
+        { ...at, limit: 1, query: "restaurants", year },
+        { route, miles },
+      );
+      q.scan(7, [nearEnd, offRoute]);
+      q.scan(4, [nearStart]);
+      return q.answer();
+    };
+    expect(search(1995, 1)).toMatchObject({
+      total: 2,
+      hits: [
+        {
+          id: "biz:4:0",
+          label: "West Diner",
+          detail: "mile 1 · on route · Restaurants · Middletown, CT",
+        },
+      ],
+    });
+    expect(search(1995, 5).total).toBe(3);
+    expect(search(1997, 1)).toMatchObject({ total: 1, hits: [{ label: "East Diner" }] });
+    expect(route.mayReach([-72.77, 41.55, -72.76, 41.56], 1)).toBe(true);
+    expect(route.mayReach([-73, 42, -72.9, 42.1], 1)).toBe(false);
+  });
+
   test("by SIC heading", () => {
     expect(
       searchBusinesses(tiles, meta, { query: "restaurants", year: 1995, ...at }).hits[0]?.label,

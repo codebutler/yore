@@ -356,7 +356,10 @@ Credit Ratings USA (2002). Residential listings are not on it.
   whose name holds the words typed, or whose heading does ("florists"). A
   kind typed in the plural ("restaurants", "gas stations", "churches",
   "hotels") lists that kind. On a year's map it lists only what that year
-  shows; on a modern map, every year's, each with the years it was listed.
+  shows. On a modern map it searches every year's listings and gives the
+  years for each business. With a route, choose **Along route** to find
+  businesses within 1, 5, 10 or 25 miles of it. The results show the mile
+  from the start and the distance off the route.
 - **The card** (Go To, or What's Here? on a business) gives the name, its
   Yellow Pages heading, address, phone, historical fax when available, the years it was listed, how it was
   placed on the map and, for the 2000 listings, the year it was first

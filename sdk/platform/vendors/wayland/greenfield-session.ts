@@ -1,8 +1,9 @@
 // The Greenfield half of the Wayland compositor, run in its own worker
 // (greenfield-worker.ts): the session, its guest clients and the wire bridge.
 // Every userShell event leaves as a GreenfieldEvent of plain values (a
-// surface's picture as RGBA pixels); every GreenfieldCommand from the shell
+// browser surface carries geometry, a native surface also carries pixels); every GreenfieldCommand from the shell
 // becomes a userShell action. The shell (compositor.ts) owns the windows.
+import { surfaceFrames } from "./frames.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import type { CompositorSurface } from "../../../../vendor/greenfield/greenfield.d.mts";
 import { installGreenfieldPage } from "./greenfield-page.ts";
@@ -95,18 +96,36 @@ export async function startGreenfieldSession(
     client: { id: surface.client },
   });
 
+  const frames = surfaceFrames(
+    (surface) => post({ type: "frame-drawn", surface }),
+    boot.pixelDebug ? (text) => post({ type: "log", text: "[linux-wl-draw] " + text }) : undefined,
+  );
+  if (boot.pixelDebug) events.surfaceCommitClock = () => performance.now();
   events.surfaceCreated = (cs) => post({ type: "surface-created", surface: ref(cs) });
   events.surfaceContentUpdated = (cs, content) => {
     const width = content.width || content.bitmap.width;
     const height = content.height || content.bitmap.height;
-    const data = page.pixels(content.bitmap, width, height);
+    const contentStartedAt = boot.pixelDebug
+      ? performance.timeOrigin + performance.now()
+      : undefined;
+    const surface = ref(cs);
+    const direct = typeof ImageBitmap !== "undefined" && content.bitmap instanceof ImageBitmap;
+    const data = direct ? undefined : page.pixels(content.bitmap, width, height);
+    if (direct) frames.update(surface, content);
     post(
       {
         type: "surface-content",
-        surface: ref(cs),
-        content: { width, height, data, parent: content.parent, geometry: content.geometry },
+        surface,
+        content: {
+          width,
+          height,
+          data,
+          contentStartedAt,
+          parent: content.parent,
+          geometry: content.geometry,
+        },
       },
-      [data.buffer as ArrayBuffer],
+      data ? [data.buffer as ArrayBuffer] : [],
     );
   };
   events.surfaceTitleUpdated = (cs, title) =>
@@ -130,7 +149,10 @@ export async function startGreenfieldSession(
     post({ type: "surface-size-limits", surface: ref(cs), limits });
   events.surfaceResizeRequested = (cs, edges) =>
     post({ type: "surface-resize-requested", surface: ref(cs), edges });
-  events.surfaceDestroyed = (cs) => post({ type: "surface-destroyed", surface: ref(cs) });
+  events.surfaceDestroyed = (cs) => {
+    frames.destroy(ref(cs));
+    post({ type: "surface-destroyed", surface: ref(cs) });
+  };
 
   // --- the guest wire bridge -------------------------------------------------
   //
@@ -200,6 +222,15 @@ export async function startGreenfieldSession(
     if (boot.debug && command.type !== "feed") post({ type: "log", text: JSON.stringify(command) });
     switch (command.type) {
       case "boot":
+        return;
+      case "bind-canvas":
+        frames.bind(command);
+        return;
+      case "canvas-scale":
+        frames.scale(command.surface, command.scale);
+        return;
+      case "frame-due":
+        frames.due(command.surface);
         return;
       case "output-size": {
         publishOutput(command.width, command.height);
@@ -284,6 +315,7 @@ export async function startGreenfieldSession(
         return;
       }
       case "close-client":
+        frames.closeClient(command.clientId);
         guestClients.delete(command.clientId);
         {
           attempt("closeClient", () => {

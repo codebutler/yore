@@ -58,8 +58,13 @@ export interface ImViewHandle {
 }
 
 export function buildImView(window: Window, opts: ImViewOpts): ImViewHandle {
-  const h = mountView(window, () => imView(window, opts));
-  return { root: h.root, dispose: h.dispose, focusInput: h.focusInput, markRead: h.markRead };
+  const { handle: h, dispose } = mountView(window, () => imView(window, opts));
+  return {
+    root: h.root,
+    dispose,
+    focusInput: h.focusInput,
+    markRead: h.markRead,
+  };
 }
 
 const receiptColor = (state: string | undefined) =>

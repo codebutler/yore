@@ -28,7 +28,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
 // Style/format commands: [id, dispatch key, label, glyph]. `key` is both the
@@ -86,10 +86,9 @@ export interface SheetViewHandle {
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
   /** Releases the view's reactive subscriptions. */
-  dispose(): void;
 }
 
-function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "dispose"> {
+function sheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
   const activeButtons = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
   const editable = signal(true);
@@ -309,6 +308,6 @@ function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "
   };
 }
 
-export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
+export function buildSheetView(window: Window, opts: SheetViewOpts): MountedView<SheetViewHandle> {
   return mountView(window, (cx) => sheetView(cx.window, opts));
 }

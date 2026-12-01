@@ -251,22 +251,8 @@ async function proveSecondTabLocked() {
     await contender.goto(`${BASE}/?user=${USER}&saver=0&welcome=0`, {
       waitUntil: "domcontentloaded",
     });
-    await contender.waitForSelector("yore-taskbar", { timeout: 30_000 });
-    const result = await contender.evaluate(async () => {
-      try {
-        const { loadLinuxApp } = await import("/scripts/e2e/lib/linux-app.ts");
-        const linux = await loadLinuxApp();
-        await linux.openConsole();
-        return "started";
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    });
-    check(
-      /already running in another tab/i.test(result),
-      "a second tab cannot dual-write the Linux state disk",
-      result,
-    );
+    await contender.getByRole("button", { name: "Use this tab instead" }).waitFor();
+    check((await contender.locator("yore-taskbar").count()) === 0, "second tab stops before boot");
   } finally {
     await contender.close();
   }

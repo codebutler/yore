@@ -12,6 +12,7 @@ import { propertyAt } from "../../std/record.ts";
 // subscriptions, callbacks into the VM) is per `bindHost` call; one call per
 // VM, disposed with it.
 
+import { mapHostResult } from "../host-result.ts";
 import { YoreError } from "../../std/errors.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { typeMatches, validateArgs } from "../../system/scripting/dictionary.ts";
@@ -60,18 +61,18 @@ function requiredBinding<T>(value: T | undefined, name: string): T {
 
 /** A JSON host member. `oneWay`: applied as a post (`Host.post`), which no
  *  fiber waits on, so it is never parked (see `register`). */
-export type JsonMethod = ((json: string, oneWay?: boolean) => Promise<string>) & {
+export type JsonMethod = ((json: string, oneWay?: boolean) => string | Promise<string>) & {
   /** The same member, for a post whose arguments are positional slots. */
   readonly slots?: SlotMethod;
 };
-export type BinMethod = (bytes: Uint8Array) => Promise<Uint8Array | string>;
+export type BinMethod = (bytes: Uint8Array) => Uint8Array | string | Promise<Uint8Array | string>;
 /** One typed slot of a positional post (wren_host.c's `host_call_local`). */
 export type WireSlot = number | string | boolean | Uint8Array | null | undefined;
 /** A post whose arguments cross as positional typed slots
  *  (`LocalHost_.local("__wren.postArgs", wire, …)`): the receiver's id when
  *  the member has one, then each parameter in declared order, each slot as
  *  `localSlot` classifies its type (emit-wren's `postArgs`). */
-export type SlotMethod = (slots: readonly WireSlot[]) => Promise<string>;
+export type SlotMethod = (slots: readonly WireSlot[]) => string | Promise<string>;
 
 /** A handle on the wire: `{"__ref": [className, id]}`. */
 export interface WireRef {
@@ -391,6 +392,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let nextDispatch = 0;
   const failedDispatches = new Map<number, number>();
   let inflight = 0;
+  /** The fire interprets among them (block events waiting their turn). */
+  let firesInflight = 0;
 
   /** Each adopted block's release when its caller's signal aborts. */
   const releaseOnAbort = new Map<number, () => void>();
@@ -574,8 +577,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (!ctx.interpretLibrary)
       throw new Error("wren bindings: this VM cannot be called back (no interpretLibrary).");
     inflight++;
+    if (kind === "fire") firesInflight++;
     const settle = (rc: number): void => {
       inflight--;
+      if (kind === "fire") firesInflight--;
       // Ordinary block failures arrive in FAILED even though their reporting
       // boundary lets this interpret return 0. End re-aborts past that
       // boundary; its still-running block names the stopped interpret.
@@ -607,6 +612,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       );
     } catch (error) {
       inflight--;
+      if (kind === "fire") firesInflight--;
       if (run !== null) queuedRuns.delete(run);
       throw error;
     }
@@ -827,6 +833,18 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     else if (resumeTicket !== undefined) {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
       mergeInto(dueOf(resumeTicket), call, merge);
+    }
+    // The program's own code is computing between host calls (a worker VM,
+    // whose page fires while it runs): the block is its next wait's, as it
+    // would be had it come due a moment later. Queued behind the interpret,
+    // it ran only after the whole run, so a timer due during a Time.sleep
+    // missed the sleep when the worker was slow to reach it. Not while a
+    // block runs or waits its turn: blocks that come due then keep their
+    // order after it, so one block's events never run inside another's wait.
+    else if (interpreting && running.length === 0 && firesInflight === 0) {
+      if (blockDbg)
+        flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "next-wait" });
+      mergeInto(nextWait, call, merge);
     } else {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
       flushOthers(id);
@@ -851,6 +869,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const onWaits = new Map<number, (answered: () => boolean) => void>();
   /** The one host call the VM is waiting on now. */
   let waiting: { ticket: number; wake(): void } | null = null;
+  /** An interpret is running (between its start and ENDED). */
+  let interpreting = false;
+  /** Blocks that came due while the script computed between host calls:
+   *  the next wait answers early with them; an interpret that ends without
+   *  waiting queues them, as before. */
+  const nextWait: Call[] = [];
 
   function dueOf(ticket: number): Call[] {
     let list = due.get(ticket);
@@ -880,6 +904,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   function interpretEnded(): void {
+    interpreting = false;
     if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "ended", { resuming });
     if (blockDbg && waiting !== null)
       flagLog("yore.wren.blockDebug", "wren-block", "ended-while-waiting", {
@@ -889,7 +914,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     // of them before delivering their unrun blocks, or delivery could put
     // a block back onto another dead ticket. Run tokens retain fire order
     // across nested tickets and each ticket's held/due lists.
-    const calls: Call[] = [];
+    const calls: Call[] = nextWait.splice(0);
     for (const ticket of resuming.splice(0)) {
       parked.delete(ticket);
       onWaits.delete(ticket);
@@ -909,6 +934,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function park(ticket: number): Promise<string> {
     resumed(ticket);
+    // Only the program's own wait takes them: a block's wait leaves them for
+    // their turn after it (see deliver).
+    if (nextWait.length && running.length === 0 && firesInflight === 0)
+      for (const call of nextWait.splice(0)) mergeInto(dueOf(ticket), call, merges.get(call));
     const result = requiredBinding(parked.get(ticket), "parked call");
     return new Promise<string>((resolve, reject) => {
       // Once answered early, this wait is over: the call settling while its
@@ -921,10 +950,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         answered = true;
         if (parked.has(ticket)) resuming.push(ticket);
         const calls = held.get(ticket) ?? [];
+        // In fire order (run tokens): a block that came due before the call
+        // (the program's next wait's) runs before those the call fired.
         const run = [
           ...calls.filter((call) => includeOrdinary || runsInside(call)),
           ...dueOf(ticket).splice(0),
-        ];
+        ].sort((a, b) => a[2] - b[2]);
         const ordinary = includeOrdinary ? [] : calls.filter((call) => !runsInside(call));
         if (ordinary.length) held.set(ticket, ordinary);
         else held.delete(ticket);
@@ -1016,29 +1047,38 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
    *  blocks that come due while it waits run before it answers (the VM's
    *  `Callbacks_.resume_`); raw bytes back have no room for that and
    *  answer when the call does. */
-  async function binAnswer(
+  function binAnswer(
     wire: string,
     returns: WrenType,
-    call: () => Promise<unknown>,
-  ): Promise<string | Uint8Array> {
-    if (returns.type === "bytes") return ((await call()) as Uint8Array | null) ?? new Uint8Array(0);
-    return parkable(async () => reply(await call(), returns), wire);
+    call: () => unknown,
+  ): string | Uint8Array | Promise<string | Uint8Array> {
+    if (returns.type === "bytes")
+      return mapHostResult(call(), (result) => (result as Uint8Array | null) ?? new Uint8Array(0));
+    return parkable(() => mapHostResult(call(), (result) => reply(result, returns)), wire);
   }
 
   /** Answer a JSON host call, early if blocks come due while it waits. */
-  function parkable(body: () => Promise<string>, wire: string): Promise<string> {
+  function parkable(body: () => string | Promise<string>, wire: string): string | Promise<string> {
     const ticket = ++nextTicket;
     const onWait = ctx.onWait;
     if (onWait) onWaits.set(ticket, (answered) => onWait(wire, answered, ticket));
     const outer = calling;
     calling = ticket;
-    let result: Promise<string>;
+    let result: string | Promise<string>;
     try {
       result = body();
+    } catch (error) {
+      // Keep failures on the parked path too: any borrowed/awaited blocks
+      // already fired must retain their early-delivery ordering.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- The parked path rejects with exactly what the body threw.
+      result = Promise.reject(error);
     } finally {
       calling = outer;
     }
-    parked.set(ticket, settledLater(result));
+    // Hooks and held callbacks retain the parked path (borrowed callbacks
+    // must run inside this call; ordinary callbacks keep their order).
+    if (typeof result === "string" && !onWait && !held.has(ticket)) return result;
+    parked.set(ticket, settledLater(Promise.resolve(result)));
     return park(ticket);
   }
 
@@ -1324,7 +1364,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         );
       return allowed(raw, a);
     };
-    const run = async (raw: Record<string, unknown>, a: Record<string, unknown>) => {
+    const run = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       try {
         if (callerDbg)
           flagLog(
@@ -1338,7 +1378,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         // inside every one of them, so those forms' own load()/show()
         // answer at once (load-context.ts).
         const loads = loadOwners();
-        return await (loads ? withLoadContext(loads, () => body(raw, a)) : body(raw, a));
+        const result = mapHostResult(
+          loads ? withLoadContext(loads, () => body(raw, a)) : body(raw, a),
+          (value) => value,
+        );
+        return result instanceof Promise
+          ? result.catch((error: unknown) => {
+              throw coded(error);
+            })
+          : result;
       } catch (error) {
         throw coded(error);
       }
@@ -1360,9 +1408,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return raw;
     };
     slotArgs[wire] = decodeSlots;
-    const slots: SlotMethod = async (given) => {
+    const slots: SlotMethod = (given) => {
       const raw = decodeSlots(given);
-      return reply(await run(raw, args(params, raw, wire)), returns);
+      return mapHostResult(run(raw, args(params, raw, wire)), (result) => reply(result, returns));
     };
     const bytesParam = Object.keys(params).find(
       (k) => requiredBinding(params[k], "parameter").type === "bytes",
@@ -1389,10 +1437,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // One-way posts still use their existing JSON channel.
       methods[wire] = Object.assign(
         (json: string, oneWay?: boolean) => {
-          const body = async () => {
+          const body = () => {
             const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
-            const result = await run(raw ?? {}, args(params, raw, wire));
-            return reply(result, returns);
+            return mapHostResult(run(raw ?? {}, args(params, raw, wire)), (result) =>
+              reply(result, returns),
+            );
           };
           // A post has no fiber parked on it: a block it fires is delivered as
           // a host-initiated one (queued after the interpret that posted, on a
@@ -1414,10 +1463,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     } else {
       methods[wire] = Object.assign(
         (json: string, oneWay?: boolean) => {
-          const body = async () => {
+          const body = () => {
             const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
-            const result = await run(raw ?? {}, args(params, raw, wire));
-            return reply(result, returns);
+            return mapHostResult(run(raw ?? {}, args(params, raw, wire)), (result) =>
+              reply(result, returns),
+            );
           };
           // A post has no fiber parked on it: a block it fires is delivered as
           // a host-initiated one (queued after the interpret that posted, on a
@@ -1546,9 +1596,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       }
       register(wire, {}, p.type, () => accessor.get(caller()));
       if (!p.readOnly)
-        register(`${wire}=`, { value: p.type }, { type: "void" }, async (_raw, a) => {
+        register(`${wire}=`, { value: p.type }, { type: "void" }, (_raw, a) => {
           if (!accessor.set) throw new Error(`wren bindings: ${wire} has no setter.`);
-          await accessor.set(a.value, caller());
+          return accessor.set(a.value, caller());
         });
     }
   }
@@ -1616,10 +1666,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         setter,
         { value: p.type },
         { type: "void" },
-        async (raw, a) => {
+        (raw, a) => {
           const accessor = requiredBinding(self(raw, setter).instance.props[name], name);
           if (!accessor.set) throw new Error(`wren bindings: ${setter} has no setter.`);
-          await accessor.set(a.value);
+          return accessor.set(a.value);
         },
         true,
       );
@@ -1743,6 +1793,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     promiseFrom(() => {
       const posted = JSON.parse(json) as number | [number, number];
       if (typeof posted === "number") {
+        interpreting = true;
         resetBlock();
         return "null";
       }
@@ -1887,6 +1938,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return (live.get(id) ?? owned(id))?.instance as Instance<ClassDesc> | undefined;
     },
     interpretStarted() {
+      interpreting = true;
       resetBlock();
     },
     interpretEnded,
@@ -1921,6 +1973,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // Awaited runs that will never end: the program is gone.
       for (const run of awaitedRuns.keys()) runDropped(run);
       answerFrames.length = 0;
+      nextWait.length = 0;
       lifetime.abort();
       for (const entry of live.values()) {
         try {

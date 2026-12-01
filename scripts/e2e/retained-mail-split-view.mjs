@@ -50,7 +50,7 @@ try {
     const mounted = await mountToolkitWindow(
       { app: "mail-split-proof", title: "Mail", width: 720, height: 440 },
       (chrome) => {
-        const view = buildMailView(chrome, {
+        const { handle: view } = buildMailView(chrome, {
           onCompose: noop,
           onReply: noop,
           onForward: noop,

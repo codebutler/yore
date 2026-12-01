@@ -385,7 +385,7 @@ export function create() {
         buildTextView(
           window,
           viewOpts(() => entryRef, initial),
-        ),
+        ).handle,
     );
     const mountedWin = win;
 
@@ -826,7 +826,7 @@ export function create() {
           ...viewOpts(() => entryRef),
           readOnly: true,
           onShare: undefined,
-        }),
+        }).handle,
     );
     if (!view) return;
     const mountedWin = win;

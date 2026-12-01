@@ -69,6 +69,13 @@ export interface RouteClient {
    *  own once its roads are sent; the built-in map's otherwise; no pins),
    *  built in the worker and sent as plain data. */
   index(edition?: string): Promise<SearchIndex>;
+  /** The bounded street-name matches on a large regional edition. */
+  regionalStreets(
+    edition: string,
+    query: string,
+    limit: number,
+    lane?: string,
+  ): Promise<FormerAnswer | Superseded>;
   /** The history disc's former places matching `query`, searched in the
    *  worker (search-index.ts `searchFormer`, the first `limit`): null when
    *  the worker holds none. Resolves Superseded when a newer query in the
@@ -122,8 +129,12 @@ export interface RouteClient {
 }
 
 /** What an edition routes on: Detailed's routing roads (a gzipped JSON
- *  Blob), a TIGER disc's files, or null when its disc has none. */
-export type EditionData = { kind: "ne"; roads: Blob } | { kind: "tiger"; files: TigerFiles } | null;
+ *  Blob), a street disc's files, or a transport disc's place index. */
+export type EditionData =
+  | { kind: "places"; places: Blob; bbox: [number, number, number, number] }
+  | { kind: "ne"; roads: Blob }
+  | { kind: "tiger"; files: TigerFiles }
+  | null;
 
 /** An edition's data for the worker; never asked for "base", whose roads
  *  the worker fetches. */
@@ -247,7 +258,9 @@ export function createRouteClient(
               ? "none"
               : data.kind === "ne"
                 ? `${String(data.roads.size)} B`
-                : `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`,
+                : data.kind === "places"
+                  ? "edition places"
+                  : `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
           if (worker === w)
@@ -342,6 +355,15 @@ export function createRouteClient(
         Promise.all([shown, other]).then(() => undefined),
       );
     },
+    regionalStreets(edition, query, limit, lane = "find") {
+      const key = "regional:" + lane;
+      supersede(key);
+      return send<FormerAnswer | Superseded>(
+        { type: "regional", edition, query, limit, lane },
+        key,
+        roadsFor(edition),
+      );
+    },
     former(query, limit, lane = "find") {
       supersede(`former:${lane}`);
       return send<FormerAnswer | null | Superseded>(
@@ -357,6 +379,7 @@ export function createRouteClient(
       supersede(`address:${lane}`);
       supersede(`suggest:${lane}`);
       supersede(`former:${lane}`);
+      supersede(`regional:${lane}`);
       worker?.postMessage({ type: "cancel", lane });
     },
     forgetEdition(edition) {

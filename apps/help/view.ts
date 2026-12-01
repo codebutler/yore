@@ -661,6 +661,9 @@ function helpView(
 }
 
 export function buildHelpView(window: Window, content: AppFactoryContext["content"]): HelpView {
-  const { navigate, navigateToClass, dispose } = mountView(window, (cx) => helpView(cx, content));
+  const {
+    handle: { navigate, navigateToClass },
+    dispose,
+  } = mountView(window, (cx) => helpView(cx, content));
   return { navigate, navigateToClass, dispose };
 }

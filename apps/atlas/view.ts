@@ -31,7 +31,7 @@ import type { WindowDocument } from "../../sdk/gui/document.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { createAtlasState, formatCoords, formatScale } from "./store.ts";
+import { createAtlasState, formatCoords, formatScale, lonLatOfWorld } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
 import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
@@ -267,9 +267,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     editionData,
     storage.getBool("yore.atlas.addressDebug"),
   );
-  // The street index files the worker kept for a disc removed in Add/Remove
-  // Programs go the next time the catalog is read (Atlas is not running when
-  // the disc is removed: the removal quits it first).
+  // Sweep older leftovers and discs removed outside Add/Remove Programs.
   let forgotten = "";
   effect(() => {
     const all = discs.statuses.get();
@@ -729,9 +727,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       });
     });
   const playback = createPlayback({
-    steps: () => untrack(() => playYears(playable, playDetail(), mapChoice.get().year)),
+    steps: () =>
+      untrack(() =>
+        playYears(playable, playDetail(), mapChoice.get().year, mapChoice.get().region),
+      ),
     go: async (year, signal) => {
-      await engine.showChoice({ map: "year", year }, { install: false });
+      await engine.showChoice({ ...mapChoice.get(), map: "year", year }, { install: false });
       if (signal.aborted || quitting) return;
       // The Directions note says which year is driven (playNote); the trip's
       // own note comes back with the restore. Nothing is written.
@@ -757,7 +758,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       byYear: mapChoice.get().map === "year",
       started: directions.started.get(),
       request: directions.request.get().kind,
-      playable: playableYears(playable, playDetail()).length,
+      playable: playableYears(playable, playDetail(), mapChoice.get().region).length,
     }),
   );
   // Play stops at once when the user acts: a map change (the Map pick, a
@@ -780,7 +781,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // shows no map of its own, so Play must not skip its restore for it).
   const choiceKey = computed(() => {
     const c = mapChoice.get();
-    return `${c.map}:${String(c.year)}`;
+    return JSON.stringify(c);
   });
   effect(() => {
     choiceKey.get();
@@ -917,6 +918,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     layers,
     pins: state.pins,
     layerSupport: state.layerSupport,
+    regionalView: state.regionalView,
     views,
     dock,
     findRequested: signal(0),
@@ -965,7 +967,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     const name = deps.document?.name;
     return name ? name.replace(/\.trip$/i, "") : window.getTitle() || "Trip";
   };
-  const hasSteps = computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0);
+  const canPrint = computed(
+    () => state.regionalView.get() || (plan.get()?.itinerary.steps.length ?? 0) > 0,
+  );
   /** The link that plans this trip again: the stops as typed (places stay
    *  queries), else as map points; a round trip ends back at the start.
    *  Null with fewer than two resolved stops (or over the link's caps). */
@@ -1046,7 +1050,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .icon("printer")
       .group("Trip")
       .shortcut("mod+p")
-      .bindEnabled(hasSteps)
+      .bindEnabled(canPrint)
       .onRun(() => {
         printTrip(context, tripTitle());
       }),
@@ -1155,7 +1159,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     discs.statuses.get(); // follows the catalog
     // While Play drives the map, the status describes Play's year, not the trip's.
     const playing = playback.year.get();
-    const choice = playing === null ? mapChoice.get() : { map: "year" as const, year: playing };
+    const choice =
+      playing === null
+        ? mapChoice.get()
+        : { ...mapChoice.get(), map: "year" as const, year: playing };
     return statusText(choice, state.edition.get(), discs.published);
   });
 
@@ -1183,6 +1190,16 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     edition: () => untrack(() => state.edition.get()),
     editable: () => untrack(() => trip.editable.get()),
     index: whenIndex,
+    findOverlays: () =>
+      untrack(() => {
+        const { cx, cy } = engine.currentView();
+        return {
+          center: lonLatOfWorld(cx, cy),
+          year: historyYear.get(),
+          places: places.get(),
+          businesses: businesses.get(),
+        };
+      }),
     routeClient,
     trip: () => untrack(() => directions.trip.get()),
     now,
@@ -1227,19 +1244,19 @@ export function buildAtlasView(window: Window, deps: AtlasViewDeps): AtlasViewHa
   const view = mountView(window, (cx) => atlasView(cx, deps));
   let quit = false;
   return {
-    root: view.root,
-    context: view.context,
+    root: view.handle.root,
+    context: view.handle.context,
     flush: () => {
-      view.flush();
+      view.handle.flush();
     },
-    seedRoute: (sources) => view.seedRoute(sources),
-    scriptTarget: view.scriptTarget,
-    shownRoute: view.shownRoute,
+    seedRoute: (sources) => view.handle.seedRoute(sources),
+    scriptTarget: view.handle.scriptTarget,
+    shownRoute: view.handle.shownRoute,
     // Once: the window's teardown and the app's quit may both ask.
     onQuit: () => {
       if (quit) return;
       quit = true;
-      view.onQuit();
+      view.handle.onQuit();
       view.dispose();
     },
   };

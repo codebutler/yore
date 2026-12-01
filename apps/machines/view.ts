@@ -30,7 +30,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
 import type { VmNetInfo } from "./net-info.ts";
@@ -65,7 +65,9 @@ export interface VmRow {
   icon?: string;
 }
 
-export interface MachinesViewHandle {
+export type MachinesViewHandle = MountedView<MachinesViewControls>;
+
+interface MachinesViewControls {
   root: Window;
   vms: Signal<VmRow[]>;
   selectedId: Signal<string | null>;
@@ -74,7 +76,6 @@ export interface MachinesViewHandle {
   /** Per-running-VM network info (learned IPv6 / guest URL / reach policy),
    *  keyed by vm id — index.ts maintains it while VMs run (plan L9). */
   netInfo: Signal<Record<string, VmNetInfo>>;
-  dispose(): void;
 }
 
 export interface MachinesViewOpts {
@@ -108,7 +109,7 @@ function detailSection(icon: string, title: string, rows: [string, string][]): F
   return new Frame().look("panel").section(icon, title).child(rowsBox);
 }
 
-function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesViewHandle, "dispose"> {
+function machinesView(window: Window, opts: MachinesViewOpts): MachinesViewControls {
   const vms = signal<VmRow[]>([]);
   const selectedId = signal<string | null>(null);
   const runningIds = signal<Set<string>>(new Set());

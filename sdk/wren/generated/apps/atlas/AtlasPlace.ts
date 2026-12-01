@@ -7,15 +7,25 @@ import { t } from "../../../bindings/types.ts";
 export const AtlasPlace = defineValue("AtlasPlace", {
   module: "atlas",
   wire: "atlas.AtlasPlace",
-  description:
-    "A place Find knows: a town, a highway, a street address, a pushpin or a coordinate pair.",
+  description: "A match from one of Atlas Find’s groups.",
   docs: "",
   fields: {
     name: t.string,
     detail: t.string,
     lon: t.num,
     lat: t.num,
-    kind: t.enum(["city", "highway", "former", "address", "pin", "coordinates"]),
+    kind: t.enum([
+      "city",
+      "street",
+      "highway",
+      "former",
+      "address",
+      "pin",
+      "coordinates",
+      "place",
+      "business",
+    ]),
+    years: t.list(t.num),
   },
   fieldDocs: {
     name: 'Its name as Find lists it ("Denver", "I-25", "42 Elm St").',
@@ -23,5 +33,6 @@ export const AtlasPlace = defineValue("AtlasPlace", {
     lon: "Longitude, in degrees east.",
     lat: "Latitude, in degrees north.",
     kind: "Which of Find's groups it is in.",
+    years: "The years a business was listed, oldest first. Empty for other matches.",
   },
 });

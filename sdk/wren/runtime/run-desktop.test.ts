@@ -213,6 +213,20 @@ for (const kind of ["wallpaper", "saver"] as const) {
   });
 }
 
+test("a watch waits for interprets asked for before it: a raise behind a queued Immediate line", async () => {
+  const { handle, printed, until } = await start("wallpaper");
+  try {
+    // Nothing waits between the three: the watch must read the state the
+    // hide and then the raise leave, not run ahead of the raise.
+    handle.evaluate('Forms.Form1.toggle(false, "hidden-queued")');
+    handle.raise();
+    expect(await value(handle, "Forms.Form1.layer_.isVisible()")).toBe("true");
+    await until(() => printed.includes("hidden-queued"));
+  } finally {
+    handle.end();
+  }
+});
+
 test("disposing the generated layer unloads its Form; a secondary Form and new layer survive", async () => {
   const { handle, printed, until } = await start("wallpaper");
   try {

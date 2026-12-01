@@ -4,9 +4,23 @@
 // shows it.
 
 import type { SelectEntry, SelectOption } from "../../sdk/gui/toolkit.ts";
-import { EDITIONS, rowSource as editionSource, yearMaps, type EditionSpec } from "./catalog.ts";
+import {
+  editionsOf,
+  REGIONS,
+  type AtlasRegion,
+  rowSource as editionSource,
+  yearMaps,
+  type EditionSpec,
+} from "./catalog.ts";
 import type { DiscStatus } from "./layers.ts";
-import { YEAR_MAX, YEAR_MIN, editionInEffect, type MapChoice } from "./map-choice.ts";
+import {
+  YEAR_MAX,
+  YEAR_MIN,
+  clampYear,
+  lastMapYear,
+  editionInEffect,
+  type MapChoice,
+} from "./map-choice.ts";
 
 /** The years before the first road map the drop-down offers, for the
  *  History disc: each decade from 1790. */
@@ -20,7 +34,7 @@ export function mapValue(c: MapChoice): string {
   if (c.map !== "year") return c.map === "base" ? "base" : "detailed";
   const alt =
     c.edition !== undefined &&
-    yearMaps(c.year)
+    yearMaps(c.year, c.region)
       .slice(1)
       .some((e) => e.id === c.edition);
   return alt ? `y:${String(c.year)}:${c.edition ?? ""}` : `y:${String(c.year)}`;
@@ -28,28 +42,31 @@ export function mapValue(c: MapChoice): string {
 
 /** The choice a drop-down value stands for (`year` kept for Built-in and
  *  Detailed, so going back to a year returns to the same one). */
-export function choiceOfValue(value: string, year: number): MapChoice {
+export function choiceOfValue(value: string, year: number, region?: AtlasRegion): MapChoice {
   if (value === "base" || value === "detailed") return { map: value, year };
   const [ys, edition] = value.slice(2).split(":");
   const y = Number(ys);
-  const c: MapChoice = { map: "year", year: Number.isFinite(y) ? clampYear(y) : year };
+  const c: MapChoice = {
+    map: "year",
+    year: Number.isFinite(y) ? clampYear(y, region) : year,
+    ...(region ? { region } : {}),
+  };
   return edition &&
-    yearMaps(c.year)
+    yearMaps(c.year, c.region)
       .slice(1)
       .some((e) => e.id === edition)
     ? { ...c, edition }
     : c;
 }
 
-const clampYear = (y: number): number => Math.max(YEAR_MIN, Math.min(YEAR_MAX, Math.round(y)));
-
 /** A year's row label: the edition's year and source ("1999 TIGER/Line"),
  *  or, for a year with no edition of its own, the one that stands in
  *  ("1993 · 1992 TIGER/Line"), or the bare year before the first. */
-export function yearLabel(year: number): string {
-  const exact = EDITIONS.find((e) => e.year === year);
+export function yearLabel(year: number, region?: AtlasRegion): string {
+  const editions = editionsOf(region);
+  const exact = editions.find((e) => e.year === year);
   if (exact) return `${String(year)} ${editionSource(exact)}`;
-  const before = [...EDITIONS].reverse().find((e) => e.year < year);
+  const before = [...editions].reverse().find((e) => e.year < year);
   return before
     ? `${String(year)} · ${String(before.year)} ${editionSource(before)}`
     : String(year);
@@ -75,36 +92,43 @@ export function mapEntries(
   shown: MapChoice,
   status: (id: string) => DiscStatus | null,
 ): SelectEntry[] {
+  const regional = editionsOf(shown.region);
   const detailed = status("atlas-data");
   const year = (y: number, e?: EditionSpec): SelectOption => {
     const st = e ? status(e.id) : null;
     const icon = e ? rowIcon(st) : undefined;
     return {
       value: `y:${String(y)}`,
-      label: yearLabel(y),
+      label: e?.mapLabel ?? yearLabel(y, shown.region),
       ...(e && !ready(st) ? { muted: true } : {}),
       ...(icon ? { trailingIcon: icon } : {}),
     };
   };
   // A year with more than one map lists each by its own label, the default first.
-  const editions = EDITIONS.flatMap((e) => {
-    const maps = yearMaps(e.year);
+  const editions = regional.flatMap((e) => {
+    const maps = yearMaps(e.year, shown.region);
     if (maps.length < 2) return [year(e.year, e)];
     return maps.map((m, i) => ({
       ...year(m.year, m),
       value: i === 0 ? `y:${String(m.year)}` : `y:${String(m.year)}:${m.id}`,
-      label: m.mapLabel ?? yearLabel(m.year),
+      label: m.mapLabel ?? yearLabel(m.year, shown.region),
     }));
   });
-  const history = HISTORY_YEARS.map((y) => year(y));
-  if (shown.map === "year" && !EDITIONS.some((e) => e.year === shown.year)) {
+  const history = (shown.region ? [] : HISTORY_YEARS).map((y) => year(y));
+  if (shown.map === "year" && !regional.some((e) => e.year === shown.year)) {
     const extra = year(shown.year);
-    const list = shown.year < (EDITIONS[0]?.year ?? YEAR_MAX) ? history : editions;
+    const list = shown.year < (regional[0]?.year ?? YEAR_MAX) ? history : editions;
     if (!list.some((r) => r.value === extra.value)) {
       const at = list.findIndex((r) => Number(r.value.slice(2)) > shown.year);
       list.splice(at < 0 ? list.length : at, 0, extra);
     }
   }
+  if (shown.region)
+    return [
+      { header: `${REGIONS[shown.region].label} road maps by year` },
+      ...editions,
+      ...history,
+    ];
   const detailedIcon = rowIcon(detailed);
   return [
     { value: "base", label: "Built-in highways" },
@@ -125,8 +149,8 @@ export function mapEntries(
  *  Built-in or Detailed, the year they keep); null at either end. */
 export function stepYear(c: MapChoice, dir: -1 | 1): MapChoice | null {
   const year = c.year + dir;
-  if (year < YEAR_MIN || year > YEAR_MAX) return null;
-  return { map: "year", year };
+  if (year < YEAR_MIN || year > lastMapYear(c.region)) return null;
+  return { map: "year", year, ...(c.region ? { region: c.region } : {}) };
 }
 
 /**

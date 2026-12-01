@@ -48,6 +48,8 @@ let seq = 0;
 let offset: [number, number] = [0, 0];
 // A drag's preview, drawn over the frame (screen pixels).
 let overlay: MapStep[] = [];
+// Paints of the current frame so far (0 on its first), for the pan trace.
+let framePaints = 0;
 
 /** A colour faded by `alpha` (withOpacity replaces, so multiply first). */
 const faded = (c: Color, alpha: number | undefined) =>
@@ -266,6 +268,7 @@ canvas
       notePaths = [];
       seq = data.seq;
       offset = [0, 0];
+      framePaints = 0;
     } else if (isMapShift(data)) {
       seq = data.seq;
       offset = data.offset;
@@ -281,6 +284,10 @@ canvas
     const ops: Record<string, number> = {};
     // Each annotation text's measured width, for the page's hit test.
     const textWidths: Record<string, number> = {};
+    // Paths stroked or filled, their points, and paths built this paint.
+    let drawn = 0;
+    let points = 0;
+    let built = 0;
     p.save();
     p.translate(offset[0], offset[1]);
     frame.steps.forEach((step, i) => {
@@ -294,7 +301,10 @@ canvas
           if (!path) {
             path = paths[i] = new Path().fillRule("evenOdd");
             for (const ring of step.rings) polyline(path, ring, true);
+            built++;
           }
+          drawn++;
+          for (const ring of step.rings) points += ring.length / 2;
           if (step.fill) p.drawPath(path, fill(faded(INKS[step.fill], step.alpha)));
           // Width 0 is no outline (state lines off), not a hairline.
           if (step.width > 0)
@@ -308,17 +318,34 @@ canvas
           let chunks = linePaths[i];
           if (!chunks) {
             const cells = new Map<number, Path>();
-            for (const line of step.lines) {
-              if (line.length < 2) continue;
-              const cx = Math.floor(atIndex(line, 0) / CELL);
-              const cy = Math.floor(atIndex(line, 1) / CELL);
-              const key = cx * 4096 + cy;
+            const cell = (x: number, y: number): Path => {
+              const key = Math.floor(x / CELL) * 4096 + Math.floor(y / CELL);
               let path = cells.get(key);
               if (!path) cells.set(key, (path = new Path()));
-              polyline(path, line, false);
+              return path;
+            };
+            for (const line of step.lines) {
+              if (line.length < 2) continue;
+              polyline(cell(atIndex(line, 0), atIndex(line, 1)), line, false);
             }
+            const flat = step.flat;
+            if (flat)
+              for (let k = 0; k + 1 < flat.starts.length; k++) {
+                const a = atIndex(flat.starts, k);
+                const b = atIndex(flat.starts, k + 1);
+                if (b - a < 2) continue;
+                const xy = flat.xy;
+                const path = cell(atIndex(xy, 2 * a), atIndex(xy, 2 * a + 1));
+                path.moveTo(atIndex(xy, 2 * a), atIndex(xy, 2 * a + 1));
+                for (let q = a + 1; q < b; q++)
+                  path.lineTo(atIndex(xy, 2 * q), atIndex(xy, 2 * q + 1));
+              }
             chunks = linePaths[i] = [...cells.values()];
+            built += chunks.length;
           }
+          drawn += chunks.length;
+          for (const line of step.lines) points += line.length / 2;
+          points += (step.flat?.xy.length ?? 0) / 2;
           let paint = stroke(faded(INKS[step.ink], step.alpha), step.width);
           if (step.dash) paint = paint.pathEffect(new Dash(step.dash));
           for (const path of chunks) p.drawPath(path, paint);
@@ -382,5 +409,14 @@ canvas
     p.restore();
     drawOverlay(p, textWidths);
     // Recording the commands is what runs here; the flush follows the callback.
-    canvas.post({ paintMs: performance.now() - started, ops, seq, textWidths });
+    canvas.post({
+      paintMs: performance.now() - started,
+      ops,
+      seq,
+      textWidths,
+      paths: drawn,
+      points,
+      built,
+      shift: framePaints++ > 0,
+    });
   });

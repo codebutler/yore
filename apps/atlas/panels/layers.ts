@@ -33,6 +33,7 @@ import { install } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
 import { OVERLAY_SOURCES, disableOverlay, overlayEnabled, setMapChoice } from "../data-source.ts";
 import { choiceLabel, type MapChoice } from "../map-choice.ts";
+import { editionsOf, isRegionalMap, REGIONS } from "../catalog.ts";
 import { editionCard } from "../timeline.ts";
 import type { LayerValues } from "../layers.ts";
 import {
@@ -70,7 +71,13 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
    *  user's default; the map follows without installing anything. */
   const commit = (next: MapChoice): boolean => {
     const prev = untrack(() => ctx.mapChoice.get());
-    if (prev.map === next.map && prev.year === next.year) return true;
+    if (
+      prev.map === next.map &&
+      prev.year === next.year &&
+      prev.edition === next.edition &&
+      prev.region === next.region
+    )
+      return true;
     // A read-only trip keeps the map it was given (its controls are disabled).
     if (!untrack(() => editable.get())) return false;
     ctx.mapChoice.set(next);
@@ -109,7 +116,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
   const shownChoice = computed((): MapChoice => {
     const c = ctx.mapChoice.get();
     const playing = ctx.play.year.get();
-    return playing === null ? c : { map: "year", year: playing };
+    return playing === null ? c : { ...c, map: "year", year: playing };
   });
   const entries = computed(() => {
     discs.statuses.get(); // follows installs
@@ -146,7 +153,8 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     // A pick of the map already shown still installs it when its disc is
     // not here (◀/▶ step onto a year without installing).
     .onPick((value) => {
-      void pick(choiceOfValue(value, untrack(() => ctx.mapChoice.get()).year));
+      const current = untrack(() => ctx.mapChoice.get());
+      void pick(choiceOfValue(value, current.year, current.region));
     });
   const stepButton = (dir: -1 | 1): Button =>
     // Bordered buttons with a glyph (the mockup's ◀ ▶), not borderless tools.
@@ -165,6 +173,23 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
         );
         if (next) commit(next);
       });
+  const regionChoice = new Select()
+    .ariaLabel("Region")
+    .entries(Object.entries(REGIONS).map(([value, { label }]) => ({ value, label })))
+    .bindValue(computed(() => ctx.mapChoice.get().region ?? "us"))
+    .bindEnabled(editable)
+    .onPick((value) => {
+      const currentYear = untrack(() => ctx.mapChoice.get().year);
+      void pick(
+        isRegionalMap(value)
+          ? { map: "year", year: editionsOf(value).at(-1)?.year ?? currentYear, region: value }
+          : { map: "base", year: currentYear },
+      );
+    });
+  const regionRow = new Box()
+    .flexRow()
+    .gap(4)
+    .children([new Text("Region:"), regionChoice]);
   const mapRow = new Box()
     .flexRow()
     .items("center")
@@ -183,6 +208,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     discs.statuses.get();
     const overlay = (id: DiscId) => ({ on: onOf(id), status: discs.status(id) });
     return {
+      region: ctx.mapChoice.get().region,
       values: {
         interstates: L.interstates.get(),
         highways: L.highways.get(),
@@ -194,6 +220,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
         route: L.route.get(),
         scaleBar: L.scaleBar.get(),
         terrainOpacity: L.terrainOpacity.get(),
+        editionRail: L.editionRail.get(),
         rail: L.rail.get(),
         canals: L.canals.get(),
         steamboats: L.steamboats.get(),
@@ -293,7 +320,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
   const note = new Text("Checking a grey row opens Setup. The arrows step through the years.")
     .size(13)
     .foreground(foregroundColor(0.6));
-  return new Box().flexCol().gap(8).p(8).grow().minH(0).children([mapRow, tree, note]);
+  return new Box().flexCol().gap(8).p(8).grow().minH(0).children([regionRow, mapRow, tree, note]);
 }
 
 function loadOpen(): readonly string[] {

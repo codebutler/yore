@@ -39,6 +39,8 @@
 // runs) against each other's chains, read through a match reader per
 // edition (match-store.ts: no graph, two at most), and answers
 // `RouteChanges`; queued ones of a lane are superseded by the newest.
+import { cityGeometries } from "./dataset-json.ts";
+import { worldCities } from "./world-cities.ts";
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
 import type { Network } from "./network.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
@@ -73,7 +75,7 @@ import {
   type SuggestSource,
   type SuggestTrace,
 } from "./address-suggest.ts";
-import { addressEditionYear, editionRoutes } from "./editions.ts";
+import { addressEditionYear, editionRoutes, editionById } from "./editions.ts";
 import { changesBetween, openMatchReader } from "./match-store.ts";
 import type { ChangesRequest } from "./route-plan.ts";
 import type { TileReader } from "./tiger/format.ts";
@@ -116,6 +118,7 @@ type Request =
       lane: string;
       debug?: boolean;
     }
+  | { id: number; type: "regional"; edition: string; query: string; limit: number; lane: string }
   | { id: number; type: "former"; query: string; limit: number; lane: string }
   | { id: number; type: "changes"; req: ChangesRequest; lane: string }
   | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
@@ -231,6 +234,7 @@ async function parseRoads(blob: Blob): Promise<RoutingFile> {
 /** What an edition routes and searches on: its roads, states and towns
  *  (Detailed's own reach Alaska and Hawaii; the built-in map's otherwise). */
 interface EditionFile {
+  bbox?: [number, number, number, number];
   roads: ReturnType<typeof routingRoads>;
   data: PlanData;
 }
@@ -240,8 +244,19 @@ function editionFile(edition: string): Promise<EditionFile> {
   let p = editionFiles.get(edition);
   if (!p) {
     p = (async () => {
-      const { routing, us } = await loadFiles();
       const d = editionData.get(edition);
+      if (d?.kind === "places") {
+        const json: unknown = JSON.parse(await inflate(d.places));
+        return {
+          roads: [],
+          bbox: d.bbox,
+          data: {
+            states: [],
+            cities: cityGeometries(json).map((c) => ({ ...c, state: c.state ?? "" })),
+          },
+        };
+      }
+      const { routing, us } = await loadFiles();
       if (d?.kind === "tiger") throw new Error(`${edition} is a TIGER edition`);
       const file = d ? await parseRoads(d.roads) : routing;
       return {
@@ -366,7 +381,10 @@ function suggestSource(edition: string, src: TigerSource): SuggestSource {
 const blockCache = new BlockCache(STREET_BLOCK_CACHE);
 /** The file store, null where there is none or after it failed. */
 let streetStore: StreetStore | null | undefined;
-const store = (): StreetStore | null => (streetStore ??= opfsStreetStore());
+function store(): StreetStore | null {
+  if (streetStore === undefined) streetStore = opfsStreetStore();
+  return streetStore;
+}
 /** In-memory indexes (no file store): `<edition>:<state>` → bytes, oldest first. */
 const memoryIndexes = new Map<string, number>();
 
@@ -414,7 +432,7 @@ async function streetIndexFor(
   if (files && dir) {
     try {
       const bytes = encodeStreetIndex(streetIndexRows(built));
-      await files.write(dir, edition, state, bytes);
+      await files.write(dir, state, bytes);
       const f = await files.open(dir, state);
       if (!f) throw new Error("the file written is not there");
       const idx = await openStreetIndex(f, blockCache);
@@ -461,8 +479,7 @@ async function streetIndexFor(
 
 /** Find's index over an edition's towns and highways (no pins): a TIGER
  *  edition's from its disc's places and prebuilt highway rows. A disc with
- *  no towns of its own (an NHPN edition: major roads only; 1994, whose
- *  towns are postal names for addresses only) searches the
+ *  no display towns of its own (e.g. an NHPN edition) searches the
  *  built-in towns with its highway rows (ruling 2's precedent). */
 function searchIndex(edition: string): Promise<SearchIndex> {
   let p = indexes.get(edition);
@@ -471,18 +488,27 @@ function searchIndex(edition: string): Promise<SearchIndex> {
       isTiger(edition)
         ? tigerSource(edition).then(async (src) => {
             const towns = tigerTowns(src.places);
-            return buildSearchIndex({
-              cities: towns.length
-                ? towns
-                : await loadFiles().then(({ us }) => us.towns ?? us.cities),
-              roads: [],
-              pins: [],
-              highways: src.highways,
-            });
+            return {
+              ...(src.regionalStreets ? { regionalEdition: edition } : {}),
+              ...buildSearchIndex({
+                streets: src.streets,
+                cities:
+                  src.streets || src.regionalStreets
+                    ? [...towns, ...(await worldCities())]
+                    : towns.length
+                      ? towns
+                      : await loadFiles().then(({ us }) => us.towns ?? us.cities),
+                roads: [],
+                pins: [],
+                highways: src.highways,
+              }),
+            };
           })
-        : editionFile(edition).then(({ roads, data }) =>
-            buildSearchIndex({ cities: data.cities, roads, pins: [], states: data.states }),
-          )
+        : editionFile(edition).then(async ({ roads, data, bbox }) => {
+            const cities =
+              edition === "base" ? [...data.cities, ...(await worldCities())] : data.cities;
+            return buildSearchIndex({ cities, roads, pins: [], states: data.states, bbox });
+          })
     ).catch((err: unknown) => {
       indexes.delete(edition);
       throw err;
@@ -497,7 +523,7 @@ function searchIndex(edition: string): Promise<SearchIndex> {
  *  1980 city maps too, which never route). */
 function editionOf(m: Request): string {
   if (m.type === "plan") return editionFor(m.req.edition, (e) => editionData.has(e));
-  if (m.type === "index" && m.edition !== undefined && isTiger(m.edition)) return m.edition;
+  if (m.type === "index" && m.edition !== undefined && editionData.has(m.edition)) return m.edition;
   if (m.type === "optimize" || m.type === "index")
     return editionFor(m.edition ?? "base", (e) => editionData.has(e));
   return "base";
@@ -548,6 +574,15 @@ async function answer(m: Request): Promise<void> {
       former = buildFormerIndex(parsed as FormerPlace[]);
       return;
     }
+    if (m.type === "regional") {
+      const src = await tigerSource(m.edition);
+      const index = await src.regionalStreets?.();
+      scope.postMessage({
+        id: m.id,
+        result: index?.search(m.query, m.limit) ?? { hits: [], total: 0 },
+      });
+      return;
+    }
     if (m.type === "former") {
       const t0 = performance.now();
       const result = former ? searchFormer(former, m.query, m.limit) : null;
@@ -576,20 +611,19 @@ async function answer(m: Request): Promise<void> {
       const identity = m.data?.kind === "tiger" ? m.data.files.identity : undefined;
       if (identity !== undefined)
         void store()
-          ?.keepOnly(m.edition, streetDir(m.edition, identity))
+          ?.prune([m.edition], streetDir(m.edition, identity))
           .catch((err: unknown) => {
             console.warn(`atlas: old street indexes of ${m.edition} could not be removed`, err);
           });
       return;
     }
     if (m.type === "streets-keep") {
-      // Editions whose discs are gone (Add/Remove Programs): their files go.
-      const files = store();
-      if (files)
-        for (const edition of m.gone)
-          await files.keepOnly(edition, null).catch((err: unknown) => {
-            console.warn(`atlas: street indexes of ${edition} could not be removed`, err);
-          });
+      // Sweep indexes whose discs disappeared outside package removal.
+      await store()
+        ?.prune(m.gone)
+        .catch((err: unknown) => {
+          console.warn("atlas: street indexes from missing discs could not be removed", err);
+        });
       return;
     }
     if (m.type === "address") {
@@ -663,20 +697,24 @@ async function answer(m: Request): Promise<void> {
     if (m.type === "changes") {
       const t0 = performance.now();
       const { shown, other } = m.req;
-      const [shownReader, otherReader] = await Promise.all([
-        matchReader(shown.edition),
-        matchReader(other.edition),
-      ]);
       const result = await changesBetween(
-        { ...shown, reader: shownReader },
-        { ...other, reader: otherReader },
+        { ...shown, reader: () => matchReader(shown.edition) },
+        { ...other, reader: () => matchReader(other.edition) },
       );
       scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
       return;
     }
     if (m.type === "index") {
       const t0 = performance.now();
-      const [result] = await onEdition(editionOf(m), searchIndex);
+      // Historical place names are an edition layer. A damaged disc must
+      // surface an error instead of quietly searching the modern gazetteer.
+      const edition = m.edition ?? "base";
+      const historical = editionById(edition)?.kind === "vmap0";
+      if (historical && editionData.get(edition)?.kind !== "places")
+        throw new Error("The historical place index could not be read.");
+      const result = historical
+        ? await searchIndex(edition)
+        : (await onEdition(editionOf(m), searchIndex))[0];
       scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
       return;
     }
@@ -777,6 +815,7 @@ function drain(): void {
   // address and former-place query of each lane run; older ones answer Superseded.
   const lastPlan = new Map<string, number>();
   const lastAddress = new Map<string, number>();
+  const lastRegional = new Map<string, number>();
   const lastFormer = new Map<string, number>();
   const lastSuggest = new Map<string, number>();
   const lastChanges = new Map<string, number>();
@@ -784,6 +823,7 @@ function drain(): void {
     if (m.type === "changes") lastChanges.set(m.lane, i);
     if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
     if (m.type === "address") lastAddress.set(m.lane, i);
+    if (m.type === "regional") lastRegional.set(m.lane, i);
     if (m.type === "former") lastFormer.set(m.lane, i);
     if (m.type === "suggest") lastSuggest.set(m.lane, i);
   });
@@ -792,6 +832,7 @@ function drain(): void {
       (m.type === "plan" &&
         (lastPlan.get(m.lane ?? "plan") !== i || (m.lane && cancels.has(m.lane)))) ||
       (m.type === "address" && lastAddress.get(m.lane) !== i) ||
+      (m.type === "regional" && lastRegional.get(m.lane) !== i) ||
       (m.type === "former" && lastFormer.get(m.lane) !== i) ||
       (m.type === "suggest" && lastSuggest.get(m.lane) !== i) ||
       (m.type === "changes" && lastChanges.get(m.lane) !== i)

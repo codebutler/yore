@@ -611,6 +611,67 @@ overpass from a crossing by.
 So the 1997 street edition stays non-routable (`routable: false`), and
 NHPN 1997 keeps 1997's directions.
 
+### 5.11 Trip Planner 98 has a separate highway graph
+
+**Decision (b) for [#2527](https://github.com/codebutler/pc/issues/2527).** Pursue an alternate 1997 highway edition. Trip Planner meets both topology bars in Connecticut and Wyoming and adds about 3,500 and 2,500 road km respectively over NHPN. Local street coverage rules out using it for general address-to-address directions on 1997 Streets. Building and route-testing the edition is tracked in [#2582](https://github.com/codebutler/pc/issues/2582).
+
+**Source and structure.** The [catalogued TPUSA6.ISO](https://archive.org/details/microsoft-tripplanner-98-cd-rom-iso) is 576,608,256 bytes (MD5 `c283db5a38aa1293ddff9abbb4c01055`). In its `data/` directory, `mad.ts`'s `readDirectory` opens USA_CD, USA_HD and USAF as MOBB 3.0 (8, 11 and 6 streams). The routing layer has its own August 1997 files:
+
+- `USARoute.NDX` indexes 2,102 blocks. Its node and edge counts sum to the two counts in `USARoute.DAT`: 316,227 nodes and 509,895 edge records across the disc.
+- Each nine-byte DAT record supplies the opposite block (little-endian u16), opposite and local node numbers (u8), a length field (u16), a road class, another attribute and a final flag/ordinal byte. All endpoint references resolve. `USAGeom.DAT` supplies the node positions, then per-edge polylines in reverse record order within each block. Every decoded node block reproduces its four stored coordinate extrema. In CT and WY every empty shape has a corresponding shaped record with the same endpoints, class and length. The measurements count the shaped copy and retain parallel carriageways.
+- The one-based classes index `USARoads.DAT` (66 entries). For the A1 test, classes 21–26 and 39–44 are the table's top two road categories. An independent check against 1999 TIGER A1 shape and end points puts 98–100% of CT endpoints of each observed class in those groups within 100 m. The dictionary (`USARoute.DCT`) includes exit and road names. The measurement does not need the variable-length attributes in `USARoute.VLF`.
+- The graph distinguishes roads at the same location by node ID. Rounding to µdeg merges 18 pairs of distinct nodes in CT and four in WY. Use IDs for turns. The final DAT byte's high bit is a candidate direction flag: all 189 flagged CT records and 65 flagged WY records belong to the freeway classes. For example, WY block 241 has flagged, oppositely ordered 167→168 and 168→167 records on separate carriageway curves with different lengths. Confirm legal travel direction and turn restrictions before routing. No elevation field was established.
+
+**Measurement.** Select each link by the midpoint of its two graph nodes in the CT or WY polygon in `apps/atlas/us.json`; this is an approximate state boundary. Keep the exact graph endpoints and the intermediate shape vertices. The shared-end, ramp and crossing rows below use the same µdeg keys, TIGER/Line 1999 A63 ramp points and sampling rules as §5.10. The native-ID row checks how many apparent freeway junctions survive when turns require a common graph node. NHPN uses its own state assignment; its reference values are in `scripts/atlas/nhpn/measurements.json`.
+
+| Measure | Trip Planner CT | NHPN 1997 CT | Trip Planner WY | NHPN 1997 WY |
+|---|---:|---:|---:|---:|
+| Links | 5,036 | 1,388 | 3,272 | 848 |
+| Road km | 7,697 | 4,221 | 13,237 | 10,775 |
+| Largest component, share of km (bar 98%) | 99.85% | 99.95% | 99.89% | 99.61% |
+| Freeway junctions within 300 m of a ramp (bar 90%) | 342/378 (90.48%) | 39/40 (97.50%) | 123/136 (90.44%) | 76/84 (90.48%) |
+| Base rate at freeway shape points | 63.12% | 48.91% | 32.28% | 31.15% |
+| Ramp hits using Trip Planner node IDs | 329/360 (91.39%) | — | 120/132 (90.91%) | — |
+| Freeway crossings without a node | 176 | 3 | 22 | 0 |
+| Ends on another end / inner vertex only / free | 9,974 / 0 / 98 | — | 6,356 / 0 / 188 | — |
+
+**Can Streets use it?** In the committed CT Streets fixture, take the middle vertex (index ⌊point count / 2⌋) of every chain and measure to the closest Trip Planner segment, using a CT-local planar scale of 83,000 m/degree longitude and 111,100 m/degree latitude. Within 30 m are 753/771 EXP-P chains, 4,800/4,924 EXP-S and 17,756/18,622 EXP-A. Only **7,224/125,369 (5.8%)** of the local EXP chains meet that distance; even at 100 m only 19,408 (15.5%) do. Proximity at one vertex is already a generous screen for matching a whole street. The highway graph can locate many major roads on the Streets map, but it cannot supply the missing local turns.
+
+To reproduce the graph measurements, extract the ISO's `data/` directory, then run from the repo root with the TIGER mirror containing `1999/TIGER1999/{CT,WY}`:
+
+```sh
+for state in CT WY; do
+  python3 scripts/atlas/mappoint/trip-planner.py "$data_dir" "$state" > "/tmp/trip-$state.json"
+  bun scripts/atlas/mappoint/trip-planner-check.ts "/tmp/trip-$state.json" "$state" "$tiger_mirror"
+done
+```
+
+#### The 1997 Trip Planner highway edition (#2582)
+
+The builder accepts the original TPUSA6 ISO and checks SHA-256 `c020c320f7e0a9f38b0ed1f12f4526e0a15ad0e0be4fbb2726a44f3bf84a9095` before extracting its six route files. The national edition selects the 50 US states and DC by the VLF region byte. The CT and WY measurement slices still use the polygons above, so their counts include some roads assigned to adjacent states on the CD.
+
+**Names and costs.** Each VLF block has separate node and edge payload sizes. The edge entries follow the same reverse DAT order as the shapes. A single FF marks an absent entry. Otherwise a count precedes the road names, followed by a region byte, another attribute byte and either FF or two counted lists of strings. The variable-width integers point to the length byte of Windows-1252 strings at absolute offsets into DCT. All 509,895 edge records consume their blocks exactly and every referenced name starts on a dictionary boundary.
+
+The DAT header stores two little-endian words at byte 524. The second divided by the first gives **65,535 / 5,197 metres per length unit**. Trip Planner's executable loads the ratio at 0x51aed9 and multiplies the edge length by it at 0x51b0c0. Its integer cost function at 0x519e20 computes `1 + floor((length × 2048) / (class speed × edge factor))`. The edge factor is DAT byte 7. The five category defaults in the CD’s road table are 105, 89, 72, 56 and 40. User speed preferences and the additional weighting in the cost function at 0x519e90 can change the original planner's choice of route.
+
+**Direction and turn evidence.** At 0x51ad66 the executable files each nine-byte record in the adjacency list of its local node. At 0x51ada2 it skips insertion at the opposite node when the high bit of byte 8 is set. For cross-block links the other block supplies its own record where reverse travel is allowed. This matches the geometry of I-90 near Buffalo, Wyoming (241/165–166) and I-84 east of Hartford (525/43–48). Four opposing flagged pairs in CT and ten in WY have two shaped arcs between the same IDs. In every pair, following both records local-to-opposite traces the right-hand carriageways, as measured by the signed area of the loop.
+
+A shared ID alone still permits illegal turns. Among the 31 CT and 12 WY native ramp-check misses, node 788/126 joins two SR-15 records and two Riversville Road records. The historical bridge carries the Merritt Parkway over Riversville Road, between the King Street and Round Hill Road interchanges. Node 581/88 joins I-80 and its south service road in Wyoming. The latter needs a site-specific check before accepting any turn there. Other misses include CT Route 9 at Washington Street in Middletown, where lack of a ramp is consistent with an at-grade intersection. The 300 m screen cannot classify all these junctions by itself. [Historic American Engineering Record](https://loc.gov/pictures/item/ct0486/) · [Connecticut DOT, Merritt Parkway landscape plan](https://portal.ct.gov/dot/-/media/dot/highway-operations-and-maintenance/ctdot-vegetation-management-guidelines-2024.pdf)
+
+**Coverage.** The US regions contain 454,514 shaped roads on 310,685 native node IDs. They form 57 weak components with 98.7456% of the encoded road length in the largest. In the state-induced graphs Alaska has eight components (largest 69.39%), Hawaii six (44.11%). Across North America 64 empty class-zero records have zero length and distinct endpoint IDs at identical coordinates. They are excluded from the road totals. Ordinary empty reverse references resolve to shaped links. Some records in Quebec describe partial lines, beyond the extent of the US edition.
+
+**Oracle and release decision.** As a negative control, CT and WY discs using the stock undirected NHPN-style builder passed the composite-versus-exhaustive oracle on 150 near and 150 far pairs per state. The control uses both directions even on the flagged I-90 carriageways and returned a 528.4 m shortest path from (−73.674761, 41.058142) to (−73.674202, 41.062876) over exactly two roads, SR-15 then Riversville Road. The WY run also reported 93 quickest and 65 shortest approximate over-budget legs. The display edition leaves directions disabled. Its `trip-links.tsv.gz` joins each packed street chain ID to its two GeoBlock endpoint IDs, source class, length, factor and flags. This preserves the original topology for further investigation while allowing the current street reader to draw the roads. The 1997 NHPN map continues to provide directions.
+
+```sh
+bun scripts/atlas/build-trip-planner-edition.ts TPUSA6.iso atlas-1997-trip.iso
+bun scripts/atlas/mappoint/trip-disc-check.ts atlas-1997-trip.iso
+python3 scripts/atlas/mappoint/trip-connectivity.py "$data_dir"
+```
+
+The national ISO is 32,309,248 bytes. Its SHA-256 is `666e30bab2d34877c868da1f25b4ad25d46f9cc8427da4582152108bc5671d7b`. Reading it through the Atlas street reader recovered all 454,514 chains, including 451,750 with names. Each state's road count matched the independent connectivity pass.
+
+To reproduce the undirected control, run the builder on the `CT` and `WY` polygon slices in a scratch copy. Set the street builder to `junctions: "noded"` and the builder and disc metadata to `codes: "cfcc"`. Give road categories 1–2 class A1, category 3 class A2, and the rest class A3, with CFCCs A10, A20, and A30 respectively. Enable routing in the control metadata. Run `bun scripts/atlas/tiger/oracle-iso.ts <control.iso> --pairs 150` on each image. On the shipping slices the same command reports that the disc carries no routing data.
+
 ### 5.7 Earlier next steps (superseded by § 5.6)
 
 1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.
@@ -618,3 +679,67 @@ NHPN 1997 keeps 1997's directions.
 3. **What the app needs before any European disc ships:** the items in § 4. A disc can be staged as a `--prerelease` release then, but not published while the app cannot show it.
 4. **Streets & Trips 2009 already opens unchanged** (§ 5.2). MapPoint Europe 2009 (`EU.ZE.CD.1109`) and Streets & Trips 2005–2008 share the container and should too. They are untested. US 2005 (data 2004) fills a TIGER gap.
 
+
+### Amsterdam–Utrecht source fixture (#2523)
+
+The source window is 4.84–5.15° E and 52.07–52.40° N. The reader takes a
+road part when its middle vertex is in the window, including the west and
+south edges. It keeps the entire part. At a 0/1023 cell edge, two ends
+join if they are the only two at that coordinate, come from different
+cells and have the same category, draw type, names and index district.
+Junctions with several possible continuations retain their original ends.
+
+The fixture has 23,463 chains, 19,926 named. Its 8,807 street name and
+district pairs include Damrak, represented by two ten-vertex parts. The
+79 named places come from city, town and other-place point geometries
+joined to the English object table. Districts are one-degree geographic
+bins; a repeated name within one bin has a single Find result.
+
+**Routing measurement.** The Amsterdam–Utrecht slice has 5,019 km in
+12,819 components. The largest holds 4.62% of the kilometres (98% required).
+Of 46,926 ends, 19,262 meet another end, 20,216 coincide only with an
+interior vertex and 7,448 meet neither. The NHPN junction test finds
+16/24 freeway junctions within 300 m of a Dutch road-register ramp
+(66.7%, 90% required). The same test on every seventh freeway shape point
+scores 42.9% over 536 points. These measurements rule out directions.
+
+To repeat the ramp control, request the Rijkswaterstaat NWB-Wegen WFS
+`nwbwegen:wegvakken` layer in EPSG:4326 GeoJSON from
+`https://service.pdok.nl/rws/nwbwegen/wfs/v1_0`. Filter to
+`bstCode IN ('AFR','OPR')` and the box 4.83–5.16° E, 52.065–52.405° N.
+The 2026-11-30 query returned all 498 matching sections. The comparison
+uses every vertex of these modern on- and off-ramps as an independent
+control for the 2005 survey. Run
+`bun scripts/atlas/mappoint/europe-topology.ts <MAD directory> <ramps.geojson>`.
+
+### Building and checking the full Europe 2005 edition
+
+On the owner's MapPoint Europe 2006 DVD, the English European data directory
+contains `EUR_CD.mad` and `EUR_HD.mad`. The builder checks both SHA-256
+digests before reading the survey. Run the verifier, builder and installed
+layout reader with Bun and xorriso available.
+
+```sh
+bun scripts/atlas/mappoint/verify.ts "$mad_dir" EUR
+bun scripts/atlas/build-mappoint-edition.ts "$mad_dir" atlas-europe-2005.iso
+bun scripts/atlas/mappoint/europe-disc-check.ts atlas-europe-2005.iso
+```
+
+Append `--fixture` to the builder command to reproduce the Amsterdam–Utrecht
+window. The checker compares the file size, hash, total chains and localities
+with the build report, then opens the survey using the same street and Find
+readers as Atlas. It checks which street Enter selects for Damrak and reads
+both draw classes back from its home tile.
+
+The full name file contains 4,073,959 distinct street and district pairs.
+Its 170,868,619 gzip bytes expand to 736,549,128 UTF-8 bytes. Atlas streams
+the JSON array through the routing worker in batches. It keeps coordinates
+in numeric pages and sends the matching rows back to Find and Wren. A
+headless run during the build took 36 seconds to open the name index and
+0.59 seconds to find Damrak among 81 matching streets. Single-letter
+`D` returned the first 50 of 1,949,297 street matches in 0.30 seconds.
+
+All 16 street countries fit on one 470,220,800-byte CD image (448.44 MiB).
+The writer produced 14,908,193 chains, 9,342,461 with names, and 272,686
+locality records. SHA-256 of the edition without house-number ranges is
+`b103d57279c922bb5f9cb0f03dfe88cf7277659e344650d415de6235c1c94d48`.

@@ -203,12 +203,13 @@ function bootScript(scenario) {
     try {
       const set = (k, v) => localStorage.setItem(k, v);
       set("yore.atlas.perfDebug", "1");
+      set("yore.atlas.panDebug", "1");
       set("yore.canvas.clockDebug", "1");
       set("yore.canvas.frameStats", "1");
       set("yore.boot.mobileWarningDismissed", "1");
       set("yore.atlas.edition", ${JSON.stringify(scenario.edition ?? "base")});
       localStorage.removeItem("yore.atlas.map"); // the edition above is read only when no map choice is stored
-      for (const id of ["atlas-terrain", "atlas-hydro"])
+      for (const id of ["atlas-terrain", "atlas-hydro", "atlas-places", "atlas-businesses", "atlas-history"])
         set("yore.atlas.overlay." + id, ${JSON.stringify(scenario.overlays ?? [])}.includes(id) ? "1" : "0");
       set("yore.colorScheme", "automatic");
       for (const [k, v] of ${JSON.stringify(Object.entries(scenario.storage ?? {}))}) set(k, v);
@@ -251,6 +252,10 @@ const FIXTURES = {
   "atlas-terrain": "/test-fixtures/atlas-terrain-sample.iso",
   "atlas-hydro": "/test-fixtures/atlas-hydro-sample.iso",
   "atlas-data": "/test-fixtures/atlas-data.iso",
+  // Connecticut overlays: the ladder's default centre (Hartford) is inside them.
+  "atlas-places": "/test-fixtures/atlas-places-ct.iso",
+  "atlas-businesses": "/test-fixtures/atlas-businesses-ct.iso",
+  "atlas-history": "/test-fixtures/atlas-history-ct.iso",
 };
 
 /** Install a fixture disc under the package's real identity (offline, no R2).
@@ -526,6 +531,113 @@ async function warmTigerZ10(cdp) {
   await sleep(1500);
 }
 
+/** The road-zoom ladder's centre (--at lon,lat; default Hartford, inside
+ *  the CT fixtures) and its zooms (--zooms 3,4,…; default 3 to 16). */
+const AT = arg("at", "-72.685,41.765").split(",").map(Number);
+const LADDER = arg("zooms", "3,4,5,6,7,8,9,10,11,12,13,14,15,16").split(",").map(Number);
+/** Goes to road zoom `z` (street-draw.ts zoomFor) at AT. With `answer`,
+ *  waits (up to 60 s) for the street source's answer to be drawn (a "tile"
+ *  draw after the move): a national disc's overview can take seconds to
+ *  read, and a pan before it lands measures a map with no roads.
+ * @param {number} z
+ * @param {boolean} answer
+ * @returns {Step} */
+const goZoom = (z, answer) => async (cdp) => {
+  await cdp.eval(`(async () => {
+    const apps = await import("/sdk/system/apps.ts");
+    const c = (await apps.loadAppModule("atlas")).active().context;
+    const { worldX, worldY } = await import("/apps/atlas/store.ts");
+    const scaleOf = (z) => (256 * 2 ** z) / (360 * Math.cos((38 * Math.PI) / 180));
+    const at = (z) => ({ cx: worldX(${String(AT[0])}), cy: worldY(${String(AT[1])}), scale: scaleOf(z) });
+    // One zoom out first: an answer shown at another zoom never covers this
+    // one, so this zoom's answer is always drawn (the view that opened may
+    // already be at this zoom, its answer covering the new screen).
+    if (${String(answer)}) {
+      c.engine.restoreView(at(${String(z - 1)}));
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    const since = performance.now();
+    c.engine.restoreView(at(${String(z)}));
+    if (!${String(answer)}) return;
+    for (;;) {
+      const recs = window.yoreAtlasPerf.dump().last;
+      if (recs.some((r) => r.at >= since && (r.trigger === "tile" || r.trigger === "overlay"))) return;
+      if (performance.now() - since > 60000) throw new Error("no street answer drawn at z${String(z)}");
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  })()`);
+  await sleep(1500);
+};
+/** A lap's four legs: right, down, left, up (10 px a move).
+ * @type {[number, number][]} */
+const LEGS = [
+  [10, 0],
+  [0, 10],
+  [-10, 0],
+  [0, -10],
+];
+/** One lap of the pan sweep (4 legs x 40 moves of 10 px, 16 ms apart).
+ * @param {Cdp} cdp */
+async function panLap(cdp) {
+  const r = await atlasRect(cdp);
+  let x = Math.round(r.x + r.w / 2);
+  let y = Math.round(r.y + r.h / 2);
+  await mouse(cdp, "mouseMoved", x, y);
+  await mouse(cdp, "mousePressed", x, y, { buttons: 1 });
+  for (const [dx, dy] of LEGS)
+    for (let i = 0; i < 40; i++) {
+      x += dx;
+      y += dy;
+      await mouse(cdp, "mouseMoved", x, y, { buttons: 1 });
+      await sleep(16);
+    }
+  await mouse(cdp, "mouseReleased", x, y);
+}
+/** Trackpad pans: wheel events with pixel deltas and no ctrl (map-gestures.ts).
+ * @param {Cdp} cdp */
+async function wheelPanLap(cdp) {
+  const r = await atlasRect(cdp);
+  const x = Math.round(r.x + r.w / 2);
+  const y = Math.round(r.y + r.h / 2);
+  for (const [dx, dy] of LEGS)
+    for (let i = 0; i < 40; i++) {
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x,
+        y,
+        deltaX: dx,
+        deltaY: dy,
+      });
+      await sleep(16);
+    }
+}
+/** A pan driven from the page's own frames: 4 legs x 60 frames of 8 px
+ *  through the engine's panBy (the same call a drag makes), so the demand
+ *  is one move per display frame and the floor is the display, not CDP
+ *  (a CDP move plus a 16 ms sleep lands every ~34 ms).
+ * @param {Cdp} cdp */
+async function rafLap(cdp) {
+  await cdp.eval(`(async () => {
+    const apps = await import("/sdk/system/apps.ts");
+    const e = (await apps.loadAppModule("atlas")).active().context.engine;
+    const legs = [[8, 0], [0, 8], [-8, 0], [0, -8]];
+    let i = 0;
+    await new Promise((done) => {
+      (function step() {
+        if (i >= 240) return done(true);
+        const [dx, dy] = legs[Math.floor(i / 60)];
+        e.panBy(dx, dy);
+        i++;
+        requestAnimationFrame(step);
+      })();
+    });
+  })()`);
+}
+/** A static view, measured for as long as a lap: the floor. */
+async function staticLap() {
+  await sleep(160 * 17);
+}
+
 /** @param {Cdp} cdp */
 async function zoomSweep(cdp) {
   await wheel(cdp, -120, 12);
@@ -585,7 +697,7 @@ const round = (v) => (v == null ? null : Math.round(v * 100) / 100);
  * @typedef {number[] & {ops: Record<string, number>[], latency: number[]}} Paints */
 /** @typedef {{at: number, mainMs: number, trigger: string, vertices: number, bytes: number}} DrawRecord */
 /** @typedef {{canvas: string, frames: number, flushedPerSecond: number, skipped: number, latencyP50: number, latencyP95: number, messageP95: number, runP95: number, flushP95: number, displayPaced: boolean}} CanvasSummary */
-/** @typedef {{recs: DrawRecord[], long: number[], longAt: {at: number, ms: number}[], frames: number[], stalls: unknown[], canvas: CanvasSummary | null, frameRecs: unknown[] | null, now: number}} Window */
+/** @typedef {{recs: DrawRecord[], long: number[], longAt: {at: number, ms: number}[], frames: number[], stalls: unknown[], canvas: CanvasSummary | null, frameRecs: unknown[] | null, doneGaps: number[], pan: Record<string, unknown> | null, now: number}} Window */
 /** Collect one window's numbers from the page (since `t0` on the page clock).
  * @param {Cdp} cdp
  * @param {number} t0
@@ -606,7 +718,13 @@ async function collect(cdp, t0, paints, recorder) {
     const canvases = cf ? cf.summary(t0) : [];
     const canvas = canvases.sort((a, b) => b.frames - a.frames)[0] ?? null;
     const frameRecs = ${String(RAW)} && cf && canvas ? cf.records(t0).filter((f) => f.canvas === canvas.canvas) : null;
-    return { recs, long, longAt, frames, stalls, canvas, frameRecs, now: performance.now() };
+    // The gaps between frames the map's worker finished: the frame time a user sees.
+    const done = cf && canvas ? cf.records(t0).filter((f) => f.canvas === canvas.canvas && f.flushed).map((f) => f.doneAt) : [];
+    const doneGaps = done.slice(1).map((d, i) => d - done[i]);
+    // The pan trace (apps/atlas/pan-trace.ts): the pan in this window with the most frames.
+    const pans = window.yoreAtlasPan ? window.yoreAtlasPan.pans().filter((p) => p.startedAt >= t0) : [];
+    const pan = pans.sort((a, b) => b.frames - a.frames)[0] ?? null;
+    return { recs, long, longAt, frames, stalls, canvas, frameRecs, doneGaps, pan, now: performance.now() };
   })()`)
   );
   const gaps = raw.frames.slice(1).map((f, i) => f - (raw.frames[i] ?? f));
@@ -671,6 +789,10 @@ async function collect(cdp, t0, paints, recorder) {
     rafGapMax: round(gaps.length ? Math.max(...gaps) : null),
     stalls250: raw.stalls.length,
     windowMs: round(raw.now - t0),
+    frameP50: round(pct(raw.doneGaps, 0.5)),
+    frameP95: round(pct(raw.doneGaps, 0.95)),
+    frameMax: round(raw.doneGaps.length ? Math.max(...raw.doneGaps) : null),
+    pan: raw.pan,
     ...(RAW
       ? {
           rawLong: raw.longAt,
@@ -683,6 +805,20 @@ async function collect(cdp, t0, paints, recorder) {
 }
 
 // ---------------------------------------------------------------- scenarios
+const LADDER_EDITIONS = arg("ladder-editions", "base,atlas-1992").split(",").filter(Boolean);
+const LADDER_OVERLAYS = arg("ladder-overlays", "")
+  .split(",")
+  .filter(Boolean)
+  .map((o) => `atlas-${o}`);
+const LADDER_NEEDS = LADDER_OVERLAYS;
+/** @type {Record<string, string>} */
+const LADDER_STORAGE = Object.fromEntries(
+  arg("ladder-storage", "")
+    .split(",")
+    .filter(Boolean)
+    .map((kv) => /** @type {[string, string]} */ (kv.split("="))),
+);
+
 /** @type {Scenario[]} */
 const SCENARIOS = [
   {
@@ -756,6 +892,42 @@ const SCENARIOS = [
     run: tigerRoute,
   },
   { name: "theme-switch", run: themeSwitch, check: themeCheck, noDraws: true },
+  // The road-zoom ladder: one pan lap at each zoom (ladder-<edition>-z<N>),
+  // the same with trackpad wheel pans (wheel-…), and a static control
+  // (static-…). --ladder-overlays terrain,hydro turns overlays on;
+  // --ladder-storage k=v,… adds layer switches (businesses, places…).
+  ...LADDER_EDITIONS.flatMap((ed) =>
+    LADDER.flatMap(
+      (z) =>
+        /** @type {{kind: string, run: Run, noDraws?: boolean}[]} */ ([
+          { kind: "ladder", run: panLap },
+          { kind: "raf", run: rafLap },
+          { kind: "wheel", run: wheelPanLap },
+          { kind: "static", run: staticLap, noDraws: true },
+        ]).map((v) => ({
+          name: `${v.kind}-${ed}-z${String(z)}`,
+          edition: ed,
+          needs: ed === "base" ? LADDER_NEEDS : [ed, ...LADDER_NEEDS],
+          overlays: LADDER_OVERLAYS,
+          storage: LADDER_STORAGE,
+          warm: goZoom(z, ed !== "base" && z >= 4),
+          run: v.run,
+          noDraws: v.noDraws,
+          // A street year's pan at a zoom that draws roads must have drawn them.
+          check:
+            ed === "base" || z < 4 || v.kind === "static"
+              ? undefined
+              : /** @type {Step} */ (
+                  async (cdp) => {
+                    const line = await cdp.eval(
+                      `(window.yoreAtlasPan?.pans() ?? []).some((p) => (p.ops.line ?? 0) > 0)`,
+                    );
+                    if (!line) throw new Error("no roads drawn during the pan");
+                  }
+                ),
+        })),
+    ),
+  ),
 ];
 
 /** @param {Cdp} cdp
@@ -997,7 +1169,11 @@ const results = [];
 /** @type {{bootId?: string}} */
 const ctx = {};
 for (const sc of SCENARIOS) {
-  if (ONLY.length && !ONLY.includes(sc.name)) continue;
+  // A trailing * matches a prefix (--only 'ladder-base-*').
+  const picked = ONLY.some((o) =>
+    o.endsWith("*") ? sc.name.startsWith(o.slice(0, -1)) : o === sc.name,
+  );
+  if (ONLY.length ? !picked : sc.name.includes("-z")) continue;
   if (sc.skip) {
     results.push({ name: sc.name, skipped: sc.skip });
     continue;
@@ -1077,6 +1253,55 @@ console.log(
     " panLong/panLongest/panMaxDraw: tiger-route's pan sweep alone.",
 );
 
+// The ladder's own table: one row per zoom-ladder scenario.
+const ladder = results.filter((r) => /-z\d+(#\d+)?$/.test(r.name) && !r.error && !r.skipped);
+if (ladder.length) {
+  /** @param {Result} r
+   * @param {string} k */
+  const pv = (r, k) => /** @type {Record<string, unknown> | null} */ (r.pan)?.[k] ?? null;
+  const head = [
+    "scenario",
+    "frameP50",
+    "frameP95",
+    "frameMax",
+    "paintP95",
+    "firstP95",
+    "shiftP95",
+    "flushP95",
+    "mainP95",
+    "mainMax",
+    "mainBusy",
+    "rebuilds",
+    "answers",
+    "held",
+    "workerP95",
+    "points",
+    "paths",
+    "longTasks",
+  ];
+  const rows = ladder.map((r) => [
+    r.name,
+    r.frameP50,
+    r.frameP95,
+    r.frameMax,
+    r.paintP95,
+    pv(r, "firstP95"),
+    pv(r, "shiftP95"),
+    r.flushP95,
+    r.p95,
+    r.max,
+    pv(r, "mainBusy"),
+    pv(r, "rebuilds"),
+    pv(r, "answers"),
+    pv(r, "held"),
+    pv(r, "workerP95"),
+    pv(r, "pointsMax"),
+    pv(r, "pathsMax"),
+    r.longTasks,
+  ]);
+  console.log(`\n| ${head.join(" | ")} |\n|${head.map(() => "---").join("|")}|`);
+  for (const row of rows) console.log(`| ${row.map(fmt).join(" | ")} |`);
+}
 const report = { env, results, table: lines.join("\n") };
 if (OUT) writeFileSync(OUT, JSON.stringify(report, null, 2));
 

@@ -53,8 +53,8 @@ export interface RoomViewHandle {
 }
 
 export function buildRoomView(window: Window, opts: RoomViewOpts): RoomViewHandle {
-  const h = mountView(window, (cx) => roomView(cx, window, opts));
-  return { root: h.root, dispose: h.dispose, focusInput: h.focusInput };
+  const { handle: h, dispose } = mountView(window, (cx) => roomView(cx, window, opts));
+  return { root: h.root, dispose, focusInput: h.focusInput };
 }
 
 interface Internal {

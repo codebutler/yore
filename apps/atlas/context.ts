@@ -74,6 +74,7 @@ export interface AtlasContext {
   pins: ReadSignal<readonly TripPin[]>;
   /** Which road switches mean something on the edition on the map. */
   layerSupport: ReadSignal<LayerSupport>;
+  regionalView: ReadSignal<boolean>;
   /** The saved views (views.ts), the trip's. */
   views: ViewsModel;
   /** Read Directions Aloud (speak.ts): the Directions ⋯ menu toggles it. */

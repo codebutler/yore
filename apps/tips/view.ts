@@ -166,6 +166,9 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
 }
 
 export function buildTipsView(window: Window, hooks: Hooks): TipsView {
-  const { nextTip, refresh, dispose } = mountView(window, (cx) => tipsView(cx, hooks));
+  const {
+    handle: { nextTip, refresh },
+    dispose,
+  } = mountView(window, (cx) => tipsView(cx, hooks));
   return { nextTip, refresh, dispose };
 }

@@ -193,6 +193,16 @@ export function parseAddress(text: string): AddressParse {
     const core = `${parts.core} ${ordinalKey(typeWord) ?? typeWord}`;
     queries.push({ number: num.n, ...parts, core, type: "", ...locality });
   }
+  // Puerto Rico files the street prefix as both Calle (RT) and Cll (EDGES).
+  // Search both spellings without changing the name or the address range.
+  if (state === "PR") {
+    for (const q of queries.slice()) {
+      const other = q.core.replace(/^(CALLE|CLL) /, (prefix) =>
+        prefix === "CLL " ? "CALLE " : "CLL ",
+      );
+      if (other !== q.core) queries.push({ ...q, core: other });
+    }
+  }
   // An untyped parse's core keeps a variant word ("ROUTE 14 ALT"), whose
   // aliases are filed with it in the name. A typed parse whose type is a
   // variant word ("US 1" + BYP: "US Hwy 1" filed with type "Byp") is the

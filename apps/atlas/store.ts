@@ -14,19 +14,7 @@
 import { signal, type Signal } from "../../sdk/gui/toolkit.ts";
 import type { TripPin } from "./trip-file.ts";
 
-// Equirectangular projection: scale longitude by cos(midlat) so the lower-48
-// keeps roughly true proportions. World units are degrees; y points down.
-const PROJECTION_K = Math.cos((38 * Math.PI) / 180);
-export function worldX(lon: number): number {
-  return lon * PROJECTION_K;
-}
-export function worldY(lat: number): number {
-  return -lat;
-}
-/** The longitude and latitude of a world point (worldX/worldY reversed). */
-export function lonLatOfWorld(x: number, y: number): [number, number] {
-  return [x / PROJECTION_K, -y];
-}
+export { worldX, worldY, lonLatOfWorld } from "./projection.ts";
 
 const EARTH_MI = 3958.8;
 /** Great-circle distance in miles between two lon/lat points. */
@@ -69,6 +57,8 @@ export interface AtlasState {
   pointer: Signal<{ lon: number; lat: number } | null>;
   /** The map's scale: CSS pixels per degree of latitude (0 before the first draw). */
   scale: Signal<number>;
+  /** The map is showing a regional edition or the world outside the US base. */
+  regionalView: Signal<boolean>;
   /** The road edition on the map: a `ROAD_SOURCES` id, or "none" (no roads). */
   edition: Signal<string>;
   /** The pushpins on the map (read-only here; the engine owns them). */
@@ -79,6 +69,7 @@ export interface AtlasState {
 }
 
 export interface LayerSupport {
+  rail?: boolean;
   interstates: boolean;
   ferries: boolean;
 }
@@ -88,6 +79,7 @@ export function createAtlasState(): AtlasState {
     message: signal(""),
     pointer: signal<{ lon: number; lat: number } | null>(null),
     scale: signal(0),
+    regionalView: signal(false),
     edition: signal("base"),
     pins: signal<readonly TripPin[]>([]),
     layerSupport: signal<LayerSupport>({ interstates: true, ferries: true }),

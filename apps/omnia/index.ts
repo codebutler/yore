@@ -14,7 +14,7 @@ export function create(context: AppFactoryContext) {
     (window) => buildOmniaView(window),
     {
       onShow: (view) => {
-        view.onShown();
+        view.handle.onShown();
       },
       onQuit: (view) => {
         view.dispose();
@@ -32,7 +32,7 @@ export function create(context: AppFactoryContext) {
     const titles = parsed.searchParams.getAll("title").filter(Boolean);
     await app.show();
     try {
-      if (titles.length) await app.active()?.openTitles(titles);
+      if (titles.length) await app.active()?.handle.openTitles(titles);
     } catch (err) {
       // The corpus disc's Setup was cancelled: Omnia stays on its Home.
       if (!(err instanceof CancelError)) throw err;

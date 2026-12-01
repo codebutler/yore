@@ -191,16 +191,16 @@ export type TripPart =
   | "annotations"
   | "measures";
 
-const PART_KEYS: Record<TripPart, readonly string[] | { prefix: string }> = {
+const PART_KEYS = {
   stops: ["stops", "roundTrip"],
   options: ["options"],
   settings: ["settings"],
-  map: ["map", "year", "edition", "mapEdition"],
+  map: ["map", "year", "edition", "mapEdition", "region"],
   views: ["views"],
   pins: { prefix: "pin:" },
   annotations: { prefix: "note:" },
   measures: { prefix: "measure:" },
-};
+} satisfies Record<TripPart, readonly string[] | { prefix: string }>;
 
 export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBinding {
   const { stops, views, engine } = models;
@@ -286,7 +286,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       next.format = encodedField(encoded, "format");
       next.version = encodedField(encoded, "version");
       if (!("edition" in next) && !("map" in next))
-        for (const k of PART_KEYS.map as readonly string[]) next[k] = encodedField(encoded, k);
+        for (const k of PART_KEYS.map) if (k in encoded) next[k] = encodedField(encoded, k);
     }
     const keys = PART_KEYS[part];
     if ("prefix" in keys) {
@@ -294,7 +294,11 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       next = Object.fromEntries(Object.entries(next).filter(([k]) => !k.startsWith(prefix)));
       for (const k of Object.keys(encoded))
         if (k.startsWith(prefix)) next[k] = encodedField(encoded, k);
-    } else for (const k of keys) next[k] = encodedField(encoded, k);
+    } else
+      for (const k of keys) {
+        if (k === "region" && !(k in encoded)) delete next.region;
+        else next[k] = encodedField(encoded, k);
+      }
     // Where the map was goes out with each real edit (ruling 4).
     next.view = encodedField(encoded, "view");
     dbg("set", label, changedKeys(base, next));
@@ -362,7 +366,8 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     // read as pending (the window plans once they settle). It is owed until
     // then, even past a newer edition change that supersedes this one.
     if (stopsLoaded && !opening) owedStops = true;
-    const mapChanged = has("map") || has("year") || has("edition") || has("mapEdition");
+    const mapChanged =
+      has("map") || has("year") || has("edition") || has("mapEdition") || has("region");
     if (opening || mapChanged) showTripMap(trip, restore);
     else {
       if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
@@ -398,10 +403,12 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
      *  read — the road-less map, never the map shown before (the boot's,
      *  possibly the built-in highways). Null when nothing was. */
     const putUp = async (): Promise<string | null> => {
-      if (await engine.showEdition(shown).catch(() => false)) return shown;
+      if (await engine.showEdition(shown, trip.map.region).catch(() => false)) return shown;
       if (trip.map.map !== "year" || shown === NO_ROADS || disposed || mine !== ticket) return null;
       dbg("unreadable", shown, "→", NO_ROADS);
-      return (await engine.showEdition(NO_ROADS).catch(() => false)) ? NO_ROADS : null;
+      return (await engine.showEdition(NO_ROADS, trip.map.region).catch(() => false))
+        ? NO_ROADS
+        : null;
     };
     void putUp()
       .then((up) => {

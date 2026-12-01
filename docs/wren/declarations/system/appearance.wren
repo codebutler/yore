@@ -35,10 +35,10 @@ class Appearance {
 
   // Which dissolve plays when a window closes; `fade` is the plain close.
   // Reads storage each time (a close is rare and the read is trivial) so the
-  // panel, the console and another tab always agree. Migrates the old
-  // `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire,
-  // one who had switched it off gets the plain fade. The old Cyber FX setting
-  // supplies wipe as the initial choice until a close effect is selected.
+  // panel and the console always agree. Migrates the old `yore.fx.burn`
+  // boolean: a user who had it explicitly on keeps the fire, one who had
+  // switched it off gets the plain fade. The old Cyber FX setting supplies
+  // wipe as the initial choice until a close effect is selected.
   static closeEffect() as "fade" or "burn" or "dust" or "wipe"
 
   // Which effect plays as a window opens: a plain fade or interlaced bands.
@@ -46,8 +46,8 @@ class Appearance {
 
   // Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the
   // effect's default applies. Read from storage each time (like
-  // `closeEffect`) so the panel, the console and another tab always agree —
-  // the reads happen at gesture starts, not per frame.
+  // `closeEffect`) so the panel and the console always agree — the reads
+  // happen at gesture starts, not per frame.
   static fxEnabled(name as "wobbly" or "genie" or "uiSounds") as Bool
 
   // Chooses the effect a window plays as it closes (remembered); an unknown

@@ -64,5 +64,5 @@ function classicubeView(cx: ViewCx): ClassicubeView {
 }
 
 export function buildClassicubeView(window: Window): ClassicubeView {
-  return mountView(window, classicubeView);
+  return mountView(window, classicubeView).handle;
 }

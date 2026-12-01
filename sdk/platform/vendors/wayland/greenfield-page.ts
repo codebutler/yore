@@ -360,31 +360,13 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
     },
   };
 
-  // Reading a decoded bitmap back: the native one carries its pixels; a
-  // browser ImageBitmap is drawn into a reused 2D canvas.
-  let staging: { canvas: Canvas2D; context: AnyRecord } | null = null;
-  const pixels = (bitmap: unknown, width: number, height: number): Uint8ClampedArray => {
+  // CanvasKit bitmaps expose straight RGBA on native desktops. Browser
+  // bitmaps are drawn into the window's transferred canvas in this worker.
+  const pixels = (bitmap: unknown): Uint8ClampedArray => {
     const data = (bitmap as { data?: unknown }).data;
-    if (data instanceof Uint8ClampedArray) return new Uint8ClampedArray(data);
-    if (!staging) {
-      const canvas = new Backing(width, height);
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) throw new Error("Wayland surface: 2d context unavailable");
-      staging = { canvas, context };
-    }
-    const { canvas, context } = staging;
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    } else (context.clearRect as (...a: number[]) => void)(0, 0, width, height);
-    (context.drawImage as (image: unknown, x: number, y: number) => void)(bitmap, 0, 0);
-    const image = (context.getImageData as (...a: number[]) => { data: Uint8ClampedArray })(
-      0,
-      0,
-      width,
-      height,
-    );
-    return image.data;
+    if (!(data instanceof Uint8ClampedArray))
+      throw new Error("Wayland bitmap has no native pixel storage");
+    return new Uint8ClampedArray(data);
   };
 
   return {

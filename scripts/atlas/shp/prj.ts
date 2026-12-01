@@ -8,7 +8,7 @@
  */
 
 /** A geographic datum this reader can name. */
-export type GeoDatum = "NAD83" | "WGS84" | "OldHawaiian";
+export type GeoDatum = "NAD83" | "WGS84" | "OldHawaiian" | "AmericanSamoa1962" | "Guam1963";
 
 /** The geographic datums read when a caller names none: the ones taken as NAD83 as they are. */
 export const DEFAULT_DATUMS: readonly GeoDatum[] = ["NAD83", "WGS84"];
@@ -108,25 +108,26 @@ function geographic(
   };
   const datumNode = first(g, "DATUM");
   const datumName = str(datumNode);
-  const datum: GeoDatum =
-    datumName === "D_North_American_1983"
-      ? "NAD83"
-      : datumName === "D_WGS_1984"
-        ? "WGS84"
-        : datumName === "D_Old_Hawaiian"
-          ? "OldHawaiian"
-          : unsupported(`datum ${JSON.stringify(datumName ?? null)}`);
+  const names: Readonly<Record<string, GeoDatum>> = {
+    D_North_American_1983: "NAD83",
+    D_WGS_1984: "WGS84",
+    D_Old_Hawaiian: "OldHawaiian",
+    D_American_Samoa_1962: "AmericanSamoa1962",
+    D_Guam_1963: "Guam1963",
+  };
+  const datum = names[datumName ?? ""] ?? unsupported(`datum ${JSON.stringify(datumName ?? null)}`);
   if (!datums.includes(datum)) unsupported(`datum ${JSON.stringify(datumName ?? null)}`);
   const sph = datumNode === undefined ? undefined : first(datumNode, "SPHEROID");
   const a = sph?.args[1];
   const invF = sph?.args[2];
   if (typeof a !== "number" || typeof invF !== "number") unsupported("no SPHEROID");
   if (
-    datum === "OldHawaiian" &&
+    datum !== "NAD83" &&
+    datum !== "WGS84" &&
     (Math.abs((a as number) - CLARKE_1866.a) > 1e-6 ||
       Math.abs((invF as number) - CLARKE_1866.invF) > 1e-6)
   )
-    unsupported("Old Hawaiian datum without the Clarke 1866 spheroid");
+    unsupported("local datum without the Clarke 1866 spheroid");
   const pm = first(g, "PRIMEM");
   if (pm === undefined || str(pm) !== "Greenwich" || pm.args[1] !== 0)
     unsupported("prime meridian is not Greenwich 0");

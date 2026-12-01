@@ -18,6 +18,7 @@
 // Edition installs are OPTIONAL and user-driven (the Layers panel →
 // loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
+import { worldCities } from "./world-cities.ts";
 import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
@@ -35,13 +36,15 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
 import {
   editionRoutes,
+  editionById,
+  type AtlasRegion,
   isRetiredDisc,
   RetiredDiscError,
   tigerMeta,
   type TigerMeta,
 } from "./editions.ts";
 import { tigerFilesOf, type TigerFiles } from "./tiger-files.ts";
-import { NO_ROADS, ROAD_ROWS } from "./catalog.ts";
+import { isRegionalMap, NO_ROADS, REGIONS, ROAD_ROWS } from "./catalog.ts";
 import {
   choiceFromEdition,
   defaultChoice,
@@ -181,7 +184,7 @@ export function getMapChoice(): MapChoice {
 
 /** Remembers the user's map choice (their pick in Layers). */
 export function setMapChoice(c: MapChoice): void {
-  writeSetting(MAP_KEY, JSON.stringify({ map: c.map, year: c.year }));
+  writeSetting(MAP_KEY, JSON.stringify(c));
 }
 
 // STOPGAP: the packages service keeps installed discs in its data folder
@@ -227,6 +230,13 @@ export async function editionData(id: string): Promise<EditionData> {
   const base = await ensureDisc(id);
   const meta = await readShard(base, "/meta.json");
   if (isRetiredDisc(id, meta)) throw new RetiredDiscError(id);
+  const header = mapMetadata(meta);
+  if (header.format === "transport")
+    return {
+      kind: "places",
+      places: await readBlob(base + "/cities.json.gz"),
+      bbox: mapBounds(header.bbox),
+    };
   if (!editionRoutes(id)) {
     const t = tigerMeta(meta);
     return t ? { kind: "tiger", files: await tigerFilesAt(base, t, id) } : null;
@@ -265,6 +275,7 @@ interface OverlayRecord {
 // The shape every backing (disc/base/tiled) resolves to — see the file header
 // comment for the field list the renderer consumes.
 type AtlasDataset = {
+  region?: AtlasRegion;
   bbox: [number, number, number, number];
   detailed: boolean;
   source: string;
@@ -277,7 +288,7 @@ type AtlasDataset = {
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
-  tiled?: StreetSource;
+  tiled?: StreetSource | TiledSource;
   overlays?: OverlayRecord[];
 };
 
@@ -291,6 +302,24 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   const meta = mapMetadata(raw);
   // TIGER editions stream their roads from streets.bin instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
+  if (meta.format === "transport") {
+    const region = editionById(editionId)?.region;
+    if (!region) throw new Error("Transport disc requires a region");
+    const land = await loadBase();
+    return {
+      bbox: mapBounds(meta.bbox),
+      region,
+      detailed: true,
+      source: "disc",
+      edition: editionId,
+      world: land.world,
+      states: [],
+      lakes: [],
+      roads: [],
+      cities: [],
+      tiled: await openTiledSource(await readBlob(base + "/transport.pmtiles")),
+    };
+  }
   if (meta.format === "street") return loadStreetDisc(base, meta, editionId);
   const layers = layerFlags(meta.layers);
   const ds: AtlasDataset = {
@@ -327,18 +356,30 @@ async function loadStreetDisc(
   const files = await tigerFilesAt(base, t, editionId);
   const land = await loadBase();
   const tiled = await openStreetSource(
-    { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },
+    {
+      streets: files.streets,
+      lines: files.lines,
+      places: files.places,
+      classes: files.classes,
+      labelRoads: !!t.streetNames,
+    },
     editionId,
     undefined,
     { debug: storage.getBool("yore.atlas.streetDebug") },
   );
+  const region = editionById(editionId)?.region;
+  const hasTerritories = t.states.some((st) => Number(st) >= 60);
   return {
-    bbox: land.bbox,
+    // Keep the national overview for existing discs. A disc with territory roads
+    // extends beyond it, so Home fits the bounds recorded by its builder.
+    bbox: region || hasTerritories ? mapBounds(meta.bbox) : land.bbox,
+    ...(region ? { region } : {}),
+    ...((region || hasTerritories) && land.world ? { world: land.world } : {}),
     states: land.states,
     lakes: land.lakes,
     towns: land.towns,
     roads: [],
-    cities: [],
+    cities: region ? await worldCities() : [],
     tiled,
     detailed: true,
     source: "disc",
@@ -374,8 +415,15 @@ export async function loadBase(): Promise<AtlasDataset> {
       })
       .catch(() => null);
   }
-  const [b, world] = await Promise.all([basePromise, worldPromise]);
-  return { ...b, world: world ?? undefined, detailed: false, source: "base", edition: "base" };
+  const [b, world, cities] = await Promise.all([basePromise, worldPromise, worldCities()]);
+  return {
+    ...b,
+    cities: [...b.cities, ...cities],
+    world: world ?? undefined,
+    detailed: false,
+    source: "base",
+    edition: "base",
+  };
 }
 
 // ---- streamed overlays (optional disc addons) -------------------------------
@@ -515,9 +563,9 @@ export async function loadActive(published: PublishedLookup) {
   const id = shownEdition(choice, (e) => current.has(e), published);
   // A year never falls back to the built-in highways: a disc that cannot be
   // read leaves it road-less (Detailed falls back to the built-in map).
-  const fallback = () => (choice.map === "year" ? loadRoadless() : loadBase());
+  const fallback = () => (choice.map === "year" ? loadRoadless(choice.region) : loadBase());
   let ds;
-  if (id === NO_ROADS) ds = await loadRoadless();
+  if (id === NO_ROADS) ds = await loadRoadless(choice.region);
   else if (id !== "base" && (await editionInstalled(id))) {
     try {
       const base = await ensureDisc(id); // already installed → instant mount
@@ -537,8 +585,18 @@ export async function loadActive(published: PublishedLookup) {
  * edition at or before it. Find still searches the built-in places (the
  * route worker's index), but nothing is drawn to plan on.
  */
-export async function loadRoadless(): Promise<AtlasDataset> {
+export async function loadRoadless(region?: AtlasRegion): Promise<AtlasDataset> {
   const { secondaryRoads: _secondary, ...land } = await loadBase();
+  if (isRegionalMap(region))
+    return {
+      ...land,
+      region,
+      bbox: [...REGIONS[region].bounds],
+      roads: [],
+      towns: [],
+      cities: await worldCities(),
+      edition: NO_ROADS,
+    };
   return { ...land, roads: [], cities: [], towns: [], edition: NO_ROADS };
 }
 
@@ -570,9 +628,9 @@ export async function currentEditions(): Promise<Set<string>> {
  * as the user's choice: call it only for "base" or a disc `editionCurrent`
  * says is current (ensureDisc then mounts it at once).
  */
-export async function loadInstalledEdition(id: string, reuse?: ReuseOverlay) {
+export async function loadInstalledEdition(id: string, reuse?: ReuseOverlay, region?: AtlasRegion) {
   if (id === "base") return attachOverlays(await loadBase(), reuse);
-  if (id === NO_ROADS) return attachOverlays(await loadRoadless(), reuse);
+  if (id === NO_ROADS) return attachOverlays(await loadRoadless(region), reuse);
   const base = await ensureDisc(id);
   return attachOverlays(await loadFromDisc(base, id), reuse);
 }
@@ -584,9 +642,9 @@ export async function loadInstalledEdition(id: string, reuse?: ReuseOverlay) {
  * Remembers nothing (the caller saves the map choice). Rejects with CancelError
  * if the user cancels.
  */
-export async function loadEdition(id: string, reuse?: ReuseOverlay) {
+export async function loadEdition(id: string, reuse?: ReuseOverlay, region?: AtlasRegion) {
   if (id === "base") return attachOverlays(await loadBase(), reuse);
-  if (id === NO_ROADS) return attachOverlays(await loadRoadless(), reuse);
+  if (id === NO_ROADS) return attachOverlays(await loadRoadless(region), reuse);
   const base = await ensureDisc(id);
   return attachOverlays(await loadFromDisc(base, id), reuse);
 }

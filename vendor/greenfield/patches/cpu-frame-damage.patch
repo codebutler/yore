@@ -1,0 +1,105 @@
+--- a/packages/compositor/src/ImageBitmapBuffer.ts
++++ b/packages/compositor/src/ImageBitmapBuffer.ts
+@@ -13,6 +13,7 @@
+ }
+ 
+ export interface ImageBitmapBufferContents extends BufferContents<ImageBitmap> {
++  readonly retain?: () => () => void
+   readonly mimeType: 'image/bitmap'
+ }
+ 
+@@ -24,7 +25,7 @@
+   }
+ 
+   released = false
+-  private imageBitmap?: ImageBitmap
++  private dropBitmap?: () => void
+ 
+   constructor(
+     readonly resource: WlBufferResource,
+@@ -32,22 +33,25 @@
+   ) {}
+ 
+   destroy(resource: WlBufferResource): void {
+-    this.imageBitmap?.close()
+-    this.imageBitmap = undefined
++    this.dropBitmap?.()
++    this.dropBitmap = undefined
+     resource.destroy()
+   }
+ 
+   async getContents(surface: Surface, serial?: number): Promise<ImageBitmapBufferContents> {
+     const imageBitmap = await this.lazyImageBitmap()
+-    if (this.imageBitmap && this.imageBitmap !== imageBitmap) {
+-      this.imageBitmap.close()
+-    }
+-    this.imageBitmap = imageBitmap
++    this.dropBitmap?.()
++    // A window shell can hold this snapshot until its next display callback.
++    // Releasing the guest wl_buffer and retiring its decoded bitmap are independent.
++    let refs = 1
++    const drop = () => { if (--refs === 0) imageBitmap.close() }
++    this.dropBitmap = drop
+     return {
+       contentSerial: 0,
+       mimeType: 'image/bitmap',
+       size: { width: imageBitmap.width, height: imageBitmap.height } as const,
+       pixelContent: imageBitmap,
++      retain: () => { ++refs; return drop },
+     }
+   }
+ 
+--- a/packages/compositor/src/Surface.ts
++++ b/packages/compositor/src/Surface.ts
+@@ -303,6 +303,7 @@
+   }
+ 
+   async commit(resource: WlSurfaceResource): Promise<void> {
++    this.shellCommitStarted = this.session.userShell.events.surfaceCommitClock?.()
+     const bufferImplementation = this.pendingState.buffer?.implementation as
+       | BufferImplementation<BufferContents<unknown> | Promise<BufferContents<unknown>>>
+       | undefined
+@@ -330,7 +331,15 @@
+   /**
+    * Called during commit
+    */
++  shellCommitStarted?: number
++  shellCommit = 0
++  shellDamage?: readonly Rect[]
+   commitPending(): void {
++    ++this.shellCommit
++    const pending = this.pendingState
++    // Synchronized subsurfaces may have merged multiple commits in their cache.
++    this.shellDamage = !this.parent && pending.bufferScale === 1 && pending.bufferTransform === 0
++      ? [...pending.damageRects, ...pending.bufferDamageRects] : undefined
+     if (this.state.subsurfaceChildren.length > 1) {
+       this.state.subsurfaceChildren = this.pendingState.subsurfaceChildren.slice()
+ 
+--- a/packages/compositor/src/UserShellApi.ts
++++ b/packages/compositor/src/UserShellApi.ts
+@@ -38,9 +38,14 @@
+   surfaceFocusRequested?: (compositorSurface: CompositorSurface) => void
+   // Fired when a surface's pixel content updates, with the current frame as an
+   // ImageBitmap. Used by the DOM-windows shell to paint each window's own canvas.
++  surfaceCommitClock?: () => number
+   surfaceContentUpdated?: (
+     compositorSurface: CompositorSurface,
+     content: {
++      retain?: () => () => void
++      commitStarted?: number
++      commit: number
++      damage?: readonly import('./math/Rect').Rect[]
+       bitmap: ImageBitmap
+       width: number
+       height: number
+--- a/packages/compositor/src/render/Renderer.ts
++++ b/packages/compositor/src/render/Renderer.ts
+@@ -346,7 +346,7 @@
+         }
+         this.session.userShell.events.surfaceContentUpdated(
+           { id: view.surface.resource.id, client: { id: view.surface.resource.client.id } },
+-          { bitmap: bufferContents.pixelContent, width, height, parent, geometry },
++          { bitmap: bufferContents.pixelContent, width, height, parent, geometry, retain: bufferContents.retain, commitStarted: view.surface.shellCommitStarted, commit: view.surface.shellCommit, damage: view.surface.shellDamage },
+         )
+       }
+     } else if (buffer !== undefined && bufferContents === undefined) {

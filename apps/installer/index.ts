@@ -10,8 +10,13 @@
 // Both are awaited by installCore, so the install gates on the user's clicks.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { persisted } from "../../sdk/system/storage.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildInstallerView, type ComponentsRequest, type InstallerView } from "./view.ts";
+
+const STORAGE_WARNING =
+  "The browser may remove your files and packages when storage is low. " +
+  "You can request storage protection in Settings → Packages.";
 
 interface BeginOpts {
   title: string;
@@ -42,10 +47,10 @@ export function create(context: AppFactoryContext) {
 
   // Step changes reuse the active view. Showing an already-mounted window
   // replays its arrival animation, making the wizard appear to reopen.
-  async function ensureView(): Promise<InstallerView> {
+  async function ensureView(): Promise<InstallerView["handle"]> {
     const view = app.active() ?? (await app.show());
     if (!view) throw new Error("installer: window failed to mount");
-    return view;
+    return view.handle;
   }
 
   function installerUI() {
@@ -66,10 +71,12 @@ export function create(context: AppFactoryContext) {
 
         // Welcome page (first attempt only — retries skip straight to install).
         if (!welcomed) {
+          const warning = (await persisted()) === true ? "" : `${STORAGE_WARNING}\n\n`;
           view.showBanner(
             "welcome",
             `Welcome to the ${title} Setup`,
             `This will ${verb.toLowerCase()} ${title} on your computer.\n\n` +
+              warning +
               "Click Next to continue, or Cancel to exit Setup.",
           );
           view.setFooter({
@@ -105,13 +112,13 @@ export function create(context: AppFactoryContext) {
       },
 
       progress(loaded: number) {
-        app.active()?.progress(loaded);
+        app.active()?.handle.progress(loaded);
       },
 
       // Post-download: verify → write → mount have no byte-level progress, so
       // drop the stuck 100% bar for a marching indeterminate hatch.
       beginInstalling() {
-        const view = app.active();
+        const view = app.active()?.handle;
         if (!view) return;
         view.showProgress(
           updating ? "Updating" : "Installing",
@@ -146,9 +153,10 @@ export function create(context: AppFactoryContext) {
         pkgTitle = appTitle;
         setupTitle = appTitle;
         view.retitle(`${appTitle} Setup`);
+        const warning = (await persisted()) === true ? "" : ` ${STORAGE_WARNING}`;
         view.showComponents(
           "Choose Components",
-          `Choose which features of ${appTitle} you want to install.`,
+          `Choose which features of ${appTitle} you want to install.${warning}`,
           request,
           request.appIcon,
         );
@@ -181,7 +189,10 @@ export function create(context: AppFactoryContext) {
           `${setupTitle ?? pkgTitle} has been ${isUpdate ? "updated" : "installed"} and mounted.\n\n` +
             "Click Finish to close Setup.",
         );
-        view.setFooter({ back: { enabled: false }, next: { enabled: true, label: "Finish" } });
+        view.setFooter({
+          back: { enabled: false },
+          next: { enabled: true, label: "Finish" },
+        });
         await view.awaitClick({ next: "finish" });
         app.hide();
       },

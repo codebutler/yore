@@ -148,6 +148,9 @@ function yoreNetSettingsView(
 }
 
 export function buildYoreNetSettingsView(window: Window, hooks: Hooks): YoreNetSettingsView {
-  const { refresh, selectTab, dispose } = mountView(window, (cx) => yoreNetSettingsView(cx, hooks));
+  const {
+    handle: { refresh, selectTab },
+    dispose,
+  } = mountView(window, (cx) => yoreNetSettingsView(cx, hooks));
   return { refresh, selectTab, dispose };
 }

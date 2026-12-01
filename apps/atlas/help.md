@@ -1,10 +1,22 @@
 # Atlas
 
-A road atlas of the United States: find places, plan a trip with any number
+The built-in map shows country outlines, capitals and major cities worldwide from Natural Earth. US road editions add highways and streets for their year. Find places, plan a trip with any number
 of stops, read it as a strip map and a table of steps, and mark the map with
 pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
+
+## Netherlands street editions
+
+Choose Netherlands in Layers for the 1997, 2006, 2016 and 2026 NWB-Wegen maps from Rijkswaterstaat. Find accepts a street and town such as **Damrak, Amsterdam** and house numbers where the source supplies ranges.
+
+Each edition shows the register filtered to 1 January of its year. Before about 1997 its folders show roads present at the start of the record. Directions use sections recorded as bidirectional.
+
+The bidirectional 2026 road sections do not connect the Amsterdam and Utrecht test stops. Choose 2016 for directions. The 2026 register names Damrak but supplies no house numbers on its Amsterdam sections.
+
+## European street editions
+
+Choose Europe in Layers to step through European map years. The Europe 2005 catalog row is reserved for MapPoint Europe 2006, whose road data is credited to NAVTEQ 2005 and Ordnance Survey in Great Britain. Street names only where supplied by the installed disc. The European street edition has no verified routing graph. A year before the first installed European disc shows the base geography.
 
 ## The window
 
@@ -60,6 +72,10 @@ Puerto Rico (Anchorage, Honolulu, San Juan). On the **1992, 2000 and 2006
 editions** Cities are that year's Census towns, each with its county
 (Clinton, CT reads "CT · Middlesex County"), and Highways are its numbered routes
 ("CT 9", "I-95"), including routes filed only under another street name.
+
+The built-in coastline includes the five inhabited U.S. territories. The published
+TIGER street editions cover the 50 states and DC. On a locally built territory
+edition, Home fits its roads. Find uses the places and address ranges on that disc.
 
 ### Street addresses
 
@@ -331,7 +347,7 @@ Summits, lakes and the other natural features show on every map.
 
 Install **Businesses** by checking its row in Layers. It is one disc of the
 business listings in the phone directories on CD-ROM: PhoneDisc (September
-1995, 1997 and January 1998), Pro CD's Business Phone (1996), ABI's Yellow
+1995, 1997 and January 1998), the 1997 Healthcare and Business Fax directories, Pro CD's Business Phone (1996), ABI's Yellow
 Pages USA (1998 and 1999), Select Phone (2000) and infoUSA's Business
 Credit Ratings USA (2002). Residential listings are not on it.
 
@@ -348,9 +364,12 @@ Credit Ratings USA (2002). Residential listings are not on it.
   whose name holds the words typed, or whose heading does ("florists"). A
   kind typed in the plural ("restaurants", "gas stations", "churches",
   "hotels") lists that kind. On a year's map it lists only what that year
-  shows; on a modern map, every year's, each with the years it was listed.
+  shows. On a modern map it searches every year's listings and gives the
+  years for each business. With a route, choose **Along route** to find
+  businesses within 1, 5, 10 or 25 miles of it. The results show the mile
+  from the start and the distance off the route.
 - **The card** (Go To, or What's Here? on a business) gives the name, its
-  Yellow Pages heading, address, phone, the years it was listed, how it was
+  Yellow Pages heading, address, phone, historical fax when available, the years it was listed, how it was
   placed on the map and, for the 2000 listings, the year it was first
   listed.
 
@@ -402,7 +421,9 @@ before it, and that year's route is the dashed one. The changed stretches
 are tinted on the map and on the strip map's band: green where only the
 newer map has the road, red where only the older one does, and blue where
 the road was renamed, renumbered or reclassified. A tick beside the band
-marks where the other year's route went its own way.
+marks where the other year's route went its own way. For trips over 150 mi,
+Changes summarizes those different ways with each route’s main road, distance
+and driving time.
 
 ## The map's right-click menu
 
@@ -514,7 +535,12 @@ System.print("%(trip.miles) mi in %(trip.minutes) min")
 for (step in trip.steps) System.print(step.text)
 ```
 
-`Atlas.find(query)` lists places as Find does,
+`Atlas.find(query)` lists Find matches, including Places and Businesses
+from their enabled discs. Each result has a `kind` such as `"city"`,
+`"place"` or `"business"`. A business's `years` lists the years it was
+listed. On a year map, Find uses the listings in effect for that year and
+hides modern points of interest before 2021.
+
 `Atlas.route(stops, options)` plans a route without changing the trip, `Atlas.pins()`,
 `Atlas.addPin(lon, lat, label)` and `Atlas.removePin(id)` work on the trip's
 pushpins (each an edit you can undo in the window), `Atlas.edition()` names
@@ -583,6 +609,10 @@ change of map, an edit to the stops or options, or **Stop Playing** stops it.
 It is greyed out until the map is a year's, there is a route and at least two
 editions are installed.
 
+## World c. 1980s
+
+Select World under Region for the VMap0 edition. Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers. The backdrop uses the Atlas world base.
+
 ## History layers
 
 Install **History** by checking its row in Layers, pick a year in the **Map**
@@ -637,9 +667,8 @@ in **Layers**:
   Every road keeps the class the original map gave it (Interstates and
   limited-access roads, other highways, major roads, local streets). Find
   knows its towns and street addresses, but it has no directions: its roads
-  do not join up into a network Atlas can trust. 1997 has two maps: the **Map** list
-  shows **1997 Streets (Expedia)** and **1997 Highways (NHPN)**; choose the
-  highway map for directions that year.
+  do not join up into a network Atlas can trust. Choose **1997 Highways (NHPN)** for directions that year.
+- **1997 Highways (Trip Planner)**. The August 1997 Trip Planner map shows named highways across all 50 states and DC. Some freeway overpasses share a junction with the road below. Atlas displays these roads without directions.
 - **1995, 1997, 1998 and 2004 Editions** (NHPN): the years no Census
   street map survives for. Each is the Federal Highway Administration's
   National Highway Planning Network of that year: the Interstates, US

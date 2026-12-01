@@ -48,36 +48,9 @@ export type { AppVfs } from "./vfs-instance.ts";
 export { FileWatch, type WatchOptions } from "./file-watch.ts";
 export { appFolderIcon };
 export const TRASH = "/Home/Trash";
-import { createVfsBroadcast, type VfsBroadcastChannel } from "./broadcast.ts";
-import type { VfsBroadcastEvent } from "./vfs-instance.ts";
-let broadcast: ReturnType<typeof createVfsBroadcast> | null = null;
-let receiveBroadcast: (event: VfsBroadcastEvent) => void;
-export function installBrowserFileBroadcast(channel: VfsBroadcastChannel | null): () => void {
-  if (broadcast) {
-    channel?.close();
-    throw new Error("VFS change broadcast is already installed");
-  }
-  const owner = createVfsBroadcast(channel, receiveBroadcast);
-  broadcast = owner;
-  return () => {
-    if (broadcast === owner) broadcast = null;
-    owner.dispose();
-  };
-}
 export const browserFileSystem = createVfsInstance({
   fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
   liveWriters: defaultLiveWriterRegistry(),
-  broadcast: (receive) => {
-    receiveBroadcast = receive;
-    return {
-      post: (event) => broadcast?.post(event),
-      dispose: () => {
-        const owner = broadcast;
-        broadcast = null;
-        owner?.dispose();
-      },
-    };
-  },
   onSuspend: onPageHide,
   userFs: userFS,
   neighbors: netFS,

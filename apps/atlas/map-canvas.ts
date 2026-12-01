@@ -20,7 +20,14 @@ import { nextFrame } from "../../sdk/gui/environment.ts";
 import { Box, Canvas, type PointerSample, type Window } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
-import { formatCoords, worldX, worldY, type AtlasState } from "./store.ts";
+import {
+  worldX as savedWorldX,
+  worldY,
+  US_PARALLEL,
+  longitudeScale,
+  US_LONGITUDE_SCALE,
+} from "./projection.ts";
+import { formatCoords, type AtlasState } from "./store.ts";
 import {
   loadActive,
   loadEdition,
@@ -49,7 +56,7 @@ import {
 } from "./measure.ts";
 import { choiceStep, loadChoice, loadShownEdition } from "./map-editions.ts";
 import { untrack } from "../../sdk/std/signal.ts";
-import { NO_ROADS } from "./catalog.ts";
+import { isRegionalMap, NO_ROADS, REGIONS, type AtlasRegion } from "./catalog.ts";
 import type { MapChoice, PublishedLookup } from "./map-choice.ts";
 import {
   MAX_ANNOTATIONS,
@@ -71,6 +78,8 @@ import { hitMarker, stopMarkers, type StopMarker } from "./map-marks.ts";
 import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import type { Hit } from "./search-index.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
+import { createPanTrace } from "./pan-trace.ts";
+import { StreetSource } from "./street-source.ts";
 import { createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -86,7 +95,7 @@ import {
 } from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
 import type { LineBatch } from "./tiger/lines.ts";
-import { appendBatchPieces, zoomFor } from "./street-draw.ts";
+import { appendBatchFlat, endPieces, type FlatPieces, zoomFor } from "./street-draw.ts";
 import { createSourceOwner, createSourceSetOwner } from "./source-owner.ts";
 import { mergeOverlays, replaceOverlay } from "./overlay-merge.ts";
 import { historyFrame, type HistoryFrame } from "./history-frame.ts";
@@ -163,13 +172,16 @@ interface TiledSource {
     h: number,
     unproject: (sx: number, sy: number) => [number, number],
     margin?: number,
+    factor?: number,
   ): void;
   onLoad?: () => void;
   signature: string;
   roads: RoadFeature[];
+  rail?: LineFeature[];
   cities: TiledCityFeature[];
   /** A street disc's roads (street-source.ts): µdeg lines by draw class. */
   batches?: readonly LineBatch[];
+  roadLabels?: readonly { lon: number; lat: number; name: string; primary: boolean }[];
   /** Ends what the source holds (a street disc's worker); the engine calls it when it stops showing the dataset. */
   dispose?(): void;
   /** Shows an answer the source held back (street-source.ts); the engine calls it before a
@@ -177,12 +189,13 @@ interface TiledSource {
   adoptHeld?(): boolean;
 }
 interface OverlaySrc {
-  /** `margin` is passed only to a history source (a pan's build reaches past the edges). */
+  /** `margin`: how far past each edge (a fraction of the size) a pan's build reaches. */
   refresh(
     w: number,
     h: number,
     unproject: (sx: number, sy: number) => [number, number],
     margin?: number,
+    factor?: number,
   ): void;
   onLoad?: () => void;
   signature: string;
@@ -231,6 +244,7 @@ interface TownFeature {
   rank?: number;
 }
 interface AtlasData {
+  region?: string;
   bbox: [number, number, number, number];
   edition?: string;
   detailed?: boolean;
@@ -410,7 +424,7 @@ export interface AtlasEngine {
   /** Shows an edition only when its disc is installed and current (or it is
    *  "base" or the road-less "none"), never installing and never
    *  remembering it; false otherwise. */
-  showEdition(id: string): Promise<boolean>;
+  showEdition(id: string, region?: AtlasRegion): Promise<boolean>;
   /** Turns a streamed overlay on or off (installs its disc on first pick). */
   toggleOverlay(id: string): Promise<void>;
   /** Shows and hides layer groups (the Layers panel's switches). */
@@ -490,6 +504,40 @@ export function mountAtlasEngine(
     ? { dump: () => ({ ...perf.summary(), last: perf.records().slice(-50) }) }
     : null;
   if (perfDump) perfGlobal.yoreAtlasPerf = perfDump;
+  // The pan trace (pan-trace.ts): `localStorage["yore.atlas.panDebug"]="1"`
+  // records what each pan's frames cost (main-thread stages, the painter
+  // worker's recording, streamed answers), logs one `[atlas-pan]` line per
+  // pan and publishes `yoreAtlasPan.dump()`.
+  const panDebug = storage.getBool("yore.atlas.panDebug");
+  const panTrace = panDebug ? createPanTrace(() => performance.now()) : null;
+  const pdbg = (...a: unknown[]): void => {
+    if (panDebug) console.debug("[atlas-pan]", ...a);
+  };
+  if (panTrace)
+    (globalThis as typeof globalThis & { yoreAtlasPan?: unknown }).yoreAtlasPan = {
+      dump: () => ({ pans: panTrace.pans(), last: panTrace.last() }),
+      pans: () => panTrace.pans(),
+      clear: () => {
+        panTrace.clear();
+      },
+    };
+  let panLogged = 0;
+  const logPans = (): void => {
+    if (!panTrace) return;
+    const all = panTrace.pans();
+    // Every finished pan once (the newest may still be running).
+    for (const p of all.slice(panLogged, -1)) pdbg(JSON.stringify(p));
+    panLogged = Math.max(panLogged, all.length - 1);
+  };
+  // Main-thread stage times of the draw in progress (panDebug only).
+  let stages: Record<string, number> = {};
+  let stageAt = 0;
+  const stage = (name: string): void => {
+    if (!panDebug) return;
+    const t = performance.now();
+    stages[name] = (stages[name] ?? 0) + t - stageAt;
+    stageAt = t;
+  };
   // The worker reports how long each paint took.
   painter.onMessage((m) => {
     const widths =
@@ -507,6 +555,24 @@ export function mountAtlasEngine(
     const seq = (m as { readonly [key: string]: unknown })["seq"];
     if (typeof seq === "number") painted(seq);
     perf.paint(ms);
+    if (panTrace) {
+      const o = m as { readonly [key: string]: unknown };
+      const num = (k: string) => (typeof o[k] === "number" ? o[k] : 0);
+      const ops = o["ops"];
+      panTrace.paint({
+        paintMs: ms,
+        ops:
+          ops && typeof ops === "object" && !Array.isArray(ops)
+            ? (Object.fromEntries(
+                Object.entries(ops).filter((e): e is [string, number] => typeof e[1] === "number"),
+              ) as Record<string, number>)
+            : {},
+        paths: num("paths"),
+        points: num("points"),
+        built: num("built"),
+        shift: o["shift"] === true,
+      });
+    }
     if (perfDebug) {
       const ops = (m as { readonly [key: string]: unknown })["ops"];
       console.debug("[atlas-perf] paint", ms.toFixed(1), "ms", JSON.stringify(ops ?? {}));
@@ -614,6 +680,26 @@ export function mountAtlasEngine(
   let flagDrag: ((drag: FlagDrag) => void) | null = null;
   let routeDrag: ((drag: RouteDrag) => void) | null = null;
 
+  let parallel = US_PARALLEL;
+  let factor = US_LONGITUDE_SCALE;
+  const worldX = (lon: number) => lon * factor;
+  function setParallel(next: number): void {
+    if (next === parallel) return;
+    const lon = view.cx / factor;
+    parallel = next;
+    factor = longitudeScale(next);
+    view.cx = worldX(lon);
+  }
+  function homeParallel(ds: AtlasData): number {
+    return ds.region ? (ds.bbox[1] + ds.bbox[3]) / 2 : US_PARALLEL;
+  }
+  function isRegionalView(ds: AtlasData): boolean {
+    if (ds.region || parallel !== US_PARALLEL) return true;
+    if (ds.edition !== "base") return false;
+    const [west, south, east, north] = ds.bbox;
+    const lon = view.cx / factor;
+    return lon < west || lon > east || -view.cy < south || -view.cy > north;
+  }
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
     const { width: W, height: H } = size;
@@ -623,20 +709,20 @@ export function mountAtlasEngine(
     ];
   }
   function unproject(sx: number, sy: number): [number, number] {
-    const K = Math.cos((38 * Math.PI) / 180);
     const { width: W, height: H } = size;
     const wx = (sx - W / 2) / view.scale + view.cx;
     const wy = (sy - H / 2) / view.scale + view.cy;
-    return [wx / K, -wy];
+    return [wx / factor, -wy];
   }
 
   function fitView(dataset: AtlasData): void {
+    setParallel(homeParallel(dataset));
     const [minLon, minLat, maxLon, maxLat] = dataset.bbox;
     const w = worldX(maxLon) - worldX(minLon);
     const h = worldY(minLat) - worldY(maxLat);
     const W = size.width || 800;
     const H = size.height || 500;
-    view.scale = Math.min(W / w, H / h) * 0.96;
+    view.scale = Math.min(60000, Math.min(W / Math.max(w, 1e-3), H / Math.max(h, 1e-3)) * 0.96);
     view.cx = (worldX(minLon) + worldX(maxLon)) / 2;
     view.cy = (worldY(minLat) + worldY(maxLat)) / 2;
   }
@@ -743,7 +829,7 @@ export function mountAtlasEngine(
     // JSON edition marks Interstates only if its roads say so.
     state.layerSupport.set(
       ds.tiled
-        ? { interstates: true, ferries: false }
+        ? { interstates: true, ferries: false, rail: ds.tiled.rail !== undefined }
         : {
             interstates: ds.roads.some((r) => r.lvl === "I" || !!r.xw),
             ferries: ds.roads.some((r) => r.type === "Ferry Route"),
@@ -752,6 +838,10 @@ export function mountAtlasEngine(
     if (ds.tiled)
       ds.tiled.onLoad = () => {
         scheduleDraw("tile");
+      };
+    if (ds.tiled instanceof StreetSource && panTrace)
+      ds.tiled.onAnswer = (a) => {
+        panTrace.answer({ source: "street", ...a });
       };
     for (const o of merged.shown)
       o.src.onLoad = () => {
@@ -772,7 +862,11 @@ export function mountAtlasEngine(
   // for while frames were outstanding counts from the ask, so `[atlas-perf]
   // latency` is ask → painted, waiting included.
   const askedAt = new Map<number, number>();
+  // When draw() was entered, while it runs (the pan trace's "input" stage:
+  // callout, overviews and tool preview before the build).
+  let drawEntered = 0;
   function draw(trigger: DrawTrigger): void {
+    drawEntered = panDebug ? performance.now() : 0;
     // A zoom (or any view change but a pan) re-bases the callout's
     // pan-dismiss anchor: the pan is measured from where it is now.
     if (callout && trigger !== "pan") calloutAt = project(callout.lon, callout.lat);
@@ -787,6 +881,7 @@ export function mountAtlasEngine(
     syncOverviews();
     const next = queue.ask(trigger, performance.now());
     if (next) drawNow(next.trigger, next.askedAt);
+    drawEntered = 0;
   }
   function painted(seq: number): void {
     const next = queue.painted(seq);
@@ -824,6 +919,7 @@ export function mountAtlasEngine(
   function contentSignature(d: AtlasData): string {
     return JSON.stringify([
       d.edition ?? "base",
+      parallel,
       d.tiled?.signature ?? "",
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
       // A year's history draws differently: rebuilt, never panned.
@@ -854,24 +950,28 @@ export function mountAtlasEngine(
     const d = data;
     const { width: W, height: H } = size;
     const span = perf.begin(trigger);
+    if (panDebug) {
+      stageAt = performance.now();
+      stages = drawEntered ? { input: stageAt - drawEntered } : {};
+    }
+    state.regionalView.set(isRegionalView(d));
     if (state.scale.get() !== view.scale) state.scale.set(view.scale);
 
     // Streamed editions (the street store): refresh the visible-tile set for
     // this view — collects loaded tiles into data.tiled.roads/.cities and
     // lazy-loads the rest (which trigger a redraw as they arrive).
-    if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN);
+    if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN, factor);
     // Streamed overlays (terrain, hydro, future datasets): refresh each for
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
     // catalog coarse→fine order) that provides the layer AND has tiles loaded —
     // falling back to the coarse world.json backdrop otherwise, so streaming-in
     // never flashes empty ocean (composeSteps).
-    for (const o of d.overlays || []) {
-      // The history source reaches the pan margin, as a street source does.
-      if (o.src.history !== undefined) o.src.refresh(W, H, unproject, MARGIN);
-      else o.src.refresh(W, H, unproject);
-    }
+    // Each reaches the pan margin, as a street source does, so a pan moves
+    // what was built instead of rebuilding as tiles cross the screen's edge.
+    for (const o of d.overlays || []) o.src.refresh(W, H, unproject, MARGIN, factor);
 
     span.mark("tiles");
+    stage("tiles");
 
     // A rebuild first shows what a street source held back (draw-queue.ts
     // `planDraw`), so the streamed signature is read before it may change.
@@ -900,6 +1000,7 @@ export function mountAtlasEngine(
       post({ seq: queue.posted(), offset: plan.offset }, asked);
       span.mark("post");
       span.end({ vertices: 0, bytes: 16 });
+      tracePan(trigger, "reuse", undefined, 0, 0);
       return;
     }
     // Why this draw rebuilds (`[atlas-perf]` and the perf record): "content"
@@ -930,12 +1031,48 @@ export function mountAtlasEngine(
     span.mark("post");
     const extra = frameSize(steps);
     span.end({ ...extra, reason });
+    tracePan(
+      trigger,
+      "rebuild",
+      reason,
+      steps.reduce(
+        (n, st) =>
+          n +
+          (st.op === "line" ? st.lines.length + Math.max(0, (st.flat?.starts.length ?? 1) - 1) : 0),
+        0,
+      ),
+      extra.vertices,
+    );
     if (perfDebug) {
       const r = must(perf.records().at(-1), "perf.records().at(-1)");
       console.debug(
         `[atlas-perf] ${r.trigger} (${reason}) main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
       );
     }
+  }
+
+  /** Records the draw just made in the pan trace (panDebug only). */
+  function tracePan(
+    trigger: DrawTrigger,
+    kind: "reuse" | "rebuild",
+    reason: string | undefined,
+    features: number,
+    vertices: number,
+  ): void {
+    if (!panTrace) return;
+    stage("post");
+    const { width: W } = size;
+    const zoom = zoomFor(W, unproject(W, 0)[0] - unproject(0, 0)[0]);
+    const mainMs = Object.values(stages).reduce((a, b) => a + b, 0);
+    panTrace.draw(trigger, zoom, {
+      kind,
+      ...(reason ? { reason } : {}),
+      stages,
+      mainMs,
+      features,
+      vertices,
+    });
+    logPans();
   }
 
   /** Builds a draw of the map at the current view and size into `steps`:
@@ -954,6 +1091,7 @@ export function mountAtlasEngine(
     };
     steps = [];
     const history = composeHistory(d);
+    stage("history");
 
     // water backdrop
     steps.push({ op: "fill", ink: "water" });
@@ -972,7 +1110,7 @@ export function mountAtlasEngine(
     if (d.world && (!landSrc || alpha < 1))
       for (const f of d.world.land) drawRings(f.rings, "land", 0.5);
     if (landSrc && alpha > 0) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5, alpha);
-    if (d.world) {
+    if (d.world && (!d.region || layers.stateLines)) {
       for (const f of d.world.countries) drawRings(f.rings, null, 0.5);
     }
 
@@ -986,6 +1124,7 @@ export function mountAtlasEngine(
       for (const co of d.counties) drawRings(co.rings, null, 0.4);
     }
 
+    stage("backdrop");
     // lakes/waterbodies punch water back through the land — the coarse world +
     // finer US lakes for context, then EVERY overlay's water polygons on top
     // (polygon water composes: a worldwide terrain lake and a regional NHD
@@ -1017,9 +1156,18 @@ export function mountAtlasEngine(
       }
     }
 
+    stage("water");
     // The history disc's railroads, canals, steamboat rivers and county
     // lines: after water, before roads.
     steps.push(...history.under);
+    if (layers.editionRail && d.tiled?.rail?.length)
+      steps.push({
+        op: "line",
+        lines: d.tiled.rail.flatMap((r) => roadPieces(r.pts, W, H)),
+        ink: "rail",
+        width: 1,
+        dash: [4, 2],
+      });
 
     mark("project");
 
@@ -1056,9 +1204,16 @@ export function mountAtlasEngine(
         const shown = c === "P" ? layers.interstates : layers.highways;
         if (group.length && shown) strokeRoads(group, WMUL[c]);
         if (!batches || !shown) continue;
-        const lines: number[][] = [];
-        for (const b of batches) if (b.cls === c) batchPieces(b, W, H, lines);
-        if (lines.length) steps.push({ op: "line", lines, ink: "road", width: baseW * WMUL[c] });
+        const flat: FlatPieces = { xy: [], starts: [] };
+        for (const b of batches) if (b.cls === c) batchFlat(b, W, H, flat);
+        if (flat.starts.length)
+          steps.push({
+            op: "line",
+            lines: [],
+            flat: endPieces(flat),
+            ink: "road",
+            width: baseW * WMUL[c],
+          });
       }
     } else {
       const interstates: RoadFeature[] = [];
@@ -1081,6 +1236,7 @@ export function mountAtlasEngine(
       if (layers.interstates && interstates.length) strokeRoads(interstates, 1.5);
     }
 
+    stage("roads");
     // Interstates by year: above the roads.
     steps.push(...history.over);
 
@@ -1106,11 +1262,14 @@ export function mountAtlasEngine(
     if (changeAlpha > 0 && layers.route)
       for (const c of changeStrokes) {
         if (c.tone === "different" || c.path.length < 2) continue;
+        const lines = [linePoints(c.path)];
+        // Keep even a short change wider than the route at fit-route zoom.
+        steps.push({ op: "line", lines, ink: "casing", width: 10, alpha: changeAlpha });
         steps.push({
           op: "line",
-          lines: [linePoints(c.path)],
+          lines,
           ink: c.tone === "new" ? "changeNew" : c.tone === "gone" ? "changeGone" : "changeEdit",
-          width: 2.6,
+          width: 7,
           alpha: changeAlpha,
         });
       }
@@ -1121,15 +1280,28 @@ export function mountAtlasEngine(
     // Points of interest (the Places disc), labelled after the towns and
     // former places once the view is narrow; not at all with City labels Off.
     // Their marks go under the labels, so a name's plate is never crossed.
+    stage("route");
     const pois = composePois(d);
     if (pois.step) steps.push(pois.step);
+    stage("pois");
     // Businesses (the Businesses disc) under the labels too, named only
     // when the view is a few blocks wide.
     const biz = composeBusinesses(d);
     if (biz.step) steps.push(biz.step);
+    stage("businesses");
     // Former places are labelled as towns are: not at all with City labels Off.
-    if (layers.cityLabels !== "off")
-      drawCities(d, [...history.labels, ...pois.labels, ...biz.labels]);
+    const roadLabels = (d.tiled?.roadLabels ?? [])
+      .filter((l) => (l.primary ? layers.interstates : layers.highways))
+      .map((l) => {
+        const [x, y] = project(l.lon, l.lat);
+        return { x, y, name: l.name };
+      });
+    if (layers.cityLabels !== "off" || roadLabels.length)
+      drawCities(d, [
+        ...(layers.cityLabels === "off" ? [] : [...history.labels, ...pois.labels, ...biz.labels]),
+        ...roadLabels,
+      ]);
+    stage("labels");
     // Former places' dots follow the cities.
     steps.push(...history.dots);
     if (layers.pins)
@@ -1150,12 +1322,16 @@ export function mountAtlasEngine(
         }),
       });
     if (layers.scaleBar) {
-      const bar = scaleBar(view.scale);
+      const atRegionalScale = isRegionalView(d);
+      const bar = scaleBar(
+        atRegionalScale ? (view.scale * factor) / longitudeScale(-view.cy) : view.scale,
+      );
       if (bar) steps.push({ op: "scale", px: bar.px, label: bar.label });
     }
     steps.push(...measureSteps());
     const notes = annotationStep();
     if (notes) steps.push(notes);
+    stage("marks");
   }
 
   /** A draw of the whole route for paper (see AtlasEngine.printFrame). */
@@ -1165,6 +1341,7 @@ export function mountAtlasEngine(
     const saved = {
       size: { ...size },
       view: { ...view },
+      parallel,
       steps,
       margin,
       selectedStep,
@@ -1212,6 +1389,11 @@ export function mountAtlasEngine(
         );
         view.cx = (minX + maxX) / 2 + (right - left) / (2 * view.scale);
         view.cy = (minY + maxY) / 2 + (bottom - top) / (2 * view.scale);
+      } else if (isRegionalView(data)) {
+        view.scale *= Math.min(
+          width / Math.max(1, saved.size.width),
+          height / Math.max(1, saved.size.height),
+        );
       } else fitView(data);
       // The tiles of a streamed edition are the ones loaded for the window's
       // map: a print never asks for tiles of its own.
@@ -1220,6 +1402,7 @@ export function mountAtlasEngine(
     } finally {
       size.width = saved.size.width;
       size.height = saved.size.height;
+      setParallel(saved.parallel);
       Object.assign(view, saved.view);
       steps = saved.steps;
       margin = saved.margin;
@@ -1275,10 +1458,23 @@ export function mountAtlasEngine(
     return pieces;
   }
 
-  // A batch's lines (µdeg) as the pieces that are on (or near) the screen,
-  // appended to `out` (street-draw.ts appendBatchPieces), as roadPieces cuts a road.
-  function batchPieces(b: LineBatch, W: number, H: number, out: number[][]): void {
-    appendBatchPieces(b, project, W, H, W * margin + 50, H * margin + 50, out);
+  /** A street batch's lines (µdeg) as the pieces on (or near) the screen,
+   *  appended to `out` (street-draw.ts appendBatchFlat), cut as roadPieces
+   *  cuts a road; project() written as one affine map of µdeg. */
+  function batchFlat(b: LineBatch, W: number, H: number, out: FlatPieces): void {
+    const s = view.scale;
+    appendBatchFlat(
+      b,
+      worldX(1) * (s / 1e6),
+      W / 2 - view.cx * s,
+      -s / 1e6,
+      H / 2 - view.cy * s,
+      W,
+      H,
+      W * margin + 50,
+      H * margin + 50,
+      out,
+    );
   }
 
   /** The Places disc's points of interest for this draw: their marks, and
@@ -1375,7 +1571,9 @@ export function mountAtlasEngine(
       cities.push([sx, sy, !!c.cap, String(c.name)]);
     };
     const major = dataset.tiled ? dataset.tiled.cities : dataset.cities;
-    for (const c of major) add(c);
+    if (layers.cityLabels !== "off") for (const c of major) add(c);
+    if (layers.cityLabels !== "off" && dataset.tiled && dataset.region)
+      for (const c of dataset.cities) add(c);
     if (layers.cityLabels === "all") {
       const limit = townRankLimit(view.scale);
       for (const t of towns) {
@@ -1723,7 +1921,7 @@ export function mountAtlasEngine(
   // press that never moved 2 px (one point) is no stroke: nothing is reported.
   function highlightFinish(): void {
     if (tool?.kind !== "highlight") return;
-    const points = tool.points ? simplifyStroke(tool.points, 2, view.scale) : [];
+    const points = tool.points ? simplifyStroke(tool.points, 2, view.scale, factor) : [];
     tool = null;
     canvasEl.cursor("grab");
     syncMeasureKeys();
@@ -1754,7 +1952,7 @@ export function mountAtlasEngine(
   function annotationAt(lon: number, lat: number): string | null {
     const boxes = new Map<string, TextBox>();
     for (const [text, w] of textWidths) boxes.set(text, { w, h: 14 });
-    return hitAnnotation(annotations, lon, lat, view.scale, boxes);
+    return hitAnnotation(annotations, lon, lat, view.scale, boxes, factor);
   }
 
   // ---- the callout ----------------------------------------------------------
@@ -2288,7 +2486,14 @@ export function mountAtlasEngine(
 
   /** Puts a dataset on the map where the view already is (no fit). */
   function adoptShown(ds: AtlasData): void {
+    const changeRegion =
+      data?.region !== ds.region ||
+      (!!ds.region && data?.edition === NO_ROADS && ds.edition !== NO_ROADS);
     adoptData(ds);
+    if (changeRegion) {
+      closeCallout();
+      fitView(ds);
+    }
     routePath = null;
     draw("other");
     state.edition.set(ds.edition || "base");
@@ -2319,7 +2524,7 @@ export function mountAtlasEngine(
         state.message.set(LOADING);
       } else {
         tdbg("show", JSON.stringify(c), "shown", step.edition);
-        if (step.edition === onMap) {
+        if (step.edition === onMap && data.region === c.region) {
           clearLoading();
           return true;
         }
@@ -2327,7 +2532,7 @@ export function mountAtlasEngine(
       }
       const loaded = await loadChoice(c, step, onMap, {
         install: async (id) => (await loadEdition(id, reuseOverlay)) as AtlasData,
-        load: async (id) => (await loadInstalledEdition(id, reuseOverlay)) as AtlasData,
+        load: async (id) => (await loadInstalledEdition(id, reuseOverlay, c.region)) as AtlasData,
         cancelled: (err) => err instanceof CancelError,
       });
       if (isDisposed() || superseded()) {
@@ -2363,20 +2568,20 @@ export function mountAtlasEngine(
     }
   }
 
-  async function showEdition(id: string): Promise<boolean> {
+  async function showEdition(id: string, region?: AtlasRegion): Promise<boolean> {
     const mine = ++showTicket;
     await booted;
     // No map at all (the boot load failed): nothing is shown.
     if (quitting || !data) return false;
     const latest = (): boolean => mine === showTicket && !hasQuit();
-    if (id === (data.edition || "base")) {
+    if (id === (data.edition || "base") && (id !== NO_ROADS || data.region === region)) {
       clearLoading();
       return true;
     }
     try {
       const ds = (await loadShownEdition(id, {
         installed: editionCurrent,
-        load: (id: string) => loadInstalledEdition(id, reuseOverlay),
+        load: (id: string) => loadInstalledEdition(id, reuseOverlay, region),
       })) as AtlasData | null;
       if (!latest()) {
         if (ds) discard(ds);
@@ -2406,6 +2611,14 @@ export function mountAtlasEngine(
     lat: number;
     extent?: [number, number, number, number];
   }): void {
+    if (data?.edition === "base") {
+      const [w, s, e, n] = data.bbox;
+      setParallel(
+        target.lon >= w && target.lon <= e && target.lat >= s && target.lat <= n
+          ? US_PARALLEL
+          : target.lat,
+      );
+    }
     if (target.extent) {
       const [w, s, e, n] = target.extent;
       fitBox(w, s, e, n);
@@ -2420,11 +2633,17 @@ export function mountAtlasEngine(
   }
 
   function currentView(): ViewPlace {
-    return { cx: view.cx, cy: view.cy, scale: view.scale };
+    return {
+      cx: parallel === US_PARALLEL ? view.cx : savedWorldX(view.cx / factor),
+      cy: view.cy,
+      scale: view.scale,
+      ...(parallel !== US_PARALLEL ? { parallel } : {}),
+    };
   }
   function restoreView(v: ViewPlace): void {
     view.scale = Math.max(2, Math.min(60000, v.scale));
-    view.cx = v.cx;
+    setParallel(v.parallel ?? (data ? homeParallel(data) : US_PARALLEL));
+    view.cx = parallel === US_PARALLEL ? v.cx : worldX(v.cx / US_LONGITUDE_SCALE);
     view.cy = v.cy;
     draw("zoom");
   }
@@ -2457,18 +2676,24 @@ export function mountAtlasEngine(
     })
     .catch(() => {});
   const overviewProject = (o: OverviewMount, lon: number, lat: number): [number, number] => [
-    (worldX(lon) - o.cx) * o.scale + o.width / 2,
+    (savedWorldX(lon) - o.cx) * o.scale + o.width / 2,
     (worldY(lat) - o.cy) * o.scale + o.height / 2,
   ];
   function overviewFrame(o: OverviewMount): void {
     if (!baseMap || !o.width || !o.height) return;
-    const [minLon, minLat, maxLon, maxLat] = baseMap.bbox;
-    const w = worldX(maxLon) - worldX(minLon);
+    const regional = isRegionalMap(data?.region) ? data.region : null;
+    const worldwide = data !== null && isRegionalView(data);
+    const [minLon, minLat, maxLon, maxLat] = regional
+      ? REGIONS[regional].bounds
+      : worldwide
+        ? ([-180, -90, 180, 90] as const)
+        : baseMap.bbox;
+    const w = savedWorldX(maxLon) - savedWorldX(minLon);
     const h = worldY(minLat) - worldY(maxLat);
     o.scale = Math.min(o.width / w, o.height / h) * 0.94;
-    o.cx = (worldX(minLon) + worldX(maxLon)) / 2;
+    o.cx = (savedWorldX(minLon) + savedWorldX(maxLon)) / 2;
     o.cy = (worldY(minLat) + worldY(maxLat)) / 2;
-    const key = `${String(o.width)}x${String(o.height)}`;
+    const key = `${String(o.width)}x${String(o.height)}:${regional ?? (worldwide ? "world" : "us")}`;
     if (o.posted === key) {
       overviewRect(o);
       return;
@@ -2478,13 +2703,17 @@ export function mountAtlasEngine(
     const overviewSteps: MapStep[] = [{ op: "fill", ink: "water" }];
     overviewSteps.push({
       op: "rings",
-      rings: baseMap.states.flatMap((st) => st.rings.map(flat)),
+      rings: ((worldwide && baseMap.world?.countries) || baseMap.states).flatMap((st) =>
+        st.rings.map(flat),
+      ),
       fill: "land",
       width: 0.5,
     });
     overviewSteps.push({
       op: "rings",
-      rings: baseMap.lakes.flatMap((lk) => lk.rings.map(flat)),
+      rings: ((worldwide && baseMap.world?.lakes) || baseMap.lakes).flatMap((lk) =>
+        lk.rings.map(flat),
+      ),
       fill: "water",
       width: 0.5,
     });
@@ -2514,7 +2743,7 @@ export function mountAtlasEngine(
     o.canvas.refresh();
   }
   function syncOverviews(): void {
-    for (const o of overviews) overviewRect(o);
+    for (const o of overviews) overviewFrame(o);
   }
   function mountOverview(canvas: Canvas): () => void {
     const o: OverviewMount = {
@@ -2536,7 +2765,7 @@ export function mountAtlasEngine(
       const r = canvas.measure();
       const x = clientX - r.left;
       const y = clientY - r.top;
-      view.cx = (x - o.width / 2) / o.scale + o.cx;
+      view.cx = worldX(((x - o.width / 2) / o.scale + o.cx) / US_LONGITUDE_SCALE);
       view.cy = (y - o.height / 2) / o.scale + o.cy;
       draw("pan");
     };
@@ -2719,8 +2948,10 @@ function frameSize(steps: readonly MapStep[]): { vertices: number; bytes: number
   let nums = 0;
   for (const st of steps) {
     if (st.op === "rings") for (const r of st.rings) nums += r.length;
-    else if (st.op === "line") for (const l of st.lines) nums += l.length;
-    else if (st.op === "cities") nums += st.cities.length * 3;
+    else if (st.op === "line") {
+      for (const l of st.lines) nums += l.length;
+      nums += st.flat?.xy.length ?? 0;
+    } else if (st.op === "cities") nums += st.cities.length * 3;
     else if (st.op === "pins") nums += st.pins.length * 3;
     else if (st.op === "flags") nums += st.flags.length * 2;
     else if (st.op === "annotations")

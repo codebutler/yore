@@ -23,3 +23,13 @@ committed, never fetched at runtime.
 Same layout as the two above. Read by `oldHawaiianToNad83` for a TIGER/Line
 county whose .prj names the Old Hawaiian datum (2007 First Edition: Hawaii,
 Kalawao, Kauai and Maui counties).
+
+# NADCON 5 territory grids
+
+The three public-domain NOAA horizontal grids below come from PROJ-data. Each has two float32 bands in arc-seconds, latitude first and east-positive longitude second. The American Samoa grid is tiled. Both Pacific grids target NAD83(1993), and the Puerto Rico grid targets NAD83(1986).
+
+- [American Samoa 1962](https://cdn.proj.org/us_noaa_nadcon5_as62_nad83_1993_as.tif)
+- [Guam 1963, including the Northern Mariana Islands](https://cdn.proj.org/us_noaa_nadcon5_gu63_nad83_1993_guamcnmi.tif)
+- [Puerto Rico 1940](https://cdn.proj.org/us_noaa_nadcon5_pr40_nad83_1986_prvi.tif)
+
+Independent control coordinates in `datum.test.ts` come from the NOAA NCAT service.

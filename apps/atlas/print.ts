@@ -32,10 +32,17 @@ export const PRINT_MAP = { width: 680, height: 520 } as const;
 /** A strip page's ribbon, px. */
 export const PRINT_RIBBON = { width: 190, height: 860 } as const;
 
-/** The pages, as one block of widgets for `printContent`. Null with no route. */
+/** The pages, as one block of widgets for `printContent`. Regional maps can also be printed by themselves. */
 export function bookletContent(ctx: AtlasContext, title: string): Widget | null {
   const it = ctx.plan.get()?.itinerary;
-  if (!it || !it.steps.length) return null;
+  if (!it || !it.steps.length) {
+    return ctx.regionalView.get()
+      ? new Box()
+          .foreground(Color.black)
+          .child(new Text(title).style("heading1"))
+          .child(printMap(ctx))
+      : null;
+  }
   const rows = itineraryRows(it);
   return new Box()
     .foreground(Color.black)
@@ -48,6 +55,14 @@ export function printTrip(ctx: AtlasContext, title: string): void {
   const content = bookletContent(ctx, title);
   if (!content) return;
   ctx.window.printContent(content, { title, orientation: "portrait", margin: "normal" });
+}
+
+function printMap(ctx: AtlasContext): Canvas {
+  const map = new Canvas().w(PRINT_MAP.width).h(PRINT_MAP.height).ariaLabel("Trip map");
+  const painter = canvasPainterWorker(map, new URL("./map-worker.ts", import.meta.url));
+  painter.post(ctx.engine.printFrame(PRINT_MAP.width, PRINT_MAP.height));
+  map.refresh();
+  return map;
 }
 
 function firstPage(ctx: AtlasContext, it: Itinerary, title: string): Widget {
@@ -68,10 +83,6 @@ function firstPage(ctx: AtlasContext, it: Itinerary, title: string): Widget {
       .child(badge)
       .child(new Text(must(it.steps[step], "it.steps[step]").near ?? ""));
   });
-  const map = new Canvas().w(PRINT_MAP.width).h(PRINT_MAP.height).ariaLabel("Route map");
-  const painter = canvasPainterWorker(map, new URL("./map-worker.ts", import.meta.url));
-  painter.post(ctx.engine.printFrame(PRINT_MAP.width, PRINT_MAP.height));
-  map.refresh();
   return (
     new Box()
       .child(new Text(title).style("heading1"))
@@ -90,7 +101,13 @@ function firstPage(ctx: AtlasContext, it: Itinerary, title: string): Widget {
         new Box()
           .flexRow()
           .padY(6)
-          .child(new Box().flexRow().flexNone().border(Color.black.withOpacity(0.5)).child(map)),
+          .child(
+            new Box()
+              .flexRow()
+              .flexNone()
+              .border(Color.black.withOpacity(0.5))
+              .child(printMap(ctx)),
+          ),
       )
   );
 }

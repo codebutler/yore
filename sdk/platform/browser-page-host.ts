@@ -25,3 +25,5 @@ export const browserPageHost: PageHost = {
     };
   },
 };
+
+export { showProfileNotice } from "./renderer/dom/profile-notice.ts";

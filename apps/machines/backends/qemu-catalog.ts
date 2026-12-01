@@ -462,6 +462,10 @@ const NATIVE_PROFILES: QemuCatalogProfile[] = [
       // argv sans -m (derived from memoryBytes) and -incoming (derived from
       // savedState). -display wasm is the vendored canvas display backend.
       args: [
+        // Let the bundled Linux kernel seed its random pool at boot. Without
+        // RDRAND an early snapshot can resume with getrandom() still blocked.
+        "-cpu",
+        "qemu64,+rdrand",
         "-drive",
         "if=virtio,format=raw,file=/pack/rootfs.bin",
         "-kernel",

@@ -6,7 +6,15 @@
 // package registry and Help to it. Headless: no storage, no DOM.
 
 /** How an edition's source files are laid out. */
-export type EditionKind = "tiger-rt" | "tiger-shp" | "tiger-ghp" | "dime" | "nhpn" | "expedia";
+export type EditionKind =
+  | "tiger-rt"
+  | "tiger-shp"
+  | "tiger-ghp"
+  | "dime"
+  | "nhpn"
+  | "expedia"
+  | "regional"
+  | "vmap0";
 
 /** What an edition draws: every street, or the major roads only. */
 export type EditionDetail = "streets" | "major";
@@ -26,7 +34,18 @@ export function surveyOf(year: number): Survey {
 }
 
 /** One road map edition, as its card and the timeline describe it. */
+export const REGIONS = {
+  world: { label: "World", bounds: [-180, -85, 180, 85] },
+  us: { label: "United States" },
+  netherlands: { label: "Netherlands", bounds: [3.2, 50.7, 7.3, 53.6] },
+  europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
+} as const;
+export type AtlasRegion = keyof typeof REGIONS;
+export function isRegionalMap(value: unknown): value is Exclude<AtlasRegion, "us"> {
+  return typeof value === "string" && value !== "us" && Object.hasOwn(REGIONS, value);
+}
 export interface EditionSpec {
+  readonly region?: AtlasRegion;
   /** "atlas-<year>" (or "atlas-<year>-<kind>" for a year's second map): the
    *  edition id and its disc package id. */
   readonly id: string;
@@ -41,7 +60,7 @@ export interface EditionSpec {
   /** The release date, from the release's own documentation; null until read. */
   readonly released: string | null;
   /** The datum the source was filed in. */
-  readonly datum: "NAD27" | "NAD83";
+  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New";
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
@@ -331,17 +350,121 @@ export const ALTERNATE_EDITIONS: readonly EditionSpec[] = Object.freeze([
     ),
     mapLabel: "1997 Highways (NHPN)",
   }),
+  Object.freeze({
+    id: "atlas-1997-trip",
+    year: 1997,
+    label: "1997 Trip Planner",
+    kind: "expedia",
+    source: "Microsoft Expedia Trip Planner 98",
+    publisher: "Microsoft",
+    released: "Data August 1997",
+    datum: "NAD83",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "50 states and DC",
+    note: "The August 1997 Trip Planner map shows named highways across all 50 states and DC. Some freeway overpasses share a junction with the road below.",
+    noDirections:
+      "Trip Planner joins some roads at overpasses. Choose 1997 Highways (NHPN) for directions.",
+    mapLabel: "1997 Highways (Trip Planner)",
+  }),
 ]);
+
+/** Regional rows use independent package channels. Europe 2005 stays
+ * unavailable until the verified MapPoint build is published. */
+const EUROPE_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "europe",
+    id: "atlas-europe-2005",
+    year: 2005,
+    label: "Europe 2005",
+    kind: "regional",
+    source: "MapPoint Europe 2006",
+    publisher: "NAVTEQ 2005 / OS",
+    released: null,
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Europe",
+    note: "Street names only where supplied by the installed disc.",
+    noDirections: "The European street edition has no verified routing graph.",
+    mapLabel: "Europe 2005",
+  },
+];
+
+const NETHERLANDS_EDITIONS: readonly EditionSpec[] = [1997, 2006, 2016, 2026].map((year) => ({
+  region: "netherlands",
+  id: "atlas-netherlands-" + String(year),
+  year,
+  label: "Netherlands " + String(year),
+  kind: "regional",
+  source: "NWB-Wegen",
+  publisher: "Rijkswaterstaat",
+  released: null,
+  datum: "RD New",
+  routable: year !== 2026,
+  addresses: true,
+  detail: "streets",
+  survey: "original",
+  coverage: "Netherlands",
+  note: "Each edition shows the register filtered to 1 January of its year. Before about 1997 its folders show roads present at the start of the record. Directions use sections recorded as bidirectional.",
+  noDirections:
+    year === 2026
+      ? "The bidirectional 2026 road sections do not connect the Amsterdam and Utrecht test stops. Choose 2016 for directions."
+      : null,
+  mapLabel: "Netherlands " + String(year),
+}));
+const WORLD_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "world",
+    id: "atlas-world-1985",
+    year: 1985,
+    label: "World c. 1980s",
+    kind: "vmap0",
+    source: "Vector Map Level 0 (VMap0)",
+    publisher: "NIMA / GIS-Lab",
+    released: null,
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "World",
+    note: "Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers.",
+    noDirections:
+      "VMap0 classifies roads by route type. Access control and freeway junctions are unverified.",
+    mapLabel: "World c. 1980s",
+  },
+];
+export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
+  return {
+    us: EDITIONS,
+    world: WORLD_EDITIONS,
+    europe: EUROPE_EDITIONS,
+    netherlands: NETHERLANDS_EDITIONS,
+  }[region];
+}
 
 /** Every edition, defaults and alternates, ascending by year. */
 export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
-  [...EDITIONS, ...ALTERNATE_EDITIONS].sort((a, b) => a.year - b.year),
+  [
+    ...EDITIONS,
+    ...ALTERNATE_EDITIONS,
+    ...EUROPE_EDITIONS,
+    ...NETHERLANDS_EDITIONS,
+    ...WORLD_EDITIONS,
+  ].sort((a, b) => a.year - b.year),
 );
 
 /** Every map of a year, the default first; empty for a year with no edition. */
-export function yearMaps(year: number): EditionSpec[] {
-  const main = EDITIONS.find((e) => e.year === year);
-  return main ? [main, ...ALTERNATE_EDITIONS.filter((e) => e.year === year)] : [];
+export function yearMaps(year: number, region: AtlasRegion = "us"): EditionSpec[] {
+  const main = editionsOf(region).find((e) => e.year === year);
+  return main
+    ? [main, ...ALTERNATE_EDITIONS.filter((e) => e.year === year && (e.region ?? "us") === region)]
+    : [];
 }
 
 /** The years Atlas does not have, ascending; Help carries each reason verbatim. */
@@ -376,6 +499,7 @@ export interface RoadRow {
 
 /** A road row's source in a word or two: "TIGER/Line", "NHPN". */
 export function rowSource(e: EditionSpec): string {
+  if (e.region) return e.source;
   return e.kind === "nhpn"
     ? "NHPN"
     : e.kind === "dime"
@@ -401,13 +525,17 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
  * edition's own facts.
  */
 export function editionDescription(e: EditionSpec): string {
+  if (e.region)
+    return [e.label, e.source, e.publisher, e.note, e.noDirections].filter(Boolean).join(". ");
   const source =
     e.kind === "nhpn"
       ? "National Highway Planning Network"
       : e.kind === "dime"
         ? "GBF/DIME"
         : e.kind === "expedia"
-          ? "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
+          ? e.detail === "major"
+            ? e.source
+            : "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
           : e.kind === "tiger-ghp"
             ? "TIGER/Line, as a 1996 geocoder kept it"
             : e.kind === "tiger-shp"

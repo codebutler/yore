@@ -50,7 +50,7 @@ function lineMeters(line: readonly [number, number][]): number {
 }
 
 /** Components over shared link ends; km per component. */
-export function connectivity(links: readonly MeasureLink[]): Connectivity {
+export function connectivity(links: readonly { link: Pick<NhpnLink, "line"> }[]): Connectivity {
   const id = new Map<string, number>();
   const node = (p: [number, number]): number => {
     const k = endKey(p);

@@ -6,7 +6,7 @@
 // plain values (greenfield-protocol.ts), so the compositor runs on every host
 // and renderer: nothing here needs a page. This half maps each toplevel to a
 // desktop window (WaylandWindow) and each popup to a WaylandPopupView, paints
-// them from the RGBA pixels the worker sends, and turns window input and
+// them through worker-owned canvases (native RGBA fallback), and turns window input and
 // geometry into compositor commands.
 //
 // Surface → window lifecycle:
@@ -22,7 +22,7 @@
 //   surface-title   → retitle; may be what maps it.
 //   surface-destroyed → close the window.
 
-import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
+import { postCanvasToWorker } from "../../canvas-worker-bridge.ts";
 import { computeResizeGeometry, type ResizeLimit } from "./resize.ts";
 import {
   clientDisplayTitle,
@@ -46,6 +46,7 @@ import {
   type GreenfieldCommand,
   type GreenfieldEvent,
   type WaylandGuestFd,
+  type WaylandInputFd,
   type WaylandSurfaceContent,
   type WaylandSurfaceRef,
 } from "./greenfield-protocol.ts";
@@ -112,7 +113,7 @@ export type WaylandCompositor = {
   /** Place the next X11 tray menu next to the host icon that opened it. */
   expectTrayPopup: (x: number, y: number) => void;
   destroyGuestClient: (clientId: number | string) => void;
-  feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: WaylandGuestFd[]) => void;
+  feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: WaylandInputFd[]) => void;
   setPushIn: (
     fn: ((clientId: string | number, bytes: Uint8Array, fds?: WaylandGuestFd[]) => void) | null,
   ) => void;
@@ -163,6 +164,7 @@ export type WaylandCompositor = {
  *   synchronous nested paint replaces it so stale work cannot commit.
  */
 type SurfaceRecord = {
+  canvasScale?: number;
   win: WaylandWindow | null;
   surface: WaylandSurfaceView | null;
   popup: WaylandPopupView | null;
@@ -380,6 +382,11 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           });
         case "surface-created":
           return events.surfaceCreated?.(data.surface);
+        case "frame-drawn": {
+          const record = surfaces.get(surfaceKey(data.surface));
+          if (record) viewOf(record)?.committed();
+          return;
+        }
         case "surface-content":
           return events.surfaceContentUpdated?.(data.surface, data.content);
         case "surface-title":
@@ -415,6 +422,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     ...(({ width, height }) => ({ outputWidth: width, outputHeight: height }))(outputSize()),
     debug: wlDebug || sizeTracing(),
     trace: wlTrace,
+    pixelDebug: readLocalStorage("yore.linux.wlPixelDebug") === "1",
   });
   try {
     await ready;
@@ -432,6 +440,28 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   // noTaskButton (see map-policy.ts).
   /** @type {Map<string, { title?: string, appId?: string }>} */
   const titleMeta: Map<string, { title?: string; appId?: string }> = new Map();
+  function bindCanvas(record: SurfaceRecord, width: number, height: number) {
+    const view = viewOf(record);
+    const surface = record.ref;
+    if (!view || !surface) return;
+    const scale = view.scale();
+    if (record.canvasScale === scale) return;
+    if (record.canvasScale !== undefined) {
+      record.canvasScale = scale;
+      send({ type: "canvas-scale", surface, scale });
+      return;
+    }
+    const transfer = view.transfer(width, height, () => {
+      send({ type: "frame-due", surface });
+    });
+    postCanvasToWorker(worker, transfer, {
+      type: "bind-canvas",
+      surface,
+      scale,
+      displayPaced: transfer.displayPaced,
+    });
+    record.canvasScale = scale;
+  }
   const keyOf = surfaceKey;
   const metaFor = (key: string) => {
     let m = titleMeta.get(key);
@@ -550,7 +580,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         // Drain any frames that arrived before the window finished mounting.
         const pending = record.pending;
         record.pending = null;
-        if (pending) for (const content of pending) paintSurface(record, content, host);
+        if (pending) for (const content of pending) paintSurface(record, content, host, bindCanvas);
         placeTrayPopup(record);
       })
       .catch((e: unknown) => {
@@ -1027,11 +1057,11 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         record.ref = compositorSurface;
         wirePopupInput(record);
       }
-      paintSurface(record, content, host);
+      paintSurface(record, content, host, bindCanvas);
       positionPopupOverlay(record, content.parent);
       return;
     }
-    paintSurface(record, content, host);
+    paintSurface(record, content, host, bindCanvas);
     placeTrayPopup(record);
   };
 
@@ -1241,12 +1271,16 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   function feedFromGuest(
     clientId: number | string,
     buffer: Uint8Array,
-    fds: WaylandGuestFd[] = [],
+    fds: WaylandInputFd[] = [],
   ) {
     // Greenfield reads the wire as u32 words: copy into a fresh aligned buffer.
     const words = new Uint32Array(Math.ceil(buffer.byteLength / 4));
     new Uint8Array(words.buffer).set(buffer);
-    send({ type: "feed", clientId: String(clientId), buffer: words, fds }, [words.buffer]);
+    const transfer: Transferable[] = [words.buffer];
+    for (const fd of fds) {
+      if (typeof ImageBitmap !== "undefined" && fd instanceof ImageBitmap) transfer.push(fd);
+    }
+    send({ type: "feed", clientId: String(clientId), buffer: words, fds }, transfer);
   }
 
   // The guest closed a ctx vfd (its Wayland client exited, from a window's ×
@@ -1333,15 +1367,31 @@ function paintSurface(
   record: SurfaceRecord,
   content: WaylandSurfaceContent,
   host: WaylandWindowHost,
+  bindCanvas: (record: SurfaceRecord, width: number, height: number) => void,
 ) {
   const { width: w, height: h } = content;
-  const pixels: CanvasPixels = { width: w, height: h, data: content.data };
   const { popup, surface } = record;
   if (!surface && !popup) return;
-  if (surface) {
-    surface.setBacking(w, h);
-    surface.blitPixels(pixels);
-  } else popup?.blitPixels(pixels);
+  const started = content.contentStartedAt === undefined ? undefined : performance.now();
+  surface?.setBacking(w, h);
+  if (content.data) {
+    (surface ?? popup)?.blitPixels({ width: w, height: h, data: content.data });
+  } else {
+    bindCanvas(record, w, h);
+  }
+  if (started !== undefined && content.contentStartedAt !== undefined) {
+    const end = performance.now();
+    console.debug(
+      "[linux-wl-pixels]",
+      JSON.stringify({
+        width: w,
+        height: h,
+        transferredBytes: content.data?.byteLength ?? 0,
+        shellBlitMs: end - started,
+        contentToShellMs: performance.timeOrigin + end - content.contentStartedAt,
+      }),
+    );
+  }
   record._bufW = w;
   record._bufH = h;
   if (content.geometry) record._geometry = content.geometry;

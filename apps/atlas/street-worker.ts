@@ -8,7 +8,7 @@
 //   in   { type: "open", streets, lines, places, classes, debug? }
 //   in   { type: "view", seq, box: [w, s, e, n] (degrees), z }
 //   out  { type: "ready" }
-//   out  { type: "roads", seq, batches, landmarks, stats? } — batches'
+//   out  { type: "roads", seq, batches, landmarks, stats } — batches'
 //        coords/starts transferred; landmarks only from PLACE_MINZOOM
 //   out  { type: "error", seq, message } — seq −1 for a failed open
 //
@@ -21,11 +21,13 @@
 //
 // DOM-free: no document, no window.
 
+import { US_LONGITUDE_SCALE } from "./projection.ts";
 import { atIndex } from "./must.ts";
 import {
   assembleBatches,
   drawPlan,
   simplifiedBytes,
+  simplifyCell,
   simplifyTile,
   type SimplifiedTile,
 } from "./street-draw.ts";
@@ -64,6 +66,7 @@ export interface StreetFiles {
   lines: Blob | null;
   places: Blob;
   classes: StreetClass[];
+  labelRoads?: boolean;
 }
 
 /** What one view read (a debug line's numbers). */
@@ -81,7 +84,12 @@ export interface ViewStats {
   ms: number;
 }
 
+export interface RoadLabel extends Landmark {
+  primary: boolean;
+}
+
 export interface ViewAnswer {
+  roadLabels: RoadLabel[];
   batches: LineBatch[];
   landmarks: Landmark[];
   stats: ViewStats;
@@ -93,6 +101,7 @@ export interface StreetDrawer {
     box: readonly [number, number, number, number],
     z: number,
     current?: () => boolean,
+    factor?: number,
   ): Promise<ViewAnswer | null>;
 }
 
@@ -113,6 +122,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
     bytes: DRAW_GEOMETRY_CACHE_BYTES,
     sizeOf: geometryBytes,
   });
+  // Store tiles' ("<tile>:<z>") and lines.bin cells' ("L<level>:<cell>:<z>") drawn chains.
   const simplified = promiseLru<string, SimplifiedTile>({
     count: DRAW_SIMPLIFIED_CACHE_TILES,
     bytes: DRAW_SIMPLIFIED_CACHE_BYTES,
@@ -120,7 +130,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
   });
 
   return {
-    async view(box, z, current = () => true) {
+    async view(box, z, current = () => true, factor = US_LONGITUDE_SCALE) {
       const t0 = performance.now();
       const plan = drawPlan(z);
       const [w, s, e, n] = box;
@@ -145,18 +155,32 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
         points: 0,
         ms: 0,
       };
+      const roadLabels: RoadLabel[] = [];
       const done = (batches: LineBatch[]): ViewAnswer => {
         for (const b of batches) stats.points += b.coords.length / 2;
         stats.ms = performance.now() - t0;
-        return { batches, landmarks: shown, stats };
+        return { batches, landmarks: shown, roadLabels, stats };
       };
       if (plan.source === "none") return done([]);
       if (plan.source === "lines") {
         if (!lines) return done([]);
+        // Each cell drawn whole for the zoom and kept (simplifyCell), then
+        // only its lines that meet the box are sent.
         const before = lines.cellsDecoded();
-        const batches = await lines.inBox(micro, plan.level ?? 0, plan.classes);
+        const level = plan.level ?? 0;
+        const cells = await Promise.all(
+          lines
+            .cellsMeeting(micro)
+            .map((ci) =>
+              simplified.get(
+                `L${String(level)}:${String(ci)}:${String(z)}:${String(factor)}`,
+                async () =>
+                  simplifyCell(ci, await lines.cellLines(ci, level, plan.classes), z, factor),
+              ),
+            ),
+        );
         stats.lineCells = lines.cellsDecoded() - before;
-        return current() ? done(batches) : null;
+        return current() ? done(assembleBatches(cells, plan.classes, micro)) : null;
       }
 
       // The box's tiles, one ring west and south (a chain's home is its
@@ -179,7 +203,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
 
       // Tiles with neither this zoom's simplified chains nor a decoded copy,
       // read in coalesced runs; a run's gap tiles are sliced but never decoded.
-      const key = (i: number): string => `${String(i)}:${String(z)}`;
+      const key = (i: number): string => `${String(i)}:${String(z)}:${String(factor)}`;
       const missing = [...want].filter((i) => !simplified.has(key(i)) && !geometry.has(i));
       const missingSet = new Set(missing);
       const pending = new Map<number, Promise<TileGeometry>>();
@@ -213,11 +237,64 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
               files.classes,
               z,
               plan.classes,
+              factor,
             ),
           ),
         ),
       );
       if (!current()) return null;
+      if (files.labelRoads && z >= 14) {
+        // Keep one legible street per screen-sized cell. Use a stable grid
+        // so panning preserves anchors, and prefer longer named geometry.
+        const degreesPerPixel = 360 / (256 * 2 ** z);
+        const labels = new Map<string, { label: RoadLabel; length: number }>();
+        for (const tile of want) {
+          if (!current()) return null;
+          const [names, g] = await Promise.all([
+            store.names(tile),
+            geometry.get(tile, () => store.geometry(tile)),
+          ]);
+          for (const [i, f] of names.primary.entries()) {
+            if (!f) continue;
+            const start = atIndex(g.starts, i),
+              last = atIndex(g.starts, i + 1) - 1;
+            const mid = Math.floor((start + last) / 2) * 2;
+            const lon = atIndex(g.coords, mid) / 1e6,
+              lat = atIndex(g.coords, mid + 1) / 1e6;
+            if (lon < w || lon > e || lat < s || lat > n) continue;
+            const width = (atIndex(g.coords, last * 2) - atIndex(g.coords, start * 2)) / 1e6;
+            const height =
+              (atIndex(g.coords, last * 2 + 1) - atIndex(g.coords, start * 2 + 1)) / 1e6 / factor;
+            const length = Math.hypot(width, height) / degreesPerPixel;
+            if (length < 35) continue;
+            const key =
+              String(Math.floor(lon / (degreesPerPixel * 150))) +
+              "," +
+              String(Math.floor(lat / (degreesPerPixel * 75 * factor)));
+            if ((labels.get(key)?.length ?? 0) >= length) continue;
+            const name = [f.dirp, f.name, f.type, f.dirs].filter(Boolean).join(" ");
+            labels.set(key, {
+              length,
+              label: { name, lon, lat, primary: files.classes[g.classIdx[i] ?? -1]?.[0] === "P" },
+            });
+          }
+        }
+        const byName = new Map<string, RoadLabel[]>();
+        for (const { label } of [...labels.values()].sort((a, b) => b.length - a.length)) {
+          const others = byName.get(label.name) ?? [];
+          if (
+            others.some(
+              (other) =>
+                Math.hypot(other.lon - label.lon, (other.lat - label.lat) / factor) <
+                degreesPerPixel * 280,
+            )
+          )
+            continue;
+          others.push(label);
+          byName.set(label.name, others);
+          roadLabels.push(label);
+        }
+      }
       return done(assembleBatches(tiles, plan.classes, micro));
     },
   };
@@ -227,7 +304,13 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
 
 type InMessage =
   | ({ type: "open"; debug?: boolean } & StreetFiles)
-  | { type: "view"; seq: number; box: [number, number, number, number]; z: number };
+  | {
+      type: "view";
+      seq: number;
+      box: [number, number, number, number];
+      z: number;
+      factor?: number;
+    };
 
 interface WorkerScope {
   onmessage: ((e: { data: InMessage }) => void) | null;
@@ -236,7 +319,6 @@ interface WorkerScope {
 
 function serve(scope: WorkerScope): void {
   let drawer: Promise<StreetDrawer> | null = null;
-  let debug = false;
   let latest = 0;
   const fail = (seq: number, err: unknown) => {
     scope.postMessage({
@@ -249,7 +331,7 @@ function serve(scope: WorkerScope): void {
     if (!drawer) throw new Error("street worker: a view before open");
     const d = await drawer;
     if (m.seq !== latest) return;
-    const a = await d.view(m.box, m.z, () => m.seq === latest);
+    const a = await d.view(m.box, m.z, () => m.seq === latest, m.factor);
     if (!a) return;
     const transfer: ArrayBuffer[] = [];
     for (const b of a.batches)
@@ -260,7 +342,9 @@ function serve(scope: WorkerScope): void {
         seq: m.seq,
         batches: a.batches,
         landmarks: a.landmarks,
-        ...(debug ? { stats: a.stats } : {}),
+        roadLabels: a.roadLabels,
+        // A few numbers: always sent, for the engine's pan trace.
+        stats: a.stats,
       },
       transfer,
     );
@@ -268,7 +352,6 @@ function serve(scope: WorkerScope): void {
   scope.onmessage = (e) => {
     const m = e.data;
     if (m.type === "open") {
-      debug = !!m.debug;
       const opening = openStreetDrawer(m);
       drawer = opening;
       opening.then(

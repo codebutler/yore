@@ -1,0 +1,18 @@
+{
+  "source": "EU.ZE.CD.0905",
+  "inputs": {
+    "EUR_CD.mad": "a976941f7fe8d389319d5b3ccd34581f0eb46200dac065004e7279024c8ea3ba",
+    "EUR_HD.mad": "08767eeeb964d48c6a3b0292575894b91d98967eb05295f3e4fddcbdf142f217"
+  },
+  "bbox": [
+    4.84,
+    52.07,
+    5.15,
+    52.4
+  ],
+  "chains": 23463,
+  "named": 19926,
+  "places": 79,
+  "bytes": 1114112,
+  "sha256": "48eeac1e50333ea3bb8bf24bf3c65c52c0300c6446bd7a638bcf8aecdb2d35ae"
+}

@@ -10,8 +10,13 @@
 // Both are awaited by installCore, so the install gates on the user's clicks.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { persisted } from "../../sdk/system/storage.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildInstallerView, type ComponentsRequest, type InstallerView } from "./view.ts";
+
+const STORAGE_WARNING =
+  "The browser may remove your files and packages when storage is low. " +
+  "You can request storage protection in Settings → Packages.";
 
 interface BeginOpts {
   title: string;
@@ -66,10 +71,12 @@ export function create(context: AppFactoryContext) {
 
         // Welcome page (first attempt only — retries skip straight to install).
         if (!welcomed) {
+          const warning = (await persisted()) === true ? "" : `${STORAGE_WARNING}\n\n`;
           view.showBanner(
             "welcome",
             `Welcome to the ${title} Setup`,
             `This will ${verb.toLowerCase()} ${title} on your computer.\n\n` +
+              warning +
               "Click Next to continue, or Cancel to exit Setup.",
           );
           view.setFooter({
@@ -146,9 +153,10 @@ export function create(context: AppFactoryContext) {
         pkgTitle = appTitle;
         setupTitle = appTitle;
         view.retitle(`${appTitle} Setup`);
+        const warning = (await persisted()) === true ? "" : ` ${STORAGE_WARNING}`;
         view.showComponents(
           "Choose Components",
-          `Choose which features of ${appTitle} you want to install.`,
+          `Choose which features of ${appTitle} you want to install.${warning}`,
           request,
           request.appIcon,
         );

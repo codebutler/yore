@@ -1,4 +1,4 @@
-import { installBrowserInspection } from "./lib/browser-inspection.mjs";
+import { waitForGuestCanvas } from "./lib/machines-window.mjs";
 // v86-vsock.mjs — end-to-end proof of /Ctl over virtio-vsock on the v86
 // backend (#708): a guest drives the desktop with NO NIC in the path.
 //
@@ -49,7 +49,6 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
-await page.addInitScript(installBrowserInspection);
 page.on("console", (m) => {
   const t = m.text();
   if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
@@ -127,18 +126,7 @@ await page.evaluate(async (imageUrl) => {
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E Vsock").first().click();
 await manager.getByText("Start", { exact: true }).click();
-await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
-await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    window.__pcE2E?.root(w)?.querySelector("canvas"),
-  );
-  if (!vm) throw new Error("no canvas in VM window");
-  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
-  if (!(vm instanceof HTMLElement) || !mountedCanvas)
-    throw new Error("VM window/canvas is missing");
-  window.__vmWin = vm;
-  window.__vmCanvas = mountedCanvas;
-});
+const canvas = await waitForGuestCanvas(page, 30_000);
 console.log("v86 worker constructed; waiting for guest boot…");
 
 async function canvasHash() {
@@ -186,7 +174,6 @@ const clip = await page.evaluate(async () => {
   return getClipboardText();
 });
 if (done === null) fail(`v.sh never finished (no /Home/v.done; clipboard ${JSON.stringify(clip)})`);
-const canvas = page.locator('.yore-window[app="machines"] canvas').last();
 if (clip !== CLIP_TOKEN) {
   await canvas.screenshot({ path: `${SHOT_DIR}/v86-vsock-clip-fail.png` });
   fail(`clipboard is ${JSON.stringify(clip)}, wanted ${CLIP_TOKEN} (see v86-vsock-clip-fail.png)`);

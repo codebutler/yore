@@ -38,7 +38,7 @@ export interface CardAnswer {
 
 /** The Places disc's queries, as the view uses them. */
 export interface PlacesClient {
-  search(s: Omit<PlaceSearch, "along">): Promise<PlaceAnswer>;
+  search(s: Omit<PlaceSearch, "along">, coalesce?: boolean): Promise<PlaceAnswer>;
   /** The route the along-route filter and the profile measure against (null forgets it). */
   setRoute(line: [number, number][] | null): Promise<void>;
   card(q: {
@@ -199,14 +199,14 @@ export class PlacesSource implements PlacesClient {
     return (await this.#post(m)) as T;
   }
 
-  async search(s: Omit<PlaceSearch, "along">): Promise<PlaceAnswer> {
-    const seq = ++this.#searchSeq;
+  async search(s: Omit<PlaceSearch, "along">, coalesce = true): Promise<PlaceAnswer> {
+    const seq = coalesce ? ++this.#searchSeq : null;
     // A route set in this same turn (another effect of the same change) goes first.
     await Promise.resolve();
     await this.#routeDone.catch(() => undefined);
     // A newer search asked meanwhile: this one is never posted (a full scan
     // per keystroke would queue in the worker). Its asker drops it as stale.
-    if (seq !== this.#searchSeq) return { hits: [], total: 0, category: null };
+    if (seq !== null && seq !== this.#searchSeq) return { hits: [], total: 0, category: null };
     return this.#ask<PlaceAnswer>({ type: "search", search: s });
   }
   async setRoute(line: [number, number][] | null): Promise<void> {

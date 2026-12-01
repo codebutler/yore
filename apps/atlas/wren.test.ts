@@ -5,6 +5,13 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 import { describe, expect, test } from "bun:test";
 import { buildSearchIndex, type FormerAnswer } from "./search-index.ts";
 import { signal } from "../../sdk/std/signal.ts";
+import { stub } from "../../sdk/wren/bindings/define.ts";
+import { Atlas } from "../../sdk/wren/generated/apps/atlas/Atlas.ts";
+import { createTestVM } from "../../sdk/wren/test-vm.ts";
+import { searchBusinesses } from "./businesses/model.ts";
+import { yearBit, type BusinessRow, type BusinessesMeta } from "./businesses/format.ts";
+import { buildPlacesIndex, searchPlaces } from "./places/model.ts";
+import { decodeFeatures, encodeFeatures } from "./places/format.ts";
 import type { AddressAnswer } from "./address-answer.ts";
 import type { AtlasRoute } from "./wren.ts";
 import {
@@ -81,6 +88,7 @@ function fakeWindow(
     /** The routing worker's former places answer (none by default). */
     former?: FormerAnswer;
     pins?: TripPin[];
+    findOverlays?: WindowTargetDeps["findOverlays"];
     /** The edition on the map (default "base"); a function reads it live. */
     edition?: string | (() => string);
   } = {},
@@ -104,6 +112,8 @@ function fakeWindow(
     edition: () => (typeof opts.edition === "function" ? opts.edition() : (opts.edition ?? "base")),
     editable: () => editable,
     index: () => Promise.resolve({ ...index, pins: pins.slice() }),
+    findOverlays:
+      opts.findOverlays ?? (() => ({ center: DENVER, year: null, places: null, businesses: null })),
     routeClient: {
       plan: (req, lane = "plan") => {
         sent.push({ req, lane });
@@ -115,6 +125,7 @@ function fakeWindow(
         if (opts.dropAddresses) return SUPERSEDED;
         return answer(lane, opts.address ?? { kind: "needTiger" });
       },
+      regionalStreets: () => Promise.resolve({ hits: [], total: 0 }),
       former: async (_query, _limit, lane = "find") => {
         await new Promise((r) => setTimeout(r, 1));
         return answer(lane, opts.former ?? null);
@@ -378,9 +389,10 @@ describe("the Atlas Wren service", () => {
     const w = fakeWindow();
     const found = await w.service.find("Denver");
     const first = requiredFixtureValue(found[0], "the first place found");
-    expect(Object.keys(first).sort()).toEqual(["detail", "kind", "lat", "lon", "name"]);
+    expect(Object.keys(first).sort()).toEqual(["detail", "kind", "lat", "lon", "name", "years"]);
     expect(first).toMatchObject({ name: "Denver", lon: DENVER[0], lat: DENVER[1], kind: "city" });
     expect(first.detail).toContain("CO");
+    expect(first.years).toEqual([]);
     expect(
       requiredFixtureValue(
         (await w.service.find("39.74, -104.99"))[0],
@@ -409,6 +421,93 @@ describe("the Atlas Wren service", () => {
     const found = await w.service.find("Denver");
     expect(found.map((p) => p.kind)).toEqual(["city", "former"]);
     expect(found[1]).toMatchObject({ name: "Denver Mill (historical)", kind: "former" });
+  });
+
+  test("Wren finds rest areas and the 1998 map's restaurants with their listing years", async () => {
+    const center: [number, number] = [-72.65, 41.55];
+    const places = buildPlacesIndex(
+      decodeFeatures(
+        encodeFeatures([
+          {
+            id: 1,
+            name: "Hilltop Rest Area",
+            cls: "Rest area",
+            state: "CT",
+            county: "Middlesex",
+            lon: center[0],
+            lat: center[1],
+            elev: null,
+            pop: 0,
+            year: 0,
+            nhl: false,
+          },
+        ]),
+      ),
+    );
+    const diner: BusinessRow = {
+      name: "Elm Diner",
+      street: "12 Main St",
+      city: "Middletown",
+      st: "CT",
+      zip: "06457",
+      phone: "8605550100",
+      sic: "581208",
+      years: yearBit(1995) | yearBit(1998),
+      lon: -7265000,
+      lat: 4155000,
+      prec: 0,
+      src: 0,
+      spc: -1,
+      since: "",
+    };
+    const tiles = new Map([[0, [diner, { ...diner, name: "Old Diner", years: yearBit(1995) }]]]);
+    const meta: BusinessesMeta = {
+      tiles: "businesses/tiles.bin",
+      states: ["CT"],
+      coverage: { CT: [1995, 1998] },
+      headings6: { "581208": "Restaurants" },
+      headings4: {},
+      count: 2,
+    };
+    let year: number | null = null;
+    const w = fakeWindow({
+      findOverlays: () => ({
+        center,
+        year,
+        places: { search: (request) => Promise.resolve(searchPlaces(places, request)) },
+        businesses: {
+          search: (request) => Promise.resolve(searchBusinesses(tiles, meta, request)),
+        },
+      }),
+    });
+    const vm = await createTestVM({
+      stdlib: true,
+      hosts: { bindings: [stub(Atlas, { find: ({ query }) => w.service.find(query) })] },
+    });
+    try {
+      expect(
+        await vm.interpret(`
+        import "atlas" for Atlas
+        for (hit in Atlas.find("rest areas")) System.print("%(hit.kind): %(hit.name)")
+      `),
+      ).toBe(0);
+      expect(vm.output()).toBe("place: Hilltop Rest Area\n");
+      year = 1998;
+      vm.reset();
+      expect(
+        await vm.interpret(`
+        import "atlas" for Atlas
+        System.print(Atlas.find("rest areas").count)
+        for (hit in Atlas.find("restaurants")) {
+          System.print("%(hit.kind): %(hit.name) %(hit.years.join(", "))")
+        }
+      `),
+      ).toBe(0);
+      expect(vm.errors()).toEqual([]);
+      expect(vm.output()).toBe("0\nbusiness: Elm Diner 1995, 1998\n");
+    } finally {
+      await vm.dispose();
+    }
   });
 
   test("the shown route names its stops; no plan or a failed one is null", () => {

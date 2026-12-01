@@ -64,7 +64,7 @@ export const Appearance = defineService("Appearance", {
     closeEffect: method(
       {},
       t.enum(["fade", "burn", "dust", "wipe"]),
-      "Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel, the console and another tab always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade. The old Cyber FX setting supplies wipe as the initial choice until a close effect is selected.",
+      "Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel and the console always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade. The old Cyber FX setting supplies wipe as the initial choice until a close effect is selected.",
     ),
     openEffect: method(
       {},
@@ -74,7 +74,7 @@ export const Appearance = defineService("Appearance", {
     fxEnabled: method(
       { name: t.enum(["wobbly", "genie", "uiSounds"]) },
       t.bool,
-      'Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the effect\'s default applies. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.',
+      'Stored `"1"`/`"0"` wins; otherwise an old Cyber FX sound choice or the effect\'s default applies. Read from storage each time (like `closeEffect`) so the panel and the console always agree — the reads happen at gesture starts, not per frame.',
     ),
     setCloseEffect: method(
       { style: t.enum(["fade", "burn", "dust", "wipe"]) },

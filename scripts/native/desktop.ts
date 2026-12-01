@@ -1009,6 +1009,9 @@ export async function startNativeDesktop(options: {
     cleanups.push(bindCameraHost(createNativeCameraHost(options.library)));
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
+    const { bindStoragePersistence, nativeStoragePersistence } =
+      await import("../../sdk/system/storage.ts");
+    cleanups.push(bindStoragePersistence(nativeStoragePersistence));
     const [{ bindDiskJournalHost }, { createNativeDiskJournal }] = await Promise.all([
       import("../../sdk/platform/disk-journal-host.ts"),
       import("./disk-journal.ts"),

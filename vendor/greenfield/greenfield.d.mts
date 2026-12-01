@@ -26,9 +26,14 @@ export interface UserShellApiEvents {
   surfaceActivationUpdated?: (compositorSurface: CompositorSurface, active: boolean) => void;
   surfaceAttentionRequested?: (compositorSurface: CompositorSurface, requested: boolean) => void;
   surfaceFocusRequested?: (compositorSurface: CompositorSurface) => void;
+  surfaceCommitClock?: () => number;
   surfaceContentUpdated?: (
     compositorSurface: CompositorSurface,
     content: {
+      commit: number;
+      commitStarted?: number;
+      retain?: () => () => void;
+      damage?: readonly { x0: number; y0: number; x1: number; y1: number }[];
       bitmap: ImageBitmap;
       width: number;
       height: number;

@@ -115,7 +115,7 @@ import {
   namArchive,
   parseManifest,
 } from "./sources.ts";
-import { ALL_STATES, stateName } from "./states.ts";
+import { buildStates } from "./states.ts";
 import { UCHICAGO_FILES, mirrorExit } from "./uchicago.ts";
 
 export const DEFAULT_ROOT = join(homedir(), "Library", "Caches", "pc", "tiger-sources");
@@ -156,8 +156,7 @@ async function main() {
   }
   const constructed = isConstructedYear(year);
   const statesArg = arg("--states", "all");
-  const states = statesArg === "all" ? [...ALL_STATES] : statesArg.split(",");
-  for (const st of states) stateName(st);
+  const states = buildStates(statesArg);
   const root = arg("--mirror", arg("--root", constructed ? DEFAULT_ROOT : NAS_MIRROR)).replace(
     /^~(?=\/)/,
     homedir(),

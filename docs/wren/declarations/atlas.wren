@@ -17,8 +17,12 @@ class Atlas {
   // shows none (or no Atlas window is open). Reading it never opens Atlas.
   static shownRoute as AtlasRoute or Null // read-only
 
-  // The places Find lists for `query`, best first: towns, highways, pushpins
-  // and coordinates on the map shown, and street addresses on a TIGER map.
+  // Find matches on the shown map, best first within each group. Towns,
+  // highways, former places, addresses, pushpins and coordinates are followed
+  // by matches from the installed Places and Businesses discs. Modern points
+  // of interest stay off year maps before 2021. A year map searches the
+  // business listings in effect for its year. A modern map searches all
+  // listing years.
   static find(query as String) as List(of AtlasPlace)
 
   // Plans a route through `stops`, each written as you would type it in a
@@ -55,8 +59,7 @@ class Atlas {
   static onShownRouteChange(fn as Fn(ShownRouteChangeEvent))
 }
 
-// A place Find knows: a town, a highway, a street address, a pushpin or a
-// coordinate pair.
+// A match from one of Atlas Find’s groups.
 class AtlasPlace {
   // Its name as Find lists it ("Denver", "I-25", "42 Elm St").
   name as String
@@ -71,7 +74,10 @@ class AtlasPlace {
   lat as Num
 
   // Which of Find's groups it is in.
-  kind as "city" or "highway" or "former" or "address" or "pin" or "coordinates"
+  kind as "city" or "street" or "highway" or "former" or "address" or "pin" or "coordinates" or "place" or "business"
+
+  // The years a business was listed, oldest first. Empty for other matches.
+  years as List(of Num)
 }
 
 // A planned route: its stops, totals and directions.

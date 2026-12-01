@@ -5,7 +5,6 @@
 // a disc update reads none of the old files) and one file per state.
 //
 //   atlas-streets/
-//     manifest.json             {"dirs": [{"name", "edition"}]}: what is here
 //     atlas-1992~1a2b3c4d/
 //       09.ats, 36.ats, …
 //
@@ -13,9 +12,9 @@
 // (`FileSystemHandle.move`, where the browser has it); its header is the
 // last thing written either way, and a file whose header does not match its
 // length is never opened (street-index.ts), so a write cut short is not
-// read. `keepOnly` removes an edition's other directories (an older disc),
-// or all of them when the edition's disc is gone. The directory listing is
-// the manifest's (the worker types have no directory iteration).
+// read. `prune` removes old directories after a disc update and every
+// directory for a removed edition. Listing the actual
+// directories also finds files left behind by older, incomplete writes.
 //
 // Where the file system is missing (no `navigator.storage.getDirectory`)
 // `opfsStreetStore` answers null; a write that fails (the quota) rejects.
@@ -24,15 +23,14 @@
 import type { ByteSource } from "./tiger/street-index.ts";
 
 const ROOT = "atlas-streets";
-const MANIFEST = "manifest.json";
 
 export interface StreetStore {
   /** A state's file in `dir`, or null when it is not there. */
   open(dir: string, state: string): Promise<(ByteSource & { bytes: number }) | null>;
   /** Writes a state's file in `dir` (temporary name, then renamed into place). */
-  write(dir: string, edition: string, state: string, bytes: Uint8Array): Promise<void>;
-  /** Removes `edition`'s directories other than `keep` (every one when `keep` is null). */
-  keepOnly(edition: string, keep: string | null): Promise<void>;
+  write(dir: string, state: string, bytes: Uint8Array): Promise<void>;
+  /** Removes directories for the given editions, except the current disc on update. */
+  prune(editions: readonly string[], keep?: string): Promise<void>;
 }
 
 /** A disc's directory name: the edition, then a hash of its identity. */
@@ -47,26 +45,8 @@ export function streetDir(edition: string, identity: string): string {
   return `${edition}~${h.toString(16).padStart(8, "0")}`;
 }
 
-interface Manifest {
-  dirs: { name: string; edition: string }[];
-}
-
-function isManifest(v: unknown): v is Manifest {
-  if (typeof v !== "object" || v === null || !("dirs" in v)) return false;
-  const dirs: unknown = v.dirs;
-  return (
-    Array.isArray(dirs) &&
-    dirs.every(
-      (d: unknown) =>
-        typeof d === "object" &&
-        d !== null &&
-        "name" in d &&
-        "edition" in d &&
-        typeof d.name === "string" &&
-        typeof d.edition === "string",
-    )
-  );
-}
+const missing = (err: unknown): boolean =>
+  err instanceof DOMException && err.name === "NotFoundError";
 
 /** A handle with `move` (Chromium's OPFS has it; the worker types do not). */
 function movable(h: FileSystemFileHandle): ((name: string) => Promise<void>) | null {
@@ -79,23 +59,8 @@ function movable(h: FileSystemFileHandle): ((name: string) => Promise<void>) | n
 export function opfsStreetStore(): StreetStore | null {
   const storage = typeof navigator === "undefined" ? undefined : navigator.storage;
   if (!storage || typeof storage.getDirectory !== "function") return null;
-  const root = (): Promise<FileSystemDirectoryHandle> =>
-    storage.getDirectory().then((d) => d.getDirectoryHandle(ROOT, { create: true }));
-
-  const readManifest = async (r: FileSystemDirectoryHandle): Promise<Manifest> => {
-    try {
-      const text = await (await (await r.getFileHandle(MANIFEST)).getFile()).text();
-      const v: unknown = JSON.parse(text);
-      return isManifest(v) ? v : { dirs: [] };
-    } catch {
-      return { dirs: [] }; // none yet, or damaged: start again
-    }
-  };
-  const writeManifest = async (r: FileSystemDirectoryHandle, m: Manifest): Promise<void> => {
-    const w = await (await r.getFileHandle(MANIFEST, { create: true })).createWritable();
-    await w.write(JSON.stringify(m));
-    await w.close();
-  };
+  const root = async (create = false): Promise<FileSystemDirectoryHandle> =>
+    (await storage.getDirectory()).getDirectoryHandle(ROOT, { create });
 
   return {
     async open(dir, state) {
@@ -113,14 +78,9 @@ export function opfsStreetStore(): StreetStore | null {
           new Uint8Array(await file.slice(offset, offset + length).arrayBuffer()),
       };
     },
-    async write(dir, edition, state, bytes) {
-      const r = await root();
+    async write(dir, state, bytes) {
+      const r = await root(true);
       const d = await r.getDirectoryHandle(dir, { create: true });
-      const m = await readManifest(r);
-      if (!m.dirs.some((x) => x.name === dir)) {
-        m.dirs.push({ name: dir, edition });
-        await writeManifest(r, m);
-      }
       const name = `${state}.ats`;
       const tmp = `${name}.tmp-${Math.random().toString(36).slice(2)}`;
       const h = await d.getFileHandle(tmp, { create: true });
@@ -141,13 +101,28 @@ export function opfsStreetStore(): StreetStore | null {
         if (!move) await d.removeEntry(tmp).catch(() => undefined);
       }
     },
-    async keepOnly(edition, keep) {
-      const r = await root();
-      const m = await readManifest(r);
-      const gone = m.dirs.filter((x) => x.edition === edition && x.name !== keep);
-      if (!gone.length) return;
-      for (const x of gone) await r.removeEntry(x.name, { recursive: true }).catch(() => undefined);
-      await writeManifest(r, { dirs: m.dirs.filter((x) => !gone.includes(x)) });
+    async prune(editions, keep) {
+      let r: FileSystemDirectoryHandle;
+      try {
+        r = await root();
+      } catch (err) {
+        if (missing(err)) return;
+        throw err;
+      }
+      const removed = new Set(editions);
+      const stale = [];
+      for await (const entry of r.values()) {
+        if (entry.kind !== "directory" || entry.name === keep) continue;
+        const edition = /^(.+)~[0-9a-f]{8}$/.exec(entry.name)?.[1];
+        if (edition && removed.has(edition)) stale.push(entry.name);
+      }
+      await Promise.all(
+        stale.map((name) =>
+          r.removeEntry(name, { recursive: true }).catch((err: unknown) => {
+            if (!missing(err)) throw err;
+          }),
+        ),
+      );
     },
   };
 }

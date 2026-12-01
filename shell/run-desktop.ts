@@ -40,10 +40,7 @@ export async function runDesktop(
 ): Promise<void> {
   const { signal } = options;
   try {
-    await untilStopped(
-      runBootSession({ user: options.user, loggedOut: options.loggedOut, signal }),
-      signal,
-    );
+    await runBootSession({ user: options.user, loggedOut: options.loggedOut, signal });
   } catch (error) {
     // Closing the desktop during Log On is not a failed boot.
     if (signal?.aborted) return;
@@ -53,7 +50,8 @@ export async function runDesktop(
   const desktop = await startDesktop(owner, reportBootProgress);
   await owner.ownShell(desktop.dispose);
   if (signal?.aborted) return;
-  await options.bootRevealed;
+  if (options.bootRevealed) await untilStopped(options.bootRevealed, signal);
+  if (signal?.aborted) return;
   reportBootProgress("Ready", 1);
   await revealDesktop();
   await owner.ownShell(armUiSounds(options.bootRevealed ?? Promise.resolve()));

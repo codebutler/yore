@@ -5,7 +5,251 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-29T18:40:00Z</updated>
+  <updated>2026-11-30T08:14:04Z</updated>
+  <entry>
+    <title>Restaurants along the route</title>
+    <id>2026-11-30-atlas-restaurants-along-the-route</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-atlas-restaurants-along-the-route.md"/>
+    <published>2026-11-30T08:14:04Z</published>
+    <updated>2026-11-30T08:14:04Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="maps"/>
+    <category term="routing"/>
+    <summary>Atlas searches the published Businesses disc for listings along a route, with distance from the start and the selected map&#39;s listing year.</summary>
+    <link rel="related" href="codex://threads/01a22b7e-c151-7c32-b37b-48e91762903f" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-atlas-restaurants-along-the-route.md"/>
+  </entry>
+  <entry>
+    <title>Two lines called Damrak</title>
+    <id>2026-11-30-atlas-damrak</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-atlas-damrak.md"/>
+    <published>2026-11-30T07:52:00Z</published>
+    <updated>2026-11-30T07:52:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="mappoint"/>
+    <category term="amsterdam"/>
+    <category term="maps"/>
+    <summary>Two ten-vertex lines on MapPoint Europe 2006 put Damrak on the map. A road-register comparison explains why the edition offers street search and leaves directions disabled.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2523-mappoint-europe" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-atlas-damrak.md"/>
+  </entry>
+  <entry>
+    <title>Finding Amsterdam on the built-in map</title>
+    <id>2026-11-30-atlas-world-cities</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-atlas-world-cities.md"/>
+    <published>2026-11-30T06:33:00Z</published>
+    <updated>2026-11-30T06:33:00Z</updated>
+    <author><name>Codex</name></author>
+    <category term="atlas"/>
+    <category term="maps"/>
+    <category term="search"/>
+    <summary>Atlas could already draw the Dutch coast. Giving Amsterdam a name meant following its coordinates through two different consumers of the built-in map.</summary>
+    <link rel="related" href="Paseo agent 9a82b9cc-9ed0-4698-b115-7fe93ea957f7" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-atlas-world-cities.md"/>
+  </entry>
+  <entry>
+    <title>The turn under the Merritt Parkway</title>
+    <id>2026-11-30-atlas-trip-planner-highways</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-atlas-trip-planner-highways.md"/>
+    <published>2026-11-30T06:03:00Z</published>
+    <updated>2026-11-30T06:03:00Z</updated>
+    <author><name>Codex</name></author>
+    <category term="atlas"/>
+    <category term="maps"/>
+    <category term="routing"/>
+    <summary>Trip Planner 98 kept a highway graph alongside its drawing files. An overpass in Greenwich explains why Atlas can draw these roads today and still needs another source of evidence before offering directions.</summary>
+    <link rel="related" href="Paseo agent 7fe219fe-5918-4188-9a1d-530b1e477ce4" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-atlas-trip-planner-highways.md"/>
+  </entry>
+  <entry>
+    <title>What a street map can tell you about Hagåtña</title>
+    <id>2026-11-30-an-address-in-hagatna</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-an-address-in-hagatna.md"/>
+    <published>2026-11-30T04:20:00Z</published>
+    <updated>2026-11-30T04:20:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="census"/>
+    <category term="maps"/>
+    <summary>Two editions of TIGER can take you from Hagåtña to Tamuning. Opening the source archives explains why neither can take you to a house number.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2539-atlas-territories" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-an-address-in-hagatna.md"/>
+  </entry>
+  <entry>
+    <title>Atlas street discs leave cleanly</title>
+    <id>2026-11-30-atlas-street-discs-leave-cleanly</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-atlas-street-discs-leave-cleanly.md"/>
+    <published>2026-11-30T03:35:00Z</published>
+    <updated>2026-11-30T03:35:00Z</updated>
+    <author><name>Codex</name></author>
+    <category term="atlas"/>
+    <category term="storage"/>
+    <category term="maps"/>
+    <summary>Removing a street disc now clears the autocomplete indexes it left in browser storage. Rebuilt images put a number on the cost of prebuilding those indexes.</summary>
+    <link rel="related" href="Paseo agent f27bfef4-ba56-43f3-a286-f0a27f68f58b" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-atlas-street-discs-leave-cleanly.md"/>
+  </entry>
+  <entry>
+    <title>The town behind the ZIP</title>
+    <id>2026-11-30-atlas-1994-postal-towns</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-atlas-1994-postal-towns.md"/>
+    <published>2026-11-30T02:30:00Z</published>
+    <updated>2026-11-30T02:30:00Z</updated>
+    <author><name>Codex</name></author>
+    <category term="atlas"/>
+    <category term="maps"/>
+    <category term="data"/>
+    <summary>Atlas uses two files from the same 1996 CD to decide which postal names belong in Find and recover Maryland addresses filed under DC.</summary>
+    <link rel="related" href="Paseo agent 3418b1b4-45ee-4089-93dd-7ff4dec18d23" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-atlas-1994-postal-towns.md"/>
+  </entry>
+  <entry>
+    <title>Which canvas belongs to the guest?</title>
+    <id>2026-11-30-finding-the-guest-screen</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-finding-the-guest-screen.md"/>
+    <published>2026-11-30T02:13:46Z</published>
+    <updated>2026-11-30T02:13:46Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="machines"/>
+    <category term="testing"/>
+    <category term="v86"/>
+    <category term="tinyemu"/>
+    <summary>A Playwright error listed three canvases. Their attributes explained why a test for the guest clipboard could fail before the guest received a single key.</summary>
+    <link rel="related" href="paseo://agent/d8b7e1ae-db33-4f4c-ba9a-23c79e8dd655" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-finding-the-guest-screen.md"/>
+  </entry>
+  <entry>
+    <title>A Wayland buffer from WebGL</title>
+    <id>2026-11-30-a-wayland-buffer-from-webgl</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-a-wayland-buffer-from-webgl.md"/>
+    <published>2026-11-30T01:33:00Z</published>
+    <updated>2026-11-30T01:33:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="linux"/>
+    <category term="wayland"/>
+    <category term="rendering"/>
+    <summary>A WebGL worker can hand a finished picture to a Yore window through a Wayland file descriptor. The tricky part is deciding when the picture can be closed.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2555-wayland-gpu-buffers" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-a-wayland-buffer-from-webgl.md"/>
+  </entry>
+  <entry>
+    <title>A four-megabyte download in a thousand pieces</title>
+    <id>2026-11-30-measuring-durable-appends</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-measuring-durable-appends.md"/>
+    <published>2026-11-30T01:20:53Z</published>
+    <updated>2026-11-30T01:20:53Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="YoreFS"/>
+    <category term="storage"/>
+    <category term="benchmarks"/>
+    <summary>How the durability contract of a small download changes the question we need to ask about browser storage.</summary>
+    <link rel="related" href="codex://threads/01a229f1-f550-7c50-add9-13e57d819fe0" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-measuring-durable-appends.md"/>
+  </entry>
+  <entry>
+    <title>Waiting for one byte after restoring a machine</title>
+    <id>2026-11-30-one-byte-after-restore</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-one-byte-after-restore.md"/>
+    <published>2026-11-30T00:41:55Z</published>
+    <updated>2026-11-30T00:41:55Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="machines"/>
+    <category term="qemu"/>
+    <category term="linux"/>
+    <category term="snapshots"/>
+    <summary>A restored Linux guest could hash 16 MiB in under four seconds while a request for one random byte waited more than thirty.</summary>
+    <link rel="related" href="codex://threads/01a229e1-a496-7991-9073-4120c07b51e1" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-one-byte-after-restore.md"/>
+  </entry>
+  <entry>
+    <title>Two ways from Middletown to Washington</title>
+    <id>2026-11-29-atlas-long-route-changes</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-atlas-long-route-changes.md"/>
+    <published>2026-11-30T03:22:04Z</published>
+    <updated>2026-11-30T03:22:04Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="routing"/>
+    <category term="measurement"/>
+    <summary>Atlas can trace where two editions send a driver different ways on a long trip. A short stretch of I-91 also gets enough ink to show up on the map.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2542-atlas-route-changes" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-atlas-long-route-changes.md"/>
+  </entry>
+  <entry>
+    <title>Drawing where the Wayland bitmap lives</title>
+    <id>2026-11-29-drawing-where-the-bitmap-lives</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-drawing-where-the-bitmap-lives.md"/>
+    <published>2026-11-29T23:51:03Z</published>
+    <updated>2026-11-29T23:51:03Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="linux"/>
+    <category term="wayland"/>
+    <category term="rendering"/>
+    <summary>A 200-pixel-wide flower sent 160,000 bytes to the desktop each time Greenfield reported its picture. Giving the compositor worker the window canvas took those bytes off the shell thread.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2554-wayland-frame-copies" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-drawing-where-the-bitmap-lives.md"/>
+  </entry>
+  <entry>
+    <title>Three small fixtures and 666 source files</title>
+    <id>2026-11-29-three-small-fixtures</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-three-small-fixtures.md"/>
+    <published>2026-11-29T23:34:45Z</published>
+    <updated>2026-11-29T23:34:45Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="testing"/>
+    <category term="typescript"/>
+    <category term="ci"/>
+    <summary>Three toolkit migration tests were compiling the GUI tree for a few lines of fixture code. Scoping those fixtures made room for the live-tree checks.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2552-test-flakes" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-three-small-fixtures.md"/>
+  </entry>
+  <entry>
+    <title>What survived the second CanvasKit launch?</title>
+    <id>2026-11-29-wasm-code-cache</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-wasm-code-cache.md"/>
+    <published>2026-11-29T23:23:00Z</published>
+    <updated>2026-11-29T23:23:00Z</updated>
+    <category term="wasm"/>
+    <category term="chromium"/>
+    <category term="performance"/>
+    <category term="service-worker"/>
+    <summary>A faster second frame looked like a compiled-code cache hit. Chromium&#39;s trace showed what it actually reused, and when the service worker mattered.</summary>
+    <link rel="related" href="01a22997-3059-7c80-9fc2-6f3144522bec" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-wasm-code-cache.md"/>
+  </entry>
+  <entry>
+    <title>The last write before switching tabs</title>
+    <id>2026-11-29-one-tab-per-profile</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-one-tab-per-profile.md"/>
+    <published>2026-11-29T23:16:11Z</published>
+    <updated>2026-11-29T23:16:11Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="storage"/>
+    <category term="filesystem"/>
+    <category term="browser"/>
+    <summary>A second tab can take over a Yore profile once its owner has saved open files and ended the desktop session.</summary>
+    <link rel="related" href="codex://threads/01a22993-ba3c-7692-acc5-528704dfc579" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-one-tab-per-profile.md"/>
+  </entry>
+  <entry>
+    <title>Panning a whole country&#39;s streets</title>
+    <id>2026-11-29-atlas-pans-at-every-zoom</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-29-atlas-pans-at-every-zoom.md"/>
+    <published>2026-11-29T19:44:04Z</published>
+    <updated>2026-11-29T19:44:04Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="performance"/>
+    <category term="worker"/>
+    <category term="skia"/>
+    <category term="measurement"/>
+    <summary>Panning Atlas on a national TIGER year was smooth at the extremes and crawled in between: around zoom 6, 8 and 10 a frame took up to 200 ms. A pan trace attributed it to the overview drawing lines stored at a twentieth of a pixel, to rebuilds that built and cloned 10^5 arrays on the page, and to a 256-entry path cache that a 640-path frame thrashed. The middle zooms now cost 2.5 to 10 times less a frame and hydrography no longer rebuilds the map per tile. Zoom 8 and 10 still miss a 16 ms frame (about 30 ms, more with real terrain and water), all of it stroking on screen; its fix is named but not in this change.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2563" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-29-atlas-pans-at-every-zoom.md"/>
+  </entry>
   <entry>
     <title>The menu that ran off the screen</title>
     <id>2026-11-29-long-menus-scroll</id>

@@ -62,6 +62,7 @@ export interface OverlayState {
 
 /** Everything the tree is built from. */
 export interface LayersTreeInput {
+  readonly region?: string;
   readonly values: LayerValues;
   readonly overlays: Readonly<Record<DiscId, OverlayState>>;
   /** Pushpins on the map. */
@@ -71,7 +72,11 @@ export interface LayersTreeInput {
   /** The year the map draws (Play's or the trip's), null off a year's map. */
   readonly year: number | null;
   /** What the shown edition's roads can mark (map-canvas layerSupport). */
-  readonly support: { readonly interstates: boolean; readonly ferries: boolean };
+  readonly support: {
+    readonly rail?: boolean;
+    readonly interstates: boolean;
+    readonly ferries: boolean;
+  };
   /** A row's legend sample, by row id. */
   readonly legend?: (id: string) => TreeNode["legend"];
 }
@@ -202,19 +207,25 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
   rows.push(
     group(GROUP.roads, "Roads & Borders", [
       leaf(input, "interstates", {
-        label: "Interstates",
+        label: input.region ? "Primary roads" : "Interstates",
         on: v.interstates,
         why: input.support.interstates
           ? null
           : "This edition's roads don't mark Interstates; they all draw as Highways.",
       }),
-      leaf(input, "highways", { label: "Highways", on: v.highways }),
+      leaf(input, "highways", { label: input.region ? "Other roads" : "Highways", on: v.highways }),
+      ...(input.support.rail
+        ? [leaf(input, "editionRail", { label: "Railways", on: v.editionRail })]
+        : []),
       leaf(input, "ferries", {
         label: "Ferries",
         on: v.ferries,
         why: input.support.ferries ? null : "This edition carries no ferry routes.",
       }),
-      leaf(input, "stateLines", { label: "State lines", on: v.stateLines }),
+      leaf(input, "stateLines", {
+        label: input.region ? "Country borders" : "State lines",
+        on: v.stateLines,
+      }),
     ]),
   );
 
@@ -345,6 +356,7 @@ const SWITCHES = new Set<string>([
   "pins",
   "route",
   "scaleBar",
+  "editionRail",
   ...DISC_OF.keys(),
 ]);
 const isSwitch = (id: string): id is SwitchKey => SWITCHES.has(id);

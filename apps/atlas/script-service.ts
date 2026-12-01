@@ -16,6 +16,7 @@ import {
   search,
   type FormerAnswer,
   type HitKind,
+  type Hit,
   type SearchIndex,
 } from "./search-index.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
@@ -27,6 +28,8 @@ import { isSuperseded, type RouteClient } from "./route-client.ts";
 import type { PlanRequest, PlanResult } from "./route-plan.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
 import { MAX_PINS, MAX_STOPS, MAX_STRING, type TripPin } from "./trip-file.ts";
+import type { BusinessesClient } from "./businesses-source.ts";
+import type { PlacesClient } from "./places-source.ts";
 import type { AddressAnswer } from "./address-answer.ts";
 import type * as AtlasWren from "./wren.ts";
 import type { AtlasPin, AtlasPlace, AtlasRoute, AtlasRouteOptions, AtlasStep } from "./wren.ts";
@@ -80,17 +83,19 @@ export interface AtlasScriptTarget {
 
 const KINDS: Record<HitKind, AtlasPlace["kind"]> = {
   cities: "city",
-  // Never listed to a script this round (spec ruling 13): placesFor passes
-  // no Places answer. A Places hit would read as the nearest kind, a city.
-  places: "city",
-  // Likewise the Businesses group (the businesses design's no-Wren ruling).
-  businesses: "city",
+  places: "place",
+  businesses: "business",
   highways: "highway",
+  streets: "street",
   former: "former",
   addresses: "address",
   pins: "pin",
   coordinates: "coordinates",
 };
+
+function placeValue(hit: Hit, kind: AtlasPlace["kind"], years: number[] = []): AtlasPlace {
+  return { name: hit.label, detail: hit.detail, lon: hit.lon, lat: hit.lat, kind, years };
+}
 
 /** Find's groups as places, best first. */
 export function placesFor(
@@ -98,14 +103,12 @@ export function placesFor(
   query: string,
   address?: AddressAnswer | null,
   former: FormerAnswer | null = null,
+  regional: FormerAnswer | null = null,
 ): AtlasPlace[] {
   const out: AtlasPlace[] = [];
-  for (const g of search(index, query, FIND_LIMIT, former).groups)
-    for (const h of g.items)
-      out.push({ name: h.label, detail: h.detail, lon: h.lon, lat: h.lat, kind: KINDS[g.kind] });
-  if (address?.kind === "hits")
-    for (const h of address.hits)
-      out.push({ name: h.label, detail: h.detail, lon: h.lon, lat: h.lat, kind: "address" });
+  for (const g of search(index, query, FIND_LIMIT, former, null, null, regional).groups)
+    for (const h of g.items) out.push(placeValue(h, KINDS[g.kind]));
+  if (address?.kind === "hits") for (const h of address.hits) out.push(placeValue(h, "address"));
   return out;
 }
 
@@ -239,7 +242,13 @@ export interface WindowTargetDeps {
   /** The map shown's Find index (pins included), once it is here; rejects
    *  when `signal` aborts first. */
   index(signal?: AbortSignal): Promise<SearchIndex>;
-  routeClient: Pick<RouteClient, "plan" | "address" | "former" | "cancel">;
+  findOverlays(): {
+    center: [number, number];
+    year: number | null;
+    places: Pick<PlacesClient, "search"> | null;
+    businesses: Pick<BusinessesClient, "search"> | null;
+  };
+  routeClient: Pick<RouteClient, "plan" | "address" | "former" | "regionalStreets" | "cancel">;
   readonly trip: () => TripSettings;
   readonly now: () => number;
   readonly pins: () => readonly TripPin[];
@@ -274,9 +283,9 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
       signal?.removeEventListener("abort", drop);
     }
   };
-  /** The history disc's former places for `query`, searched in the worker in
-   *  a lane of its own: null without them (or when the query was dropped). */
-  const formerPlaces = async (
+  /** Query a worker-owned name index in this script's own cancellation lane. */
+  const workerNames = async (
+    edition: string | undefined,
     query: string,
     signal?: AbortSignal,
   ): Promise<FormerAnswer | null> => {
@@ -286,7 +295,9 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
     };
     signal?.addEventListener("abort", drop, { once: true });
     try {
-      const a = await deps.routeClient.former(query, FIND_LIMIT, own);
+      const a = edition
+        ? await deps.routeClient.regionalStreets(edition, query, FIND_LIMIT, own)
+        : await deps.routeClient.former(query, FIND_LIMIT, own);
       return a && !isSuperseded(a) ? a : null;
     } finally {
       signal?.removeEventListener("abort", drop);
@@ -296,14 +307,34 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
     edition: deps.edition,
     editable: deps.editable,
     async find(query, signal) {
-      const index = await deps.index(signal);
+      ended(signal);
       const q = query.trim();
-      const [found, former] = await Promise.all([
+      if (!q) return [];
+      const index = await deps.index(signal);
+      ended(signal);
+      const { center, year, places, businesses } = deps.findOverlays();
+      const request = { query: q, limit: FIND_LIMIT, center, year };
+      const [found, former, regional, placeMatches, businessMatches] = await Promise.all([
         looksLikeAddress(q) ? address(deps.edition(), q, signal) : null,
-        formerPlaces(q, signal),
+        workerNames(undefined, q, signal),
+        index.regionalEdition ? workerNames(index.regionalEdition, q, signal) : null,
+        places?.search(request, false).catch((err: unknown) => {
+          console.warn("atlas: the Places search failed", err);
+          return null;
+        }),
+        q.length >= 2
+          ? businesses?.search(request, false).catch((err: unknown) => {
+              console.warn("atlas: the Businesses search failed", err);
+              return null;
+            })
+          : null,
       ]);
       ended(signal);
-      return placesFor(index, q, found, former);
+      return [
+        ...placesFor(index, q, found, former, regional),
+        ...(placeMatches?.hits.map((hit) => placeValue(hit, "place")) ?? []),
+        ...(businessMatches?.hits.map((hit) => placeValue(hit, "business", hit.years)) ?? []),
+      ];
     },
     async resolveStop(query, signal) {
       const index = await deps.index(signal);

@@ -13,7 +13,7 @@
 // query also goes to its worker (PlacesClient.search): summits, lakes,
 // parks, airports, campgrounds, rest areas, historic sites — or a whole
 // category ("rest areas") — listed after the cities. With a route, the
-// Along route choice narrows Cities, Places and Former places to the route,
+// Along route choice narrows Cities, Places, Businesses and Former places to the route,
 // in route order (find-model.ts alongResult; spec ruling 11).
 
 import { must } from "../must.ts";
@@ -57,6 +57,25 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   const query = ctx.findQuery;
   const selected = signal<string | null>(null);
 
+  const regional = signal<{ edition: string; query: string; answer: FormerAnswer | null } | null>(
+    null,
+  );
+  effect(() => {
+    const q = query.get().trim(),
+      edition = ctx.edition.get();
+    if (!q || ctx.index.get()?.regionalEdition !== edition) return;
+    untrack(() => {
+      ctx.routeClient
+        .regionalStreets(edition, q, FIND_LIMIT)
+        .then((a) => {
+          if (!isSuperseded(a)) regional.set({ edition, query: q, answer: a });
+        })
+        .catch((err: unknown) => {
+          console.warn("atlas: regional street search failed", err);
+          regional.set({ edition, query: q, answer: null });
+        });
+    });
+  });
   // The worker's former places for the query and places file it was asked
   // about; a stale one is not shown, and a failed one shows none.
   const former = signal<{ query: string; places: Blob; answer: FormerAnswer | null } | null>(null);
@@ -84,12 +103,13 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   });
 
   // Along route: the route's line on the page (Cities and Former places are
-  // narrowed here; the Places worker narrows its own group).
+  // narrowed here; Places and Businesses narrow their groups in their workers).
   const alongChoice = signal("0");
-  const route = computed(() => {
+  const line = computed(() => {
     const steps = ctx.plan.get()?.itinerary.steps ?? [];
-    return steps.length ? alongRoute(routeLine(steps)) : null;
+    return routeLine(steps);
   });
+  const route = computed(() => alongRoute(line.get()));
   const alongMiles = computed(() => (route.get() ? Number(alongChoice.get()) : 0));
 
   // The Places worker's answer for the query, filter and year it was asked
@@ -135,13 +155,16 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     return f && f.ask === placesAsk.get() ? f.answer : null;
   });
 
-  // The Businesses worker's answer: businesses near the map's centre (on a
-  // year's map, those listed in the year it shows), asked as Places is.
-  const bizAsk = computed(() => ({
-    query: query.get().trim(),
-    client: ctx.businesses.get(),
-    year: ctx.historyYear.get(),
-  }));
+  // Use the displayed listing year for both map-centred and route searches.
+  const bizAsk = computed(() => {
+    const miles = alongMiles.get();
+    return {
+      query: query.get().trim(),
+      client: ctx.businesses.get(),
+      year: ctx.historyYear.get(),
+      corridor: miles > 0 ? { line: line.get(), miles } : undefined,
+    };
+  });
   const bizFound = signal<{
     ask: ReturnType<typeof bizAsk.get>;
     answer: FormerAnswer | null;
@@ -158,12 +181,15 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
           limit: FIND_LIMIT,
           center: lonLatOfWorld(v.cx, v.cy),
           year: ask.year,
+          corridor: ask.corridor,
         })
         .then(
           (a) => {
+            if (ask !== bizAsk.get()) return;
             bizFound.set({ ask, answer: a });
           },
           (err: unknown) => {
+            if (ask !== bizAsk.get()) return;
             console.warn("atlas: the Businesses search failed", err);
             bizFound.set({ ask, answer: null });
           },
@@ -181,6 +207,12 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     const idx = ctx.index.get();
     if (!q) return { loading: false, found: null };
     if (!idx) return { loading: true, found: null };
+    const street = regional.get();
+    const edition = ctx.edition.get();
+    const needsStreet = idx.regionalEdition === edition;
+    if (needsStreet && (street?.edition !== edition || street.query !== q))
+      return { loading: true, found: null };
+    const streetAnswer = needsStreet ? street?.answer : null;
     const along = route.get();
     const miles = alongMiles.get();
     const places = placesAnswer.get();
@@ -189,16 +221,17 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
       return {
         loading: false,
         found: alongResult(
-          search(idx, q, 1000, formerAnswer.get(), places, biz),
+          search(idx, q, 1000, formerAnswer.get(), places, biz, streetAnswer),
           along,
           miles,
           FIND_LIMIT,
           places?.total ?? 0,
+          biz?.total ?? 0,
         ),
       };
     return {
       loading: false,
-      found: search(idx, q, FIND_LIMIT, formerAnswer.get(), places, biz),
+      found: search(idx, q, FIND_LIMIT, formerAnswer.get(), places, biz, streetAnswer),
     };
   });
   // The worker's answer for the query and edition it was asked about; a

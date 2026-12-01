@@ -3,15 +3,13 @@
 // right-click menu asks ("Delete This Annotation") and the stroke
 // simplification a freehand highlight goes through before it is saved.
 // Pure: distances are worked in screen pixels at the map's scale, in the
-// map's own projection (store.ts: longitude scaled by cos 38°), so "6 px" is
+// map's current regional projection, so "6 px" is
 // 6 px on screen in every direction.
 
 import { must } from "./must.ts";
 import type { Annotation, LonLat } from "./trip-file.ts";
 
-/** store.ts's projection constant (kept here so this module loads with no
- *  toolkit import). */
-const K = Math.cos((38 * Math.PI) / 180);
+import { US_LONGITUDE_SCALE } from "./projection.ts";
 
 /** How near (px) a press must be to a line or a highlight to take it. */
 export const ANNOTATION_HIT = 6;
@@ -40,8 +38,8 @@ export function annotationLabel(a: Annotation): string {
 
 /** A point in screen-scale pixels (an arbitrary origin; only differences
  *  matter). `pxPerDeg` is the map's scale: pixels per degree of latitude. */
-function px([lon, lat]: LonLat, pxPerDeg: number): [number, number] {
-  return [lon * K * pxPerDeg, -lat * pxPerDeg];
+function px([lon, lat]: LonLat, pxPerDeg: number, factor: number): [number, number] {
+  return [lon * factor * pxPerDeg, -lat * pxPerDeg];
 }
 
 /** The distance from p to the segment a–b. */
@@ -72,17 +70,18 @@ export function hitAnnotation(
   lat: number,
   pxPerDeg: number,
   boxes?: ReadonlyMap<string, TextBox>,
+  factor = US_LONGITUDE_SCALE,
 ): string | null {
-  const p = px([lon, lat], pxPerDeg);
+  const p = px([lon, lat], pxPerDeg, factor);
   for (let i = list.length - 1; i >= 0; i--) {
     const a = must(list[i], "list[i]");
     if (a.kind === "text") {
       const box = boxes?.get(a.text) ?? { w: a.text.length * TEXT_CHAR_PX, h: TEXT_HEIGHT };
-      const [x, y] = px(a.at, pxPerDeg);
+      const [x, y] = px(a.at, pxPerDeg, factor);
       if (p[0] >= x - 2 && p[0] <= x + box.w + 2 && Math.abs(p[1] - y) <= box.h / 2) return a.id;
       continue;
     }
-    const pts = a.points.map((q) => px(q, pxPerDeg));
+    const pts = a.points.map((q) => px(q, pxPerDeg, factor));
     if (
       pts.length === 1 &&
       Math.hypot(p[0] - must(pts[0], "pts[0]")[0], p[1] - must(pts[0], "pts[0]")[1]) <=
@@ -106,9 +105,10 @@ export function simplifyStroke(
   points: readonly LonLat[],
   tolPx: number,
   pxPerDeg: number,
+  factor = US_LONGITUDE_SCALE,
 ): LonLat[] {
   if (points.length <= 2) return points.map(([lon, lat]): LonLat => [lon, lat]);
-  const pts = points.map((q) => px(q, pxPerDeg));
+  const pts = points.map((q) => px(q, pxPerDeg, factor));
   const keep = new Uint8Array(points.length);
   keep[0] = 1;
   keep[points.length - 1] = 1;

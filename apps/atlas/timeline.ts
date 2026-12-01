@@ -4,7 +4,7 @@
 // headless — the catalog, the map choice and plain disc statuses come in —
 // so it runs under `bun test`.
 
-import { EDITIONS, MISSING_EDITIONS, editionById, type EditionSpec } from "./catalog.ts";
+import { editionsOf, MISSING_EDITIONS, editionById, type EditionSpec } from "./catalog.ts";
 import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
 import { discPublished, formatBytes, type DiscStatus } from "./layers.ts";
 
@@ -38,10 +38,10 @@ export const RAIL_LAST_YEAR = 1916;
  * Detailed are modern maps). The map and the railroad note both read this.
  */
 export function historyDrawYear(
-  choice: { map: string; year: number },
+  choice: { map: string; year: number; region?: string },
   playYear: number | null,
 ): number | null {
-  return choice.map === "year" ? (playYear ?? choice.year) : null;
+  return choice.map === "year" && !choice.region ? (playYear ?? choice.year) : null;
 }
 
 /** Said wherever a year past the railroad data is shown (the card, the legend). */
@@ -61,7 +61,8 @@ function overlaysLine(year: number, st: DiscStatus | null): string {
 /** What an edition's map can do, in one line. `directions` false means an
  *  installed disc built before routing data. */
 export function supportsLine(e: EditionSpec, directions?: boolean): string {
-  if (directions === false) return "Streets; directions use the built-in highways";
+  if (e.kind === "vmap0") return "Roads by class, railways and named places";
+  if (directions === false && !e.region) return "Streets; directions use the built-in highways";
   if (e.detail === "major")
     return `Major roads only, ${e.routable ? "with directions" : "no directions"}`;
   const head = e.addresses ? "Streets, addresses" : "Streets";
@@ -138,12 +139,13 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   const inEffectId = editionInEffect(c, published);
   const spec = inEffectId === null ? null : editionById(inEffectId);
   // The year's own map: the alternate the choice names, else its default.
+  const editions = editionsOf(c.region);
   const exact =
     (c.edition !== undefined && spec?.id === c.edition ? spec : null) ??
-    EDITIONS.find((e) => e.year === c.year) ??
+    editions.find((e) => e.year === c.year) ??
     null;
   const exactUnpublished = exact !== null && !published(exact.id);
-  const missing = MISSING_EDITIONS.find((m) => m.year === c.year) ?? null;
+  const missing = c.region ? null : (MISSING_EDITIONS.find((m) => m.year === c.year) ?? null);
   const showing = spec ? `; showing the ${spec.label}` : "";
 
   let cursor: string | null = null;
@@ -156,9 +158,14 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   else if (!exact && spec) cursor = `${String(c.year)} — no edition that year${showing}`;
 
   if (!spec) {
-    const first = EDITIONS.find((e) => published(e.id)) ?? EDITIONS[0];
+    const first = editions.find((e) => published(e.id)) ?? editions[0];
     return {
-      heading: first ? `No road map before ${String(first.year)}` : "No road map",
+      heading:
+        exactUnpublished && exact.region
+          ? `${exact.label} — ${exact.source} (${exact.publisher})`
+          : first
+            ? `No road map before ${String(first.year)}`
+            : "No road map",
       cursor,
       supports: null,
       size: null,
@@ -166,7 +173,10 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       unavailable: exactUnpublished ? (exactUnreachable ? UNREACHABLE : NOT_PUBLISHED) : null,
       note: exact && missing ? missing.reason : null,
       onMap: null,
-      overlays: first && c.year < first.year ? overlaysLine(c.year, status("atlas-history")) : null,
+      overlays:
+        !c.region && first && c.year < first.year
+          ? overlaysLine(c.year, status("atlas-history"))
+          : null,
     };
   }
 
@@ -176,7 +186,9 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   const directions =
     st && (st.state === "current" || st.state === "stale") ? st.directions : undefined;
   return {
-    heading: `${spec.label} — ${spec.source} (${spec.publisher})`,
+    heading: st?.builtFrom
+      ? `${spec.label} — ${st.builtFrom}`
+      : `${spec.label} — ${spec.source} (${spec.publisher})`,
     cursor,
     supports: supportsLine(spec, directions),
     size: sizeOf(st),

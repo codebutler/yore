@@ -5,15 +5,6 @@
 export interface FileHost {
   pickLocalFile(accept: string, onFile: (file: File) => void): void;
   downloadUrl(url: string, filename: string): void;
-  openFileChangeChannel(): FileChangeChannel | null;
-}
-
-/** The message transport used for file-change notifications. */
-export interface FileChangeChannel {
-  postMessage(value: unknown): void;
-  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
-  removeEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
-  close(): void;
 }
 
 let current: FileHost | null = null;
@@ -42,9 +33,4 @@ export { canPickHostDirectory } from "./host-directory.ts";
 export function downloadUrl(url: string, filename: string): void {
   if (!current) throw new Error("File download is unavailable on this host");
   current.downloadUrl(url, filename);
-}
-
-/** Open a channel for changes to the host's file store, if supported. */
-export function openFileChangeChannel(): FileChangeChannel | null {
-  return current?.openFileChangeChannel() ?? null;
 }

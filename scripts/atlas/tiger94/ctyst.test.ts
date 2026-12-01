@@ -7,12 +7,24 @@ import { tigerMeta } from "../../../apps/atlas/editions.ts";
 import { tigerFilesOf } from "../../../apps/atlas/tiger-files.ts";
 import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
 import { TILE_DEG, type AddressShard } from "../../../apps/atlas/tiger/format.ts";
-import { openTigerSource, tigerTowns, type TigerSource } from "../../../apps/atlas/tiger/plan.ts";
+import {
+  localityCities,
+  openTigerSource,
+  tigerTowns,
+  type TigerSource,
+} from "../../../apps/atlas/tiger/plan.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
 import { BUCKET_DEG } from "../tiger/buckets.ts";
 import { TigerDiscBuild, discMeta } from "../tiger/disc.ts";
 import { assembleGhp } from "./assemble.ts";
-import { chainsByZip, postalTowns, readCityTable, townLabel } from "./ctyst.ts";
+import {
+  chainsByZip,
+  indexCityRows,
+  mapTownKeys,
+  postalTowns,
+  readCityTable,
+  townLabel,
+} from "./ctyst.ts";
 import { decodePage, PAGE_BYTES, type GhpItem } from "./ghp.ts";
 import { expandSzdd } from "./szdd.ts";
 
@@ -85,12 +97,26 @@ describe("the city table", () => {
   });
 });
 
+/** The same-disc place spelling used to distinguish Winsted from Winchester. */
+function mapNames(): Set<string> {
+  const index = new Uint8Array(0xfe + 73 + 2);
+  const geometry = new Uint8Array(256);
+  const name = new TextEncoder().encode("Winsted\x04CT\0");
+  new DataView(geometry.buffer).setUint32(0xb2, 1, true);
+  const record = new DataView(index.buffer, 0xfe);
+  record.setUint32(2, 0xd0, true);
+  record.setUint16(6, name.length, true);
+  geometry.set(name, 0xd0);
+  return mapTownKeys(index, geometry);
+}
+
+const cityIndex = indexCityRows(SAMPLE.rows);
+
 describe("1994 towns", () => {
   const items = dcItems();
   const a = assembleGhp(items, "11");
   const byZip = chainsByZip(a.assembled.chains);
-  const dcRows = SAMPLE.rows.filter((r) => r.state === "DC");
-  const towns = postalTowns("11", dcRows, byZip);
+  const towns = postalTowns("11", "DC", cityIndex, byZip, new Set());
 
   test("one town per name and office, holding the ZIP codes the disc carries", () => {
     const names = towns.localities.map((l) => l.name);
@@ -101,7 +127,7 @@ describe("1994 towns", () => {
     // Every ZIP it names is one the DC file carries, and every ZIP the file carries is named.
     expect(washington?.zips?.every((z) => byZip.has(z))).toBe(true);
     expect([...byZip.keys()].every((z) => washington?.zips?.includes(z))).toBe(true);
-    expect(towns.rowsOffDisc).toBeGreaterThan(0); // the federal box ZIPs no street carries
+    expect(towns.zipsWithoutTown).toBe(0);
     expect(washington?.roads).toBe(a.assembled.chains.filter((c) => c.ranges.length).length);
     // Its point is on a DC street.
     expect(washington?.lon).toBeGreaterThan(-77.12);
@@ -110,8 +136,49 @@ describe("1994 towns", () => {
     expect(washington?.lat).toBeLessThan(39);
   });
 
-  test("postal names are never listed as towns", () => {
-    expect(tigerTowns({ localities: towns.localities, counties: {}, zips: {} })).toEqual([]);
+  test("Find and itinerary labels use corroborated or sole names, while address aliases survive", () => {
+    const sampleChain = a.assembled.chains.find((c) => c.ranges.length > 0);
+    if (!sampleChain) throw new Error("expected an addressed street");
+    const zips = new Map([
+      ["06098", [sampleChain]],
+      ["06479", [sampleChain]],
+    ]);
+    const names = mapNames();
+    expect(names).toEqual(new Set(["CT:WINSTED"]));
+    const { localities } = postalTowns("09", "CT", cityIndex, zips, names);
+    const places = { localities, counties: {}, zips: {} };
+    expect(tigerTowns(places).map((t) => t.name)).toEqual(["Plantsville", "Winsted"]);
+    expect(localityCities(places).map((t) => t.name)).toEqual(["Plantsville", "Winsted"]);
+    expect(localities.find((l) => l.name === "Winchester")?.zips).toEqual(["06098"]);
+
+    const ties = postalTowns("09", "CT", cityIndex, zips, new Set());
+    expect(tigerTowns({ ...places, localities: ties.localities }).map((t) => t.name)).toEqual([
+      "Plantsville",
+    ]);
+  });
+
+  test("the Maryland streets get the DC-filed names for both Andrews ZIPs", () => {
+    const sampleChain = a.assembled.chains.find((c) => c.ranges.length > 0);
+    if (!sampleChain) throw new Error("expected an addressed street");
+    const zips = new Map([
+      ["20331", [sampleChain]],
+      ["20335", [sampleChain]],
+    ]);
+    const md = postalTowns("24", "MD", cityIndex, zips, new Set(["MD:ANDREWS AFB"]));
+    expect(md.crossStateZips).toEqual(["20331", "20335"]);
+    expect(md.zipsWithoutTown).toBe(0);
+    expect(md.localities.find((l) => l.name === "Washington")).toMatchObject({
+      state: "24",
+      zips: ["20331", "20335"],
+    });
+    expect(md.localities.find((l) => l.name === "Andrews AFB")).toMatchObject({
+      state: "24",
+      zips: ["20335"],
+      postalTown: true,
+    });
+    expect(
+      tigerTowns({ localities: md.localities, counties: {}, zips: {} }).map((l) => l.name),
+    ).toEqual(["Andrews AFB"]);
   });
 
   describe("on a disc", () => {
@@ -186,7 +253,8 @@ describe("1994 towns", () => {
         const answer = await searchAddress(src, shards, "atlas-1994", q);
         return answer.kind === "hits" ? answer.hits.map((h) => h.detail) : [];
       };
-      expect(await at("150 16th St NW, Bolling AFB, DC")).toEqual(["Bolling Afb, DC 20336"]);
+      expect(await at("150 16th St NW, Bolling AFB, DC")).toEqual(["Bolling AFB, DC 20336"]);
+      expect(await at("150 16th St NW, Bolling A F B, DC")).toEqual(["Bolling AFB, DC 20336"]);
       expect(await at("150 16th St NW, Washington, DC")).toEqual(["Washington, DC 20336"]);
       expect(await at("150 16th St NW 20336")).toEqual(["DC 20336"]);
       // A ZIP with one name is shown under it.

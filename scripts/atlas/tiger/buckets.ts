@@ -18,6 +18,7 @@
 
 import { atIndex, must } from "../../../apps/atlas/must.ts";
 import { tileKey, tileOfMicro, type AddressEntry } from "../../../apps/atlas/tiger/format.ts";
+import { isRoadDrawClass } from "../../../apps/atlas/tiger/classes.ts";
 import { streetParts } from "../../../apps/atlas/tiger/names.ts";
 import { topoInput, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
 import {
@@ -161,7 +162,10 @@ export function addressEntries(
   const names: ReturnType<typeof streetParts>[] = [];
   const seen = new Set<string>();
   for (const f of c.primary ? [c.primary, ...c.alts] : c.alts) {
-    const p = streetParts(f);
+    // Regional decoders supply the whole name. A word like "Sur" can be part of it.
+    const p = isRoadDrawClass(c.cfcc)
+      ? { dirp: "", core: f.name.toUpperCase(), type: "", dirs: "" }
+      : streetParts(f);
     const key = `${p.dirp}|${p.core}|${p.type}|${p.dirs}`;
     if (!p.core || seen.has(key)) continue;
     seen.add(key);

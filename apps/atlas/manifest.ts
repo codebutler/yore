@@ -1,5 +1,10 @@
 import { ALL_EDITIONS, editionDescription } from "./catalog.ts";
 
+async function removeStreetIndexes(id: string): Promise<void> {
+  const { opfsStreetStore } = await import("./street-store.ts");
+  await opfsStreetStore()?.prune([id]);
+}
+
 // The discs that serve every year, as the Setup wizard lists them.
 const EXTRAS = [
   {
@@ -78,6 +83,7 @@ export const manifest = {
       label: e.mapLabel ?? String(e.year),
       group: "Street maps",
       description: editionDescription(e),
+      onRemove: removeStreetIndexes,
     })),
     ...EXTRAS.map((x) => ({ ...x, optional: true as const, group: "Extras" })),
   ],

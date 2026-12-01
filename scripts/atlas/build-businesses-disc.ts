@@ -109,7 +109,7 @@ const HEADINGS = JSON.parse(
 
 /** An entry row of state `st` as the writer's row. */
 export function rowOf(st: string, r: EntryRow): BusinessRow {
-  const [name, street, city, zip, phone, sic, years, lon, lat, prec, source, sp, since] = r;
+  const [name, street, city, zip, phone, sic, years, lon, lat, prec, source, sp, since, fax] = r;
   return {
     name,
     street,
@@ -117,6 +117,7 @@ export function rowOf(st: string, r: EntryRow): BusinessRow {
     st,
     zip,
     phone,
+    ...(fax ? { fax } : {}),
     sic,
     years,
     lon,

@@ -45,7 +45,9 @@ export function tigerEditionYear(edition: string): number | null {
  *  kind does (TIGER, the NHPN major-road years, the 1980 city maps). Find
  *  and address search open them, and a routable one routes on its own disc,
  *  never on the built-in highways. */
-export const STREET_FILE_EDITIONS: readonly string[] = ALL_EDITIONS.map((e) => e.id);
+export const STREET_FILE_EDITIONS: readonly string[] = ALL_EDITIONS.filter(
+  (e) => e.kind !== "vmap0",
+).map((e) => e.id);
 
 /** Whether an edition's disc carries street files (a `tiger` meta member). */
 export function hasStreetFiles(edition: string): boolean {
@@ -77,6 +79,7 @@ export interface StreetTigerMeta {
   lines: string | null;
   places: string;
   highways: string;
+  streetNames?: string;
   /** "/address/{ss}.bin": `{ss}` is a state FIPS code. */
   address: string;
   states: string[];
@@ -171,6 +174,7 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
     lines: routing || m["lines"] !== undefined ? str("lines") : null,
     places: str("places"),
     highways: str("highways"),
+    ...(top.streetNames === "/find/streets.json.gz" ? { streetNames: top.streetNames } : {}),
     address: str("address"),
     states: stateList,
     classes: classes.map((row, i): StreetClass => {

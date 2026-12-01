@@ -1,10 +1,10 @@
 {
   "bytes": 524288,
-  "sha256": "aeeb94a1029ab964cefeecaa67709269c944972401bbf3aceba11a32d7c0e2f5",
-  "tilesBytes": 5819,
+  "sha256": "72bc516b3105d46f82cf3ef9d9ab212c4d436f11b719bc56032a322decbb65c4",
+  "tilesBytes": 5835,
   "tiles": 7,
   "entries": 123,
-  "bytesPerEntry": 47.3,
+  "bytesPerEntry": 47.4,
   "states": [
     "CT"
   ],
@@ -23,6 +23,7 @@
       "listings": 75,
       "interpolated": 75,
       "street": 0,
+      "zip4": 0,
       "zip": 0,
       "unmatched": 0
     },
@@ -30,6 +31,7 @@
       "listings": 75,
       "interpolated": 75,
       "street": 0,
+      "zip4": 0,
       "zip": 0,
       "unmatched": 0
     },
@@ -37,6 +39,7 @@
       "listings": 63,
       "interpolated": 60,
       "street": 1,
+      "zip4": 0,
       "zip": 2,
       "unmatched": 0
     },
@@ -44,6 +47,7 @@
       "listings": 75,
       "interpolated": 75,
       "street": 0,
+      "zip4": 0,
       "zip": 0,
       "unmatched": 0
     },
@@ -51,6 +55,7 @@
       "listings": 60,
       "interpolated": 60,
       "street": 0,
+      "zip4": 0,
       "zip": 0,
       "unmatched": 0
     },
@@ -58,6 +63,15 @@
       "listings": 75,
       "interpolated": 75,
       "street": 0,
+      "zip4": 0,
+      "zip": 0,
+      "unmatched": 0
+    },
+    "2002": {
+      "listings": 0,
+      "interpolated": 0,
+      "street": 0,
+      "zip4": 0,
       "zip": 0,
       "unmatched": 0
     }

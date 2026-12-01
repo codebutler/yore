@@ -13,6 +13,4 @@ export const browserFileHost: FileHost = {
     anchor.click();
     anchor.remove();
   },
-  openFileChangeChannel: () =>
-    typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("yore-vfs"),
 };

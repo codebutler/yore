@@ -42,9 +42,6 @@ function browserMap(
     },
   };
 }
-const externalChange = (event: StorageEvent) => {
-  if (event.storageArea === localStorage) changed(event.key, "external");
-};
 export const browserStorage: StorageHost = {
   local: browserMap(
     () => localStorage,
@@ -57,11 +54,9 @@ export const browserStorage: StorageHost = {
     () => {},
   ),
   onLocalChange(listener) {
-    if (!listeners.size) window.addEventListener("storage", externalChange);
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
-      if (!listeners.size) window.removeEventListener("storage", externalChange);
     };
   },
 };

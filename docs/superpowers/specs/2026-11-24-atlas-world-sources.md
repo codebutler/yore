@@ -37,7 +37,7 @@ countries × years, then how easy the source is to reach.
 |---|---|---|---|---|---|---|
 | 1 | Rijkswaterstaat **NWB-Wegen** | street | Netherlands | yearly peildatum 1982–2026; real content ≈1997 on (see notes) | street names, place names, house-number ranges per side, junction ids | listing + DBF range-read |
 | 2 | IGN **BD TOPO Histo** | street | France (102 départements + DOM) | 1993–2009, per département | v2 road layer per IGN spec (not sampled) | HEAD 200, 888 MB (1993–96 FXX) |
-| 3 | **VMap0** (gis-lab mirror) | roads | world | Ed. 5 (1997); content mostly DCW/ONC, 1960s–80s | road/rail class only, VPF edge–node tables; place names | HEAD 200, 77.7 MB |
+| 3 | **VMap0** (gis-lab mirror) | roads | world | mixed DCW/ONC chart currency; Soviet-era names | road/rail class only, VPF edge–node tables; place names | four world archives verified |
 | 4 | **CShapes 2.0** | overlay | world | yearly 1886–2019 (Europe from 1816) | country borders and capitals, with valid-from/to dates | HEAD 200, 26.3 MB GeoJSON |
 | 5 | IGN **ROUTE 500** (+ GEOFLA) | roads | France | 16 editions 1999–2021; GEOFLA communes 1997–2015 | routable national network, road numbers | HEAD 200, 73 MB (1999) |
 | 6 | MLIT **国土数値情報** N05 / N06 / N03 | overlay (rail, expressways, boundaries) | Japan | rail lines and stations 1950–2025 (open/close years); expressways (time series); municipal boundaries 1920, 1950…1985, 1995, 2000, 2005–2023 | line and station names, operators; time attributes | HEAD 200 (N05-22 32 MB; N03 1920 Tokyo 1.9 MB) |
@@ -109,12 +109,11 @@ countries × years, then how easy the source is to reach.
 
 ### 3. VMap0 (world, 1:1M)
 
-- **URL:** `https://gis-lab.info/data/vmap0/vmap0.7z` (77,685,942 B), or per theme, e.g. `transport.7z` (3,476,231 B) or `eur.7z` (115 MB, per library, VPF). Index page: `https://gis-lab.info/qa/vmap0-eng.html`. gis-lab also documents VMap1 (`/qa/vmap1.html`).
-- **Years:** published as Edition 5 in 1997. The content is the Digital Chart of the World (1992), compiled from Operational Navigation Charts drawn mainly in the 1960s–80s. Label any edition built from it by **source currency (≈1975–1990)**, not by 1997.
-- **Detail:** roads (class: primary/secondary, median, surface), railroads, trails, boundaries, populated places (names), hydrography, airports.
-- **Topology:** VPF edge–node tables. No road names or numbers.
-- **Format/datum:** VPF (gis-lab also has a shapefile conversion); WGS84.
-- **Licence:** US NGA public domain.
+- **World source:** GIS-Lab distributes four WGS84 shapefile archives converted from VPF. The 77,685,942-byte `vmap0.7z` covers Russia. The world builder pins `eur.7z`, `noa.7z`, `sas.7z` and `soa.7z` by SHA-256. [GIS-Lab inventory](https://gis-lab.info/qa/vmap0-eng.html).
+- **Currency:** The continental files have mixed chart dates. In their data-quality tables the nonzero compilation years span 1946–1995, revision years 1967–1998, and print years 1976–1996. The mirror's shapefiles are dated 2002. Ustinov at Izhevsk dates that local name to 1984–87.
+- **Transport:** Roads distinguish primary, secondary and unknown route type, median, positional accuracy and existence. The conversion retains tile/edge identifiers. It supplies neither road names nor numbers. Railways have a separate line layer.
+- **Licence:** GIS-Lab identifies the transport and population data as public domain. Its exceptions for boundaries and the reference library are outside this build.
+
 - **robots.txt:** `*` disallows only `/wp-admin/`. A long list of named AI crawlers is disallowed, which a generic User-Agent is not.
 
 ### 4. CShapes 2.0 (world borders by year)
@@ -223,8 +222,8 @@ where the data is richest:
 1. **CShapes 2.0**: national borders for every country, every year
    1886–2019, from one 26 MB file. Every non-US edition gets correct
    borders for its year from day one.
-2. **VMap0**: one world "c. 1980s" roads/rail/places edition, from one 78 MB
-   file (DIVA-GIS is the same data cut per country; skip it). Label it by
+2. **VMap0**: one world "c. 1980s" roads/rail/places edition, from the four continental
+   libraries (DIVA-GIS is the same data cut per country; skip it). Label it by
    source currency.
 3. **NWB-Wegen**: the Netherlands as a true street edition with names,
    address ranges and routing, every year ≈1997–2026. The pre-1997 folders
@@ -397,13 +396,8 @@ Sources ruled out for this region:
     which dates the source to the mid-1980s.
   - `SAMARA` and `TOLYATTI` also appear. "Samara" may be a different
     settlement from Kuybyshev; this was not checked.
-- **Ukraine was not sampled.** VMap0's Europe library is a single 115 MB
-  7z (solid compression, so a byte range cannot be decoded), so it was not
-  read. Kyrgyzstan's Frunze could not be checked either. Inference: it
-  comes from the same DCW 1980s compilation, so it should carry
-  Dnepropetrovsk, Voroshilovgrad and Zhdanov. This is unverified.
-- **For Atlas:** VMap0 is a "USSR, mid-1980s" edition, and should be
-  labelled so. It is not a 1997 one.
+- **Continental libraries checked for #2516.** The Europe library has `MOSKVA`, `LENINGRAD`, `SVERDLOVSK` in the Urals, and `DNEPROPETROVSK` on the Dnipro. The southern Asia library has `FRUNZE` near 74.6°E, 42.9°N. There are other places named Frunze and Sverdlovsk, so these checks use the geometry as well as the name.
+- **Atlas label:** World c. 1980s. Place-name evidence dates individual Soviet labels. The world backdrop uses Atlas's existing borders.
 
 ### 4. A dated source for renamed places
 

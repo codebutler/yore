@@ -35,18 +35,36 @@ describe("the edition catalog", () => {
     for (const e of ALL_EDITIONS) {
       // A year's second map (1997 Streets) has its own title and volume.
       // (Joliet keeps 16 characters of a volume id, which names the mount.)
-      const second = e.id !== `atlas-${String(e.year)}`;
+      if (e.region) {
+        expect(getPackage(e.id)).toMatchObject({
+          channel: true,
+          isoName: e.id + ".iso",
+          title: "Atlas " + e.label,
+          volumeName: e.region === "world" ? "Atlas World 1985" : "Atlas EUR 2005",
+        });
+        continue;
+      }
+      const trip = e.id === "atlas-1997-trip";
+      const second = e.id.endsWith("-streets");
       expect(getPackage(e.id)).toMatchObject({
         channel: true,
         isoName: `${e.id}.iso`,
-        title: `Atlas USA ${String(e.year)}${second ? " Streets" : ""}`,
-        volumeName: second ? `Atlas Sts ${String(e.year)}` : `Atlas Data ${String(e.year)}`,
+        title: `Atlas USA ${String(e.year)}${trip ? " Trip Planner" : second ? " Streets" : ""}`,
+        volumeName: trip
+          ? "Atlas Trip 1997"
+          : second
+            ? `Atlas Sts ${String(e.year)}`
+            : `Atlas Data ${String(e.year)}`,
       });
     }
     const ids = listPackages()
       .map((p) => p.pkgId)
-      .filter((id) => /^atlas-\d{4}(-streets)?$/.test(id));
-    expect(ids.sort()).toEqual(ALL_EDITIONS.map((e) => e.id).sort());
+      .filter((id) => /^atlas-\d{4}(-streets|-trip)?$/.test(id));
+    expect(ids.sort()).toEqual(
+      ALL_EDITIONS.filter((e) => !e.region)
+        .map((e) => e.id)
+        .sort(),
+    );
   });
 
   test("the manifest offers every edition, optional, by year under Street maps", () => {
@@ -327,10 +345,10 @@ describe("the edition catalog", () => {
       title: "Atlas USA 1994",
       isoName: "atlas-1994.iso",
       channel: true,
-      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/2.iso",
+      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/3.iso",
       bytes: 0,
       sha256: "0".repeat(64),
-      version: 2,
+      version: 3,
       volumeName: "Atlas Data 1994",
     });
     expect(addressEditionYear("atlas-1994")).toBe(1994);
@@ -355,25 +373,40 @@ describe("the edition catalog", () => {
     // 1997 has two maps: the Expedia streets (its default) before the NHPN highways.
     const ids = (ys: number[]) =>
       ys.flatMap((y) =>
-        y === 1997 ? ["atlas-1997-streets", "atlas-1997"] : [`atlas-${String(y)}`],
+        y === 1997
+          ? ["atlas-1997-streets", "atlas-1997", "atlas-1997-trip"]
+          : [`atlas-${String(y)}`],
       );
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
     // 1994 has street files and addresses but no routing, so it is no TIGER edition.
     const streets = ids([...years, 1994].sort((a, b) => a - b));
-    expect(STREET_FILE_EDITIONS).toEqual(["atlas-1980", ...streets]);
-    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", "atlas-1980", ...streets]);
-    expect(ROAD_ROWS.map((s) => s.id)).toEqual([
+    expect(STREET_FILE_EDITIONS.filter((id) => !editionById(id)?.region)).toEqual([
+      "atlas-1980",
+      ...streets,
+    ]);
+    expect(ROAD_EDITIONS.filter((id) => !editionById(id)?.region)).toEqual([
+      "base",
+      "atlas-data",
+      "atlas-1980",
+      ...streets,
+    ]);
+    expect(ROAD_ROWS.filter((row) => !editionById(row.id)?.region).map((s) => s.id)).toEqual([
       "base",
       "atlas-data",
       ...[...streets].reverse(),
       "atlas-1980",
     ]);
-    expect(ROAD_ROWS.slice(2, -1).map((s) => [s.label, s.sub])).toEqual(
+    expect(
+      ROAD_ROWS.filter((row) => !editionById(row.id)?.region)
+        .slice(2, -1)
+        .map((s) => [s.label, s.sub]),
+    ).toEqual(
       [...years, 1994]
         .sort((a, b) => b - a)
         .flatMap((y) =>
           y === 1997
             ? [
+                ["1997 Highways (Trip Planner)", "Expedia"],
                 ["1997 Highways (NHPN)", "NHPN"],
                 ["1997 Streets (Expedia)", "Expedia"],
               ]

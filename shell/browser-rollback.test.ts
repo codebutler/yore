@@ -52,6 +52,7 @@ module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => 
   if (stage === "cleanup") throw new Error("identity cleanup failed");
 } });
 module("shell/bootstrap-storage.ts", {
+  releaseBrowserStoragePersistence: () => { calls.push("persistence"); },
   releaseBrowserServiceStorage: () => { calls.push("service"); },
   releaseBrowserStorage: () => {
     calls.push("storage");
@@ -65,7 +66,7 @@ module("shell/bootstrap-files.ts", { releaseBrowserFiles: () => {
 const error = await import(root + "shell/bootstrap-ui.ts").catch(error => error);
 assert.deepEqual(calls, [
   ...(stage === "input" ? ["keys", "owner"] : []),
-  "mechanisms", "preferences", "identity", "files", "service", "storage", ...(stage === "host" ? [] : ["host"])
+  "mechanisms", "preferences", "identity", "files", "service", "persistence", "storage", ...(stage === "host" ? [] : ["host"])
 ]);
 if (stage === "cleanup") {
   assert.equal(error.errors[0], original);
@@ -119,6 +120,7 @@ module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => 
   if (mode === "cleanup-error") throw failures[1];
 } });
 module("shell/bootstrap-storage.ts", {
+  releaseBrowserStoragePersistence: () => { calls.push("persistence"); },
   releaseBrowserServiceStorage: () => { calls.push("service"); },
   releaseBrowserStorage: () => {
     calls.push("storage"); if (mode === "cleanup-error") throw failures[2];
@@ -145,12 +147,13 @@ if (mode !== "acquisition-error") {
 while (!calls.includes("identity")) await new Promise(resolve => setTimeout(resolve, 0));
 assert.equal(settled, false);
 assert.equal(calls.includes("service"), false);
+assert.equal(calls.includes("persistence"), false);
 assert.equal(calls.includes("storage"), false);
 finishIdentity();
 const error = await result;
 assert.deepEqual(calls, [
   ...(mode === "acquisition-error" ? [] : ["apps", "apps-done"]),
-  "mechanisms", "preferences", "identity", "identity-done", "files", "service", "storage", "host"
+  "mechanisms", "preferences", "identity", "identity-done", "files", "service", "persistence", "storage", "host"
 ]);
 if (mode === "normal") assert.equal(error, undefined);
 else if (mode === "acquisition-error") assert.equal(error, failures[0]);
@@ -206,7 +209,7 @@ module("sdk/system/files/internal/boot.ts", { init: async () => {
   calls.push("vfs"); if (stage === "vfs") throw original;
 } });
 let settled = false;
-const loading = import(root + "shell/main.ts").catch(error => { settled = true; return error; });
+const loading = import(root + "shell/browser-desktop.ts").then(m => m.boot()).catch(error => { settled = true; return error; });
 while (!calls.includes("dispose-start") && !settled) await new Promise(resolve => setTimeout(resolve, 0));
 assert.ok(calls.includes("dispose-start"));
 assert.equal(settled, false);
@@ -223,3 +226,43 @@ if (stage === "reveal") assert.equal(calls.includes("shell-dispose"), true);
 `);
   });
 }
+
+test("simultaneous profile boots admit one desktop and handoff waits for its flush", async () => {
+  await runIsolated(`
+import { mock } from "bun:test";
+import { strict as assert } from "node:assert";
+const root = ${JSON.stringify(root)};
+const { createMemoryLockManager, acquireResourceLock } = await import(root + "sdk/system/locks.ts");
+Object.defineProperty(navigator, "locks", {value: createMemoryLockManager()});
+const notices = [];
+mock.module(root + "sdk/platform/renderer/dom/profile-notice.ts", () => ({
+  showProfileNotice() {
+    const notice = {onRequest(fn) { this.click = fn; }, title() {}, wait() {}, retry() {}, close() {}};
+    notices.push(notice);
+    return notice;
+  }
+}));
+mock.module(root + "sdk/platform/browser-storage.ts", () => ({
+  browserStorage: {session: {get: () => null}}
+}));
+const { enterBrowserProfile } = await import(root + "shell/browser-profile.ts");
+const first = enterBrowserProfile();
+const second = enterBrowserProfile();
+let granted = false;
+void second.then(() => { granted = true; });
+const owner = await first;
+const flushing = Promise.withResolvers();
+const stopped = Promise.withResolvers();
+owner(async () => { stopped.resolve(); await flushing.promise; });
+assert.equal(notices.length, 1);
+notices[0].click();
+await stopped.promise;
+assert.equal(granted, false);
+assert.equal(await acquireResourceLock("yore.profile"), null);
+flushing.resolve();
+await second;
+assert.equal(granted, true);
+assert.equal(await acquireResourceLock("yore.profile"), null);
+process.exit(0);
+`);
+});

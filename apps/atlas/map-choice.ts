@@ -6,7 +6,15 @@
 // here, never newer, and no roads ("none") when there is none. Pure and
 // headless (only the catalog comes in), so it runs under `bun test`.
 
-import { EDITIONS, NO_ROADS, editionById, yearMaps } from "./catalog.ts";
+import {
+  EDITIONS,
+  NO_ROADS,
+  editionsOf,
+  isRegionalMap,
+  type AtlasRegion,
+  editionById,
+  yearMaps,
+} from "./catalog.ts";
 
 /** Which kind of map: the built-in highways, Detailed, or a year's edition. */
 export type MapKind = "base" | "detailed" | "year";
@@ -16,6 +24,7 @@ export type MapKind = "base" | "detailed" | "year";
  *  a year returns to the one the user had. */
 export interface MapChoice {
   readonly map: MapKind;
+  readonly region?: AtlasRegion;
   readonly year: number;
   /** One of the year's other maps (catalog.ts `ALTERNATE_EDITIONS`), by
    *  edition id; absent for the year's default map. */
@@ -25,7 +34,7 @@ export interface MapChoice {
 /** The alternate a year choice names, when it is one of that year's maps and not its default. */
 function alternateOf(c: MapChoice): string | null {
   if (c.map !== "year" || c.edition === undefined) return null;
-  const maps = yearMaps(c.year);
+  const maps = yearMaps(c.year, c.region);
   return maps.slice(1).some((e) => e.id === c.edition) ? c.edition : null;
 }
 
@@ -57,11 +66,16 @@ export function defaultChoice(): MapChoice {
  * A year's alternates stand in for its default (in `yearMaps` order) before
  * an earlier year does: a user with only NHPN 1997 installed keeps 1997.
  */
-function latestAtOrBefore(year: number, ok: (id: string) => boolean): string | null {
-  for (let i = EDITIONS.length - 1; i >= 0; i--) {
-    const e = EDITIONS[i];
+function latestAtOrBefore(
+  year: number,
+  ok: (id: string) => boolean,
+  region?: AtlasRegion,
+): string | null {
+  const editions = editionsOf(region);
+  for (let i = editions.length - 1; i >= 0; i--) {
+    const e = editions[i];
     if (!e || e.year > year) continue;
-    for (const m of yearMaps(e.year)) if (ok(m.id)) return m.id;
+    for (const m of yearMaps(e.year, region)) if (ok(m.id)) return m.id;
   }
   return null;
 }
@@ -76,7 +90,7 @@ export function editionInEffect(c: MapChoice, published: PublishedLookup): strin
   if (c.map === "detailed") return DETAILED;
   const alt = alternateOf(c);
   if (alt !== null && published(alt)) return alt;
-  return latestAtOrBefore(c.year, published);
+  return latestAtOrBefore(c.year, published, c.region);
 }
 
 /**
@@ -96,7 +110,7 @@ export function shownEdition(
   if (c.map === "detailed") return current(DETAILED) ? DETAILED : "base";
   const alt = alternateOf(c);
   if (alt !== null && published(alt)) return current(alt) ? alt : NO_ROADS;
-  return latestAtOrBefore(c.year, (id) => published(id) && current(id)) ?? NO_ROADS;
+  return latestAtOrBefore(c.year, (id) => published(id) && current(id), c.region) ?? NO_ROADS;
 }
 
 /**
@@ -109,6 +123,7 @@ export function choiceFromEdition(id: string, fallbackYear: number): MapChoice {
   if (id === DETAILED) return { map: "detailed", year };
   const e = editionById(id);
   if (e) {
+    if (e.region) return { map: "year", year: e.year, region: e.region };
     const alt = yearMaps(e.year).indexOf(e) > 0;
     return alt ? { map: "year", year: e.year, edition: e.id } : { map: "year", year: e.year };
   }
@@ -129,7 +144,11 @@ export function parseChoice(v: unknown): MapChoice | null {
   const { map, year, edition } = v;
   if (map !== "base" && map !== "detailed" && map !== "year") return null;
   if (typeof year !== "number" || !Number.isInteger(year)) return null;
-  const c: MapChoice = { map, year: clampYear(year) };
+  const c: MapChoice = {
+    map,
+    year: clampYear(year),
+    ...(map === "year" && isRegionalMap(v.region) ? { region: v.region } : {}),
+  };
   // An edition that is not one of the year's alternates is dropped.
   if (typeof edition === "string" && alternateOf({ ...c, edition }) !== null)
     return { ...c, edition };
@@ -142,7 +161,8 @@ export function choiceLabel(prev: MapChoice, next: MapChoice): string {
   return prev.map === next.map &&
     next.map === "year" &&
     prev.year !== next.year &&
-    prev.edition === next.edition
+    prev.edition === next.edition &&
+    prev.region === next.region
     ? "Year"
     : "Map";
 }

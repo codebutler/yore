@@ -42,7 +42,13 @@ import {
 } from "../../../apps/atlas/tiger/classes.ts";
 import type { Locality } from "../../../apps/atlas/tiger/format.ts";
 import { chainRoute, parseRoute, type Feature } from "../../../apps/atlas/tiger/names.ts";
-import { datumFor, nad27ToNad83 } from "./datum.ts";
+import {
+  datumFor,
+  nad27ToNad83,
+  territoryToNad83,
+  unknownIslandDatum,
+  type TerritoryDatum,
+} from "./datum.ts";
 import {
   readRecords,
   recordFileName,
@@ -258,8 +264,21 @@ export function assembleCounty(
   const rt6 = readRecords(read("6"), "6", vintage, fileName("6"));
   const rt7 = readRecords(read("7"), "7", vintage, fileName("7"));
 
+  // RTs have no .prj. The early Pacific coordinates use local datums.
+  // The 2007 .prj identifies the populated islands. Census gives no datum
+  // for Rose, Swains or the Northern Islands in that release.
+  const fips = state + county;
+  if (unknownIslandDatum(fips))
+    throw new Error(`${fileName("1")}: local datum has not been verified for ${fips}`);
+  let region: TerritoryDatum | undefined;
+  if (state === "66" || state === "69") region = "Guam1963";
+  if (state === "60") region = "AmericanSamoa1962";
+  if (vintage === 1992 && (state === "72" || state === "78")) region = "PuertoRico";
   const shift = datumFor(vintage) === "NAD27";
-  const pt = (p: [number, number]): [number, number] => (shift ? nad27ToNad83(p[0], p[1]) : p);
+  const pt = (p: [number, number]): [number, number] => {
+    if (region) return territoryToNad83(region, ...p);
+    return shift ? nad27ToNad83(...p) : p;
+  };
 
   const byTlid = new Map<number, RT1>();
   for (const r of rt1) {
@@ -297,20 +316,8 @@ export function assembleCounty(
   const feats = new Map<number, Feature>();
   for (const r of rt5) feats.set(r.feat, feature(r));
 
-  const stats: CountyStats = {
-    chains: rt1.length,
-    roads: 0,
-    routable: 0,
-    byCfcc: {},
-    a0xRouted: 0,
-    unparsedRouteLike: {},
-    skippedRanges: 0,
-    excludedSides: 0,
-    unnamedCodes: {},
-    nameConflicts: {},
-    undocumentedFlags: {},
-    quirks: {},
-  };
+  const stats = emptyStats();
+  stats.chains = rt1.length;
   for (const r of [...rt1, ...names, ...rt7])
     if (r.quirk !== undefined) stats.quirks[r.quirk] = (stats.quirks[r.quirk] ?? 0) + 1;
   // South Carolina's secondary road numbers ("State Hwy S-10-123") are its own.
@@ -407,8 +414,8 @@ export function assembleCounty(
   }
 
   const landmarks = rt7.map((l) => {
-    if (!shift || l.lon === undefined || l.lat === undefined) return l;
-    const [lon, lat] = nad27ToNad83(l.lon, l.lat);
+    if ((!shift && !region) || l.lon === undefined || l.lat === undefined) return l;
+    const [lon, lat] = pt([l.lon, l.lat]);
     return { ...l, lon, lat };
   });
 
@@ -786,5 +793,22 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
     // Each copy counts the sides it could not keep; the larger is the union's
     // best estimate without double-counting a side both filed.
     skippedRanges: Math.max(a.skippedRanges, b.skippedRanges),
+  };
+}
+
+export function emptyStats(): CountyStats {
+  return {
+    chains: 0,
+    roads: 0,
+    routable: 0,
+    byCfcc: {},
+    a0xRouted: 0,
+    unparsedRouteLike: {},
+    skippedRanges: 0,
+    excludedSides: 0,
+    undocumentedFlags: {},
+    unnamedCodes: {},
+    nameConflicts: {},
+    quirks: {},
   };
 }

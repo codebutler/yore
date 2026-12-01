@@ -106,6 +106,12 @@ export const SEAMS = [
     adapters: ["shell/bootstrap-files.ts", BUN_DESKTOP],
   },
   {
+    seam: "bindStoragePersistence",
+    module: "sdk/system/storage.ts",
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP],
+  },
+  {
     seam: "bindStorageHost",
     module: "sdk/platform/storage-host.ts",
     owner: { yoreos: "platform", "macos-app": "platform" },
@@ -478,7 +484,7 @@ export const SEAMS = [
     seam: "bindSessionHost",
     module: "sdk/platform/session.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: ["shell/main.ts", BUN_DESKTOP],
+    adapters: ["shell/browser-desktop.ts", BUN_DESKTOP],
     unbound: QUIET,
   },
   {

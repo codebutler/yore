@@ -13,6 +13,7 @@
 // nothing streams. Usage: node scripts/e2e/tinyemu-ctl.mjs [port]
 // (expects dev-server.py already running on the port; default 8940)
 
+import { vmWindow } from "./lib/machines-window.mjs";
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
@@ -103,7 +104,7 @@ async function clickInManager(text, exact) {
 await clickInManager("E2E TinyCtl", false);
 await clickInManager("Start", true);
 
-const term = page.locator('.yore-window[app="machines"] .xterm');
+const term = vmWindow(page).locator('canvas:visible:has(+ textarea[aria-label="Terminal input"])');
 await term.waitFor({ timeout: 30_000 });
 console.log("tinyemu worker constructed; waiting for guest boot…");
 
@@ -177,7 +178,7 @@ console.log(`OK: guest→browser clipboard over TCP /Ctl → ${JSON.stringify(cl
 // ── 2. app launch (pcctl open calc) ─────────────────────────────────────────
 let calcOpen = false;
 for (let attempt = 0; attempt < 3 && !calcOpen; attempt++) {
-  await term.click(); // re-focus the xterm textarea (page.evaluate can steal it)
+  await term.click(); // re-focus the terminal input (page.evaluate can steal it)
   await guestRun("pcctl open calc", 3000);
   const deadline = Date.now() + 12_000;
   while (Date.now() < deadline) {
@@ -202,7 +203,7 @@ for (let attempt = 0; attempt < 4 && got.trim() !== T2; attempt++) {
     await page.waitForTimeout(1000);
   }
 }
-const vmWin = page.locator('.yore-window[app="machines"]').last();
+const vmWin = vmWindow(page);
 await vmWin.screenshot({ path: `${SHOT_DIR}/tinyemu-ctl-verified.png` });
 if (got.trim() !== T2) {
   fail(

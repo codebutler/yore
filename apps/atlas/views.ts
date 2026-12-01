@@ -8,6 +8,7 @@ import { signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 
 /** Where the map was: world coordinates at the centre and px per degree. */
 export interface ViewPlace {
+  parallel?: number;
   cx: number;
   cy: number;
   scale: number;
@@ -77,10 +78,7 @@ export function createViews(opts: ViewsOptions = {}): ViewsModel {
     save(name, place) {
       const id = freshId();
       const label = name.trim() || `View ${String(current.length + 1)}`;
-      write(
-        [...current, { id, name: label, cx: place.cx, cy: place.cy, scale: place.scale }],
-        "Save View",
-      );
+      write([...current, { id, name: label, ...place }], "Save View");
       return id;
     },
     rename(id, name) {

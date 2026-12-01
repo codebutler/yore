@@ -27,7 +27,8 @@ import type { Candidate } from "./stops.ts";
 export interface SearchTown {
   name: string;
   /** Full state name, as us.json has it. */
-  state: string;
+  state?: string;
+  country?: string;
   lon: number;
   lat: number;
   pop?: number;
@@ -49,7 +50,18 @@ export interface SearchPin {
   label: string;
 }
 
+export interface StreetName {
+  extent: [number, number, number, number];
+  name: string;
+  district: string;
+  lon: number;
+  lat: number;
+}
+
 export interface SearchSource {
+  /** Declared coverage for coordinates on an edition with its own extent. */
+  bbox?: [number, number, number, number];
+  streets?: StreetName[];
   cities: SearchTown[];
   roads: NetRoad[];
   pins: SearchPin[];
@@ -64,6 +76,7 @@ export type HitKind =
   | "cities"
   | "places"
   | "businesses"
+  | "streets"
   | "highways"
   | "former"
   | "addresses"
@@ -92,6 +105,7 @@ export interface SearchResult {
 export const US_BBOX: readonly [number, number, number, number] = [-125, 24, -66.5, 49.5];
 
 interface TownEntry {
+  country?: string;
   id: string;
   name: string;
   abbr: string;
@@ -121,6 +135,9 @@ export interface FormerEntry {
 }
 
 export interface SearchIndex {
+  /** A regional index searched inside the worker. */
+  regionalEdition?: string;
+  streets?: StreetName[];
   towns: TownEntry[];
   highways: HighwayEntry[];
   pins: SearchPin[];
@@ -373,7 +390,30 @@ export interface FormerAnswer {
  */
 export function searchFormer(fi: FormerIndex, query: string, limit = FIND_LIMIT): FormerAnswer {
   const q = query.trim();
-  if (!q) return { hits: [], total: 0 };
+  const { picked, total } = rankedNameRows(fi.lower, (i) => atIndex(fi.entries, i).label, q, limit);
+  const hits = picked.map((i): Hit => {
+    const e = atIndex(fi.entries, i);
+    return {
+      id: e.id,
+      label: e.label,
+      detail: e.detail,
+      marks: [...(fuzzyMatch(q, e.label)?.marks ?? [])],
+      lon: e.lon,
+      lat: e.lat,
+    };
+  });
+  return { hits, total };
+}
+
+/** The best matching row numbers, with ties in source order. */
+export function rankedNameRows(
+  lower: readonly string[],
+  label: (i: number) => string,
+  query: string,
+  limit: number,
+) {
+  const q = query.trim();
+  if (!q) return { picked: [], total: 0 };
   // fuzzyMatch ignores whitespace and case.
   const lq = q.replace(/\s+/g, "").toLowerCase();
   const whole: number[] = [];
@@ -381,7 +421,7 @@ export function searchFormer(fi: FormerIndex, query: string, limit = FIND_LIMIT)
   const inside: number[] = [];
   const scattered: number[] = [];
   const m = lq.length;
-  fi.lower.forEach((lt, i) => {
+  lower.forEach((lt, i) => {
     if (lt.length < m) return;
     if (lt === lq) whole.push(i);
     else if (lt.startsWith(lq)) starts.push(i);
@@ -405,41 +445,32 @@ export function searchFormer(fi: FormerIndex, query: string, limit = FIND_LIMIT)
     const better: number[] = [];
     const worse: number[] = [];
     for (const i of pool) {
-      const e = atIndex(fi.entries, i);
-      const hit = fuzzyMatch(q, e.label);
+      const name = label(i);
+      const hit = fuzzyMatch(q, name);
       if (!hit) continue;
-      const cls = matchClass(q, e.label, hit.marks);
+      const cls = matchClass(q, name, hit.marks);
       (cls === 3 || cls === 1 ? better : worse).push(i);
       if (better.length >= room) break;
     }
     picked.push(...[...better, ...worse].slice(0, room));
   }
-  const hits = picked.map((i): Hit => {
-    const e = atIndex(fi.entries, i);
-    return {
-      id: e.id,
-      label: e.label,
-      detail: e.detail,
-      marks: [...(fuzzyMatch(q, e.label)?.marks ?? [])],
-      lon: e.lon,
-      lat: e.lat,
-    };
-  });
-  return { hits, total };
+  return { picked, total };
 }
 
 // ---------------------------------------------------------------- build
 
 export function buildSearchIndex(src: SearchSource): SearchIndex {
   const towns: TownEntry[] = src.cities.map((c) => {
-    const abbr = STATE_ABBR[c.state] ?? c.state;
+    const abbr = c.country ?? (c.state && (STATE_ABBR[c.state] ?? c.state)) ?? "";
     const pop = c.pop ?? 0;
     const p = formatPopulation(pop);
+    const location = abbr || c.lat.toFixed(2) + ", " + c.lon.toFixed(2);
     return {
-      id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${abbr}`,
+      ...(c.country ? { country: c.country } : {}),
+      id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${location}`,
       name: c.name,
       abbr,
-      detail: [abbr, c.county, p].filter(Boolean).join(" · "),
+      detail: [location, c.county, p].filter(Boolean).join(" · "),
       pop,
       weight: c.weight ?? 0,
       lon: c.lon,
@@ -460,7 +491,13 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   const highways = src.highways
     ? src.highways.map(prebuiltHighway)
     : buildHighways(src.roads, stateAt);
-  return { towns, highways, pins: src.pins.slice(), bbox };
+  return {
+    ...(src.streets ? { streets: src.streets } : {}),
+    towns,
+    highways,
+    pins: src.pins.slice(),
+    bbox: src.bbox ?? bbox,
+  };
 }
 
 // ---------------------------------------------------------------- query
@@ -560,6 +597,7 @@ export function search(
   former: FormerAnswer | null = null,
   places: FormerAnswer | null = null,
   businesses: FormerAnswer | null = null,
+  regional: FormerAnswer | null = null,
 ): SearchResult {
   const q = query.trim();
   if (!q) return { groups: [], total: 0 };
@@ -581,19 +619,40 @@ export function search(
     room -= take.length;
     if (take.length) groups.push({ kind, items: take });
   };
-  const coord = coordinateHit(q, index.bbox);
-  if (coord) add("coordinates", [coord]);
-  add(
-    "cities",
-    rank(placeQuery, towns, (t) => t.name).map(({ item: t, marks }) => ({
-      id: t.id,
-      label: t.name,
-      detail: t.detail,
-      marks,
-      lon: t.lon,
-      lat: t.lat,
-    })),
+  const coord = coordinateHit(
+    q,
+    index.towns.some((town) => town.country) ? [-180, -90, 180, 90] : index.bbox,
   );
+  if (coord) add("coordinates", [coord]);
+  const cities = rank(placeQuery, towns, (t) => t.name).map(({ item: t, marks }) => ({
+    id: t.id,
+    label: t.name,
+    detail: t.detail,
+    marks,
+    lon: t.lon,
+    lat: t.lat,
+  }));
+  const streets =
+    regional?.hits ??
+    (index.streets
+      ? rank(q, index.streets, (st) => st.name).map(({ item, marks }) => ({
+          id: `street:${item.district}|${item.name}`,
+          label: item.name,
+          detail: item.district,
+          extent: item.extent,
+          lon: item.lon,
+          lat: item.lat,
+          marks,
+        }))
+      : []);
+  // Enter chooses the first row. An exact surveyed street should win over
+  // scattered letters in a distant place name (Damrak / Bischwind am Raueneck).
+  const exact = q.toLowerCase();
+  const streetFirst =
+    streets[0]?.label.toLowerCase() === exact && cities[0]?.label.toLowerCase() !== exact;
+  if (streetFirst) add("streets", streets, regional?.total);
+  add("cities", cities);
+  if (!streetFirst) add("streets", streets, regional?.total);
   if (places) add("places", places.hits, places.total);
   if (businesses) add("businesses", businesses.hits, businesses.total);
   add(
@@ -627,7 +686,12 @@ export function search(
  *  coordinates only (a highway or a former place is not somewhere to stop). */
 export function candidates(index: SearchIndex, query: string, limit = 8): Candidate[] {
   // Former places are never offered (search() is not given them).
-  const { groups } = search(index, query, 1000);
+  // The built-in road network has no streets serving the world gazetteer.
+  const { groups } = search(
+    { ...index, towns: index.towns.filter((t) => !t.country) },
+    query,
+    1000,
+  );
   const out: Candidate[] = [];
   for (const g of groups) {
     if (g.kind === "highways") continue;

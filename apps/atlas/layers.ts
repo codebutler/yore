@@ -34,6 +34,8 @@ export interface LayerValues {
   scaleBar: boolean;
   /** The terrain overlay's opacity, 0 to 1. */
   terrainOpacity: number;
+  /** Railways supplied by the road edition. */
+  editionRail: boolean;
   /** The history disc's layers (drawn only on a year's map). */
   rail: boolean;
   canals: boolean;
@@ -70,6 +72,7 @@ export const DEFAULT_LAYERS: Readonly<LayerValues> = Object.freeze({
   route: true,
   scaleBar: true,
   terrainOpacity: 0.6,
+  editionRail: true,
   rail: true,
   canals: true,
   steamboats: true,
@@ -93,6 +96,7 @@ const SWITCHES = [
   "pins",
   "route",
   "scaleBar",
+  "editionRail",
   "rail",
   "canals",
   "steamboats",
@@ -141,6 +145,7 @@ export function createLayerVisibility(store?: LayerStore): LayerVisibility {
     route: signal(v.route),
     scaleBar: signal(v.scaleBar),
     terrainOpacity: signal(v.terrainOpacity),
+    editionRail: signal(v.editionRail),
     rail: signal(v.rail),
     canals: signal(v.canals),
     steamboats: signal(v.steamboats),
@@ -169,6 +174,7 @@ export function layerValues(layers: LayerVisibility): LayerValues {
     route: layers.route.get(),
     scaleBar: layers.scaleBar.get(),
     terrainOpacity: layers.terrainOpacity.get(),
+    editionRail: layers.editionRail.get(),
     rail: layers.rail.get(),
     canals: layers.canals.get(),
     steamboats: layers.steamboats.get(),
@@ -261,6 +267,7 @@ export interface DiscStatus {
   published: boolean | null;
   /** Undefined until the disc's meta has been read. */
   directions?: boolean;
+  builtFrom?: string;
   /** Why this desktop cannot install it (state "unavailable"). */
   unavailableReason?: string | null;
 }

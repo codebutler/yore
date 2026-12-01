@@ -55,7 +55,13 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   readonly #paints = new Map<string, KitPaint>();
   readonly #paintKeys = new WeakMap<PaintSpec, string>();
   /** Direct drawing keeps object identity; streams supply producer-scoped keys. */
-  readonly #paths = new Map<PathSpec | string, KitPath>();
+  readonly #paths = new Map<PathSpec | string, { path: KitPath; cost: number }>();
+  // The numbers in every cached path's recipe (PATH_CACHE_NUMBERS bounds it).
+  #pathNumbers = 0;
+  // Paths drawn in this frame and the one before: the cache keeps at least
+  // a frame's worth (PATH_CACHE_MIN … PATH_CACHE_MAX).
+  #pathsThisFrame = 0;
+  #pathsLastFrame = 0;
   readonly #images = new Map<Uint8Array | string, KitImage | null>();
   #surface: KitSurfaceHandle;
   #size: DrawingSurfaceSize;
@@ -124,6 +130,8 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
       );
     if (frame !== this.#frame) {
       this.#frame = frame;
+      this.#pathsLastFrame = this.#pathsThisFrame;
+      this.#pathsThisFrame = 0;
       const c = this.#c;
       c.restoreToCount(1);
       c.clear(this.#kit.TRANSPARENT);
@@ -168,8 +176,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
 
   dispose(): void {
     this.#dropPaints();
-    for (const p of this.#paths.values()) p.delete();
+    for (const p of this.#paths.values()) p.path.delete();
     this.#paths.clear();
+    this.#pathNumbers = 0;
     for (const i of this.#images.values()) i?.delete();
     this.#images.clear();
     this.#surface.dispose();
@@ -369,20 +378,32 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   }
 
   #path(spec: PathSpec, key: PathSpec | string = spec): KitPath {
+    this.#pathsThisFrame++;
     const had = this.#paths.get(key);
     if (had) {
       this.#paths.delete(key);
       this.#paths.set(key, had);
-      return had;
+      return had.path;
     }
     const path = this.#buildPath(spec);
-    this.#paths.set(key, path);
-    if (this.#paths.size > PATH_CACHE) {
+    const cost = pathNumbers(spec);
+    this.#paths.set(key, { path, cost });
+    this.#pathNumbers += cost;
+    // Oldest first, until both bounds hold; the path just built always stays.
+    const count = Math.min(
+      PATH_CACHE_MAX,
+      Math.max(PATH_CACHE_MIN, this.#pathsLastFrame, this.#pathsThisFrame),
+    );
+    while (
+      this.#paths.size > 1 &&
+      (this.#paths.size > count || this.#pathNumbers > PATH_CACHE_NUMBERS)
+    ) {
       const first = this.#paths.entries().next();
       if (first.done) throw new Error("Nonempty paths cache lost its oldest entry");
       const [oldest, gone] = first.value;
       this.#paths.delete(oldest);
-      gone.delete();
+      this.#pathNumbers -= gone.cost;
+      gone.path.delete();
     }
     return path;
   }
@@ -652,7 +673,24 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
 }
 
 const PAINT_CACHE = 256;
-const PATH_CACHE = 256;
+// Built paths are kept while a frame still draws them: at least
+// PATH_CACHE_MIN, and as many as the last frame drew, up to PATH_CACHE_MAX
+// and about 16 MB of path points (PATH_CACHE_NUMBERS). A count of 256
+// alone made a picture that redraws more paths than that every frame (a
+// map panned by moving what it built: Atlas at road zoom 10, about 640
+// paths, 10,000 with terrain and water on) rebuild every path on every
+// paint; a fixed large count would keep thousands of stale paths for a
+// canvas that draws new ones each frame.
+const PATH_CACHE_MIN = 256;
+const PATH_CACHE_MAX = 32768;
+const PATH_CACHE_NUMBERS = 4_000_000;
+
+/** The numbers in a path's recipe: its cost in the paths cache. */
+function pathNumbers(spec: PathSpec): number {
+  return spec.kind === "op"
+    ? pathNumbers(spec.a) + pathNumbers(spec.b) + 16
+    : spec.verbs.length + 16;
+}
 const IMAGE_CACHE = 32;
 
 /** Our blend mode names as CanvasKit's. */

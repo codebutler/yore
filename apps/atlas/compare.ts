@@ -29,22 +29,16 @@ import type { RouteChanges } from "./route-changes.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { ChangesSide, PlanRequest, PlanResult } from "./route-plan.ts";
 
-/**
- * The longest trip whose Changes are listed. Middletown, CT → Washington,
- * DC (337 mi) on the national 1992 and 2006 discs took 3.8 s in the worker
- * and about 220 MB of decoded tiles, and gave 131 rows; Middletown → New
- * Haven (27 mi) takes about 100 ms. The worker answers one request at a
- * time, so a long compare would hold up Play's next plan. Longer trips still
- * compare their totals and their routes.
- */
-export const CHANGES_MAX_MILES = 150;
-const CHANGES_MAX_METERS = CHANGES_MAX_MILES * 1609.344;
-
 /** The editions Compare with offers (ruling 11): installed, current and
  *  routable ones of the shown detail, the shown one left out, ascending. */
 export function compareChoices(current: Playable, detail: EditionDetail, shown: string): string[] {
   return ALL_EDITIONS.filter(
-    (e) => e.routable && e.detail === detail && e.id !== shown && current(e.id),
+    (e) =>
+      e.region === editionById(shown)?.region &&
+      e.routable &&
+      e.detail === detail &&
+      e.id !== shown &&
+      current(e.id),
   ).map((e) => e.id);
 }
 
@@ -120,10 +114,6 @@ export function createComparison(deps: ComparisonDeps): Comparison {
     const a = sideOf(shown);
     const b = sideOf(otherPlan);
     if (!a || !b) return;
-    if (Math.max(shown.itinerary.meters, otherPlan.itinerary.meters) > CHANGES_MAX_METERS) {
-      problem.set(`Changes are listed for trips up to ${String(CHANGES_MAX_MILES)} mi.`);
-      return;
-    }
     const res = await deps.client.changes({ shown: a, other: b });
     if (gen !== generation || "superseded" in res) return;
     log("changes", a.year, b.year, res.rows.length);
@@ -237,6 +227,7 @@ export function changesHeader(c: RouteChanges): string {
   const from =
     c.otherYear < c.shownYear ? `since ${String(c.otherYear)}` : `by ${String(c.otherYear)}`;
   const n = c.rows.length;
+  if (c.waysOnly && !n) return `No different ways ${from} along this route`;
   return n
     ? `Changes ${from} · ${String(n)}`
     : `No changes ${c.otherYear < c.shownYear ? "since" : "by"} ${String(c.otherYear)} along this route`;

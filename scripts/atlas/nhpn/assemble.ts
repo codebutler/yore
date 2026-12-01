@@ -10,7 +10,7 @@
 import { effectiveClass } from "../../../apps/atlas/tiger/classes.ts";
 import { chainRoute } from "../../../apps/atlas/tiger/names.ts";
 import type { AssembledCounty, CountyStats, TigerChain } from "../tiger/county.ts";
-import { STATE_NAMES } from "../tiger/states.ts";
+import { ALL_STATES } from "../tiger/states.ts";
 import { newClassStats, nhpnCode, nhpnFeatures, type NhpnClassStats } from "./classify.ts";
 import type { NhpnLink } from "./read.ts";
 
@@ -66,7 +66,7 @@ export function assembleNhpn(
   for (const l of links) {
     if (ids.has(l.id)) throw new Error(`nhpn: link id ${String(l.id)} appears twice`);
     ids.add(l.id);
-    if (STATE_NAMES[l.state] === undefined) {
+    if (!ALL_STATES.includes(l.state)) {
       leftOut.byState[l.state] = (leftOut.byState[l.state] ?? 0) + 1;
       continue;
     }

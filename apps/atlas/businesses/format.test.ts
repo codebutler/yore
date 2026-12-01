@@ -32,6 +32,11 @@ const row = (over: Partial<BusinessRow>): BusinessRow => ({
   ...over,
 });
 
+test("an optional 1997 fax survives tile encoding alongside rows without one", () => {
+  const rows = [row({}), row({ fax: "8605550199" })];
+  expect(decodeTile(encodeTile(rows, ["CT"]), ["CT"])).toEqual(rows);
+});
+
 describe("shownYear", () => {
   const coverage = {
     CT: [1995, 1996, 1997, 1998, 2000] as const,

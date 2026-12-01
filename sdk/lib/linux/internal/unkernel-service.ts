@@ -1,3 +1,6 @@
+import { createGuestAudioSink } from "./guest-audio.ts";
+import { servePcmOverPort } from "../../../platform/vendors/unkernel/sound-bridge.ts";
+import { attachGpuWindow } from "./unkernel-gpu.ts";
 import * as files from "../../../system/files.ts";
 import { ninePVfs } from "../../../system/files/internal/ninep-vfs.ts";
 import { serveFsOverPort } from "../../../platform/vendors/unkernel/yore-fs.ts";
@@ -218,6 +221,16 @@ export function createUnkernelService(
         console.warn("[linux] Debian vnet attach failed", error);
       }
       const { attachUnkernelWayland } = await import("./unkernel-wayland.ts");
+      const glScanout = readLocalStorage("yore.linux.glScanout") === "1";
+      if (glScanout) startService("GPU", () => attachGpuWindow(engine.ports.gpu));
+      startService("sound", () => {
+        const audio = createGuestAudioSink();
+        const close = servePcmOverPort(engine.ports.sound, audio.sink);
+        return () => {
+          close();
+          audio.stop();
+        };
+      });
       startService("Wayland", () => attachUnkernelWayland(engine.ports.wayland));
       startService("/mnt/yore", () =>
         serveFsOverPort(
@@ -231,6 +244,7 @@ export function createUnkernelService(
         () => {
           engine.post({
             t: "boot",
+            glScanout,
             imageUrl: image.url,
             imageBytes: image.bytes,
             imageSha256: image.sha256,

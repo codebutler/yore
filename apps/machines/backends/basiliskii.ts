@@ -57,7 +57,6 @@ import {
 } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { ensureDisc } from "../../../sdk/system/packages.ts";
-import { gunzipBlob } from "../../../sdk/system/packages/internal/gz.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
 import { createBackendLifetime, runBackendCleanup } from "./backend-lifetime.ts";
 import {
@@ -307,7 +306,8 @@ export const basiliskiiBackend: Backend = {
         // next save must still carry those blocks: it replaces the overlay.
         const root = await ensureDisc(config.diskPackage);
         const disk = await readBlob(`${root}/${config.disk}`);
-        const base = new Uint8Array(await (await gunzipBlob(disk)).arrayBuffer());
+        const stream = disk.stream().pipeThrough(new DecompressionStream("gzip"));
+        const base = new Uint8Array(await new Response(stream).arrayBuffer());
         const overlay =
           diskOverlay && diskOverlay.size > 0
             ? new Uint8Array(await diskOverlay.arrayBuffer())

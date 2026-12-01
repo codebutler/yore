@@ -13,8 +13,9 @@ Sticky notes pinned to the desktop — quick reminders that stay in view.
 - Every note is a pad. Drag its curled bottom-left corner to peel the top
   sheet back, and pull it past the middle (or off the note) to tear it off:
   the sheet you wrote on becomes a note of its own where you let go, and the
-  pad is left with a fresh blank sheet. Let go sooner and the corner springs
-  back. The pad's old text stays in its Version History.
+  pad is left with a fresh blank sheet. A note you named takes its name with
+  it. Let go sooner and the corner springs back. The pad keeps the torn-off
+  text as a version named "Before tearing off" in its Version History.
 
 ## Files
 

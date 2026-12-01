@@ -408,7 +408,9 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
   function pinTargetForEntry(e: FileEntry | undefined) {
     if (
       !e?.type ||
-      !new Set(["folder", "alias", "shortcut", "app", "wallpaper", "saver", "webpage"]).has(e.type)
+      !new Set(["folder", "alias", "shortcut", "app", "wallpaper", "saver", "webpage", "wap"]).has(
+        e.type,
+      )
     )
       return null;
     return e.type === "alias" ? e.target || e.path : e.path;

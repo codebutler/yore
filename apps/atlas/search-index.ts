@@ -59,6 +59,8 @@ export interface StreetName {
 }
 
 export interface SearchSource {
+  /** Declared coverage for coordinates on an edition with its own extent. */
+  bbox?: [number, number, number, number];
   streets?: StreetName[];
   cities: SearchTown[];
   roads: NetRoad[];
@@ -462,12 +464,13 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     const abbr = c.country ?? (c.state && (STATE_ABBR[c.state] ?? c.state)) ?? "";
     const pop = c.pop ?? 0;
     const p = formatPopulation(pop);
+    const location = abbr || c.lat.toFixed(2) + ", " + c.lon.toFixed(2);
     return {
       ...(c.country ? { country: c.country } : {}),
-      id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${abbr}`,
+      id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${location}`,
       name: c.name,
       abbr,
-      detail: [abbr, c.county, p].filter(Boolean).join(" · "),
+      detail: [location, c.county, p].filter(Boolean).join(" · "),
       pop,
       weight: c.weight ?? 0,
       lon: c.lon,
@@ -493,7 +496,7 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     towns,
     highways,
     pins: src.pins.slice(),
-    bbox,
+    bbox: src.bbox ?? bbox,
   };
 }
 

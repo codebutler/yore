@@ -275,6 +275,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Sts 1997",
   },
+  "atlas-world-1985": {
+    pkgId: "atlas-world-1985",
+    title: "Atlas World c. 1980s",
+    isoName: "atlas-world-1985.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-world-1985/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas World 1985",
+  },
   "atlas-europe-2005": {
     pkgId: "atlas-europe-2005",
     title: "Atlas Europe 2005",

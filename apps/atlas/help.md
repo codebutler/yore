@@ -6,6 +6,14 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Netherlands street editions
+
+Choose Netherlands in Layers for the 1997, 2006, 2016 and 2026 NWB-Wegen maps from Rijkswaterstaat. Find accepts a street and town such as **Damrak, Amsterdam** and house numbers where the source supplies ranges.
+
+Each edition shows the register filtered to 1 January of its year. Before about 1997 its folders show roads present at the start of the record. Directions use sections recorded as bidirectional.
+
+The bidirectional 2026 road sections do not connect the Amsterdam and Utrecht test stops. Choose 2016 for directions. The 2026 register names Damrak but supplies no house numbers on its Amsterdam sections.
+
 ## European street editions
 
 Choose Europe in Layers to step through European map years. The Europe 2005 catalog row is reserved for MapPoint Europe 2006, whose road data is credited to NAVTEQ 2005 and Ordnance Survey in Great Britain. Street names only where supplied by the installed disc. The European street edition has no verified routing graph. A year before the first installed European disc shows the base geography.

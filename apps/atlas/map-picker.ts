@@ -13,7 +13,14 @@ import {
   type EditionSpec,
 } from "./catalog.ts";
 import type { DiscStatus } from "./layers.ts";
-import { YEAR_MAX, YEAR_MIN, editionInEffect, type MapChoice } from "./map-choice.ts";
+import {
+  YEAR_MAX,
+  YEAR_MIN,
+  clampYear,
+  lastMapYear,
+  editionInEffect,
+  type MapChoice,
+} from "./map-choice.ts";
 
 /** The years before the first road map the drop-down offers, for the
  *  History disc: each decade from 1790. */
@@ -41,7 +48,7 @@ export function choiceOfValue(value: string, year: number, region?: AtlasRegion)
   const y = Number(ys);
   const c: MapChoice = {
     map: "year",
-    year: Number.isFinite(y) ? clampYear(y) : year,
+    year: Number.isFinite(y) ? clampYear(y, region) : year,
     ...(region ? { region } : {}),
   };
   return edition &&
@@ -51,8 +58,6 @@ export function choiceOfValue(value: string, year: number, region?: AtlasRegion)
     ? { ...c, edition }
     : c;
 }
-
-const clampYear = (y: number): number => Math.max(YEAR_MIN, Math.min(YEAR_MAX, Math.round(y)));
 
 /** A year's row label: the edition's year and source ("1999 TIGER/Line"),
  *  or, for a year with no edition of its own, the one that stands in
@@ -144,7 +149,7 @@ export function mapEntries(
  *  Built-in or Detailed, the year they keep); null at either end. */
 export function stepYear(c: MapChoice, dir: -1 | 1): MapChoice | null {
   const year = c.year + dir;
-  if (year < YEAR_MIN || year > YEAR_MAX) return null;
+  if (year < YEAR_MIN || year > lastMapYear(c.region)) return null;
   return { map: "year", year, ...(c.region ? { region: c.region } : {}) };
 }
 

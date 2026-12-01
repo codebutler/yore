@@ -130,8 +130,11 @@ export function choiceFromEdition(id: string, fallbackYear: number): MapChoice {
   return { map: "base", year };
 }
 
-function clampYear(y: number): number {
-  return Math.min(YEAR_MAX, Math.max(YEAR_MIN, Math.round(y)));
+export function lastMapYear(region?: AtlasRegion): number {
+  return Math.max(YEAR_MAX, editionsOf(region).at(-1)?.year ?? YEAR_MAX);
+}
+export function clampYear(y: number, region?: AtlasRegion): number {
+  return Math.min(lastMapYear(region), Math.max(YEAR_MIN, Math.round(y)));
 }
 
 const isRecord = (v: unknown): v is { readonly [key: string]: unknown } =>
@@ -146,7 +149,7 @@ export function parseChoice(v: unknown): MapChoice | null {
   if (typeof year !== "number" || !Number.isInteger(year)) return null;
   const c: MapChoice = {
     map,
-    year: clampYear(year),
+    year: clampYear(year, map === "year" && isRegionalMap(v.region) ? v.region : undefined),
     ...(map === "year" && isRegionalMap(v.region) ? { region: v.region } : {}),
   };
   // An edition that is not one of the year's alternates is dropped.

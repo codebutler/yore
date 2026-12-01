@@ -38,6 +38,7 @@ export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  netherlands: { label: "Netherlands", bounds: [3.2, 50.7, 7.3, 53.6] },
   europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
 } as const;
 export type AtlasRegion = keyof typeof REGIONS;
@@ -60,7 +61,7 @@ export interface EditionSpec {
   /** The release date, from the release's own documentation; null until read. */
   readonly released: string | null;
   /** The datum the source was filed in. */
-  readonly datum: "RGF93" | "NAD27" | "NAD83" | "WGS84";
+  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93";
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
@@ -416,6 +417,28 @@ const FRANCE_EDITIONS: readonly EditionSpec[] = [1999, 2000, 2001, 2003, 2006, 2
     mapLabel: `France ${String(year)}`,
   }),
 );
+const NETHERLANDS_EDITIONS: readonly EditionSpec[] = [1997, 2006, 2016, 2026].map((year) => ({
+  region: "netherlands",
+  id: "atlas-netherlands-" + String(year),
+  year,
+  label: "Netherlands " + String(year),
+  kind: "regional",
+  source: "NWB-Wegen",
+  publisher: "Rijkswaterstaat",
+  released: null,
+  datum: "RD New",
+  routable: year !== 2026,
+  addresses: true,
+  detail: "streets",
+  survey: "original",
+  coverage: "Netherlands",
+  note: "Each edition shows the register filtered to 1 January of its year. Before about 1997 its folders show roads present at the start of the record. Directions use sections recorded as bidirectional.",
+  noDirections:
+    year === 2026
+      ? "The bidirectional 2026 road sections do not connect the Amsterdam and Utrecht test stops. Choose 2016 for directions."
+      : null,
+  mapLabel: "Netherlands " + String(year),
+}));
 const WORLD_EDITIONS: readonly EditionSpec[] = [
   {
     region: "world",
@@ -439,9 +462,13 @@ const WORLD_EDITIONS: readonly EditionSpec[] = [
   },
 ];
 export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
-  return { us: EDITIONS, world: WORLD_EDITIONS, europe: EUROPE_EDITIONS, france: FRANCE_EDITIONS }[
-    region
-  ];
+  return {
+    us: EDITIONS,
+    world: WORLD_EDITIONS,
+    europe: EUROPE_EDITIONS,
+    france: FRANCE_EDITIONS,
+    netherlands: NETHERLANDS_EDITIONS,
+  }[region];
 }
 
 /** Every edition, defaults and alternates, ascending by year. */
@@ -451,6 +478,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...ALTERNATE_EDITIONS,
     ...EUROPE_EDITIONS,
     ...FRANCE_EDITIONS,
+    ...NETHERLANDS_EDITIONS,
     ...WORLD_EDITIONS,
   ].sort((a, b) => a.year - b.year),
 );

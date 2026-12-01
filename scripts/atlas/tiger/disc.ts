@@ -89,9 +89,9 @@ export type EditionYear = Vintage | ShpYear | NhpnYear;
 export type DiscYear = EditionYear | 1980 | 1994;
 
 /** The code systems whose discs draw and find addresses but never route. */
-type DrawOnlyCodes = "dime" | "expedia" | "ghp" | "regional";
+type DrawOnlyCodes = "dime" | "expedia" | "ghp";
 const isDrawOnly = (codes: string): codes is DrawOnlyCodes =>
-  codes === "dime" || codes === "expedia" || codes === "ghp" || codes === "regional";
+  codes === "dime" || codes === "expedia" || codes === "ghp";
 
 /** A 650 MiB CD: no disc's ISO may be larger (the shapefile years' gate). */
 export const CD_BYTES = 681_574_400;
@@ -428,7 +428,7 @@ export interface StreetResult {
 
 export class TigerDiscBuild {
   readonly #year: DiscYear | null;
-  readonly #codes: "cfcc" | "mtfcc" | DrawOnlyCodes;
+  readonly #codes: "cfcc" | "mtfcc" | "regional" | DrawOnlyCodes;
   readonly #routing: boolean;
   readonly #dpMeters: number;
   readonly #junctions: "layered" | "noded";
@@ -489,7 +489,7 @@ export class TigerDiscBuild {
     } & BucketOptions &
       (
         | { codes: "regional"; year: number; routing?: boolean }
-        | { codes?: "cfcc" | "mtfcc" | Exclude<DrawOnlyCodes, "regional">; year: DiscYear }
+        | { codes?: "cfcc" | "mtfcc" | DrawOnlyCodes; year: DiscYear }
       ),
   ) {
     this.#year = o.codes === "regional" ? null : o.year;
@@ -513,7 +513,7 @@ export class TigerDiscBuild {
   }
 
   /** The code system the build's chains carry (meta's `tiger.codes` when not "cfcc"). */
-  get codes(): "cfcc" | "mtfcc" | DrawOnlyCodes {
+  get codes(): "cfcc" | "mtfcc" | "regional" | DrawOnlyCodes {
     return this.#codes;
   }
 
@@ -934,7 +934,7 @@ export function discMeta(o: {
   states: string[];
   classes: StreetClass[];
   /** Written as `tiger.codes` only when given (an MTFCC or DIME disc); absent means CFCC. */
-  codes?: "mtfcc" | DrawOnlyCodes;
+  codes?: "mtfcc" | "regional" | DrawOnlyCodes;
   /**
    * False for a disc with no routing (the 1980 DIME disc): no top-level
    * `routing` and no `graph` path (its lines.bin is the overview alone).

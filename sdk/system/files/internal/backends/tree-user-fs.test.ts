@@ -732,3 +732,177 @@ describe("adopting a verified file", () => {
     expect(replays).toBeGreaterThan(0);
   });
 });
+
+describe("adoption interrupted at the move, retried, or stale", () => {
+  const SIZE = 300_000;
+  const disc = (fill: number) => new Blob([new Uint8Array(SIZE).fill(fill)]);
+  /** The installer's staged file: gone once a take has moved it. */
+  function source(disk: Disk, fill: number) {
+    const state = { gone: false };
+    const take = async (stagePath: string) => {
+      if (state.gone) {
+        const error = new Error("The staged file is gone");
+        error.name = "NotFoundError";
+        throw error;
+      }
+      await disk.tree.write(stagePath, disc(fill));
+      state.gone = true;
+    };
+    return { take, state };
+  }
+  const head = async (disk: Disk) =>
+    new Uint8Array(await (await disk.tree.read("home/Discs/a.iso")).slice(0, 1).arrayBuffer())[0];
+  const stages = (disk: Disk) =>
+    disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/");
+  const rec = (sha: string) => ({ type: "file", versioning: false, sha256: sha });
+
+  async function installed(disk: Disk) {
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Discs");
+    const first = source(disk, 1);
+    await fs.adoptVerified("/Discs/a.iso", first.take, {
+      bytes: SIZE,
+      attempt: "v1",
+      record: rec("a"),
+      replaces: null,
+    });
+    return fs;
+  }
+
+  test("killed just before the move: the old install stays; the retry publishes once", async () => {
+    const disk = newDisk();
+    const fs = await installed(disk);
+    const next = source(disk, 2);
+    disk.faults.before = (point) => {
+      if (point.kind === "tree" && point.op === "write" && point.path.includes("/adopt-"))
+        throw new Error("killed before the move");
+    };
+    await fs
+      .adoptVerified("/Discs/a.iso", next.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      })
+      .catch(() => undefined);
+    disk.faults.before = undefined;
+    expect(next.state.gone).toBe(false);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await head(disk)).toBe(1);
+    expect(stages(disk)).toEqual([]);
+    const receipt = await after.fs.adoptVerified("/Discs/a.iso", next.take, {
+      bytes: SIZE,
+      attempt: "v2",
+      record: rec("b"),
+      replaces: "a",
+    });
+    expect(receipt).toMatchObject({ sha256: "b", adoptAttempt: "v2" });
+    expect(await head(disk)).toBe(2);
+  });
+
+  test("killed after the move, before the intent: boot sweeps it, the retry is told it is gone", async () => {
+    const disk = newDisk();
+    const fs = await installed(disk);
+    const next = source(disk, 2);
+    let dead = false;
+    disk.faults.before = (point) => {
+      // Sticky: the dead owner cleans nothing up.
+      if (dead || (point.kind === "meta-commit" && next.state.gone)) {
+        dead = true;
+        throw new Error("killed after the move");
+      }
+    };
+    await fs
+      .adoptVerified("/Discs/a.iso", next.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      })
+      .catch(() => undefined);
+    disk.faults.before = undefined;
+    expect(next.state.gone).toBe(true);
+    expect(stages(disk).length).toBeGreaterThan(0);
+    const after = open(disk);
+    await after.fs.init();
+    expect(after.storage.recovery?.abandonedStages).toBe(1);
+    // The prior install was readable all along and still is.
+    expect(await head(disk)).toBe(1);
+    expect(stages(disk)).toEqual([]);
+    expect(
+      after.fs.adoptVerified("/Discs/a.iso", next.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      }),
+    ).rejects.toMatchObject({ name: "NotFoundError" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await head(disk)).toBe(1);
+  });
+
+  test("a lost acknowledgement after the intent: boot publishes it, the retry gets the receipt", async () => {
+    const disk = newDisk();
+    const fs = await installed(disk);
+    const next = source(disk, 2);
+    let commits = 0;
+    let dead = false;
+    disk.faults.before = (point) => {
+      // The intent commits; the owner dies before the final metadata commit.
+      if (dead || (point.kind === "meta-commit" && next.state.gone && ++commits >= 2)) {
+        dead = true;
+        throw new Error("killed after the intent");
+      }
+    };
+    await fs
+      .adoptVerified("/Discs/a.iso", next.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      })
+      .catch(() => undefined);
+    disk.faults.before = undefined;
+    const after = open(disk);
+    await after.fs.init();
+    expect(after.storage.recovery?.replayed).toBe(1);
+    expect(await head(disk)).toBe(2);
+    const before = await after.fs.stat("/Discs/a.iso");
+    const receipt = await after.fs.adoptVerified("/Discs/a.iso", next.take, {
+      bytes: SIZE,
+      attempt: "v2",
+      record: rec("b"),
+      replaces: "a",
+    });
+    expect(receipt).toMatchObject({ id: before?.id, sha256: "b", adoptAttempt: "v2" });
+    expect((await after.fs.stat("/Discs/a.iso"))?.modifiedAt).toBe(before?.modifiedAt);
+    expect(stages(disk)).toEqual([]);
+  });
+
+  test("a stale attempt never overwrites a newer install", async () => {
+    const disk = newDisk();
+    const fs = await installed(disk);
+    const newer = source(disk, 3);
+    await fs.adoptVerified("/Discs/a.iso", newer.take, {
+      bytes: SIZE,
+      attempt: "v3",
+      record: rec("c"),
+      replaces: "a",
+    });
+    const stale = source(disk, 2);
+    expect(
+      fs.adoptVerified("/Discs/a.iso", stale.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      }),
+    ).rejects.toMatchObject({ code: "EEXIST" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await head(disk)).toBe(3);
+    expect((await fs.stat("/Discs/a.iso"))?.sha256).toBe("c");
+    expect(stages(disk)).toEqual([]);
+  });
+});

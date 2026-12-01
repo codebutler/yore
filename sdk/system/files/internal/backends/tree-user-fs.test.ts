@@ -518,3 +518,57 @@ describe("tree storage recovery at every kill point", () => {
     }
   }
 });
+
+describe("tree storage after the decision", () => {
+  test("a failed final metadata commit is a repair error, rolled forward before the next operation", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const doc = await fs.write("/d.txt", { type: "note", body: "before" });
+    disk.clock.now += QUIET_MS + 1;
+    let commits = 0;
+    disk.faults.before = (point) => {
+      // The intent commits; the final metadata commit runs out of quota once.
+      if (point.kind === "meta-commit" && ++commits === 2) {
+        const error = new Error("Quota exceeded");
+        error.name = "QuotaExceededError";
+        throw error;
+      }
+    };
+    expect(fs.writeById(doc.id, { type: "note", body: "after" })).rejects.toMatchObject({
+      code: "EIO",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    disk.faults.before = undefined;
+    expect(disk.meta.rows("intents")).toHaveLength(1);
+    // The same owner finishes the intent before serving anything else.
+    expect((await fs.readById(doc.id)).body).toBe("after");
+    expect(disk.meta.rows("intents")).toEqual([]);
+    const versions = await fs.listVersionsById(doc.id);
+    expect((await fs.readVersionById(doc.id, versions[0]?.vid ?? -1))?.snapshot.body).toBe(
+      "before",
+    );
+  });
+
+  test("a lost acknowledgement: the caller's retry of a finished save changes nothing more", async () => {
+    const disk = newDisk();
+    const first = open(disk);
+    await first.fs.init();
+    const doc = await first.fs.write("/d.txt", { type: "note", body: "v0" });
+    disk.clock.now += QUIET_MS + 1;
+    await first.fs.writeById(doc.id, { type: "note", body: "v1" });
+    // The caller never heard back and retries against a restarted owner.
+    const second = open(disk);
+    await second.fs.init();
+    disk.clock.now += 1000;
+    await second.fs.writeById(doc.id, { type: "note", body: "v1" });
+    expect((await second.fs.readById(doc.id)).body).toBe("v1");
+    const versions = await second.fs.listVersionsById(doc.id);
+    expect(versions.length).toBeLessThanOrEqual(2);
+    const bodies = await Promise.all(
+      versions.map(async (v) => (await second.fs.readVersionById(doc.id, v.vid))?.snapshot.body),
+    );
+    expect(bodies).toContain("v0");
+    expect(disk.meta.rows("intents")).toEqual([]);
+  });
+});

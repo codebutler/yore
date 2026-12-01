@@ -10,7 +10,12 @@ function cmdline(m: ToWorker | undefined) {
   if (m?.t !== "boot") throw new Error("Expected boot");
   return m.cmdline;
 }
-function setup(fail = false, busy = false, shutdown: "ok" | "silent" | "timeout" = "ok") {
+function setup(
+  fail = false,
+  busy = false,
+  shutdown: "ok" | "silent" | "timeout" = "ok",
+  networkPreferred = false,
+) {
   const posts: ToWorker[] = [];
   let emit!: (m: FromWorker) => void;
   let version: string | null = null;
@@ -19,10 +24,18 @@ function setup(fail = false, busy = false, shutdown: "ok" | "silent" | "timeout"
   const terminate = mock(() => {}),
     release = mock(() => Promise.resolve()),
     prune = mock(() => Promise.resolve());
+  let enabled = false;
+  const detach = mock(() => {});
+  const enable = mock(() => {
+    enabled = true;
+    return Promise.resolve();
+  });
+  const addPort = mock(() => ({ id: "port1", detach }));
   const service = createUnkernelService({
+    network: { enable, addPort, isEnabled: () => enabled, loadEnabledPref: () => networkPreferred },
     shutdownTimeoutMs: 15,
     startEngine: () => ({
-      ports: {} as EnginePorts,
+      ports: { net: new MessageChannel().port1 } as EnginePorts,
       on(cb) {
         emit = cb;
         return () => {};
@@ -75,6 +88,9 @@ function setup(fail = false, busy = false, shutdown: "ok" | "silent" | "timeout"
   });
   return {
     service,
+    detach,
+    enable,
+    addPort,
     terminate,
     release,
     prune,
@@ -164,4 +180,23 @@ test("prunes obsolete pieces only after the new guest boots", async () => {
   f.old();
   await f.service.ensureBooted();
   expect(f.prune).toHaveBeenCalledWith("2");
+});
+
+test("disabled LAN omits the Debian device", async () => {
+  const { service, posts, enable, addPort } = setup();
+  await service.ensureBooted();
+  expect(posts[0]).toMatchObject({ networkEnabled: false });
+  expect(enable).not.toHaveBeenCalled();
+  expect(addPort).not.toHaveBeenCalled();
+  await service.shutdown();
+});
+
+test("transient LAN enable attaches the guest and shutdown detaches", async () => {
+  const { service, posts, enable, addPort, detach } = setup(false, false, "ok", true);
+  await service.ensureBooted();
+  expect(enable).toHaveBeenCalledWith({ persist: false });
+  expect(addPort).toHaveBeenCalledWith(expect.anything(), { mac: "52:54:00:cb:00:03" });
+  expect(posts[0]).toMatchObject({ networkEnabled: true });
+  await service.shutdown();
+  expect(detach).toHaveBeenCalledTimes(1);
 });

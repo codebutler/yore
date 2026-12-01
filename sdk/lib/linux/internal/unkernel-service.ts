@@ -1,3 +1,6 @@
+import { pageNetStreams, guestMac } from "../../../platform/vendors/unkernel/net-bridge.ts";
+import { on } from "../../../system/bus.ts";
+import * as vnet from "../../../system/vnet.ts";
 import type { CtlSeams } from "../../emulator/internal/guest-ctl/protocol.ts";
 import type { LinuxBootProgress } from "../../linux.ts";
 import { startEngine, type EngineClient } from "../../../platform/vendors/unkernel/client.ts";
@@ -58,9 +61,12 @@ export function createUnkernelService(
     onBootProgress?: (p: LinuxBootProgress) => void;
     ctl?: CtlSeams;
     deps?: typeof defaults;
+    network?: Pick<typeof vnet, "isEnabled" | "enable" | "addPort" | "loadEnabledPref">;
     shutdownTimeoutMs?: number;
   } = {},
 ): LinuxKernelService {
+  const network = opts.network ?? vnet;
+  let detachNetwork: (() => void) | undefined;
   const deps = opts.deps ?? defaults;
   let lock: Awaited<ReturnType<typeof defaults.lock>> = null;
   let client: EngineClient | undefined,
@@ -89,6 +95,8 @@ export function createUnkernelService(
     await held?.release();
   }
   function dispose() {
+    detachNetwork?.();
+    detachNetwork = undefined;
     client?.terminate();
     client = undefined;
     ready = false;
@@ -158,9 +166,32 @@ export function createUnkernelService(
           "The Debian image changed. Linux will reset the system and keep your home folder.",
         );
       }
+      try {
+        if (!network.isEnabled() && network.loadEnabledPref())
+          await network.enable({ persist: false });
+      } catch (error) {
+        console.warn("[linux] Could not enable vnet for Debian", error);
+      }
       const engine = (opts.startEngine ?? startEngine)();
       client = engine;
       engine.on(receive);
+      try {
+        if (network.isEnabled()) {
+          const streams = pageNetStreams(engine.ports.net);
+          const nic = network.addPort(streams, { mac: guestMac });
+          const followLink = () => {
+            streams.setLinkUp(network.isEnabled());
+          };
+          const off = on(vnet.TOPIC_VNET_STATE, followLink);
+          detachNetwork = () => {
+            off();
+            nic.detach();
+          };
+          followLink();
+        }
+      } catch (error) {
+        console.warn("[linux] Debian vnet attach failed", error);
+      }
       await exchange(
         () => {
           engine.post({
@@ -176,6 +207,7 @@ export function createUnkernelService(
               reset: needsReset ? "system" : undefined,
             }),
             memoryMiB: 1024,
+            networkEnabled: !!detachNetwork,
           });
         },
         "booted",

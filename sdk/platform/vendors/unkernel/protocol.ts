@@ -3,6 +3,7 @@ export type EnginePorts = Record<(typeof portNames)[number], MessagePort>;
 
 export interface Boot {
   t: "boot";
+  networkEnabled?: boolean;
   imageCache?: string;
   imageUrl: string;
   imageBytes: number;

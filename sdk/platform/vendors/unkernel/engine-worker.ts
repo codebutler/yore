@@ -1,3 +1,4 @@
+import { workerNetDevice, guestMac } from "./net-bridge.ts";
 import { openImageCache } from "./image-cache.ts";
 import { createDispatcher, failureMessage } from "./dispatch.ts";
 import type { KernelInstance, Pty } from "../../../../vendor/unkernel/dist/web.mjs";
@@ -55,6 +56,12 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     cmdline: request.cmdline,
     distro: { kind: "http", url: request.imageUrl, readOnly: true, persist: request.imageCache },
     disks: [{ kind: "data", backend, name: request.dataDisk.name, template: "bundled" }],
+    net: request.networkEnabled
+      ? workerNetDevice(
+          request.net,
+          Uint8Array.from(guestMac.split(":"), (byte) => parseInt(byte, 16)),
+        )
+      : undefined,
     vsock: true,
     shm: true,
     gl: true,

@@ -1,0 +1,147 @@
+import type { KernelInstance, Pty } from "../../../../vendor/unkernel/dist/web.mjs";
+import type { FromWorker, WorkerRequest } from "./protocol.ts";
+
+let vm: KernelInstance | undefined;
+let guestUser: string | undefined;
+let debug = false;
+const ptys = new Map<number, Pty>();
+
+function send(message: FromWorker, transfer: Transferable[] = []) {
+  self.postMessage(message, { transfer });
+}
+
+function report(err: unknown) {
+  send({ t: "error", message: err instanceof Error ? err.message : String(err) });
+}
+
+function progress(stage: string, detail?: string) {
+  if (debug) console.debug("[linux-unkernel-boot]", stage, detail ?? "");
+  send({ t: "progress", stage, detail });
+}
+
+async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
+  const start = performance.now();
+  debug = request.debug;
+  progress("support");
+  const { checkSupport, createKernel } = await import("../../../../vendor/unkernel/dist/web.mjs");
+  if (!(await checkSupport()).jspi) throw new Error("JSPI unavailable");
+  guestUser = /(?:^| )yore\.user=([^ ]+)/.exec(request.cmdline)?.[1];
+  const backend = "FileSystemSyncAccessHandle" in self ? request.dataDisk.backend : "idb";
+  progress("data-disk", backend);
+  // The named ports on request are the attachment points for device options
+  // here and for services that need the running VM below.
+  vm = await createKernel({
+    worker: false,
+    cpus: 1,
+    jit: true,
+    memoryMiB: request.memoryMiB,
+    cmdline: request.cmdline,
+    distro: { kind: "http", url: request.imageUrl, readOnly: true },
+    disks: [{ kind: "data", backend, name: request.dataDisk.name, template: "bundled" }],
+    vsock: true,
+    shm: true,
+    gl: true,
+    gpu: true,
+    onProgress(p) {
+      progress(p.stage);
+    },
+  });
+  try {
+    // The SDK prepends the read-only distro at wda. The changes disk is wdb.
+    const disk = vm.kernel.block.disks[1];
+    if (!disk?.persistent) throw new Error("Changes disk is not persistent");
+    progress("guest-ready-check");
+    const result = await vm.exec("sh", ["-c", "exit 0"]);
+    if (result.exitCode !== 0) throw new Error("Guest readiness check failed");
+    progress("ready");
+    send({ t: "booted", ms: performance.now() - start });
+  } catch (err) {
+    await vm.stop();
+    vm = undefined;
+    throw err;
+  }
+}
+
+async function streamPty(id: number, pty: Pty) {
+  try {
+    const [end] = await Promise.all([
+      pty.ended,
+      pty.output.pipeTo(
+        new WritableStream({
+          write(chunk) {
+            const bytes = chunk.slice();
+            send({ t: "pty-data", id, bytes }, [bytes.buffer]);
+          },
+        }),
+      ),
+    ]);
+    send({
+      t: "pty-exit",
+      id,
+      code: end.type === "exit" ? end.code : end.type === "signal" ? 128 + end.signal : -1,
+    });
+  } catch (err) {
+    report(err);
+    send({ t: "pty-exit", id, code: -1 });
+  } finally {
+    ptys.delete(id);
+  }
+}
+
+async function handle(m: WorkerRequest) {
+  if (m.t === "boot") {
+    if (vm) throw new Error("Engine already booted");
+    await boot(m);
+    return;
+  }
+  if (!vm) throw new Error("Engine is not running");
+  switch (m.t) {
+    case "pty-open": {
+      if (ptys.has(m.id)) throw new Error("PTY already open");
+      const pty = await vm.spawn(undefined, [], {
+        pty: true,
+        cols: m.cols,
+        rows: m.rows,
+        user: m.user,
+      });
+      ptys.set(m.id, pty);
+      void streamPty(m.id, pty);
+      break;
+    }
+    case "pty-input":
+      await ptys.get(m.id)?.write(m.bytes);
+      break;
+    case "pty-resize":
+      ptys.get(m.id)?.resize(m.cols, m.rows);
+      break;
+    case "pty-kill":
+      ptys.get(m.id)?.kill();
+      break;
+    case "exec-detached": {
+      const process = await vm.spawn("sh", ["-c", m.cmd], { pty: false, user: guestUser });
+      void Promise.all([
+        process.stdin.close(),
+        process.stdout.cancel(),
+        process.stderr.cancel(),
+        process.ended,
+      ]).catch(report);
+      break;
+    }
+    case "sync":
+      if (!(await vm.sync({ timeout: 5000 }))) throw new Error("Changes disk sync timed out");
+      send({ t: "synced" });
+      break;
+    case "shutdown":
+      await vm.stop();
+      vm = undefined;
+      send({ t: "exited" });
+      break;
+  }
+}
+
+// Preserve message order across boot and PTY creation, while output and
+// detached processes run independently of the control queue.
+let pending = Promise.resolve();
+self.onmessage = (event: MessageEvent<WorkerRequest>) => {
+  pending = pending.then(() => handle(event.data)).catch(report);
+};

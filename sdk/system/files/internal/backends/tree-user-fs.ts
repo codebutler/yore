@@ -450,6 +450,17 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
   let nextVid = 1;
   let pendingRepair: { opId: string; error: unknown } | null = null;
   const pins = new Map<string, Map<number, Pin>>();
+  /** Creates whose file is still being written after their row committed
+   *  (tree path → settles when it is). Operations wait for the ones they
+   *  touch, so independent creates overlap. */
+  const inflight = new Map<string, Promise<void>>();
+  /** Waits for in-flight creates at `path` or under it. */
+  async function settled(path: string) {
+    if (!inflight.size) return;
+    const prefix = `${path}/`;
+    const waits = [...inflight].filter(([at]) => at === path || at.startsWith(prefix));
+    await Promise.all(waits.map(([, done]) => done));
+  }
   const livePin = (id: string, gen: number) => {
     const pin = pins.get(id)?.get(gen);
     return pin && pin.path === null ? pin : undefined;
@@ -742,6 +753,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
     async function statPath(path: string): Promise<TreeEntry | null> {
       if (path === "") return ROOT_ENTRY;
+      // Only a create at this very path matters to a stat.
+      await inflight.get(homePath(path));
       if (!stats.has(path)) stats.set(path, await tree.stat(homePath(path)));
       return stats.get(path) ?? null;
     }
@@ -875,6 +888,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       const parentPath = deletes.has(parentId) ? null : await basePath(parentId);
       const parentEntry = parentPath === null ? null : await statPath(parentPath);
       if (parentPath !== null && parentEntry?.kind === "directory") {
+        await settled(homePath(parentPath));
         const [entries, childRows] = await Promise.all([
           tree.list(homePath(parentPath)),
           read((tx) => tx.getAllBy("entries", "byParent", parentId)),
@@ -1817,6 +1831,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
   // ── Applying ──────────────────────────────────────────────────────
 
   async function applyStep(step: TreeStep) {
+    if (step.op === "move" || step.op === "rotate") {
+      await settled(step.from);
+      await settled(step.to);
+    } else await settled(step.path);
     switch (step.op) {
       case "mkdir":
         await tree.mkdir(step.path);
@@ -1889,7 +1907,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     }
   }
 
-  async function commit(overlay: Overlay) {
+  /** Commits the overlay. A create may return the write still in flight,
+   *  for the caller to await after the queue moves on. */
+  async function commit(overlay: Overlay): Promise<{ writing: Promise<void> } | null> {
     const p = await plan(overlay);
     dbg("commit", p.opId, p.needsIntent ? "intent" : p.direct ? "direct" : "metadata", {
       steps: p.steps.length,
@@ -1897,19 +1917,34 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     });
     if (!p.needsIntent && p.create) {
       const made = p.create;
+      await settled(made.path);
       await commitWrites(p.writes, null);
-      try {
-        if (made.blob) await tree.write(made.path, made.blob);
-        else await tree.mkdir(made.path);
-      } catch (error) {
-        // Nothing shows a row without its file; drop it anyway.
-        await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null).catch(
-          () => undefined,
-        );
-        throw storageError(error, "create this file");
-      }
-      await refresh(p.after);
-      return;
+      // The file is written outside the queue: the next operation may start,
+      // and waits only if it touches this path. The caller still hears back
+      // once the bytes are written.
+      const writing = (async () => {
+        try {
+          if (made.blob) await tree.write(made.path, made.blob);
+          else await tree.mkdir(made.path);
+        } catch (error) {
+          // Nothing shows a row without its file; drop it anyway.
+          await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null).catch(
+            () => undefined,
+          );
+          throw storageError(error, "create this file");
+        }
+        await refresh(p.after);
+      })();
+      const done = writing.then(
+        () => undefined,
+        () => undefined,
+      );
+      inflight.set(made.path, done);
+      void done.then(() => {
+        if (inflight.get(made.path) === done) inflight.delete(made.path);
+      });
+      // Wrapped: an async function returning a promise would adopt it.
+      return { writing };
     }
     if (!p.needsIntent) {
       if (p.direct) {
@@ -1921,7 +1956,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       }
       await commitWrites(p.writes, null);
       await refresh(p.after);
-      return;
+      return null;
     }
     // 1. Stage new bytes privately. Failure leaves everything as it was.
     if (p.stages.length) {
@@ -1959,6 +1994,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       throw repairError(p.opId, error);
     }
     await refresh(p.after);
+    return null;
   }
 
   // ── Recovery ──────────────────────────────────────────────────────
@@ -2101,7 +2137,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         overlay.close();
         // A failed commit leaves allocated version ids used: a pending
         // intent may hold them.
-        await commit(overlay);
+        const pending = await commit(overlay);
+        return { result, pending };
+      }).then(async ({ result, pending }) => {
+        if (pending) await pending.writing;
         return result;
       });
     },
@@ -2202,6 +2241,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     async dispose() {
       if (disposed) return;
       await queue;
+      await Promise.all(inflight.values());
       disposed = true;
       handed.clear();
       await meta.close();

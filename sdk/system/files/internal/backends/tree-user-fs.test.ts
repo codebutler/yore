@@ -572,3 +572,32 @@ describe("tree storage after the decision", () => {
     expect(disk.meta.rows("intents")).toEqual([]);
   });
 });
+
+test("independent creates overlap; reads of their folder wait for their files", async () => {
+  const disk = newDisk();
+  const { fs } = open(disk);
+  await fs.init();
+  await fs.mkdir("/Bulk");
+  let writing = 0;
+  let overlap = 0;
+  const write = disk.tree.write.bind(disk.tree);
+  disk.tree.write = async (path, data, options) => {
+    writing += 1;
+    overlap = Math.max(overlap, writing);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    try {
+      await write(path, data, options);
+    } finally {
+      writing -= 1;
+    }
+  };
+  const creates = Array.from({ length: 8 }, (_, i) =>
+    fs.write(`/Bulk/n${String(i)}.txt`, { type: "note", body: `note ${String(i)}` }),
+  );
+  const listed = fs.list("/Bulk");
+  await Promise.all(creates);
+  expect(overlap).toBeGreaterThan(1);
+  const names = (await listed).map((r) => [r.name, r.body]);
+  for (const [name, body] of names) expect(body).toBe(`note ${String(name).slice(1, -4)}`);
+  expect((await fs.list("/Bulk")).length).toBe(8);
+});

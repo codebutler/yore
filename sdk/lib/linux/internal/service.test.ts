@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { LinuxEngineChoice } from "./mode.ts";
 import { selectLinuxService, type LinuxKernelService } from "./service.ts";
 
-function fixture() {
+function fixture(boot?: () => Promise<void>) {
   let choice: LinuxEngineChoice = "debian";
   const events: string[] = [];
   const service = selectLinuxService(
@@ -13,7 +13,7 @@ function fixture() {
         return Promise.resolve();
       };
       return {
-        ensureBooted: () => record("boot"),
+        ensureBooted: boot ?? (() => record("boot")),
         openConsole: () => Promise.reject(new Error("unused")),
         shutdown: async () => {
           await record("shutdown");
@@ -26,7 +26,7 @@ function fixture() {
         hasFreeConsole: () => true,
         onActivity: () => () => {},
         flushCachedDiskOnPageHide() {},
-        launchGuestApp() {},
+        launchGuestApp: (cmd) => record(cmd),
       };
     },
   );
@@ -63,4 +63,12 @@ test("reset passes deleteHome through", async () => {
   await f.service.reset({ deleteHome: true });
   await f.service.reset({ deleteHome: false });
   expect(f.events).toEqual(["debian true", "debian false"]);
+});
+
+test("shutdown and reset resolve while the live engine is stuck booting", async () => {
+  const f = fixture(() => new Promise<void>(() => {}));
+  void f.service.ensureBooted();
+  await f.service.shutdown();
+  await f.service.reset({ deleteHome: false });
+  expect(f.events).toEqual(["debian shutdown", "debian stopped", "debian false"]);
 });

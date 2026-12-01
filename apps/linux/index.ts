@@ -371,8 +371,7 @@ export function create() {
   async function launchGuestApp(cmd: string) {
     ensureTray();
     try {
-      // The selector forwards completion from engines that launch asynchronously.
-      await (kernel.launchGuestApp as (cmd: string) => void | Promise<void>).call(kernel, cmd);
+      await kernel.launchGuestApp(cmd);
     } catch (e) {
       console.error("[linux] launchGuestApp failed", e);
       const msg = e instanceof Error ? e.message : String(e);

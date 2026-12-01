@@ -18,7 +18,7 @@ export interface LinuxKernelService {
   ensureBooted(): Promise<void>;
   openConsole(cols?: number, rows?: number): Promise<ShellSessionLike>;
   hasFreeConsole(): boolean;
-  launchGuestApp(cmd: string): void;
+  launchGuestApp(cmd: string): Promise<void>;
   shutdown(opts?: { releaseLock?: boolean }): Promise<void>;
   reset(opts: { deleteHome: boolean }): Promise<void>;
   rollback?: () => Promise<void>;
@@ -44,34 +44,34 @@ export function selectLinuxService(
     }
     return selected;
   }
-  let pending = Promise.resolve();
-  function run<T>(action: (service: LinuxKernelService) => T | Promise<T>) {
+  let switching: { target: LinuxKernelService; ready: Promise<void> } | undefined;
+  async function run<T>(action: (service: LinuxKernelService) => T | Promise<T>) {
     const target = current();
-    const result = pending.then(async () => {
-      if (live !== target) {
+    if (!switching && live === target) return action(target);
+
+    if (switching?.target !== target) {
+      const previous = switching?.ready;
+      const activate = async () => {
+        if (live === target) return;
         await live.shutdown();
         live = target;
         for (const [cb, unsubscribe] of listeners) {
           unsubscribe();
           listeners.set(cb, live.onActivity(cb));
         }
-      }
-      return action(target);
-    });
-    pending = result.then(
-      () => {},
-      () => {},
-    );
-    return result;
+      };
+      const ready = (previous ?? Promise.resolve()).then(activate, activate).finally(() => {
+        if (switching?.ready === ready) switching = undefined;
+      });
+      switching = { target, ready };
+    }
+    return switching.ready.then(() => action(target));
   }
   return {
     ensureBooted: () => run((s) => s.ensureBooted()),
     openConsole: (cols, rows) => run((s) => s.openConsole(cols, rows)),
     hasFreeConsole: () => current().hasFreeConsole(),
-    // Engines may return a launch promise so the desktop can report asynchronous errors.
-    // oxlint-disable-next-line typescript/no-misused-promises
-    launchGuestApp: (cmd) =>
-      run((s) => (s.launchGuestApp as (cmd: string) => void | Promise<void>).call(s, cmd)),
+    launchGuestApp: (cmd) => run((s) => s.launchGuestApp(cmd)),
     shutdown: (opts) => run((s) => s.shutdown(opts)),
     reset: (opts) => run((s) => s.reset(opts)),
     get rollback() {

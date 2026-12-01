@@ -88,6 +88,11 @@ function applyCursor(canvas: Canvas, cursor: WaylandCursor): void {
 function workerView(canvas: Canvas, scale: () => number) {
   return {
     scale,
+    onWheel(handler: (dx: number, dy: number, x: number, y: number) => void) {
+      canvas.onWheel((event) => {
+        handler(event.deltaX, event.deltaY, event.clientX, event.clientY);
+      });
+    },
     transfer(width: number, height: number, due: () => void) {
       const ratio = scale();
       const size = waylandSurfaceBacking(width, height, ratio);
@@ -113,7 +118,12 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
       logicalWidth = width;
       logicalHeight = height;
     },
-    blitPixels(pixels) {
+    blitPixels(pixels, x, y) {
+      if (x !== undefined && y !== undefined) {
+        canvas.backing(logicalWidth, logicalHeight);
+        (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, x, y);
+        return;
+      }
       const dest = waylandSurfaceBacking(logicalWidth, logicalHeight, displayPixelRatio());
       canvas.backing(dest.width, dest.height);
       (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, 0, 0, undefined, dest);
@@ -219,14 +229,26 @@ function popupView(stack: number): WaylandPopupView {
     .child(canvas)
     .open(desktopEnvironment());
   let blit: CanvasBlitTarget | null = null;
+  let width = 1,
+    height = 1;
   return {
     ...workerView(canvas, () => 1),
+    onOutsidePress(handler) {
+      surface.outsidePress(true).onOutsidePress((e) => {
+        handler(e.x, e.y);
+      });
+    },
     place(rect) {
+      width = rect.width;
+      height = rect.height;
       surface.left(rect.left).top(rect.top).w(rect.width).h(rect.height);
     },
-    blitPixels(pixels) {
-      canvas.backing(pixels.width, pixels.height);
-      (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, 0, 0);
+    blitPixels(pixels, x, y) {
+      canvas.backing(
+        x === undefined ? pixels.width : width,
+        y === undefined ? pixels.height : height,
+      );
+      (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, x ?? 0, y ?? 0);
     },
     onPointer(handler) {
       canvas.onPointer((event) => {
@@ -265,7 +287,7 @@ export const waylandWindowHost: WaylandWindowHost = {
     let mounted: WaylandMountedWindow | null = null;
     const currentMount = (): WaylandMountedWindow | null => mounted;
     const mountedWindow = await mountWindow({
-      app: "linux",
+      app: options.app ?? "linux",
       instanceKey: options.instanceKey,
       title: options.title,
       width: 320,

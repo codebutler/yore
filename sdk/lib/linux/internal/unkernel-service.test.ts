@@ -37,7 +37,11 @@ function setup(
     network: { enable, addPort, isEnabled: () => enabled, loadEnabledPref: () => networkPreferred },
     shutdownTimeoutMs: 15,
     startEngine: () => ({
-      ports: { vsock: new MessageChannel().port1, net: new MessageChannel().port1 } as EnginePorts,
+      ports: {
+        wayland: new MessageChannel().port1,
+        vsock: new MessageChannel().port1,
+        net: new MessageChannel().port1,
+      } as EnginePorts,
       on(cb) {
         emit = cb;
         return () => {};

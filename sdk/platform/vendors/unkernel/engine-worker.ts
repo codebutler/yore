@@ -9,6 +9,7 @@ import type { FromWorker, WorkerRequest } from "./protocol.ts";
 let vm: KernelInstance | undefined;
 let guestUser: string | undefined;
 let imageCache: Awaited<ReturnType<typeof openImageCache>> | undefined;
+let stopDisplay: (() => void) | undefined;
 let stopVsock: (() => void) | undefined;
 let debug = false;
 const ptys = new Map<number, Pty>();
@@ -76,6 +77,8 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
   });
   try {
     if (!vm.vsock) throw new Error("Guest vsock unavailable");
+    const { attachWland } = await import("./wland-host.ts");
+    stopDisplay = await attachWland(vm, request.wayland);
     stopVsock = bridgeVsock(vm.vsock, request.vsock, [1024, 1025, 1026]);
     // The SDK prepends the read-only distro at wda. The changes disk is wdb.
     const disk = vm.kernel.block.disks[1];
@@ -87,6 +90,8 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     progress("ready");
     send({ t: "booted", ms: performance.now() - start });
   } catch (err) {
+    stopDisplay?.();
+    stopDisplay = undefined;
     stopVsock?.();
     stopVsock = undefined;
     await vm.stop();
@@ -189,6 +194,8 @@ async function handle(m: WorkerRequest) {
       } finally {
         // Stop even when sync times out. The dispatcher reports the original
         // failure with op:shutdown after the VM has stopped.
+        stopDisplay?.();
+        stopDisplay = undefined;
         stopVsock?.();
         stopVsock = undefined;
         await vm.stop();

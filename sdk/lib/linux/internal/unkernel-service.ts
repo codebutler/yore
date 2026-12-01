@@ -217,6 +217,8 @@ export function createUnkernelService(
       } catch (error) {
         console.warn("[linux] Debian vnet attach failed", error);
       }
+      const { attachUnkernelWayland } = await import("./unkernel-wayland.ts");
+      startService("Wayland", () => attachUnkernelWayland(engine.ports.wayland));
       startService("/mnt/yore", () =>
         serveFsOverPort(
           ninePVfs(files),

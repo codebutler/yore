@@ -8,9 +8,18 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-01 (**Debian guest services and system reset**).
+> **Last updated:** 2026-12-01 (**Debian Wayland display**).
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
+> For Debian, the kernel worker listens on vsock port 1023 for the image's wland relay.
+> It reads shared-memory damage and transfers RGBA rectangles to each desktop window or popup.
+> X11 clients use the same path. The relay starts its bundled satellite on demand.
+> Install the Debian `xwayland` package and start a new login shell to pick up its display.
+> A fresh offline image needs cached packages to install Xwayland. Installed X11 apps
+> can run offline from the changes disk. The Debian relay supplies guest-relative
+> popup positions. Its host API has no equivalent of Greenfield’s next-tray-popup
+> anchor for an X11 context menu opened from the desktop tray.
+>
 > The Debian kw layer installs `yorectl`. On boots with `yore.user` or `yore.host`,
 > it sets the uid-1000 account and hostname before login. Runlevel 2 starts reverse 9P
 > and the session-bus tray agent. The X11 bridge requires a live local display socket.

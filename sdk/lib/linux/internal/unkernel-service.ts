@@ -33,6 +33,7 @@ import {
 import type { LinuxKernelService, LinuxActivity } from "./service.ts";
 import { unixUserName, unixHostName } from "./guest-identity.ts";
 
+const guestServices = { serveCtlVsock, serveGuestFs, serveGuestTray };
 const defaults = {
   identity: async () => ({
     screenName: (await publicIdentity()).screenName,
@@ -66,12 +67,14 @@ export function createUnkernelService(
     resolveImage?: typeof resolveDebianImage;
     onBootProgress?: (p: LinuxBootProgress) => void;
     ctl?: CtlSeams;
+    services?: typeof guestServices;
     deps?: typeof defaults;
     network?: Pick<typeof vnet, "isEnabled" | "enable" | "addPort" | "loadEnabledPref">;
     shutdownTimeoutMs?: number;
   } = {},
 ): LinuxKernelService {
   const network = opts.network ?? vnet;
+  const services = opts.services ?? guestServices;
   const stopServices: (() => void)[] = [];
   let detachNetwork: (() => void) | undefined;
   const deps = opts.deps ?? defaults;
@@ -225,9 +228,17 @@ export function createUnkernelService(
       stopServices.push(() => {
         device.dispose();
       });
-      if (opts.ctl) stopServices.push(serveCtlVsock(device, opts.ctl));
-      stopServices.push(serveGuestFs(device, { vfs: { mount, unmount } }));
-      stopServices.push(serveGuestTray(device));
+      function startService(name: string, start: () => () => void) {
+        try {
+          stopServices.push(start());
+        } catch (error) {
+          console.warn("[linux] Debian " + name + " service failed", error);
+        }
+      }
+      const ctl = opts.ctl;
+      if (ctl) startService("/Ctl", () => services.serveCtlVsock(device, ctl));
+      startService("/Linux", () => services.serveGuestFs(device, { vfs: { mount, unmount } }));
+      startService("guest tray", () => services.serveGuestTray(device));
       for (const cb of activity) cb(null);
       if (version !== image.version) {
         try {

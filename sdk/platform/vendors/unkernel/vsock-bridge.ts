@@ -69,7 +69,7 @@ export function bridgeVsock(socket: Socket, channel: MessagePort, ports: number[
         try {
           while (active.has(c)) {
             const { done, value } = await reader.read();
-            if (done) break;
+            if (done || !active.has(c)) break;
             await new Promise<void>((resolve) => {
               resume = resolve;
               channel.postMessage({ c, data: value });
@@ -167,9 +167,12 @@ export function pageVsockDevice(channel: MessagePort) {
       listeners.delete(port);
     },
     dispose() {
-      channel.close();
       listeners.clear();
-      for (const conn of active.values()) conn.end();
+      for (const [c, conn] of active) {
+        channel.postMessage({ c, close: true });
+        conn.end();
+      }
+      channel.close();
       active.clear();
     },
   };

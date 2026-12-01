@@ -15,6 +15,8 @@ function setup(
   busy = false,
   shutdown: "ok" | "silent" | "timeout" = "ok",
   networkPreferred = false,
+  options: NonNullable<Parameters<typeof createUnkernelService>[0]> = {},
+  beforeBooted = () => {},
 ) {
   const posts: ToWorker[] = [];
   let emit!: (m: FromWorker) => void;
@@ -45,6 +47,7 @@ function setup(
         posts.push(m);
         if (m.t === "boot")
           queueMicrotask(() => {
+            beforeBooted();
             emit(
               fail
                 ? { t: "error", message: "JSPI unavailable", op: "boot" }
@@ -85,6 +88,7 @@ function setup(
       erase,
       notify,
     },
+    ...options,
   });
   return {
     service,
@@ -199,4 +203,83 @@ test("transient LAN enable attaches the guest and shutdown detaches", async () =
   expect(posts[0]).toMatchObject({ networkEnabled: true });
   await service.shutdown();
   expect(detach).toHaveBeenCalledTimes(1);
+});
+
+const ctl = {
+  openApp() {},
+  openPath() {},
+  isAppId() {
+    return false;
+  },
+  getClipboard() {},
+  setClipboard() {},
+  notify() {},
+};
+function trackedServices(events: string[]) {
+  function start(name: string) {
+    events.push(name);
+    return () => {
+      events.push("stop " + name);
+    };
+  }
+  return {
+    serveCtlVsock: () => start("ctl"),
+    serveGuestFs: () => start("fs"),
+    serveGuestTray: () => start("tray"),
+  };
+}
+for (const end of ["shutdown", "reset", "worker death", "late boot failure"] as const) {
+  test("vsock service lifecycle on " + end, async () => {
+    const events: string[] = [];
+    const f = setup(
+      false,
+      false,
+      "ok",
+      false,
+      {
+        ctl,
+        services: trackedServices(events),
+        onBootProgress(p) {
+          if (end === "late boot failure" && p.stage === "ready") throw Error("finish boot");
+        },
+      },
+      () => {
+        events.push("booted");
+      },
+    );
+    const started = ["booted", "ctl", "fs", "tray"];
+    const stopped = [...started, "stop tray", "stop fs", "stop ctl"];
+    if (end === "late boot failure") {
+      const error = await f.service.ensureBooted().catch((e: unknown) => e);
+      expect(error).toEqual(new Error("finish boot"));
+    } else {
+      await f.service.ensureBooted();
+      expect(events).toEqual(started);
+      if (end === "shutdown") await f.service.shutdown();
+      if (end === "reset") await f.service.reset({ deleteHome: false });
+      if (end === "worker death") f.emit({ t: "error", message: "worker died" });
+    }
+    expect(events).toEqual(end === "reset" ? [...stopped, ...started] : stopped);
+    if (end === "reset") await f.service.shutdown();
+  });
+}
+test("rejected boot starts no vsock services", async () => {
+  const events: string[] = [];
+  const f = setup(true, false, "ok", false, { ctl, services: trackedServices(events) });
+  const error = await f.service.ensureBooted().catch((e: unknown) => e);
+  expect(String(error)).toContain("browser");
+  expect(events).toEqual([]);
+});
+test("absent ctl seams skip ctl and failed fs startup still allows tray and boot", async () => {
+  const events: string[] = [];
+  const services = trackedServices(events);
+  services.serveGuestFs = () => {
+    events.push("fs failed");
+    throw Error("fs start");
+  };
+  const f = setup(false, false, "ok", false, { services });
+  await f.service.ensureBooted();
+  expect(f.service.isBooted()).toBe(true);
+  await f.service.shutdown();
+  expect(events).toEqual(["fs failed", "tray", "stop tray"]);
 });

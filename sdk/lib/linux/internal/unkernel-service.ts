@@ -79,7 +79,7 @@ export function createUnkernelService(
 ): LinuxKernelService {
   const network = opts.network ?? vnet;
   const services = opts.services ?? guestServices;
-  const stopServices: (() => void)[] = [];
+  const stopServices: (() => void | Promise<void>)[] = [];
   let detachNetwork: (() => void) | undefined;
   const deps = opts.deps ?? defaults;
   let lock: Awaited<ReturnType<typeof defaults.lock>> = null;
@@ -99,7 +99,9 @@ export function createUnkernelService(
     queue = work.catch(() => {});
     return work;
   }
+  let crashCleanup = Promise.resolve();
   async function acquire() {
+    await crashCleanup;
     lock ??= await deps.lock();
     if (!lock) throw new Error("Linux is open in another tab");
   }
@@ -109,7 +111,10 @@ export function createUnkernelService(
     await held?.release();
   }
   function dispose() {
-    while (stopServices.length) stopServices.pop()?.();
+    const drains = stopServices
+      .splice(0)
+      .reverse()
+      .map((stopService) => Promise.resolve(stopService()));
     detachNetwork?.();
     detachNetwork = undefined;
     client?.terminate();
@@ -119,6 +124,7 @@ export function createUnkernelService(
     const message = new TextEncoder().encode("\r\n[Linux has shut down]\r\n");
     for (const listeners of sessions.values()) for (const cb of listeners) cb(message);
     sessions.clear();
+    return Promise.all(drains);
   }
   function receive(m: FromWorker) {
     reply?.(m);
@@ -139,8 +145,12 @@ export function createUnkernelService(
       for (const cb of activity) cb({ tool: "Debian", phase: "preparing", loaded: 0, total: 0 });
     }
     if (m.t === "error" && !m.op && ready) {
-      dispose();
-      void release();
+      const draining = dispose();
+      const held = lock;
+      lock = null;
+      crashCleanup = draining.then(async () => {
+        await held?.release();
+      });
     }
   }
   function exchange(
@@ -240,7 +250,7 @@ export function createUnkernelService(
       stopServices.push(() => {
         device.dispose();
       });
-      function startService(name: string, start: () => () => void) {
+      function startService(name: string, start: () => () => void | Promise<void>) {
         try {
           stopServices.push(start());
         } catch (error) {
@@ -264,7 +274,7 @@ export function createUnkernelService(
       ready = true;
       opts.onBootProgress?.({ stage: "ready", mode: "debian" });
     } catch (err) {
-      dispose();
+      await dispose();
       for (const cb of activity) cb(null);
       await release();
       opts.onBootProgress?.({ stage: "error", mode: "debian", message: String(err) });
@@ -285,7 +295,10 @@ export function createUnkernelService(
     const engine = client;
     let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (!engine) return;
+      if (!engine) {
+        await crashCleanup;
+        return;
+      }
       // The worker normally completes its five-second sync and stops itself.
       // A hung worker may never dispatch the request or return an error.
       await Promise.race([
@@ -309,7 +322,7 @@ export function createUnkernelService(
       });
     } finally {
       clearTimeout(deadline);
-      dispose();
+      await dispose();
     }
   }
   return {

@@ -181,10 +181,11 @@ export async function createWriter(
     parts = [];
   }
 
+  let length = partsByteLength(parts);
   const persist = async () => {
     const savingParts = parts.slice();
     const savingRevision = revision;
-    const size = partsByteLength(savingParts);
+    const size = length;
     await store.save(savingParts, {
       mime,
       size,
@@ -204,13 +205,14 @@ export async function createWriter(
   const writer: FileWriter = {
     path,
     get size() {
-      return partsByteLength(parts);
+      return length;
     },
     async write(data: BufferSource | Blob) {
       guard();
       const chunk = asBlob(data);
       if (chunk.size === 0) return;
-      parts = parts.concat(chunk);
+      parts.push(chunk);
+      length += chunk.size;
       revision += 1;
       if (deferPersistence) dirty = true;
       else await persist();
@@ -218,6 +220,7 @@ export async function createWriter(
     async truncate(size: number) {
       guard();
       parts = truncateParts(parts, size);
+      length = size;
       revision += 1;
       if (deferPersistence) dirty = true;
       else await persist();

@@ -42,7 +42,7 @@ try `pr-<N>/<path>`, fall back to `base/<path>`. So:
 - The Worker stamps `COOP/COEP/CORP` on every response → cross-origin isolated
   (SharedArrayBuffer / Terminal WASI), which a bare R2 URL can't do.
 
-Production stays on GitHub Pages (`deploy.yml`); only previews moved.
+The production Worker uses a separate hostname and release workflow. See [production hosting](../production/README.md).
 
 ## One-time provisioning
 

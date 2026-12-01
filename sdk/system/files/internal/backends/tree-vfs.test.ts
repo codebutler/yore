@@ -6,10 +6,9 @@ import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { createFetchFileContentHost } from "../../../../platform/fetch-file-content.ts";
 import { appVolumes } from "../../../apps/internal/app-volumes.ts";
 import type { NativeFileCatalog } from "../../../apps/internal/native-file-volume.ts";
-import { createUserFs } from "../user-fs-core.ts";
 import { createVfsInstance } from "../vfs-instance.ts";
 import { createMemoryByteTree, createMemoryMetaStore } from "./memory-tree-store.ts";
-import { createTreeUserFsStorage } from "./tree-user-fs.ts";
+import { createTreeUserFs, createTreeUserFsStorage } from "./tree-user-fs.ts";
 
 const catalog = Object.freeze({
   fixture: Object.freeze({
@@ -23,9 +22,7 @@ const catalog = Object.freeze({
 function treeVfs() {
   const tree = createMemoryByteTree();
   const meta = createMemoryMetaStore();
-  const userFs = createUserFs({
-    storage: createTreeUserFsStorage({ tree, meta, name: "tree:vfs-test" }),
-  });
+  const userFs = createTreeUserFs(createTreeUserFsStorage({ tree, meta, name: "tree:vfs-test" }));
   const vfs = createVfsInstance({
     userFs,
     mountedVolumes: appVolumes(userFs, catalog),
@@ -108,6 +105,44 @@ test("Files over the tree storage: reads, copies, Trash, writers and sessions", 
     // Rename through the dispatcher follows the id.
     await vfs.rename("/Home/Documents/b.bin", "/Home/Documents/renamed.bin");
     expect(await vfs.readText("/Home/Documents/renamed.bin")).toBe("beta");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("Blobs a caller keeps outlive overwrite, rename, Trash and removal", async () => {
+  const { vfs } = treeVfs();
+  try {
+    await vfs.init();
+    await vfs.mkdir("/Home/Documents");
+    await vfs.mkdir("/Home/Trash");
+    const path = "/Home/Documents/big.bin";
+    const original = new Uint8Array(200_000).map((_, i) => i % 251);
+    await vfs.write(path, { type: "file", blob: new Blob([original]), mime: "application/x-test" });
+    const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
+
+    const read = await vfs.readBlob(path);
+    const stat = (await vfs.stat(path))?.blob;
+    if (!(stat instanceof Blob)) throw new Error("stat has no Blob");
+    const slice = read.slice(1000, 1010);
+    // readURL's object URL serves a stable copy; the dispatcher revokes it
+    // when the file changes, as it does for every backend.
+    const url = await vfs.readURL(path);
+    expect(new Uint8Array(await (await fetch(url)).arrayBuffer())).toEqual(original);
+    // A listing is metadata: no tree Blob to die.
+    const [listed] = await vfs.list("/Home/Documents");
+    expect(listed?.blob).toBeUndefined();
+    expect(listed?.size).toBe(200_000);
+
+    await vfs.write(path, { type: "file", blob: new Blob([new Uint8Array(150_000).fill(7)]) });
+    await vfs.rename(path, "/Home/Documents/moved.bin");
+    const trashed = await vfs.moveToTrash("/Home/Documents/moved.bin");
+    await vfs.remove(trashed);
+
+    expect(await bytes(read)).toEqual(original);
+    expect(await bytes(stat)).toEqual(original);
+    expect(await bytes(slice)).toEqual(original.slice(1000, 1010));
+    expect(read.type).toBe("application/x-test");
   } finally {
     await vfs.dispose();
   }

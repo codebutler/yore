@@ -38,10 +38,12 @@ import { readLocalStorage } from "../../../../platform/storage.ts";
 import { YoreError } from "../../../../std/errors.ts";
 import { mimeForName } from "../mime.ts";
 import type { LedgerStore, LedgerVersion } from "../version-ledger.ts";
+import { createUserFs } from "../user-fs-core.ts";
 import type { PruneRow, RecordVersionState, SessionRow } from "../versions-policy.ts";
 import {
   USER_FS_ROOT_ID,
   UserFsTransactionInactiveError,
+  type UserFsBackend,
   type UserFsStorage,
   type UserFsWriteTransaction,
   type UserRecord,
@@ -118,7 +120,21 @@ export interface TreeRecoveryReport {
 export interface TreeUserFsStorage extends UserFsStorage {
   /** What `ready()` repaired, once it has run. */
   readonly recovery: TreeRecoveryReport | null;
+  /**
+   * `value` with every Blob that is a tree file replaced by an independently
+   * stable copy, so a caller may keep it however the file changes later
+   * (IndexedDB Blobs behave so). Null when a file changed since `value` was
+   * read: read again.
+   */
+  stabilize<T>(value: T): Promise<{ value: T } | null>;
+  /** Whether `blob` is a tree file's Blob that dies with the file. */
+  isTreeBlob(blob: Blob): boolean;
 }
+
+/** Where a handed-out Blob's bytes are: a tree file it dies with. */
+type Origin =
+  | { readonly at: "live"; readonly id: string }
+  | { readonly at: "private"; readonly path: string };
 
 function join(parent: string, name: string): string {
   return parent ? `${parent}/${name}` : name;
@@ -325,13 +341,17 @@ function weak(blobs: readonly Blob[]): WeakRef<Blob>[] {
 /** The parts to append when `parts` extends what the live file holds: an
  *  empty file takes any parts, otherwise `parts` must begin with the very
  *  Blobs the file was last built from. Null: rewrite instead. */
-function appendTail(parts: readonly Blob[], live: Handed): Blob[] | null {
+function appendTail(
+  parts: readonly Blob[],
+  live: Handed,
+  same: (a: unknown, b: unknown) => boolean,
+): Blob[] | null {
   if (live.size === 0) return parts.slice();
   const prefix = live.composition;
   if (!prefix.length || prefix.length > parts.length) return null;
   const extends_ = prefix.every((ref, i) => {
     const blob = ref.deref();
-    return blob !== undefined && blob === parts[i];
+    return blob !== undefined && same(parts[i], blob);
   });
   return extends_ ? parts.slice(prefix.length) : null;
 }
@@ -426,12 +446,69 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
   // ── Reading streams ────────────────────────────────────────────────
 
-  async function presentBlob(file: Blob, size: number, type: string): Promise<Blob> {
+  // A tree File dies when its file is rewritten, moved or removed. Small ones
+  // are read into memory; a larger one is handed out as is, remembered here,
+  // and copied by stabilize() before it leaves the store.
+  const unstable = new WeakMap<Blob, Origin>();
+  const stableCopies = new WeakMap<Blob, Blob>();
+  /** A stable copy → the tree Blob it copies (the same content). */
+  const copyOf = new WeakMap<Blob, Blob>();
+  const same = (a: unknown, b: unknown) =>
+    a === b || (a instanceof Blob && b !== undefined && copyOf.get(a) === b);
+
+  async function presentBlob(file: Blob, size: number, type: string, origin: Origin) {
     if (size <= INLINE_BLOB_BYTES) return new Blob([await file.arrayBuffer()], { type });
-    return type && file.type !== type ? file.slice(0, size, type) : file;
+    const blob = type && file.type !== type ? file.slice(0, size, type) : file;
+    unstable.set(blob, origin);
+    return blob;
   }
 
-  async function readMain(path: string, row: EntryRow | null, entry: TreeEntry) {
+  async function stillReadable(blob: Blob, origin: Origin): Promise<boolean> {
+    if (origin.at === "private") return (await tree.stat(origin.path)) !== null;
+    const live = handed.get(origin.id);
+    if (!live) return false;
+    return live.main === blob || Object.values(live.forks).includes(blob);
+  }
+
+  /** Replaces unstable Blobs inside plain data; false when one died. */
+  async function stabilizeValue(
+    value: unknown,
+    depth = 0,
+  ): Promise<{ ok: boolean; value: unknown }> {
+    if (value instanceof Blob) {
+      const origin = unstable.get(value);
+      if (!origin) return { ok: true, value };
+      const known = stableCopies.get(value);
+      if (known) return { ok: true, value: known };
+      if (!(await stillReadable(value, origin))) return { ok: false, value };
+      const copied = await new Response(value.stream()).blob();
+      const copy = value.type ? copied.slice(0, copied.size, value.type) : copied;
+      stableCopies.set(value, copy);
+      copyOf.set(copy, value);
+      dbg("stable copy", origin, value.size);
+      return { ok: true, value: copy };
+    }
+    if (depth > 8 || value === null || typeof value !== "object") return { ok: true, value };
+    if (Array.isArray(value)) {
+      const out: unknown[] = [];
+      for (const item of value) {
+        const next = await stabilizeValue(item, depth + 1);
+        if (!next.ok) return next;
+        out.push(next.value);
+      }
+      return { ok: true, value: out };
+    }
+    if (Object.getPrototypeOf(value) !== Object.prototype) return { ok: true, value };
+    const out: Record<string, unknown> = {};
+    for (const [key, field] of Object.entries(value)) {
+      const next = await stabilizeValue(field, depth + 1);
+      if (!next.ok) return next;
+      out[key] = next.value;
+    }
+    return { ok: true, value: out };
+  }
+
+  async function readMain(id: string, path: string, row: EntryRow | null, entry: TreeEntry) {
     const content = row?.content ?? "blob";
     if (content === "none") return undefined;
     const file = await tree.read(homePath(path));
@@ -439,14 +516,14 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     if (content === "data-url" && row)
       return `${row.contentType},${toBase64(new Uint8Array(await file.arrayBuffer()))}`;
     const type = row ? row.contentType : mimeForName(entry.name);
-    return presentBlob(file, entry.size, type);
+    return presentBlob(file, entry.size, type, { at: "live", id });
   }
 
   async function readForks(forks: Record<string, ForkRef>): Promise<Record<string, Blob>> {
     const out: Record<string, Blob> = {};
     for (const [name, ref] of Object.entries(forks)) {
       const file = await tree.read(ref.path);
-      out[name] = await presentBlob(file, file.size, ref.type);
+      out[name] = await presentBlob(file, file.size, ref.type, { at: "private", path: ref.path });
     }
     return out;
   }
@@ -456,7 +533,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     const fingerprint = fingerprintOf(loc.entry);
     const known = handed.get(loc.id);
     if (known && known.gen === gen && known.fingerprint === fingerprint) return known;
-    const main = await readMain(loc.path, loc.row, loc.entry);
+    const main = await readMain(loc.id, loc.path, loc.row, loc.entry);
     const value: Handed = {
       gen,
       fingerprint,
@@ -544,7 +621,11 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       if (s.content === "text") main = await file.text();
       else if (s.content === "data-url")
         main = `${s.contentType},${toBase64(new Uint8Array(await file.arrayBuffer()))}`;
-      else main = await presentBlob(file, file.size, s.contentType);
+      else
+        main = await presentBlob(file, file.size, s.contentType, {
+          at: "private",
+          path: s.main.path,
+        });
     }
     present(record, s.content, main);
     if (s.content === "blob" || s.content === "blobs") record.size = row.size;
@@ -1157,7 +1238,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           (source.content === "none" ||
             (source.content === "text" || source.content === "data-url"
               ? snapshot.body === live.main
-              : source.parts.length === 1 && source.parts[0] === live.main));
+              : source.parts.length === 1 && same(source.parts[0], live.main)));
         let main: StreamRef | null = null;
         if (source.blob && presentedLive) main = { at: "live", gen: loc.row?.gen ?? 0 };
         else if (source.blob) {
@@ -1173,7 +1254,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         for (const [name, value] of Object.entries(snapshotForks)) {
           if (!(value instanceof Blob)) continue;
           const liveRef = loc?.row?.forks[name];
-          if (liveRef && live?.forks[name] === value) forks[name] = liveRef;
+          if (liveRef && same(value, live?.forks[name])) forks[name] = liveRef;
           else {
             const target = `${HISTORY_DIR}/v${String(version.vid)}/fork-${String(k++)}`;
             ensurePrivate(parentPathOf(target));
@@ -1373,7 +1454,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         (source.content === "none" ||
           (source.content === "text" || source.content === "data-url"
             ? record.body === live.main
-            : source.parts.length === 1 && source.parts[0] === live.main));
+            : source.parts.length === 1 && same(source.parts[0], live.main)));
       const priorContent = priorRow?.content ?? "blob";
       const tail =
         existing !== null &&
@@ -1381,7 +1462,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         live.gen === gen &&
         source.content === "blobs" &&
         (priorContent === "blob" || priorContent === "blobs")
-          ? appendTail(source.parts, live)
+          ? appendTail(source.parts, live, same)
           : null;
       const appendable = tail !== null;
       const extra = tail ?? [];
@@ -1441,7 +1522,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       for (const [name, value] of Object.entries(nextForks)) {
         if (!(value instanceof Blob)) continue;
         const prior = priorRow?.forks[name];
-        if (prior && live?.forks[name] === value) {
+        if (prior && same(value, live?.forks[name])) {
           forks[name] = prior;
           continue;
         }
@@ -1503,6 +1584,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
             await tree.read(homePath(target)),
             entry.size,
             source.contentType,
+            { at: "live", id },
           );
         remember(id, {
           gen: newGen,
@@ -1924,6 +2006,13 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         return result;
       });
     },
+    isTreeBlob: (blob) => unstable.has(blob),
+    stabilize<T>(value: T): Promise<{ value: T } | null> {
+      return enqueue(async () => {
+        const result = await stabilizeValue(value);
+        return result.ok ? { value: result.value as T } : null;
+      });
+    },
     readVersion(vid) {
       return enqueue(async () => {
         await guard();
@@ -1952,4 +2041,80 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     },
   };
   return storage;
+}
+
+/** A record with its tree-file Blobs left out (a listing, a write's result):
+ *  metadata, with bytes from the single-record reads. Blobs the caller
+ *  supplied, and small ones already in memory, stay. */
+function withoutTreeBlobs<R extends UserRecord>(record: R, isTreeBlob: (b: Blob) => boolean): R {
+  const out = { ...record } as Record<string, unknown>;
+  const large = (value: unknown) => value instanceof Blob && isTreeBlob(value);
+  if (large(out.blob)) delete out.blob;
+  if (Array.isArray(out.blobs) && out.blobs.some(large)) delete out.blobs;
+  if (out.forks && typeof out.forks === "object") {
+    const forks = Object.fromEntries(
+      Object.entries(out.forks as Record<string, unknown>).filter(([, value]) => !large(value)),
+    );
+    if (Object.keys(forks).length) out.forks = forks;
+    else delete out.forks;
+  }
+  return out as R;
+}
+
+/**
+ * The tree storage behind the shared engine, with the IndexedDB store's read
+ * semantics at the boundary: a Blob a caller gets from a single-record read
+ * stays readable whatever later happens to the file. Bulk reads the
+ * dispatcher consumes at once (`statMany` for readTexts) stay uncopied.
+ */
+export function createTreeUserFs(
+  storage: TreeUserFsStorage,
+  options: { now?: () => number; createId?: () => string } = {},
+): UserFsBackend {
+  const engine = createUserFs({ storage, ...options });
+  const strip = <R extends UserRecord>(record: R) =>
+    withoutTreeBlobs(record, (blob) => storage.isTreeBlob(blob));
+  async function stable<T>(read: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      const value = await read();
+      const result = await storage.stabilize(value);
+      if (result !== null) return result.value;
+      if (attempt >= 4) throw new YoreError("The file kept changing while it was read", "EAGAIN");
+    }
+  }
+  return {
+    ...engine,
+    stat: (subPath) => stable(() => engine.stat(subPath)),
+    read: (subPath) => stable(() => engine.read(subPath)),
+    statById: (id) => stable(() => engine.statById(id)),
+    readById: (id) => stable(() => engine.readById(id)),
+    readVersionById: (id, vid) => stable(() => engine.readVersionById(id, vid)),
+    async list(subPath) {
+      return (await engine.list(subPath)).map(strip);
+    },
+    async write(subPath, record, ctx) {
+      return strip(await engine.write(subPath, record, ctx));
+    },
+    async mkdir(subPath, init) {
+      return strip(await engine.mkdir(subPath, init));
+    },
+    async patch(subPath, partial, ctx) {
+      return strip(await engine.patch(subPath, partial, ctx));
+    },
+    async move(from, to) {
+      return strip(await engine.move(from, to));
+    },
+    async writeById(id, record, ctx) {
+      return strip(await engine.writeById(id, record, ctx));
+    },
+    async patchById(id, partial, ctx) {
+      return strip(await engine.patchById(id, partial, ctx));
+    },
+    async renameById(id, opts) {
+      return strip(await engine.renameById(id, opts));
+    },
+    async restoreVersionById(id, vid, ctx) {
+      return strip(await engine.restoreVersionById(id, vid, ctx));
+    },
+  };
 }

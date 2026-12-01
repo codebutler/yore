@@ -26,8 +26,59 @@ export interface Faults {
 }
 
 type Node =
-  | { kind: "file"; bytes: Uint8Array; modifiedAt: number }
+  | { kind: "file"; bytes: Uint8Array; modifiedAt: number; version: number }
   | { kind: "directory"; children: Map<string, Node>; modifiedAt: number };
+
+/**
+ * A tree file's Blob that dies like an OPFS `File`: reading it (or a slice
+ * of it) after its file was rewritten, appended, truncated, moved or removed
+ * throws NotReadableError, as Chrome does.
+ */
+class TreeFileBlob extends Blob {
+  readonly #alive: () => boolean;
+  constructor(parts: BlobPart[], alive: () => boolean, options?: BlobPropertyBag) {
+    super(parts, options);
+    this.#alive = alive;
+  }
+  #check() {
+    if (!this.#alive()) {
+      const error = new Error("The file changed after this Blob was read");
+      error.name = "NotReadableError";
+      throw error;
+    }
+  }
+  override arrayBuffer() {
+    try {
+      this.#check();
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    return super.arrayBuffer();
+  }
+  override text() {
+    try {
+      this.#check();
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    return super.text();
+  }
+  override bytes() {
+    try {
+      this.#check();
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    return super.bytes();
+  }
+  override stream() {
+    this.#check();
+    return super.stream();
+  }
+  override slice(start?: number, end?: number, type?: string): Blob {
+    return new TreeFileBlob([super.slice(start, end)], this.#alive, { type: type ?? "" });
+  }
+}
 
 function notFound(path: string): Error {
   const error = new Error(`Not found: ${path}`);
@@ -119,7 +170,9 @@ export function createMemoryByteTree(
       const node = lookup(path);
       if (!node) return Promise.reject(notFound(path));
       if (node.kind !== "file") return Promise.reject(typeMismatch(path));
-      return Promise.resolve(new Blob([node.bytes.slice()]));
+      const version = node.version;
+      const alive = () => lookup(path) === node && node.version === version;
+      return Promise.resolve(new TreeFileBlob([node.bytes.slice()], alive));
     },
     mkdir(path) {
       fault("mkdir", path);
@@ -144,7 +197,8 @@ export function createMemoryByteTree(
       const next = new Uint8Array(base.byteLength + bytes.byteLength);
       next.set(base);
       next.set(bytes, base.byteLength);
-      dir.children.set(name, { kind: "file", bytes: next, modifiedAt: stamp() });
+      if (prior?.kind === "file") prior.version += 1;
+      dir.children.set(name, { kind: "file", bytes: next, modifiedAt: stamp(), version: 0 });
     },
     truncate(path, size) {
       fault("truncate", path);
@@ -153,6 +207,7 @@ export function createMemoryByteTree(
       if (node.kind !== "file") return Promise.reject(typeMismatch(path));
       node.bytes = node.bytes.slice(0, size);
       node.modifiedAt = stamp();
+      node.version += 1;
       return Promise.resolve();
     },
     move(from, to) {
@@ -164,6 +219,9 @@ export function createMemoryByteTree(
       const target = parentOf(to);
       if (target.dir.children.get(target.name)?.kind === "directory")
         return Promise.reject(typeMismatch(to));
+      const displaced = target.dir.children.get(target.name);
+      if (displaced?.kind === "file") displaced.version += 1;
+      node.version += 1;
       source.dir.children.delete(source.name);
       target.dir.children.set(target.name, node);
       return Promise.resolve();

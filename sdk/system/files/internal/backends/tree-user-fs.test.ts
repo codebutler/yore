@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { defineUserFsConformance } from "../user-fs-conformance.test.ts";
 import type { UserFsBackend } from "../user-fs-contract.ts";
-import { createUserFs } from "../user-fs-core.ts";
 import { createWriter, recordParts, storedPartsPayload } from "../open-write.ts";
 import { QUIET_MS } from "../versions-policy.ts";
 import {
@@ -13,7 +12,11 @@ import {
   type MemoryByteTree,
   type MemoryMetaStore,
 } from "./memory-tree-store.ts";
-import { createTreeUserFsStorage, type TreeUserFsStorage } from "./tree-user-fs.ts";
+import {
+  createTreeUserFs,
+  createTreeUserFsStorage,
+  type TreeUserFsStorage,
+} from "./tree-user-fs.ts";
 
 interface Disk {
   tree: MemoryByteTree;
@@ -41,7 +44,7 @@ function open(disk: Disk): { fs: UserFsBackend; storage: TreeUserFsStorage } {
     ownerId: "owner",
     now: () => disk.clock.now,
   });
-  return { fs: createUserFs({ storage, now: () => disk.clock.now }), storage };
+  return { fs: createTreeUserFs(storage, { now: () => disk.clock.now }), storage };
 }
 
 async function text(tree: MemoryByteTree, path: string) {

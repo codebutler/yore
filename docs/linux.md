@@ -12,7 +12,11 @@
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
 > For Debian, the kernel worker listens on vsock port 1023 for the image's wland relay.
-> It reads shared-memory damage and transfers RGBA rectangles to each desktop window or popup.
+> It keeps shared-memory damage for each surface and draws changed regions onto a worker-owned
+> window or popup canvas. Subsurfaces follow their client's stacking order. GTK's own headerbar
+> replaces the desktop frame when decoration negotiation or the window geometry indicates CSD.
+> Guest frame callbacks follow desktop presentation and wait while their toplevel is hidden.
+> A display startup failure is reported separately so terminal sessions can still boot.
 > X11 clients use the same path. The relay starts its bundled satellite on demand.
 > Install the Debian `xwayland` package and start a new login shell to pick up its display.
 > A fresh offline image needs cached packages to install Xwayland. Installed X11 apps

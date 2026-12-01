@@ -253,7 +253,13 @@ export class DomCanvasSurface {
           height: canvas.height,
           displayPaced: hostsEnabled(),
         };
-        registerCanvasWorkerTransfer(transfer, canvas);
+        registerCanvasWorkerTransfer(
+          transfer,
+          canvas,
+          transfer.displayPaced
+            ? () => hostedDescendantPresentation(this.#element) !== "none"
+            : undefined,
+        );
         return action.type === "begin-drawing"
           ? { type: "canvas-drawing", target: transfer }
           : { type: "canvas-transfer", transfer };

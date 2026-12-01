@@ -77,8 +77,14 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
   });
   try {
     if (!vm.vsock) throw new Error("Guest vsock unavailable");
-    const { attachWland } = await import("./wland-host.ts");
-    stopDisplay = await attachWland(vm, request.wayland);
+    try {
+      const { attachWland } = await import("./wland-host.ts");
+      stopDisplay = await attachWland(vm, request.wayland);
+    } catch (error) {
+      request.wayland.close();
+      progress("display-unavailable", String(error));
+      console.warn("[linux] Debian Wayland unavailable", error);
+    }
     stopVsock = bridgeVsock(vm.vsock, request.vsock, [1024, 1025, 1026]);
     // The SDK prepends the read-only distro at wda. The changes disk is wdb.
     const disk = vm.kernel.block.disks[1];

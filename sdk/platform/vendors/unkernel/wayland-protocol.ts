@@ -1,6 +1,6 @@
 import type { WaylandCursor } from "../wayland/contract.ts";
 
-interface DamageRect {
+export interface DamageRect {
   x: number;
   y: number;
   w: number;
@@ -8,7 +8,28 @@ interface DamageRect {
   data: Uint8ClampedArray<ArrayBuffer>;
 }
 export type WlToPage =
-  | { w: "open"; id: string; parent?: string; kind: "toplevel" | "popup"; x?: number; y?: number }
+  | {
+      w: "open";
+      id: string;
+      parent?: string;
+      kind: "toplevel" | "popup";
+      clientDecorated?: boolean;
+      title?: string;
+      x?: number;
+      y?: number;
+    }
+  | { w: "drawn" | "move"; id: string }
+  | { w: "decoration"; id: string; clientDecorated: boolean }
+  | { w: "resize-request"; id: string; edges: number }
+  | { w: "maximize" | "fullscreen" | "minimize"; id: string; on: boolean }
+  | {
+      w: "size-limits";
+      id: string;
+      minWidth: number;
+      minHeight: number;
+      maxWidth: number;
+      maxHeight: number;
+    }
   | { w: "title"; id: string; title: string }
   | { w: "frame"; id: string; width: number; height: number; rects: DamageRect[] }
   | ({ w: "cursor" } & WaylandCursor)
@@ -16,6 +37,11 @@ export type WlToPage =
   | { w: "destroy"; id: string }
   | { w: "selection"; text: string };
 export type PageToWl =
+  | { w: "presentation"; visible: string[]; due: string[]; time: number }
+  | { w: "bind"; id: string; canvas: OffscreenCanvas; displayPaced: boolean }
+  | { w: "output"; width: number; height: number }
+  | { w: "position"; id: string; x: number; y: number }
+  | { w: "blur" | "leave"; id: string }
   | { w: "key"; id: string; code: string; down: boolean }
   | {
       w: "pointer";

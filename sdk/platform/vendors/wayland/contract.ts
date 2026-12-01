@@ -109,6 +109,8 @@ export interface WaylandMountedWindow {
 }
 
 export interface WaylandWindowHost {
+  readonly presentationFrame: (callback: (time: number) => void) => () => void;
+  readonly isPresented: (window: WaylandWindow) => boolean;
   readonly mountToplevel: (options: {
     readonly app?: "linux";
     readonly instanceKey: string;

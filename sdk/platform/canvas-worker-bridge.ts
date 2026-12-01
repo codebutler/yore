@@ -7,6 +7,7 @@ interface WorkerBinding {
   readonly surface: unknown;
   readonly transferables: readonly Transferable[];
   readonly framePort?: MessagePort;
+  readonly presented?: () => boolean;
 }
 const workerTransfers = new WeakMap<object, WorkerBinding>();
 
@@ -21,6 +22,12 @@ export function registerCanvasWorkerBinding(
   binding: WorkerBinding,
 ): void {
   workerTransfers.set(transfer, binding);
+}
+
+/** A compositor can answer for its own occlusion and live preview state.
+ * Self-presented surfaces leave this decision to their window host. */
+export function canvasWorkerPresented(transfer: CanvasWorkerTransfer): boolean | undefined {
+  return workerTransfers.get(transfer)?.presented?.();
 }
 
 /** Post a semantic worker payload while the platform bridge attaches the

@@ -1,3 +1,8 @@
+import {
+  canvasWorkerPresented,
+  postCanvasToWorker,
+} from "../../../platform/canvas-worker-bridge.ts";
+import { computeResizeGeometry } from "../../../platform/vendors/wayland/resize.ts";
 import { waylandWindowHost } from "./wayland-window-host.ts";
 import type {
   WaylandMountedWindow,
@@ -29,6 +34,49 @@ export function attachUnkernelWayland(
   const send = (msg: PageToWl) => {
     if (!closed) port.postMessage(msg);
   };
+  const bindings = new Map<
+    string,
+    { token: ReturnType<WaylandSurfaceView["transfer"]>; due: boolean }
+  >();
+  const limits = new Map<string, Extract<WlToPage, { w: "size-limits" }>>();
+  let cancelFrame: (() => void) | undefined;
+  let previousVisible = "";
+  let lastPress: { id: string; x: number; y: number } | undefined;
+  let grab: { id: string; edges: number; start: WaylandRect; x: number; y: number } | undefined;
+  function presentation(time: number) {
+    cancelFrame = undefined;
+    if (closed || !bindings.size) return;
+    const visible: string[] = [],
+      due: string[] = [];
+    for (const [id, b] of bindings) {
+      const ownerId = popups.get(id)?.parent ?? id;
+      const owner = windows.get(ownerId);
+      const ownerBinding = bindings.get(ownerId);
+      if (!owner || !ownerBinding) continue;
+      if (!(canvasWorkerPresented(ownerBinding.token) ?? host.isPresented(owner.window))) continue;
+      visible.push(id);
+      if (!b.token.displayPaced || b.due) due.push(id);
+    }
+    const key = visible.join(",");
+    if (due.length || key !== previousVisible) send({ w: "presentation", visible, due, time });
+    previousVisible = key;
+    cancelFrame = host.presentationFrame(presentation);
+  }
+  function bind(
+    id: string,
+    view: WaylandSurfaceView | WaylandPopupView,
+    width: number,
+    height: number,
+  ) {
+    if (bindings.has(id)) return;
+    const token = view.transfer(width, height, () => {
+      const b = bindings.get(id);
+      if (b) b.due = true;
+    });
+    bindings.set(id, { token, due: true });
+    postCanvasToWorker(port, token, { w: "bind", id, displayPaced: token.displayPaced });
+    cancelFrame ??= host.presentationFrame(presentation);
+  }
   function dismiss(except?: string) {
     for (const id of Array.from(popups.keys()).reverse()) {
       if (id === except) break;
@@ -43,6 +91,9 @@ export function attachUnkernelWayland(
     popups.get(id)?.view.dispose();
     popups.delete(id);
     dismissing.delete(id);
+    bindings.delete(id);
+    limits.delete(id);
+    if (grab?.id === id) grab = undefined;
     const item = windows.get(id);
     if (item) {
       windows.delete(id);
@@ -65,13 +116,35 @@ export function attachUnkernelWayland(
       const backing = windows.get(id)?.surface.backingSize() ?? r;
       const x = ((e.clientX - r.left) * backing.width) / Math.max(1, r.width);
       const y = ((e.clientY - r.top) * backing.height) / Math.max(1, r.height);
+      const item = windows.get(id);
+      if (grab?.id === id && e.phase === "move" && item) {
+        const dx = e.clientX - grab.x,
+          dy = e.clientY - grab.y;
+        const g = grab.start;
+        if (grab.edges) {
+          const limit = limits.get(id);
+          const next = computeResizeGeometry(
+            { ...g, w: g.width, h: g.height },
+            grab.edges,
+            dx,
+            dy,
+            { w: limit?.minWidth || 60, h: limit?.minHeight || 60 },
+            { w: limit?.maxWidth, h: limit?.maxHeight },
+          );
+          item.window.setFrame({ left: next.left, top: next.top, width: next.w, height: next.h });
+          send({ w: "resize", id, width: next.w, height: next.h });
+        } else item.window.setFrame({ left: g.left + dx, top: g.top + dy });
+        return;
+      }
       if (e.phase === "leave") {
+        send({ w: "leave", id });
         hovered = "";
         return;
       }
       hovered = id;
       const bit = [1, 4, 2, 8, 16][e.button] ?? 0;
       if (e.phase === "down") {
+        lastPress = { id, x: e.clientX, y: e.clientY };
         dismiss(id);
         buttons |= bit;
         view.capturePointer(e.pointerId);
@@ -79,6 +152,8 @@ export function attachUnkernelWayland(
         send({ w: "focus", id });
       }
       if (e.phase === "up" || e.phase === "cancel") {
+        grab = undefined;
+        lastPress = undefined;
         buttons = e.phase === "cancel" ? 0 : buttons & ~bit;
         view.releasePointer(e.pointerId);
       }
@@ -94,7 +169,17 @@ export function attachUnkernelWayland(
     });
     view.onWheel?.((dx, dy, x, y) => {
       const r = rect();
-      send({ w: "pointer", id, x: x - r.left, y: y - r.top, buttons, kind: "wheel", dx, dy });
+      const size = windows.get(id)?.surface.backingSize() ?? r;
+      send({
+        w: "pointer",
+        id,
+        x: ((x - r.left) * size.width) / Math.max(1, r.width),
+        y: ((y - r.top) * size.height) / Math.max(1, r.height),
+        buttons,
+        kind: "wheel",
+        dx,
+        dy,
+      });
     });
   }
   async function receive(m: WlToPage) {
@@ -137,12 +222,13 @@ export function attachUnkernelWayland(
           });
         }
       } else if (!windows.has(id)) {
+        if (!windows.size) send({ w: "output", ...host.workingArea() });
         const item = await host.mountToplevel({
           app: "linux",
           instanceKey: "debian-" + id,
-          title: "Linux",
-          clientDecorated: false,
-          hideFromTaskbar: false,
+          title: m.title ?? "",
+          clientDecorated: m.clientDecorated ?? false,
+          hideFromTaskbar: !m.title,
         });
         const { window: frame, surface } = item;
         if (isClosed()) {
@@ -168,14 +254,18 @@ export function attachUnkernelWayland(
         };
         frame.onActiveChange((active) => {
           if (active) focus();
-          else dismiss();
+          else {
+            send({ w: "blur", id });
+            dismiss();
+          }
         });
         if (host.frameState(frame).active) focus();
         surface.onKey((e) => {
           send({ w: "key", id, code: e.code, down: e.kind === "down" });
         });
         frame.onGeometrySettled(() => {
-          const { width, height } = surface.clientRect();
+          const { width, height, left, top } = surface.clientRect();
+          send({ w: "position", id, x: left, y: top });
           const backing = surface.backingSize();
           if (width > 0 && height > 0 && (width !== backing.width || height !== backing.height))
             send({ w: "resize", id, width, height });
@@ -187,6 +277,49 @@ export function attachUnkernelWayland(
     const item = windows.get(id),
       popup = popups.get(id);
     switch (m.w) {
+      case "drawn":
+        {
+          const binding = bindings.get(id);
+          if (binding) binding.due = false;
+        }
+        (item?.surface ?? popup?.view)?.committed();
+        break;
+      case "size-limits":
+        limits.set(id, m);
+        item?.window.setContentSizeLimits({
+          minWidth: m.minWidth,
+          minHeight: m.minHeight,
+          maxWidth: m.maxWidth,
+          maxHeight: m.maxHeight,
+        });
+        break;
+      case "decoration":
+        item?.window.setClientDecorated(m.clientDecorated);
+        item?.surface.setDragBlocked(m.clientDecorated);
+        break;
+      case "minimize":
+        if (item && m.on) host.minimize(item.window);
+        else if (item && !host.frameState(item.window).active) item.window.activate();
+        break;
+      case "maximize":
+      case "fullscreen":
+        if (item) {
+          const state = host.frameState(item.window);
+          if (m.on && !state.maximized) host.maximize(item.window);
+          else if (!m.on && state.maximized) host.unmaximize(item.window);
+        }
+        break;
+      case "move":
+      case "resize-request":
+        if (item && lastPress?.id === id && !host.frameState(item.window).maximized) {
+          grab = {
+            ...lastPress,
+            edges: m.w === "resize-request" ? m.edges : 0,
+            start: item.window.frame(),
+          };
+          item.window.activate();
+        }
+        break;
       case "destroy":
         destroy(id);
         break;
@@ -195,7 +328,10 @@ export function attachUnkernelWayland(
         // client actually drew, including any client-side shadow margins.
         break;
       case "title":
-        item?.window.setTitle(m.title);
+        if (item) {
+          item.window.setTitle(m.title);
+          host.setTaskButtonHidden(item.window, !m.title);
+        }
         break;
       case "frame": {
         const old = item?.surface.backingSize();
@@ -203,11 +339,17 @@ export function attachUnkernelWayland(
         if (changed) item?.surface.setBacking(m.width, m.height);
         if (popup) place(popup, m.width, m.height);
         const view = item?.surface ?? popup?.view;
+        if (view && !m.rects.length) bind(id, view, m.width, m.height);
         for (const r of m.rects)
           view?.blitPixels({ width: r.w, height: r.h, data: r.data }, r.x, r.y);
         // A shell can refuse an exact body size (e.g. its minimum size exceeds
         // the guest's request). The canvas must still retain all of this damage.
-        if (changed && item && !host.isResizing(item.window))
+        if (
+          changed &&
+          item &&
+          !host.isResizing(item.window) &&
+          !host.frameState(item.window).maximized
+        )
           host.setBodySize(item.window, m.width, m.height);
         break;
       }
@@ -223,6 +365,7 @@ export function attachUnkernelWayland(
   };
   return () => {
     closed = true;
+    cancelFrame?.();
     port.close();
     for (const id of windows.keys()) destroy(id);
     for (const id of popups.keys()) destroy(id);

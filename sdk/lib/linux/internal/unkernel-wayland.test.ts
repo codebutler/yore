@@ -1,28 +1,50 @@
-import { expect, test, mock } from "bun:test";
+import { afterEach, expect, test, mock } from "bun:test";
+import { registerCanvasWorkerBinding } from "../../../platform/canvas-worker-bridge.ts";
 import { attachUnkernelWayland } from "./unkernel-wayland.ts";
 import type {
   WaylandWindowHost,
   WaylandPointerSample,
 } from "../../../platform/vendors/wayland/contract.ts";
-import type { WlToPage } from "../../../platform/vendors/unkernel/wayland-protocol.ts";
+import type { WlToPage, PageToWl } from "../../../platform/vendors/unkernel/wayland-protocol.ts";
 
-test("desktop windows, damaged regions, popup input and active clipboard", async () => {
-  const channel = new MessageChannel();
-  const posted: unknown[] = [];
-  channel.port2.onmessage = (e) => posted.push(e.data);
-  const id = "1-2";
-  let close!: () => void, settle!: () => void, pointer!: (sample: WaylandPointerSample) => void;
-  let active = false;
+const id = "1-2";
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (const stop of cleanup.splice(0)) stop();
+});
+function setup() {
+  let close = () => {},
+    settle = () => {},
+    active = false;
+  let pointer = (_: WaylandPointerSample) => {},
+    activation = (_: boolean) => {};
   const win = {
     setTitle: mock(),
-    onActiveChange: mock(),
-    onContentResize: mock(),
+    onActiveChange: (fn: typeof activation) => {
+      activation = fn;
+    },
     onGeometrySettled: (fn: () => void) => {
       settle = fn;
     },
     activate: mock(),
+    frame: () => ({ left: 50, top: 60, width: 80, height: 40 }),
+    setFrame: mock(),
   };
+  let presented = true,
+    due = () => {},
+    frame = (_time: number) => {};
   const surface = {
+    transfer(width: number, height: number, callback: () => void) {
+      due = callback;
+      const token = { type: "canvas-worker-transfer" as const, width, height, displayPaced: true };
+      registerCanvasWorkerBinding(token, {
+        surface: {},
+        transferables: [],
+        presented: () => presented,
+      });
+      return token;
+    },
+    committed: mock(),
     onPointer: (fn: typeof pointer) => {
       pointer = fn;
     },
@@ -34,9 +56,14 @@ test("desktop windows, damaged regions, popup input and active clipboard", async
     focus: mock(),
     dispose: mock(),
     capturePointer: mock(),
+    releasePointer: mock(),
   };
   const popup = { place: mock(), dispose: mock(), onPointer: mock(), blitPixels: mock() };
   const host = {
+    presentationFrame(callback: typeof frame) {
+      frame = callback;
+      return () => {};
+    },
     mountToplevel: mock(() => Promise.resolve({ window: win, surface })),
     mountPopup: () => popup,
     setCloseAction: (_: unknown, fn: () => void) => {
@@ -44,56 +71,161 @@ test("desktop windows, damaged regions, popup input and active clipboard", async
     },
     close: mock(),
     setBodySize: mock(),
-    frameState: () => ({ active }),
+    isResizing: () => false,
+    workingArea: () => ({ width: 800, height: 600 }),
+    frameState: () => ({ active, maximized: false }),
+    setTaskButtonHidden: mock(),
     readClipboard: () => Promise.resolve(null),
     writeClipboard: mock(),
   };
-  const stop = attachUnkernelWayland(channel.port1, host as unknown as WaylandWindowHost);
-  const tick = () => new Promise((r) => setTimeout(r, 5));
-  async function send(message: WlToPage) {
-    channel.port2.postMessage(message);
-    await tick();
+  const posted: PageToWl[] = [];
+  const port = {
+    onmessage: (_: { data: WlToPage }) => {},
+    postMessage: (msg: PageToWl) => posted.push(msg),
+    close: mock(),
+  };
+  cleanup.push(
+    attachUnkernelWayland(port as unknown as MessagePort, host as unknown as WaylandWindowHost),
+  );
+  async function send(data: WlToPage) {
+    port.onmessage({ data });
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  try {
-    await send({ w: "open", id, kind: "toplevel" });
-    expect(host.mountToplevel).toHaveBeenCalledTimes(1);
-    expect(host.mountToplevel).toHaveBeenCalledWith(
-      expect.objectContaining({
-        app: "linux",
-        instanceKey: "debian-" + id,
-        hideFromTaskbar: false,
-      }),
-    );
-    await send({ w: "title", id, title: "Terminal" });
-    expect(win.setTitle).toHaveBeenCalledWith("Terminal");
-    const data = new Uint8ClampedArray(4);
-    await send({
-      w: "frame",
-      id,
-      width: 60,
-      height: 30,
-      rects: [{ x: 2, y: 3, w: 1, h: 1, data }],
-    });
-    expect(surface.blitPixels).toHaveBeenCalledWith({ width: 1, height: 1, data }, 2, 3);
-    close();
-    settle();
-    await send({ w: "open", id: "1-3", parent: id, kind: "popup", x: 8, y: 9 });
-    expect(popup.place).toHaveBeenCalledWith(expect.objectContaining({ left: 58, top: 69 }));
-    pointer({ phase: "down", clientX: 54, clientY: 66, pointerId: 1, button: 0 });
-    await tick();
-    expect(posted).toContainEqual({ w: "close", id });
-    expect(posted).toContainEqual({ w: "resize", id, width: 80, height: 40 });
-    expect(posted).toContainEqual({ w: "popup-dismiss", id: "1-3" });
-    expect(posted).toContainEqual({ w: "pointer", id, x: 3, y: 4.5, kind: "down", buttons: 1 });
-    await send({ w: "selection", text: "background" });
-    expect(host.writeClipboard).not.toHaveBeenCalled();
-    active = true;
-    await send({ w: "selection", text: "foreground" });
-    expect(host.writeClipboard).toHaveBeenCalledWith("foreground");
-    await send({ w: "destroy", id });
-    expect(host.close).toHaveBeenCalledWith(win);
-  } finally {
-    stop();
-    channel.port2.close();
-  }
+  return {
+    present(value: boolean) {
+      presented = value;
+      frame(42);
+    },
+    due: () => {
+      due();
+    },
+    win,
+    surface,
+    host,
+    popup,
+    posted,
+    send,
+    open: () => send({ w: "open", id, kind: "toplevel", title: "Editor", clientDecorated: true }),
+    close: () => {
+      close();
+    },
+    settle: () => {
+      settle();
+    },
+    pointer: (phase: WaylandPointerSample["phase"], x = 54, y = 66) => {
+      pointer({ phase, clientX: x, clientY: y, pointerId: 1, button: 0 });
+    },
+    active: (value: boolean) => {
+      active = value;
+      activation(value);
+    },
+  };
+}
+test("open mounts the client's decoration mode and Linux identity", async () => {
+  const t = setup();
+  await t.open();
+  expect(t.host.mountToplevel).toHaveBeenCalledWith({
+    app: "linux",
+    instanceKey: "debian-" + id,
+    title: "Editor",
+    clientDecorated: true,
+    hideFromTaskbar: false,
+  });
+});
+test("untitled clients have no task button until a title arrives", async () => {
+  const t = setup();
+  await t.send({ w: "open", id, kind: "toplevel" });
+  expect(t.host.mountToplevel).toHaveBeenCalledWith(
+    expect.objectContaining({ hideFromTaskbar: true }),
+  );
+  await t.send({ w: "title", id, title: "Terminal" });
+  expect(t.win.setTitle).toHaveBeenCalledWith("Terminal");
+  expect(t.host.setTaskButtonHidden).toHaveBeenCalledWith(t.win, false);
+});
+test("frame blits a damage rect and resizes the mounted window", async () => {
+  const t = setup();
+  await t.open();
+  const data = new Uint8ClampedArray(4);
+  await t.send({
+    w: "frame",
+    id,
+    width: 70,
+    height: 35,
+    rects: [{ x: 2, y: 3, w: 1, h: 1, data }],
+  });
+  expect(t.surface.blitPixels).toHaveBeenCalledWith({ width: 1, height: 1, data }, 2, 3);
+  expect(t.surface.setBacking).toHaveBeenCalledWith(70, 35);
+  expect(t.host.setBodySize).toHaveBeenCalledWith(t.win, 70, 35);
+});
+test("close requests guest shutdown", async () => {
+  const t = setup();
+  await t.open();
+  t.close();
+  expect(t.posted).toContainEqual({ w: "close", id });
+});
+test("destroy retires the desktop window", async () => {
+  const t = setup();
+  await t.open();
+  await t.send({ w: "destroy", id });
+  expect(t.host.close).toHaveBeenCalledWith(t.win);
+});
+test("pointer is scaled to local coordinates and exits on leave", async () => {
+  const t = setup();
+  await t.open();
+  t.pointer("down");
+  t.pointer("leave");
+  expect(t.posted).toContainEqual({ w: "pointer", id, x: 3, y: 4.5, kind: "down", buttons: 1 });
+  expect(t.posted).toContainEqual({ w: "leave", id });
+});
+test("settled resize configures the guest", async () => {
+  const t = setup();
+  await t.open();
+  t.settle();
+  expect(t.posted).toContainEqual({ w: "resize", id, width: 80, height: 40 });
+});
+test("popup is positioned relative to its owner and dismisses outside", async () => {
+  const t = setup();
+  await t.open();
+  await t.send({ w: "open", kind: "popup", id: "1-3", parent: id, x: 8, y: 9 });
+  expect(t.popup.place).toHaveBeenCalledWith(expect.objectContaining({ left: 58, top: 69 }));
+  t.pointer("down");
+  expect(t.posted).toContainEqual({ w: "popup-dismiss", id: "1-3" });
+});
+test("guest clipboard requires focus and deactivation clears keyboard focus", async () => {
+  const t = setup();
+  await t.open();
+  await t.send({ w: "selection", text: "background" });
+  expect(t.host.writeClipboard).not.toHaveBeenCalled();
+  t.active(true);
+  await t.send({ w: "selection", text: "foreground" });
+  expect(t.host.writeClipboard).toHaveBeenCalledWith("foreground");
+  t.active(false);
+  expect(t.posted).toContainEqual({ w: "blur", id });
+});
+test("client move follows the captured press", async () => {
+  const t = setup();
+  await t.open();
+  t.pointer("down");
+  await t.send({ w: "move", id });
+  t.pointer("move", 64, 86);
+  expect(t.win.setFrame).toHaveBeenCalledWith({ left: 60, top: 80 });
+});
+
+test("worker canvas commits wait for the renderer and park when presentation stops", async () => {
+  const t = setup();
+  await t.open();
+  await t.send({ w: "frame", id, width: 80, height: 40, rects: [] });
+  expect(t.posted.find((m) => m.w === "bind")).toMatchObject({ w: "bind", id });
+  t.present(true);
+  expect(t.posted.at(-1)).toMatchObject({ w: "presentation", visible: [id], due: [id] });
+  await t.send({ w: "drawn", id });
+  expect(t.surface.committed).toHaveBeenCalledTimes(1);
+  t.present(false);
+  expect(t.posted.at(-1)).toMatchObject({ w: "presentation", visible: [], due: [] });
+  const count = t.posted.length;
+  t.present(false);
+  expect(t.posted).toHaveLength(count);
+  t.due();
+  t.present(true);
+  expect(t.posted.at(-1)).toMatchObject({ w: "presentation", visible: [id], due: [id] });
 });

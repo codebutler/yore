@@ -83,11 +83,11 @@ export async function openRegionalStreetIndex(file: Blob) {
       if (!offset)
         pages.push({ district: new Uint32Array(PAGE), coords: new Float64Array(PAGE * STRIDE) });
       const page = atIndex(pages, pages.length - 1);
-      let district = districtIds.get(row.district);
+      let district = districtIds.get(row.district.toLowerCase());
       if (district === undefined) {
         district = districts.length;
         districts.push(row.district);
-        districtIds.set(row.district, district);
+        districtIds.set(row.district.toLowerCase(), district);
       }
       page.district[offset] = district;
       page.coords.set([row.lon, row.lat, ...row.extent], offset * STRIDE);
@@ -97,7 +97,26 @@ export async function openRegionalStreetIndex(file: Blob) {
   return {
     count: labels.length,
     search(query: string, limit: number): FormerAnswer {
-      const { picked, total } = rankedNameRows(lower, (i) => atIndex(labels, i), query, limit);
+      const comma = query.lastIndexOf(",");
+      const district =
+        comma < 0
+          ? undefined
+          : districtIds.get(
+              query
+                .slice(comma + 1)
+                .trim()
+                .toLowerCase(),
+            );
+      const name = district === undefined ? query : query.slice(0, comma).trim();
+      const { picked, total } = rankedNameRows(
+        lower,
+        (i) => atIndex(labels, i),
+        name,
+        limit,
+        district === undefined
+          ? undefined
+          : (i) => atIndex(pages, Math.floor(i / PAGE)).district[i % PAGE] === district,
+      );
       const hits = picked.map((i) => {
         const page = atIndex(pages, Math.floor(i / PAGE)),
           slot = i % PAGE,
@@ -109,7 +128,7 @@ export async function openRegionalStreetIndex(file: Blob) {
           id: "street:" + district + "|" + label,
           label,
           detail: district,
-          marks: [...(fuzzyMatch(query, label)?.marks ?? [])],
+          marks: [...(fuzzyMatch(name, label)?.marks ?? [])],
           lon: atIndex(page.coords, base),
           lat: atIndex(page.coords, base + 1),
           extent: [

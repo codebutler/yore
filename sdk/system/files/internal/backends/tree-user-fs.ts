@@ -341,7 +341,9 @@ function mainSourceOf(record: Record<string, unknown>): MainSource {
  *  metadata patch did not change content (identity comparison). */
 interface Handed {
   gen: number;
-  fingerprint: string;
+  /** size:mtime when last seen; null right after our own write, when the
+   *  generation alone identifies the bytes (one owner per profile). */
+  fingerprint: string | null;
   size: number;
   /** The main Blob is the live file, which a move or rewrite invalidates. */
   liveBacked: boolean;
@@ -558,7 +560,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     const gen = loc.row?.gen ?? 0;
     const fingerprint = fingerprintOf(loc.entry);
     const known = handed.get(loc.id);
-    if (known && known.gen === gen && known.fingerprint === fingerprint) return known;
+    if (known && known.gen === gen && (known.fingerprint ?? fingerprint) === fingerprint) {
+      known.fingerprint = fingerprint;
+      return known;
+    }
     const main = await readMain(loc.id, loc.path, loc.row, loc.entry);
     const value: Handed = {
       gen,
@@ -1641,29 +1646,25 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         ),
       );
       after.push(async () => {
-        const entry = await tree.stat(homePath(target));
-        if (!entry) {
-          handed.delete(id);
-          return;
-        }
+        // No stat: the generation names what this owner just wrote.
         if (unchanged) {
           if (moved && live.liveBacked) handed.delete(id);
-          else remember(id, { ...live, fingerprint: fingerprintOf(entry), forks: forkValues });
+          else remember(id, { ...live, fingerprint: null, forks: forkValues });
           return;
         }
         let main: string | Blob | undefined = installed?.inline;
-        if (main === undefined && source.content !== "none")
-          main = await presentBlob(
-            await tree.read(homePath(target)),
-            entry.size,
-            source.contentType,
-            { at: "live", id },
-          );
+        let size = installed && !appendable ? installed.blob.size : -1;
+        if (main === undefined && source.content !== "none") {
+          const file = await tree.read(homePath(target));
+          size = file.size;
+          main = await presentBlob(file, size, source.contentType, { at: "live", id });
+        }
+        if (size < 0) size = (await tree.read(homePath(target))).size;
         remember(id, {
           gen: newGen,
-          fingerprint: fingerprintOf(entry),
-          size: entry.size,
-          liveBacked: main instanceof Blob && entry.size > INLINE_BLOB_BYTES,
+          fingerprint: null,
+          size,
+          liveBacked: main instanceof Blob && size > INLINE_BLOB_BYTES,
           main,
           composition: weak(
             appendable || source.content === "blobs"

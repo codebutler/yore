@@ -867,7 +867,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           failure ??= { error };
         }
         // Nothing is cleaned up while a copy is still writing into the stage.
-        while (running.size) await Promise.allSettled([...running]);
+        while (running.size) await Promise.allSettled(running);
         if (failure) throw failure.error;
         return await renameById(rootId, {
           name: dstPath.slice(dstPath.lastIndexOf("/") + 1),

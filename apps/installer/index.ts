@@ -108,7 +108,16 @@ export function create(context: AppFactoryContext) {
         void view.awaitClick({ cancel: "cancel" }).then(() => {
           controller.abort();
         });
-        return { signal: controller.signal };
+        return {
+          signal: controller.signal,
+          beginPublishing() {
+            view.setFooter({
+              back: { enabled: false },
+              next: { enabled: false },
+              cancel: { enabled: false },
+            });
+          },
+        };
       },
 
       progress(loaded: number) {

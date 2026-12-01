@@ -44,7 +44,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/yore-release"
           if [[ "$CUSTOM_DOMAIN" == yore.computer ]]; then
-            sed -i '/^workers_dev/a routes = [{ pattern = "yore.computer", custom_domain = true }]' wrangler.toml
+            sed -i '/^workers_dev/a routes = [{ pattern = "yore.computer/*", zone_name = "yore.computer" }]' wrangler.toml
           fi
           set -o pipefail
           bunx wrangler@4.168.0 deploy | tee deploy.log

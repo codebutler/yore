@@ -19,14 +19,23 @@ import {
 } from "../tiger/codec.ts";
 import { promiseLru } from "../tiger/promise-lru.ts";
 
-export type HistoryLayer = "rail" | "canal" | "steamboat" | "county" | "interstate";
-/** That order is the layer byte, 0..4, in history.bin. */
+export type HistoryLayer =
+  | "rail"
+  | "canal"
+  | "steamboat"
+  | "county"
+  | "interstate"
+  | "station"
+  | "shinkansen";
+/** That order is the layer byte, 0..6, in history.bin. */
 export const HISTORY_LAYERS: readonly HistoryLayer[] = [
   "rail",
   "canal",
   "steamboat",
   "county",
   "interstate",
+  "station",
+  "shinkansen",
 ];
 /** "Never drawn solid" (an Interstate that was only ever under construction). */
 export const NEVER = 9999;
@@ -194,6 +203,13 @@ export function historyFeatureProblem(f: HistoryFeature): string | null {
 
 /** history.bin's bytes. The same features give the same bytes in any order. */
 export function encodeHistory(features: Iterable<HistoryFeature>, deflate: Deflate): Uint8Array {
+  const writer = historyWriter(deflate);
+  for (const feature of features) writer.add(feature);
+  return writer.finish();
+}
+
+/** Incremental encoding for builders whose input is an asynchronous stream. */
+export function historyWriter(deflate: Deflate) {
   interface Cell {
     cx: number;
     cy: number;
@@ -204,7 +220,7 @@ export function encodeHistory(features: Iterable<HistoryFeature>, deflate: Defla
   }
   const cells = new Map<string, Cell>();
   let count = 0;
-  for (const f of features) {
+  function add(f: HistoryFeature): void {
     const what = `${F}: feature ${String(count)}`;
     const li = layerIndex(f.layer, what);
     const problem = historyFeatureProblem(f);
@@ -259,53 +275,56 @@ export function encodeHistory(features: Iterable<HistoryFeature>, deflate: Defla
     count++;
     if (count > 0xffff_ffff) throw new Error(`${F}: more than 2^32 − 1 features`);
   }
-  const sorted = [...cells.values()].sort((a, b) => a.cx - b.cx || a.cy - b.cy);
-  const blocks = sorted.map((c) => {
-    c.records.sort(compareBytes);
-    const w = new ByteWriter();
-    for (const r of c.records) w.bytes(r);
-    return deflate(w.finish());
-  });
+  function finish(): Uint8Array {
+    const sorted = [...cells.values()].sort((a, b) => a.cx - b.cx || a.cy - b.cy);
+    const blocks = sorted.map((c) => {
+      c.records.sort(compareBytes);
+      const w = new ByteWriter();
+      for (const r of c.records) w.bytes(r);
+      return deflate(w.finish());
+    });
 
-  const dir = new ByteWriter().uvarint(sorted.length);
-  let off = HISTORY_HEADER_BYTES;
-  let pcx = 0;
-  let pcy = 0;
-  sorted.forEach((c, ci) => {
-    const len = atIndex(blocks, ci).length;
-    dir
-      .svarint(c.cx - pcx)
-      .svarint(c.cy - pcy)
-      .uvarint(off)
-      .uvarint(len)
-      .uvarint(c.records.length)
-      .u8(c.mask)
-      .svarint(c.box[0] - c.cx * CELL_MICRO)
-      .svarint(c.box[1] - c.cy * CELL_MICRO)
-      .uvarint(c.box[2] - c.box[0])
-      .uvarint(c.box[3] - c.box[1]);
-    pcx = c.cx;
-    pcy = c.cy;
-    off += len;
-  });
-  const dirBlock = deflate(dir.finish());
-  const dirOffset = off;
-  const out = new Uint8Array(dirOffset + dirBlock.length);
-  out.set(writeStreetHeader(HISTORY_MAGIC), 0);
-  const v = new DataView(out.buffer);
-  v.setUint32(12, count, true);
-  HISTORY_LEVELS.forEach(({ q }, i) => {
-    v.setUint32(16 + 4 * i, q, true);
-  });
-  putU64(v, 28, dirOffset);
-  v.setUint32(36, dirBlock.length, true);
-  let at = HISTORY_HEADER_BYTES;
-  for (const b of blocks) {
-    out.set(b, at);
-    at += b.length;
+    const dir = new ByteWriter().uvarint(sorted.length);
+    let off = HISTORY_HEADER_BYTES;
+    let pcx = 0;
+    let pcy = 0;
+    sorted.forEach((c, ci) => {
+      const len = atIndex(blocks, ci).length;
+      dir
+        .svarint(c.cx - pcx)
+        .svarint(c.cy - pcy)
+        .uvarint(off)
+        .uvarint(len)
+        .uvarint(c.records.length)
+        .u8(c.mask)
+        .svarint(c.box[0] - c.cx * CELL_MICRO)
+        .svarint(c.box[1] - c.cy * CELL_MICRO)
+        .uvarint(c.box[2] - c.box[0])
+        .uvarint(c.box[3] - c.box[1]);
+      pcx = c.cx;
+      pcy = c.cy;
+      off += len;
+    });
+    const dirBlock = deflate(dir.finish());
+    const dirOffset = off;
+    const out = new Uint8Array(dirOffset + dirBlock.length);
+    out.set(writeStreetHeader(HISTORY_MAGIC), 0);
+    const v = new DataView(out.buffer);
+    v.setUint32(12, count, true);
+    HISTORY_LEVELS.forEach(({ q }, i) => {
+      v.setUint32(16 + 4 * i, q, true);
+    });
+    putU64(v, 28, dirOffset);
+    v.setUint32(36, dirBlock.length, true);
+    let at = HISTORY_HEADER_BYTES;
+    for (const b of blocks) {
+      out.set(b, at);
+      at += b.length;
+    }
+    out.set(dirBlock, dirOffset);
+    return out;
   }
-  out.set(dirBlock, dirOffset);
-  return out;
+  return { add, finish };
 }
 
 interface DirCell {
@@ -599,6 +618,8 @@ export interface HistoryPlan {
 
 /** The lowest zoom each layer draws at. */
 export const HISTORY_MINZOOM: Readonly<Record<HistoryLayer, number>> = {
+  station: 8,
+  shinkansen: 4,
   interstate: 3,
   rail: 4,
   canal: 4,

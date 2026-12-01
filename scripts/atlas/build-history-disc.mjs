@@ -377,7 +377,7 @@ function assemble(raw, log) {
     history: {
       file: HISTORY_FILE,
       places: PLACES_FILE,
-      layers: [...HISTORY_LAYERS],
+      layers: HISTORY_LAYERS.filter((layer) => layer !== "station" && layer !== "shinkansen"),
       railYears,
       interstateYears,
     },

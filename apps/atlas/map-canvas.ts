@@ -420,7 +420,7 @@ export interface AtlasEngine {
    *  `edition` signal to what is shown; false when cancelled, failed (a
    *  year whose disc cannot be read is then road-less) or superseded by a
    *  later show. Remembers nothing. */
-  showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean>;
+  showChoice(c: MapChoice, opts: { install: boolean; reload?: boolean }): Promise<boolean>;
   /** Shows an edition only when its disc is installed and current (or it is
    *  "base" or the road-less "none"), never installing and never
    *  remembering it; false otherwise. */
@@ -753,9 +753,23 @@ export function mountAtlasEngine(
   }
 
   /** The history layers each history source asks for: none off a year's map. */
+  function selectedHistoryLayers(id: string, region?: string): Set<HistoryLayer | "places"> {
+    if (historyYear === null) return new Set();
+    if (id !== "atlas-japan-history") return region ? new Set() : historyLayersOn(layers);
+    const on = new Set<HistoryLayer>();
+    if (region !== "world") return on;
+    if (layers.japanRail) {
+      on.add("rail");
+      on.add("shinkansen");
+    }
+    if (layers.japanStations) on.add("station");
+    if (layers.japanExpressways) on.add("interstate");
+    if (layers.japanMunicipalities) on.add("county");
+    return on;
+  }
   function syncHistoryLayers(): void {
-    const on = historyYear === null ? new Set<HistoryLayer | "places">() : historyLayersOn(layers);
-    for (const o of data?.overlays ?? []) o.src.setLayers?.(on);
+    for (const o of data?.overlays ?? [])
+      o.src.setLayers?.(selectedHistoryLayers(o.id, data?.region));
     syncPois();
   }
   /** The POI switches and the map's year, for the Places source. */
@@ -771,8 +785,9 @@ export function mountAtlasEngine(
   function syncHistoryPlaces(): void {
     const next = isDisposed()
       ? null
-      : ((data?.overlays ?? []).find((o) => o.src.placesFile !== undefined)?.src.placesFile ??
-        null);
+      : ((data?.overlays ?? []).find(
+          (o) => o.id === "atlas-history" && o.src.placesFile !== undefined,
+        )?.src.placesFile ?? null);
     syncPlaces();
     if (next === historyPlacesSent) return;
     historyPlacesSent = next;
@@ -1532,14 +1547,15 @@ export function mountAtlasEngine(
 
   /** The history disc's half of this draw (history-frame.ts). */
   function composeHistory(d: AtlasData): HistoryFrame {
-    const src = (d.overlays ?? []).find((o) => o.src.history !== undefined)?.src;
+    const id = d.region === "world" ? "atlas-japan-history" : "atlas-history";
+    const src = (d.overlays ?? []).find((o) => o.id === id)?.src;
     const { width: W } = size;
     const z = zoomFor(W, unproject(W, 0)[0] - unproject(0, 0)[0]);
     const t0 = historyDebug ? performance.now() : 0;
     const f = historyFrame({
       view: src?.history ?? null,
       year: historyYear,
-      on: historyLayersOn(layers),
+      on: selectedHistoryLayers(id, d.region),
       project,
       z,
     });
@@ -2506,7 +2522,10 @@ export function mountAtlasEngine(
     if (untrack(() => state.message.get()) === LOADING) state.message.set("");
   }
 
-  async function showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean> {
+  async function showChoice(
+    c: MapChoice,
+    opts: { install: boolean; reload?: boolean },
+  ): Promise<boolean> {
     const mine = ++showTicket;
     await booted;
     // No map at all (the boot load failed): nothing is shown.
@@ -2524,7 +2543,7 @@ export function mountAtlasEngine(
         state.message.set(LOADING);
       } else {
         tdbg("show", JSON.stringify(c), "shown", step.edition);
-        if (step.edition === onMap && data.region === c.region) {
+        if (!opts.reload && step.edition === onMap && data.region === c.region) {
           clearLoading();
           return true;
         }

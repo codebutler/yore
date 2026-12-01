@@ -249,3 +249,13 @@ describe("historyFrame filters and projects in one walk", () => {
     }
   }, 30000);
 });
+
+test("high-speed rail and station dots follow the same service interval at different zooms", () => {
+  const lines = view([batch("shinkansen", 1964, 1970), batch("station", 1964, 1970)], []);
+  const at = (year: number, z: number) => historyFrame(input({ view: lines, year, z }));
+  expect(at(1960, 9).counts.linesDrawn).toBe(0);
+  expect(at(1965, 7).over).toHaveLength(1);
+  expect(at(1965, 7).dots).toEqual([]);
+  expect(at(1965, 9).dots).toHaveLength(1);
+  expect(at(1970, 9).counts.linesDrawn).toBe(0);
+});

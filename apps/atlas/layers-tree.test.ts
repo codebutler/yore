@@ -17,6 +17,10 @@ const allDiscs = (o: OverlayState): Record<DiscId, OverlayState> => ({
   "atlas-terrain": o,
   "atlas-hydro": o,
   "atlas-history": o,
+  "atlas-japan-history": {
+    ...o,
+    status: o.status && { historyLayers: ["rail", "station", "interstate", "county"], ...o.status },
+  },
   "atlas-places": o,
   "atlas-businesses": o,
 });
@@ -70,7 +74,9 @@ describe("the tree's rows", () => {
 
   test("every switch the panel had is a row", () => {
     const ids = rows(
-      layersTree(input({ support: { interstates: true, ferries: true, rail: true } })),
+      layersTree(
+        input({ region: "world", support: { interstates: true, ferries: true, rail: true } }),
+      ),
     );
     for (const key of Object.keys(DEFAULT_LAYERS))
       if (key === "cityLabels") expect(ids.has("cities") && ids.has("towns")).toBe(true);
@@ -304,4 +310,21 @@ test("edition railway visibility is independent of the installed History disc", 
   const historyOff = applyCheck(both, ["rail"], false);
   expect(historyOff.set).toMatchObject({ rail: false });
   expect(historyOff.set.editionRail).toBeUndefined();
+});
+
+test("a checked Japan layer can be restored while its disc is already enabled", () => {
+  const world = input(
+    {
+      region: "world",
+      overlays: allDiscs({
+        on: true,
+        status: { ...current, historyLayers: ["station", "rail", "interstate"] },
+      }),
+    },
+    { japanStations: false },
+  );
+  expect(rows(layersTree(world)).has("japanMunicipalities")).toBe(false);
+  expect(row(world, "japanStations").check).toBe("off");
+  expect(applyCheck(world, ["japanStations"], true).set).toEqual({ japanStations: true });
+  expect(rows(layersTree(input())).has("atlas-japan-history")).toBe(false);
 });

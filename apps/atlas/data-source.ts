@@ -22,7 +22,7 @@ import { worldCities } from "./world-cities.ts";
 import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
-import { readBlob, stat as vfsStat, appDataFolder } from "../../sdk/system/files.ts";
+import { readBlob, stat as vfsStat, isEjectable, appDataFolder } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
 import { openHistorySource, type HistorySource } from "./history-source.ts";
@@ -102,7 +102,35 @@ export interface RoadSource {
   overlay?: never;
 }
 /** A Layers overlay row: a composable streamed layer. */
+export const JAPAN_VOLUME = "/Atlas Japan";
+
+/** A Filer-mounted owner build can contain boundaries, transport, or both. */
+export async function japanHistoryStatus() {
+  const row = { id: "atlas-japan-history", published: false, bytes: 0 };
+  if (isEjectable(JAPAN_VOLUME)) {
+    try {
+      const meta = mapMetadata(await readShard(JAPAN_VOLUME, "/meta.json"));
+      const layers = mapMetadata(meta.history).layers;
+      if (
+        meta.format === "history" &&
+        Array.isArray(layers) &&
+        layers.every((l): l is string => typeof l === "string")
+      )
+        return { ...row, state: "current", historyLayers: layers, unavailableReason: null };
+    } catch (err) {
+      console.warn("atlas: could not read the mounted Japan disc", err);
+    }
+    return {
+      ...row,
+      state: "unavailable",
+      unavailableReason: "The mounted volume has no readable Japan history metadata.",
+    };
+  }
+  return { ...row, state: "unavailable", unavailableReason: "Open the Atlas Japan ISO in Filer." };
+}
+
 export interface OverlaySource {
+  mountedVolume?: string;
   id: string;
   overlay: true;
   label: string;
@@ -131,6 +159,15 @@ export const LAYER_SOURCES: LayerSource[] = [
     sub: "USGS NHD",
     region: "United States",
     provides: ["water", "rivers"],
+  },
+  {
+    id: "atlas-japan-history",
+    mountedVolume: JAPAN_VOLUME,
+    overlay: true,
+    label: "Japan history",
+    sub: "MLIT N03 · N05 · N06",
+    region: "Japan",
+    provides: ["history"],
   },
   {
     id: "atlas-history",
@@ -446,7 +483,9 @@ function setOverlayEnabled(id: string, on: boolean) {
 }
 /** The installed disc's identity (package, installed version, stored .iso), or null when none is installed. */
 async function overlayIdentity(id: string): Promise<string | null> {
-  const file = await vfsStat(isoPathOf(id));
+  const volume = overlayOf(id)?.mountedVolume;
+  if (volume && !isEjectable(volume)) return null;
+  const file = await vfsStat(volume ? volume + "/history.bin" : isoPathOf(id));
   return file ? discIdentityOf(id, file) : null;
 }
 
@@ -459,7 +498,7 @@ async function overlayIdentity(id: string): Promise<string | null> {
 async function openOverlaySource(
   id: string,
 ): Promise<TiledSource | HistorySource | PlacesSource | BusinessesSource> {
-  const base = await ensureDisc(id);
+  const base = overlayOf(id)?.mountedVolume ?? (await ensureDisc(id));
   const meta = mapMetadata(await readShard(base, "/meta.json"));
   if (meta.format === "history") {
     const h = mapMetadata(meta.history);
@@ -509,7 +548,7 @@ export type ReuseOverlay = (id: string) => OverlayRecord | undefined;
 async function attachOverlays(ds: AtlasDataset, reuse?: ReuseOverlay): Promise<AtlasDataset> {
   ds.overlays = [];
   for (const o of OVERLAY_SOURCES) {
-    if (!overlayEnabled(o.id)) continue;
+    if (!overlayEnabled(o.id) || (o.mountedVolume && ds.region !== "world")) continue;
     const disc = await overlayIdentity(o.id);
     const kept = reuse?.(o.id);
     const pick = pickOverlay(kept, disc);

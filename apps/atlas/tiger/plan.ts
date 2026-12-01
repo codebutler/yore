@@ -489,7 +489,11 @@ export function tigerTowns(places: PlacesFile): SearchTown[] {
       state: STATE_FIPS[l.state] ?? l.state,
       lon: l.lon,
       lat: l.lat,
-      ...(county ? { county: countyLabel(l.state, county) } : {}),
+      ...(county
+        ? { county: countyLabel(l.state, county) }
+        : l.county && !STATE_FIPS[l.state]
+          ? { county: l.county }
+          : {}),
       ...(w !== undefined ? { weight: w } : {}),
     };
   });

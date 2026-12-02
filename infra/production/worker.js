@@ -1,5 +1,55 @@
 // Cloudflare serves matching static assets before invoking this handler.
 import largeAssets from "./large-assets.json";
+import { parseRange } from "./range.js";
+
+async function serveLinuxPackage(request, bucket, key, headers) {
+  headers.set(
+    "Access-Control-Expose-Headers",
+    "Content-Range, Accept-Ranges, ETag, Content-Length",
+  );
+  const head = request.method === "HEAD";
+  const rangeHeader = request.headers.get("Range");
+  let object = head || rangeHeader ? await bucket.head(key) : await bucket.get(key);
+  if (!object) return new Response(null, { status: 404, headers });
+
+  let range = parseRange(
+    rangeHeader,
+    request.headers.get("If-Range"),
+    object.httpEtag,
+    object.size,
+  );
+  if (range === "unsatisfiable") {
+    headers.set("Accept-Ranges", "bytes");
+    headers.set("ETag", object.httpEtag);
+    headers.set("Content-Range", "bytes */" + object.size);
+    headers.set("Content-Length", "0");
+    return new Response(null, { status: 416, headers });
+  }
+
+  if (!head && rangeHeader) {
+    object = await bucket.get(key, range ? { range, onlyIf: { etagMatches: object.etag } } : {});
+    if (!object) return new Response(null, { status: 404, headers });
+    // If the object changed after head(), serve the new representation in full.
+    if (!("body" in object)) {
+      range = null;
+      object = await bucket.get(key);
+      if (!object) return new Response(null, { status: 404, headers });
+    }
+  }
+
+  headers.set("Accept-Ranges", "bytes");
+  headers.set("ETag", object.httpEtag);
+  headers.set("Content-Type", object.httpMetadata?.contentType ?? "application/octet-stream");
+  if (key !== "linux-debian/latest.json") {
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  }
+  headers.set("Content-Length", String(range?.length ?? object.size));
+  if (range) {
+    const { offset, length } = range;
+    headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
+  }
+  return new Response(head ? null : object.body, { headers, status: range ? 206 : 200 });
+}
 
 export default {
   async fetch(request, env) {
@@ -20,6 +70,9 @@ export default {
     } catch {
       return new Response(null, { status: 400, headers });
     }
+    if (path.startsWith("/packages/linux-debian/")) {
+      return serveLinuxPackage(request, env.PACKAGES, path.slice("/packages/".length), headers);
+    }
     const file = largeAssets[path];
     if (!file) return new Response(null, { status: 404, headers });
 
@@ -33,22 +86,23 @@ export default {
     }
     headers.set("Content-Length", String(file.size));
     if (request.method === "HEAD") return new Response(null, { headers });
-    let range;
-    const ifRange = request.headers.get("If-Range");
-    const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") || "");
-    if (match && (match[1] || match[2]) && (!ifRange || ifRange === etag)) {
-      const start = match[1] ? Number(match[1]) : Math.max(0, file.size - Number(match[2]));
-      const end = match[1] && match[2] ? Math.min(Number(match[2]), file.size - 1) : file.size - 1;
-      if (start > end) {
-        headers.set("Content-Range", "bytes */" + file.size);
-        headers.set("Content-Length", "0");
-        return new Response(null, { status: 416, headers });
-      }
-      range = { offset: start, length: end - start + 1 };
-      headers.set("Content-Range", `bytes ${start}-${end}/${file.size}`);
+    const range = parseRange(
+      request.headers.get("Range"),
+      request.headers.get("If-Range"),
+      etag,
+      file.size,
+    );
+    if (range === "unsatisfiable") {
+      headers.set("Content-Range", "bytes */" + file.size);
+      headers.set("Content-Length", "0");
+      return new Response(null, { status: 416, headers });
+    }
+    if (range) {
+      const { offset, length } = range;
+      headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${file.size}`);
       headers.set("Content-Length", String(range.length));
     }
-    const object = await env.FILES.get(file.key, { range });
+    const object = await env.FILES.get(file.key, { range: range ?? undefined });
     if (!object) return new Response("Missing release blob", { status: 503 });
     return new Response(object.body, { headers, status: range ? 206 : 200 });
   },

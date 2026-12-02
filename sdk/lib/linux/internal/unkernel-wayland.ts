@@ -21,10 +21,36 @@ interface Popup {
   rect: WaylandRect;
 }
 
+/** A guest X11 menu opened from the desktop tray: where it goes once its
+ * first frame gives its size. */
+interface TrayAnchor {
+  x: number;
+  y: number;
+  /** Set for a submenu: the left edge of the menu it opened from. */
+  parentLeft?: number;
+  clientDecorated: boolean;
+  title: string;
+}
+
+export interface UnkernelWayland {
+  (): void;
+  /**
+   * A guest tray icon was right-clicked at desktop (x, y). Rootless X11
+   * menus reach Wayland as plain toplevels with no position, so the next
+   * compact toplevel within a few seconds is placed there, without a
+   * desktop frame or task button (nix-wasm's compositor does the same).
+   */
+  expectTrayPopup(x: number, y: number): void;
+}
+
+const TRAY_POPUP_MS = 5000;
+const isMenuSized = (width: number, height: number) =>
+  width >= 64 && height >= 48 && width <= 600 && height <= 600;
+
 export function attachUnkernelWayland(
   port: MessagePort,
   host: WaylandWindowHost = waylandWindowHost,
-): () => void {
+): UnkernelWayland {
   const windows = new Map<string, WaylandMountedWindow>();
   const dismissing = new Set<string>();
   const popups = new Map<string, Popup>();
@@ -42,6 +68,51 @@ export function attachUnkernelWayland(
   let cancelFrame: (() => void) | undefined;
   let previousVisible = "";
   let lastPress: { id: string; x: number; y: number } | undefined;
+  let pendingTray: { x: number; y: number; expires: number } | undefined;
+  const anchors = new Map<string, TrayAnchor & { placed: boolean }>();
+  const lastPointer = { x: 0, y: 0 };
+  // The tray hint, or for a submenu the tray menu of the same client the
+  // pointer is in.
+  function claimTrayAnchor(id: string, clientDecorated: boolean, title: string) {
+    if (pendingTray && Date.now() <= pendingTray.expires) {
+      const { x, y } = pendingTray;
+      pendingTray = undefined;
+      return { x, y, clientDecorated, title };
+    }
+    pendingTray = undefined;
+    const client = id.slice(0, id.indexOf("-") + 1);
+    for (const [other, anchor] of [...anchors].reverse()) {
+      const item = windows.get(other);
+      if (!other.startsWith(client) || !anchor.placed || !item) continue;
+      const f = item.window.frame();
+      if (
+        lastPointer.x >= f.left &&
+        lastPointer.x < f.left + f.width &&
+        lastPointer.y >= f.top &&
+        lastPointer.y < f.top + f.height
+      )
+        return {
+          x: f.left + f.width,
+          y: lastPointer.y,
+          parentLeft: f.left,
+          clientDecorated,
+          title,
+        };
+    }
+    return undefined;
+  }
+  function placeTrayPopup(item: WaylandMountedWindow, anchor: TrayAnchor) {
+    const { width, height } = item.window.frame();
+    const area = host.workingArea();
+    const { x, y, parentLeft } = anchor;
+    const left =
+      parentLeft === undefined ? x - 12 : x + width <= area.width ? x : parentLeft - width;
+    const top = parentLeft === undefined ? y - height - 8 : y - 16;
+    item.window.setFrame({
+      left: Math.max(0, Math.min(area.width - width, left)),
+      top: Math.max(0, Math.min(area.height - height, top)),
+    });
+  }
   let grab: { id: string; edges: number; start: WaylandRect; x: number; y: number } | undefined;
   function presentation(time: number) {
     cancelFrame = undefined;
@@ -93,6 +164,7 @@ export function attachUnkernelWayland(
     dismissing.delete(id);
     bindings.delete(id);
     limits.delete(id);
+    anchors.delete(id);
     if (grab?.id === id) grab = undefined;
     const item = windows.get(id);
     if (item) {
@@ -112,6 +184,8 @@ export function attachUnkernelWayland(
   function input(id: string, view: WaylandSurfaceView | WaylandPopupView, rect: () => WaylandRect) {
     let buttons = 0;
     view.onPointer((e) => {
+      lastPointer.x = e.clientX;
+      lastPointer.y = e.clientY;
       const r = rect();
       const backing = windows.get(id)?.surface.backingSize() ?? r;
       const x = ((e.clientX - r.left) * backing.width) / Math.max(1, r.width);
@@ -223,13 +297,15 @@ export function attachUnkernelWayland(
         }
       } else if (!windows.has(id)) {
         if (!windows.size) send({ w: "output", ...host.workingArea() });
+        const anchor = claimTrayAnchor(id, m.clientDecorated ?? false, m.title ?? "");
         const item = await host.mountToplevel({
           app: "linux",
           instanceKey: "debian-" + id,
           title: m.title ?? "",
-          clientDecorated: m.clientDecorated ?? false,
-          hideFromTaskbar: !m.title,
+          clientDecorated: anchor ? true : (m.clientDecorated ?? false),
+          hideFromTaskbar: anchor ? true : !m.title,
         });
+        if (anchor) anchors.set(id, { ...anchor, placed: false });
         const { window: frame, surface } = item;
         if (isClosed()) {
           surface.dispose();
@@ -294,6 +370,11 @@ export function attachUnkernelWayland(
         });
         break;
       case "decoration":
+        if (anchors.has(id)) {
+          const anchor = anchors.get(id);
+          if (anchor) anchor.clientDecorated = m.clientDecorated;
+          break;
+        }
         item?.window.setClientDecorated(m.clientDecorated);
         item?.surface.setDragBlocked(m.clientDecorated);
         break;
@@ -330,7 +411,9 @@ export function attachUnkernelWayland(
       case "title":
         if (item) {
           item.window.setTitle(m.title);
-          host.setTaskButtonHidden(item.window, !m.title);
+          const anchor = anchors.get(id);
+          if (anchor) anchor.title = m.title;
+          else host.setTaskButtonHidden(item.window, !m.title);
         }
         break;
       case "frame": {
@@ -351,6 +434,19 @@ export function attachUnkernelWayland(
           !host.frameState(item.window).maximized
         )
           host.setBodySize(item.window, m.width, m.height);
+        const anchor = anchors.get(id);
+        if (item && anchor && !anchor.placed) {
+          if (isMenuSized(m.width, m.height)) {
+            anchor.placed = true;
+            placeTrayPopup(item, anchor);
+          } else {
+            // Not a menu after all: an ordinary window with its own frame.
+            anchors.delete(id);
+            item.window.setClientDecorated(anchor.clientDecorated);
+            item.surface.setDragBlocked(anchor.clientDecorated);
+            host.setTaskButtonHidden(item.window, !anchor.title);
+          }
+        }
         break;
       }
     }
@@ -363,11 +459,16 @@ export function attachUnkernelWayland(
         console.warn("[linux] Wayland window", err);
       });
   };
-  return () => {
+  const stop = () => {
     closed = true;
     cancelFrame?.();
     port.close();
     for (const id of windows.keys()) destroy(id);
     for (const id of popups.keys()) destroy(id);
   };
+  return Object.assign(stop, {
+    expectTrayPopup(x: number, y: number) {
+      pendingTray = { x, y, expires: Date.now() + TRAY_POPUP_MS };
+    },
+  });
 }

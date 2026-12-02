@@ -8,7 +8,7 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-01 (**Debian apt cache, X11 tray icons and unmapped surfaces**).
+> **Last updated:** 2026-12-01 (**Debian /mnt/yore growth reads and X11 tray menus**).
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
 > The Linux tray reads Debian's live `/usr/share/applications` and launches the selected
@@ -26,8 +26,10 @@
 > Install the Debian `xwayland` package and start a new login shell to pick up its display.
 > A fresh offline image needs cached packages to install Xwayland. Installed X11 apps
 > can run offline from the changes disk. The Debian relay supplies guest-relative
-> popup positions. Its host API has no equivalent of Greenfield’s next-tray-popup
-> anchor for an X11 context menu opened from the desktop tray.
+> popup positions. An X11 tray icon's right-click arms a five-second hint, as
+> Greenfield's next-tray-popup anchor does for nix-wasm: the next compact toplevel
+> opens without a desktop frame or task button just above the click, and one opened
+> while the pointer is in that menu opens beside it as its submenu.
 >
 > The Debian kw layer installs `yorectl`. On boots with `yore.user` or `yore.host`,
 > it sets the uid-1000 account and hostname before login. Runlevel 2 starts reverse 9P
@@ -40,6 +42,11 @@
 > It clicks icons where the X server actually placed them and parks the guest pointer
 > away from the tray. When a Wayland surface is unmapped (wland reports role none),
 > its desktop window or popup closes until the surface has content again.
+> The kernel's 9p metatimeout refresh sets netfs's zero_point to the server's size
+> when a file changed on the host. Before, bytes a host file gained past the size the
+> guest had cached (all of a file first seen empty) read back as zeros.
+> `localStorage["yore.linux.fsDebug"]="1"` logs each `/mnt/yore` request and its
+> answer as `[linux-fs]` lines.
 > The fork commit and bundle checksums are recorded in [SOURCE.md](../vendor/unkernel/SOURCE.md).
 >
 > 2026-11-29. Browser GPU producers can transfer ImageBitmap

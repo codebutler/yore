@@ -236,7 +236,8 @@ export function createUnkernelService(
           audio.stop();
         };
       });
-      startService("Wayland", () => attachUnkernelWayland(engine.ports.wayland));
+      let wayland: ReturnType<typeof attachUnkernelWayland> | undefined;
+      startService("Wayland", () => (wayland = attachUnkernelWayland(engine.ports.wayland)));
       startService("/mnt/yore", () =>
         serveFsOverPort(
           ninePVfs(files),
@@ -281,7 +282,13 @@ export function createUnkernelService(
       const ctl = opts.ctl;
       if (ctl) startService("/Ctl", () => services.serveCtlVsock(device, ctl));
       startService("/Linux", () => services.serveGuestFs(device, { vfs: { mount, unmount } }));
-      startService("guest tray", () => services.serveGuestTray(device));
+      // An X11 tray icon's menu is a rootless toplevel with no position:
+      // the right-click tells the Wayland host where the next one goes.
+      startService("guest tray", () =>
+        services.serveGuestTray(device, undefined, undefined, undefined, (x, y) => {
+          wayland?.expectTrayPopup(x, y);
+        }),
+      );
       for (const cb of activity) cb(null);
       if (version !== image.version) {
         try {

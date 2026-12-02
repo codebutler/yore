@@ -29,6 +29,7 @@ function setup() {
     activate: mock(),
     frame: () => ({ left: 50, top: 60, width: 80, height: 40 }),
     setFrame: mock(),
+    setClientDecorated: mock(),
   };
   let presented = true,
     due = () => {},
@@ -53,6 +54,7 @@ function setup() {
     backingSize: () => ({ width: 60, height: 30 }),
     setBacking: mock(),
     blitPixels: mock(),
+    setDragBlocked: mock(),
     focus: mock(),
     dispose: mock(),
     capturePointer: mock(),
@@ -84,9 +86,11 @@ function setup() {
     postMessage: (msg: PageToWl) => posted.push(msg),
     close: mock(),
   };
-  cleanup.push(
-    attachUnkernelWayland(port as unknown as MessagePort, host as unknown as WaylandWindowHost),
+  const wayland = attachUnkernelWayland(
+    port as unknown as MessagePort,
+    host as unknown as WaylandWindowHost,
   );
+  cleanup.push(wayland);
   async function send(data: WlToPage) {
     port.onmessage({ data });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -99,6 +103,7 @@ function setup() {
     due: () => {
       due();
     },
+    wayland,
     win,
     surface,
     host,
@@ -228,4 +233,59 @@ test("worker canvas commits wait for the renderer and park when presentation sto
   t.due();
   t.present(true);
   expect(t.posted.at(-1)).toMatchObject({ w: "presentation", visible: [id], due: [id] });
+});
+
+const menuFrame = (width: number, height: number, frameId = id) =>
+  ({ w: "frame", id: frameId, width, height, rects: [] }) satisfies WlToPage;
+test("after a tray right-click the next compact toplevel is a frameless menu above the click", async () => {
+  const t = setup();
+  t.wayland.expectTrayPopup(500, 590);
+  await t.send({ w: "open", id, kind: "toplevel", title: "YAD", clientDecorated: false });
+  expect(t.host.mountToplevel).toHaveBeenCalledWith(
+    expect.objectContaining({ clientDecorated: true, hideFromTaskbar: true }),
+  );
+  await t.send(menuFrame(120, 60));
+  // The frame is 80x40 (the mock): 12px left of the click, 8px above it.
+  expect(t.win.setFrame).toHaveBeenCalledWith({ left: 488, top: 542 });
+  // A title never brings back a task button, nor a decoration the frame.
+  await t.send({ w: "title", id, title: "Menu" });
+  await t.send({ w: "decoration", id, clientDecorated: false });
+  expect(t.host.setTaskButtonHidden).not.toHaveBeenCalled();
+  expect(t.win.setClientDecorated).not.toHaveBeenCalled();
+});
+test("a tray hint is used once, and a large first frame gives the window back its frame", async () => {
+  const t = setup();
+  t.wayland.expectTrayPopup(500, 590);
+  await t.send({ w: "open", id, kind: "toplevel", title: "Big", clientDecorated: false });
+  await t.send(menuFrame(1000, 700));
+  expect(t.win.setFrame).not.toHaveBeenCalled();
+  expect(t.win.setClientDecorated).toHaveBeenCalledWith(false);
+  expect(t.host.setTaskButtonHidden).toHaveBeenCalledWith(t.win, false);
+  await t.send({ w: "open", id: "1-3", kind: "toplevel", title: "Next", clientDecorated: false });
+  expect(t.host.mountToplevel).toHaveBeenLastCalledWith(
+    expect.objectContaining({ clientDecorated: false, hideFromTaskbar: false }),
+  );
+});
+test("a toplevel opened while the pointer is in a tray menu is its submenu, beside it", async () => {
+  const t = setup();
+  t.wayland.expectTrayPopup(500, 590);
+  await t.send({ w: "open", id, kind: "toplevel", title: "YAD", clientDecorated: false });
+  await t.send(menuFrame(120, 60));
+  t.pointer("move", 70, 75);
+  await t.send({ w: "open", id: "1-3", kind: "toplevel", title: "YAD", clientDecorated: false });
+  expect(t.host.mountToplevel).toHaveBeenLastCalledWith(
+    expect.objectContaining({ clientDecorated: true, hideFromTaskbar: true }),
+  );
+  await t.send(menuFrame(120, 60, "1-3"));
+  // Beside the parent menu (50..130), 16px above the pointer.
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 130, top: 59 });
+});
+test("without a tray hint a toplevel keeps its own frame and place", async () => {
+  const t = setup();
+  await t.send({ w: "open", id, kind: "toplevel", title: "YAD", clientDecorated: false });
+  await t.send(menuFrame(120, 60));
+  expect(t.host.mountToplevel).toHaveBeenCalledWith(
+    expect.objectContaining({ clientDecorated: false }),
+  );
+  expect(t.win.setFrame).not.toHaveBeenCalled();
 });

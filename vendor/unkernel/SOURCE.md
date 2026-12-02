@@ -3,7 +3,7 @@
 Built from https://github.com/codebutler/unkernel (SDK 0.3.0) and https://github.com/codebutler/wland (0.1.0) with the commits below. See README.md for rebuild instructions.
 
 ```text
-UNKERNEL_REF=c4d7e4e770119aebb9375f2cde19ea2429aef210
+UNKERNEL_REF=c3b6eb2b8f1a0f0527de340ff8b628a9dd452416
 WLAND_REF=002383796c74597894915157484431dd4afdf1f0
 KERNEL_ABI=4
 ```
@@ -19,7 +19,7 @@ c9cc231ed46a169b6a5dadf040dd5e19ecde25152bb0b09ad1ead1425c44075b  dist/_chunks/c
 31144191d1f426a40633952cde4cca66d71a5c77cc34a6741b12bc51e058561e  dist/_chunks/vk-host.mjs
 10fa58e384c1786282a938145f8f36b36bc9b2e70d73c48134b0c0c018afb4e7  dist/_chunks/vk-shader.mjs
 6276436361fea1fee216c3e74e646069e722dcb9819bab9f614ec802b7728ed3  dist/kwvk-naga.wasm
-6db32f4d041b1377d0cdec95690a2b55b7d41fee1446e061147339f9dc3cfc32  dist/unkernel.wasm
+37ffcc33d64acfa18b20e2569bca83d124c8779c7dcdec6f3a859f6cb3a51380  dist/unkernel.wasm
 ab244c6bbd34b22a36a3042b01acb92412d109ef7f6ca61c41abc1b2d8276115  dist/virgl.mjs
 8d0fa5ff9ac7c9360f82fd3d88b530e2d9510076d0d6fef0a7ff2cb344d35979  dist/virgl.wasm
 cdefb320d29cf77ba8729a49bded2b31e165c323d3da24e750d709c8cddccea0  dist/web.d.mts

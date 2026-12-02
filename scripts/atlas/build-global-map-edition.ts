@@ -27,6 +27,7 @@ const editions = {
   },
   gmnz10: {
     region: "new-zealand",
+    unclassifiedOverview: true,
     district: "NZ",
     year: 2007,
     settlementLayers: [],
@@ -161,6 +162,7 @@ buildRegionalDisc(
     year: edition.year,
     volumeLabel: "Atlas " + edition.district + " " + String(edition.year),
     supplier: edition.credit,
+    unclassifiedOverview: "unclassifiedOverview" in edition && edition.unclassifiedOverview,
   },
   records(),
   output,

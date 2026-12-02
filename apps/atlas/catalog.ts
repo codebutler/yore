@@ -548,7 +548,7 @@ const NEW_ZEALAND_EDITIONS = [
     "new-zealand",
     "2007-06-14",
     "ISCGM / Land Information New Zealand",
-    "Attribution required for commercial and non-commercial use.",
+    "Attribution required for commercial and non-commercial use. Global Map of New Zealand © ISCGM / Land Information New Zealand, New Zealand Crown Copyright Reserved",
     "24,161 roads. The source gives no route class for any road. Named built-up areas appear as polygons.",
   ),
 ];

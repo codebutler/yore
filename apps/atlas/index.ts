@@ -17,7 +17,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WindowDocument } from "../../sdk/gui/document.ts";
 import type { ToolkitWindowManifest } from "../../sdk/system/windows/toolkit-context.ts";
 import { kind } from "../../sdk/lib/documents.ts";
-import { readBlob, folder, watch } from "../../sdk/system/files.ts";
+import { readBlob, folder, watch, isEjectable } from "../../sdk/system/files.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
@@ -25,6 +25,7 @@ import {
   japanHistoryStatus,
   JAPAN_BOUNDARIES,
   JAPAN_VOLUME,
+  CSHAPES_VOLUME,
   OVERLAY_SOURCES,
   ROAD_SOURCES,
   discMeta,
@@ -44,6 +45,7 @@ import {
   type AtlasScriptTarget,
 } from "./script-service.ts";
 import { shownRoute } from "./wren.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
 /** Where the pushpins lived before they belonged to trips. */
@@ -121,6 +123,15 @@ export function create(context: AppFactoryContext) {
         }
       : undefined,
   });
+  const politicalDiscMounted = signal(isEjectable(CSHAPES_VOLUME));
+  watch(
+    CSHAPES_VOLUME,
+    ({ kind }) => {
+      if (kind === "mount" || kind === "unmount")
+        politicalDiscMounted.set(isEjectable(CSHAPES_VOLUME));
+    },
+    { signal: life.signal },
+  );
   watch(
     JAPAN_VOLUME,
     ({ kind }) => {
@@ -194,7 +205,7 @@ export function create(context: AppFactoryContext) {
     },
     ready: () => discs.whenLoaded(),
     build: (win, document) => {
-      const view = buildAtlasView(win, { document, discs });
+      const view = buildAtlasView(win, { document, discs, politicalDiscMounted });
       views.set(win, view);
       viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.

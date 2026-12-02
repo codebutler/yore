@@ -1,4 +1,5 @@
 import { atIndex, must } from "./must.ts";
+import type { PoliticalMap } from "./data-source.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
 // map-canvas.ts — Atlas's map engine: the canvas, pan/zoom pointer handling
 // (panning is the only pointer behaviour), the road/tile/overlay renderer,
@@ -432,6 +433,7 @@ export interface AtlasEngine {
   setLayers(values: LayerValues): void;
   /** The year the history layers draw for (the timeline's, live), or null
    *  when the map is not By year: then no history line draws. */
+  setPoliticalMap(map: PoliticalMap | null): void;
   setHistoryYear(year: number | null): void;
   onQuit(): void;
 }
@@ -628,6 +630,7 @@ export function mountAtlasEngine(
   // Which layer groups draw (the Layers panel's switches).
   let layers: LayerValues = { ...DEFAULT_LAYERS };
   // The year the history layers draw for (null: not a year's map).
+  let political: PoliticalMap | null = null;
   let historyYear: number | null = null;
   const historyDebug = storage.getBool("yore.atlas.historyDebug");
   let towns: TownFeature[] = [];
@@ -945,6 +948,7 @@ export function mountAtlasEngine(
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
       // A year's history draws differently: rebuilt, never panned.
       hasHistory(d) ? historyYear : null,
+      political?.year,
       pins,
       annotationsVersion,
       markers,
@@ -1133,12 +1137,15 @@ export function mountAtlasEngine(
     if (d.world && (!landSrc || alpha < 1))
       for (const f of d.world.land) drawRings(f.rings, "land", 0.5);
     if (landSrc && alpha > 0) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5, alpha);
-    if (d.world && (!d.region || layers.stateLines)) {
+    if (!political && d.world && (!d.region || layers.stateLines)) {
       for (const f of d.world.countries) drawRings(f.rings, null, 0.5);
     }
 
     // states (land fill + borders)
     for (const st of d.states) drawRings(st.rings, "land", layers.stateLines ? 1 : 0);
+
+    if (political && (!d.region || layers.stateLines))
+      for (const country of political.countries) drawRings(country.rings, null, 0.8);
 
     // county lines (only on the detailed disc, and only once zoomed in enough
     // to be legible) — thin hairlines under the road network. Historic
@@ -1601,10 +1608,15 @@ export function mountAtlasEngine(
         return;
       cities.push([sx, sy, !!c.cap, String(c.name)]);
     };
+    if (political && layers.cityLabels !== "off") for (const c of political.capitals) add(c);
+    const addBase = (c: TiledCityFeature) => {
+      if (political && "country" in c && c.cap) return;
+      add(c);
+    };
     const major = dataset.tiled ? dataset.tiled.cities : dataset.cities;
-    if (layers.cityLabels !== "off") for (const c of major) add(c);
+    if (layers.cityLabels !== "off") for (const c of major) addBase(c);
     if (layers.cityLabels !== "off" && dataset.tiled && dataset.region)
-      for (const c of dataset.cities) add(c);
+      for (const c of dataset.cities) addBase(c);
     if (layers.cityLabels === "all") {
       const limit = townRankLimit(view.scale);
       for (const t of towns) {
@@ -2737,9 +2749,10 @@ export function mountAtlasEngine(
     const overviewSteps: MapStep[] = [{ op: "fill", ink: "water" }];
     overviewSteps.push({
       op: "rings",
-      rings: ((worldwide && baseMap.world?.countries) || baseMap.states).flatMap((st) =>
-        st.rings.map(flat),
-      ),
+      rings: (
+        (worldwide && (political?.countries ?? baseMap.world?.countries)) ||
+        baseMap.states
+      ).flatMap((st) => st.rings.map(flat)),
       fill: "land",
       width: 0.5,
     });
@@ -2951,6 +2964,12 @@ export function mountAtlasEngine(
     setLayers: (values: LayerValues) => {
       layers = values;
       syncHistoryLayers();
+      draw("other");
+    },
+    setPoliticalMap: (map) => {
+      if (political === map) return;
+      political = map;
+      for (const o of overviews) o.posted = "";
       draw("other");
     },
     setHistoryYear: (year: number | null) => {

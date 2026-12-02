@@ -295,8 +295,15 @@ autosave silently overwrote the other app's save. On the strict head, the
 window vanished, taking the user's unsaved text with it, because the
 replacement was announced as a removal. The fix is to announce a removal
 only when the path is empty. The window now stays, the other app's file
-stands, and Export can still write the unsaved text elsewhere. The one
-remaining gap belongs to the editor: Text only logs that its save failed.
+stands, and Export can still write the unsaved text elsewhere. That left
+one gap in the editor: Text only logged that its save failed. The document
+chrome now says so once, in a notice that stays until it is dismissed. The
+window is marked unsaved, so quitting or closing asks first. For Text, the
+notice offers Save a Copy, a Plain Text export of exactly what is in the
+editor. The harness drives it to a second file and reads back the edited
+text, and the other app's file is left intact. Page's nearest export is a
+web page, which freezes theme colours and is not a Page document, so its
+notice calls it an export and says what it lacks.
 
 Review also found two bugs that a Mac could never show. APFS never reuses
 inode numbers, but ext4 hands a freed number to the next temporary file. A

@@ -79,7 +79,11 @@ async function session(
     launchWith?: Record<string, string | null>;
     /** The optional bindings it is given (the build's choice when absent). */
     bindings?: readonly SingleAppBinding[];
+    /** Volumes that report no birth times. */
     birthless?: boolean;
+    /** What every file panel answers (a Save panel's chosen path), given
+     *  the session's home. */
+    panelAnswer?: (home: string) => string;
   } = {},
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-native-windows-")));
@@ -133,9 +137,12 @@ async function session(
   }
   const panels: NativeFilePanels & { windowHandle(): number } = {
     openFilePanel() {
-      throw new Error("No file panel in this test");
+      if (options.panelAnswer === undefined) throw new Error("No file panel in this test");
     },
-    filePanelStatus: () => ({ state: "cancelled" }),
+    filePanelStatus: () =>
+      options.panelAnswer === undefined
+        ? { state: "cancelled" }
+        : { state: "picked", paths: [options.panelAnswer(home)] },
     cancelFilePanel: () => false,
     // The Trash, a folder of the test's own (when the test asks for one).
     trash: (path: string) => {
@@ -730,6 +737,19 @@ async function twoEditedDrafts(s: Awaited<ReturnType<typeof session>>) {
   await typeIntoNewest(s);
 }
 
+/** The `count`th sheet titled `title`, once it shows, focused. */
+async function promptTitled(s: Awaited<ReturnType<typeof session>>, title: string, count: number) {
+  await until(
+    () => s.recorded.windows.filter((w) => w.title === title).length === count,
+    `${title} prompt ${String(count)}`,
+  );
+  const sheet = s.recorded.windows.filter((w) => w.title === title).at(-1);
+  if (!sheet || sheet.disposed) throw new Error(`no ${title} prompt`);
+  s.recorded.focus(sheet);
+  await Bun.sleep(100);
+  return sheet;
+}
+
 /** The Close Draft sheet the quit has up, once it shows. */
 async function closeDraftPrompt(s: Awaited<ReturnType<typeof session>>, count: number) {
   await until(
@@ -896,39 +916,59 @@ test.skipIf(!onMac)(
 );
 
 test.skipIf(!onMac)(
-  "another app's atomic save of an open document leaves its window and text, and is never overwritten",
+  "another app's atomic save of an open document: the edits stay, the user is told once, and Save a Copy keeps them",
   async () => {
-    const s = await session(undefined, "text", { launchWith: { "letter.txt": "Dear Yore,\n" } });
-    const doc = join(s.home, "Documents", "letter.txt");
-    const failed: string[] = [];
-    const errors = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      failed.push(args.map(String).join(" "));
+    const docs = "Documents";
+    const s = await session(undefined, "text", {
+      launchWith: { "letter.txt": "Dear Yore,\n" },
+      panelAnswer: (home) => join(home, "Documents", "rescued.txt"),
     });
+    const doc = join(s.home, docs, "letter.txt");
+    const copy = join(s.home, docs, "rescued.txt");
+    const notices = spyOn(notifications, "notify");
+    const errors = spyOn(console, "error").mockImplementation(() => {});
     try {
       await until(() => textWindows().length >= 1, "Text's first window");
       const win = textWindows()[0];
       if (!win) throw new Error("no window");
-      // TextEdit-style: a new file renamed over the document, then the user
-      // types into Yore's window before or as the watcher hears it.
-      const temp = join(s.home, "Documents", ".theirs");
+      // TextEdit-style: a new file renamed over the document while it is open.
+      const temp = join(s.home, docs, ".theirs");
       await writeFile(temp, "THEIRS\n");
       renameSync(temp, doc);
       await typeIntoNewest(s);
-      await Bun.sleep(2500);
-      // The other app's save stands: the stale id saves nothing.
+      await until(() => notices.mock.calls.length > 0, "the failed save to be shown");
+      const [text, options, onAction] = notices.mock.calls[0] ?? [];
+      expect(String(text)).toContain("not saved");
+      expect(String(text)).toContain("Save a Copy");
+      expect(options?.actions).toEqual(["Save a Copy…"]);
+      expect(options?.timeout).toBe(0);
+      // The other app's save stands; the window and its edits stay, marked
+      // unsaved; another failed save says nothing new.
       expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
-      expect(
-        failed.some((line) => line.includes("[text] save failed") && line.includes("ENOENT")),
-      ).toBe(true);
-      // The window and its text stay, with Export to write the text elsewhere.
       expect(textWindows()).toHaveLength(1);
       expect(windowSystem(win).frameState().visible).toBe(true);
-      expect(win.commands().some((command) => command.id === "doc.export")).toBe(true);
-      for (const w of textWindows()) setWindowClosePrompt(w, () => Promise.resolve(true));
+      expect(windowSystem(win).frameState().unsaved).toBe(true);
+      await typeIntoNewest(s);
+      await Bun.sleep(1000);
+      expect(notices.mock.calls).toHaveLength(1);
+      // Save a Copy writes the edited text to the path the Save panel gives.
+      onAction?.("Save a Copy…");
+      await until(() => existsSync(copy), "the copy");
+      expect(await readFile(copy, "utf8")).toBe("hellohelloDear Yore,\n");
+      expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
+      // Quitting asks before losing the edits; Cancel keeps the window.
       s.recorded.push(null, 1);
+      press(s, await promptTitled(s, "Unsaved changes", 1), ...ESCAPE);
+      await Bun.sleep(500);
+      expect(s.returned()).toBe(false);
+      expect(textWindows()).toHaveLength(1);
+      s.recorded.push(null, 1);
+      press(s, await promptTitled(s, "Unsaved changes", 2), ...RETURN);
       await until(() => s.returned(), "the app to quit");
       await s.running;
+      expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
     } finally {
+      notices.mockRestore();
       errors.mockRestore();
       await s.dispose();
     }

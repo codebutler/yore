@@ -95,13 +95,29 @@ done
 bun scripts/atlas/build-global-map-edition.ts gmro10 "$dir" "$dir/atlas-romania-2008.iso"
 ```
 
+## Bulgaria 1.0
+
+The [release catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b31a9549510f9f66a63063403d83/metadata.csv) dates gmbg10 to 25 December 2009. Its vectors were generalized from 1:50,000 topographic maps. The catalogue gives no survey date and lists gmbg20 separately on 16 June 2010.
+
+The [pinned national archive](https://github.com/globalmaps/gmbg10/tree/f5775d377108e3e74e220cbb63b0ae6fb017044d) has 246 operational WGS84 PolyLineZ road records. Of these, 127 are primary, 100 secondary and 19 limited access. Their 505 separate parts become 289 primary-drawn and 216 secondary road chains. The road table has no street names.
+
+The disc includes both PointZ population layers: 247 built-up area points (AL020, builtupp) and 4,395 other populated places (AL105, mispopp). All 4,642 name fields contain ASCII text. Repeated names at distinct coordinates retain their own records. Nine named built-up polygons, including Sofia, are separate from the point layers. The archive also contains coastlines, railways, political boundaries and tile references.
+
+Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. The [historical notice](https://github.com/globalmaps/gmbg10/blob/f5775d377108e3e74e220cbb63b0ae6fb017044d/README.md) requires attribution for non-commercial use and directs commercial users to inquire with the agency. The [archived contact](https://github.com/globalmaps/gmbg10/blob/f5775d377108e3e74e220cbb63b0ae6fb017044d/email.png) is acad@cadastre.bg, to the attention of Gloria Djadjeva. Public distribution awaits classification of the intended use and, for commercial use, the agency’s terms.
+
+```sh
+dir=$(mktemp -d)
+base=https://raw.githubusercontent.com/globalmaps/gmbg10/f5775d377108e3e74e220cbb63b0ae6fb017044d
+for layer in roadl builtupp mispopp; do
+  for ext in shp dbf prj; do
+    curl -fL "$base/$layer.$ext" -o "$dir/$layer.$ext" || exit 1
+  done
+done
+bun scripts/atlas/build-global-map-edition.ts gmbg10 "$dir" "$dir/atlas-bulgaria-2009.iso"
+```
+
 ## Remaining Eastern Bloc sources
 
-Each v1 README below requires attribution for non-commercial use. The commercial terms differ.
-
-| Commercial terms in national notice | Remaining v1 sources |
-| --- | --- |
-| Inquire with the national agency | [Bulgaria, 2009](https://github.com/globalmaps/gmbg10) |
-| Commercial use prohibited | [Kazakhstan, 2003](https://github.com/globalmaps/gmkz10), [Kyrgyzstan, 2003](https://github.com/globalmaps/gmkg10), [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) |
+The v1 notices for [Kazakhstan, 2003](https://github.com/globalmaps/gmkz10), [Kyrgyzstan, 2003](https://github.com/globalmaps/gmkg10) and [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) require attribution for non-commercial use and prohibit commercial use.
 
 Each additional edition needs its own release pin, credit, layer checks and installed readback. Serbia, Kosovo and Albania have only later v2 catalogue entries. See the [country inventory](../../../docs/superpowers/specs/2026-11-24-atlas-world-sources.md#1-global-map-in-the-former-eastern-bloc) for releases elsewhere.

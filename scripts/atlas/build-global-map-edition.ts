@@ -14,7 +14,7 @@ const editions = {
     region: "georgia",
     district: "GE",
     year: 2008,
-    settlementPoints: true,
+    settlementLayers: ["builtupp"],
     credit:
       "Global Map of Georgia © ISCGM/National Agency for Public Registry (NAPR) under the Ministry of Justice",
   },
@@ -22,28 +22,36 @@ const editions = {
     region: "azerbaijan",
     district: "AZ",
     year: 2008,
-    settlementPoints: true,
+    settlementLayers: ["builtupp"],
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
+  },
+  gmbg10: {
+    region: "bulgaria",
+    district: "BG",
+    year: 2009,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit:
+      "Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria",
   },
   gmro10: {
     region: "romania",
     district: "RO",
     year: 2008,
-    settlementPoints: true,
+    settlementLayers: ["builtupp"],
     credit: "Global Map of Romania ©ISCGM/ NACLR",
   },
   gmmd10: {
     region: "moldova",
     district: "MD",
     year: 2008,
-    settlementPoints: true,
+    settlementLayers: ["builtupp"],
     credit: "Global Map of Moldova ©ISCGM/ Agency for Land Relations and Cadastre, Moldova",
   },
   gmlv10: {
     region: "latvia",
     district: "LV",
     year: 2006,
-    settlementPoints: false,
+    settlementLayers: [],
     credit: "Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency",
   },
 };
@@ -95,22 +103,25 @@ function* records() {
   }
 }
 function* localities(dir: string): Generator<Locality> {
-  if (!edition.settlementPoints) return;
-  const places = layer(dir, "builtupp", 11);
-  assertFields(places.table, ["nam"], "builtupp");
-  for (const [i, shape] of places.shapes.entries()) {
-    const point = shape.parts[0];
-    const { nam } = places.table.row(i);
-    if (point && typeof nam === "string" && nam && nam !== "UNK")
-      yield {
-        kind: "place",
-        state: edition.district,
-        county: "",
-        code: String(i + 1),
-        name: nam,
-        lon: atIndex(point, 0),
-        lat: atIndex(point, 1),
-      };
+  let offset = 0;
+  for (const name of edition.settlementLayers) {
+    const places = layer(dir, name, 11);
+    assertFields(places.table, ["nam"], name);
+    for (const [i, shape] of places.shapes.entries()) {
+      const point = shape.parts[0];
+      const { nam } = places.table.row(i);
+      if (point && typeof nam === "string" && nam && nam !== "UNK")
+        yield {
+          kind: "place",
+          state: edition.district,
+          county: "",
+          code: String(offset + i + 1),
+          name: nam,
+          lon: atIndex(point, 0),
+          lat: atIndex(point, 1),
+        };
+    }
+    offset += places.table.count;
   }
 }
 buildRegionalDisc(

@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Bulgaria 2009
+
+Choose Bulgaria in Layers for Global Map Bulgaria 1.0, released 25 December 2009. 246 classified road records and 4,642 named places from two point layers. The roads consist of 505 separate line parts. Sofia and eight other cities appear in a separate polygon layer in the source.
+
+Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. Non-commercial use requires attribution. Contact the agency for commercial use.
+
 ## Romania 2008
 
 Choose Romania in Layers for Global Map Romania 1.0, released 18 February 2008. 5,658 roads, including 13 under construction, and 243 named settlement points. The 13 segments under construction are drawn with the other limited-access roads. The archive places Bucharest in a separate polygon layer.

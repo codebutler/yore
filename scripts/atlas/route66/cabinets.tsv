@@ -1,0 +1,256 @@
+cabinet	bytes	install_group_and_member
+ben	1243	Help Files\r66st98.cnt
+ben	40405	Help Files\context.hlp
+ben	474593	Help Files\r66st98.hlp
+ben	174374912	Database Files (Most)\DATA\BNL\data.ida
+ben	151552	Information files\DATA\pushpins.psh
+ben	8257	Information files\DATA\cachel.dat
+ben	146990	Information files\DATA\cachenl.dat
+ben	223232	Information files\DATA\poi.dat
+ben	99346	Information files\DATA\cacheb.dat
+ben	139264	Program DLLs\Ci2dll.dll
+ben	50176	Program DLLs\csh.dll
+ben	1555456	Program Executable Files\r66st98.exe
+ben	33292283	Database Files (More)\DATA\BNL\data.pdl
+ben	33127424	Database Files (Always)\DATA\BNL\data.cid
+europe	1658	ENG\r2000.CNT
+europe	139545	ENG\r2000.HLP
+europe	3660	ENG\readme.txt
+europe	1820	FRE\r2000.CNT
+europe	154764	FRE\R2000.HLP
+europe	4261	FRE\readme.txt
+europe	1658	FIN\r2000.CNT
+europe	139545	FIN\r2000.HLP
+europe	1606	FIN\README.TXT
+europe	1836	ITA\r2000.CNT
+europe	157037	ITA\R2000.HLP
+europe	4306	ITA\README.TXT
+europe	1779	GER\r2000.CNT
+europe	153716	GER\R2000.HLP
+europe	4113	GER\readme.txt
+europe	1779	CZE\r2000.CNT
+europe	153716	CZE\R2000.HLP
+europe	1770	CZE\README.TXT
+europe	1820	SPA\r2000.CNT
+europe	154764	SPA\R2000.HLP
+europe	1800	SPA\README.TXT
+europe	1706	DUT\r2000.CNT
+europe	146482	DUT\R2000.HLP
+europe	3077	DUT\readme.txt
+europe	1658	SWE\r2000.CNT
+europe	139545	SWE\r2000.HLP
+europe	1754	SWE\README.TXT
+europe	1658	NOR\r2000.CNT
+europe	139545	NOR\r2000.HLP
+europe	1781	NOR\README.TXT
+europe	1820	POR\r2000.CNT
+europe	154764	POR\R2000.HLP
+europe	1234	POR\README.TXT
+europe	122880	Location files minimal\eur5rbs.loc
+europe	114688	Location files minimal\pushpins.psh
+europe	155648	Location files minimal\gps.loc
+europe	62513152	Location files minimal\eur5zip.loc
+europe	49987584	Location files minimal\eur5poi.loc
+europe	115	Active link file group\eur5twn.alk
+europe	3043328	Program file group\r2000.exe
+europe	1706	Program file group\help\c2c\dut\r2000.CNT
+europe	146482	Program file group\help\c2c\dut\R2000.HLP
+europe	1658	Program file group\help\c2c\eng\r2000.CNT
+europe	139545	Program file group\help\c2c\eng\r2000.HLP
+europe	1820	Program file group\help\c2c\fre\r2000.CNT
+europe	154764	Program file group\help\c2c\fre\R2000.HLP
+europe	1779	Program file group\help\c2c\ger\r2000.CNT
+europe	153716	Program file group\help\c2c\ger\R2000.HLP
+europe	1836	Program file group\help\c2c\ita\r2000.CNT
+europe	157037	Program file group\help\c2c\ita\R2000.HLP
+europe	1658	DAN\r2000.CNT
+europe	139545	DAN\r2000.HLP
+europe	1687	DAN\README.TXT
+pro	270336	<Support>Hungarian Files\_IsRes.dll
+pro	3446	<Support>Spanish String Tables\StringTable-000a-Spanish.ips
+pro	3280	<Support>Swedish String Tables\StringTable-001d-Swedish.ips
+pro	3436	<Support>Portuguese (Standard) String Tables\StringTable-0816-Portuguese (Standard).ips
+pro	270336	Libraries\crxf_pdf.dll
+pro	180275	Libraries\crxf_rtf.dll
+pro	663609	Libraries\exlate32.dll
+pro	61440	Libraries\ExylogDll.dll
+pro	1706800	Libraries\gdiplus.dll
+pro	1744896	Libraries\og81as.dll
+pro	188416	Libraries\P2smon.dll
+pro	28672	Libraries\u2ddisk.dll
+pro	290816	<Support>English Files\_IsRes.dll
+pro	274432	<Support>Dutch Files\_IsRes.dll
+pro	15850	<Support>Italian OS Independent Files\license.txt
+pro	1276	<Support>Italian OS Independent Files\readme.txt
+pro	14775	<Support>Czech OS Independent Files\license.txt
+pro	1067	<Support>Czech OS Independent Files\README.TXT
+pro	401462	Dependency 9x NT\msvcp60.dll
+pro	278581	Dependency 9x NT\msvcrt.dll
+pro	5201981	Self Registered Libraries\craxdrt.dll
+pro	30793	Self Registered Libraries\crtslv.dll
+pro	509328	Self Registered Libraries\crviewer.dll
+pro	434176	Self Registered Libraries\exportmodeller.dll
+pro	266240	<Support>Finnish Files\_IsRes.dll
+pro	372736	<Support>Non-SelfRegistering\isrt.dll
+pro	1168	<Support>Non-SelfRegistering\default.pal
+pro	7425	<Support>Hungarian OS Independent Files\license.txt
+pro	1024	<Support>Hungarian OS Independent Files\readme.txt
+pro	256793043	Map WEUR8 HD loc\weur8twn.loc
+pro	884736	Program files\r2005.exe
+pro	4247552	Program files\r200x_api.dll
+pro	176128	Program files\ppe.dll
+pro	290816	Program files\r200x_imp.dll
+pro	90112	Program files\r200x_pda.dll
+pro	266240	<Support>Norwegian Files\_IsRes.dll
+pro	7425	<Support>English OS Independent Files\license.txt
+pro	1024	<Support>English OS Independent Files\readme.txt
+pro	278528	<Support>Spanish Files\_IsRes.dll
+pro	68646	<Support>Language Independent Intel 32 Files\bbrd1.bmp
+pro	69632	<Support>Language Independent Intel 32 Files\HSAPI.dll
+pro	139264	<Support>Language Independent Intel 32 Files\Instaide.dll
+pro	8478	<Support>Language Independent Intel 32 Files\logo_on_black.bmp
+pro	8478	<Support>Language Independent Intel 32 Files\logo_on_white.bmp
+pro	47104	<Support>Language Independent Intel 32 Files\MyDLL.dll
+pro	266240	<Support>Swedish Files\_IsRes.dll
+pro	278528	<Support>Portuguese (Standard) Files\_IsRes.dll
+pro	3241	<Support>Danish String Tables\StringTable-0006-Danish.ips
+pro	16478	<Support>Dutch OS Independent Files\license.txt
+pro	1126	<Support>Dutch OS Independent Files\readme.txt
+pro	3384	<Support>German String Tables\StringTable-0007-German.ips
+pro	15210	<Support>Finnish OS Independent Files\license.txt
+pro	951	<Support>Finnish OS Independent Files\README.TXT
+pro	8715	Configuration\rt66b.cfg
+pro	8716	Configuration\rt66usacan8b.cfg
+pro	8715	Configuration\rt66weur8b.cfg
+pro	3645	<Support>French (Standard) String Tables\StringTable-040c-French (Standard).ips
+pro	163840	Map WEUR8 common loc\gps.loc
+pro	106496	Map WEUR8 common loc\pushpins.psh
+pro	15384	<Support>Norwegian OS Independent Files\license.txt
+pro	1092	<Support>Norwegian OS Independent Files\README.TXT
+pro	7281804	Fonts\f000000.dat
+pro	1472596	Fonts\f040802.dat
+pro	1472596	Fonts\f040803.dat
+pro	1472596	Fonts\f040901.dat
+pro	1472596	Fonts\f050600.dat
+pro	1472596	Fonts\f050800.dat
+pro	1472596	Fonts\f050900.dat
+pro	1472596	Fonts\f051000.dat
+pro	1472596	Fonts\f051200.dat
+pro	1472596	Fonts\f060600.dat
+pro	1472596	Fonts\f060700.dat
+pro	1472596	Fonts\f060800.dat
+pro	1472596	Fonts\f060801.dat
+pro	1472596	Fonts\f060802.dat
+pro	15797	<Support>Spanish OS Independent Files\license.txt
+pro	1103	<Support>Spanish OS Independent Files\README.TXT
+pro	15235	<Support>Swedish OS Independent Files\license.txt
+pro	1089	<Support>Swedish OS Independent Files\README.TXT
+pro	15262	<Support>Portuguese (Standard) OS Independent Files\license.txt
+pro	1095	<Support>Portuguese (Standard) OS Independent Files\README.TXT
+pro	1052	Lan DAN\readme.txt
+pro	270336	<Support>Danish Files\_IsRes.dll
+pro	278528	<Support>German Files\_IsRes.dll
+pro	94938	Help files\cze\ROUTE 66 Route 2005.chm
+pro	96328	Help files\dan\ROUTE 66 Route 2005.chm
+pro	94960	Help files\dut\ROUTE 66 Route 2005.chm
+pro	85490	Help files\eng\ROUTE 66 Route 2005.chm
+pro	95970	Help files\fre\ROUTE 66 Route 2005.chm
+pro	96933	Help files\ger\ROUTE 66 Route 2005.chm
+pro	102242	Help files\hun\ROUTE 66 Route 2005.chm
+pro	95804	Help files\ita\ROUTE 66 Route 2005.chm
+pro	97422	Help files\por\ROUTE 66 Route 2005.chm
+pro	96118	Help files\rum\ROUTE 66 Route 2005.chm
+pro	99300	Help files\spa\ROUTE 66 Route 2005.chm
+pro	94157	Help files\swe\ROUTE 66 Route 2005.chm
+pro	69632	Palm libraries\HSAPI.dll
+pro	139264	Palm libraries\Instaide.dll
+pro	126976	Palm libraries\UserData.dll
+pro	278528	<Support>French (Standard) Files\_IsRes.dll
+pro	1024	Lan ENG\readme.txt
+pro	333171	Map WEUR8 HD data files 1\area.toc
+pro	461363116	Map WEUR8 HD data files 1\edge.dat
+pro	458132	Map WEUR8 HD data files 1\edge.toc
+pro	6448022	Map WEUR8 HD data files 1\edgmap.dat
+pro	5	Map WEUR8 HD data files 1\r66.inf
+pro	3643212	Map WEUR8 HD data files 2\chldprnt.dat
+pro	18812639	Map WEUR8 HD data files 2\datt1.dat
+pro	2478866	Map WEUR8 HD data files 2\datt3.dat
+pro	356489	Map WEUR8 HD data files 2\datt9.dat
+pro	167993	Map WEUR8 HD data files 2\datt16.dat
+pro	98304	Map WEUR8 HD data files 2\datxe.dat
+pro	98304	Map WEUR8 HD data files 2\edgctry.ida
+pro	2265443	Map WEUR8 HD data files 2\hints.dat
+pro	13316890	Map WEUR8 HD data files 2\idxoffroute.dat
+pro	8705997	Map WEUR8 HD data files 2\posobj.dat
+pro	3055968	Map WEUR8 HD data files 2\prntchld.dat
+pro	177268313	Map WEUR8 HD data files 2\route.dat
+pro	1322	Lan FRE\readme.txt
+pro	951	Lan FIN\readme.txt
+pro	3250	<Support>Polish String Tables\StringTable-0015-Polish.ips
+pro	1276	Lan ITA\readme.txt
+pro	1195	Lan GER\readme.txt
+pro	15130	<Support>Danish OS Independent Files\license.txt
+pro	1052	<Support>Danish OS Independent Files\README.TXT
+pro	16416	<Support>German OS Independent Files\license.txt
+pro	1195	<Support>German OS Independent Files\readme.txt
+pro	1067	Lan CZE\readme.txt
+pro	0	<Engine>EngineCommonPlaceHolder\IsProBE.tlb
+pro	0	<Engine>EngineCommonPlaceHolder\objectps.dll
+pro	1103	Lan SPA\readme.txt
+pro	16213	<Support>French (Standard) OS Independent Files\license.txt
+pro	1322	<Support>French (Standard) OS Independent Files\readme.txt
+pro	995383	Dependency COM 9x NT\mfc42.dll
+pro	103	Map WEUR8 CD link\area_dat.alk
+pro	103	Map WEUR8 CD link\data_ida.alk
+pro	107	Map WEUR8 CD link\edghnr_dat.alk
+pro	105	Map WEUR8 CD link\names_dat.alk
+pro	107	Map WEUR8 CD link\objedg_dat.alk
+pro	107	Map WEUR8 CD link\objinf_dat.alk
+pro	111	Map WEUR8 CD link\pgonfile_dat.alk
+pro	119	Map WEUR8 CD link\loc\weur8poi_loc.alk
+pro	119	Map WEUR8 CD link\loc\weur8zip_loc.alk
+pro	3488	<Support>Italian String Tables\StringTable-0010-Italian.ips
+pro	3211	<Support>Czech String Tables\StringTable-0005-Czech.ips
+pro	69632	Dependency COM NT\atl.dll
+pro	995384	Dependency COM NT\mfc42u.dll
+pro	1096	Lan POL\readme.txt
+pro	270336	<Support>Polish Files\_IsRes.dll
+pro	1126	Lan DUT\readme.txt
+pro	65503	<Support>Misc Support Files\corecomp.ini
+pro	1089	Lan SWE\readme.txt
+pro	1092	Lan NOR\readme.txt
+pro	3524	<Support>Hungarian String Tables\StringTable-000e-Hungarian.ips
+pro	56576	Palm Viewer\R66Viewer.prc
+pro	1095	Lan POR\readme.txt
+pro	3209	<Support>English String Tables\StringTable-0009-English.ips
+pro	73728	Map WEUR8 HD virgin loc\weur8rbs.loc
+pro	311296	Map WEUR8 HD virgin loc\weur8tmc.loc
+pro	647168	Printing\csl.dat
+pro	464896	Printing\csp.dat
+pro	646656	Printing\cvl.dat
+pro	464384	Printing\cvp.dat
+pro	220672	Printing\ddl.dat
+pro	221696	Printing\ddp.dat
+pro	462848	Printing\sml.dat
+pro	228352	Printing\smle.dat
+pro	380416	Printing\smp.dat
+pro	228352	Printing\smpe.dat
+pro	1175278	Printing\ttl.dat
+pro	457712	Printing\ttle.dat
+pro	1265125	Printing\ttp.dat
+pro	110470	Printing\ttpe.dat
+pro	3428	<Support>Dutch String Tables\StringTable-0013-Dutch.ips
+pro	3199	<Support>Finnish String Tables\StringTable-000b-Finnish.ips
+pro	15804	<Support>Polish OS Independent Files\license.txt
+pro	1096	<Support>Polish OS Independent Files\README.TXT
+pro	274432	<Support>Italian Files\_IsRes.dll
+pro	266240	<Support>Czech Files\_IsRes.dll
+pro	69632	Dependency COM 9x\atl.dll
+pro	3092	<Support>Norwegian String Tables\StringTable-0014-Norwegian.ips
+pro	0	<Engine>Kernel Placeholder\iKernel.dll
+pro	0	<Engine>Kernel Placeholder\Setup.dll
+pro	0	<Engine>Kernel Placeholder\DotNetInstaller.exe
+pro	0	<Engine>Kernel Placeholder\iscript.dll
+pro	0	<Engine>Kernel Placeholder\ctor.dll
+pro	0	<Engine>Kernel Placeholder\iuser.dll
+pro	0	<Engine>Kernel Placeholder\IGDI.dll

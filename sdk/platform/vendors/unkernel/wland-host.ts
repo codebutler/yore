@@ -351,7 +351,12 @@ export async function attachWland(
           const parent = popup ? String(e.conn) + "-" + String(e.root) : undefined;
           surfaces.set(id, parent);
           const origin = popup ? d.views.get(e.root)?.box : undefined;
-          logWayland("open", id, popup ? "popup" : "toplevel", `${String(geom.width)}x${String(geom.height)}`);
+          logWayland(
+            "open",
+            id,
+            popup ? "popup" : "toplevel",
+            `${String(geom.width)}x${String(geom.height)}`,
+          );
           send({
             w: "open",
             id,

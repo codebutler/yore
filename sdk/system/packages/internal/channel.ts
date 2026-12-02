@@ -104,9 +104,8 @@ export async function resolvePackageEntry(
   if (!row.channel) return row;
 
   if (row.kind === "remote-image") {
-    const { resolveDebianImage, DebianImageUnavailableError } = await import(
-      "./linux-debian-channel.ts"
-    );
+    const { resolveDebianImage, DebianImageUnavailableError } =
+      await import("./linux-debian-channel.ts");
     try {
       return { ...row, ...(await resolveDebianImage(deps.fetchImpl)) };
     } catch (error) {

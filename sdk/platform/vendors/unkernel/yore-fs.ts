@@ -65,10 +65,7 @@ export function serveFsOverPort(
   // `[linux-unkernel-fs]`: every /mnt/yore request and its answer (sizes,
   // not bytes), under yore.linux.unkernelDebug or the older, narrower
   // yore.linux.fsDebug. Read once when serving starts.
-  log = unkernelLog(
-    "fs",
-    unkernelDebugEnabled() || readLocalStorage("yore.linux.fsDebug") === "1",
-  ),
+  log = unkernelLog("fs", unkernelDebugEnabled() || readLocalStorage("yore.linux.fsDebug") === "1"),
 ) {
   const handles = new Map<number, { state: State; write: boolean; append: boolean }>();
   const live = new Map<string, State>();

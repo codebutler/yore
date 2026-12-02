@@ -10,6 +10,7 @@ import type {
   VfsRecord,
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { readLocalStorage } from "../../storage.ts";
 
 const limit = 1024 * 1024;
 function fail(code: string): never {
@@ -45,6 +46,14 @@ function type(rec: VfsRecord) {
 function range(n: number) {
   if (!Number.isSafeInteger(n) || n < 0) fail("EIO");
   return n;
+}
+
+function describe(v: unknown): string {
+  if (v instanceof ArrayBuffer) return `${String(v.byteLength)} bytes`;
+  if (v === null || typeof v !== "object") return String(v);
+  return JSON.stringify(v, (_, x: unknown) =>
+    x instanceof Uint8Array ? `${String(x.byteLength)} bytes` : x,
+  );
 }
 
 export function serveFsOverPort(
@@ -355,8 +364,12 @@ export function serveFsOverPort(
         await blocker.done;
       }
       if (stopping) return;
+      // localStorage["yore.linux.fsDebug"]="1": every /mnt/yore request and
+      // its answer, as `[linux-fs]` lines (sizes, not bytes).
+      const debug = readLocalStorage("yore.linux.fsDebug") === "1";
       try {
         const value = await dispatch(q);
+        if (debug) console.debug("[linux-fs]", describe(q), "→", describe(value));
         port.postMessage({ id: q.id, value }, value instanceof ArrayBuffer ? [value] : []);
       } catch (error) {
         const code =
@@ -365,6 +378,7 @@ export function serveFsOverPort(
             : error instanceof Error
               ? (/^(E[A-Z]+):/.exec(error.message)?.[1] ?? "EIO")
               : "EIO";
+        if (debug) console.debug("[linux-fs]", describe(q), "→", code);
         port.postMessage({ id: q.id, code });
       }
     })().finally(() => {

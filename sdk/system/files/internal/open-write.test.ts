@@ -199,6 +199,20 @@ describe("createWriter", () => {
     ).toBe("0123");
   });
 
+  test("size and the stored size agree after write, truncate and a rejected truncate", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    await w.write(new Blob(["0123456789"]));
+    expect([w.size, store.saved?.size]).toEqual([10, 10]);
+    await w.truncate(3);
+    expect([w.size, store.saved?.size]).toEqual([3, 3]);
+    expect(await w.truncate(5).catch((e: unknown) => e)).toBeInstanceOf(RangeError);
+    expect([w.size, store.saved?.size]).toEqual([3, 3]);
+    await w.write(new Uint8Array([65, 66]));
+    expect([w.size, store.saved?.size]).toEqual([5, 5]);
+    await w.close();
+  });
+
   test("write after close rejects", async () => {
     const store = memStore();
     const w = await createWriter("/Home/x.bin", store, { append: false });

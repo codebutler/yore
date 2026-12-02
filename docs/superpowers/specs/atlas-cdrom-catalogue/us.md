@@ -17,6 +17,8 @@ Atlas already has US editions for 1980, 1992, 2000 and 2006 from Census files. M
 
 ## DeLorme
 
+[Street Atlas USA 1.0, 2.0 and Deluxe disc readback](delorme.md) records the actual source credits, checked data layers and edition decision.
+
 | Year | Publisher | Product | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1991 | DeLorme Mapping | Street Atlas USA 1.0 | all US streets | S | TIGER/Line, 1990 Census (R) | 1 CD | | IA [`DeLORME_Street_Atlas_USA_DeLorme_Publishing_1991`](https://archive.org/details/DeLORME_Street_Atlas_USA_DeLorme_Publishing_1991) ✓ 626 MB; IA [`cdrinc_DeLome_Street_Atlas_USA_DeLorme_Mapping_1991`](https://archive.org/details/cdrinc_DeLome_Street_Atlas_USA_DeLorme_Mapping_1991) ✓ 626 MB | | IA, Src |

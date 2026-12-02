@@ -1,0 +1,10 @@
+1_SADLX1.iso
+bytes	ISO path
+45056	Autorun.exe
+587794769	Data/VEC.V
+643101	Data/VEC.VI
+62069	Data/Vec.cov
+1078	SADLX1.ico
+48	autorun.inf
+3055	cd.txt
+196	pdataset.txt

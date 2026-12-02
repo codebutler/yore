@@ -25,6 +25,14 @@ const editions = {
     settlementLayers: ["builtupp"],
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
   },
+  gmjp10: {
+    region: "japan",
+    district: "JP",
+    year: 2000,
+    settlementLayers: ["popp"],
+    credit:
+      "Global Map of Japan ©ISCGM/GSI, Japan. Adapted by Atlas from GSI’s national road and settlement files (https://www.gsi.go.jp/kankyochiri/gm_japan_e.html).",
+  },
   gmnz10: {
     region: "new-zealand",
     unclassifiedOverview: true,
@@ -94,7 +102,12 @@ if (!match || !directory || !output)
   );
 const [release, edition] = match;
 const pins = readFileSync(new URL(`./global-map/${release}.sha256`, import.meta.url), "utf8");
-function layer(dir: string, name: string, type: 11 | 13) {
+const japaneseExport = release === "gmjp10";
+// The two matching GSI ArcInfo exports both declare geographic WGS84 in decimal degrees.
+// Only the pinned Japanese shapefiles lack .prj sidecars.
+const japanesePrj =
+  'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]';
+function layer(dir: string, name: string, type: 1 | 3 | 11 | 13) {
   function file(ext: string) {
     const filename = name + "." + ext;
     const bytes = readFileSync(join(dir, filename));
@@ -107,7 +120,7 @@ function layer(dir: string, name: string, type: 11 | 13) {
     {
       shp: file("shp"),
       dbf: file("dbf"),
-      prj: file("prj").toString("utf8"),
+      prj: japaneseExport ? japanesePrj : file("prj").toString("utf8"),
       cpg: release === "gmmd10" ? "ISO-8859-2" : null,
     },
     { accept: [type], what: name, datums: ["WGS84"] },
@@ -116,11 +129,15 @@ function layer(dir: string, name: string, type: 11 | 13) {
   return result;
 }
 
-const roads = layer(directory, "roadl", 13);
-assertFields(roads.table, ["rtt"], "roadl");
+const roadLayer = japaneseExport ? "transl" : "roadl";
+const routeType = japaneseExport ? "RTT" : "rtt";
+const roads = layer(directory, roadLayer, japaneseExport ? 3 : 13);
+assertFields(roads.table, japaneseExport ? [routeType, "F_CODE"] : [routeType], roadLayer);
 function* records() {
   for (const [i, shape] of roads.shapes.entries()) {
-    const { rtt } = roads.table.row(i);
+    const row = roads.table.row(i);
+    if (japaneseExport && row.F_CODE !== "AP030") continue;
+    const rtt = row[routeType];
     for (const part of shape.parts) {
       const points = [];
       for (let j = 0; j < part.length; j += 2)
@@ -137,11 +154,12 @@ function* records() {
 function* localities(dir: string): Generator<Locality> {
   let offset = 0;
   for (const name of edition.settlementLayers) {
-    const places = layer(dir, name, 11);
-    assertFields(places.table, ["nam"], name);
+    const places = layer(dir, name, japaneseExport ? 1 : 11);
+    const nameField = japaneseExport ? "NAM" : "nam";
+    assertFields(places.table, [nameField], name);
     for (const [i, shape] of places.shapes.entries()) {
       const point = shape.parts[0];
-      const { nam } = places.table.row(i);
+      const nam = places.table.row(i)[nameField];
       if (point && typeof nam === "string" && nam && nam !== "UNK")
         yield {
           kind: "place",

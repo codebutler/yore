@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Japan 2000
+
+Choose Japan in Layers for Global Map Japan 1.0, released 28 November 2000. 55,004 operational roads. The original transport layer also contains rail lines and tunnels. Named settlements come from the population point layer. Atlas indexes all 3,284 settlement records. Roads have no street names, addresses or routing. The separate historical overlays show MLIT’s rail, expressway and municipal records.
+
+Global Map of Japan ©ISCGM/GSI, Japan. Atlas adapted the [GSI source](https://www.gsi.go.jp/kankyochiri/gm_japan_e.html) by selecting the roads and settlements and converting them to the Atlas disc format. GSI’s content terms require attribution and identification of edits.
+
 ## New Zealand 2007
 
 Choose New Zealand in Layers for Global Map New Zealand 1.0, released 14 June 2007. 24,161 roads. The source gives no route class for any road. Named built-up areas appear as polygons. The disc draws the road lines as Other roads. Atlas supplies the base city labels.

@@ -73,9 +73,9 @@ describe("readShp", () => {
   });
 });
 
-test("PointZ and PolyLineZ keep XY and validate their trailing ordinates", () => {
+test("Point, PointZ and PolyLineZ keep XY and validate their record lengths", () => {
   const line = writeShp(3, [{ parts: [f(40, 42, 41, 43)] }]);
-  function record(type: 11 | 13, bodyLength: number) {
+  function record(type: 1 | 11 | 13, bodyLength: number) {
     const bytes = new Uint8Array(108 + bodyLength);
     bytes.set(line.subarray(0, Math.min(bytes.length, line.length)));
     const view = new DataView(bytes.buffer);
@@ -85,16 +85,21 @@ test("PointZ and PolyLineZ keep XY and validate their trailing ordinates", () =>
     view.setInt32(108, type, true);
     return bytes;
   }
-  const read = (bytes: Uint8Array, type: 11 | 13) =>
+  const read = (bytes: Uint8Array, type: 1 | 11 | 13) =>
     readShp(bytes, { accept: [type], what: "global-map" }).records[0]?.parts[0];
-  for (const size of [28, 36]) {
-    const point = record(11, size);
+  for (const [type, size] of [
+    [1, 20],
+    [11, 28],
+    [11, 36],
+  ] as const) {
+    const point = record(type, size);
     const view = new DataView(point.buffer);
     view.setFloat64(112, 44.8, true);
     view.setFloat64(120, 41.7, true);
-    expect(read(point, 11)).toEqual(f(44.8, 41.7));
+    expect(read(point, type)).toEqual(f(44.8, 41.7));
   }
   for (const size of [112, 144]) expect(read(record(13, size), 13)).toEqual(f(40, 42, 41, 43));
+  expect(() => read(record(1, 28), 1)).toThrow(/invalid point length/);
   expect(() => read(record(11, 20), 11)).toThrow(/invalid point length/);
   expect(() => read(record(13, 80), 13)).toThrow(/invalid PolyLineZ length/);
 });

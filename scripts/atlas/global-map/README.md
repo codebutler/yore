@@ -193,3 +193,23 @@ for ext in shp dbf prj; do
 done
 bun scripts/atlas/build-global-map-edition.ts gmnz10 "$dir" "$dir/atlas-new-zealand-2007.iso"
 ```
+
+## Japan 1.0
+
+GSI and ISCGM released Global Map Japan 1.0 on 28 November 2000. GSI completed it in June. The current download page retains the v1 rasters. GSI's archived March 2003 table lists the original ArcView transportation lines and settlement points alongside their ArcInfo exports. Both ZIPs contain October 2001 conversion timestamps and match the sizes in the 2003 table. The v1.1 update revised the roads through December 2005. [Release catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b31a9549510f9f66a63063403d83/metadata.csv) · [GSI account of the two releases](https://www.gsi.go.jp/common/000045516.pdf#page=6) · [2003 download table](https://web.archive.org/web/20030319143352/http://www1.gsi.go.jp/geowww/globalmap-gsi/download/index.html)
+
+The 2D transportation file contains 78,591 single-part lines. Atlas selects the 55,004 AP030 roads, all marked operational. The 44,591 primary and 5,186 limited-access roads draw as primary, and the 5,227 secondary roads draw as secondary. The source also has 22,113 railroad and 1,474 tunnel records. The point table supplies 3,284 AL020 settlements with ASCII names. The shapefiles lack projection sidecars. Both corresponding ArcInfo exports declare geographic WGS84, decimal degrees and zero shifts. Atlas uses that declaration only for the four hash-pinned Japanese input files. [Transport ArcInfo export](https://web.archive.org/web/20060304082822id_/http://www1.gsi.go.jp/geowww/globalmap-gsi/download/transnet.zip) · [Population ArcInfo export](https://web.archive.org/web/20060304083157id_/http://www1.gsi.go.jp/geowww/globalmap-gsi/download/poppnt.zip)
+
+Global Map of Japan ©ISCGM/GSI, Japan. Atlas selected and converted the roads and settlement points. GSI's technical-materials register identifies *Global Map Japan (version 1.0)*, D1 no. 459, under use rule 2. The register lists it in fiscal 2006. Rule 2 permits commercial use under the GSI content terms. The shipped metadata and Help identify GSI, the source URL and Atlas's edits. The archived ISCGM national row gives the credit and marks both use columns for attribution. [Register](https://www.gsi.go.jp/REPORT/TECHNICAL/gsigijutsu5.htm) · [Rule 2](https://www.gsi.go.jp/REPORT/TECHNICAL/technical.html) · [GSI terms](https://www.gsi.go.jp/ENGLISH/page_e30286.html) · [ISCGM national notice](https://web.archive.org/web/20160114050815/https://www.iscgm.org/gmd/)
+
+Build from GSI's archived shapefiles:
+
+```sh
+dir=$(mktemp -d)
+base=http://www1.gsi.go.jp/geowww/globalmap-gsi/download
+curl -fL "https://web.archive.org/web/20060304083213id_/$base/transl.zip" -o "$dir/transl.zip"
+curl -fL "https://web.archive.org/web/20060304083113id_/$base/popp.zip" -o "$dir/popp.zip"
+unzip -q "$dir/transl.zip" -d "$dir"
+unzip -q "$dir/popp.zip" -d "$dir"
+bun scripts/atlas/build-global-map-edition.ts gmjp10 "$dir" "$dir/atlas-japan-2000.iso"
+```

@@ -379,6 +379,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas BG 2009",
   },
+  "atlas-japan-2000": {
+    pkgId: "atlas-japan-2000",
+    title: "Atlas Japan 2000",
+    isoName: "atlas-japan-2000.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-japan-2000/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas JP 2000",
+  },
   "atlas-new-zealand-2007": {
     pkgId: "atlas-new-zealand-2007",
     title: "Atlas New Zealand 2007",

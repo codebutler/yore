@@ -6,15 +6,16 @@
 // carry — versions, sessions, aliases, mounts, Yore-only folders — rejects
 // with ENOTSUP.
 //
-// Ids are `real:<device>:<inode>`, so a document keeps its identity when
-// Finder renames or moves it (pathFor asks the host where the inode is now).
-// A save replaces the inode (atomic temp + rename), so the first id a path was
-// given stays its id: a save re-points that id at the new inode instead of
-// minting another, and records it in the private records
+// Ids are `real:<device>:<inode>:<birth>`, so a document keeps its identity
+// when Finder renames or moves it (pathFor asks the host where the inode is
+// now), and a later file given the same inode number is never taken for it.
+// (A volume that reports no birth times gets `real:<device>:<inode>-<session>`
+// instead: nothing there can tell the two apart once the session ends.)
+// A save replaces the inode (atomic temp + rename), so the first id a path
+// was given stays its id: a save re-points that id at the new inode instead
+// of minting another, and records it in the private records
 // (real-file-records.ts) so it is the document's id in the next session and
-// in every other app too. A Yore attribute on the file repeats it where the
-// volume keeps attributes; the records stay the authority (a copy carries
-// the attribute too).
+// in every other app too, wherever the file is certainly the same one.
 //
 // Records: a directory is `{ type: "folder" }`, a file `{ type: "file", mime,
 // size, modifiedAt }`, plus `body` (its text) when a stat or read finds it
@@ -82,18 +83,16 @@ function join(parent: string, name: string): string {
 /** The Yore attribute holding a file's Yore-only fields (icon, desktop
  *  position, creator, …) as JSON, where the volume keeps attributes. */
 const STORED_FIELDS = "attrs";
-/** The Yore attribute repeating a file's persisted id. */
-const IDENTITY = "id";
-/** What an id Yore gives a real file looks like. */
-const ID_FORMAT = /^real:\d+:\d+(?:~\d+)?$/;
-/** An id that names the inode the file had when it was given. */
-const INODE_ID = /^real:(\d+):(\d+)$/;
+/** An id that names the inode the file had when it was given, and its birth
+ *  time in microseconds where the host reports one — or, where it reports
+ *  none, the session that gave it (nothing else can tell the file from a
+ *  later one given the same number). */
+const INODE_ID = /^real:(\d+):(\d+)(?::(\d+)|-([a-z0-9]+))?$/;
 /**
  * The Yore-only fields a real file may carry, each checked by type. An
  * attribute can arrive with a file from anywhere (an archive, a copy from
  * another machine), so only display fields are read from one: nothing that
- * chooses an app, an alias target or bytes. (The `id` attribute is read only
- * to corroborate what Yore's own records say; see `claimedByAttribute`.)
+ * chooses an app, an alias target, bytes or identity.
  */
 const STORED_FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
   icon: (value) => typeof value === "string" && /^px-[a-z0-9-]+$/.test(value),
@@ -118,8 +117,11 @@ function errorCode(error: unknown): unknown {
   return typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
 }
 
-function inodeKey(stat: Pick<RealStat, "device" | "inode">): string {
-  return `${String(stat.device)}:${String(stat.inode)}`;
+/** A file's inode, and its birth time to the microsecond where the host
+ *  reports one: what tells it from a later file given the same number. */
+function inodeKey(stat: Pick<RealStat, "device" | "inode" | "createdAt">): string {
+  const born = stat.createdAt === undefined ? "" : `:${String(Math.round(stat.createdAt * 1000))}`;
+  return `${String(stat.device)}:${String(stat.inode)}${born}`;
 }
 
 /** The bytes a record being written to `path` stands for. */
@@ -224,6 +226,9 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
    *  fields live in the records. */
   const noAttributes = new Set<number>();
   const useAttributes = (device: number) => attributes !== null && !noAttributes.has(device);
+  /** This session's mark on the ids of files whose volume reports no birth
+   *  times: such an id names its file only for this session. */
+  const sessionTag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
   // ── Identity ─────────────────────────────────────────────────────────
   // canonical: inode → the id of the file now at that inode, once this
@@ -232,7 +237,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   // are this session's; a persisted id is adopted into them from the records
   // the first time its file is looked at.
   const canonical = new Map<string, string>();
-  const current = new Map<string, { device: number; inode: number }>();
+  const current = new Map<string, Pick<RealStat, "device" | "inode" | "createdAt">>();
   // Ids of files this backend removed: they name nothing any more, even if
   // the host gives their inode number to a new file.
   const gone = new Set<string>();
@@ -290,22 +295,54 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   }
 
   // ── Records ──────────────────────────────────────────────────────────
-  /** Whether `record` describes the file `stat` describes: the same inode,
-   *  born at the same time where both say. A remount changes a volume's
-   *  device number; the birth time then confirms it is the same file. */
-  function describes(record: RealFileRecord, stat: RealStat): boolean {
+  // An id is only given back to a file that is certainly the one it was
+  // given to. Across sessions that means the same inode, born at the same
+  // time. A document deleted while no Yore app ran, and a new file at its
+  // path or with its inode number, are different files; an atomic save made
+  // by another app in the meantime cannot be told apart from that, so it
+  // leaves the old id naming nothing and the file gets an id of its own.
+  // Where a volume reports no birth times nothing is certain once the
+  // session that saw a file ends, so a saved id is not found again there.
+  // Within a session the inode and the watcher decide, as they always have.
+
+  /** Whether `record` is likely the file `stat` describes: the same inode,
+   *  born at the same time where both say, else on the same device. Enough
+   *  for display fields; never for identity. */
+  function likely(record: RealFileRecord, stat: RealStat): boolean {
     if (record.inode !== stat.inode) return false;
     const born = stat.createdAt ?? null;
     if (record.createdAt !== null && born !== null) return record.createdAt === born;
     return record.device === stat.device;
   }
 
-  /** The record of the file `stat` describes at `path`. */
+  /** Whether `record` is certainly the file `stat` describes: the same inode,
+   *  born at the same time (a remount changes only the device number). */
+  function certainly(record: RealFileRecord, stat: RealStat): boolean {
+    return (
+      record.inode === stat.inode &&
+      record.createdAt !== null &&
+      stat.createdAt !== undefined &&
+      record.createdAt === stat.createdAt
+    );
+  }
+
+  /** The record of the file at `path`, for its display fields. */
   function recordOf(path: string, stat: RealStat): RealFileRecord | null {
     const held = records.at(stat.device, stat.inode);
-    if (held) return describes(held, stat) ? held : null;
+    if (held) return likely(held, stat) ? held : null;
     // A remounted volume: the device number moved; the path and birth did not.
-    return records.atPath(path).find((r) => r.device !== stat.device && describes(r, stat)) ?? null;
+    return records.atPath(path).find((r) => r.device !== stat.device && certainly(r, stat)) ?? null;
+  }
+
+  /** The record whose id the file at `path` certainly holds. */
+  function identityOf(path: string, stat: RealStat): RealFileRecord | null {
+    const held = records.at(stat.device, stat.inode);
+    if (held) return held.id !== null && certainly(held, stat) ? held : null;
+    return (
+      records
+        .atPath(path)
+        .find((r) => r.id !== null && r.device !== stat.device && certainly(r, stat)) ?? null
+    );
   }
 
   function recordFor(
@@ -318,26 +355,22 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     return { device: stat.device, inode: stat.inode, createdAt, path, id, fields };
   }
 
-  /** Where the file a record describes is now, or null when it is gone. */
+  /** Where the file a record certainly describes is now, or null. */
   async function holderOf(
     record: RealFileRecord,
   ): Promise<{ path: string; stat: RealStat } | null> {
+    if (record.createdAt === null) return null;
     const found = await ops.pathOfInode(record.device, record.inode);
     if (found !== null) {
       const path = normalize(found);
       const stat = await ops.stat(path);
-      if (stat && describes(record, stat)) return { path, stat };
+      if (stat && certainly(record, stat)) return { path, stat };
     }
     // A remount moved the device number: look where it was.
     const stat = await ops.stat(record.path);
-    if (stat && stat.device !== record.device && describes(record, stat))
+    if (stat && stat.device !== record.device && certainly(record, stat))
       return { path: record.path, stat };
     return null;
-  }
-
-  /** The id the records give the file `stat` describes, if it holds one. */
-  function persistedId(path: string, stat: RealStat): string | null {
-    return recordOf(path, stat)?.id ?? null;
   }
 
   /** The Yore-only fields stored for the file at `path`: in its Yore
@@ -393,20 +426,14 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     );
   }
 
-  /** Records that the file at `path` is the document `id`, before a save
-   *  replaces its inode: if the save is cut short, the next session finds the
-   *  replacement where the document was. Returns the record. */
-  async function persistIdentity(path: string, stat: RealStat, id: string) {
+  /** Records that the file at `path` is the document `id` before a save
+   *  replaces its inode; the save moves the record to the replacement.
+   *  Returns the record. */
+  function persistIdentity(path: string, stat: RealStat, id: string): RealFileRecord {
     const record = recordOf(path, stat);
     if (record?.id === id && record.path === path) return record;
     const next = recordFor(path, stat, id, record?.fields ?? null);
     records.put(next);
-    // The file repeats it, so a save by another app that keeps attributes
-    // keeps it too. The records hold it either way: a refusal is no failure.
-    if (attributes && useAttributes(stat.device))
-      await attributes.set(path, IDENTITY, new TextEncoder().encode(id)).catch((error: unknown) => {
-        if (errorCode(error) === "ENOTSUP") noAttributes.add(stat.device);
-      });
     return next;
   }
 
@@ -423,20 +450,30 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     unclaimed.delete(path);
   }
 
-  function idFor(stat: RealStat): string {
+  /** The id of the file at `path`: the one this session gave it, the one
+   *  its record certainly gives it, or its inode's own. */
+  function idFor(stat: RealStat, path: string): string {
     const key = inodeKey(stat);
     const held = canonical.get(key);
     if (held !== undefined) return held;
-    const own = `real:${key}`;
+    if (unclaimed.get(path) !== key) {
+      const persisted = identityOf(path, stat)?.id ?? null;
+      if (persisted !== null) {
+        repoint(persisted, stat);
+        return persisted;
+      }
+      unclaimed.set(path, key);
+    }
+    const own = stat.createdAt === undefined ? `real:${key}-${sessionTag}` : `real:${key}`;
     const holds = (id: string) => {
       if (gone.has(id)) return false;
       const holder = records.byId(id);
-      return !holder || (holder.device === stat.device && describes(holder, stat));
+      return !holder || (holder.device === stat.device && certainly(holder, stat));
     };
     if (holds(own)) return own;
     // A document kept this inode's id when a save moved it to a new inode, or
-    // the file this backend removed had it: this file is a later one given
-    // the same inode number.
+    // the file this backend removed had it, or a record may name this file
+    // and cannot be sure: this file gets an id of its own.
     for (let n = 1; ; n++) {
       const salted = `${own}~${String(n)}`;
       if (!holds(salted)) continue;
@@ -449,85 +486,43 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   function repoint(id: string, stat: RealStat): void {
     const old = current.get(id) ?? inodeOfId(id);
     if (old && canonical.get(inodeKey(old)) === id) canonical.delete(inodeKey(old));
-    const key = inodeKey(stat);
     gone.delete(id);
     // Kept even when the id is the inode's own: a document back at its first
     // inode number (a host that gives numbers out again) is still the
     // document, whatever the records say about where it was.
-    current.set(id, { device: stat.device, inode: stat.inode });
-    canonical.set(key, id);
+    current.set(id, { device: stat.device, inode: stat.inode, createdAt: stat.createdAt });
+    canonical.set(inodeKey(stat), id);
   }
 
-  function inodeOfId(id: string): { device: number; inode: number } | null {
+  /** The inode an id was made from, with its birth time where it says. */
+  function inodeOfId(id: string): Pick<RealStat, "device" | "inode" | "createdAt"> | null {
     const match = INODE_ID.exec(id);
     if (!match) return null;
-    return { device: Number(match[1]), inode: Number(match[2]) };
-  }
-
-  /** Gives the file at `path` the persisted id it holds, if any: its
-   *  record's, or — when the document it replaced, or was copied from, is
-   *  gone — the id of the document it took the place of. Reads only. */
-  async function adopt(path: string, stat: RealStat): Promise<void> {
-    const key = inodeKey(stat);
-    if (canonical.has(key) || unclaimed.get(path) === key) return;
-    const record = recordOf(path, stat);
-    if (record) {
-      if (record.id !== null) repoint(record.id, stat);
-      else unclaimed.set(path, key);
-      return;
-    }
-    if (stat.kind === "file") {
-      const id = (await replacedAt(path, stat)) ?? (await claimedByAttribute(path, stat));
-      if (id !== null) {
-        repoint(id, stat);
-        return;
-      }
-    }
-    unclaimed.set(path, key);
-  }
-
-  /** A persisted id whose file was last at `path` and is gone: this file
-   *  replaced it there (another app's atomic save, or a save of this
-   *  backend's cut short before its record moved). */
-  async function replacedAt(path: string, stat: RealStat): Promise<string | null> {
-    for (const record of records.atPath(path)) {
-      if (record.id === null || describes(record, stat)) continue;
-      if (await holderOf(record)) continue; // it moved away and lives on
-      return record.id;
-    }
-    return null;
-  }
-
-  /** The persisted id the file's Yore attribute names, when the file may
-   *  hold it: the records know the id, and the file holding it is gone with
-   *  nothing else at its last path. Otherwise the file is a copy (Finder and
-   *  `cp` carry attributes) or the attribute came from elsewhere. */
-  async function claimedByAttribute(path: string, stat: RealStat): Promise<string | null> {
-    if (!attributes || !useAttributes(stat.device)) return null;
-    let value: Uint8Array | null;
-    try {
-      value = await attributes.get(path, IDENTITY);
-    } catch (error) {
-      if (errorCode(error) === "ENOTSUP") noAttributes.add(stat.device);
-      return null;
-    }
-    const id = value ? new TextDecoder().decode(value) : "";
-    if (!ID_FORMAT.test(id)) return null;
-    const record = records.byId(id);
-    if (!record || (await holderOf(record))) return null;
-    if (record.path !== path && (await ops.stat(record.path))) return null;
-    return id;
+    const born = match[3];
+    // Another session's id for a file with no birth time, or one with
+    // neither: nothing says the file at that number now is the same one.
+    if (born === undefined && match[4] !== sessionTag) return null;
+    return {
+      device: Number(match[1]),
+      inode: Number(match[2]),
+      ...(born === undefined ? {} : { createdAt: Number(born) / 1000 }),
+    };
   }
 
   /** Where the file an id names is, by its inode: the inode this session saw
-   *  it at, the one its record names, or the one in the id itself. Null when
-   *  that file is gone. */
+   *  it at, the one its record certainly names, or the one in the id itself
+   *  (born when the id says). Null when that file is gone. */
   async function pathOfId(id: string): Promise<string | null> {
     if (gone.has(id)) return null;
     const held = current.get(id);
     if (held) {
-      const path = await ops.pathOfInode(held.device, held.inode);
-      if (path !== null) return normalize(path);
+      const found = await ops.pathOfInode(held.device, held.inode);
+      if (found !== null) {
+        const path = normalize(found);
+        const stat = await ops.stat(path);
+        // A number given out again is another file, where birth times say so.
+        if (stat && inodeKey(stat) === inodeKey(held)) return path;
+      }
     }
     const record = records.byId(id);
     if (record) {
@@ -539,46 +534,44 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (held) return null;
     const inode = inodeOfId(id);
     if (!inode) return null;
+    // An id with no birth time is sure of its file only while this session
+    // knows the file.
+    if (inode.createdAt === undefined && !seen.has(id)) return null;
     const found = await ops.pathOfInode(inode.device, inode.inode);
     if (found === null) return null;
     const path = normalize(found);
-    // The inode is another document's now.
     const stat = await ops.stat(path);
-    if (!stat) return null;
-    const claimed = canonical.get(inodeKey(stat)) ?? persistedId(path, stat);
+    if (!stat || inodeKey(stat) !== inodeKey(inode)) return null;
+    // The inode is another document's now.
+    const claimed = canonical.get(inodeKey(stat)) ?? recordOf(path, stat)?.id ?? null;
     return claimed === null || claimed === id ? path : null;
   }
 
   /** Where the id's file is: where its inode is, or — when that inode has no
    *  path because another app saved the file atomically (a new inode renamed
-   *  over it) — the file now at the path the id was last known at, which is
-   *  adopted as the same document. That is what the watcher concludes when it
-   *  hears the save; a save, read or stat must not wait for it (FSEvents
-   *  latency), nor fail for good where the folder cannot be watched. In a
-   *  new session the last path is the record's. (classify keeps asking
-   *  `pathOfId`: a null answer is how it tells a replaced or removed file.) */
+   *  over it) while this session runs — the file now at the path the id was
+   *  last known at, which is adopted as the same document. That is what the
+   *  watcher concludes when it hears the save; a save, read or stat must not
+   *  wait for it (FSEvents latency), nor fail for good where the folder
+   *  cannot be watched. (classify keeps asking `pathOfId`: a null answer is
+   *  how it tells a replaced or removed file.) */
   async function resolvePath(id: string): Promise<string | null> {
     const path = await pathOfId(id);
     if (path !== null) return path;
     if (gone.has(id)) return null;
     const last = seen.get(id);
-    const places = new Set<string>();
-    if (last && !last.folder) places.add(last.path);
-    const recorded = records.byId(id)?.path;
-    if (recorded !== undefined) places.add(recorded);
-    for (const place of places) {
-      const info = await ops.stat(place);
-      if (!info || info.kind === "directory") continue;
-      const claimed = persistedId(place, info);
-      if (claimed !== null && claimed !== id) continue;
-      const other = idFor(info);
-      if (other !== id && seen.get(other)?.path === place) seen.delete(other);
-      // The signature stays the one last seen: the watcher still reports the
-      // outside change when it hears it.
-      repoint(id, info);
-      return place;
-    }
-    return null;
+    if (!last || last.folder) return null;
+    const info = await ops.stat(last.path);
+    if (!info || info.kind === "directory") return null;
+    // Certainly another document.
+    const claimed = identityOf(last.path, info)?.id ?? null;
+    if (claimed !== null && claimed !== id) return null;
+    const other = idFor(info, last.path);
+    if (other !== id && seen.get(other)?.path === last.path) seen.delete(other);
+    // The signature stays the one last seen: the watcher still reports the
+    // outside change when it hears it.
+    repoint(id, info);
+    return last.path;
   }
 
   async function requirePath(id: string): Promise<string> {
@@ -588,8 +581,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   }
 
   async function entryFor(path: string, stat: RealStat): Promise<FileEntry> {
-    await adopt(path, stat);
-    const id = idFor(stat);
+    const id = idFor(stat, path);
     if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
     const writable = await ops.isWritable(path);
@@ -765,14 +757,13 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       return;
     }
     unclaimed.delete(path);
-    await adopt(path, info);
-    let id = idFor(info);
+    let id = idFor(info, path);
     const known = seen.get(id);
     if (known && known.path !== path) {
       notifyMove(known.path, path, id, info);
       return;
     }
-    if (!known) {
+    if (!known && identityOf(path, info) === null) {
       // A new inode where a file this backend knows was: another app saved
       // it atomically. If that file's inode has no path any more, this is
       // the same document, and keeps its id.
@@ -877,19 +868,18 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   async function writeBytes(path: string, bytes: Uint8Array, keep?: string): Promise<FileEntry> {
     const before = await ops.stat(path);
     if (before?.kind === "directory") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
-    if (before) await adopt(path, before);
-    const id = keep ?? (before ? idFor(before) : null);
+    const id = keep ?? (before ? idFor(before, path) : null);
     // The document keeps its id across the replacement, in this session and
     // the next: recorded first, then moved to the new inode.
-    const record = before && id !== null ? await persistIdentity(path, before, id) : null;
+    const record = before && id !== null ? persistIdentity(path, before, id) : null;
     await ops.write(path, bytes);
     const after = await ops.stat(path);
     if (!after) throw notFound(path);
     unclaimed.delete(path);
     if (id) repoint(id, after);
-    if (record && !describes(record, after))
+    if (record && before && inodeKey(after) !== inodeKey(before))
       records.put(recordFor(path, after, record.id, record.fields));
-    track(idFor(after), path, after);
+    track(idFor(after, path), path, after);
     const entry = await entryFor(path, after);
     dropUrl(entry.id);
     notify(path, { id: entry.id });
@@ -955,7 +945,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!info) throw notFound(path);
     const entry = await entryFor(path, info);
     if (!existed) {
-      track(idFor(info), path, info);
+      track(idFor(info, path), path, info);
       notify(path, { id: entry.id });
     }
     return entry;
@@ -983,8 +973,9 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const changed = async () => {
       const info = await ops.stat(path);
       if (!info) return;
-      track(idFor(info), path, info);
-      notify(path, { id: idFor(info) });
+      const id = idFor(info, path);
+      track(id, path, info);
+      notify(path, { id });
     };
     return {
       path,
@@ -1031,7 +1022,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     to = normalize(to);
     const info = await ops.stat(from);
     if (!info) throw notFound(from);
-    await adopt(from, info);
+    idFor(info, from); // the id it holds, which the move reports
     const replaced = await ops.stat(to);
     await ops.move(from, to);
     // What the move replaced is gone (a case-only rename replaces nothing).
@@ -1042,7 +1033,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     unclaimed.delete(to);
     const moved = await ops.stat(to);
     if (!moved) throw notFound(to);
-    notifyMove(from, to, idFor(moved), moved);
+    notifyMove(from, to, idFor(moved, to), moved);
     return entryFor(to, moved);
   }
 
@@ -1056,9 +1047,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     } else await ops.copy(from, to);
     const copied = await ops.stat(to);
     if (!copied) throw notFound(to);
-    // A copy is a new file: never the original's id (whatever the host
-    // copied), but its Yore-only fields.
-    if (attributes) await attributes.remove(to, IDENTITY).catch(() => undefined);
+    // A copy is a new file, with the original's Yore-only fields.
     const fields = await storedFields(from, info);
     if (Object.keys(fields).length) await storeFields(to, copied, fields as FileRecord);
   }
@@ -1070,7 +1059,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     await copyInto(from, to);
     const copied = await ops.stat(to);
     if (!copied) throw notFound(to);
-    track(idFor(copied), to, copied);
+    track(idFor(copied, to), to, copied);
     const entry = await entryFor(to, copied);
     notify(to, { id: entry.id });
     return entry;
@@ -1087,8 +1076,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     path = normalize(path);
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
-    await adopt(path, info);
-    const id = idFor(info);
+    const id = idFor(info, path);
     await removeTree(path, info);
     gone.add(id);
     dropUrl(id);
@@ -1143,8 +1131,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!panels) throw unsupported("Move to Trash without the host's file panels");
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
-    await adopt(path, info);
-    const id = idFor(info);
+    const id = idFor(info, path);
     const trashed = await panels.trash(path);
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));

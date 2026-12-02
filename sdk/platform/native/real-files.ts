@@ -140,9 +140,9 @@ export function bunRealFileOperations(
           // (chown first: it may clear set-id bits the chmod restores.)
           await chown(temp, before.uid, before.gid).catch(() => undefined);
           await chmod(temp, before.mode & 0o7777);
-          // The document keeps its Yore attributes (its identity among
-          // them) across the replacement. A failure stops the save: the
-          // original stays, rather than losing them silently.
+          // The document keeps its Yore attributes across the
+          // replacement. A failure stops the save: the original stays,
+          // rather than losing them silently.
           if (attributes) await copyYoreAttributes(attributes, target, temp);
         }
         await rename(temp, target);

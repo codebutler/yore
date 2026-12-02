@@ -6,15 +6,13 @@
 // time where the host reports one, and holds:
 // - `id`: the document identity persisted for it. A save replaces a file's
 //   inode, so a document that must keep its id across saves (and across
-//   restarts) has it recorded here; the record moves to each new inode.
-//   This store is the authority on which file holds a persisted id. A Yore
-//   attribute on the file may repeat it, but a file can arrive carrying any
-//   attribute (a copy, an archive), so the attribute only ever corroborates.
+//   restarts) has it recorded here; the record moves to each new inode. An
+//   id is given back only to the same inode born at the same time: never by
+//   path, and never by an attribute, which a copy or a download can carry.
 // - `fields`: the Yore display fields (icon, desktop position) of a file on a
 //   volume that keeps no attributes.
 // - `path`: where the file was last known to be, for finding it again when
-//   its inode is gone (another app saved it atomically) or its volume's
-//   device number changed (a remount).
+//   its volume's device number changed (a remount).
 //
 // Several standalone apps share one store at once, each from its own process,
 // so the shipped store is SQLite in WAL mode with a busy timeout

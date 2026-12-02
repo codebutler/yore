@@ -232,28 +232,41 @@ calls at all, because the ScriptC build has no `dlopen`. The private
 fallback was therefore the path that actually ships. Several apps run at
 once, each in its own process, so the records went into one shared SQLite
 file, `Yore/files.sqlite3`, in WAL mode next to the settings and identity
-stores. A record names a file by device and inode, checked by birth time.
-It follows the document to each new inode and also remembers the last path.
-That path is how the next session finds a document that another app saved
-atomically while no Yore app was running.
+stores. A record names a file by device and inode, checked by birth time,
+and follows the document to each new inode.
 
-That made the attribute's role awkward. Finder's Duplicate and `cp` copy
-extended attributes, so a copy carries the same id as its original. An
-attribute can also arrive inside a download. The records are now the
-authority, and the attribute only corroborates them. A file may claim the
-id its attribute names only if the records issued that id, the file holding
-it is gone, and nothing else sits at that file's last path. A copy made
-while the document still exists gets its own id. A forged attribute gets
-nothing.
+The first version was too generous, and three rounds of review took it
+apart. The records also kept each document's last path. When a document's
+inode was gone, the next session gave its id to whatever file now sat at
+that path, on the theory that another app had saved it atomically. Copies
+that carried the id attribute could claim it too, once the original was
+gone. Review asked what happens when the user deletes a document while no
+Yore app is running and then makes an unrelated file with the same name.
+The new file inherited the old id. Any stale write by that id would have
+overwritten it. A differing birth time showed the file had changed, and the
+id was handed over anyway. Eight regression tests, run on a fake volume
+that chooses its own inode numbers and birth times, failed on the head that
+review saw.
 
-Review then found two bugs that a Mac could never show. APFS never reuses
+The rule is now that an id goes back only to a file that is certainly the
+one it was given to: the same inode, born at the same moment. Path,
+attribute and "nothing else claims it" are not evidence. An atomic save by
+another app while Yore was closed looks exactly like a delete and a
+recreate, so it now leaves the old id naming nothing, and the file gets a
+new id. A new id is safe where a wrong one is not. Ordinary ids carry the
+birth time as well (`real:<device>:<inode>:<birth>`), so an inode number
+that is given out again never matches an old id. Some volumes report no
+birth time. On those an id carries the session that issued it instead, so
+it stops naming anything once that session ends. A session can still
+follow a document by watching it, as it always has.
+
+Review also found two bugs that a Mac could never show. APFS never reuses
 inode numbers, but ext4 hands a freed number to the next temporary file. A
-document replaced onto the very inode number its id came from was being
-given a salted `~1` id, because the session dropped "this id is this
-inode's own" and then believed the stale record. The fix keeps that
-mapping. The second bug was a broken `files.sqlite3`, which would have
+document saved back onto the inode number its id came from was being given
+a salted `~1` id, because the session had forgotten that the id belonged to
+that inode. The second bug was a broken `files.sqlite3`, which would have
 failed every save and every listing in every app. Identity is now best
-effort: records that cannot be read or written leave ids to last for the
+effort: records that cannot be read or written leave ids lasting for the
 session, as they did before. Storing display fields still reports its
 failure, so nothing is ever said to be stored when it was not.
 
@@ -278,3 +291,6 @@ failure, so nothing is ever said to be stored when it was not.
 - **A metadata store is a dependency of every read.** Decide up front what a
   failing store costs. Here the answer was session-only ids, not a failed
   save.
+- **An identity rule must prefer forgetting to guessing.** A path or an
+  attribute is a hint. When the hint is wrong, a write meant for one file
+  lands on another.

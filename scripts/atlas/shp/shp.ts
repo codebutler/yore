@@ -1,4 +1,4 @@
-// Strict ESRI shapefile (.shp) reader: PolyLine (3) and Polygon (5) records,
+// Strict ESRI shapefile (.shp) reader: PointZ (11), PolyLine (3), PolyLineZ (13) and Polygon (5) records,
 // plus null records. The .shx is ignored; records are walked in order and
 // must be numbered 1, 2, 3 … (the same numbers the DBF's messages use for its
 // rows, row i being record i+1). The whole file is one Uint8Array (see dbf.ts's
@@ -6,7 +6,7 @@
 // Each caller names the shape types it accepts, so a file of another kind
 // fails the build with its source named. Pure and headless.
 
-export type ShapeType = 3 | 5;
+export type ShapeType = 3 | 5 | 11 | 13;
 /** Each part is flat x,y pairs in the file's units; a null record has no parts. */
 export interface ShpRecord {
   readonly parts: readonly Float64Array[];
@@ -64,6 +64,12 @@ export function readShp(
     const rtype = dv.getInt32(start, true);
     if (rtype === 0) {
       records.push({ parts: [] });
+    } else if (type === 11 && rtype === 11) {
+      if (length !== 28 && length !== 36)
+        throw new Error(`${what}: invalid point length at record ${String(n)}`);
+      records.push({
+        parts: [Float64Array.of(dv.getFloat64(start + 4, true), dv.getFloat64(start + 12, true))],
+      });
     } else {
       if (rtype !== type)
         throw new Error(
@@ -77,6 +83,13 @@ export function readShp(
         throw new Error(
           `${what}: record ${String(n)} truncated (${String(numParts)} parts, ${String(numPoints)} points in ${String(length)} bytes)`,
         );
+      if (type === 13) {
+        // PolyLineZ has a required Z range and array and an optional M section.
+        const section = 16 + numPoints * 8;
+        const withZ = 44 + numParts * 4 + numPoints * 16 + section;
+        if (length !== withZ && length !== withZ + section)
+          throw new Error(`${what}: invalid PolyLineZ length at record ${String(n)}`);
+      }
       const idx: number[] = [];
       for (let p = 0; p < numParts; p++) idx.push(dv.getInt32(start + 44 + p * 4, true));
       if (numParts > 0 && idx[0] !== 0)

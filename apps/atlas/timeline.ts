@@ -15,6 +15,7 @@ export interface EditionCard {
   heading: string;
   /** What the cursor's own year is when it is not the edition in effect's. */
   cursor: string | null;
+  sourceNotice?: string;
   supports: string | null;
   size: string | null;
   action: "Install" | "Update" | null;
@@ -159,9 +160,14 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   else if (!exact && missing) cursor = `${missing.label}. ${missing.reason}`;
   else if (!exact && spec) cursor = `${String(c.year)} — no edition that year${showing}`;
 
+  const source = spec ?? exact;
+  const notice = source?.licence
+    ? { sourceNotice: [source.source, source.released, source.licence].filter(Boolean).join(" · ") }
+    : {};
   if (!spec) {
     const first = editions.find((e) => published(e.id)) ?? editions[0];
     return {
+      ...notice,
       heading:
         exactUnpublished && exact.region
           ? `${exact.label} — ${exact.source} (${exact.publisher})`
@@ -188,6 +194,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   const directions =
     st && (st.state === "current" || st.state === "stale") ? st.directions : undefined;
   return {
+    ...notice,
     heading: st?.builtFrom
       ? `${spec.label} — ${st.builtFrom}`
       : `${spec.label} — ${spec.source} (${spec.publisher})`,

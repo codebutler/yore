@@ -39,6 +39,7 @@ export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  georgia: { label: "Georgia", bounds: [39.9, 41, 46.9, 43.7] },
   netherlands: { label: "Netherlands", bounds: [3.2, 50.7, 7.3, 53.6] },
   europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
 } as const;
@@ -61,6 +62,7 @@ export interface EditionSpec {
   readonly publisher: string;
   /** The release date, from the release's own documentation; null until read. */
   readonly released: string | null;
+  readonly licence?: string;
   /** The datum the source was filed in. */
   readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93";
   readonly routable: boolean;
@@ -461,6 +463,28 @@ const NETHERLANDS_EDITIONS: readonly EditionSpec[] = [1997, 2006, 2016, 2026].ma
       : null,
   mapLabel: "Netherlands " + String(year),
 }));
+const GEORGIA_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "georgia",
+    id: "atlas-georgia-2008",
+    year: 2008,
+    label: "Georgia 2008",
+    kind: "regional",
+    source: "Global Map Georgia 1.0",
+    publisher: "ISCGM / NAPR",
+    released: "2008-01-18",
+    licence: "Attribution required. Report commercial use to NAPR.",
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Georgia",
+    note: "Road classes and named settlements at 1:1 million.",
+    noDirections: "Global Map supplies unnamed roads without routing or address data.",
+    mapLabel: "Georgia 2008",
+  },
+];
 const WORLD_EDITIONS: readonly EditionSpec[] = [
   {
     region: "world",
@@ -489,6 +513,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     world: WORLD_EDITIONS,
     europe: EUROPE_EDITIONS,
     france: FRANCE_EDITIONS,
+    georgia: GEORGIA_EDITIONS,
     netherlands: NETHERLANDS_EDITIONS,
   }[region];
 }
@@ -500,6 +525,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...ALTERNATE_EDITIONS,
     ...EUROPE_EDITIONS,
     ...FRANCE_EDITIONS,
+    ...GEORGIA_EDITIONS,
     ...NETHERLANDS_EDITIONS,
     ...WORLD_EDITIONS,
   ].sort((a, b) => a.year - b.year),

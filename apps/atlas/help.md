@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Georgia 2008
+
+Choose Georgia in Layers for Global Map Georgia 1.0, released 18 January 2008. Road classes and named settlements at 1:1 million. Global Map supplies unnamed roads without routing or address data.
+
+Global Map of Georgia © ISCGM/National Agency for Public Registry (NAPR) under the Ministry of Justice. Attribution is required for all use. Commercial users must also report use to NAPR.
+
 ## Netherlands street editions
 
 Choose Netherlands in Layers for the 1997, 2006, 2016 and 2026 NWB-Wegen maps from Rijkswaterstaat. Find accepts a street and town such as **Damrak, Amsterdam** and house numbers where the source supplies ranges.

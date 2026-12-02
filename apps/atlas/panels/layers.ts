@@ -145,6 +145,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
           c.onMap,
           c.overlays,
           c.note,
+          c.sourceNotice ?? null,
         ]
           .filter((l): l is string => l !== null && l !== "")
           .join("\n");
@@ -322,9 +323,13 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     storage.set(OPEN_KEY, JSON.stringify(next));
   });
 
-  const note = new Text("Checking a grey row opens Setup. The arrows step through the years.")
-    .size(13)
-    .foreground(foregroundColor(0.6));
+  const note = new Text().size(13).foreground(foregroundColor(0.6));
+  effect(() => {
+    note.text(
+      card.get().sourceNotice ??
+        "Checking a grey row opens Setup. The arrows step through the years.",
+    );
+  });
   return new Box().flexCol().gap(8).p(8).grow().minH(0).children([regionRow, mapRow, tree, note]);
 }
 

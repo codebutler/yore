@@ -301,8 +301,9 @@ test("a folder copy that meets a new destination or a failure leaves no stage an
       await new Promise((resolve) => setTimeout(resolve, 30));
       // Nothing was written after the copy gave up.
       expect(probe.log.slice(settledAt).filter((line) => line.startsWith("start"))).toEqual([]);
-      // The stage went only once every write into it had ended.
-      const removal = probe.log.findIndex((line) => line.startsWith("remove home/.copy-"));
+      // The stage went only once every write into it had ended. (A failed
+      // create also removes its own file inside it, earlier.)
+      const removal = probe.log.findIndex((line) => /^remove home\/\.copy-[^/]+$/.test(line));
       expect(removal).toBeGreaterThan(-1);
       let lastEnd = -1;
       probe.log.forEach((line, at) => {

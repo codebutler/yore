@@ -5,14 +5,7 @@
 // handle is open at a time.
 
 import type { OpfsWriteReply, OpfsWriteRequest } from "./opfs-write-protocol.ts";
-
-interface SyncAccessHandle {
-  getSize(): number;
-  truncate(size: number): void;
-  write(buffer: Uint8Array, options: { at: number }): number;
-  flush(): void;
-  close(): void;
-}
+import { writeThrough, type SyncAccessHandle } from "./opfs-sync-write.ts";
 
 type SyncFileHandle = FileSystemFileHandle & {
   createSyncAccessHandle?: () => Promise<SyncAccessHandle>;
@@ -38,26 +31,7 @@ async function open(path: readonly string[], create: boolean): Promise<SyncAcces
 }
 
 async function write(path: readonly string[], data: Blob, append: boolean) {
-  const access = await open(path, true);
-  try {
-    let at = append ? access.getSize() : 0;
-    if (!append) access.truncate(0);
-    const reader = data.stream().getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      let offset = 0;
-      while (offset < value.length) {
-        const written = access.write(value.subarray(offset), { at: at + offset });
-        if (written <= 0) throw new Error("OPFS write made no progress");
-        offset += written;
-      }
-      at += value.length;
-    }
-    access.flush();
-  } finally {
-    access.close();
-  }
+  await writeThrough(await open(path, true), data, append);
 }
 
 async function truncate(path: readonly string[], size: number) {

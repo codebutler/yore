@@ -358,6 +358,49 @@ file. Checking the path told us what was there a moment ago; checking the
 descriptor tells us what we actually opened. Both return null for a FIFO in
 under two milliseconds.
 
+## Running out of room for real
+
+Every quota failure the tree storage had been tested against was simulated.
+The in-memory byte tree refuses a write that would not fit before it writes
+anything. A real browser does not. Chrome's DevTools can give one origin a
+small quota (`Storage.overrideQuotaForOrigin`), and the browser then enforces
+it itself, so the qualification filled a disposable profile until writes
+failed and injected nothing. One driver held the DevTools session for the
+whole run, because the override ends with the session. It also reapplied
+the quota before navigating after a browser restart, so the reopened desktop
+booted still out of room. `navigator.storage.estimate()` kept reporting the
+real 10.7 GB quota throughout; only the writes knew.
+
+Most of it held. A failed overwrite left the old text and its id. A failed
+Setup download left the installed disc, its receipt and its mount alone,
+and an update that ran out mid-download kept version 1 installed. Every
+reopen found no intents, an empty stage and a swept download folder, and
+everything succeeded once space was freed.
+
+Two things did not, and both came from the gap between the fake and OPFS.
+OPFS creates a file before it writes a byte, so a create that ran out of
+room left an empty file at its path. The listing then showed it as a file
+nobody had made, with a path-derived id. And an append through a sync access
+handle is written in 64 KiB pieces. When the handle ran out after the first
+piece, that piece stayed. A 1,024-byte file became 66,560 bytes, and a retry
+once there was room stored the new bytes after the stray piece: 2,163,712
+instead of 2,098,176. The writer behind `openWrite` also kept a failed chunk
+as if it were stored. The fixes remove the empty file and truncate a failed
+append back to where it started, and the writer forgets a chunk it could not
+store. The fake now leaves an empty file behind, as OPFS does. The same run
+then left 1,024 bytes after the failure and 2,098,176 after the retry.
+
+Review then found the writer fix was not enough. Two writes on one writer
+could overlap: B started while A's save was still in flight, so B's save
+included A's chunk. A then failed, but the file already held AB, and a
+retry made it ABA. Rolling back A's chunk only helps if nothing else has
+read it first. The writer now runs its saves one at a time, so each change
+starts from what the previous one actually stored. The worker's append
+logic moved into a module that takes the handle as a parameter, so a test
+can hand it a fake that runs out of room. If cutting a failed append back
+also fails, it now says so: the caller gets an I/O error naming the partial
+tail instead of an out-of-space error that implies nothing was written.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a
@@ -387,3 +430,6 @@ under two milliseconds.
 - **A second compiler is a second reviewer.** ScriptC's stricter types and its
   narrower standard library found a dropped-icon bug and a `realpath` gap
   that the Bun tests had passed over.
+- **A fake must fail the way the real thing fails.** A test store that
+  refuses a write up front cannot show what a half-done write leaves behind,
+  and a real one always leaves something.

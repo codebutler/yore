@@ -42,6 +42,7 @@ describe("the edition catalog", () => {
           title: "Atlas " + e.label,
           volumeName:
             {
+              bulgaria: "Atlas BG",
               romania: "Atlas RO",
               moldova: "Atlas MD",
               latvia: "Atlas LV",

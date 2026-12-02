@@ -445,6 +445,17 @@ rest of `/Home` normally. The fake had hidden this one as well. Its
 ran, and the old code passed a test written to catch it. OPFS rejects
 instead, and the fake now does too.
 
+Keeping the record was not enough, either. Review found the half-made file
+still listed and readable, with whatever bytes had landed, until a
+restart removed it. Now such a file reads as absent: no listing, path or
+id lookup shows it. A change aimed at it, or at a folder holding it, tries
+the removal again first and is refused with a clear error while that still
+fails. The first test of a folder rename found the reason the folder case
+matters. The file's row followed the folder to its new name while the
+file stayed behind at the old one. A new file saved under that name was
+then removed at the next start, as if it were the unfinished one.
+Recovery now also leaves a file alone when a finished row names its place.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a

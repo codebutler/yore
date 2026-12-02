@@ -473,8 +473,111 @@ interface Located {
 
 const ROOT_ENTRY: TreeEntry = { name: "", kind: "directory", size: 0, modifiedAt: 0 };
 
+function unfinishedError(path: string): YoreError<"EBUSY"> {
+  return new YoreError(
+    `${path} was left half made when Yore stopped and could not be removed yet; try again later, or after restarting Yore`,
+    "EBUSY",
+  );
+}
+
+/**
+ * The byte tree as the storage sees it while unfinished creates whose file
+ * could not be removed are about (#2558): `hidden` maps each such file's
+ * tree path to its entry id. The file reads as absent (stat, list, read), so
+ * no listing, path or id lookup shows its partial bytes, and nothing takes it
+ * for an untracked file. A change aimed at it first retries the removal
+ * (`retire`); one that still fails is EBUSY, and so does a plan that moves
+ * or removes a folder holding one (`retireUnder`). A binding's
+ * `moveDirectory` is not passed on, so folders move file by file. With
+ * nothing hidden, every call goes straight through.
+ */
+function guardUnfinished(
+  tree: ByteTree,
+  hidden: Map<string, string>,
+  retire: (path: string) => Promise<boolean>,
+): ByteTree {
+  const free = async (path: string) => {
+    if (hidden.has(path) && !(await retire(path))) throw unfinishedError(path);
+  };
+  const guarded: ByteTree = {
+    stat: (path) => (hidden.has(path) ? Promise.resolve(null) : tree.stat(path)),
+    async list(path) {
+      const entries = await tree.list(path);
+      return hidden.size
+        ? entries.filter((entry) => !hidden.has(`${path}/${entry.name}`))
+        : entries;
+    },
+    read(path) {
+      if (!hidden.has(path)) return tree.read(path);
+      const error = new Error(`Not found: ${path}`);
+      error.name = "NotFoundError";
+      return Promise.reject(error);
+    },
+    async mkdir(path) {
+      await free(path);
+      await tree.mkdir(path);
+    },
+    async write(path, data, options) {
+      await free(path);
+      await tree.write(path, data, options);
+    },
+    async truncate(path, size) {
+      await free(path);
+      await tree.truncate(path, size);
+    },
+    async move(from, to) {
+      await free(from);
+      await free(to);
+      await tree.move(from, to);
+    },
+    async remove(path, options) {
+      await free(path);
+      await tree.remove(path, options);
+    },
+  };
+  return guarded;
+}
+
 export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsStorage {
-  const { tree, meta } = options;
+  const { meta } = options;
+  /** Unfinished creates whose file could not be removed: tree path → id. */
+  const hidden = new Map<string, string>();
+  const tree = guardUnfinished(options.tree, hidden, (path) => retire(path));
+  /** Removes a hidden unfinished create: its file, then its row and marker
+   *  (a row that has moved on to a newer generation stays). False when the
+   *  file still cannot be removed. */
+  async function retire(path: string): Promise<boolean> {
+    const id = hidden.get(path);
+    if (id === undefined) return true;
+    try {
+      await options.tree.remove(path);
+    } catch (error) {
+      dbg("unfinished create still cannot be removed", path, error);
+      return false;
+    }
+    await meta.transact("readwrite", async (tx) => {
+      const marker = await tx.get("creating", id);
+      const row = await tx.get("entries", id);
+      if (marker && row && row.gen === marker.gen) {
+        await tx.delete("entries", id);
+        await tx.delete("states", id);
+      }
+      await tx.delete("creating", id);
+    });
+    hidden.delete(path);
+    dbg("unfinished create removed", path);
+    return true;
+  }
+
+  /** Retires the half-made files inside a folder a plan moves, removes or
+   *  replaces, or refuses the plan (EBUSY): a hidden file left behind would
+   *  sit at a path its row no longer names. */
+  async function retireUnder(path: string) {
+    const prefix = `${homePath(path)}/`;
+    const inside = [...hidden.keys()].filter((at) => at.startsWith(prefix));
+    for (const at of inside) if (!(await retire(at))) throw unfinishedError(at);
+  }
+
   const createId = options.createId ?? defaultCreateId;
   const now = options.now ?? Date.now;
   const handed = new Map<string, Handed>();
@@ -795,6 +898,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       if (path === "") return ROOT_ENTRY;
       // Only a create at this very path matters to a stat.
       await inflight.get(homePath(path));
+      // A change aimed at a half-made file retries its removal before it is
+      // planned, so nothing is committed on top of it.
+      if (writable && hidden.has(homePath(path)) && !(await retire(homePath(path))))
+        throw unfinishedError(homePath(path));
       if (!stats.has(path)) stats.set(path, await tree.stat(homePath(path)));
       return stats.get(path) ?? null;
     }
@@ -1439,6 +1546,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           to: `${stageRoot}/displaced-${String(displaced++)}`,
         });
       } else {
+        if (loc.entry.kind === "directory") await retireUnder(loc.path);
         removals.push({
           op: "remove",
           path: homePath(loc.path),
@@ -1532,6 +1640,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       const live = loc ? handed.get(loc.id) : undefined;
       const replacingKind = loc !== null && loc.entry.kind !== kind;
       if (replacingKind) {
+        if (loc.entry.kind === "directory") await retireUnder(loc.path);
         removals.push({
           op: "remove",
           path: homePath(loc.path),
@@ -1865,6 +1974,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     writes: MetaWrites,
     vacate: (path: string, id: string) => Promise<void>,
   ) {
+    await retireUnder(loc.path);
     // Unrowed descendants keep their path ids: store them before the move.
     const persist = async (dirId: string, path: string) => {
       const [entries, rows] = await Promise.all([
@@ -2048,7 +2158,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           try {
             await tree.remove(made.path);
           } catch (error) {
-            dbg("create cleanup deferred to the next start", made.path, error);
+            dbg("create cleanup deferred", made.path, error);
+            if (made.blob) hidden.set(made.path, made.id);
             return;
           }
           await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null, {
@@ -2159,6 +2270,13 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
    *  finished by the next one. */
   async function rollBackCreates(): Promise<number> {
     const markers = await meta.transact("readonly", (tx) => tx.getAll("creating"));
+    const marked = await meta.transact("readonly", (tx) =>
+      Promise.all(markers.map((marker) => tx.get("entries", marker.id))),
+    );
+    /** Rows still at the generation their marker names. */
+    const pendingIds = new Set(
+      markers.filter((marker, i) => marked[i]?.gen === marker.gen).map((marker) => marker.id),
+    );
     let removed = 0;
     for (const marker of markers) {
       const row = await meta.transact("readonly", (tx) => tx.get("entries", marker.id));
@@ -2168,6 +2286,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         if (row.kind === "directory") {
           if (path !== null && (await tree.stat(homePath(path)))?.kind === "directory")
             pending = false;
+        } else if (path !== null && (await claimedByOther(row, pendingIds))) {
+          // Another finished row names this place: the file there is its.
+          dbg("unfinished create's place is another file's", path);
         } else if (path !== null) {
           // Its length proves nothing: OPFS shows the file, empty, before
           // any byte of it lands, and a file may be empty on purpose. A file
@@ -2176,7 +2297,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           try {
             await tree.remove(homePath(path));
           } catch (error) {
+            // Hidden until a later removal succeeds (guardUnfinished).
             dbg("unfinished create kept for the next start", path, error);
+            hidden.set(homePath(path), marker.id);
             continue;
           }
         }
@@ -2190,8 +2313,20 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         await tx.delete("creating", marker.id);
       });
       if (pending) removed += 1;
+      pendingIds.delete(marker.id);
     }
     return removed;
+  }
+
+  /** Whether a row other than `row`, of its kind and not an unfinished
+   *  create itself, is at `row`'s place. */
+  async function claimedByOther(row: EntryRow, pendingIds: ReadonlySet<string>) {
+    const here = await meta.transact("readonly", (tx) =>
+      tx.getAllBy("entries", "byLocation", [row.parentId, row.name]),
+    );
+    return here.some(
+      (other) => other.id !== row.id && other.kind === row.kind && !pendingIds.has(other.id),
+    );
   }
 
   async function sweepStages(): Promise<number> {

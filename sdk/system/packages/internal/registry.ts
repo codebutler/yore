@@ -368,6 +368,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas BG 2009",
   },
+  "atlas-kyrgyzstan-2003": {
+    pkgId: "atlas-kyrgyzstan-2003",
+    title: "Atlas Kyrgyzstan 2003",
+    isoName: "atlas-kyrgyzstan-2003.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-kyrgyzstan-2003/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas KG 2003",
+  },
   "atlas-kazakhstan-2003": {
     pkgId: "atlas-kazakhstan-2003",
     title: "Atlas Kazakhstan 2003",

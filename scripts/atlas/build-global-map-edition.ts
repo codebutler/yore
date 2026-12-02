@@ -25,6 +25,13 @@ const editions = {
     settlementLayers: ["builtupp"],
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
   },
+  gmkg10: {
+    region: "kyrgyzstan",
+    district: "KG",
+    year: 2003,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit: "Global Map Kyrgyz ©ISCGM/State Service of Cartography and Geodesy of Kyrgyz Republic",
+  },
   gmkz10: {
     region: "kazakhstan",
     district: "KZ",

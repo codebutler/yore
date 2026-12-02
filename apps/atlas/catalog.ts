@@ -39,6 +39,7 @@ export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  kyrgyzstan: { label: "Kyrgyzstan", bounds: [69.2, 39.1, 80.4, 43.4] },
   kazakhstan: { label: "Kazakhstan", bounds: [46.4, 40.5, 87.4, 55.5] },
   bulgaria: { label: "Bulgaria", bounds: [22.3, 41.2, 28.7, 44.3] },
   romania: { label: "Romania", bounds: [20.2, 43.5, 29.8, 48.4] },
@@ -475,6 +476,7 @@ function globalMapEdition(
   publisher: string,
   licence: string,
   note = "Road classes and named settlements at 1:1 million.",
+  source = "Global Map " + REGIONS[region].label + " 1.0",
 ): EditionSpec {
   const country = REGIONS[region].label;
   const year = Number(released.slice(0, 4));
@@ -485,7 +487,7 @@ function globalMapEdition(
     year,
     label,
     kind: "regional",
-    source: "Global Map " + country + " 1.0",
+    source,
     publisher,
     released,
     licence,
@@ -514,6 +516,16 @@ const AZERBAIJAN_EDITIONS = [
     "2008-10-20",
     "ISCGM / State Committee Land and Cartography",
     "Attribution required. Report commercial use to the State Committee Land and Cartography.",
+  ),
+];
+const KYRGYZSTAN_EDITIONS = [
+  globalMapEdition(
+    "kyrgyzstan",
+    "2003-07-12",
+    "ISCGM / State Service of Cartography and Geodesy of Kyrgyz Republic",
+    "Attribution required for non-commercial use. Commercial use prohibited.",
+    "The source marks all 1,731 roads as “Doubtful”. Two point layers supply 436 named settlements.",
+    "Global Map Kyrgyz 1.0",
   ),
 ];
 const KAZAKHSTAN_EDITIONS = [
@@ -592,6 +604,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
+    kyrgyzstan: KYRGYZSTAN_EDITIONS,
     kazakhstan: KAZAKHSTAN_EDITIONS,
     bulgaria: BULGARIA_EDITIONS,
     romania: ROMANIA_EDITIONS,
@@ -610,6 +623,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,
+    ...KYRGYZSTAN_EDITIONS,
     ...KAZAKHSTAN_EDITIONS,
     ...BULGARIA_EDITIONS,
     ...ROMANIA_EDITIONS,

@@ -135,8 +135,27 @@ done
 bun scripts/atlas/build-global-map-edition.ts gmkz10 "$dir" "$dir/atlas-kazakhstan-2003.iso"
 ```
 
+## Kyrgyzstan 1.0
+
+The [ISCGM catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b31a9549510f9f66a63063403d83/metadata.csv) dates Global Map Kyrgyz 1.0 to 12 July 2003. The mapping agency used national paper topographic maps supplemented by VMap0. The catalogue gives no survey date. Version 2.0 was released separately on 8 February 2016.
+
+The [v1 archive](https://github.com/globalmaps/gmkg10/tree/ef204276e11b7270635441aa7e6814fa66b2da57) contains 1,731 single-part WGS84 PolyLineZ roads (AP030). Every record carries existence code 2, “Doubtful”. Atlas draws all 313 primary and six limited-access roads in the primary class, and all 1,412 secondary roads in the secondary class. The two PointZ layers contain 133 built-up places and 303 miscellaneous settlements. Atlas preserves their ASCII spellings and repeated names. The source also contains 111 built-up polygons, railroads, transport structures, inland water, watercourses, political boundaries, tile references and elevation, land cover, land use and vegetation rasters.
+
+Global Map Kyrgyz ©ISCGM/State Service of Cartography and Geodesy of Kyrgyz Republic. The [national notice](https://github.com/globalmaps/gmkg10/blob/ef204276e11b7270635441aa7e6814fa66b2da57/README.md) requires attribution for non-commercial use and prohibits commercial use. The archived contact is geodes@elcat.kg. The public channel stays unpublished pending classification of the intended use.
+
+```sh
+dir=$(mktemp -d)
+base=https://raw.githubusercontent.com/globalmaps/gmkg10/ef204276e11b7270635441aa7e6814fa66b2da57
+for layer in roadl builtupp mispopp; do
+  for ext in shp dbf prj; do
+    curl -fL "$base/$layer.$ext" -o "$dir/$layer.$ext" || exit 1
+  done
+done
+bun scripts/atlas/build-global-map-edition.ts gmkg10 "$dir" "$dir/atlas-kyrgyzstan-2003.iso"
+```
+
 ## Remaining Eastern Bloc sources
 
-The v1 notices for [Kyrgyzstan, 2003](https://github.com/globalmaps/gmkg10) and [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) require attribution for non-commercial use and prohibit commercial use.
+The v1 notice for [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) requires attribution for non-commercial use and prohibits commercial use.
 
 Each additional edition needs its own release pin, credit, layer checks and installed readback. Serbia, Kosovo and Albania have only later v2 catalogue entries. See the [country inventory](../../../docs/superpowers/specs/2026-11-24-atlas-world-sources.md#1-global-map-in-the-former-eastern-bloc) for releases elsewhere.

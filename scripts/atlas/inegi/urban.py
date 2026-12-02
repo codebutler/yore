@@ -37,7 +37,7 @@ def covered_localities(archive):
         if member.file_size > 100
         and (
             match := re.fullmatch(
-                r"(\d{9})[ailmst]\.shp",
+                r"(\d{9})[ailmst](?:_utm_itrf92)?\.shp",
                 PureWindowsPath(member.filename).name,
                 re.IGNORECASE,
             )
@@ -62,7 +62,7 @@ def text_layers(archive, seen):
     members = {m.filename.casefold(): m for m in archive.infolist()}
     for member in archive.infolist():
         name = PureWindowsPath(member.filename).name
-        match = re.fullmatch(r"(\d{9})t\.dbf", name, re.IGNORECASE)
+        match = re.fullmatch(r"(\d{9})t(?:_utm_itrf92)?\.dbf", name, re.IGNORECASE)
         if not match:
             continue
         code = match[1]

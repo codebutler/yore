@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from products import verify_archive
 from state import extract as state_features
-from urban import coverage, unpack
+from urban import unpack
 
 
 def tiles(source, path, layer, low, high):
@@ -76,7 +76,7 @@ def prepare_states(catalog, cache):
 
 
 def prepare_text(catalog, cache):
-    work = cache.parent / "urban-2005"
+    work = cache.parent / "urban-2005" / "v2"
     docs = work / "sources"
     docs.mkdir(parents=True, exist_ok=True)
     by_zone = {}
@@ -104,20 +104,15 @@ def prepare_text(catalog, cache):
                 part.replace(text)
             finally:
                 part.unlink(missing_ok=True)
-        elif rec.get("countsCoveredLocalities"):
-            counts = rec["counts"]
-        else:
-            counts = coverage(archive)
-        if not rec.get("countsCoveredLocalities"):
             rec = {
                 "product": row,
                 "sha256": digest,
                 "counts": counts,
-                "countsCoveredLocalities": True,
             }
             tmp = receipt.with_suffix(".tmp")
             tmp.write_text(json.dumps(rec, ensure_ascii=False))
             tmp.replace(receipt)
+        counts = rec["counts"]
         if counts.keys() & localities.keys():
             raise ValueError("Locality repeated across census products: " + upc)
         localities.update(counts)

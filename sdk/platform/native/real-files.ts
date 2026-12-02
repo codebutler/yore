@@ -1,7 +1,7 @@
 // The real filesystem over Bun's `node:fs`: portable to any host Bun runs on.
 // Only resolving an inode to its path is per-host (macOS: `/.vol`), so the
 // root composing this passes it in.
-import { fstatSync, watch as watchPath, type FSWatcher } from "node:fs";
+import { fstatSync, watch as watchPath } from "node:fs";
 import {
   access,
   appendFile,
@@ -58,13 +58,20 @@ function code(error: unknown): unknown {
 
 let sequence = 0;
 
+/** What watching a folder hands back (node:fs's FSWatcher is one). */
+export interface FolderWatcher {
+  close(): void;
+  /** A watch can fail after it starts (EPERM on a protected folder). */
+  on(event: "error", listener: (error: Error) => void): void;
+}
+
 export interface BunRealFileOptions {
   /** How a folder is watched (`node:fs` `watch` when none: tests pass a fake). */
   readonly watchPath?: (
     path: string,
     options: { recursive: boolean },
     listener: (event: string, name: string | null) => void,
-  ) => Pick<FSWatcher, "close" | "on">;
+  ) => FolderWatcher;
   /** Yore attributes. A Bun host passes `bunRealFileAttributes()`
    *  (real-file-attributes.ts); it is injected rather than imported because
    *  this module is also compiled by scriptc, which has no `dlopen`. */
@@ -75,7 +82,30 @@ export function bunRealFileOperations(
   inodePath: (device: number, inode: number) => Promise<string | null>,
   options: BunRealFileOptions = {},
 ): RealFileOperations {
-  const watchFolder = options.watchPath ?? watchPath;
+  // One signature: node:fs's `watch` is overloaded, and a compiled function
+  // value (ScriptC) is one concrete signature.
+  const watchFolder =
+    options.watchPath ??
+    ((
+      path: string,
+      watchOptions: { recursive: boolean },
+      listener: (event: string, name: string | null) => void,
+    ): FolderWatcher => {
+      // Literal options: ScriptC lowers fs.watch only with them. The
+      // watcher is handed back as a record of its own (ScriptC does not
+      // coerce a class to a record shape).
+      const watcher = watchOptions.recursive
+        ? watchPath(path, { recursive: true }, listener)
+        : watchPath(path, { recursive: false }, listener);
+      return {
+        close: () => {
+          watcher.close();
+        },
+        on: (_event, onError) => {
+          watcher.on("error", onError);
+        },
+      };
+    });
   const attributes = options.attributes ?? null;
   return {
     ...(attributes ? { attributes } : {}),
@@ -159,7 +189,8 @@ export function bunRealFileOperations(
       await appendFile(path, bytes);
     },
     async mkdir(path, recursive) {
-      await mkdir(path, { recursive });
+      if (recursive) await mkdir(path, { recursive: true });
+      else await mkdir(path);
     },
     async move(from, to) {
       await rename(from, to);
@@ -175,8 +206,7 @@ export function bunRealFileOperations(
     async hold(path): Promise<RealFileHold | null> {
       const info = await stat(path).catch(() => null);
       if (!info?.isFile()) return null;
-      // Non-blocking: a FIFO swapped in after the stat must not hang the open.
-      const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => null);
+      const handle = await open(path, "r").catch(() => null);
       if (!handle) return null;
       let closed = false;
       return {

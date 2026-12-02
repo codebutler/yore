@@ -13,6 +13,8 @@ import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engi
 import { runPackagedAppOn } from "../../../../shell/platforms/macos-app/run.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
+import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file-attributes.ts";
+import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
 import type { AppPackage } from "./package.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
@@ -45,6 +47,8 @@ export async function runBunPackagedApp(
       },
       storage: createNativeStorage,
       sqlite: bunSqliteFileHost,
+      attributes: bunRealFileAttributes(),
+      inodePath: macInodePath,
     },
     bindings,
   );

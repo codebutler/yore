@@ -1,0 +1,42 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "yxattrErrno",
+      "symbol": "yxattr_errno",
+      "params": [],
+      "returns": "i32"
+    },
+    {
+      "name": "yxattrGet",
+      "symbol": "yxattr_get",
+      "params": ["string", "string", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "yxattrSet",
+      "symbol": "yxattr_set",
+      "params": ["string", "string", "bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "yxattrRemove",
+      "symbol": "yxattr_remove",
+      "params": ["string", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "yxattrList",
+      "symbol": "yxattr_list",
+      "params": ["string", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "yfilePathOfInode",
+      "symbol": "yfile_path_of_inode",
+      "params": ["i32", "f64", "mutable-bytes"],
+      "returns": "i32"
+    }
+  ],
+  "libraries": []
+}

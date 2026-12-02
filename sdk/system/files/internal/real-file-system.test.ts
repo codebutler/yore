@@ -1641,3 +1641,28 @@ test("with no birth times, files held are bounded, and an id let go is never hel
   expect(await fs1.statById(id)).toBeNull();
   expect((await fs1.statById(again))?.body).toBe("mine");
 });
+
+test("an icon is a FileIcon, kept for files and new folders, with or without attributes", async () => {
+  const records = createMemoryRealFileRecords();
+  const docs = `${home}/Documents`;
+  const icon = { base: "px-folder", inside: "px-mail" };
+  for (const ops of [
+    testOps(root, home),
+    ...(yoreAttributes ? [withAttributeOps(yoreAttributes)] : []),
+  ]) {
+    const fs1 = session(records, ops);
+    const name = ops.attributes ? "with" : "without";
+    const folder = await fs1.mkdir(`${docs}/Mail ${name}`, { icon });
+    expect(folder.icon).toEqual(icon);
+    await fs1.writeText(`${docs}/${name}.txt`, "x");
+    await fs1.patch(`${docs}/${name}.txt`, { icon: { base: "px-note" } });
+    expect((await session(records, ops).stat(`${docs}/${name}.txt`))?.icon).toEqual({
+      base: "px-note",
+    });
+    // Anything else is no icon: a glyph that is not one, or extra keys.
+    await fs1.patch(`${docs}/${name}.txt`, {
+      icon: { base: "px-note", target: "/Apps/X.app" } as never,
+    });
+    expect((await fs1.stat(`${docs}/${name}.txt`))?.icon).toEqual({ base: "px-note" });
+  }
+});

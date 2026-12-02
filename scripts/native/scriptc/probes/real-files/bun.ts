@@ -1,0 +1,10 @@
+import { bunSqliteFileHost } from "../../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
+import { bunRealFileAttributes } from "../../../../../sdk/platform/native/real-file-attributes.ts";
+import { macInodePath } from "../../../../../sdk/platform/native/macos/inode-path.ts";
+import { exerciseRealFiles } from "./scenario.ts";
+
+await exerciseRealFiles({
+  sqlite: bunSqliteFileHost,
+  attributes: bunRealFileAttributes(),
+  inodePath: macInodePath,
+});

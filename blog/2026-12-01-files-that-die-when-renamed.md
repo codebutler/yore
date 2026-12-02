@@ -249,16 +249,27 @@ that chooses its own inode numbers and birth times, failed on the head that
 review saw.
 
 The rule is now that an id goes back only to a file that is certainly the
-one it was given to: the same inode, born at the same moment. Path,
-attribute and "nothing else claims it" are not evidence. An atomic save by
-another app while Yore was closed looks exactly like a delete and a
-recreate, so it now leaves the old id naming nothing, and the file gets a
-new id. A new id is safe where a wrong one is not. Ordinary ids carry the
-birth time as well (`real:<device>:<inode>:<birth>`), so an inode number
-that is given out again never matches an old id. Some volumes report no
-birth time. On those an id carries the session that issued it instead, so
-it stops naming anything once that session ends. A session can still
-follow a document by watching it, as it always has.
+one it was given to: the same inode, born at the same moment. A path, an
+attribute, or the fact that nothing else claims the id do not count as
+evidence. Review then asked the same question about a running session, and
+main had the same flaw there. Thirteen in-session cases failed on main:
+delete and recreate, with a fresh or reused inode, with and without birth
+times, before and after the watcher reported it. The old id followed the
+new file every time.
+
+An atomic save by another app that does not keep the birth time looks
+exactly like a delete and a recreate. It now leaves the old id naming
+nothing, and the file, opened again by its path, gets a new id. A new id is
+safe where a wrong one is not. An editor that keeps the creation date when
+it saves, as macOS's safe save does, keeps its document's id.
+
+Ordinary ids carry the birth time too (`real:<device>:<inode>:<birth>`), so
+an inode number given out again never matches an old id. A quick probe in a
+Linux VM showed Bun reading real birth times there through statx, so Linux
+now gets them as well. Volumes that report no birth time get ids carrying
+the session that issued them instead. Within that session, a file changed
+outside Yore cannot be told from a deleted file whose inode number was
+reused, so any outside change gives it a new id. A rename keeps the id.
 
 Review also found two bugs that a Mac could never show. APFS never reuses
 inode numbers, but ext4 hands a freed number to the next temporary file. A

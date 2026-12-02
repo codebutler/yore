@@ -69,8 +69,9 @@ For a Yore-managed native volume lacking suitable xattrs, keep small Yore record
 
 **As built ([#2621](https://github.com/codebutler/pc/pull/2621)).** Document identity is kept in Yore's private records on every volume: `Yore/files.sqlite3`, which every standalone app shares. It is never kept in an attribute, because a copy, an archive or a download can carry any attribute, and an attribute therefore cannot say which file a document is. A record names a file by device, inode and birth time, and it follows the document through each managed save.
 - An id is given back only to the same inode born at the same moment. A path or an attribute is never evidence.
-- A document that is deleted, or replaced by another application, while no Yore app is running leaves its id naming nothing. Its file gets a new id.
-- On volumes that report no birth time, ids last for one session only.
+- A document that is deleted while no Yore app is running leaves its id naming nothing, and so does one that another application replaces without keeping its birth time. The same holds while the app is open: an id is never resolved by path or by inode alone. The file now at that path is opened again by its path and gets a new id.
+- An atomic save by an editor that keeps the creation date is the same document, during a session and across sessions.
+- On volumes that report no birth time, ids last for one session only, and any change made outside Yore gives the file a new id, because an edit in place cannot be told from a delete followed by a recreate that reuses the inode number. A rename keeps the id.
 
 Attributes carry only display fields. Volumes without attributes keep those fields in the same records.
 

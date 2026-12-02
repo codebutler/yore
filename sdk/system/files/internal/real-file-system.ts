@@ -117,10 +117,20 @@ function errorCode(error: unknown): unknown {
   return typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
 }
 
+/** A birth time to the microsecond, as ids carry it. */
+function micros(createdAt: number): number {
+  return Math.round(createdAt * 1000);
+}
+
+/** Whether two birth times are known and the same moment. */
+function sameMoment(a: number | null | undefined, b: number | null | undefined): boolean {
+  return a !== null && a !== undefined && b !== null && b !== undefined && micros(a) === micros(b);
+}
+
 /** A file's inode, and its birth time to the microsecond where the host
  *  reports one: what tells it from a later file given the same number. */
 function inodeKey(stat: Pick<RealStat, "device" | "inode" | "createdAt">): string {
-  const born = stat.createdAt === undefined ? "" : `:${String(Math.round(stat.createdAt * 1000))}`;
+  const born = stat.createdAt === undefined ? "" : `:${String(micros(stat.createdAt))}`;
   return `${String(stat.device)}:${String(stat.inode)}${born}`;
 }
 
@@ -318,12 +328,37 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   /** Whether `record` is certainly the file `stat` describes: the same inode,
    *  born at the same time (a remount changes only the device number). */
   function certainly(record: RealFileRecord, stat: RealStat): boolean {
-    return (
-      record.inode === stat.inode &&
-      record.createdAt !== null &&
-      stat.createdAt !== undefined &&
-      record.createdAt === stat.createdAt
-    );
+    return record.inode === stat.inode && sameMoment(record.createdAt, stat.createdAt);
+  }
+
+  /** Whether the file `stat` describes, found where `id`'s file was, kept
+   *  that file's birth time: the same document after an atomic save by an
+   *  editor that keeps the creation date. A delete and a recreate, or a save
+   *  that does not keep it, cannot be told from a different file. */
+  function keptBirth(id: string, stat: RealStat): boolean {
+    const born =
+      current.get(id)?.createdAt ?? inodeOfId(id)?.createdAt ?? records.byId(id)?.createdAt;
+    return stat.kind === "file" && sameMoment(born, stat.createdAt);
+  }
+
+  /** Whether the file at `id`'s inode is still the file `id` was given to.
+   *  Birth times settle it in the inode key; with none, only a file
+   *  unchanged since this session last saw it is sure to be the same one (a
+   *  change made outside Yore cannot be told from a delete and a recreate
+   *  that got the same number). Folders change with their contents. */
+  function stillHolds(id: string, stat: RealStat): boolean {
+    if (stat.createdAt !== undefined || stat.kind === "directory") return true;
+    const known = seen.get(id);
+    return known === undefined || known.signature === signatureOf(stat);
+  }
+
+  /** `id` names nothing any more. */
+  function retire(id: string): void {
+    gone.add(id);
+    const held = current.get(id);
+    if (held && canonical.get(inodeKey(held)) === id) canonical.delete(inodeKey(held));
+    current.delete(id);
+    dropUrl(id);
   }
 
   /** The record of the file at `path`, for its display fields. */
@@ -366,11 +401,18 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       const stat = await ops.stat(path);
       if (stat && certainly(record, stat)) return { path, stat };
     }
-    // A remount moved the device number: look where it was.
     const stat = await ops.stat(record.path);
-    if (stat && stat.device !== record.device && certainly(record, stat))
-      return { path: record.path, stat };
-    return null;
+    if (!stat || !sameMoment(stat.createdAt, record.createdAt)) return null;
+    // A remount moved the device number: it is where it was.
+    if (stat.inode === record.inode)
+      return stat.device === record.device ? null : { path: record.path, stat };
+    // Replaced where it was by a file that kept its birth time (an editor's
+    // atomic save that keeps the creation date), and claimed by no other
+    // document.
+    const other = identityOf(record.path, stat)?.id ?? null;
+    return stat.kind === "file" && (other === null || other === record.id)
+      ? { path: record.path, stat }
+      : null;
   }
 
   /** The Yore-only fields stored for the file at `path`: in its Yore
@@ -456,7 +498,10 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   function idFor(stat: RealStat, path: string): string {
     const key = inodeKey(stat);
     const held = canonical.get(key);
-    if (held !== undefined) return held;
+    if (held !== undefined) {
+      if (stillHolds(held, stat)) return held;
+      retire(held);
+    }
     if (unclaimed.get(path) !== key) {
       const persisted = identityOf(path, stat)?.id ?? null;
       if (persisted !== null) {
@@ -466,6 +511,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       unclaimed.set(path, key);
     }
     const own = stat.createdAt === undefined ? `real:${key}-${sessionTag}` : `real:${key}`;
+    if (seen.has(own) && !stillHolds(own, stat)) retire(own);
     const holds = (id: string) => {
       if (gone.has(id)) return false;
       const holder = records.byId(id);
@@ -522,7 +568,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
         const path = normalize(found);
         const stat = await ops.stat(path);
         // A number given out again is another file, where birth times say so.
-        if (stat && inodeKey(stat) === inodeKey(held)) return path;
+        if (stat && inodeKey(stat) === inodeKey(held) && stillHolds(id, stat)) return path;
       }
     }
     const record = records.byId(id);
@@ -542,7 +588,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (found === null) return null;
     const path = normalize(found);
     const stat = await ops.stat(path);
-    if (!stat || inodeKey(stat) !== inodeKey(inode)) return null;
+    if (!stat || inodeKey(stat) !== inodeKey(inode) || !stillHolds(id, stat)) return null;
     // The inode is another document's now.
     const claimed = canonical.get(inodeKey(stat)) ?? recordOf(path, stat)?.id ?? null;
     return claimed === null || claimed === id ? path : null;
@@ -550,12 +596,14 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 
   /** Where the id's file is: where its inode is, or — when that inode has no
    *  path because another app saved the file atomically (a new inode renamed
-   *  over it) while this session runs — the file now at the path the id was
-   *  last known at, which is adopted as the same document. That is what the
-   *  watcher concludes when it hears the save; a save, read or stat must not
-   *  wait for it (FSEvents latency), nor fail for good where the folder
-   *  cannot be watched. (classify keeps asking `pathOfId`: a null answer is
-   *  how it tells a replaced or removed file.) */
+   *  over it) keeping its birth time — the file now at the path the id was
+   *  last known at. That is what the watcher concludes when it hears the
+   *  save; a save, read or stat must not wait for it (FSEvents latency), nor
+   *  fail for good where the folder cannot be watched. A replacement that did
+   *  not keep the birth time cannot be told from an unrelated file: the id
+   *  names nothing, and the file, opened again by its path, has a new id.
+   *  (classify keeps asking `pathOfId`: a null answer is how it tells a
+   *  replaced or removed file.) */
   async function resolvePath(id: string): Promise<string | null> {
     const path = await pathOfId(id);
     if (path !== null) return path;
@@ -563,7 +611,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const last = seen.get(id);
     if (!last || last.folder) return null;
     const info = await ops.stat(last.path);
-    if (!info || info.kind === "directory") return null;
+    if (!info || !keptBirth(id, info)) return null;
     // Certainly another document.
     const claimed = identityOf(last.path, info)?.id ?? null;
     if (claimed !== null && claimed !== id) return null;
@@ -744,11 +792,8 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
         const now = await pathOfId(id);
         if (now === null) {
           // Its inode may be given to a new file, which is not this one.
-          const held = current.get(id);
-          if (held && canonical.get(inodeKey(held)) === id) canonical.delete(inodeKey(held));
-          current.delete(id);
+          retire(id);
           seen.delete(id);
-          dropUrl(id);
           notify(path, { kind: "remove", id });
         } else if (now !== path) {
           const moved = await ops.stat(now);
@@ -765,14 +810,26 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       return;
     }
     if (!known && identityOf(path, info) === null) {
-      // A new inode where a file this backend knows was: another app saved
-      // it atomically. If that file's inode has no path any more, this is
-      // the same document, and keeps its id.
+      // A new inode where a file this backend knows was, whose inode has no
+      // path any more: another app saved it atomically, or deleted it and
+      // made another. Only a file that kept its birth time is the same
+      // document; otherwise its id names nothing now.
       for (const other of here) {
-        if ((await pathOfId(other)) !== null) continue;
-        repoint(other, info);
-        id = other;
-        break;
+        if (other === id) continue;
+        const now = await pathOfId(other);
+        if (now === path) {
+          id = other;
+          break;
+        }
+        if (now !== null) continue;
+        if (keptBirth(other, info)) {
+          repoint(other, info);
+          id = other;
+          break;
+        }
+        retire(other);
+        seen.delete(other);
+        notify(path, { kind: "remove", id: other });
       }
     }
     const before = seen.get(id);
@@ -883,7 +940,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       const keep = after.createdAt === undefined ? null : record.id;
       records.put(recordFor(path, after, keep, record.fields));
     }
-    track(idFor(after, path), path, after);
+    track(id ?? idFor(after, path), path, after);
     const entry = await entryFor(path, after);
     dropUrl(entry.id);
     notify(path, { id: entry.id });
@@ -968,8 +1025,14 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const parent = dirname(path);
     if (!(await ops.stat(parent))) throw notFound(`parent not found: ${parent}`);
     let size = 0;
-    if (opts.append) size = (await ops.stat(path))?.size ?? 0;
-    else await inOrder([path], () => writeBytes(path, new Uint8Array()));
+    // The id the file has while this writer writes it: each append changes
+    // the file, and is this backend's own change, not news of another file.
+    let writerId: string | null = null;
+    if (opts.append) {
+      const start = await ops.stat(path);
+      size = start?.size ?? 0;
+      if (start) writerId = idFor(start, path);
+    } else writerId = (await inOrder([path], () => writeBytes(path, new Uint8Array()))).id ?? null;
     let closed = false;
     const guard = () => {
       if (closed) throw new Error("EBADF: writer is closed");
@@ -977,7 +1040,8 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const changed = async () => {
       const info = await ops.stat(path);
       if (!info) return;
-      const id = idFor(info, path);
+      const id = writerId ?? idFor(info, path);
+      writerId = id;
       track(id, path, info);
       notify(path, { id });
     };

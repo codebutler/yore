@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
@@ -203,17 +203,33 @@ test("an id survives the backend's own saves, which replace the inode", async ()
   expect(await fs.readText(path)).toBe("four");
 });
 
-test("a save right after another app's atomic save goes to the file, with no watcher", async () => {
+test("an atomic save by another app that keeps the birth time is the same document", async () => {
+  const volume = fakeVolume();
+  const fs1 = session(createMemoryRealFileRecords(), volume.ops);
+  const path = `${home}/Documents/doc.txt`;
+  const id = (await fs1.writeText(path, "mine")).id ?? "";
+  // Nothing is watching, so no event re-points the id.
+  volume.replaceKeepingBirth(path, "theirs");
+  expect((await fs1.statById(id))?.body).toBe("theirs");
+  await fs1.writeById(id, { type: "note", body: "mine again" });
+  expect(await readFile(path, "utf8")).toBe("mine again");
+  expect((await fs1.stat(path))?.id).toBe(id);
+  expect(await fs1.pathFor(id)).toBe(path);
+});
+
+test("an atomic save that does not keep the birth time leaves the id naming nothing", async () => {
+  // It cannot be told from a delete and an unrelated file made at the path:
+  // the file there is opened again by its path, with an id of its own.
   const path = `${home}/Documents/doc.txt`;
   const id = (await fs.writeText(path, "mine")).id ?? "";
-  // TextEdit-style save: a new inode renamed over the path. Nothing is
-  // watching, so no event re-points the id.
   writeFileSync(`${home}/Documents/.saving`, "theirs");
   renameSync(`${home}/Documents/.saving`, path);
-  await fs.writeById(id, { type: "note", body: "mine again" });
-  expect(await readFile(path, "utf8")).toBe("mine again");
-  expect((await fs.stat(path))?.id).toBe(id);
-  expect(await fs.pathFor(id)).toBe(path);
+  expect((await failure(() => fs.writeById(id, { type: "note", body: "stale" })))?.code).toBe(
+    "ENOENT",
+  );
+  expect(await readFile(path, "utf8")).toBe("theirs");
+  expect((await fs.stat(path))?.id).not.toBe(id);
+  expect(await fs.statById(id)).toBeNull();
 });
 
 test("rename, move, copy and remove act on the real files", async () => {
@@ -430,23 +446,46 @@ test(
 );
 
 test(
-  "another app's atomic save (a new inode at the path) keeps the id",
+  "the watcher keeps the id through another app's atomic save that keeps the birth time",
   async () => {
+    const volume = fakeVolume();
+    const fs1 = session(createMemoryRealFileRecords(), volume.ops);
     const path = `${home}/Documents/open.txt`;
-    const id = (await fs.writeText(path, "mine")).id ?? "";
+    const id = (await fs1.writeText(path, "mine")).id ?? "";
     const changed = reported<string | undefined>((report) =>
-      followById(fs, id, {
+      followById(fs1, id, {
         onChange: (entry) => {
           report((entry as { path?: string } | null)?.path);
         },
       }),
     );
     await settle();
+    volume.replaceKeepingBirth(path, "theirs");
+    expect(await changed).toBe(path);
+    expect(await fs1.pathFor(id)).toBe(path);
+    expect(await fs1.readText((await fs1.readById(id)).path ?? "")).toBe("theirs");
+  },
+  WATCH_TIMEOUT,
+);
+
+test(
+  "the watcher hears an atomic save that does not keep the birth time as the document gone",
+  async () => {
+    const path = `${home}/Documents/open.txt`;
+    const id = (await fs.writeText(path, "mine")).id ?? "";
+    const gone = reported<true>((report) =>
+      followById(fs, id, {
+        onGone: () => {
+          report(true);
+        },
+      }),
+    );
+    await settle();
     writeFileSync(`${home}/Documents/.saving`, "theirs");
     renameSync(`${home}/Documents/.saving`, path);
-    expect(await changed).toBe(path);
-    expect(await fs.pathFor(id)).toBe(path);
-    expect(await fs.readText((await fs.readById(id)).path ?? "")).toBe("theirs");
+    expect(await gone).toBe(true);
+    expect(await fs.statById(id)).toBeNull();
+    expect((await fs.stat(path))?.id).not.toBe(id);
   },
   WATCH_TIMEOUT,
 );
@@ -1279,6 +1318,18 @@ function fakeVolume(births = true) {
       unlinkSync(path);
       reported.delete(real);
     },
+    /** Another app's atomic save that keeps the file's birth time (macOS's
+     *  safe save keeps the creation date): a new inode renamed over it. */
+    replaceKeepingBirth(path: string, text: string) {
+      const old = statSync(path).ino;
+      const born = reported.get(old)?.born ?? clock++;
+      const temp = join(dirname(path), ".saving");
+      writeFileSync(temp, text);
+      const real = statSync(temp).ino;
+      reported.set(real, { inode: real, born });
+      renameSync(temp, path);
+      reported.delete(old);
+    },
     async inodeOf(path: string) {
       return (await ops.stat(path))?.inode ?? -1;
     },
@@ -1372,3 +1423,61 @@ test("another app's save made while no session ran leaves the old id naming noth
     await expectStale(records, ops, id, `${docs}/doc.txt`, "forged");
   },
 );
+
+// ── Stale ids within a session (#2621 review) ──────────────────────────
+
+for (const births of [true, false])
+  for (const reused of [false, true])
+    for (const watched of [false, true])
+      test(
+        `a tracked file deleted and remade by another app is not written by its old id (${reused ? "reused" : "new"} inode, ${births ? "" : "no "}birth times, ${watched ? "after" : "before"} the watcher)`,
+        async () => {
+          const volume = fakeVolume(births);
+          const fs1 = session(createMemoryRealFileRecords(), volume.ops);
+          const path = `${home}/Documents/doc.txt`;
+          const id = (await fs1.writeText(path, "mine 1")).id ?? "";
+          await fs1.writeText(path, "mine 2");
+          const inode = await volume.inodeOf(path);
+          const gone = watched
+            ? reported<true>((report) =>
+                followById(fs1, id, {
+                  onGone: () => {
+                    report(true);
+                  },
+                }),
+              )
+            : null;
+          if (gone) await settle();
+          volume.unlink(path);
+          volume.reuse(reused ? inode : inode + 1_000_000);
+          writeFileSync(path, "theirs, longer");
+          if (gone) expect(await gone).toBe(true);
+          const write = await failure(() => fs1.writeById(id, { type: "note", body: "stale" }));
+          expect(write?.code).toBe("ENOENT");
+          expect(await readFile(path, "utf8")).toBe("theirs, longer");
+          expect(await fs1.statById(id)).toBeNull();
+          expect((await fs1.stat(path))?.id).not.toBe(id);
+          expect(await fs1.statById(id)).toBeNull();
+        },
+        WATCH_TIMEOUT,
+      );
+
+test("with no birth times, a change made outside Yore gives the file a new id", async () => {
+  // An edit in place cannot be told from a delete and a recreate that got
+  // the same inode number: neither keeps the old id. A rename, which
+  // changes neither the bytes nor the modified time, does.
+  const volume = fakeVolume(false);
+  const fs1 = session(createMemoryRealFileRecords(), volume.ops);
+  const docs = `${home}/Documents`;
+  const id = (await fs1.writeText(`${docs}/doc.txt`, "mine")).id ?? "";
+  renameSync(`${docs}/doc.txt`, `${docs}/renamed.txt`);
+  expect(await fs1.pathFor(id)).toBe(`${docs}/renamed.txt`);
+  await fs1.writeById(id, { type: "note", body: "mine again" });
+  expect((await fs1.stat(`${docs}/renamed.txt`))?.id).toBe(id);
+  writeFileSync(`${docs}/renamed.txt`, "edited elsewhere");
+  expect((await failure(() => fs1.writeById(id, { type: "note", body: "stale" })))?.code).toBe(
+    "ENOENT",
+  );
+  expect(await readFile(`${docs}/renamed.txt`, "utf8")).toBe("edited elsewhere");
+  expect((await fs1.stat(`${docs}/renamed.txt`))?.id).not.toBe(id);
+});

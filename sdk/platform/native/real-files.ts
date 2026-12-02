@@ -32,10 +32,12 @@ import {
 } from "../real-files.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 
-// macOS keeps every file's birth time (st_birthtime). Elsewhere `node:fs`
-// may report the change time in its place, which a metadata write moves, so
-// a birth time is reported only on macOS.
-const BIRTH_TIMES = process.platform === "darwin";
+// macOS keeps every file's birth time (st_birthtime); on Linux Bun reads it
+// with statx where the filesystem keeps one (ext4, btrfs, xfs, tmpfs), and a
+// filesystem that keeps none reports 0, which is left out. Elsewhere
+// `node:fs` may report the change time in its place, which a metadata write
+// moves, so no birth time is reported.
+const BIRTH_TIMES = process.platform === "darwin" || process.platform === "linux";
 
 function realStat(info: Stats): RealStat {
   return {

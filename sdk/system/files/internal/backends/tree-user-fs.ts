@@ -63,6 +63,7 @@ import type {
   TreeStep,
   VersionMetaRow,
 } from "./tree-store.ts";
+import { APPEND_NOT_UNDONE } from "./tree-store.ts";
 
 function dbg(...args: unknown[]) {
   if (readLocalStorage("yore.files.treeDebug") === "1") console.log("[vfs-tree]", ...args);
@@ -206,6 +207,11 @@ function errorName(error: unknown): string {
 function storageError(error: unknown, what: string): Error {
   if (errorName(error) === "QuotaExceededError")
     return new YoreError(`Not enough storage to ${what}`, "ENOSPC");
+  if (errorName(error) === APPEND_NOT_UNDONE)
+    return new YoreError(
+      `Could not ${what}, and part of it may remain at the end of the file: ${(error as Error).message}`,
+      "EIO",
+    );
   return error instanceof Error ? error : new Error(String(error));
 }
 

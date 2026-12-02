@@ -201,24 +201,49 @@ export async function createWriter(
     if (closed) throw new Error("EBADF: writer is closed");
   };
 
-  /** Takes `next` as the file's parts and persists it. When persisting
-   *  fails (out of storage), the writer goes back to the parts it had, so
-   *  its size stays the file's and a retried chunk is stored once. */
-  const change = async (next: Blob[]) => {
-    const before = parts;
-    parts = next;
-    const mine = ++revision;
-    if (deferPersistence) {
-      dirty = true;
-      return;
-    }
-    try {
-      await persist();
-    } catch (error) {
-      if (revision === mine) parts = before;
-      throw error;
-    }
+  // Immediate writes and truncates, and every flush, close and abort, run one
+  // at a time in call order. Each change is built on the parts the one before
+  // it left, so a chunk whose persist failed is gone before the next change
+  // reads the parts: it is never saved by a later write, and a retry stores
+  // it once. (Deferred writes only change the parts; their persist is a
+  // flush or a close, which waits its turn.)
+  let queue: Promise<void> = Promise.resolve();
+  const inTurn = (op: () => Promise<void>): Promise<void> => {
+    const run = queue.then(op);
+    queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   };
+
+  /** Applies `next` to the file's parts and persists the result. When
+   *  persisting fails (out of storage), the writer goes back to the parts
+   *  it had, so its size stays the file's. */
+  const change = (next: (current: Blob[]) => Blob[]): Promise<void> => {
+    if (deferPersistence) {
+      parts = next(parts);
+      revision += 1;
+      dirty = true;
+      return Promise.resolve();
+    }
+    return inTurn(async () => {
+      const before = parts;
+      parts = next(parts);
+      revision += 1;
+      try {
+        await persist();
+      } catch (error) {
+        parts = before;
+        throw error;
+      }
+    });
+  };
+
+  const persistIfDirty = () =>
+    inTurn(async () => {
+      if (dirty) await persist();
+    });
 
   const writer: FileWriter = {
     path,
@@ -229,21 +254,21 @@ export async function createWriter(
       guard();
       const chunk = asBlob(data);
       if (chunk.size === 0) return;
-      await change(parts.concat(chunk));
+      await change((current) => current.concat(chunk));
     },
     async truncate(size: number) {
       guard();
-      await change(truncateParts(parts, size));
+      await change((current) => truncateParts(current, size));
     },
     async flush() {
       guard();
-      if (dirty) await persist();
+      await persistIfDirty();
     },
     async close() {
       if (closed) return;
       closed = true;
       try {
-        if (dirty) await persist();
+        await persistIfDirty();
       } catch (error) {
         closed = false;
         throw error;
@@ -254,7 +279,7 @@ export async function createWriter(
       if (closed) return;
       closed = true;
       try {
-        if (dirty) await persist();
+        await persistIfDirty();
       } catch (error) {
         closed = false;
         throw error;

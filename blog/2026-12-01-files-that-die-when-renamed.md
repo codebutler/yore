@@ -390,6 +390,17 @@ append back to where it started, and the writer forgets a chunk it could not
 store. The fake now leaves an empty file behind, as OPFS does. The same run
 then left 1,024 bytes after the failure and 2,098,176 after the retry.
 
+Review then found the writer fix was not enough. Two writes on one writer
+could overlap: B started while A's save was still in flight, so B's save
+included A's chunk. A then failed, but the file already held AB, and a
+retry made it ABA. Rolling back A's chunk only helps if nothing else has
+read it first. The writer now runs its saves one at a time, so each change
+starts from what the previous one actually stored. The worker's append
+logic moved into a module that takes the handle as a parameter, so a test
+can hand it a fake that runs out of room. If cutting a failed append back
+also fails, it now says so: the caller gets an I/O error naming the partial
+tail instead of an out-of-space error that implies nothing was written.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a

@@ -33,13 +33,18 @@ export interface TreeEntry {
  * mix) unless `append` is set, in which case the bytes are added in place.
  * An append that fails adds nothing: a binding that writes in pieces takes
  * back the pieces it wrote (an OPFS sync access handle runs out of quota part
- * way through a large append).
+ * way through a large append). When it cannot, it rejects with an error
+ * named `APPEND_NOT_UNDONE`, and the file may end with part of the append.
  * `move` moves a FILE and replaces a file at the destination; directories are
  * moved by the storage, one file at a time, unless the binding offers
  * `moveDirectory`. Every method rejects with an `Error` whose `name` is the
  * DOM exception name (`NotFoundError`, `QuotaExceededError`,
  * `TypeMismatchError`, …) or whose `code` is an errno name.
  */
+/** The name of a failed append's error when the part already written could
+ *  not be taken back. */
+export const APPEND_NOT_UNDONE = "AppendNotUndoneError";
+
 export interface ByteTree {
   stat(path: string): Promise<TreeEntry | null>;
   list(path: string): Promise<TreeEntry[]>;

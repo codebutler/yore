@@ -4,6 +4,7 @@ import { defineUserFsConformance } from "../user-fs-conformance.test.ts";
 import type { UserFsBackend } from "../user-fs-contract.ts";
 import { createWriter, recordParts, storedPartsPayload } from "../open-write.ts";
 import { QUIET_MS } from "../versions-policy.ts";
+import { APPEND_NOT_UNDONE } from "./tree-store.ts";
 import {
   createMemoryByteTree,
   createMemoryMetaStore,
@@ -311,6 +312,45 @@ describe("tree storage layout", () => {
       disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
     ).toEqual([]);
     expect(disk.meta.rows("intents")).toEqual([]);
+  });
+});
+
+describe("tree storage when an append cannot be taken back", () => {
+  // A binding that cannot cut a failed append back says so; the caller
+  // hears an I/O error that says part of it may remain, not "out of space".
+  test("the error says the file may end with part of the append", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const store = {
+      async load() {
+        const rec = await fs.stat("/dl.bin");
+        return rec ? { parts: recordParts(rec) } : null;
+      },
+      async save(parts: Blob[], meta: { size: number }) {
+        await fs.write("/dl.bin", { type: "file", ...storedPartsPayload(parts), size: meta.size });
+      },
+    };
+    const writer = await createWriter("/dl.bin", store, {}, new Map());
+    await writer.write(new Uint8Array(10));
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = (path, data, options) => {
+      if (options?.append) {
+        const error = new Error(
+          "QuotaExceededError: no space; the part already appended could not be taken back",
+        );
+        error.name = APPEND_NOT_UNDONE;
+        return Promise.reject(error);
+      }
+      return write(path, data, options);
+    };
+    const failed = await writer.write(new Uint8Array(10)).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failed).toMatchObject({ code: "EIO" });
+    expect((failed as Error).message).toContain("may remain");
+    expect(writer.size).toBe(10);
   });
 });
 

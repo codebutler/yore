@@ -74,6 +74,34 @@ def select(rows, year, sheets):
     return [latest[key] for key in sorted(latest)]
 
 
+def compare_frames(rows, year):
+    vector = select(rows, year, [])
+    printed = [
+        r
+        for r in rows
+        if r["serie"] == "II"
+        and r["escala"] == "1:50 000"
+        and 0 < int(r["edicion"] or 9999) <= year
+        and r["titulo"].lower().startswith("carta topográfica")
+        and not any(f["extension"] == "SHP" for f in r["formatos"])
+    ]
+
+    def frames(products):
+        return {
+            key.strip().upper() for r in products for key in r["clave_carta"].split(",")
+        }
+
+    printed_frames, vector_frames = frames(printed), frames(vector)
+    return {
+        "year": year,
+        "selectedVectorKeys": len(vector),
+        "vectorFrames": len(vector_frames),
+        "printProducts": len(printed),
+        "printFrames": len(printed_frames),
+        "framesWithoutEligibleVectors": sorted(printed_frames - vector_frames),
+    }
+
+
 def verify_archive(path, upc):
     pins = dict(
         line.split()[::-1]
@@ -189,6 +217,12 @@ if __name__ == "__main__":
     )
     listing.add_argument("--edition", type=int)
     listing.add_argument("output", type=Path)
+    compare = sub.add_parser(
+        "compare-frames",
+        help="Compare the serie II print and eligible vector frame IDs",
+    )
+    compare.add_argument("catalog", type=Path)
+    compare.add_argument("year", type=int)
     build = sub.add_parser("select")
     build.add_argument("catalog", type=Path)
     build.add_argument("year", type=int, choices=range(1995, 2008))
@@ -204,6 +238,13 @@ if __name__ == "__main__":
     if args.action == "list":
         rows = list_products(args.query, args.edition)
         args.output.write_text(json.dumps(rows, ensure_ascii=False))
+    elif args.action == "compare-frames":
+        print(
+            json.dumps(
+                compare_frames(json.loads(args.catalog.read_text()), args.year),
+                indent=2,
+            )
+        )
     else:
         if args.urban_labels and (args.sheet or args.year < 2005):
             cli.error("--urban-labels requires a national selection from 2005 onward")

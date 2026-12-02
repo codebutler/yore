@@ -119,4 +119,9 @@ test("national Setup and Layers both state the 1995 sheet coverage", () => {
   expect(
     manifest.packages.find((p) => p.id === "atlas-mexico-national-1995")?.description,
   ).toContain(notice);
+  for (const year of [2005, 2006, 2007]) {
+    expect(editionCard({ ...choice, year }, () => null).sourceNotice).toContain(
+      "Urban census text omitted",
+    );
+  }
 });

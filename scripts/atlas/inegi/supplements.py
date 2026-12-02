@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from products import verify_archive
 from state import extract as state_features
-from urban import unpack
+from urban import coverage, unpack
 
 
 def tiles(source, path, layer, low, high):
@@ -81,6 +81,7 @@ def prepare_text(catalog, cache):
     docs.mkdir(parents=True, exist_ok=True)
     by_zone = {}
     records = []
+    localities = {}
     for row in catalog:
         if row["edicion"] != 2005 or not any(
             f["extension"] == "SHP" for f in row["formatos"]
@@ -89,23 +90,52 @@ def prepare_text(catalog, cache):
         upc = row["key"]
         receipt = work / (upc + ".json")
         text = work / (upc + ".geojsonl.gz")
-        if not receipt.exists():
-            digest = verify_archive(cache / (upc + ".zip"), upc)
-            with gzip.open(text, "wt", encoding="utf8", compresslevel=1) as out:
-                counts = unpack(row, cache, out, docs, by_zone)
+        archive = cache / (upc + ".zip")
+        digest = verify_archive(archive, upc)
+        rec = json.loads(receipt.read_text()) if receipt.exists() else {}
+        if rec and rec["sha256"] != digest:
+            raise ValueError("Census source differs from its prepared text: " + upc)
+        if not rec or not text.is_file():
+            with NamedTemporaryFile(dir=work, delete=False) as pending:
+                part = Path(pending.name)
+            try:
+                with gzip.open(part, "wt", encoding="utf8", compresslevel=1) as out:
+                    counts = unpack(row, cache, out, docs, by_zone)
+                part.replace(text)
+            finally:
+                part.unlink(missing_ok=True)
+        elif rec.get("countsCoveredLocalities"):
+            counts = rec["counts"]
+        else:
+            counts = coverage(archive)
+        if not rec.get("countsCoveredLocalities"):
+            rec = {
+                "product": row,
+                "sha256": digest,
+                "counts": counts,
+                "countsCoveredLocalities": True,
+            }
             tmp = receipt.with_suffix(".tmp")
-            tmp.write_text(
-                json.dumps(
-                    {"product": row, "sha256": digest, "counts": counts},
-                    ensure_ascii=False,
-                )
-            )
+            tmp.write_text(json.dumps(rec, ensure_ascii=False))
             tmp.replace(receipt)
-        records.append(json.loads(receipt.read_text()))
+        if counts.keys() & localities.keys():
+            raise ValueError("Locality repeated across census products: " + upc)
+        localities.update(counts)
+        records.append(rec)
     if not records:
         raise ValueError("Empty urban product inventory")
     (docs / "urban-products.json.gz").write_bytes(
         gzip.compress(json.dumps(records, ensure_ascii=False).encode(), mtime=0)
+    )
+    (docs / "coverage.json").write_text(
+        json.dumps(
+            {
+                "products": len(records),
+                "coveredLocalities": len(localities),
+                "labelBearingLocalities": sum(n > 0 for n in localities.values()),
+                "nonemptyLabels": sum(localities.values()),
+            }
+        )
     )
     pm = work / "annotations.pmtiles"
     if not pm.exists():

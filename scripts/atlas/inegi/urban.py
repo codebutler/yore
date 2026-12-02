@@ -33,10 +33,13 @@ def zones(pdf):
 def covered_localities(archive):
     return {
         match[1]
-        for member in archive.namelist()
-        if (
+        for member in archive.infolist()
+        if member.file_size > 100
+        and (
             match := re.fullmatch(
-                r"(\d{9})[ailmst]\.shp", PureWindowsPath(member).name, re.IGNORECASE
+                r"(\d{9})[ailmst]\.shp",
+                PureWindowsPath(member.filename).name,
+                re.IGNORECASE,
             )
         )
     }
@@ -54,13 +57,15 @@ def text_field(table):
     )
 
 
-def extract(archive, zonemap, output):
-    counts = dict.fromkeys(covered_localities(archive), 0)
+def extract(archive, zonemap, output, municipality):
+    counts = {
+        code: 0 for code in covered_localities(archive) if code.startswith(municipality)
+    }
     for member in archive.namelist():
         match = re.fullmatch(
             r"(\d{9})t\.shp", PureWindowsPath(member).name, re.IGNORECASE
         )
-        if not match:
+        if not match or match[1] not in counts:
             continue
         code = match[1]
         # EPSG:4483 is Mexico ITRF92 / UTM 10N. INEGI uses zones 11N through 16N.
@@ -104,18 +109,25 @@ def coverage_report(products, cache, workers=3):
         if r["edicion"] == 2005 and any(f["extension"] == "SHP" for f in r["formatos"])
     ]
     localities = {}
+    repeated = set()
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for path, counts in zip(paths, pool.map(coverage, paths)):
-            if counts.keys() & localities.keys():
-                raise ValueError(
-                    "Locality repeated across urban products: " + str(path)
-                )
+            for code in counts.keys() & localities.keys():
+                if counts[code] != localities[code]:
+                    raise ValueError(
+                        "Conflicting census text counts for "
+                        + code
+                        + " in "
+                        + str(path)
+                    )
+                repeated.add(code)
             localities.update(counts)
     return {
         "products": len(paths),
         "coveredLocalities": len(localities),
         "labelBearingLocalities": sum(n > 0 for n in localities.values()),
         "nonemptyLabels": sum(localities.values()),
+        "repeatedLocalities": sorted(repeated),
         "labelsByLocality": localities,
     }
 
@@ -125,7 +137,7 @@ def locality_archives(outer):
     if members:
         for member in members:
             with ZipFile(io.BytesIO(outer.read(member))) as archive:
-                yield archive
+                yield from locality_archives(archive)
     else:
         yield outer
 
@@ -184,7 +196,9 @@ def unpack(product, cache, out, docs, zone_cache):
                     dest = docs / (sha + "-" + PureWindowsPath(n).name)
                     if not dest.exists():
                         dest.write_bytes(data)
-            group = extract(archive, zone_cache[key], out)
+            # Paraíso also wraps a copy of six Nacajuca localities. Draw each
+            # locality once from the product for its own municipality.
+            group = extract(archive, zone_cache[key], out, product["clave_carta"])
             if set(group).intersection(counts):
                 raise ValueError("Repeated locality within " + upc)
             counts.update(group)

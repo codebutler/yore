@@ -206,11 +206,17 @@ if not sheets:
         )
     if urban_labels and year >= 2005:
         credits.append(
-            "Cartografía Geoestadística Urbana 2005 supplies approximate cartographic text. Atlas displays it at its source position for graphical consultation."
+            "Cartografía Geoestadística Urbana 2005 supplies approximate cartographic text for local study. "
+            "Its Leeme.txt and Usuario.lee retain the INEGI ©2006 restriction on reproduction for profit. "
+            "The covered and label-bearing locality counts are in /sources/urban/coverage.json."
         )
     if year >= 2005 and not urban_labels:
         credits.append(
             "The urban census text layer is omitted. Street names come from the 2004 state transport releases."
+        )
+    if "crsSource" in boundary:
+        credits.append(
+            "The 2005 municipal polygons lack a PRJ. Atlas applied the ITRF92 Lambert definition from the same Marco release’s urban AGEB layer after matching vertices in six regions. See /sources/boundary-source.json."
         )
     credits.extend(
         [

@@ -16,3 +16,13 @@ The Jalisco state archive contains its own lines for major streets. Its field cl
 ![Atlas Find displaying AV. VALLARTA and the labeled avenue on the Guadalajara street map](assets/guadalajara-streets/vallarta.png)
 
 The selected avenue leads to a roundabout where several streets meet. At this zoom the little cross streets come from the two detailed sheets and the avenue label comes from the state survey. The edition card lists the sheet revisions so the reader can see what “Guadalajara 2004” actually contains.
+
+## A map assembled one sheet at a time
+
+The first Mexico-wide selection turned up a sheet with no road lines. I11D88 appears in the 1995 catalog and has accompanying survey metadata. It belongs in a count of available sheets. Of the 110 selected sheets, 109 have roads or tracks and 99 have streets. The card shows all three. Find can take you to highway 120 on E14A14. At the crossing, Atlas draws the unnamed streets that the sheet actually records.
+
+![Mexico 1995 in Atlas with highway 120 selected on sheet E14A14, nearby street grids and the coverage figures in Layers](assets/guadalajara-streets/mexico-1995.png)
+
+Some sheet names surprised the street builder, too. The 1997 Ciudad Juárez product has the printed key `H13A25, H13A15`. A comma and space are fine on a map and in Find. The street store uses district IDs in filenames. Giving that product a safe internal ID kept its two-part printed name in the search results and its original UPC in the disc’s source ledger.
+
+The two-sheet Guadalajara disc already had saved trips and offline installs. Adding a separate Mexico timeline let the existing trip open the same Guadalajara streets even after disconnecting the browser. A fresh Mexico 1995 install used its own package receipt. Both paths can now be checked against the source edition carried on the disc.

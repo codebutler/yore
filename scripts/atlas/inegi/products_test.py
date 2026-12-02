@@ -5,7 +5,7 @@ from unittest.mock import patch
 from io import BytesIO
 import json
 
-from products import list_products, select
+from products import compare_frames, list_products, select
 
 
 def sheet(upc, edition, key="F13D65"):
@@ -24,10 +24,32 @@ class Products(unittest.TestCase):
     def test_select_latest_eligible_vector(self):
         old, later = sheet("1", 1995), sheet("2", 2000)
         scan = dict(sheet("3", 2002), formatos=[{"extension": "PDF"}])
-        rows = [sheet("8", 2005), later, old, scan, sheet("4", 1994, "F13D66")]
+        rows = [
+            sheet("8", 2005),
+            sheet("7", 1995),
+            later,
+            old,
+            scan,
+            sheet("4", 1994, "F13D66"),
+        ]
         self.assertEqual(select(rows, 1995, ["F13D65"]), [old])
         self.assertEqual(select(rows, 2004, ["F13D65"]), [later])
         self.assertEqual(len(select(rows, 2004, [])), 2)
+
+    def test_print_only_frames_exclude_both_halves_of_a_compound_vector_key(self):
+        vector = sheet("1", 1997, "H13A25, H13A15")
+        raster = dict(
+            sheet("2", 1995, "H13A15"),
+            titulo="Carta topográfica",
+            formatos=[{"extension": "PDF"}],
+        )
+        report = compare_frames(
+            [vector, raster, dict(raster, key="3", clave_carta="H13C53")], 1997
+        )
+        self.assertEqual(report["selectedVectorKeys"], 1)
+        self.assertEqual(report["printFrames"], 2)
+        self.assertEqual(report["vectorFrames"], 2)
+        self.assertEqual(report["framesWithoutEligibleVectors"], ["H13C53"])
 
     def test_pagination_includes_the_first_page(self):
         pages = []

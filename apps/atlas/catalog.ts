@@ -455,7 +455,7 @@ const MEXICO_EDITIONS: readonly EditionSpec[] = [
   },
 ];
 // Distinct from the two-sheet pilot. Its "mexico" key survives in saved trips.
-const mexicoSheetCounts: readonly (readonly [number, number?, number?])[] = [
+const mexicoSheetCounts: readonly (readonly [number, number, number])[] = [
   [110, 109, 99],
   [130, 129, 117],
   [281, 277, 257],
@@ -464,11 +464,11 @@ const mexicoSheetCounts: readonly (readonly [number, number?, number?])[] = [
   [1007, 996, 823],
   [1288, 1274, 988],
   [1515, 1498, 1105],
-  [1925],
-  [2235],
-  [2281],
-  [2304],
-  [2313],
+  [1925, 1903, 1295],
+  [2235, 2207, 1478],
+  [2281, 2253, 1506],
+  [2304, 2276, 1520],
+  [2313, 2285, 1527],
 ];
 // INEGI's dated Series II inventory has no sheet repeated across edition years.
 const mexicoSheetVintages = [
@@ -496,10 +496,11 @@ const MEXICO_NATIONAL_EDITIONS: readonly EditionSpec[] = mexicoSheetCounts.map(
       String(sheets) +
       " available sheets (1991–" +
       String(year) +
-      ")" +
-      (roads === undefined || streets === undefined
-        ? ""
-        : ", " + String(roads) + " with roads or tracks, " + String(streets) + " with streets");
+      "), " +
+      String(roads) +
+      " with roads or tracks, " +
+      String(streets) +
+      " with streets";
     return {
       region: "mexico-national",
       id: "atlas-mexico-national-" + String(year),
@@ -507,7 +508,7 @@ const MEXICO_NATIONAL_EDITIONS: readonly EditionSpec[] = mexicoSheetCounts.map(
       label,
       mapLabel: label,
       kind: "regional",
-      source: "INEGI Serie II · " + coverage,
+      source: "INEGI Serie II · " + coverage + (year >= 2005 ? " · Urban census text omitted" : ""),
       publisher: "INEGI",
       released: null,
       licence: "INEGI Términos de Libre Uso",

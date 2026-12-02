@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## North Macedonia 2006
+
+Choose North Macedonia in Layers for Global Map Macedonia 1.0, released 8 March 2006. 644 classified roads and 291 named settlement points. Skopje appears in the source’s separate built-up polygon layer. Atlas supplies the base city labels. The road table marks 643 roads operational and leaves the status description of one other road blank.
+
+Global Map of Macedonia ©ISCGM/ Republic of Macedonia, Agency for Real Estate Cadastre. Non-commercial use requires attribution. Commercial use is prohibited.
+
 ## Kyrgyzstan 2003
 
 Choose Kyrgyzstan in Layers for Global Map Kyrgyz 1.0, released 12 July 2003. The source marks all 1,731 roads as “Doubtful”. Two point layers supply 436 named settlements. The catalogue gives no survey date. Atlas draws the source roads without addresses or directions.

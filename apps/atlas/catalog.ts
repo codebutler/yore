@@ -38,6 +38,7 @@ export function surveyOf(year: number): Survey {
 export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
+  mexico: { label: "Mexico", bounds: [-103.667, 20.499, -102.999, 20.751] },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
   kyrgyzstan: { label: "Kyrgyzstan", bounds: [69.2, 39.1, 80.4, 43.4] },
   kazakhstan: { label: "Kazakhstan", bounds: [46.4, 40.5, 87.4, 55.5] },
@@ -71,7 +72,7 @@ export interface EditionSpec {
   readonly released: string | null;
   readonly licence?: string;
   /** The datum the source was filed in. */
-  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93";
+  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93" | "ITRF92";
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
@@ -427,6 +428,28 @@ const EUROPE_EDITIONS: readonly EditionSpec[] = [
   },
 ];
 
+const MEXICO_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "mexico",
+    id: "atlas-mexico-2004",
+    year: 2004,
+    label: "Guadalajara 2004",
+    mapLabel: "Guadalajara 2004",
+    kind: "regional",
+    source: "INEGI F13D65 + F13D66 (1995), Jalisco (2004)",
+    publisher: "INEGI",
+    released: null,
+    licence: "INEGI Términos de Libre Uso",
+    datum: "ITRF92",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Guadalajara Oeste and Este, Jalisco",
+    note: "F13D65 Oeste (June 1995) and F13D66 Este (January 1995) draw unnamed streets. Selected avenues carry names on the Jalisco 1:250,000 lines, surveyed October 2003 and revised May 2004.",
+    noDirections: "Street topology is unverified. The source has no house-number ranges.",
+  },
+];
 const FRANCE_EDITIONS: readonly EditionSpec[] = [1999, 2000, 2001, 2003, 2006, 2007].map(
   (year) => ({
     region: "france",
@@ -600,6 +623,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     us: EDITIONS,
     world: WORLD_EDITIONS,
     europe: EUROPE_EDITIONS,
+    mexico: MEXICO_EDITIONS,
     france: FRANCE_EDITIONS,
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
@@ -619,6 +643,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...EDITIONS,
     ...ALTERNATE_EDITIONS,
     ...EUROPE_EDITIONS,
+    ...MEXICO_EDITIONS,
     ...FRANCE_EDITIONS,
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,

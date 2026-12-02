@@ -40,6 +40,7 @@ export const REGIONS = {
   us: { label: "United States" },
   mexico: { label: "Mexico", bounds: [-103.667, 20.499, -102.999, 20.751] },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  "north-macedonia": { label: "North Macedonia", bounds: [20.4, 40.8, 23.1, 42.4] },
   kyrgyzstan: { label: "Kyrgyzstan", bounds: [69.2, 39.1, 80.4, 43.4] },
   kazakhstan: { label: "Kazakhstan", bounds: [46.4, 40.5, 87.4, 55.5] },
   bulgaria: { label: "Bulgaria", bounds: [22.3, 41.2, 28.7, 44.3] },
@@ -541,6 +542,16 @@ const AZERBAIJAN_EDITIONS = [
     "Attribution required. Report commercial use to the State Committee Land and Cartography.",
   ),
 ];
+const NORTH_MACEDONIA_EDITIONS = [
+  globalMapEdition(
+    "north-macedonia",
+    "2006-03-08",
+    "ISCGM / Republic of Macedonia, Agency for Real Estate Cadastre",
+    "Attribution required for non-commercial use. Commercial use prohibited.",
+    "644 classified roads and 291 named settlement points. Skopje appears in the source’s separate built-up polygon layer.",
+    "Global Map Macedonia 1.0",
+  ),
+];
 const KYRGYZSTAN_EDITIONS = [
   globalMapEdition(
     "kyrgyzstan",
@@ -628,6 +639,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
+    "north-macedonia": NORTH_MACEDONIA_EDITIONS,
     kyrgyzstan: KYRGYZSTAN_EDITIONS,
     kazakhstan: KAZAKHSTAN_EDITIONS,
     bulgaria: BULGARIA_EDITIONS,
@@ -648,6 +660,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,
+    ...NORTH_MACEDONIA_EDITIONS,
     ...KYRGYZSTAN_EDITIONS,
     ...KAZAKHSTAN_EDITIONS,
     ...BULGARIA_EDITIONS,

@@ -25,6 +25,14 @@ const editions = {
     settlementLayers: ["builtupp"],
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
   },
+  gmmk10: {
+    region: "north-macedonia",
+    district: "MK",
+    year: 2006,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit:
+      "Global Map of Macedonia ©ISCGM/ Republic of Macedonia, Agency for Real Estate Cadastre",
+  },
   gmkg10: {
     region: "kyrgyzstan",
     district: "KG",

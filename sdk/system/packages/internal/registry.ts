@@ -379,6 +379,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas BG 2009",
   },
+  "atlas-north-macedonia-2006": {
+    pkgId: "atlas-north-macedonia-2006",
+    title: "Atlas North Macedonia 2006",
+    isoName: "atlas-north-macedonia-2006.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-north-macedonia-2006/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas MK 2006",
+  },
   "atlas-kyrgyzstan-2003": {
     pkgId: "atlas-kyrgyzstan-2003",
     title: "Atlas Kyrgyzstan 2003",

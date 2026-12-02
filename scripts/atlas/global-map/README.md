@@ -154,8 +154,25 @@ done
 bun scripts/atlas/build-global-map-edition.ts gmkg10 "$dir" "$dir/atlas-kyrgyzstan-2003.iso"
 ```
 
-## Remaining Eastern Bloc sources
+## North Macedonia 1.0
 
-The v1 notice for [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) requires attribution for non-commercial use and prohibits commercial use.
+The [ISCGM catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b31a9549510f9f66a63063403d83/metadata.csv) dates Global Map Macedonia 1.0 to 8 March 2006. SAGW adapted its DGN CAD data to Global Map standards. The catalogue gives no survey date. The cadastral plans and digitized 1:200,000 maps described in the 1 November 2011 entry belong to version 2.0.
+
+The [v1 archive](https://github.com/globalmaps/gmmk10/tree/ec67a454099b7954bb9de695365ff8fb8b81f666) contains 644 single-part AP030 WGS84 roads. Atlas draws 201 primary and 28 limited-access roads in the primary class, 334 secondary roads and 81 other roads. The source labels 643 roads operational. Record 627 has RTT 999 (other) and EXS 29 with an empty description. Atlas retains its geometry in the other class. The two PointZ layers supply 34 built-up places and 257 miscellaneous settlements with ASCII names. Skopje is the sole built-up polygon. The archive also contains two airports, railways, miscellaneous points, inland water, watercourses, political boundaries, a tile index and elevation, land cover, land use and vegetation rasters.
+
+Global Map of Macedonia ©ISCGM/ Republic of Macedonia, Agency for Real Estate Cadastre. The [historical national notice](https://github.com/globalmaps/gmmk10/blob/ec67a454099b7954bb9de695365ff8fb8b81f666/README.md) requires attribution for non-commercial use and prohibits commercial use. The public channel stays unpublished pending classification of the intended use.
+
+```sh
+dir=$(mktemp -d)
+base=https://raw.githubusercontent.com/globalmaps/gmmk10/ec67a454099b7954bb9de695365ff8fb8b81f666
+for layer in roadl builtupp mispopp; do
+  for ext in shp dbf prj; do
+    curl -fL "$base/$layer.$ext" -o "$dir/$layer.$ext" || exit 1
+  done
+done
+bun scripts/atlas/build-global-map-edition.ts gmmk10 "$dir" "$dir/atlas-north-macedonia-2006.iso"
+```
+
+## Remaining Eastern Bloc sources
 
 Each additional edition needs its own release pin, credit, layer checks and installed readback. Serbia, Kosovo and Albania have only later v2 catalogue entries. See the [country inventory](../../../docs/superpowers/specs/2026-11-24-atlas-world-sources.md#1-global-map-in-the-former-eastern-bloc) for releases elsewhere.

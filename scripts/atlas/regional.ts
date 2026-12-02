@@ -108,8 +108,7 @@ export function buildRegionalDisc(
       });
       if (chains.length === 2000) flush(row.district, chains);
       // Keep partial batches bounded on sources with thousands of districts.
-      if (pending.size > 64)
-        for (const [district, batch] of pending) flush(district, batch);
+      if (pending.size > 64) for (const [district, batch] of pending) flush(district, batch);
       const point = row.namePoint ?? row.points[Math.floor(row.points.length / 2)];
       if (point)
         for (const name of row.names) {

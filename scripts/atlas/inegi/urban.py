@@ -57,17 +57,32 @@ def text_field(table):
     )
 
 
-def extract(archive, zonemap, output, municipality):
+def text_layers(archive, seen):
+    """Yield each placed-text layer once, checking the paired SHP/DBF for repeats."""
+    members = {m.filename.casefold(): m for m in archive.infolist()}
+    for member in archive.infolist():
+        name = PureWindowsPath(member.filename).name
+        match = re.fullmatch(r"(\d{9})t\.dbf", name, re.IGNORECASE)
+        if not match:
+            continue
+        code = match[1]
+        shape = members[member.filename[:-4].casefold() + ".shp"]
+        signature = (member.CRC, member.file_size, shape.CRC, shape.file_size)
+        if code in seen:
+            if seen[code] != signature:
+                raise ValueError("Conflicting copies of urban text layer " + code)
+            continue
+        seen[code] = signature
+        yield code, shape.filename, member.filename
+
+
+def extract(archive, zonemap, output, municipality, seen):
     counts = {
         code: 0 for code in covered_localities(archive) if code.startswith(municipality)
     }
-    for member in archive.namelist():
-        match = re.fullmatch(
-            r"(\d{9})t\.shp", PureWindowsPath(member).name, re.IGNORECASE
-        )
-        if not match or match[1] not in counts:
+    for code, member, _ in text_layers(archive, seen):
+        if code not in counts:
             continue
-        code = match[1]
         # EPSG:4483 is Mexico ITRF92 / UTM 10N. INEGI uses zones 11N through 16N.
         zone = zonemap[code]
         if not 11 <= zone <= 16:
@@ -145,30 +160,26 @@ def locality_archives(outer):
 def coverage(path):
     """Count localities with mapped features and those with usable placed text."""
     counts = {}
+    seen = {}
     with ZipFile(path) as outer:
         for archive in locality_archives(outer):
-            local = dict.fromkeys(covered_localities(archive), 0)
-            if not local:
+            localities = covered_localities(archive)
+            if not localities:
                 raise ValueError("No locality shapefiles in " + str(path))
-            for member in archive.namelist():
-                name = PureWindowsPath(member).name
-                match = re.fullmatch(r"(\d{9})t\.dbf", name, re.IGNORECASE)
-                if match:
-                    code = match[1]
-                    if code not in local:
-                        raise ValueError("Text table without mapped locality: " + code)
-                    with shapefile.Reader(
-                        dbf=io.BytesIO(archive.read(member)), encoding="latin1"
-                    ) as table:
-                        field = text_field(table)
-                        if field is not None:
-                            local[code] = sum(
-                                bool(label_name(row[0]))
-                                for row in table.iterRecords(fields=[field])
-                            )
-            if counts.keys() & local.keys():
-                raise ValueError("Repeated locality within " + str(path))
-            counts.update(local)
+            for code in localities:
+                counts.setdefault(code, 0)
+            for code, _, member in text_layers(archive, seen):
+                if code not in localities:
+                    raise ValueError("Text table without mapped locality: " + code)
+                with shapefile.Reader(
+                    dbf=io.BytesIO(archive.read(member)), encoding="latin1"
+                ) as table:
+                    field = text_field(table)
+                    if field is not None:
+                        counts[code] = sum(
+                            bool(label_name(row[0]))
+                            for row in table.iterRecords(fields=[field])
+                        )
     return counts
 
 
@@ -178,6 +189,7 @@ def unpack(product, cache, out, docs, zone_cache):
 
     upc = product["key"]
     counts = {}
+    seen = {}
     with ZipFile(cache / (upc + ".zip")) as outer:
         for archive in locality_archives(outer):
             dictionary = next(
@@ -198,10 +210,9 @@ def unpack(product, cache, out, docs, zone_cache):
                         dest.write_bytes(data)
             # Paraíso also wraps a copy of six Nacajuca localities. Draw each
             # locality once from the product for its own municipality.
-            group = extract(archive, zone_cache[key], out, product["clave_carta"])
-            if set(group).intersection(counts):
-                raise ValueError("Repeated locality within " + upc)
-            counts.update(group)
+            group = extract(archive, zone_cache[key], out, product["clave_carta"], seen)
+            for code, count in group.items():
+                counts[code] = max(counts.get(code, 0), count)
 
     return counts
 

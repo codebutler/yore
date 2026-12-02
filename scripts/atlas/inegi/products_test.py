@@ -1,23 +1,23 @@
 """Regression checks for the zero-based API and historical cut-off."""
 
-import unittest
-from unittest.mock import patch
-from io import BytesIO
 import json
+import unittest
+from io import BytesIO
+from unittest.mock import patch
 
 from products import compare_frames, list_products, select
 
 
 def sheet(upc, edition, key="F13D65"):
-    return dict(
-        key=upc,
-        edicion=edition,
-        clave_carta=key,
-        serie="II",
-        escala="1:50 000",
-        titulo="Conjunto de datos vectoriales de información topográfica",
-        formatos=[{"extension": "SHP"}],
-    )
+    return {
+        "key": upc,
+        "edicion": edition,
+        "clave_carta": key,
+        "serie": "II",
+        "escala": "1:50 000",
+        "titulo": "Conjunto de datos vectoriales de información topográfica",
+        "formatos": [{"extension": "SHP"}],
+    }
 
 
 class Products(unittest.TestCase):
@@ -58,12 +58,10 @@ class Products(unittest.TestCase):
             page = json.loads(req.data)["pag"]
             pages.append(page)
             rows = (
-                [dict(key=str(i)) for i in range(100)]
-                if page == 0
-                else [dict(key="100")]
+                [{"key": str(i)} for i in range(100)] if page == 0 else [{"key": "100"}]
             )
             return BytesIO(
-                json.dumps(dict(success=True, list=dict(mapas=rows))).encode()
+                json.dumps({"success": True, "list": {"mapas": rows}}).encode()
             )
 
         with patch("products.urlopen", serve):

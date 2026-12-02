@@ -2,7 +2,9 @@
 // Bun and ScriptC: Yore attributes, held files, and the real-file backend
 // over the shared SQLite records (#2558, #2621). Prints one line per check.
 import {
+  chmodSync,
   mkdirSync,
+  readFileSync,
   mkdtempSync,
   realpathSync,
   renameSync,
@@ -16,6 +18,7 @@ import { bunRealFileOperations } from "../../../../../sdk/platform/native/real-f
 import type {
   RealFileAttributes,
   RealFileOperations,
+  RealStat,
 } from "../../../../../sdk/platform/real-files.ts";
 import type { SqliteFileHost } from "../../../../../sdk/system/files/internal/backends/sqlite-host.ts";
 import { createRealFileSystem } from "../../../../../sdk/system/files/internal/real-file-system.ts";
@@ -134,6 +137,11 @@ async function run(host: Host, root: string): Promise<void> {
     const moved = await ops.stat(renamed);
     const found = moved ? await ops.pathOfInode(moved.device, moved.inode) : null;
     console.log(`inode path ${String(found === renamed)}`);
+    chmodSync(renamed, 0o000);
+    const locked = moved ? await ops.pathOfInode(moved.device, moved.inode) : null;
+    chmodSync(renamed, 0o644);
+    // /.vol refuses a file the user cannot read: no path, and no error.
+    console.log(`inode path without read permission ${String(locked)}`);
 
     const copied = join(docs, "copy.txt");
     const copy = await session().copy(renamed, copied);
@@ -169,7 +177,91 @@ async function run(host: Host, root: string): Promise<void> {
     );
     console.log(`records-only icon ${iconText((await withAttributes.stat(plain))?.icon)}`);
     console.log(`records-only xattrs ${(await attributes.list(plain)).join(",") || "none"}`);
+
+    // A volume without birth times: identity rests on held files. A save by
+    // id works while the file is held; once another app deletes it and makes
+    // another of the same length at its path, the old id names nothing.
+    const birthless: RealFileOperations = {
+      ...ops,
+      stat: async (path) => withoutBirth(await ops.stat(path)),
+      list: async (path) =>
+        (await ops.list(path)).map((item) => ({ ...item, stat: noBirth(item.stat) })),
+      hold: async (path) => {
+        const held = await ops.hold?.(path);
+        if (!held) return null;
+        return {
+          stat: () => {
+            const now = held.stat();
+            return now === null ? null : { ...noBirth(now), links: now.links };
+          },
+          close: () => {
+            held.close();
+          },
+        };
+      },
+    };
+    const heldSession = createRealFileSystem({
+      ops: birthless,
+      appDataRoot: appData,
+      records: records(),
+    });
+    const note = join(docs, "held-doc.txt");
+    const heldId = (await heldSession.writeText(note, "mine")).id ?? "";
+    await heldSession.writeById(heldId, { type: "note", body: "mine 2" });
+    console.log(`birthless save by id ${await heldSession.readText(note)}`);
+    unlinkSync(note);
+    writeFileSync(note, "THEM 2");
+    console.log(
+      `birthless stale write ${await failureCode(() => heldSession.writeById(heldId, { type: "note", body: "x" }))}`,
+    );
+    console.log(`birthless bytes ${await heldSession.readText(note)}`);
   } finally {
     for (const records of open) records.close();
+  }
+}
+
+function noBirth(stat: RealStat): RealStat {
+  const { kind, size, modifiedAt, device, inode } = stat;
+  return { kind, size, modifiedAt, device, inode };
+}
+
+function withoutBirth(stat: RealStat | null): RealStat | null {
+  return stat === null ? null : noBirth(stat);
+}
+
+/**
+ * One half of the cross-runtime pass: `write` saves a document twice in
+ * `dir` (its records in `dir/files.sqlite3`) and prints its id; `read`, run
+ * by the other runtime, opens the same folder and records and checks the id
+ * by path and by id, then saves by it; `check` (the first runtime again)
+ * sees that save under the same id.
+ */
+export async function crossRuntime(host: Host, mode: string, folder: string): Promise<void> {
+  // The path the host reports for it (/var is /private/var on macOS).
+  const dir = realpathSync(folder);
+  const attributes = host.attributes;
+  const ops: RealFileOperations = {
+    ...bunRealFileOperations(host.inodePath, { attributes }),
+    homeDirectory: () => dir,
+  };
+  const records = createSqliteRealFileRecords(join(dir, "files.sqlite3"), host.sqlite);
+  try {
+    const fs = createRealFileSystem({ ops, appDataRoot: dir, records });
+    const doc = join(dir, "shared.txt");
+    const idFile = join(dir, "id.txt");
+    if (mode === "write") {
+      const id = (await fs.writeText(doc, "one")).id ?? "";
+      await fs.writeById(id, { type: "note", body: "two" });
+      writeFileSync(idFile, id);
+      console.log(`cross write ${await fs.readText(doc)}`);
+      return;
+    }
+    const id = readFileSync(idFile, "utf8");
+    console.log(`cross ${mode} id by path ${String((await fs.stat(doc))?.id === id)}`);
+    console.log(`cross ${mode} id resolves ${String((await fs.pathFor(id)) === doc)}`);
+    if (mode === "read") await fs.writeById(id, { type: "note", body: "three" });
+    console.log(`cross ${mode} body ${await fs.readText(doc)}`);
+  } finally {
+    records.close();
   }
 }

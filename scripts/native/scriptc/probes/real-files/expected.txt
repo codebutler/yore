@@ -14,6 +14,7 @@ next session body three
 next session icon px-note
 external rename followed true
 inode path true
+inode path without read permission null
 copy new id true
 copy icon px-note
 replaced id resolves false
@@ -24,3 +25,6 @@ folder icon px-folder/px-mail
 records-only id agrees true
 records-only icon px-file-text/px-note
 records-only xattrs none
+birthless save by id mine 2
+birthless stale write ENOENT
+birthless bytes THEM 2

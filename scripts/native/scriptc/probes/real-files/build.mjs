@@ -4,7 +4,7 @@
 // SQLite database shim over macOS's libsqlite3 and the attribute shim.
 // Prints the executable's path last.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { jsonRecord } from "../../json-values.mjs";
@@ -59,4 +59,34 @@ execFileSync(
     stdio: "inherit",
   },
 );
+if (process.argv.includes("--run")) {
+  // Each runtime against expected.txt, then the cross-runtime pass: one
+  // runtime writes a document and its records, the other reopens the same
+  // folder and records, saves by the id, and the first sees that save.
+  const expected = readFileSync(join(probe, "expected.txt"), "utf8");
+  /** @param {string} command @param {string[]} args */
+  const output = (command, args) =>
+    execFileSync(command, args, { cwd: probe, encoding: "utf8", timeout: 120_000 });
+  /** @typedef {{ label: string, command: string, args: string[] }} Runtime */
+  /** @type {Runtime} */
+  const bun = { label: "bun", command: "bun", args: [join(probe, "bun.ts")] };
+  /** @type {Runtime} */
+  const native = { label: "scriptc", command: executable, args: [] };
+  for (const runtime of [bun, native]) {
+    if (output(runtime.command, runtime.args) !== expected)
+      throw new Error(`${runtime.label} output differs from expected.txt`);
+    console.log(`${runtime.label} matches expected.txt`);
+  }
+  for (const [first, second] of [
+    [bun, native],
+    [native, bun],
+  ]) {
+    const dir = mkdtempSync(join(out, "cross-"));
+    /** @param {Runtime} runtime @param {string} mode */
+    const run = (runtime, mode) => output(runtime.command, [...runtime.args, mode, dir]);
+    const report = run(first, "write") + run(second, "read") + run(first, "check");
+    process.stdout.write(report);
+    if (/ false$/m.test(report)) throw new Error("The two runtimes disagree on a document");
+  }
+}
 console.log(executable);

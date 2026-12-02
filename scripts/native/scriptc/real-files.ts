@@ -41,7 +41,10 @@ export function scriptcInodePath(device: number, inode: number): Promise<string 
   const length = yfilePathOfInode(device, inode, out);
   if (length >= 0) return Promise.resolve(new TextDecoder().decode(out.subarray(0, length)));
   const code = errnoName("darwin", yxattrErrno());
-  if (code === "ENOENT" || code === "ENOTDIR") return Promise.resolve(null);
+  // A file the user cannot read has no path this way either (as Bun's
+  // realpath route).
+  if (code === "ENOENT" || code === "ENOTDIR" || code === "EACCES" || code === "EPERM")
+    return Promise.resolve(null);
   return Promise.reject(
     Object.assign(new Error(`${code}: no path for inode ${String(inode)}`), { code }),
   );

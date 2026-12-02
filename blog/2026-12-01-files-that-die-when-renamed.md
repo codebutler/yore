@@ -327,15 +327,15 @@ runtimes on disposable files.
 
 The pinned probe compiler refused it at once (`BlobPart` is a DOM type it
 lacks). The newer compiler that packaged builds use went further, and
-showed that the packaged real-file path had never compiled under ScriptC at
-all. It had generic helpers nested in a closure, an overloaded `fs.watch`
+showed that the packaged real-file path did not compile with it at all. It had generic helpers nested in a closure, an overloaded `fs.watch`
 passed as a value, and options objects that were not literals. Each one
 needed a small change. The last difference was the most instructive. Every
 line matched Bun except one: following a file that another app had renamed.
 ScriptC's `realpath` does not resolve macOS's `/.vol/<device>/<inode>`
 paths, the trick the backend uses to find a file by its inode. The shim now
-asks the kernel directly (`fcntl(F_GETPATH)` on the opened `/.vol` path),
-and the two runtimes print the same 26 lines.
+asks the kernel directly (`fcntl(F_GETPATH)` on the opened `/.vol` path).
+Now the two runtimes print the same lines. Each can also reopen a document
+the other saved and keep saving it under the same id.
 
 Making the types line up also exposed an old bug. A file's icon is a
 `FileIcon` object, but the real-file backend only accepted a bare glyph

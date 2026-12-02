@@ -105,7 +105,9 @@ int32_t yfile_path_of_inode(int32_t device, double inode, uint8_t *out, size_t o
   char volume_path[64];
   snprintf(volume_path, sizeof(volume_path), "/.vol/%d/%llu", device,
            (unsigned long long)inode);
-  int fd = open(volume_path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_SYMLINK);
+  /* O_EVTONLY: the open never keeps a volume from being unmounted. (/.vol
+   * still refuses a file the user cannot read: EACCES.) */
+  int fd = open(volume_path, O_EVTONLY | O_NONBLOCK | O_CLOEXEC | O_SYMLINK);
   if (fd < 0) return fail(errno);
   char path[MAXPATHLEN];
   int result = fcntl(fd, F_GETPATH, path);

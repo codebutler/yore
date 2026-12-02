@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-02T05:50:42Z</updated>
+  <updated>2026-12-02T06:56:13Z</updated>
+  <entry>
+    <title>Two Georgian road maps with 2008 in their history</title>
+    <id>2026-12-02-global-map-georgia</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-02-global-map-georgia.md"/>
+    <published>2026-12-02T06:56:13Z</published>
+    <updated>2026-12-02T06:56:13Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="georgia"/>
+    <category term="maps"/>
+    <summary>The Global Map archive dates one Georgian release to 2008 and describes 2008 inputs for another. A release pin keeps the two road networks apart.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2520-global-map-v1" title="Session"/>
+    <content type="text/markdown" src="2026-12-02-global-map-georgia.md"/>
+  </entry>
   <entry>
     <title>The asterisks in CityDisc&#39;s street finder</title>
     <id>2026-12-02-citydisc-street-finder</id>

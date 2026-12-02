@@ -64,6 +64,8 @@ export interface PackageEntry {
   channel?: boolean;
   kind?: "files";
   manifest?: () => Promise<{ default: FilesManifest }>;
+  /** Use the buffered installer for images with their own delivery lifecycle. */
+  bufferedInstall?: boolean;
   preflight?: (entry: PackageEntry & { minEngine?: number }) => Promise<void>;
   removeAlso?: string[];
 }
@@ -80,6 +82,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   // manifest `packages`). See .claude/rules/disc-packages.md §"linux".
   linux: {
     pkgId: "linux",
+    bufferedInstall: true,
     title: "Linux System",
     isoName: "linux.iso",
     volumeName: "Linux System",

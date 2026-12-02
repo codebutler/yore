@@ -52,7 +52,7 @@ function at<T>(values: ArrayLike<T>, index: number): T {
   return value;
 }
 
-class Sha256 {
+export class Sha256 {
   h: Uint32Array;
   block: Uint8Array;
   blockLen: number;

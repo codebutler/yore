@@ -28,8 +28,18 @@ const text = await readBlob(`${mountPath}/some/file.txt`); // normal VFS reads
   wording switches Install→Update throughout (no separate Update/Keep screen).
 - Rejects with `CancelError` if the user cancels.
 - Concurrent calls for the same `pkgId` share one in-flight download (module
-  `inflight` Map). Concurrent calls for *different* pkgIds share the single
-  Setup window — fine in practice, out of the per-pkgId concurrency scope.
+  `inflight` Map). Each browser transfer stages its own file. Setup
+  rechecks the verified receipt under a per-package Web Lock when
+  two storage requests overlap. The desktop itself has one active tab per origin.
+
+For an ordinary browser ISO, Setup streams the response into a private OPFS
+scratch file and hashes the arriving bytes in the same worker. Cancellation
+stops the worker's fetch. After verification, Setup publishes the Blob and its
+receipt in one YoreFS write. An update keeps the old mount until that write
+commits. The scratch file and the published copy can both count toward quota.
+Startup removes abandoned scratch files while no download holds the directory
+lock. Native installs, the Linux image, and browsers without the required
+storage capabilities use the buffered download and verification path.
 
 `ensureApp(appId)` — install/mount **all the discs an app declares** via its
 `packages` manifest field (see "Manifest packages field" below). A single

@@ -7,6 +7,7 @@ import {
   readLabelCell97,
   readObjectCell97,
   readStreetFindChunk97,
+  readUSStreetPieces,
   readStreetFindLookup97,
   readTagDirType,
   readTagDirType97,
@@ -126,6 +127,45 @@ describe("sections", () => {
     b.read(32);
     expect(b.read(8)).toBe(0xab);
   });
+});
+
+test("compact US house numbers combine hundreds, signed offsets and implicit parity", () => {
+  const cb = readCodebook(codebook(Array.from({ length: 17 }, () => ({}))));
+  const w = new BitWriter();
+  for (const column of [
+    [2],
+    [3, 4],
+    [0, 1],
+    [2, 3],
+    [0, 0],
+    [1, 1],
+    [0, 0],
+    [6, 8],
+    [1, 4],
+    [3, 0],
+    [99, 10],
+    [17, 18],
+    [0xfa00, 3],
+    [3],
+    [2],
+    [9],
+    [0xfa00, 20],
+  ])
+    for (const value of column) w.lit(value);
+  const data = w.bytes();
+  expect(readUSStreetPieces(cb, data).map((r) => [r.a, r.b])).toEqual([
+    [
+      { from: 601, to: 599, locality: 17 },
+      { from: 600, to: 598, locality: 17 },
+    ],
+    [
+      { from: 804, to: 810, locality: 18 },
+      { from: 703, to: 809, locality: 20 },
+    ],
+  ]);
+  const padded = new Uint8Array(data.length + 4);
+  padded.set(data);
+  expect(() => readUSStreetPieces(cb, padded)).toThrow("street-piece cell ends");
 });
 
 describe("geometry cells", () => {

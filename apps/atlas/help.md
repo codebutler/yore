@@ -666,6 +666,7 @@ in **Layers**:
   packed into the street files of its own map program. Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table. Those files keep
   how each road was drawn, not what kind of road it is: a ramp is filed as
   a street. So there are no directions on this map.
+- **2004 Streets** is the default map for 2004. Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code. Choose 2004 Highways (NHPN) for directions.
 - **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
   and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.
   Every road keeps the class the original map gave it (Interstates and
@@ -687,7 +688,7 @@ in **Layers**:
   - **1995.** No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
   - **1997.** The only 1997 TIGER/Line copy online was corrected by a third party, so the 1997 highway map shows the national major roads.
   - **1998.** No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
-  - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.
+  - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this highway edition shows the national major roads.
 
 An edition whose disc is not published yet is dimmed in the **Map** list and
 reads **Not published yet** when you point at it; until it is, its

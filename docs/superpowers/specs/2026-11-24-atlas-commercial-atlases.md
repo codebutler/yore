@@ -2,7 +2,7 @@
 
 Status: survey (Phase A) done 2026-11-24. Phase B decoded MapPoint Europe
 2006, Streets & Trips 2005 and Expedia Streets 98, including the street
-labels' link to their roads (§ 5). No disc has been built yet. This document records what each disc holds, how that was established,
+labels' link to their roads (§ 5). The 1997 and 2004 US street editions use these readers. This document records what each disc holds, how that was established,
 and which source is worth decoding first.
 
 Atlas's US editions have no street map for 1993–1998 apart from the NHPN
@@ -240,7 +240,7 @@ would need:
 ## 5. Phase B: decoding MapPoint Europe 2006
 
 **Outcome: geometry, named objects, search index, labels, street names
-and (outside the US 2005 grid) street pieces decode with certainty, in
+and street pieces decode with certainty, in
 MapPoint Europe 2006, Streets & Trips 2005 and 2009, and Expedia Streets 98
 (1997) decodes completely, its address index included. Street labels reach
 street geometry through a table read from each disc's `GeoTagDirType`;
@@ -344,7 +344,7 @@ by `0x60125400`):
   - Europe 2006 (14 groups): 1 primary road with limited access, 2 major highway without limited access, 3 secondary road with limited access, 4 primary road without limited access, 5 major road, 6 access ramp, 7 high-speed access ramp, 8 minor road, 9 track and trail, 10 roundabout, plus ferries, tramways and car trains.
   - US 2005 (12 groups): 3 primary road without limited access, 4 major road, 5 street, 7 access ramp (whose Middletown labels matched no TIGER name), plus interstates, highways, ramps, tracks, roundabouts and ferries.
   - **Every reference lands inside its group's geometry in the same cell**, on every disc: Europe 2006 12,408,501/12,408,501, Streets & Trips 2005 9,578,955/9,578,955, Expedia 98 6,403,974/6,403,974 (`verify.ts`). As a control, shifting Expedia 98's table by one group puts only 2.7% of references in range.
-- US 2005 labels are base names only ("Main", not "Main St"). Expedia 98's labels carry the type and directions as indexes into `GeoTagDirType`'s word list (§ 5.5); whether the 2004+ label columns 5–7 do the same is unverified.
+- The US 2005 label text holds the base name. Columns 5, 6 and 7 supply the type, prefix and suffix as one-based indexes into `GeoTagDirType` words. In cell 3141106, “Main” with (11, 7, 0) reads “S Main St” and (11, 5, 0) reads “E Main St”.
 
 Other per-country streams, decoded exactly:
 - `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. Each pair selects a geometry and consumes consecutive NP rows, as measured below.
@@ -353,7 +353,7 @@ Other per-country streams, decoded exactly:
 - `GeoStreetNPGrid<geoid>` (`0x60134390`) is street pieces with house-number ranges: hundreds plus units, zigzag offsets, and odd/even rules (`0x60133da0`, `0x60133e30`).
   - Every European country decodes exactly: 945,714 pieces in the Netherlands, 4.38 M in Germany.
   - Canada 2005 decodes exactly (1,205,624).
-  - **The US 2005 grid decodes in 0 of 4,875 blocks**: a different layout, undecoded.
+  - **US 2005 decodes exactly in 4,875/4,875 blocks, giving 19,857,798 pieces** (§ 5.4).
 
 **The European house-number join (#2524).** Read the name blocks in lookup order. Within each name, the body gives a level-9 cell and pairs. The first word of each pair indexes the country’s six-byte (object, sub) geometry table (offset at +4, length at +8 in GeoStCountryData). The second word counts consecutive rows of GeoStreetNPGrid. The NP cursor runs across block boundaries. Columns 1–3 of each row give the zero-based part within that geometry, the zero-based first vertex and the vertex count. Counting unnamed parts preserves this ordinal.
 
@@ -398,6 +398,51 @@ unit is about 9.5 m at level 9) limits a vertex-to-vertex comparison, so
 this rests on line distance, and three counties are a sample, not a map of
 which supplier covers where.
 
+**Address records.** The executable on the 2005 North American disc is
+`MOBB110.dll`. Its routine at `0x60125e70` reads 17 descriptors for the US
+grid. The 30-descriptor routine at `0x601262a0` reads Canada. In both, the
+first side is built from hundreds, units and a signed change in hundreds.
+The other side either carries its own values or inherits the first side
+with an odd/even adjustment (`0x60125c10`, `0x60125ce0`).
+
+Each US street-name dictionary entry lists cells. Within a cell, each
+pair selects a geometry in the country table and consumes consecutive
+house-number rows. The 6,162,764 pairs consume exactly 19,857,798 rows.
+Each row gives the part ordinal and a vertex span. Two locality IDs select
+five-byte records containing a 17-bit ZIP, a 15-bit town index and a state
+byte. Locality 3918 resolves to Middletown, Connecticut, ZIP 06457. Address
+types and directions come from separate country dictionaries.
+
+Against TIGER 2003 in Middlesex County, comparing the nearest like-named
+segment within 40 m, 4,621 of 5,306 runs with distinguishable TIGER side
+parities put the first side on the left of the source vertex order. Numbers
+rise the same way on 5,189 of 5,908 comparable matches. The Atlas adapter
+uses that orientation and splits chains at the address-run boundaries.
+
+The build uses `scripts/atlas/build-expedia-edition.mjs --streets-2004`
+with the USA MAD files and the 2020 county boundary shapefile. The default
+street choice uses the May 2004 data. NHPN remains the highway alternate
+and supplies directions. The street disc has no routing graph.
+
+The same topology check as § 5.10 (`expedia-topology.ts --streets-2004`)
+finds 96.93% of road kilometres in Connecticut's largest connected piece
+and 63.39% in Wyoming's. The minimum is 98%. Of apparent freeway
+junctions, 188/214 (87.9%) in CT and 100/147 (68.0%) in WY lie near a
+TIGER 1999 ramp, below the 90% minimum in both states. These checks use
+the final address-split geometry. The separate NHPN map retains its own
+routing eligibility.
+
+The national ISO is 368,246,784 bytes (SHA-256
+`f713edf2ea1a8b68c2bd040926bf32b507a351bc8f708a4d93ab25587b6a5766`).
+It contains 8,719,160 road parts split into 17,695,471 chains in 50 states,
+DC and Puerto Rico. Of these, 13,379,842 chains carry 25,936,032 side
+ranges. The locality list has 23,598 entries. Both town and ZIP queries for
+500 Main St return the same chain, side and coordinates in Middletown
+(41.563044, −72.651144). The Connecticut fixture rebuilt byte-for-byte
+with 285,451 side ranges across 233 towns. The search for
+“1 Microsoft Way 98052” also resolves on the national disc. A probe for
+“1600 Pennsylvania Ave NW 20500” returned no match.
+
 ### 5.5 Expedia Streets 98 (US, data 1997-06) and Automap 1996
 
 Expedia 98's engine (`mapobj03.dll`, 1997-07-02) has its own codecs, all
@@ -423,7 +468,7 @@ Automap Streets Plus 1996 (MOBB 2.0, `mapobj01.dll`): its flag-2 streams inflate
 
 1. ~~Build the 1997 street edition from Expedia 98~~ (done, § 5.8). Streets with names and road classes from the data above, and no addresses until `GeoStreetFind` is read; routing only if a graph built from the joined seams checks out, on the DIME build's template (`build-dime-edition.mjs`, `TigerDiscBuild.addAssembled`). It needs a class scheme for the 21 road objects in `apps/atlas/tiger/classes.ts` (as DIME has), a state for each chain (from the disc's own state areas), and a catalog year that does not collide with the NHPN 1997 edition.
 2. ~~Decode `GeoStreetFind`~~ (done, § 5.9; the edition has addresses, § 5.8; its roads do not route, § 5.10).
-3. **Read the US 2005 house-number grid** (0 of 4,875 blocks) from `Mobb200.dll`, then consider a 2004 edition (§ 5.4).
+3. The US 2005 house-number grid and its name, geometry and locality joins are decoded (§ 5.4).
 4. **Automap 1996:** read `mapobj01.dll`'s object and geometry cells.
 
 ### 5.8 The 1997 street edition (atlas-1997-streets)

@@ -1,0 +1,123 @@
+{
+  "year": 2004,
+  "source": "streets-trips-2005",
+  "codes": "expedia",
+  "sources": {
+    "product": "Microsoft Streets & Trips 2005 (map data May 2004; GDT 2003 and NAVTEQ 2004)",
+    "files": [
+      {
+        "file": "USA_CD.mad",
+        "bytes": 508619578,
+        "sha256": "38c713b08bc49e05da4f8720c696c75651d999f7c4f99aa1571f4a97140dd82e"
+      },
+      {
+        "file": "USA_HD.mad",
+        "bytes": 146034656,
+        "sha256": "accd13a8d778549fb77ee58fd840d95f7efde1577c3b20508253171f4b59d096"
+      }
+    ]
+  },
+  "stateBoundaries": "Census TIGER/Line 2020 counties (tl_2020_us_county), polygons only",
+  "bbox": [
+    -73.74,
+    40.96,
+    -71.77,
+    42.06
+  ],
+  "state": "09",
+  "bytes": 3801088,
+  "sha256": "e3d3bdd88dde3a7b52c6b200165a3d384768673acfd09588d79213c59942e7c2",
+  "parts": {
+    "streets": 1628740,
+    "streetsNames": 515850,
+    "graph": 0,
+    "lines": 179828,
+    "address": 1485182,
+    "places": 6123,
+    "highways": 22
+  },
+  "counts": {
+    "cells": 299,
+    "roadParts": 72994,
+    "chains": 156155,
+    "named": 152079,
+    "namedByFind": 1653,
+    "labelAndFind": 150422,
+    "labelAgrees": 145948,
+    "addressedChains": 144209,
+    "ranges": 285451,
+    "misfitRuns": 0,
+    "negativeSides": 0,
+    "towns": 233,
+    "noState": 0,
+    "byCode": {
+      "EXP-P": 1045,
+      "EXP": 119745,
+      "EXP-A": 29578,
+      "EXP-S": 5787
+    },
+    "categories": {
+      "{RESERVED}Anonymous Road - US Interstates of the World": 480,
+      "Street": 119624,
+      "Major Road": 27408,
+      "Access Ramp": 1894,
+      "Track and Trail": 81,
+      "Primary Road without Limited Access": 5787,
+      "Roundabout": 40,
+      "Primary Road with Limited Access": 427,
+      "High Speed Access Ramp": 276,
+      "{RESERVED}Anonymous Road - US Interstate 3 Digit": 138
+    },
+    "states": [
+      "09"
+    ],
+    "streetTiles": 614,
+    "drawnOnlyChains": 156155,
+    "duplicatesMerged": 0
+  },
+  "peakRssMb": 1774,
+  "stages": {
+    "county pass (bucket filing)": {
+      "wallMs": 591,
+      "cpuMs": 251,
+      "childCpuMs": 0,
+      "calls": 9,
+      "cores": 0.42
+    },
+    "street passes (merge + layer + home tiles)": {
+      "wallMs": 3502,
+      "cpuMs": 2458,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.7
+    },
+    "streets.bin encode": {
+      "wallMs": 7,
+      "cpuMs": 8,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.21
+    },
+    "places + highways": {
+      "wallMs": 2,
+      "cpuMs": 2,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.1
+    },
+    "lines encode": {
+      "wallMs": 303,
+      "cpuMs": 143,
+      "childCpuMs": 0,
+      "calls": 2,
+      "cores": 0.47
+    },
+    "address shards": {
+      "wallMs": 967,
+      "cpuMs": 838,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.87
+    }
+  }
+}

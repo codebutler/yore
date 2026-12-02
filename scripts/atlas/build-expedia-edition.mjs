@@ -1,25 +1,11 @@
-// scripts/atlas/build-expedia-edition.mjs
-// Builds the 1997 street disc (atlas-1997-streets) from Microsoft Expedia
-// Streets 98's own map data (data June 1997), on the street disc format with
-// no routing and no addresses (spec 2026-11-24-atlas-commercial-atlases.md
-// § 5.5–5.8):
+// Build US commercial street editions from the owner’s local MAD files.
+// The default reads Expedia Streets 98. Pass --streets-2004 for Streets & Trips 2005.
+// Both use the street format, per-side address ranges and a nonroutable road overview.
 //
-//   /meta.json              gzip JSON: format "street", datum NAD83, no
-//                           `routing`, tiger {year 1997, codes "expedia",
-//                           streets, places, highways, address, classes}
-//   /streets.bin            every road part by 0.05° home tile, names per 0.5° bucket
-//   /routing/lines.bin      the major roads' overview lines (no graph)
-//   /places.json.gz         empty localities (the disc names no towns)
-//   /find/highways.json.gz
+//   bun scripts/atlas/build-expedia-edition.mjs [--streets-2004] --mad <dir> \
+//     --counties <dir/tl_2020_us_county> [--bbox w,s,e,n] [--state 09] [--out <file.iso>]
 //
-// Roads, classes and names are read by expedia.ts; the state of each part is
-// the 2020 Census county polygon holding it (boundaries only).
-//
-//   bun scripts/atlas/build-expedia-edition.mjs --mad <dir with USS_CD.mad, USS_HD.mad> \
-//     --counties <dir/tl_2020_us_county> [--bbox w,s,e,n] [--state 09] [--out data/atlas/_dist/atlas-1997-streets.iso]
-//
-// The data lives on the owner's NAS (ExpediaStreets98.iso); CI cannot fetch
-// it. Never uploads anything.
+// USA_CD/USA_HD are required for 2004, USS_CD/USS_HD for 1997.
 
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -31,6 +17,7 @@ import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { TigerDiscBuild, cdVerdict, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
 import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 import { sha256File } from "./tiger/archive.mjs";
+import { readStreets2004 } from "./mappoint/streets2004.ts";
 import { CountyStates, readExpedia } from "./mappoint/expedia.ts";
 
 /** @param {number} n */
@@ -48,7 +35,13 @@ function main() {
   const countyBase = arg("--counties");
   if (!madDir || !countyBase)
     throw new Error("--mad <dir> and --counties <shapefile base> are required");
-  const out = resolve(arg("--out") ?? "data/atlas/_dist/atlas-1997-streets.iso");
+  const modern = argv.includes("--streets-2004");
+  const year = modern ? 2004 : 1997;
+  const prefix = modern ? "USA" : "USS";
+  const product = modern
+    ? "Microsoft Streets & Trips 2005 (map data May 2004; GDT 2003 and NAVTEQ 2004)"
+    : "Microsoft Expedia Streets 98 (map data June 1997; our reader; NAD83)";
+  const out = resolve(arg("--out") ?? `data/atlas/_dist/atlas-${String(year)}-streets.iso`);
   const bboxArg = arg("--bbox")?.split(",").map(Number);
   const keep =
     bboxArg?.length === 4
@@ -64,17 +57,17 @@ function main() {
   const work = arg("--work") ?? mkdtempSync(join(tmpdir(), "atlas-1997-streets-"));
   mkdirSync(work, { recursive: true });
 
-  const sources = [`${madDir}/USS_CD.mad`, `${madDir}/USS_HD.mad`].map((p) => ({
+  const sources = [`${madDir}/${prefix}_CD.mad`, `${madDir}/${prefix}_HD.mad`].map((p) => ({
     file: basename(p),
     bytes: statSync(p).size,
     sha256: createHash("sha256").update(readFileSync(p)).digest("hex"),
   }));
   console.log(
-    `[1997] sources ${sources.map((s) => `${s.file} ${s.sha256.slice(0, 12)}`).join(", ")}`,
+    `[${String(year)}] sources ${sources.map((s) => `${s.file} ${s.sha256.slice(0, 12)}`).join(", ")}`,
   );
   const counties = new CountyStates(countyBase);
   const build = new TigerDiscBuild({
-    year: 1997,
+    year,
     work,
     codes: "expedia",
     bucketDeg: BUCKET_DEG,
@@ -82,7 +75,8 @@ function main() {
   });
   /** @type {Set<string>} */
   const states = new Set();
-  const stats = readExpedia(
+  const reader = modern ? readStreets2004 : readExpedia;
+  const stats = reader(
     madDir,
     counties,
     (b) => {
@@ -91,10 +85,16 @@ function main() {
       build.addAssembled(b.state, b.slot, b.assembled);
       states.add(b.state);
       console.log(
-        `[1997] ${b.slot} state ${b.state}: ${String(b.assembled.chains.length)} parts; rss ${mb(sampleRss())}`,
+        `[${String(year)}] ${b.slot} state ${b.state}: ${String(b.assembled.chains.length)} parts; rss ${mb(sampleRss())}`,
       );
     },
-    { ...(keep ? { keep } : {}), ...(onlyState !== undefined ? { state: onlyState } : {}) },
+    {
+      ...(modern && bboxArg
+        ? { bbox: /** @type {[number,number,number,number]} */ (bboxArg) }
+        : {}),
+      ...(keep ? { keep } : {}),
+      ...(onlyState !== undefined ? { state: onlyState } : {}),
+    },
   );
   build.endCounties();
 
@@ -103,18 +103,18 @@ function main() {
   mkdirSync(disc, { recursive: true });
   const stateList = [...states].sort();
   const r = build.buildStreets(disc, stateList, (m) => {
-    console.log(`[1997] ${m}`);
+    console.log(`[${String(year)}] ${m}`);
   });
   // Not "Atlas Data 1997": that is the NHPN 1997 disc, which may be mounted
   // beside it. Joliet keeps 16 characters of a volume id, and the mount is
   // named by it, so the label is short.
-  const volumeLabel = "Atlas Sts 1997";
+  const volumeLabel = `Atlas Sts ${String(year)}`;
   const meta = discMeta({
     format: "street",
-    year: 1997,
+    year,
     volumeLabel,
     bbox: build.bbox,
-    builtFrom: "Microsoft Expedia Streets 98 (map data June 1997; our reader; NAD83)",
+    builtFrom: product,
     states: stateList,
     classes: r.classes,
     codes: "expedia",
@@ -128,11 +128,11 @@ function main() {
   const bytes = statSync(out).size;
   const sha256 = sha256File(out);
   const record = {
-    year: 1997,
-    source: "expedia-streets-98",
+    year,
+    source: modern ? "streets-trips-2005" : "expedia-streets-98",
     codes: "expedia",
     sources: {
-      product: "Microsoft Expedia Streets 98 (ExpediaStreets98.iso, data/)",
+      product: modern ? product : "Microsoft Expedia Streets 98 (ExpediaStreets98.iso, data/)",
       files: sources,
     },
     stateBoundaries: "Census TIGER/Line 2020 counties (tl_2020_us_county), polygons only",
@@ -167,7 +167,7 @@ function main() {
   };
   writeFileSync(`${out}.json`, JSON.stringify(record, null, 2) + "\n");
   console.log(
-    `[1997] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
+    `[${String(year)}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
   );
   const cd = cdVerdict(bytes, false);
   if (!cd.ok) {
@@ -175,7 +175,7 @@ function main() {
     rmSync(out, { force: true });
     process.exitCode = 1;
   }
-  if (keepWork) console.log(`[1997] kept ${work}`);
+  if (keepWork) console.log(`[${String(year)}] kept ${work}`);
   else rmSync(work, { recursive: true, force: true });
 }
 

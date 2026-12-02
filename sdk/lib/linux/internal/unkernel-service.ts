@@ -111,7 +111,7 @@ export function createUnkernelService(
     deps?: typeof defaults;
     network?: Pick<typeof vnet, "isEnabled" | "enable" | "addPort" | "loadEnabledPref"> & {
       /** The virtual network turned on or off. */
-      onStateChange?(fn: () => void): () => void;
+      onStateChange?: (fn: () => void) => () => void;
     };
     attach?: DebianAttaches;
     /** Guest RAM in MiB; sized by device when absent. */

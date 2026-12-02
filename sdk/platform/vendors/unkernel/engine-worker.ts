@@ -135,10 +135,10 @@ function traceDiskFlushes(disk: { flush?(): unknown }, log: UnkernelLog) {
     const n = ++count;
     try {
       const result: unknown = await flush();
-      log("flush", n, "ok", Math.round(performance.now() - start) + "ms");
+      log("flush", n, "ok", `${String(Math.round(performance.now() - start))}ms`);
       return result;
     } catch (error) {
-      log("flush", n, "failed", Math.round(performance.now() - start) + "ms", error);
+      log("flush", n, "failed", `${String(Math.round(performance.now() - start))}ms`, error);
       throw error;
     }
   };
@@ -148,7 +148,7 @@ async function syncChanges(reason: string) {
   if (!vm) throw new Error("Engine is not running");
   const start = performance.now();
   const ok = await vm.sync({ timeout: 5000 });
-  logSync(reason, ok ? "ok" : "timed out", Math.round(performance.now() - start) + "ms");
+  logSync(reason, ok ? "ok" : "timed out", `${String(Math.round(performance.now() - start))}ms`);
   return ok;
 }
 

@@ -680,37 +680,50 @@ describe("tree storage: a create is acknowledged only once it is whole", () => {
     expect(markers(disk)).toEqual([]);
   });
 
-  test("a recovery leaves a file alone when a finished row names its place", async () => {
+  test("a create whose record outlives its removed file keeps the path for the next file", async () => {
     const disk = newDisk();
     const { fs } = open(disk);
     await fs.init();
-    const kept = await fs.write("/z.bin", { type: "file", blob: new Blob([new Uint8Array([5])]) });
-    const row = disk.meta.rows("entries").find((r) => (r as { id: string }).id === kept.id) as {
-      parentId: string;
-    };
-    // An unfinished create left at the same place by some earlier fault.
-    await disk.meta.transact("readwrite", async (tx) => {
-      await tx.put("entries", {
-        id: "stale-create",
-        parentId: row.parentId,
-        name: "z.bin",
-        kind: "file",
-        attrs: { type: "file" },
-        modifiedAt: 1,
-        content: "blob",
-        contentType: "",
-        gen: 1,
-        forks: {},
-      });
-      await tx.put("creating", { id: "stale-create", gen: 1, createdAt: 1 });
-    });
+    disk.tree.quota = 10;
+    failMarkerClearOnce(disk);
+    expect(
+      await rejection(fs.write("/a.bin", { type: "file", blob: new Blob(["x".repeat(100)]) })),
+    ).toMatchObject({ code: "ENOSPC" });
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    const stale = (markers(disk)[0] as { id: string }).id;
+    await expectUnavailable(fs, "/a.bin", stale);
+    await fs.write("/a.bin", { type: "file", blob: new Blob([new Uint8Array([7])]) });
+    expect(markers(disk)).toEqual([]);
     const after = open(disk);
     await after.fs.init();
-    expect(await bytesOf(after.fs, "/z.bin")).toEqual([5]);
-    expect((await after.fs.stat("/z.bin"))?.id).toBe(kept.id);
-    expect(disk.meta.rows("entries").some((r) => (r as { id: string }).id === "stale-create")).toBe(
-      false,
-    );
+    expect(await bytesOf(after.fs, "/a.bin")).toEqual([7]);
+    expect(disk.meta.rows("entries").some((r) => (r as { id: string }).id === stale)).toBe(false);
+  });
+
+  test("an unfinished create over a row with no file still goes at the next start", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const old = await fs.write("/z.bin", { type: "file", blob: new Blob([new Uint8Array([5])]) });
+    // A row whose file is gone, as an outside change to the byte tree leaves.
+    await disk.tree.remove("home/z.bin");
+    expect(disk.meta.rows("entries").some((r) => (r as { id: string }).id === old.id)).toBe(true);
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      if (path.endsWith("z.bin")) {
+        await write(path, new Blob([new Uint8Array([1, 2])]), options);
+        return new Promise<void>(() => {});
+      }
+      return write(path, data, options);
+    };
+    void fs.write("/z.bin", { type: "file", blob: new Blob([new Uint8Array(64)]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    disk.tree.write = write;
+    expect(markers(disk)).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/z.bin")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("z.bin"))).toBe(false);
     expect(markers(disk)).toEqual([]);
   });
 

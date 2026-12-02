@@ -453,8 +453,12 @@ the removal again first and is refused with a clear error while that still
 fails. The first test of a folder rename found the reason the folder case
 matters. The file's row followed the folder to its new name while the
 file stayed behind at the old one. A new file saved under that name was
-then removed at the next start, as if it were the unfinished one.
-Recovery now also leaves a file alone when a finished row names its place.
+then removed at the next start, as if it were the unfinished one. A plan
+that moves or removes such a folder now retires the file first. The same
+gap had a second door: a cleanup that removed the file but could not drop
+the record left the record waiting for the next start, with nothing
+stopping a new file from landing at its path. That path is now reserved
+the same way until the record goes.
 
 ## Lessons
 

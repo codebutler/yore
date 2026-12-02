@@ -487,9 +487,8 @@ function unfinishedError(path: string): YoreError<"EBUSY"> {
  * no listing, path or id lookup shows its partial bytes, and nothing takes it
  * for an untracked file. A change aimed at it first retries the removal
  * (`retire`); one that still fails is EBUSY, and so does a plan that moves
- * or removes a folder holding one (`retireUnder`). A binding's
- * `moveDirectory` is not passed on, so folders move file by file. With
- * nothing hidden, every call goes straight through.
+ * or removes a folder holding one (`retireUnder`). With nothing hidden, every
+ * call goes straight through.
  */
 function guardUnfinished(
   tree: ByteTree,
@@ -535,6 +534,13 @@ function guardUnfinished(
       await tree.remove(path, options);
     },
   };
+  const moveDirectory = tree.moveDirectory?.bind(tree);
+  if (moveDirectory)
+    guarded.moveDirectory = async (from, to) => {
+      await free(from);
+      await free(to);
+      await moveDirectory(from, to);
+    };
   return guarded;
 }
 
@@ -2164,7 +2170,13 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           }
           await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null, {
             remove: made.id,
-          }).catch(() => undefined);
+          }).catch((error: unknown) => {
+            // The row and marker outlive the file. Until they go, the path
+            // stays reserved: a change there retires them first, so no new
+            // file can land where the next start would remove it.
+            dbg("create record kept after its file went", made.path, error);
+            hidden.set(made.path, made.id);
+          });
         };
         try {
           if (made.blob) await tree.write(made.path, made.blob);
@@ -2270,13 +2282,6 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
    *  finished by the next one. */
   async function rollBackCreates(): Promise<number> {
     const markers = await meta.transact("readonly", (tx) => tx.getAll("creating"));
-    const marked = await meta.transact("readonly", (tx) =>
-      Promise.all(markers.map((marker) => tx.get("entries", marker.id))),
-    );
-    /** Rows still at the generation their marker names. */
-    const pendingIds = new Set(
-      markers.filter((marker, i) => marked[i]?.gen === marker.gen).map((marker) => marker.id),
-    );
     let removed = 0;
     for (const marker of markers) {
       const row = await meta.transact("readonly", (tx) => tx.get("entries", marker.id));
@@ -2286,9 +2291,6 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         if (row.kind === "directory") {
           if (path !== null && (await tree.stat(homePath(path)))?.kind === "directory")
             pending = false;
-        } else if (path !== null && (await claimedByOther(row, pendingIds))) {
-          // Another finished row names this place: the file there is its.
-          dbg("unfinished create's place is another file's", path);
         } else if (path !== null) {
           // Its length proves nothing: OPFS shows the file, empty, before
           // any byte of it lands, and a file may be empty on purpose. A file
@@ -2313,20 +2315,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         await tx.delete("creating", marker.id);
       });
       if (pending) removed += 1;
-      pendingIds.delete(marker.id);
     }
     return removed;
-  }
-
-  /** Whether a row other than `row`, of its kind and not an unfinished
-   *  create itself, is at `row`'s place. */
-  async function claimedByOther(row: EntryRow, pendingIds: ReadonlySet<string>) {
-    const here = await meta.transact("readonly", (tx) =>
-      tx.getAllBy("entries", "byLocation", [row.parentId, row.name]),
-    );
-    return here.some(
-      (other) => other.id !== row.id && other.kind === row.kind && !pendingIds.has(other.id),
-    );
   }
 
   async function sweepStages(): Promise<number> {

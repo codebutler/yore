@@ -18,7 +18,9 @@ import {
 } from "./tree-store.ts";
 
 export const TREE_META_DATABASE = "yore-files";
-const VERSION = 1;
+// 2: the `creating` store (pending creates, #2558). An upgrade only adds
+// what is missing.
+const VERSION = 2;
 const STORES = Object.keys(META_KEY_PATHS) as MetaStoreName[];
 
 const INDEXES: { store: keyof MetaIndexes; name: string; keyPath: string | string[] }[] = [

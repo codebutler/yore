@@ -174,7 +174,9 @@ export function createMemoryByteTree(
       const alive = () => lookup(path) === node && node.version === version;
       return Promise.resolve(new TreeFileBlob([node.bytes.slice()], alive));
     },
-    mkdir(path) {
+    // Async, as OPFS is: a failure (a fault included) is a rejection,
+    // never a throw before the promise exists.
+    async mkdir(path) {
       fault("mkdir", path);
       const existing = lookup(path);
       if (existing) {
@@ -187,33 +189,30 @@ export function createMemoryByteTree(
       return Promise.resolve();
     },
     async write(path, data, options) {
-      fault(options?.append ? "append" : "write", path);
-      const bytes = new Uint8Array(await data.arrayBuffer());
       const { dir, name } = parentOf(path);
       const prior = dir.children.get(name);
       if (prior?.kind === "directory") throw typeMismatch(path);
+      // Like OPFS: a new file exists, empty, before any byte of it is
+      // written, so a death or a quota failure part way leaves it behind
+      // (#2558).
+      if (!prior)
+        dir.children.set(name, {
+          kind: "file",
+          bytes: new Uint8Array(0),
+          modifiedAt: stamp(),
+          version: 0,
+        });
+      fault(options?.append ? "append" : "write", path);
+      const bytes = new Uint8Array(await data.arrayBuffer());
       const base = options?.append && prior ? prior.bytes : new Uint8Array(0);
-      try {
-        checkQuota(bytes.byteLength + base.byteLength - (prior?.bytes.byteLength ?? 0));
-      } catch (error) {
-        // Like OPFS: a new file exists before any byte is written, so one
-        // that runs out of quota is left behind, empty (#2558).
-        if (!prior)
-          dir.children.set(name, {
-            kind: "file",
-            bytes: new Uint8Array(0),
-            modifiedAt: stamp(),
-            version: 0,
-          });
-        throw error;
-      }
+      checkQuota(bytes.byteLength + base.byteLength - (prior?.bytes.byteLength ?? 0));
       const next = new Uint8Array(base.byteLength + bytes.byteLength);
       next.set(base);
       next.set(bytes, base.byteLength);
       if (prior?.kind === "file") prior.version += 1;
       dir.children.set(name, { kind: "file", bytes: next, modifiedAt: stamp(), version: 0 });
     },
-    truncate(path, size) {
+    async truncate(path, size) {
       fault("truncate", path);
       const node = lookup(path);
       if (!node) return Promise.reject(notFound(path));
@@ -223,7 +222,7 @@ export function createMemoryByteTree(
       node.version += 1;
       return Promise.resolve();
     },
-    move(from, to) {
+    async move(from, to) {
       fault("move", from);
       const source = parentOf(from);
       const node = source.dir.children.get(source.name);
@@ -239,7 +238,7 @@ export function createMemoryByteTree(
       target.dir.children.set(target.name, node);
       return Promise.resolve();
     },
-    remove(path, options) {
+    async remove(path, options) {
       fault("remove", path);
       const node = lookup(path);
       if (!node) return Promise.resolve();
@@ -287,6 +286,7 @@ const STORE_NAMES: MetaStoreName[] = [
   "states",
   "intents",
   "counters",
+  "creating",
 ];
 
 const DELETED = Symbol("deleted");

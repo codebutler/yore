@@ -160,6 +160,22 @@ export interface IntentRow {
   writes: MetaWrites;
 }
 
+/**
+ * A new file or folder whose row is committed but whose create has not been
+ * acknowledged yet. The row and this marker commit together, and only the
+ * create itself deletes the marker, after its bytes (or its folder) landed
+ * and before the caller hears back. At the next start a marker still here
+ * means the create never finished: recovery removes the file and its row,
+ * unless the row has moved on to a newer generation (#2558).
+ */
+export interface CreatingRow {
+  /** The created entry's id. */
+  id: string;
+  /** The entry's generation when it was created. */
+  gen: number;
+  createdAt: number;
+}
+
 export interface CounterRow {
   name: string;
   value: number;
@@ -172,6 +188,7 @@ export interface MetaSchema {
   states: RecordVersionState;
   intents: IntentRow;
   counters: CounterRow;
+  creating: CreatingRow;
 }
 
 export type MetaStoreName = keyof MetaSchema;
@@ -231,6 +248,7 @@ export const META_KEY_PATHS: Record<MetaStoreName, string> = {
   states: "recordId",
   intents: "opId",
   counters: "name",
+  creating: "id",
 };
 
 /** The index key of a row, for bindings that index in memory. */

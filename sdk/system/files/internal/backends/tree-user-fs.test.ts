@@ -354,6 +354,496 @@ describe("tree storage when an append cannot be taken back", () => {
   });
 });
 
+describe("tree storage: a create is acknowledged only once it is whole", () => {
+  const bytesOf = async (fs: UserFsBackend, path: string) =>
+    Array.from(new Uint8Array(await new Blob(recordParts(await fs.stat(path))).arrayBuffer()));
+  const markers = (disk: Disk) => disk.meta.rows("creating");
+
+  test("an acknowledged create survives an immediate restart, empty or not", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.write("/a.bin", { type: "file", blob: new Blob([new Uint8Array([1, 2, 3])]) });
+    await fs.write("/empty.bin", { type: "file", blob: new Blob([]) });
+    // No later commit of any kind: the process ends here.
+    const after = open(disk);
+    await after.fs.init();
+    expect(await bytesOf(after.fs, "/a.bin")).toEqual([1, 2, 3]);
+    expect((await after.fs.stat("/empty.bin"))?.size).toBe(0);
+    expect(markers(disk)).toEqual([]);
+    expect(after.storage.recovery?.abandonedCreates).toBe(0);
+  });
+
+  test("concurrent creates: one never finished goes; the others, and their commits, do not take its marker", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.write("/a.bin", { type: "file", blob: new Blob([new Uint8Array([1])]) });
+    // B's bytes never land: OPFS shows its file, empty, and then the tab dies.
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      if (path.endsWith("b.bin")) {
+        await write(path, new Blob([]), options);
+        return new Promise<void>(() => {});
+      }
+      return write(path, data, options);
+    };
+    void fs.write("/b.bin", { type: "file", blob: new Blob([new Uint8Array([2, 2])]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(markers(disk).map((row) => (row as { id: string }).id)).toHaveLength(1);
+    // Unrelated commits while B is pending: another create and an edit.
+    await fs.write("/c.bin", { type: "file", blob: new Blob([new Uint8Array([3, 3, 3])]) });
+    await fs.write("/a.bin", { type: "file", blob: new Blob([new Uint8Array([9])]) });
+    expect(markers(disk)).toHaveLength(1);
+    disk.tree.write = write;
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/b.bin")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("b.bin"))).toBe(false);
+    expect(await bytesOf(after.fs, "/a.bin")).toEqual([9]);
+    expect(await bytesOf(after.fs, "/c.bin")).toEqual([3, 3, 3]);
+    expect(markers(disk)).toEqual([]);
+    expect(after.storage.recovery?.abandonedCreates).toBe(1);
+  });
+
+  test("creates acknowledged together share marker commits and all survive a restart", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    let markerCommits = 0;
+    const transact = disk.meta.transact.bind(disk.meta);
+    disk.meta.transact = (mode, operation, options) =>
+      transact(
+        mode,
+        async (tx) => {
+          const del = tx.delete.bind(tx);
+          let counted = false;
+          tx.delete = async (store, key) => {
+            if (store === "creating" && !counted) {
+              counted = true;
+              markerCommits += 1;
+              // A commit takes a few milliseconds, as IndexedDB's does.
+              await new Promise((resolve) => setTimeout(resolve, 3));
+            }
+            return del(store, key);
+          };
+          return operation(tx);
+        },
+        options,
+      );
+    // The bytes take a moment to land, as OPFS writes do, so several creates
+    // finish while one marker commit is under way.
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return write(path, data, options);
+    };
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        fs.write(`/p${String(i)}.bin`, { type: "file", blob: new Blob([new Uint8Array([i])]) }),
+      ),
+    );
+    disk.tree.write = write;
+    expect(markerCommits).toBeLessThan(20);
+    const after = open(disk);
+    await after.fs.init();
+    for (let i = 0; i < 20; i++) expect(await bytesOf(after.fs, `/p${String(i)}.bin`)).toEqual([i]);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  /** Removing `name` fails once; later removals work. */
+  const failRemoveOnce = (disk: Disk, name: string) => {
+    let failed = false;
+    disk.faults.before = (point) => {
+      if (!failed && point.kind === "tree" && point.op === "remove" && point.path.endsWith(name)) {
+        failed = true;
+        const error = new Error("The file is in use");
+        error.name = "NoModificationAllowedError";
+        throw error;
+      }
+    };
+  };
+  /** The next transaction that deletes a creating marker fails. */
+  const failMarkerClearOnce = (disk: Disk) => {
+    const transact = disk.meta.transact.bind(disk.meta);
+    let failed = false;
+    disk.meta.transact = (mode, operation, options) =>
+      transact(
+        mode,
+        async (tx) => {
+          const del = tx.delete.bind(tx);
+          tx.delete = (store, key) => {
+            if (!failed && store === "creating") {
+              failed = true;
+              throw new Error("IndexedDB refused the commit");
+            }
+            return del(store, key);
+          };
+          return operation(tx);
+        },
+        options,
+      );
+  };
+  /** A half-made file is absent to every lookup: path, listing and id. */
+  const expectUnavailable = async (fs: UserFsBackend, path: string, id: string) => {
+    expect(await fs.stat(path)).toBeNull();
+    expect((await fs.list("/")).map((e) => e.name)).not.toContain(path.slice(1));
+    expect(await fs.statById(id)).toBeNull();
+    expect(await fs.pathFor(id)).toBeNull();
+    expect(await rejection(fs.readById(id))).not.toBeNull();
+  };
+  const rejection = (run: Promise<unknown>) =>
+    run.then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+  test("a failed create whose file cannot be removed keeps its row and marker for the next start", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    disk.tree.quota = 10;
+    failRemoveOnce(disk, "q.bin");
+    expect(
+      await rejection(fs.write("/q.bin", { type: "file", blob: new Blob(["x".repeat(100)]) })),
+    ).toMatchObject({ code: "ENOSPC" });
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    disk.faults.before = undefined;
+    // The recovery record survives the failed cleanup, and the half-made
+    // file is shown to nobody meanwhile.
+    expect(markers(disk)).toHaveLength(1);
+    expect(disk.tree.paths().some((p) => p.endsWith("q.bin"))).toBe(true);
+    await expectUnavailable(fs, "/q.bin", (markers(disk)[0] as { id: string }).id);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/q.bin")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("q.bin"))).toBe(false);
+    expect(markers(disk)).toEqual([]);
+    // And the same create, retried, lands.
+    await after.fs.write("/q.bin", { type: "file", blob: new Blob([new Uint8Array([7])]) });
+    expect(await bytesOf(after.fs, "/q.bin")).toEqual([7]);
+  });
+
+  test("a marker that cannot be cleared, and a file that cannot be removed, still roll back at the next start", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    failMarkerClearOnce(disk);
+    failRemoveOnce(disk, "m.bin");
+
+    expect(
+      await rejection(
+        fs.write("/m.bin", { type: "file", blob: new Blob([new Uint8Array([1, 2])]) }),
+      ),
+    ).not.toBeNull();
+    disk.faults.before = undefined;
+    expect(markers(disk)).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/m.bin")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("m.bin"))).toBe(false);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a folder made but not acknowledged is removed with its row, or kept whole when it cannot be", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    failMarkerClearOnce(disk);
+    expect(await rejection(fs.mkdir("/Made"))).not.toBeNull();
+    // Removed in-session: no row, no directory, no marker.
+    expect(await fs.stat("/Made")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.includes("Made"))).toBe(false);
+    expect(markers(disk)).toEqual([]);
+    // When the directory cannot be removed, its row and marker stay; the next
+    // start keeps the folder, which exists (making one is atomic).
+    failMarkerClearOnce(disk);
+    failRemoveOnce(disk, "Kept");
+    expect(await rejection(fs.mkdir("/Kept"))).not.toBeNull();
+    disk.faults.before = undefined;
+    expect(markers(disk)).toHaveLength(1);
+    expect((await fs.stat("/Kept"))?.type).toBe("folder");
+    const after = open(disk);
+    await after.fs.init();
+    expect((await after.fs.stat("/Kept"))?.type).toBe("folder");
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a recovery that cannot remove a file still opens, keeps the marker, and finishes later", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.write("/keep.bin", { type: "file", blob: new Blob([new Uint8Array([4, 4])]) });
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      if (path.endsWith("r.bin")) {
+        await write(path, new Blob([]), options);
+        return new Promise<void>(() => {});
+      }
+      return write(path, data, options);
+    };
+    void fs.write("/r.bin", { type: "file", blob: new Blob([new Uint8Array([2])]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    disk.tree.write = write;
+    failRemoveOnce(disk, "r.bin");
+    const stuck = open(disk);
+    await stuck.fs.init();
+    disk.faults.before = undefined;
+    // The half-made file is shown to nobody, its bytes still on disk; the
+    // rest of /Home works; the unfinished create is still recorded.
+    const pendingId = (markers(disk)[0] as { id: string }).id;
+    expect(disk.tree.paths().some((p) => p.endsWith("r.bin"))).toBe(true);
+    await expectUnavailable(stuck.fs, "/r.bin", pendingId);
+    expect(await bytesOf(stuck.fs, "/keep.bin")).toEqual([4, 4]);
+    await stuck.fs.write("/other.bin", { type: "file", blob: new Blob([new Uint8Array([5])]) });
+    expect(markers(disk)).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/r.bin")).toBeNull();
+    expect(markers(disk)).toEqual([]);
+    expect(await bytesOf(after.fs, "/other.bin")).toEqual([5]);
+  });
+
+  test("a change at a half-made file retries its removal, and is refused while it cannot", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    disk.tree.quota = 10;
+    // The file cannot be removed: during the failed create and on a retry.
+    let failures = 2;
+    disk.faults.before = (point) => {
+      if (
+        failures > 0 &&
+        point.kind === "tree" &&
+        point.op === "remove" &&
+        point.path.endsWith("h.bin")
+      ) {
+        failures -= 1;
+        const error = new Error("The file is in use");
+        error.name = "NoModificationAllowedError";
+        throw error;
+      }
+    };
+    expect(
+      await rejection(fs.write("/h.bin", { type: "file", blob: new Blob(["x".repeat(100)]) })),
+    ).toMatchObject({ code: "ENOSPC" });
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    const halfMade = (markers(disk)[0] as { id: string }).id;
+    // A retry while the removal still fails: a clear refusal, nothing changed.
+    expect(
+      await rejection(fs.write("/h.bin", { type: "file", blob: new Blob([new Uint8Array([1])]) })),
+    ).toMatchObject({ code: "EBUSY" });
+    await expectUnavailable(fs, "/h.bin", halfMade);
+    // Once the removal works, the retry replaces it.
+    await fs.write("/h.bin", { type: "file", blob: new Blob([new Uint8Array([6, 6])]) });
+    expect(await bytesOf(fs, "/h.bin")).toEqual([6, 6]);
+    expect(markers(disk)).toEqual([]);
+    expect(
+      disk.meta.rows("entries").filter((row) => (row as { name: string }).name === "h.bin"),
+    ).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await bytesOf(after.fs, "/h.bin")).toEqual([6, 6]);
+  });
+
+  test("a folder holding a half-made file is moved or removed only once the file is gone", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/F");
+    await fs.write("/F/ok.bin", { type: "file", blob: new Blob([new Uint8Array([3])]) });
+    disk.tree.quota = 70;
+    const stuck = (point: { kind: string; op?: string; path?: string }) => {
+      if (point.kind === "tree" && point.op === "remove" && point.path?.endsWith("half.bin")) {
+        const error = new Error("The file is in use");
+        error.name = "NoModificationAllowedError";
+        throw error;
+      }
+    };
+    disk.faults.before = stuck;
+    expect(
+      await rejection(fs.write("/F/half.bin", { type: "file", blob: new Blob(["x".repeat(200)]) })),
+    ).toMatchObject({ code: "ENOSPC" });
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    expect(await rejection(fs.move("/F", "/G"))).toMatchObject({ code: "EBUSY" });
+    expect(await rejection(fs.remove("/F", { recursive: true }))).toMatchObject({ code: "EBUSY" });
+    expect((await fs.list("/F")).map((e) => e.name)).toEqual(["ok.bin"]);
+    expect(await fs.stat("/G")).toBeNull();
+    expect(markers(disk)).toHaveLength(1);
+    // Other files in the folder are still reachable and changeable.
+    await fs.write("/F/ok.bin", { type: "file", blob: new Blob([new Uint8Array([4])]) });
+    expect(await bytesOf(fs, "/F/ok.bin")).toEqual([4]);
+    disk.faults.before = undefined;
+    await fs.remove("/F", { recursive: true });
+    expect(await fs.stat("/F")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("half.bin"))).toBe(false);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a create whose record outlives its removed file keeps the path for the next file", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    disk.tree.quota = 10;
+    failMarkerClearOnce(disk);
+    expect(
+      await rejection(fs.write("/a.bin", { type: "file", blob: new Blob(["x".repeat(100)]) })),
+    ).toMatchObject({ code: "ENOSPC" });
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    const stale = (markers(disk)[0] as { id: string }).id;
+    await expectUnavailable(fs, "/a.bin", stale);
+    await fs.write("/a.bin", { type: "file", blob: new Blob([new Uint8Array([7])]) });
+    expect(markers(disk)).toEqual([]);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await bytesOf(after.fs, "/a.bin")).toEqual([7]);
+    expect(disk.meta.rows("entries").some((r) => (r as { id: string }).id === stale)).toBe(false);
+  });
+
+  test("an unfinished create over a row with no file still goes at the next start", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const old = await fs.write("/z.bin", { type: "file", blob: new Blob([new Uint8Array([5])]) });
+    // A row whose file is gone, as an outside change to the byte tree leaves.
+    await disk.tree.remove("home/z.bin");
+    expect(disk.meta.rows("entries").some((r) => (r as { id: string }).id === old.id)).toBe(true);
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      if (path.endsWith("z.bin")) {
+        await write(path, new Blob([new Uint8Array([1, 2])]), options);
+        return new Promise<void>(() => {});
+      }
+      return write(path, data, options);
+    };
+    void fs.write("/z.bin", { type: "file", blob: new Blob([new Uint8Array(64)]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    disk.tree.write = write;
+    expect(markers(disk)).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/z.bin")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("z.bin"))).toBe(false);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a folder holding a half-made file can be renamed, and the file stays out of sight", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/F");
+    await fs.write("/F/ok.bin", { type: "file", blob: new Blob([new Uint8Array([3])]) });
+    disk.tree.quota = 70;
+    failRemoveOnce(disk, "half.bin");
+    expect(
+      await rejection(fs.write("/F/half.bin", { type: "file", blob: new Blob(["x".repeat(200)]) })),
+    ).toMatchObject({ code: "ENOSPC" });
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    disk.faults.before = undefined;
+    const halfMade = (markers(disk)[0] as { id: string }).id;
+    expect(disk.tree.paths().some((p) => p.endsWith("half.bin"))).toBe(true);
+    await expectUnavailable(fs, "/F/half.bin", halfMade);
+    await fs.move("/F", "/G");
+    expect((await fs.list("/G")).map((e) => e.name)).toEqual(["ok.bin"]);
+    expect(await bytesOf(fs, "/G/ok.bin")).toEqual([3]);
+    expect(disk.tree.paths().some((p) => p.endsWith("half.bin"))).toBe(false);
+    await expectUnavailable(fs, "/G/half.bin", halfMade);
+    // A new file at the name is a create of its own, and stays.
+    await fs.write("/G/half.bin", { type: "file", blob: new Blob([new Uint8Array([9])]) });
+    expect(await bytesOf(fs, "/G/half.bin")).toEqual([9]);
+    const after = open(disk);
+    await after.fs.init();
+    expect((await after.fs.list("/G")).map((e) => e.name).sort()).toEqual(["half.bin", "ok.bin"]);
+    expect(await bytesOf(after.fs, "/G/half.bin")).toEqual([9]);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("an unfinished create overwritten in the same session keeps the newer file", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    disk.tree.quota = 10;
+    failRemoveOnce(disk, "n.bin");
+    expect(
+      await rejection(fs.write("/n.bin", { type: "file", blob: new Blob(["x".repeat(100)]) })),
+    ).not.toBeNull();
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    disk.faults.before = undefined;
+    expect(markers(disk)).toHaveLength(1);
+    await fs.write("/n.bin", { type: "file", blob: new Blob([new Uint8Array([8, 8])]) });
+    const after = open(disk);
+    await after.fs.init();
+    expect(await bytesOf(after.fs, "/n.bin")).toEqual([8, 8]);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a recovery cut short is finished by the next start", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      if (path.endsWith("b.bin")) {
+        await write(path, new Blob([]), options);
+        return new Promise<void>(() => {});
+      }
+      return write(path, data, options);
+    };
+    void fs.write("/b.bin", { type: "file", blob: new Blob([new Uint8Array([2])]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    disk.tree.write = write;
+    // The first recovery dies after removing the file, before the row goes.
+    let removed = false;
+    disk.faults.before = (point) => {
+      if (point.kind === "tree" && point.op === "remove" && point.path.endsWith("b.bin"))
+        removed = true;
+      else if (removed && point.kind === "meta-commit") throw new Error("killed in recovery");
+    };
+    const cut = open(disk);
+    const failed = await cut.fs.init().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(String(failed)).toContain("killed in recovery");
+    disk.faults.before = undefined;
+    expect(markers(disk)).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/b.bin")).toBeNull();
+    expect(
+      disk.meta.rows("entries").some((row) => (row as { name: string }).name === "b.bin"),
+    ).toBe(false);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a stale marker never removes a newer generation or another file at the path", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const kept = await fs.write("/p.bin", { type: "file", blob: new Blob([new Uint8Array([1])]) });
+    const gen0 = (
+      disk.meta.rows("entries").find((row) => (row as { id: string }).id === kept.id) as {
+        gen: number;
+      }
+    ).gen;
+    await fs.write("/p.bin", { type: "file", blob: new Blob([new Uint8Array([2])]) });
+    const gone = await fs.write("/q.bin", { type: "file", blob: new Blob([new Uint8Array([3])]) });
+    await fs.remove("/q.bin");
+    await fs.write("/q.bin", { type: "file", blob: new Blob([new Uint8Array([4])]) });
+    // Markers left behind for the earlier generation and the removed file.
+    await disk.meta.transact("readwrite", async (tx) => {
+      await tx.put("creating", { id: kept.id, gen: gen0, createdAt: 1 });
+      await tx.put("creating", { id: gone.id, gen: 0, createdAt: 1 });
+    });
+    const after = open(disk);
+    await after.fs.init();
+    expect(await bytesOf(after.fs, "/p.bin")).toEqual([2]);
+    expect(await bytesOf(after.fs, "/q.bin")).toEqual([4]);
+    expect(markers(disk)).toEqual([]);
+    expect(after.storage.recovery?.abandonedCreates).toBe(0);
+  });
+});
+
 describe("tree storage out of quota on a new file", () => {
   // OPFS creates the file before writing a byte, so a create that runs out of
   // quota left an empty file the listing showed as an untracked one (#2558).
@@ -476,6 +966,45 @@ describe("tree storage recovery at every kill point", () => {
       },
     },
     {
+      name: "create an empty file (row, then file)",
+      direct: true,
+      seed: () => Promise.resolve(""),
+      run: (fs) => fs.write("/empty.bin", { type: "file", blob: new Blob([]) }),
+      async check(fs, _id, done) {
+        const rec = await fs.stat("/empty.bin");
+        if (done) expect(rec?.size).toBe(0);
+        else expect(rec).toBeNull();
+      },
+    },
+    {
+      name: "create a large file (row, then file)",
+      direct: true,
+      seed: () => Promise.resolve(""),
+      run: (fs) =>
+        fs.write("/big.bin", { type: "file", blob: new Blob([new Uint8Array(1 << 20).fill(5)]) }),
+      async check(fs, _id, done) {
+        const rec = await fs.stat("/big.bin");
+        if (!done) {
+          expect(rec).toBeNull();
+          return;
+        }
+        const bytes = new Uint8Array(await new Blob(recordParts(rec)).arrayBuffer());
+        expect(bytes.length).toBe(1 << 20);
+        expect(bytes.every((b) => b === 5)).toBe(true);
+      },
+    },
+    {
+      name: "create a folder (row, then folder)",
+      direct: true,
+      seed: () => Promise.resolve(""),
+      run: (fs) => fs.mkdir("/Made"),
+      async check(fs, _id, done) {
+        const rec = await fs.stat("/Made");
+        if (done) expect(rec?.type).toBe("folder");
+        else expect(rec).toBeNull();
+      },
+    },
+    {
       name: "rename over an existing file",
       async seed(fs) {
         await fs.write("/dest", { type: "note", body: "dest" });
@@ -567,7 +1096,12 @@ describe("tree storage recovery at every kill point", () => {
         // A second recovery has nothing left to do.
         const third = open(disk);
         await third.fs.init();
-        expect(third.storage.recovery).toEqual({ replayed: 0, abandonedStages: 0, collected: 0 });
+        expect(third.storage.recovery).toEqual({
+          replayed: 0,
+          abandonedCreates: 0,
+          abandonedStages: 0,
+          collected: 0,
+        });
         if (finished) break;
       }
       // Every scenario was cut both before and after its decision.

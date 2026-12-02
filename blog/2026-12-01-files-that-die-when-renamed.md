@@ -401,6 +401,65 @@ can hand it a fake that runs out of room. If cutting a failed append back
 also fails, it now says so: the caller gets an I/O error naming the partial
 tail instead of an out-of-space error that implies nothing was written.
 
+## A file half made
+
+Handing the profile from one tab to another held up. The tab giving it up
+waited for its writes, and the next one read them byte for byte. Killing
+the owner in the middle of creating a large file did not hold up. The
+file came back as an empty tracked file, neither absent nor whole. A
+create commits its metadata row first and writes the bytes afterwards,
+and OPFS creates the file empty before it writes a byte. Nothing at
+startup checked whether a create had finished.
+
+The same in-memory fake had hidden this too. It ran its fault hook before
+it created anything, so a killed create left no file at all, and the
+kill-point test for creates passed. Once the fake made an empty file
+first, as OPFS does, that existing test failed the way the browser did.
+
+The fix is a marker, written in the same transaction as the row. It is
+deleted only by its own create, after the bytes or the folder land, and
+only then does the caller hear back. At startup, a marker still present
+means the create was never acknowledged. Its file and row go, unless the
+row has since moved to a newer generation, and a folder that exists stays,
+since making one is atomic. Length is never the test: an empty file can be
+empty on purpose. Creates that land together share one marker commit.
+
+Two harness mistakes cost time. A dev server left over on the reference
+port had served the candidate to both arms of the first comparison. It
+showed the fix doing nothing, because the "baseline" was the fix. And
+closing a tab through DevTools is not a crash: the closing page ran the
+failed write's cleanup, so the timing of a kill decided the result. A
+temporary gate that held one create after its row commit, plus a real
+renderer crash, gave the same answer every time. On main the file came
+back as a tracked empty file; with the fix it was gone. Both arms checked
+the code they served first.
+
+Review then caught the fix's own cleanup. A create that failed in-session
+removed its file and then dropped the row and marker, but it ignored a
+failed removal. A file that could not be removed would then outlive the
+only record that would ever remove it. Now the row and marker go only
+after the removal succeeds. Otherwise they stay for the next start, and a
+start that still cannot remove the file keeps the record and opens the
+rest of `/Home` normally. The fake had hidden this one as well. Its
+`remove` threw before returning a promise, so the cleanup's `.catch` never
+ran, and the old code passed a test written to catch it. OPFS rejects
+instead, and the fake now does too.
+
+Keeping the record was not enough, either. Review found the half-made file
+still listed and readable, with whatever bytes had landed, until a
+restart removed it. Now such a file reads as absent: no listing, path or
+id lookup shows it. A change aimed at it, or at a folder holding it, tries
+the removal again first and is refused with a clear error while that still
+fails. The first test of a folder rename found the reason the folder case
+matters. The file's row followed the folder to its new name while the
+file stayed behind at the old one. A new file saved under that name was
+then removed at the next start, as if it were the unfinished one. A plan
+that moves or removes such a folder now retires the file first. The same
+gap had a second door: a cleanup that removed the file but could not drop
+the record left the record waiting for the next start, with nothing
+stopping a new file from landing at its path. That path is now reserved
+the same way until the record goes.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a
@@ -433,3 +492,5 @@ tail instead of an out-of-space error that implies nothing was written.
 - **A fake must fail the way the real thing fails.** A test store that
   refuses a write up front cannot show what a half-done write leaves behind,
   and a real one always leaves something.
+- **Check what a baseline actually serves.** A port that answers is not
+  necessarily the server you started on it.

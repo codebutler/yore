@@ -9,8 +9,12 @@ import { readShapefile } from "./shp/shapefile.ts";
 import { assertFields } from "./shp/dbf.ts";
 
 const [release, directory, output] = process.argv.slice(2);
-if ((release !== "gmge10" && release !== "gmaz10" && release !== "gmlv10") || !directory || !output)
-  throw new Error("Expected gmge10, gmaz10 or gmlv10, source-directory output.iso");
+if (
+  (release !== "gmge10" && release !== "gmaz10" && release !== "gmlv10" && release !== "gmmd10") ||
+  !directory ||
+  !output
+)
+  throw new Error("Expected gmge10, gmaz10, gmlv10 or gmmd10, source-directory output.iso");
 const editions = {
   gmge10: {
     region: "georgia",
@@ -26,6 +30,13 @@ const editions = {
     year: 2008,
     settlementPoints: true,
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
+  },
+  gmmd10: {
+    region: "moldova",
+    district: "MD",
+    year: 2008,
+    settlementPoints: true,
+    credit: "Global Map of Moldova ©ISCGM/ Agency for Land Relations and Cadastre, Moldova",
   },
   gmlv10: {
     region: "latvia",
@@ -47,7 +58,12 @@ function layer(dir: string, name: string, type: 11 | 13) {
     return bytes;
   }
   const result = readShapefile(
-    { shp: file("shp"), dbf: file("dbf"), prj: file("prj").toString("utf8"), cpg: null },
+    {
+      shp: file("shp"),
+      dbf: file("dbf"),
+      prj: file("prj").toString("utf8"),
+      cpg: release === "gmmd10" ? "ISO-8859-2" : null,
+    },
     { accept: [type], what: name, datums: ["WGS84"] },
   );
   if (result.crs.kind !== "geographic") throw new Error("Expected geographic coordinates");

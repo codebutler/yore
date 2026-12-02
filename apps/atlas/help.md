@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Moldova 2008
+
+Choose Moldova in Layers for Global Map Moldova 1.0, released 3 June 2008. 316 classified roads and 1,040 named settlement points. The source represents five larger settlements, including Chisinau, as polygons in a separate layer.
+
+Global Map of Moldova ©ISCGM/ Agency for Land Relations and Cadastre, Moldova. Non-commercial use requires attribution. Contact the Agency for Land Relations and Cadastre for commercial use.
+
 ## Latvia 2006
 
 Choose Latvia in Layers for Global Map Latvia 1.0, released 22 August 2006. Classified roads at 1:500,000 accuracy. City labels come from the Atlas base map.

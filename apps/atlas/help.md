@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Kyrgyzstan 2003
+
+Choose Kyrgyzstan in Layers for Global Map Kyrgyz 1.0, released 12 July 2003. The source marks all 1,731 roads as “Doubtful”. Two point layers supply 436 named settlements. The catalogue gives no survey date. Atlas draws the source roads without addresses or directions.
+
+Global Map Kyrgyz ©ISCGM/State Service of Cartography and Geodesy of Kyrgyz Republic. Non-commercial use requires attribution. Commercial use is prohibited.
+
 ## Kazakhstan 2003
 
 Choose Kazakhstan in Layers for Global Map Kazakhstan 1.0, released 12 July 2003. 4,272 classified roads and 234 named settlement points. The release retains Soviet-era place names. The national point table records KRASNOARMEISK. TSELINOGRAD and ALMA-ATA appear in the separate polygon layer. Atlas supplies the base city labels.

@@ -418,6 +418,31 @@ export async function attachWland(
       : (fn) => {
           setTimeout(fn, 16);
         };
+  // One tick on the worker's next frame, for input the engine holds until a
+  // tick (pointer motion is coalesced there).
+  let tickQueued = false;
+  function requestTick() {
+    if (tickQueued) return;
+    tickQueued = true;
+    frame(() => {
+      tickQueued = false;
+      tick();
+    });
+  }
+  // A slow tick while any surface is visible, so whatever the engine does on
+  // a tick besides frame callbacks (an animated cursor, a frame request we
+  // were not told about) still happens when no frame comes due. Worker only.
+  const SAFETY_TICK_MS = 250;
+  const safety = setInterval(() => {
+    if (tickQueued || (lastTick !== undefined && performance.now() - lastTick < SAFETY_TICK_MS))
+      return;
+    for (const d of displays.values())
+      for (const v of d.views.values())
+        if (v.visible && v.target) {
+          tick();
+          return;
+        }
+  }, SAFETY_TICK_MS);
   let selfPaced = false;
   function selfPacedFrame() {
     selfPaced = false;
@@ -470,10 +495,13 @@ export async function attachWland(
     if (m.w === "due") {
       const due = new Set(m.ids);
       let ticked = false;
+      // A due is a credit: it may arrive before the "visible" that follows
+      // a restore, so a hidden view keeps it and paints when it is shown.
       for (const [conn, d] of displays)
         for (const [surface, v] of d.views) {
-          if (!v.visible || !due.has(String(conn) + "-" + String(surface))) continue;
+          if (!due.has(String(conn) + "-" + String(surface))) continue;
           v.ready = true;
+          if (!v.visible) continue;
           d.paint(surface);
           ticked = true;
         }
@@ -528,6 +556,8 @@ export async function attachWland(
           hoverView = m.id;
         }
         engine.pointerMotion(conn, time, hit.x, hit.y);
+        // The engine coalesces motion and sends it on its next tick.
+        requestTick();
         for (let i = 0; i < 5; i++) {
           const bit = 1 << i;
           if ((buttons ^ m.buttons) & bit)
@@ -550,6 +580,7 @@ export async function attachWland(
     }
   };
   return () => {
+    clearInterval(safety);
     displays.clear();
     metadata.clear();
     selection++;

@@ -1,4 +1,5 @@
 import { expect, test, mock } from "bun:test";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { createUnkernelService } from "./unkernel-service.ts";
 import { failureMessage } from "../../../platform/vendors/unkernel/dispatch.ts";
 import { UnsupportedJspiError } from "../../../platform/vendors/unkernel/protocol.ts";
@@ -502,4 +503,20 @@ test("the GPU attaches only with GL scanout and a failing device does not stop b
   expect(events).toEqual(["files"]);
   await f.service.shutdown();
   expect(events).toEqual(["files", "stop files"]);
+});
+
+test("with GL scanout on, the GPU starts before boot and stops on shutdown and on a failed boot", async () => {
+  const unbind = bindTestStorage(new Map([["yore.linux.glScanout", "1"]]));
+  try {
+    const f = setup();
+    await f.service.ensureBooted();
+    expect(f.devices).toEqual(["gpu", ...devicesUp]);
+    await f.service.shutdown();
+    expect(f.devices).toEqual(["gpu", ...devicesUp, ...devicesDown, "stop gpu"]);
+    const failed = setup(true);
+    await failed.service.ensureBooted().catch(() => {});
+    expect(failed.devices).toEqual(["gpu", ...devicesUp, ...devicesDown, "stop gpu"]);
+  } finally {
+    unbind();
+  }
 });

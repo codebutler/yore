@@ -363,3 +363,41 @@ test("a view the browser presents itself is ticked by the worker's clock only wh
     g.ImageData = saved;
   }
 });
+test("a due that arrives while a view is hidden is kept for when it is shown", async () => {
+  const g = globalThis as { ImageData?: unknown };
+  const saved = g.ImageData;
+  g.ImageData = FakeImageData;
+  const t = await setup();
+  const drawn = () => t.messages.filter((m) => m.w === "drawn").length;
+  try {
+    t.commit(2, 9);
+    t.post({ w: "bind", id: "2-9", canvas: fakeCanvas() as never, displayPaced: true });
+    expect(drawn()).toBe(1);
+    // Hidden while awaiting its due; the guest draws meanwhile.
+    t.post({ w: "visible", ids: [] });
+    t.commit(2, 9);
+    expect(drawn()).toBe(1);
+    // The owed due reaches the worker before the "visible" of the restore.
+    t.post({ w: "due", ids: ["2-9"] });
+    expect(t.engine.tick).not.toHaveBeenCalled();
+    t.post({ w: "visible", ids: ["2-9"] });
+    expect(drawn()).toBe(2);
+  } finally {
+    t.stop();
+    g.ImageData = saved;
+  }
+});
+test("pointer motion gets a tick on the worker's next frame, which sends it", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.post({ w: "pointer", id: "2-9", x: 3, y: 4, buttons: 0, kind: "move" });
+    t.post({ w: "pointer", id: "2-9", x: 5, y: 6, buttons: 0, kind: "move" });
+    expect(t.engine.pointerMotion).toHaveBeenCalledTimes(2);
+    expect(t.engine.tick).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(t.engine.tick).toHaveBeenCalledTimes(1);
+  } finally {
+    t.stop();
+  }
+});

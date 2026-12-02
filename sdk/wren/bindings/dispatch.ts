@@ -410,7 +410,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // The VM's side waits a microtask: a program ending disposes its VM
       // right after its lifetime aborts, and a disposed VM releases nothing.
       const release = () => {
-        releaseBlock(id, true);
+        releaseBlock(id, "abort");
       };
       if (signal.aborted) queueMicrotask(release);
       else {
@@ -875,6 +875,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
    *  the next wait answers early with them; an interpret that ends without
    *  waiting queues them, as before. */
   const nextWait: Call[] = [];
+  const releasesAfterInterpret = new Set<number>();
 
   function dueOf(ticket: number): Call[] {
     let list = due.get(ticket);
@@ -930,6 +931,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
     calls.sort((a, b) => a[2] - b[2]);
     for (const call of calls) deliver(call, merges.get(call));
+    for (const id of releasesAfterInterpret) releaseInVM(id);
+    releasesAfterInterpret.clear();
   }
 
   function park(ticket: number): Promise<string> {
@@ -1092,17 +1095,26 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return state;
   }
 
+  function releaseInVM(id: number): void {
+    if (!disposed) void queue(`Callbacks_.release(${String(id)})`, "release", id);
+  }
+
   /** Let go of block `id`: the host forgets it (its owner, its event
    *  subscriptions) and the VM releases it, once. */
-  function releaseBlock(id: number, later = false): void {
+  function releaseBlock(id: number, origin: "callback" | "abort" | "vm"): void {
     const state = blockStates.get(id);
     if (!state || state.released) return;
     state.released = true;
     forget(id);
     const inVm = () => {
-      if (!disposed) void queue(`Callbacks_.release(${String(id)})`, "release", id);
+      // A one-shot callback fires and releases in the same turn. If its
+      // invocation is waiting for the next host call, ENDED may still have
+      // to enqueue it. Keep the VM reference until that enqueue happens.
+      if (origin === "callback" && nextWait.some(([block]) => block === id))
+        releasesAfterInterpret.add(id);
+      else releaseInVM(id);
     };
-    if (later) queueMicrotask(inVm);
+    if (origin === "abort") queueMicrotask(inVm);
     else inVm();
   }
 
@@ -1133,7 +1145,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     };
     return Object.assign(call, {
       release: () => {
-        releaseBlock(id);
+        releaseBlock(id, "callback");
       },
     });
   }
@@ -1749,7 +1761,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const id: unknown = JSON.parse(json);
       if (typeof id !== "number" || !Number.isInteger(id) || id < 1)
         throw new Error("Invalid callback release id.");
-      releaseBlock(id);
+      releaseBlock(id, "vm");
       return "null";
     });
   methods[ANSWER] = (json) =>
@@ -1974,6 +1986,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       for (const run of awaitedRuns.keys()) runDropped(run);
       answerFrames.length = 0;
       nextWait.length = 0;
+      releasesAfterInterpret.clear();
       lifetime.abort();
       for (const entry of live.values()) {
         try {

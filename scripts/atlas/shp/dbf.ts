@@ -21,7 +21,7 @@ export interface DbfField {
 }
 /** C → trimmed string; N/F → number, or null when blank; D → YYYYMMDD number or null; L → boolean or null. */
 export type DbfValue = string | number | boolean | null;
-export type DbfEncoding = "latin1" | "utf-8" | "windows-1252";
+export type DbfEncoding = "latin1" | "iso-8859-2" | "utf-8" | "windows-1252";
 export interface DbfTable {
   readonly fields: readonly DbfField[];
   readonly count: number;
@@ -43,6 +43,7 @@ export function encodingFromCpg(cpg: string | null, what: string): DbfEncoding {
   if (v === "UTF-8" || v === "UTF8") return "utf-8";
   if (v === "ANSI 1252" || v === "1252" || v === "CP1252" || v === "WINDOWS-1252")
     return "windows-1252";
+  if (v === "ISO-8859-2") return "iso-8859-2";
   if (v === "ISO-8859-1" || v === "LATIN1") return "latin1";
   throw new Error(`${what}: unsupported .cpg ${JSON.stringify(cpg.trim())}`);
 }

@@ -57,13 +57,32 @@ done
 bun scripts/atlas/build-global-map-edition.ts gmlv10 "$dir" "$dir/atlas-latvia-2006.iso"
 ```
 
+## Moldova 1.0
+
+The [ISCGM catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b31a9549510f9f66a63063403d83/metadata.csv) records a 3 June 2008 release for gmmd10 and gives no source or survey dates. The [national archive](https://github.com/globalmaps/gmmd10/tree/6f460b7a0df2d4d9b372cbb5471a59c9eebee20d) contains 316 WGS84 PolyLineZ road records: 68 primary, 244 secondary and four other roads. All are operational AP030 records and the table has no road names.
+
+The edition includes all 1,040 named PointZ settlements. Five names use bytes 0xBA and/or 0xE3 for Romanian ş and ă. The archive has no CPG file. For these pinned tables ISO-8859-2 and Windows-1250 give identical text; the reader uses ISO-8859-2. Chisinau, Balti, Ribnita, Tiraspol and Tighina(Bender) are recorded separately as built-up polygons. The archive also contains airports, railways, watercourses, political boundaries and tile references.
+
+Global Map of Moldova ©ISCGM/ Agency for Land Relations and Cadastre, Moldova. The [historic notice](https://github.com/globalmaps/gmmd10/blob/6f460b7a0df2d4d9b372cbb5471a59c9eebee20d/README.md) requires attribution for non-commercial use and directs commercial users to inquire with the Agency for Land Relations and Cadastre. It names the agency without giving a contact address or procedure.
+
+```sh
+dir=$(mktemp -d)
+base=https://raw.githubusercontent.com/globalmaps/gmmd10/6f460b7a0df2d4d9b372cbb5471a59c9eebee20d
+for layer in roadl builtupp; do
+  for ext in shp dbf prj; do
+    curl -fL "$base/$layer.$ext" -o "$dir/$layer.$ext" || exit 1
+  done
+done
+bun scripts/atlas/build-global-map-edition.ts gmmd10 "$dir" "$dir/atlas-moldova-2008.iso"
+```
+
 ## Remaining Eastern Bloc sources
 
 Each v1 README below requires attribution for non-commercial use. The commercial terms differ.
 
 | Commercial terms in national notice | Remaining v1 sources |
 | --- | --- |
-| Inquire with the national agency | [Moldova, 2008](https://github.com/globalmaps/gmmd10), [Romania, 2008](https://github.com/globalmaps/gmro10), [Bulgaria, 2009](https://github.com/globalmaps/gmbg10) |
+| Inquire with the national agency | [Romania, 2008](https://github.com/globalmaps/gmro10), [Bulgaria, 2009](https://github.com/globalmaps/gmbg10) |
 | Commercial use prohibited | [Kazakhstan, 2003](https://github.com/globalmaps/gmkz10), [Kyrgyzstan, 2003](https://github.com/globalmaps/gmkg10), [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) |
 
 Each additional edition needs its own release pin, credit, layer checks and installed readback. Serbia, Kosovo and Albania have only later v2 catalogue entries. See the [country inventory](../../../docs/superpowers/specs/2026-11-24-atlas-world-sources.md#1-global-map-in-the-former-eastern-bloc) for releases elsewhere.

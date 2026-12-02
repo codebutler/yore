@@ -280,6 +280,24 @@ its inode number, and its link count goes to zero once it is deleted or
 replaced. Renames and edits in place keep the id. A delete and a remake do
 not, even with the same length, times and inode number.
 
+The first version of that held every file a listing handed out. Review
+asked two questions. What does a folder of 200 files do to an editor that is
+open? Does `Promise.all` open 200 descriptors at once? The answers were that
+it evicted the editor's hold, and it did open them all. So listings now hold
+nothing, holds are opened one at a time, and an id that has been let go is
+never held again. An automated security review spotted the last gap: a hold
+re-taken later could bind an old id to whatever file had the number by
+then.
+
+Review also asked what happens to a dirty editor when another app saves the
+same file. The packaged app's test harness answered it. On main, Yore's next
+autosave silently overwrote the other app's save. On the strict head, the
+window vanished, taking the user's unsaved text with it, because the
+replacement was announced as a removal. The fix is to announce a removal
+only when the path is empty. The window now stays, the other app's file
+stands, and Export can still write the unsaved text elsewhere. The one
+remaining gap belongs to the editor: Text only logs that its save failed.
+
 Review also found two bugs that a Mac could never show. APFS never reuses
 inode numbers, but ext4 hands a freed number to the next temporary file. A
 document saved back onto the inode number its id came from was being given

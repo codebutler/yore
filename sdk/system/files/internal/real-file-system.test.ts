@@ -213,18 +213,13 @@ test("a file put over a document keeping its birth and modified times is still a
     const fs1 = session(createMemoryRealFileRecords(), volume.ops);
     const path = `${home}/Documents/doc-${String(watched)}.txt`;
     const id = (await fs1.writeText(path, "mine")).id ?? "";
-    const gone = watched
-      ? reported<true>((report) =>
-          followById(fs1, id, {
-            onGone: () => {
-              report(true);
-            },
-          }),
-        )
-      : null;
-    if (gone) await settle();
+    const heard = watched ? replacementHeard(fs1, path, id) : null;
+    if (heard) await settle();
     volume.replaceKeepingTimes(path, "THEM");
-    if (gone) expect(await gone).toBe(true);
+    if (heard) {
+      expect(await heard.next).not.toBe(id);
+      expect(heard.gone()).toBe(false);
+    }
     expect((await failure(() => fs1.writeById(id, { type: "note", body: "MINE" })))?.code).toBe(
       "ENOENT",
     );
@@ -386,6 +381,28 @@ function reported<T>(listen: (report: (value: T) => void) => () => void): Promis
   });
 }
 
+/** Waits for the watcher to report a file at `path` under an id other than
+ *  `id`, noting whether `id` was ever reported gone. */
+function replacementHeard(host: FileSystemHost, path: string, id: string) {
+  let gone = false;
+  const unfollow = followById(host, id, {
+    onGone: () => {
+      gone = true;
+    },
+  });
+  listening.add(unfollow);
+  const next = reported<string>((report) => {
+    const watch = host.watch(dirname(path), (event) => {
+      const { path: at, id: other } = event as { path: string; id?: string };
+      if (at === path && other !== undefined && other !== id) report(other);
+    });
+    return () => {
+      watch.cancel();
+    };
+  });
+  return { next, gone: () => gone };
+}
+
 /** FSEvents starts listening asynchronously. */
 const settle = () => Bun.sleep(150);
 
@@ -463,21 +480,18 @@ test(
 );
 
 test(
-  "the watcher hears an atomic save that does not keep the birth time as the document gone",
+  "the watcher hears another app's atomic save as a new file: the old id names nothing, and is not reported gone",
   async () => {
+    // Something is still at the path, so an editor following the document
+    // keeps its window and text; only a save by the old id is refused.
     const path = `${home}/Documents/open.txt`;
     const id = (await fs.writeText(path, "mine")).id ?? "";
-    const gone = reported<true>((report) =>
-      followById(fs, id, {
-        onGone: () => {
-          report(true);
-        },
-      }),
-    );
+    const heard = replacementHeard(fs, path, id);
     await settle();
     writeFileSync(`${home}/Documents/.saving`, "theirs");
     renameSync(`${home}/Documents/.saving`, path);
-    expect(await gone).toBe(true);
+    expect(await heard.next).not.toBe(id);
+    expect(heard.gone()).toBe(false);
     expect(await fs.statById(id)).toBeNull();
     expect((await fs.stat(path))?.id).not.toBe(id);
   },
@@ -1451,20 +1465,15 @@ for (const births of [true, false])
           const id = (await fs1.writeText(path, "mine 1")).id ?? "";
           await fs1.writeText(path, "mine 2");
           const inode = await volume.inodeOf(path);
-          const gone = watched
-            ? reported<true>((report) =>
-                followById(fs1, id, {
-                  onGone: () => {
-                    report(true);
-                  },
-                }),
-              )
-            : null;
-          if (gone) await settle();
+          const heard = watched ? replacementHeard(fs1, path, id) : null;
+          if (heard) await settle();
           volume.unlink(path);
           volume.reuse(reused ? inode : inode + 1_000_000);
           writeFileSync(path, "theirs, longer");
-          if (gone) expect(await gone).toBe(true);
+          if (heard) {
+            expect(await heard.next).not.toBe(id);
+            expect(heard.gone()).toBe(false);
+          }
           const write = await failure(() => fs1.writeById(id, { type: "note", body: "stale" }));
           expect(write?.code).toBe("ENOENT");
           expect(await readFile(path, "utf8")).toBe("theirs, longer");
@@ -1491,16 +1500,8 @@ for (const watched of [false, true])
       expect((await fs1.statById(id))?.body).toBe("edit 2");
       await fs1.writeById(id, { type: "note", body: "mine 3" });
       expect((await fs1.stat(`${docs}/renamed.txt`))?.id).toBe(id);
-      const gone = watched
-        ? reported<true>((report) =>
-            followById(fs1, id, {
-              onGone: () => {
-                report(true);
-              },
-            }),
-          )
-        : null;
-      if (gone) await settle();
+      const heard = watched ? replacementHeard(fs1, `${docs}/renamed.txt`, id) : null;
+      if (heard) await settle();
       // Deleted, and an unrelated file of the same length given its inode
       // number and its modified time.
       const before = statSync(`${docs}/renamed.txt`);
@@ -1510,7 +1511,10 @@ for (const watched of [false, true])
       writeFileSync(`${docs}/renamed.txt`, "THEM 3");
       utimesSync(`${docs}/renamed.txt`, before.atime, before.mtime);
       expect(await volume.inodeOf(`${docs}/renamed.txt`)).toBe(inode);
-      if (gone) expect(await gone).toBe(true);
+      if (heard) {
+        expect(await heard.next).not.toBe(id);
+        expect(heard.gone()).toBe(false);
+      }
       expect((await failure(() => fs1.writeById(id, { type: "note", body: "stale" })))?.code).toBe(
         "ENOENT",
       );
@@ -1558,3 +1562,82 @@ for (const births of [true, false])
     );
     expect(await readFile(path, "utf8")).toBe("THEM 2");
   });
+
+/** Ops whose held files are counted: how many are open now, and at most. */
+function countingHolds(ops: RealFileOperations) {
+  const counts = { open: 0, most: 0, opened: 0 };
+  const hold = ops.hold ? (path: string) => ops.hold?.(path) ?? Promise.resolve(null) : undefined;
+  return {
+    counts,
+    ops: {
+      ...ops,
+      ...(hold
+        ? {
+            hold: async (path: string) => {
+              const held = await hold(path);
+              if (!held) return null;
+              counts.opened += 1;
+              counts.open += 1;
+              counts.most = Math.max(counts.most, counts.open);
+              let closed = false;
+              return {
+                stat: () => held.stat(),
+                close: () => {
+                  if (!closed) counts.open -= 1;
+                  closed = true;
+                  held.close();
+                },
+              };
+            },
+          }
+        : {}),
+    } satisfies RealFileOperations,
+  };
+}
+
+test("with no birth times, listing a folder of 200 files opens none and leaves an open document's saves working", async () => {
+  const { ops, counts } = countingHolds(fakeVolume(false).ops);
+  const fs1 = session(createMemoryRealFileRecords(), ops);
+  const docs = `${home}/Documents`;
+  const id = (await fs1.writeText(`${docs}/doc.txt`, "mine")).id ?? "";
+  await mkdir(`${docs}/Many`);
+  for (let n = 0; n < 200; n++) writeFileSync(`${docs}/Many/${String(n)}.txt`, String(n));
+  const opened = counts.opened;
+  const listed = await fs1.list(`${docs}/Many`);
+  expect(listed).toHaveLength(200);
+  await fs1.list(docs);
+  expect(counts.opened).toBe(opened);
+  await fs1.writeById(id, { type: "note", body: "mine 2" });
+  expect(await readFile(`${docs}/doc.txt`, "utf8")).toBe("mine 2");
+  // An id a listing handed out names nothing by id; the file, stat'ed, gets
+  // an id of its own that does.
+  const listedId = listed.find((entry) => entry.name === "7.txt")?.id ?? "";
+  expect(await fs1.statById(listedId)).toBeNull();
+  const own = (await fs1.stat(`${docs}/Many/7.txt`))?.id ?? "";
+  expect(own).not.toBe(listedId);
+  expect((await fs1.statById(own))?.body).toBe("7");
+});
+
+test("with no birth times, files held are bounded, and an id let go is never held again", async () => {
+  const { ops, counts } = countingHolds(fakeVolume(false).ops);
+  const fs1 = session(createMemoryRealFileRecords(), ops);
+  const docs = `${home}/Documents`;
+  const id = (await fs1.writeText(`${docs}/doc.txt`, "mine")).id ?? "";
+  await mkdir(`${docs}/Many`);
+  for (let n = 0; n < 200; n++) writeFileSync(`${docs}/Many/${String(n)}.txt`, String(n));
+  // Opened one at a time, however many stats are in flight.
+  await Promise.all(
+    Array.from({ length: 200 }, (_, n) => fs1.stat(`${docs}/Many/${String(n)}.txt`)),
+  );
+  expect(counts.most).toBeLessThanOrEqual(129);
+  expect(counts.open).toBeLessThanOrEqual(128);
+  // The document's id was let go: it names nothing, even though its file is
+  // unchanged, and stays so — the file gets a new id when stat'ed.
+  expect((await failure(() => fs1.writeById(id, { type: "note", body: "x" })))?.code).toBe(
+    "ENOENT",
+  );
+  const again = (await fs1.stat(`${docs}/doc.txt`))?.id ?? "";
+  expect(again).not.toBe(id);
+  expect(await fs1.statById(id)).toBeNull();
+  expect((await fs1.statById(again))?.body).toBe("mine");
+});

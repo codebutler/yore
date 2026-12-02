@@ -337,31 +337,47 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   // have been deleted: the host gives the number to the next file, which
   // can even have the same size and modified time (a restore, a coarse
   // clock). A file this backend holds open keeps its number — no other file
-  // can have it — and says whether it is still linked. So the ids of the
-  // files it hands out there are held, up to HOLD_LIMIT, the least recently
-  // used let go first. An id names its file only while it is held; one let
-  // go names nothing (the file opens again by its path, with a new id).
+  // can have it — and says whether it is still linked. So a file's id is
+  // held from the moment it is first handed out by a stat, a read, a save or
+  // a by-id call, up to HOLD_LIMIT files, the least recently used let go
+  // first. An id names its file only while it is held, and an id once
+  // handed out is never held again later: one let go, or handed out by a
+  // listing (which holds nothing, so enumerating a folder opens no file and
+  // lets go of none), names nothing by id; the file, stat'ed again, gets a
+  // new id that is held.
   const HOLD_LIMIT = 128;
   const kept = new Map<string, RealFileHold>();
+  // Ids of files on volumes without birth times this session has handed out.
+  const bound = new Set<string>();
+  // Opens one file at a time: never more than HOLD_LIMIT + 1 held at once.
+  let opening: Promise<unknown> = Promise.resolve();
 
-  /** Holds `id`'s file (on a volume without birth times). */
-  async function keep(id: string, path: string, stat: RealStat): Promise<void> {
-    if (!ops.hold || stat.createdAt !== undefined || stat.kind !== "file" || gone.has(id)) return;
-    if (heldAt(id, stat)) return;
-    letGo(id);
-    const hold = await ops.hold(path).catch(() => null);
-    if (!hold) return;
-    // Replaced between the stat and the open: not the file the id was given.
-    const opened = hold.stat();
-    if (!opened || opened.device !== stat.device || opened.inode !== stat.inode) {
-      hold.close();
-      return;
-    }
-    kept.set(id, hold);
-    for (const [oldest] of kept) {
-      if (kept.size <= HOLD_LIMIT) break;
-      letGo(oldest);
-    }
+  /** Holds `id`'s file (on a volume without birth times). Only for an id
+   *  being handed out now, or a file this backend just wrote: anything else
+   *  could be a later file given the same number. */
+  function holdId(id: string, path: string, stat: RealStat): Promise<void> {
+    const run = opening.then(async () => {
+      if (!ops.hold || stat.createdAt !== undefined || stat.kind !== "file" || gone.has(id)) return;
+      if (heldAt(id, stat)) return;
+      letGo(id);
+      bound.add(id);
+      const hold = await ops.hold(path).catch(() => null);
+      if (!hold) return;
+      // Replaced between the stat and the open: not the file the id was given.
+      const opened = hold.stat();
+      if (!opened || opened.device !== stat.device || opened.inode !== stat.inode) {
+        hold.close();
+        return;
+      }
+      kept.set(id, hold);
+      for (const [oldest] of kept) {
+        if (kept.size <= HOLD_LIMIT) break;
+        // Let go, it proves nothing: its id names nothing from now on.
+        retire(oldest);
+      }
+    });
+    opening = run.catch(() => undefined);
+    return run;
   }
 
   function letGo(id: string): void {
@@ -668,9 +684,19 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     return path;
   }
 
-  async function entryFor(path: string, stat: RealStat): Promise<FileEntry> {
-    const id = idFor(stat, path);
-    await keep(id, path, stat);
+  async function entryFor(path: string, stat: RealStat, hold = true): Promise<FileEntry> {
+    let id = idFor(stat, path);
+    if (ops.hold && stat.kind === "file" && stat.createdAt === undefined && !heldAt(id, stat)) {
+      if (hold) {
+        // Handed out before and not held now: it may name another file by
+        // now, so this one gets an id of its own, held from here.
+        if (bound.has(id)) {
+          retire(id);
+          id = idFor(stat, path);
+        }
+        await holdId(id, path, stat);
+      } else bound.add(id);
+    }
     if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
     const writable = await ops.isWritable(path);
@@ -853,7 +879,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       // A new inode where a file this backend knows was, whose inode has no
       // path any more: another app saved it atomically, or deleted it and
       // made another. Neither can be told from an unrelated file, so the old
-      // id names nothing now.
+      // id names nothing now: a save by it fails. But it is not announced as
+      // removed. Something is at its path, so an editor that has it open
+      // keeps its window and its unsaved text (Export can still write that
+      // text elsewhere) instead of closing on a document that is still
+      // there. Only an empty path is a removal.
       for (const other of here) {
         if (other === id) continue;
         const now = await pathOfId(other);
@@ -864,7 +894,6 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
         if (now !== null) continue;
         retire(other);
         seen.delete(other);
-        notify(path, { kind: "remove", id: other });
       }
     }
     const before = seen.get(id);
@@ -933,7 +962,10 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   async function list(path: string): Promise<FileEntry[]> {
     path = normalize(path);
     const items = await ops.list(path);
-    const entries = await Promise.all(items.map((i) => entryFor(join(path, i.name), i.stat)));
+    // A listing holds no file (see holdId).
+    const entries = await Promise.all(
+      items.map((i) => entryFor(join(path, i.name), i.stat, false)),
+    );
     return entries.sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }
 
@@ -970,9 +1002,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!after) throw notFound(path);
     unclaimed.delete(path);
     if (id) {
-      // The held file was the one this save replaced.
+      // The held file was the one this save replaced; the file it wrote is
+      // the document's now.
       letGo(id);
       repoint(id, after);
+      await holdId(id, path, after);
     }
     if (record && before && inodeKey(after) !== inodeKey(before)) {
       records.remove(record.device, record.inode);

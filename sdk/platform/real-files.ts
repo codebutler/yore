@@ -21,9 +21,38 @@ export interface RealStat {
   readonly inode: number;
 }
 
+/** Whether a volume keeps Yore attributes on its files. `unknown`: no probe
+ *  file could be made there; the first real request's result decides. */
+export type RealAttributeSupport = "supported" | "unsupported" | "unknown";
+
+/**
+ * Small named byte values kept on a file by the host filesystem (extended
+ * attributes), in Yore's own namespace only: `computer.yore.<name>` on macOS,
+ * `user.computer.yore.<name>` on Linux. Never the host's own or security
+ * attributes. A rename keeps them; `RealFileOperations.write` carries them to
+ * the replacement it installs; `copy` does not (a copy is a new file).
+ *
+ * Errors carry the errno name as `code`: `ENOTSUP` (the volume keeps none),
+ * `EACCES`/`EPERM`, `ENOSPC`/`EDQUOT`, `E2BIG`/`ERANGE` (too large for the
+ * volume), `ENOENT`, `EIO`. Nothing is reported stored unless it was.
+ */
+export interface RealFileAttributes {
+  /** Probes `path`'s volume once (a disposable file beside `path`). */
+  support(path: string): Promise<RealAttributeSupport>;
+  /** The value, or null when the file has none by that name. */
+  get(path: string, name: string): Promise<Uint8Array | null>;
+  set(path: string, name: string, value: Uint8Array): Promise<void>;
+  /** Removes the value; succeeds when there was none. */
+  remove(path: string, name: string): Promise<void>;
+  /** The Yore attribute names on the file (without the namespace). */
+  list(path: string): Promise<string[]>;
+}
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {
+  /** Yore attributes, where the host binding has them. */
+  readonly attributes?: RealFileAttributes;
   /** The item at `path`, or null when there is none. */
   stat(path: string): Promise<RealStat | null>;
   /** A folder's items, in no particular order. */
@@ -33,8 +62,9 @@ export interface RealFileOperations {
    *  renamed over it, with the original's permissions (and owner, where
    *  allowed). The file is usually a new inode afterwards. A symlink is
    *  written through (its target is replaced, the link stays); a file with
-   *  several hard links is rewritten in place and keeps its inode. Extended
-   *  attributes and the creation date are not carried over. */
+   *  several hard links is rewritten in place and keeps its inode. Yore
+   *  attributes are carried to the replacement before it is renamed into
+   *  place; other extended attributes and the creation date are not. */
   write(path: string, bytes: Uint8Array): Promise<void>;
   /** Appends to the file, creating it when missing. */
   append(path: string, bytes: Uint8Array): Promise<void>;

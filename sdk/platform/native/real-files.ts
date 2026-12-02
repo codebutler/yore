@@ -24,7 +24,13 @@ import {
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { REAL_WRITE_TEMP_PREFIX, type RealFileOperations, type RealStat } from "../real-files.ts";
+import {
+  REAL_WRITE_TEMP_PREFIX,
+  type RealFileAttributes,
+  type RealFileOperations,
+  type RealStat,
+} from "../real-files.ts";
+import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 
 function realStat(info: Stats): RealStat {
   return {
@@ -49,6 +55,10 @@ export interface BunRealFileOptions {
     options: { recursive: boolean },
     listener: (event: string, name: string | null) => void,
   ) => Pick<FSWatcher, "close" | "on">;
+  /** Yore attributes. A Bun host passes `bunRealFileAttributes()`
+   *  (real-file-attributes.ts); it is injected rather than imported because
+   *  this module is also compiled by scriptc, which has no `dlopen`. */
+  readonly attributes?: RealFileAttributes | null;
 }
 
 export function bunRealFileOperations(
@@ -56,7 +66,9 @@ export function bunRealFileOperations(
   options: BunRealFileOptions = {},
 ): RealFileOperations {
   const watchFolder = options.watchPath ?? watchPath;
+  const attributes = options.attributes ?? null;
   return {
+    ...(attributes ? { attributes } : {}),
     async stat(path) {
       try {
         return realStat(await stat(path));
@@ -122,6 +134,10 @@ export function bunRealFileOperations(
           // (chown first: it may clear set-id bits the chmod restores.)
           await chown(temp, before.uid, before.gid).catch(() => undefined);
           await chmod(temp, before.mode & 0o7777);
+          // The document keeps its Yore attributes (its identity among
+          // them) across the replacement. A failure stops the save: the
+          // original stays, rather than losing them silently.
+          if (attributes) await copyYoreAttributes(attributes, target, temp);
         }
         await rename(temp, target);
       } catch (error) {

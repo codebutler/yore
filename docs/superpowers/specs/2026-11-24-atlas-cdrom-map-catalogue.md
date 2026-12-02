@@ -1,6 +1,6 @@
 # Atlas: catalogue of digital map products on disc, 1984–2008
 
-Status: research (2026-11-24; second pass the same day). Nothing here was downloaded or decoded. The catalogue lists street atlases, route planners, car-navigation discs, digital topographic series, GIS data and map-bearing directories released on CD-ROM, DVD, floppy or cassette, worldwide. Its purpose is to find street-level data for years and countries the open data cannot give Atlas. Licences are not a criterion; obtainability without an account is.
+Status: research (2026-11-24; second pass the same day). The initial survey used catalogue records. Later disc investigations are linked in the ranking. The catalogue lists street atlases, route planners, car-navigation discs, digital topographic series, GIS data and map-bearing directories released on CD-ROM, DVD, floppy or cassette, worldwide. Its purpose is to find street-level data for years and countries the open data cannot give Atlas. Licences are not a criterion; obtainability without an account is.
 
 Two related documents cover parts of this ground and are cross-referenced rather than repeated:
 
@@ -86,7 +86,7 @@ The Detail and Data columns are a first reading, from the product's own descript
 
 ## Ranked: what would add most to Atlas
 
-The ranking favours, in order: street-level data with address ranges or house numbers; a country or year with no open street data before OpenStreetMap (anything outside the US, and the US only where the data is not TIGER); the earliest vintage; and an image verified on the Internet Archive. Formats with public documentation (Garmin IMG, Navteq SDAL) rank above unknown ones of similar content. Every item below has a verified open image; none has been opened.
+The ranking favours, in order: street-level data with address ranges or house numbers; a country or year with no open street data before OpenStreetMap (anything outside the US, and the US only where the data is not TIGER); the earliest vintage; and an image verified on the Internet Archive. Formats with public documentation (Garmin IMG, Navteq SDAL) rank above unknown ones of similar content. Every item below had a verified open image at the time of the survey.
 
 | # | Product | Item year | Coverage | Why | Image | Format notes |
 |---|---|---|---|---|---|---|
@@ -97,7 +97,7 @@ The ranking favours, in order: street-level data with address ranges or house nu
 | 5 | Toyota Navigation Maps Data Japan 464210-0410 | 2004 | all of Japan | Factory street-level navigation data for Japan | `464210-0410` (7.5 GB) | Toyota DVD format |
 | 6 | Falk Plan CityGuide Stadtpläne auf PC (CIS) | 1994 | German cities | Earliest German city plans found; may be scanned | `cg-102010100` (647 MB) | check raster vs vector first |
 | 7 | Microsoft MapPoint 2001 Europe; MapPoint 2002 European Maps | 2000; 2001 | Western Europe (R: street-level for the major countries) | Two consecutive vintages of European streets with address search | `X05-77751` (712 MB); `X08-90757` + `X08-90758` (919 MB) | Microsoft map format, undocumented |
-| 8 | UBD Sydney Street Directory on CD-ROM 2001; UBD Sydney v3 2006 | 2001; 2006 | Sydney | Two vintages of UBD's own Sydney street data | `Sydney37` (448 MB); `ubdsydneycd` (431 MB) | unknown |
+| 8 | UBD Sydney Street Directory on CD-ROM 2001; UBD Sydney v3 2006 | 2001; 2006 | Sydney | Two raster directories with geolocated street indexes | `Sydney37` (448 MB); `ubdsydneycd` (431 MB) | [Both decoded; no public build](atlas-cdrom-catalogue/oceania-africa.md#ubd-sydney-disc-investigation-2534) |
 | 9 | Zenrin みんなの地図 1, 2 (+ 地域版), 3; みんなのナビ (PSP) | 2006–08 (R) | Japan | Several Zenrin vintages, all with images | `minna-no-chizu-psp` … `minna-no-navi-psp` (0.6–3.6 GB each) | PSP UMD; unknown |
 | 10 | TomTom Citymaps 3.0 | 2001 | several European countries | Street maps with routing | `tomtom-citymaps-2001` (682 MB) | TomTom's pre-GO format |
 | 11 | Blaupunkt Tele Atlas Benelux 2001 DX K1 | 2001 | Benelux | Tele Atlas data from its home market | `cd-1-1151-v-2` (1.2 GB) | Blaupunkt DX nav CD |

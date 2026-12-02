@@ -1,3 +1,4 @@
+import { UnsupportedJspiError } from "../../../platform/vendors/unkernel/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
 import { servePcmOverPort } from "../../../platform/vendors/unkernel/sound-bridge.ts";
 import { attachGpuWindow } from "./unkernel-gpu.ts";
@@ -175,9 +176,7 @@ export function createUnkernelService(
         }
         if (m.t === "error" && (!m.op || m.op === op)) {
           reply = undefined;
-          reject(
-            new Error(/JSPI/i.test(m.message) ? "This browser lacks JSPI support" : m.message),
-          );
+          reject(m.code === "unsupported-jspi" ? new UnsupportedJspiError() : new Error(m.message));
         }
       };
       send();

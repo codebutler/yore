@@ -59,7 +59,7 @@ function setup(
             beforeBooted();
             emit(
               fail
-                ? { t: "error", message: "JSPI unavailable", op: "boot" }
+                ? { t: "error", message: "JSPI unavailable", code: "unsupported-jspi", op: "boot" }
                 : { t: "booted", ms: 1 },
             );
           });

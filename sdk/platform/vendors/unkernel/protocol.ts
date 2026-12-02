@@ -27,11 +27,18 @@ export type ToWorker =
 
 export type WorkerRequest = Exclude<ToWorker, Boot> | (Boot & EnginePorts & { debug: boolean });
 
+export class UnsupportedJspiError extends Error {
+  constructor() {
+    super("This browser lacks JSPI support");
+  }
+}
+
 export type FromWorker =
   | { t: "progress"; stage: string; detail?: string }
   | { t: "booted"; ms: number }
   | {
       t: "error";
+      code?: "unsupported-jspi";
       message: string;
       op?: "prefetch-all" | "boot" | "sync" | "exec-detached" | "shutdown";
     }

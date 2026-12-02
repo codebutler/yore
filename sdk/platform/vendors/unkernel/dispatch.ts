@@ -1,8 +1,13 @@
-import type { FromWorker, WorkerRequest } from "./protocol.ts";
+import { UnsupportedJspiError, type FromWorker, type WorkerRequest } from "./protocol.ts";
 
 export function failureMessage(m: WorkerRequest, err: unknown): FromWorker {
   if ("id" in m) return { t: "pty-exit", id: m.id, code: -1 };
-  return { t: "error", op: m.t, message: err instanceof Error ? err.message : String(err) };
+  return {
+    t: "error",
+    op: m.t,
+    ...(err instanceof UnsupportedJspiError ? { code: "unsupported-jspi" as const } : {}),
+    message: err instanceof Error ? err.message : String(err),
+  };
 }
 
 export function createDispatcher(

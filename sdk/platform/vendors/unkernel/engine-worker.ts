@@ -7,7 +7,7 @@ import { openImageCache } from "./image-cache.ts";
 import { createDispatcher, failureMessage } from "./dispatch.ts";
 import { spawnDetachedApp, watchDetachedApp } from "./detached-app.ts";
 import type { KernelInstance, Pty } from "../../../../vendor/unkernel/dist/web.mjs";
-import type { FromWorker, WorkerRequest } from "./protocol.ts";
+import { UnsupportedJspiError, type FromWorker, type WorkerRequest } from "./protocol.ts";
 
 let vm: KernelInstance | undefined;
 let guestUser: string | undefined;
@@ -44,7 +44,7 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
   debug = request.debug;
   progress("support");
   const { checkSupport, createKernel } = await import("../../../../vendor/unkernel/dist/web.mjs");
-  if (!(await checkSupport()).jspi) throw new Error("JSPI unavailable");
+  if (!(await checkSupport()).jspi) throw new UnsupportedJspiError();
   guestUser = /(?:^| )yore\.user=([^ ]+)/.exec(request.cmdline)?.[1];
   const backend = "FileSystemSyncAccessHandle" in self ? request.dataDisk.backend : "idb";
   progress("data-disk", backend);

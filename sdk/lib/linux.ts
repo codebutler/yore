@@ -1,3 +1,5 @@
+export { UnsupportedJspiError } from "../platform/vendors/unkernel/protocol.ts";
+export type { LinuxEngineChoice } from "./linux/internal/mode.ts";
 import { createUnkernelService } from "./linux/internal/unkernel-service.ts";
 // kernel-service.js — the singleton linux-wasm kernel behind the Linux app
 // (ticket #74, docs/linux.md §13.1). ONE kernel boots and stays resident as a

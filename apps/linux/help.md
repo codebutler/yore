@@ -1,29 +1,28 @@
 # Linux
 
-A real Linux system running in your browser. It boots a BusyBox userland on
-a genuine Linux kernel and gives you a terminal to work in.
+Open Linux to boot Debian (aarch64) in a Terminal window. Use `apt update` and
+`apt install <package>` to install Debian packages. Installed packages and
+home files persist across shutdowns.
 
-## Using it
+The tray's **Engine** menu also offers **nix-wasm (MMU)** and **nix-wasm (NOMMU)**.
+MMU supports virtual memory and fork. Switching engines asks you to shut down
+a running guest. Open a new terminal to boot your selection.
+Debian requires WebAssembly JSPI (Chrome 137+, Firefox 153+, Safari 27+).
+On an unsupported browser, **Use nix-wasm** switches to NOMMU.
 
-- Type standard shell commands at the prompt, just like any Linux terminal.
-- BusyBox provides the common Unix utilities (`ls`, `cat`, `cd`, and so on).
-- Use the Linux tray menu's **Memory Mode** submenu to choose **MMU** or
-  **NOMMU**. MMU provides virtual memory and real `fork`; NOMMU uses the
-  smaller single-address-space process model and is the default. Each mode's
-  image and installed system disk are retained independently, so switching
-  modes cannot boot one mode's userspace with the other mode's kernel.
-- Changing mode shuts down a running guest. Open a new Linux terminal to boot
-  the selected mode.
+**Reset Linux…** restores the selected engine's system and keeps your home by
+default. Select **Also delete my home folder** to erase it. For nix-wasm, Reset
+clears both MMU and NOMMU installations. **Roll Back Linux…** is available
+for nix-wasm. GL Wayland clients (#2555), Vulkan and SMP are phase 2 work.
 
 ## The /mnt/yore mount
 
-Your desktop's files are available inside Linux at `/mnt/yore`, shared over
-the 9P protocol. This lets you read and work with the same files you see in
+Your desktop's files are available inside Linux at `/mnt/yore`. This lets you read and work with the same files you see in
 the rest of the system from the Linux command line.
 
 This is an advanced tool aimed at people comfortable with a Unix shell.
 
-## X11 apps (XChat, xeyes)
+## nix-wasm X11 apps (XChat, xeyes)
 
 The guest runs a rootless X11 compositor (`sommelier -X` on `DISPLAY=:1`).
 The guest image exports `DISPLAY` and `GDK_USE_XSHM=0` from `/etc/profile`

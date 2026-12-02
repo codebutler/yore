@@ -14,26 +14,27 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../sdk/system/apps.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import { Menu } from "../../sdk/gui/toolkit.ts";
+import { engineMenuModel } from "./engine-menu.ts";
+import { Box, Checkbox, Menu, Text } from "../../sdk/gui/toolkit.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
-import { createLinuxService } from "../../sdk/lib/linux.ts";
+import { createLinuxService, UnsupportedJspiError } from "../../sdk/lib/linux.ts";
 import { presentLinuxBootProgress } from "../../sdk/lib/linux/internal/boot-progress.ts";
 import {
   collectApplications,
   groupApplications,
 } from "../../sdk/lib/linux/internal/desktop-entries.ts";
 import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import {
   linuxModeLabel,
   loadLinuxMode,
   saveLinuxMode,
-  type NixWasmMode,
+  type LinuxEngineChoice,
 } from "../../sdk/lib/linux/internal/mode.ts";
 
 const TRAY_ID = "linux";
@@ -106,7 +107,7 @@ export function create() {
 
   // Linux has no window of its own — it lives in the tray, and these confirms
   // are raised from the tray menu, so they stay centered screen modals.
-  async function selectMode(mode: NixWasmMode) {
+  async function selectMode(mode: LinuxEngineChoice) {
     if (mode === selectedMode) return;
     if (kernel.isStarting()) {
       notify("Linux is still starting. Switch modes after startup completes.", { title: "Linux" });
@@ -123,15 +124,6 @@ export function create() {
     selectedMode = mode;
     saveLinuxMode(mode);
     notify(`Linux will use ${linuxModeLabel(mode)} on the next boot.`, { title: "Linux" });
-  }
-
-  function modeItems(): Menu[] {
-    const item = (mode: NixWasmMode, label: string) =>
-      new Menu(label)
-        .indicator("radio")
-        .checked(selectedMode === mode)
-        .onClick(() => void selectMode(mode));
-    return [item("mmu", "MMU (virtual memory + fork)"), item("nommu", "NOMMU")];
   }
 
   // Tool-loading indicator (#141): the first exec of a big tool (nix.wasm ~16MB,
@@ -268,10 +260,15 @@ export function create() {
     applications.onOpen(() => {
       void applicationItems().then((items) => applications.replaceItems(items));
     });
-    const mode = new Menu(
-      `Memory Mode: ${selectedMode === "debian" ? "Debian" : linuxModeLabel(selectedMode)}`,
+    const model = engineMenuModel(selectedMode, Boolean(kernel.rollback));
+    const mode = new Menu("Engine").replaceItems(
+      model.engines.map((row) =>
+        new Menu(row.label)
+          .indicator(row.indicator)
+          .checked(row.checked)
+          .onClick(() => void selectMode(row.mode)),
+      ),
     );
-    mode.onOpen(() => mode.replaceItems(modeItems()));
     openMenu(
       {
         menu: new Menu().replaceItems([
@@ -279,9 +276,7 @@ export function create() {
           applications,
           mode,
           new Menu().separator(),
-          ...(kernel.rollback
-            ? [new Menu("Roll Back Linux…").onClick(() => void rollbackLinux())]
-            : []),
+          ...(model.rollback ? [new Menu(model.rollback).onClick(() => void rollbackLinux())] : []),
           new Menu("Reset Linux…").onClick(() => void resetLinux()),
           new Menu("Shut Down Linux").onClick(() => void shutDownLinux()),
         ]),
@@ -305,13 +300,30 @@ export function create() {
   }
 
   async function resetLinux() {
-    const ok = await confirmDialog(
-      "Reset both MMU and NOMMU Linux installations? Installed packages, Nix stores, and boot generations will be erased. Your shared offline home under Library/Linux/home is kept.",
-      { title: "Reset Linux", okLabel: "Reset", cancelLabel: "Cancel" },
-    );
-    if (!ok) return;
+    const engine = selectedMode;
+    let deleteHome = false;
+    const body = new Box()
+      .flexCol()
+      .gap(8)
+      .children([
+        new Text(
+          engine === "debian"
+            ? "Reset Debian and erase installed packages and system changes?"
+            : "Reset both nix-wasm installations and erase installed packages, Nix stores, and boot generations?",
+        ),
+        new Checkbox("Also delete my home folder", false).onChange((value) => {
+          deleteHome = value;
+        }),
+      ]);
+    const dialog = customDialog({
+      title: "Reset Linux",
+      body,
+      okLabel: "Reset",
+      cancelLabel: "Cancel",
+    });
+    if ((await dialog.result()) !== true || engine !== selectedMode) return;
     try {
-      await kernel.reset({ deleteHome: false });
+      await kernel.reset({ deleteHome });
       notify("Linux reset — next start installs from the selected image.", { title: "Linux" });
     } catch (error) {
       console.error("[linux] reset failed", error);
@@ -339,6 +351,31 @@ export function create() {
     }
   }
 
+  let fallback: Promise<boolean> | undefined;
+  async function withBootFallback<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (!(error instanceof UnsupportedJspiError)) throw error;
+      fallback ??= confirmDialog(
+        "This browser can't run the Debian engine (it needs WebAssembly JSPI: Chrome 137+, Firefox 153+, Safari 27+). Switch to nix-wasm?",
+        { title: "Linux", okLabel: "Use nix-wasm", cancelLabel: "Cancel" },
+      )
+        .then((ok) => {
+          if (ok) {
+            selectedMode = "nommu";
+            saveLinuxMode(selectedMode);
+          }
+          return ok;
+        })
+        .finally(() => {
+          fallback = undefined;
+        });
+      if (!(await fallback)) throw error;
+      return action();
+    }
+  }
+
   // Published intent: bind the next free hvc console as a TerminalSession,
   // booting the kernel on first use. The Terminal app's "Linux" shell provider
   // calls this via loadAppModule("linux") — never a cross-app import. Throws
@@ -348,7 +385,7 @@ export function create() {
     if (kernel.isBooted() && !kernel.hasFreeConsole()) {
       throw new Error(`all ${String(HVC_CONSOLES)} Linux consoles are in use — close one first`);
     }
-    return kernel.openConsole();
+    return withBootFallback(() => kernel.openConsole());
   }
 
   // Open a Terminal window whose first tab runs the Linux shell. Terminal owns
@@ -362,7 +399,7 @@ export function create() {
   async function launchGuestApp(cmd: string) {
     ensureTray();
     try {
-      await kernel.launchGuestApp(cmd);
+      await withBootFallback(() => kernel.launchGuestApp(cmd));
     } catch (e) {
       console.error("[linux] launchGuestApp failed", e);
       const msg = e instanceof Error ? e.message : String(e);

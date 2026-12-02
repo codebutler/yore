@@ -45,8 +45,14 @@
 > The kernel's 9p metatimeout refresh sets netfs's zero_point to the server's size
 > when a file changed on the host. Before, bytes a host file gained past the size the
 > guest had cached (all of a file first seen empty) read back as zeros.
-> `localStorage["yore.linux.fsDebug"]="1"` logs each `/mnt/yore` request and its
-> answer as `[linux-fs]` lines.
+> `localStorage["yore.linux.unkernelDebug"]="1"` turns on the Debian engine's trace,
+> one `[linux-unkernel-<area>]` prefix per area: `boot`, `vsock` (connect and close
+> per port), `net` (NIC attach and link changes), `wayland` (surface open, destroy,
+> bind, visibility), `sound` (formats and stops), `sync` (guest sync results), `disk`
+> (changes-disk flushes) and `fs` (each `/mnt/yore` request and its answer). The older
+> `yore.linux.fsDebug` still turns on the `fs` area alone. Worker-side areas
+> (`boot`, `wayland`, `sound`, `sync`, `disk`) log in the engine worker's console.
+> See **Debian on unkernel** in the Component reference for the rest of the engine.
 > The fork commit and bundle checksums are recorded in [SOURCE.md](../vendor/unkernel/SOURCE.md).
 >
 > 2026-11-29. Browser GPU producers can transfer ImageBitmap
@@ -740,7 +746,58 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 | `vendor/linux-wasm/runtime/ninep/server.ts` | pc as 9P2000.L **server** for `/mnt/yore`. Sequential guest writes use one VFS `openWrite()` stream per fid and close it on `Tclunk`, avoiding whole-file read/modify/write amplification for boot artifacts and other large files; seek/random writes retain the compatible fallback. Synced from nix-wasm. |
 | `vendor/linux-wasm/runtime/boot.ts` | Creates the host 9P exports at stock Linux virtio-9P's exact 500 KiB `msize` ceiling, avoiding a misleading oversized negotiation that the guest would clamp. Synced from nix-wasm. |
 | `sdk/lib/linux/internal/desktop-entries.ts` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). The tray menu reads the live mount at `/Linux/usr/share/applications` for Debian and `/Linux/run/current-system/sw/share/applications` for nix-wasm. |
-| `sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
+| `sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `yorectl` in the Debian image, `pcctl` in nix-wasm images and Machines guests). Owned by pc (not by the engine). |
+
+### Debian on unkernel — `sdk/lib/linux/internal/unkernel-*.ts` and `sdk/platform/vendors/unkernel/`
+
+The default engine. One module worker runs the kernel, the Wayland decoder and
+compositor (`wland-display.ts`), virgl and the image cache; the page gets
+finished canvases. Both engines sit behind one `LinuxKernelService`
+(`service.ts`), so the app asks the service (`applicationsDir()`, `rollback`)
+instead of checking which engine runs.
+
+| File | Role |
+|---|---|
+| `sdk/lib/linux/internal/unkernel-service.ts` | The Debian `LinuxKernelService`. Takes the cross-tab lock, resolves the image, derives the guest user and host name (`guest-identity.ts`), attaches the NIC when the virtual network is on, starts sound, Wayland, `/mnt/yore` (and the GPU when `yore.linux.glScanout` is set) before boot, then the vsock services (`/Ctl`, `/Linux`, tray) after it. Every attach is injectable and stops on shutdown, reset, worker death and a failed boot. A new image version boots with `yore.reset=system` once and keeps the home folder; older image pieces are pruned after the guest is ready, without holding boot. |
+| `sdk/lib/linux/internal/guest-memory.ts` | Guest RAM: 2048 MiB on desktops, 1024 MiB on touch devices or at 4 GiB of `navigator.deviceMemory`, 512 MiB at 2 GiB or less. The guest has no swap. |
+| `sdk/lib/linux/internal/unkernel-wayland.ts` | The page side of the guest's Wayland windows: mounts toplevels and popups, forwards input, binds each surface's canvas to the worker. Nothing runs per display frame: visibility is recomputed on window events (minimize, desktop, roll-up, show) and sent when it changes, and a display-paced surface's frame dues go to the worker, coalesced per frame. |
+| `sdk/lib/linux/internal/unkernel-gpu.ts` | The GPU scanout window, behind `yore.linux.glScanout` (off by default). |
+| `sdk/system/packages/internal/linux-debian-channel.ts` | Resolves `packages/linux-debian/latest.json`. A 404 is `DebianImageUnavailableError("unpublished")`, an ABI other than the kernel's is `"abi"`, and any other failure falls back to the last good pointer, else `"unreachable"`. The Linux app offers nix-wasm for the session on any of these, as it does (saved) for a browser without JSPI. `yore.linux.debianImageOrigin` reads the image from another origin, on localhost and PR previews only. |
+| `sdk/platform/vendors/unkernel/engine-worker.ts` | The engine worker: boot, ptys, detached launches, sync and shutdown. |
+| `sdk/platform/vendors/unkernel/wland-host.ts`, `wland-display.ts` | Decodes the guest's Wayland stream and composites each surface into its canvas. A display-paced surface paints and ticks the guest's frame callbacks when its due arrives; a commit that drew nothing still gets one page commit, so frame callbacks never starve. A surface the browser presents itself is ticked by the worker's own clock while visible. |
+| `sdk/platform/vendors/unkernel/yore-fs.ts` | `/mnt/yore`: the guest's 9P view of the desktop filesystem, served on the page. |
+| `sdk/platform/vendors/unkernel/vsock-bridge.ts`, `net-bridge.ts`, `sound-bridge.ts` | The vsock, network and sound ports between the worker and the page. |
+| `sdk/platform/vendors/unkernel/debug.ts` | The `yore.linux.unkernelDebug` trace (see the top of this document). |
+
+**`/Linux` shows the desktop user's view.** The Debian image's `ninepd` runs as
+uid 1000, the boot user. `/Linux` therefore lists what that user can read: not
+`/root`, not `/etc/shadow`. nix-wasm's `ninepd` runs as root. The Applications
+menu and Filer read world-readable paths, and files written from Filer belong to
+the user.
+
+**The network device is fixed at boot.** With the virtual network off at boot the
+guest has no NIC. Turning the network on later cannot add one, so Linux says
+once per boot: "Restart Linux to connect it to the network."
+
+**`/mnt/yore` and the vsock services run on the page — a measured deviation.**
+The spec places "the 9P/vsock host" in the worker. The desktop filesystem and the
+service seams (`/Ctl`, `/Linux`, the tray) live on the page, as they do for
+nix-wasm, so `serveFsOverPort`, `serveGuestFs`, `serveCtlVsock` and
+`serveGuestTray` run there and each `/mnt/yore` request makes one page round
+trip. Measured 2026-12-01 (Chrome for Testing 158, macOS arm64, 10 cores, real
+GPU, dpr 1, compositor on; `yore.canvas.clockDebug` on plus a page rAF-gap
+tracker and a long-task observer):
+
+| Operation (50 MiB) | Time | Worst frame gap | Long tasks |
+|---|---|---|---|
+| Guest `cp /mnt/yore/…` → home (written by the desktop, new to the guest; SHA-256 equal) | 0.7–1.0 s | 17–67 ms | 0 |
+| Guest `cp` → `/mnt/yore/Home/Documents` + `sync` (desktop then stats the full size) | 0.8 s | 17 ms | 0 |
+| Desktop reads all of `/Linux/home/<user>/big.bin` | 0.2 s | 17 ms | 0 |
+
+The control: the same headless page, idle, shows a 67 ms worst gap (it paints at
+15 fps when nothing animates). No copy produced a long task or a gap past that
+floor, so serving stays on the page. Move it behind a worker-side
+cache only if a measurement shows stalls.
 
 The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the
 whole `sdk/lib/linux/internal/ninep/` tree) now live in `vendor/linux-wasm/runtime/`:

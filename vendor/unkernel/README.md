@@ -4,7 +4,7 @@ Yore loads the browser SDK from `dist/web.mjs`. Keep its chunks and wasm sidecar
 
 ## Rebuild
 
-Run `vendor/unkernel/build.sh` on x86-64 Linux with Git, clang ≥21 and LLVM tools, CMake, Ninja, GNU Make, GCC, flex, bison, bc, Python 3 with PyYAML and Mako, e2fsprogs, Meson, pkg-config and the usual GNU shell utilities. Install Zig 0.16.0, Node with JSPI, pnpm 12.14.0, Bun, Rust with the wasm32-unknown-unknown target, and shasum. The fork downloads and verifies the kernel source, patched linker inputs, Binaryen 133, Emscripten 6.0.13 and guest dependencies. Its `.agents/toolchain.md` describes these inputs.
+The checked-in artifacts were built on arm64 NixOS and arm64 macOS (see "Build environment" below), not on x86-64. `vendor/unkernel/build.sh` is written for a Linux host with Git, clang ≥21 and LLVM tools, CMake, Ninja, GNU Make, GCC, flex, bison, bc, Python 3 with PyYAML and Mako, e2fsprogs, Meson, pkg-config and the usual GNU shell utilities. Install Zig 0.16.0, Node with JSPI, pnpm 12.14.0, Bun, Rust with the wasm32-unknown-unknown target, and shasum. The fork downloads and verifies the kernel source, patched linker inputs, Binaryen 133, Emscripten 6.0.13 and guest dependencies. Its `.agents/toolchain.md` describes these inputs.
 
 The build prints its scratch directory. Set `BUILD_DIR` to choose an empty directory on a case-sensitive filesystem. For a split-host build, use `build.sh fetch`, run the commands in `native()` on the build hosts, and run `build.sh package` with the same `BUILD_DIR` after copying the native outputs back. Packaging verifies the source refs, reads the ABI from the compiled kernel, and writes the hashes in SOURCE.md.
 

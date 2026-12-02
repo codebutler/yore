@@ -39,6 +39,7 @@ export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  azerbaijan: { label: "Azerbaijan", bounds: [44.7, 38.4, 50.7, 41.9] },
   georgia: { label: "Georgia", bounds: [39.9, 41, 46.9, 43.7] },
   netherlands: { label: "Netherlands", bounds: [3.2, 50.7, 7.3, 53.6] },
   europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
@@ -463,27 +464,51 @@ const NETHERLANDS_EDITIONS: readonly EditionSpec[] = [1997, 2006, 2016, 2026].ma
       : null,
   mapLabel: "Netherlands " + String(year),
 }));
-const GEORGIA_EDITIONS: readonly EditionSpec[] = [
-  {
-    region: "georgia",
-    id: "atlas-georgia-2008",
-    year: 2008,
-    label: "Georgia 2008",
+function globalMapEdition(
+  region: AtlasRegion,
+  released: string,
+  publisher: string,
+  licence: string,
+): EditionSpec {
+  const country = REGIONS[region].label;
+  const year = Number(released.slice(0, 4));
+  const label = country + " " + String(year);
+  return {
+    region,
+    id: "atlas-" + region + "-" + String(year),
+    year,
+    label,
     kind: "regional",
-    source: "Global Map Georgia 1.0",
-    publisher: "ISCGM / NAPR",
-    released: "2008-01-18",
-    licence: "Attribution required. Report commercial use to NAPR.",
+    source: "Global Map " + country + " 1.0",
+    publisher,
+    released,
+    licence,
     datum: "WGS84",
     routable: false,
     addresses: false,
     detail: "major",
     survey: "original",
-    coverage: "Georgia",
+    coverage: country,
     note: "Road classes and named settlements at 1:1 million.",
     noDirections: "Global Map supplies unnamed roads without routing or address data.",
-    mapLabel: "Georgia 2008",
-  },
+    mapLabel: label,
+  };
+}
+const GEORGIA_EDITIONS = [
+  globalMapEdition(
+    "georgia",
+    "2008-01-18",
+    "ISCGM / NAPR",
+    "Attribution required. Report commercial use to NAPR.",
+  ),
+];
+const AZERBAIJAN_EDITIONS = [
+  globalMapEdition(
+    "azerbaijan",
+    "2008-10-20",
+    "ISCGM / State Committee Land and Cartography",
+    "Attribution required. Report commercial use to the State Committee Land and Cartography.",
+  ),
 ];
 const WORLD_EDITIONS: readonly EditionSpec[] = [
   {
@@ -514,6 +539,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     europe: EUROPE_EDITIONS,
     france: FRANCE_EDITIONS,
     georgia: GEORGIA_EDITIONS,
+    azerbaijan: AZERBAIJAN_EDITIONS,
     netherlands: NETHERLANDS_EDITIONS,
   }[region];
 }
@@ -526,6 +552,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...EUROPE_EDITIONS,
     ...FRANCE_EDITIONS,
     ...GEORGIA_EDITIONS,
+    ...AZERBAIJAN_EDITIONS,
     ...NETHERLANDS_EDITIONS,
     ...WORLD_EDITIONS,
   ].sort((a, b) => a.year - b.year),

@@ -275,3 +275,10 @@ test("Georgia's edition card names its national source, release date and commerc
     "Global Map Georgia 1.0 · 2008-01-18 · Attribution required. Report commercial use to NAPR.",
   );
 });
+
+test("the two 2008 Global Map releases have distinct dates and national terms", () => {
+  const card = editionCard({ map: "year", year: 2008, region: "azerbaijan" }, missingAll);
+  expect(card.sourceNotice).toBe(
+    "Global Map Azerbaijan 1.0 · 2008-10-20 · Attribution required. Report commercial use to the State Committee Land and Cartography.",
+  );
+});

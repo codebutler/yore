@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Azerbaijan 2008
+
+Choose Azerbaijan in Layers for Global Map Azerbaijan 1.0, released 20 October 2008. The national disc supplies unnamed roads and 76 named settlement points. The source records Baku, Ganja and Sumgayit as polygons in a separate layer.
+
+GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography. Attribution is required for all use. Commercial users must also report use to the State Committee Land and Cartography.
+
 ## Georgia 2008
 
 Choose Georgia in Layers for Global Map Georgia 1.0, released 18 January 2008. Road classes and named settlements at 1:1 million. Global Map supplies unnamed roads without routing or address data.

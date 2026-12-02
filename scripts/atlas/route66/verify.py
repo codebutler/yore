@@ -27,8 +27,8 @@ def tiles(data):
                   cursor, "invalid layer directory")
             length, = struct.unpack_from("<I", data, cursor)
             layers[name] = (cursor + 4, cursor + 4 + length)
+            check(cursor + 4 + length <= end, cursor, "layer exceeds tile")
             cursor += 4 + length
-            check(cursor <= end, cursor, "layer exceeds tile")
         check(cursor == end and "INFO" in layers, start, "incomplete tile")
         a, b = layers.pop("INFO")
         info = bytes(c ^ 0x3b for c in data[a:b])

@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## New Zealand 2007
+
+Choose New Zealand in Layers for Global Map New Zealand 1.0, released 14 June 2007. 24,161 roads. The source gives no route class for any road. Named built-up areas appear as polygons. The disc draws the road lines as Other roads. Atlas supplies the base city labels.
+
+Global Map of New Zealand © ISCGM / Land Information New Zealand, New Zealand Crown Copyright Reserved. Attribution is required for commercial and non-commercial use.
+
 ## North Macedonia 2006
 
 Choose North Macedonia in Layers for Global Map Macedonia 1.0, released 8 March 2006. 644 classified roads and 291 named settlement points. Skopje appears in the source’s separate built-up polygon layer. Atlas supplies the base city labels. The road table marks 643 roads operational and leaves the status description of one other road blank.

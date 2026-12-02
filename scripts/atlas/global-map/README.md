@@ -176,3 +176,20 @@ bun scripts/atlas/build-global-map-edition.ts gmmk10 "$dir" "$dir/atlas-north-ma
 ## Remaining Eastern Bloc sources
 
 Each additional edition needs its own release pin, credit, layer checks and installed readback. Serbia, Kosovo and Albania have only later v2 catalogue entries. See the [country inventory](../../../docs/superpowers/specs/2026-11-24-atlas-world-sources.md#1-global-map-in-the-former-eastern-bloc) for releases elsewhere.
+
+## New Zealand 1.0
+
+The [ISCGM catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b31a9549510f9f66a63063403d83/metadata.csv) dates v1 to 14 June 2007 and gives no source or survey date. The Topo500 road source from 2011 belongs to the separate July 2014 v2 release.
+
+The [national v1 archive](https://github.com/globalmaps/gmnz10/tree/0f16bb0c9a273ccfac62add78dc6c55016694c88) contains 24,161 single-part WGS84 PolyLineZ roads (AP030). All are marked operational (EXS 28), with unknown route type (RTT 0). Atlas draws each in the Other roads class. There are 124 built-up polygons and no settlement point file. The archive also contains railways, a trail, transport structures, coasts, inland water, watercourses, boundaries, tile references and elevation and land-use rasters.
+
+Global Map of New Zealand © ISCGM / Land Information New Zealand, New Zealand Crown Copyright Reserved. The [original download table](https://web.archive.org/web/20160114050815/https://www.iscgm.org/gmd/) lists the v1.0 transport download in the New Zealand row. A single attribution icon spans both the commercial and non-commercial policy columns. The legend requires credit on products. The [pinned national notice](https://github.com/globalmaps/gmnz10/blob/0f16bb0c9a273ccfac62add78dc6c55016694c88/README.md) supplies the wording. The [ISCGM policy legend](https://globalmaps.github.io/newsletters/newsletter080.pdf#page=3) explains the distinction between attribution, reporting and permission.
+
+```sh
+dir=$(mktemp -d)
+base=https://raw.githubusercontent.com/globalmaps/gmnz10/0f16bb0c9a273ccfac62add78dc6c55016694c88
+for ext in shp dbf prj; do
+  curl -fL "$base/roadl.$ext" -o "$dir/roadl.$ext" || exit 1
+done
+bun scripts/atlas/build-global-map-edition.ts gmnz10 "$dir" "$dir/atlas-new-zealand-2007.iso"
+```

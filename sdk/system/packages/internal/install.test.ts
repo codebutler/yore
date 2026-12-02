@@ -285,6 +285,90 @@ test("Cancel can stop a verified download until publication starts", async () =>
   expect(write).not.toHaveBeenCalled();
 });
 
+test("a declined adoption copies the same verified Blob; a rejected adoption never copies", async () => {
+  const blob = new Blob(["iso"]);
+  const stage = { handle: {} as FileSystemFileHandle, attempt: "attempt-1" };
+  const deps = baseDeps({
+    stageDisc: (_download, _signal, _progress, publish) => publish(blob, stage),
+    adoptDisc: (_path, options) => {
+      expect(options).toMatchObject({
+        ...stage,
+        bytes: 3,
+        replaces: null,
+        record: { sha256: "good", pkgVersion: 2 },
+      });
+      expect(options.record).not.toHaveProperty("blob");
+      return Promise.resolve(null);
+    },
+  });
+  const write = spyOn(deps, "write");
+  await installCore(ENTRY, deps);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(write.mock.calls[0]?.[1].blob).toBe(blob);
+  deps.adoptDisc = () => Promise.reject(new Error("adoption failed"));
+  expect(await installCore(ENTRY, deps).catch((error: unknown) => error)).toBeInstanceOf(
+    CancelError,
+  );
+  expect(write).toHaveBeenCalledTimes(1);
+});
+
+test("a legacy receipt without a digest updates through the verified Blob write", async () => {
+  const deps = baseDeps({
+    stat: () => Promise.resolve({ id: "legacy", path: "/disc", pkgVersion: 1 }),
+    stageDisc: (_download, _signal, _progress, publish) =>
+      publish(new Blob(["iso"]), { handle: {} as FileSystemFileHandle, attempt: "update" }),
+    adoptDisc: () => Promise.reject(new Error("missing prior digest")),
+  });
+  const write = spyOn(deps, "write");
+  await installCore(ENTRY, deps);
+  expect(write).toHaveBeenCalledTimes(1);
+});
+
+test("a lost adoption acknowledgement remounts the verified receipt and retry skips the download", async () => {
+  let committed: DiscRecord | null = null;
+  let downloads = 0;
+  const deps = baseDeps({
+    stat: () => Promise.resolve(committed),
+    stageDisc: (_download, _signal, _progress, publish) => {
+      downloads++;
+      return publish(new Blob(["iso"]), {
+        handle: {} as FileSystemFileHandle,
+        attempt: "attempt-1",
+      });
+    },
+    adoptDisc: (path, { attempt, record }) => {
+      committed = { ...record, path, id: "stored", adoptAttempt: attempt };
+      return Promise.reject(new Error("reply lost after commit"));
+    },
+  });
+  const write = spyOn(deps, "write");
+  await installCore(ENTRY, deps);
+  await installCore(ENTRY, deps);
+  expect(downloads).toBe(1);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test("a queued update preserves a newer version even when the digest stayed the same", async () => {
+  let version = 1;
+  const deps = baseDeps({
+    stat: () =>
+      Promise.resolve({ id: "disc", path: "/disc", pkgVersion: version, size: 3, sha256: "good" }),
+    stageDisc: (_download, _signal, _progress, _publish, installed) => {
+      version = 3;
+      return installed();
+    },
+  });
+  const write = spyOn(deps, "write");
+  expect(await installCore(ENTRY, deps).catch((error: unknown) => error)).toBeInstanceOf(
+    CancelError,
+  );
+  expect(write).not.toHaveBeenCalled();
+  expect(deps.ui.events).toContainEqual([
+    "fail",
+    "The installed disc changed. Reopen Setup to update it.",
+  ]);
+});
+
 test("closing Setup after publication begins lets the committed disc mount", async () => {
   const controller = new AbortController();
   const deps = baseDeps();

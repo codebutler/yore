@@ -1,7 +1,7 @@
 // Downloads hold shared locks while using distinct scratch files. Recovery
 // only sweeps the directory when no tab is using it.
 import { workerHost } from "../../../platform/worker-host.ts";
-import type { DiscRecord } from "./install.ts";
+import type { DiscRecord, DiscWriteRecord } from "./install.ts";
 
 const STAGING = "yore-package-downloads";
 export interface DiscDownload {
@@ -12,6 +12,19 @@ export interface DiscDownload {
 export interface StageRequest extends DiscDownload {
   file: FileSystemFileHandle;
 }
+export interface VerifiedStage {
+  handle: FileSystemFileHandle;
+  attempt: string;
+}
+export type AdoptDisc = (
+  path: string,
+  options: VerifiedStage & {
+    bytes: number;
+    replaces: string | null;
+    record: Omit<DiscWriteRecord, "blob">;
+  },
+) => Promise<DiscRecord | null>;
+type PublishDisc = (blob: Blob, stage?: VerifiedStage) => Promise<DiscRecord>;
 export type StageReply =
   | { type: "unsupported" }
   | { type: "progress"; loaded: number }
@@ -22,7 +35,7 @@ export type StageDisc = (
   download: DiscDownload & { pkgId: string },
   signal: AbortSignal,
   progress: (loaded: number) => void,
-  publish: (blob: Blob) => Promise<DiscRecord>,
+  publish: PublishDisc,
   installed: () => Promise<DiscRecord | null>,
 ) => Promise<DiscRecord | null>;
 
@@ -98,7 +111,7 @@ async function useScratch(
   download: DiscDownload,
   signal: AbortSignal,
   progress: (loaded: number) => void,
-  publish: (blob: Blob) => Promise<DiscRecord>,
+  publish: PublishDisc,
 ): Promise<DiscRecord | null> {
   return navigator.locks.request(STAGING, { mode: "shared", signal }, async () => {
     let dir: FileSystemDirectoryHandle;
@@ -121,11 +134,13 @@ async function useScratch(
     try {
       const blob = await streamVerified({ ...download, file }, signal, progress);
       signal.throwIfAborted();
-      return blob && (await publish(blob));
+      return blob && (await publish(blob, { handle: file, attempt: name }));
     } finally {
       // A failed cleanup is retried on the next idle desktop boot. Publication
       // may already have committed and must not be reported as a failed save.
       await dir.removeEntry(name).catch((error: unknown) => {
+        // Successful adoption moved the file out of this directory.
+        if (error instanceof DOMException && error.name === "NotFoundError") return;
         console.warn("[packages-install] deferred staging cleanup", error);
       });
     }

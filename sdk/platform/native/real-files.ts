@@ -1,7 +1,7 @@
 // The real filesystem over Bun's `node:fs`: portable to any host Bun runs on.
 // Only resolving an inode to its path is per-host (macOS: `/.vol`), so the
 // root composing this passes it in.
-import { fstatSync, watch as watchPath, type FSWatcher } from "node:fs";
+import { closeSync, fstatSync, openSync, watch as watchPath } from "node:fs";
 import {
   access,
   appendFile,
@@ -10,7 +10,6 @@ import {
   copyFile,
   lstat,
   mkdir,
-  open,
   readdir,
   readFile,
   realpath,
@@ -58,25 +57,99 @@ function code(error: unknown): unknown {
 
 let sequence = 0;
 
+/** What watching a folder hands back (node:fs's FSWatcher is one). */
+export interface FolderWatcher {
+  close(): void;
+  /** A watch can fail after it starts (EPERM on a protected folder). */
+  on(event: "error", listener: (error: Error) => void): void;
+}
+
+/** A file opened to hold it: its descriptor, and how to let it go. */
+export interface HeldDescriptor {
+  readonly fd: number;
+  close(): void;
+}
+
+/**
+ * Opens `path` to hold it: read-only and non-blocking, so a FIFO or device
+ * swapped in at the path cannot hang the open, and kept only when the
+ * descriptor it opened is a regular file, whatever the path held a moment
+ * before. Null otherwise.
+ *
+ * Synchronous, because scriptc's `node:fs/promises` `open` takes no numeric
+ * flags, so this is the opener both runtimes compile. A Bun host passes
+ * `bunOpenHeld` (real-file-holds.ts), which opens on Bun's thread pool.
+ */
+export function openHeld(path: string): Promise<HeldDescriptor | null> {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  } catch {
+    return Promise.resolve(null);
+  }
+  let regular = false;
+  try {
+    regular = fstatSync(fd).isFile();
+  } catch {
+    regular = false;
+  }
+  if (!regular) {
+    closeSync(fd);
+    return Promise.resolve(null);
+  }
+  return Promise.resolve({
+    fd,
+    close: () => {
+      closeSync(fd);
+    },
+  });
+}
+
 export interface BunRealFileOptions {
   /** How a folder is watched (`node:fs` `watch` when none: tests pass a fake). */
   readonly watchPath?: (
     path: string,
     options: { recursive: boolean },
     listener: (event: string, name: string | null) => void,
-  ) => Pick<FSWatcher, "close" | "on">;
+  ) => FolderWatcher;
   /** Yore attributes. A Bun host passes `bunRealFileAttributes()`
    *  (real-file-attributes.ts); it is injected rather than imported because
    *  this module is also compiled by scriptc, which has no `dlopen`. */
   readonly attributes?: RealFileAttributes | null;
+  /** How a file is opened to hold it (`openHeld` when none). */
+  readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
 }
 
 export function bunRealFileOperations(
   inodePath: (device: number, inode: number) => Promise<string | null>,
   options: BunRealFileOptions = {},
 ): RealFileOperations {
-  const watchFolder = options.watchPath ?? watchPath;
+  // One signature: node:fs's `watch` is overloaded, and a compiled function
+  // value (ScriptC) is one concrete signature.
+  const watchFolder =
+    options.watchPath ??
+    ((
+      path: string,
+      watchOptions: { recursive: boolean },
+      listener: (event: string, name: string | null) => void,
+    ): FolderWatcher => {
+      // Literal options: ScriptC lowers fs.watch only with them. The
+      // watcher is handed back as a record of its own (ScriptC does not
+      // coerce a class to a record shape).
+      const watcher = watchOptions.recursive
+        ? watchPath(path, { recursive: true }, listener)
+        : watchPath(path, { recursive: false }, listener);
+      return {
+        close: () => {
+          watcher.close();
+        },
+        on: (_event, onError) => {
+          watcher.on("error", onError);
+        },
+      };
+    });
   const attributes = options.attributes ?? null;
+  const openHold = options.openHeld ?? openHeld;
   return {
     ...(attributes ? { attributes } : {}),
     async stat(path) {
@@ -159,7 +232,8 @@ export function bunRealFileOperations(
       await appendFile(path, bytes);
     },
     async mkdir(path, recursive) {
-      await mkdir(path, { recursive });
+      if (recursive) await mkdir(path, { recursive: true });
+      else await mkdir(path);
     },
     async move(from, to) {
       await rename(from, to);
@@ -175,15 +249,14 @@ export function bunRealFileOperations(
     async hold(path): Promise<RealFileHold | null> {
       const info = await stat(path).catch(() => null);
       if (!info?.isFile()) return null;
-      // Non-blocking: a FIFO swapped in after the stat must not hang the open.
-      const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => null);
-      if (!handle) return null;
+      const held = await openHold(path).catch(() => null);
+      if (!held) return null;
       let closed = false;
       return {
         stat() {
           if (closed) return null;
           try {
-            const now = fstatSync(handle.fd);
+            const now = fstatSync(held.fd);
             return { ...realStat(now), links: now.nlink };
           } catch {
             return null;
@@ -192,7 +265,11 @@ export function bunRealFileOperations(
         close() {
           if (closed) return;
           closed = true;
-          void handle.close().catch(() => undefined);
+          try {
+            held.close();
+          } catch {
+            // Already gone: nothing left to let go.
+          }
         },
       };
     },

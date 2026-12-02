@@ -81,7 +81,7 @@ export function createRelayObserver(
       const onMessage = (event: Event) => {
         if (!active) return;
         try {
-          const raw: unknown = (event as MessageEvent<unknown>).data;
+          const raw: unknown = (event as MessageEvent).data;
           if (typeof raw !== "string") return;
           const frame: unknown = JSON.parse(raw);
           if (!Array.isArray(frame)) return;

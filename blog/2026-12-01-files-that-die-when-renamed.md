@@ -315,6 +315,49 @@ effort: records that cannot be read or written leave ids lasting for the
 session, as they did before. Storing display fields still reports its
 failure, so nothing is ever said to be stored when it was not.
 
+## The same files, compiled ahead of time
+
+The packaged macOS app ships as a ScriptC executable. That compiler has no
+`dlopen`, so `bun:ffi` was never available to it: neither the attribute calls
+nor anything else. The attribute logic moved into a core that takes four
+calls. Bun binds those calls through `bun:ffi`, and ScriptC through a small
+static C shim. A probe then compiled the whole file stack (real files, held
+files, the SQLite records and the identity rules) and ran it under both
+runtimes on disposable files.
+
+The pinned probe compiler refused it at once (`BlobPart` is a DOM type it
+lacks). The newer compiler that packaged builds use went further, and
+showed that the packaged real-file path did not compile with it at all.
+It had generic helpers nested in a closure, an overloaded `fs.watch`
+passed as a value, and options objects that were not literals. Each one
+needed a small change. The last difference was the most instructive. Every
+line matched Bun except one: following a file that another app had renamed.
+ScriptC's `realpath` does not resolve macOS's `/.vol/<device>/<inode>`
+paths, the trick the backend uses to find a file by its inode. The shim now
+asks the kernel directly (`fcntl(F_GETPATH)` on the opened `/.vol` path).
+Now the two runtimes print the same lines. Each can also reopen a document
+the other saved and keep saving it under the same id.
+
+Making the types line up also exposed an old bug. A file's icon is a
+`FileIcon` object, but the real-file backend only accepted a bare glyph
+string, so every icon set on a real file had been dropped silently. The
+tests never type-checked their arguments, so they had been passing strings.
+
+One of those small changes was a regression, and review caught it.
+ScriptC's promise `open` takes only string flags, so the held-file open
+became `open(path, "r")`. That lost `O_NONBLOCK`. The path is checked to be
+a regular file before it is opened, but another process could swap in a
+FIFO between the check and the open. A blocking open of a FIFO then waits
+for a writer forever, and holds are opened one at a time, so every later
+hold would wait behind it. The old open, pointed at a FIFO, was still
+blocked after three seconds. There are now two openers. ScriptC's uses
+`openSync` with numeric flags, which its synchronous API accepts. Bun keeps
+an asynchronous one on its thread pool. Both open without blocking and call
+`fstat` on the descriptor they got, and they keep it only if it is a regular
+file. Checking the path told us what was there a moment ago; checking the
+descriptor tells us what we actually opened. Both return null for a FIFO in
+under two milliseconds.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a
@@ -341,3 +384,6 @@ failure, so nothing is ever said to be stored when it was not.
   for one file lands on another.
 - **Check that the evidence cannot be forged before trusting it.** Two
   `utimes` calls were enough to fake a birth time.
+- **A second compiler is a second reviewer.** ScriptC's stricter types and its
+  narrower standard library found a dropped-icon bug and a `realpath` gap
+  that the Bun tests had passed over.

@@ -120,7 +120,7 @@ export async function probeRelayDelivery(
       };
       subscriber.addEventListener("error", onError);
       publisher.addEventListener("error", onError);
-      subscriber.addEventListener("message", (message: MessageEvent<unknown>) => {
+      subscriber.addEventListener("message", (message: MessageEvent) => {
         try {
           if (typeof message.data !== "string") return;
           const frame: unknown = JSON.parse(message.data);
@@ -141,7 +141,7 @@ export async function probeRelayDelivery(
           }
         } catch {}
       });
-      publisher.addEventListener("message", (message: MessageEvent<unknown>) => {
+      publisher.addEventListener("message", (message: MessageEvent) => {
         try {
           if (typeof message.data !== "string") return;
           const frame: unknown = JSON.parse(message.data);

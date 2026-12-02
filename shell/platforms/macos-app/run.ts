@@ -9,9 +9,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { editorBidiWorkers } from "../../../sdk/gui/internal/editor-worker-factories.ts";
-import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
-import { macInodePath } from "../../../sdk/platform/native/macos/inode-path.ts";
+import {
+  bunRealFileOperations,
+  type HeldDescriptor,
+} from "../../../sdk/platform/native/real-files.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
+import type { RealFileAttributes } from "../../../sdk/platform/real-files.ts";
 import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
 import {
   createSqliteRealFileRecords,
@@ -32,6 +35,14 @@ export interface PackagedAppPlatform {
   storage(profile: string): StorageHost & { dispose(): void };
   /** SQLite, for the settings and identity every app shares. */
   sqlite: SqliteFileHost;
+  /** Yore attributes on real files (icon, desktop position), or null where
+   *  the toolchain has none: they are then kept in the shared records. */
+  attributes: RealFileAttributes | null;
+  /** Where an inode is now (macOS's /.vol, as the toolchain reaches it). */
+  inodePath: (device: number, inode: number) => Promise<string | null>;
+  /** How a file is opened to hold it (real-files.ts's `openHeld`, or Bun's
+   *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
+  openHeld: (path: string) => Promise<HeldDescriptor | null>;
 }
 
 export async function runPackagedAppOn(
@@ -45,7 +56,14 @@ export async function runPackagedAppOn(
   const opened = openPackagedStorage(appDataRoot, pkg.initialApp, platform);
   try {
     const { storage, identity, files } = opened;
-    const unbind = bindMacosAppPlatform(storage, bunRealFileOperations(macInodePath), identity);
+    const unbind = bindMacosAppPlatform(
+      storage,
+      bunRealFileOperations(platform.inodePath, {
+        attributes: platform.attributes,
+        openHeld: platform.openHeld,
+      }),
+      identity,
+    );
     try {
       const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
       try {

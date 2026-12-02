@@ -15,6 +15,7 @@ import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 const coordinate = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 const name = z.string().trim().min(1);
 const range = z.object({
+  imputed: z.boolean().default(false),
   side: z.enum(["L", "R"]),
   from: z.number().int().nonnegative(),
   to: z.number().int().nonnegative(),
@@ -23,6 +24,7 @@ const range = z.object({
 });
 const road = z.object({
   points: z.array(coordinate).min(2),
+  namePoint: coordinate.optional(),
   names: z.array(name),
   town: name.optional(),
   routingClass: z.enum(["A1", "A2", "A3", "A4"]).nullable().default(null),
@@ -99,10 +101,10 @@ export function buildRegionalDisc(
         stateR: row.district,
         addressed: true,
         skippedRanges: 0,
-        ranges: row.ranges.map((r) => ({ ...r, cousub: "", imputed: false })),
+        ranges: row.ranges.map((r) => ({ ...r, cousub: "" })),
       });
       if (chains.length === 2000) flush(row.district, chains);
-      const point = row.points[Math.floor(row.points.length / 2)];
+      const point = row.namePoint ?? row.points[Math.floor(row.points.length / 2)];
       if (point)
         for (const name of row.names) {
           const key = JSON.stringify([row.town ?? row.district, name]);

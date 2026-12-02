@@ -147,6 +147,8 @@ export interface IntentRow {
   steps: TreeStep[];
   /** Private files staged before the decision; removed after publication. */
   staged: string[];
+  /** The caller's id for an adopted file's publication attempt. */
+  attempt?: string;
   writes: MetaWrites;
 }
 
@@ -194,8 +196,15 @@ export interface MetaTx {
 }
 
 export interface MetaStore {
-  /** Runs `operation` in one transaction: all of its writes commit or none. */
-  transact<T>(mode: "readonly" | "readwrite", operation: (tx: MetaTx) => Promise<T>): Promise<T>;
+  /** Runs `operation` in one transaction: all of its writes commit or none.
+   *  `durable` asks for the commit to reach the disk before it resolves (an
+   *  intent: the decision to roll forward); otherwise the store's default
+   *  durability applies, as for the old IndexedDB store. */
+  transact<T>(
+    mode: "readonly" | "readwrite",
+    operation: (tx: MetaTx) => Promise<T>,
+    options?: { readonly durable?: boolean },
+  ): Promise<T>;
   close(): Promise<void>;
 }
 

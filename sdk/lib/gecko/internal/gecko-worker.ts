@@ -265,7 +265,6 @@ async function boot(message: GeckoBoot): Promise<void> {
   );
   const forward = exported ? workerBitmapForwarder(message, "canvas") : null;
   let publishOverlay: (() => void) | null = null;
-  const wasmUrl = URL.createObjectURL(message.wasm);
   host = installGeckoWorkerHost({
     engineUrl: import.meta.url,
     displayPaced: message.displayPaced,
@@ -299,11 +298,14 @@ async function boot(message: GeckoBoot): Promise<void> {
   const Gecko = VendoredGecko as unknown as GeckoConstructor;
   if (isStopped()) return;
   const lookupScope = createScopeIndexLookup(() => scopes);
+  const wasmUrl = URL.createObjectURL(message.wasm);
+  const dataUrl = URL.createObjectURL(message.data);
   engine = new Gecko({
     canvas,
     width: message.width,
     height: message.height,
-    wasm: { url: wasmUrl, compressed: message.compressed },
+    wasm: { url: wasmUrl, compressed: true },
+    dataUrl,
     env: gpu ? { ...message.env, ...GPU_ENV } : message.env,
     forwardInput: true,
     ...(message.profile === "host" ? { profile: hostProfile() } : {}),
@@ -342,7 +344,12 @@ async function boot(message: GeckoBoot): Promise<void> {
       if (level) emit({ name: "console", level, text });
     },
   });
-  await engine.init();
+  try {
+    await engine.init();
+  } finally {
+    URL.revokeObjectURL(dataUrl);
+    URL.revokeObjectURL(wasmUrl);
+  }
   if (isStopped()) return;
   exposeGeckoAudioWindow();
   const themeAssetBase = typeof engine.themeAssetBase === "string" ? engine.themeAssetBase : null;

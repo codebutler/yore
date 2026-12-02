@@ -5,7 +5,36 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-01T17:54:19Z</updated>
+  <updated>2026-12-01T23:21:00Z</updated>
+  <entry>
+    <title>The timer fired before Run returned</title>
+    <id>2026-12-01-a-timer-outlived-its-block</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-a-timer-outlived-its-block.md"/>
+    <published>2026-12-01T23:21:00Z</published>
+    <updated>2026-12-01T23:21:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wren"/>
+    <category term="debugging"/>
+    <category term="testing"/>
+    <summary>A one-shot timer released its Wren block while the worker was still computing. The next interpret tried to call a closure the VM had already forgotten.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2612-ci-timing" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-a-timer-outlived-its-block.md"/>
+  </entry>
+  <entry>
+    <title>Putting Gecko back on disc</title>
+    <id>2026-12-01-gecko-on-disc</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-gecko-on-disc.md"/>
+    <published>2026-12-01T21:26:20Z</published>
+    <updated>2026-12-01T21:26:20Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="surf"/>
+    <category term="gecko"/>
+    <category term="machines"/>
+    <category term="packages"/>
+    <summary>Moving Yore to Cloudflare turned up three oversized files. Two belonged to Surf&#39;s browser engine. The third was the disk behind every System 7.5 VM.</summary>
+    <link rel="related" href="paseo://agent/dd4758b9-e2a4-4b03-a8bc-1b6fe010c7c6" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-gecko-on-disc.md"/>
+  </entry>
   <entry>
     <title>Files that die when you rename them</title>
     <id>2026-12-01-files-that-die-when-renamed</id>
@@ -66,6 +95,21 @@
     <content type="text/markdown" src="2026-11-30-atlas-restaurants-along-the-route.md"/>
   </entry>
   <entry>
+    <title>Which end of Damrak is number one?</title>
+    <id>2026-11-30-atlas-damrak-address</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-atlas-damrak-address.md"/>
+    <published>2026-11-30T08:05:00Z</published>
+    <updated>2026-11-30T08:05:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="mappoint"/>
+    <category term="amsterdam"/>
+    <category term="addresses"/>
+    <summary>The Dutch street dictionary consumes 945,714 house-number pieces in order. Amsterdam and Utrecht&#39;s road registers help put those numbers on the correct side.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2524-europe-addresses" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-atlas-damrak-address.md"/>
+  </entry>
+  <entry>
     <title>Two lines called Damrak</title>
     <id>2026-11-30-atlas-damrak</id>
     <link rel="alternate" type="text/markdown" href="2026-11-30-atlas-damrak.md"/>
@@ -79,6 +123,20 @@
     <summary>Two ten-vertex lines on MapPoint Europe 2006 put Damrak on the map. A road-register comparison explains why the edition offers street search and leaves directions disabled.</summary>
     <link rel="related" href="Paseo workspace 25nhaapq, issue-2523-mappoint-europe" title="Session"/>
     <content type="text/markdown" src="2026-11-30-atlas-damrak.md"/>
+  </entry>
+  <entry>
+    <title>Finding 500 Main Street on the 2005 disc</title>
+    <id>2026-11-30-streets-trips-2005</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-30-streets-trips-2005.md"/>
+    <published>2026-11-30T07:45:00Z</published>
+    <updated>2026-11-30T07:45:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="mappoint"/>
+    <category term="addresses"/>
+    <summary>The US and Canadian maps on the same disc store house numbers differently. A count in the street-name dictionary joins nearly twenty million US address records to their roads.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2525-streets-trips-2005" title="Session"/>
+    <content type="text/markdown" src="2026-11-30-streets-trips-2005.md"/>
   </entry>
   <entry>
     <title>Finding Amsterdam on the built-in map</title>

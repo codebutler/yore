@@ -943,7 +943,13 @@ function flushWindowHostVisibility() {
   eachWindowHost(syncWindowHostVisibility);
 }
 
-function paintWindowHost(host: HostCanvas) {
+/**
+ * `backing` sizes the host's backing store just before it draws (the
+ * taskbar host, whose size follows the viewport — see paintScreenHost for
+ * why that must not happen in a resize handler). It is applied only when the
+ * paint goes ahead, so a frozen or hidden host keeps its bitmap.
+ */
+function paintWindowHost(host: HostCanvas, backing?: { width: number; height: number } | null) {
   const win = host._cbHostChild;
   // drawElementImage only accepts immediate children of this canvas. A
   // `win.remove()` that forgot to drop the host leaves an orphaned canvas
@@ -962,6 +968,7 @@ function paintWindowHost(host: HostCanvas) {
   if (win.style.visibility === "hidden" || !hostPresented(host)) return;
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
+  if (backing) syncBackingStore(host, backing.width, backing.height);
   // Identity context — any scaling lives in drawChild's coordinates.
   ctx.reset();
   try {
@@ -1618,6 +1625,14 @@ function paintScreenHost(host: HostCanvas) {
   if (host._cbSkipPaint) return;
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
+  // Size the backing store HERE, in the paint that redraws it, never in the
+  // window's `resize` handler. A width/height write clears the bitmap, and a
+  // clear made in `resize` reaches the screen as a blank frame before this
+  // paint's drawing does: during a browser-window resize every few frames
+  // showed only the page background (measured with CDP screencast over real
+  // window-bounds changes: 3-5 blank frames per 40 resizes, none once the
+  // size moved here).
+  syncBackingStore(host, window.innerWidth || 1, window.innerHeight || 1);
   // Identity context — the DPR lives in drawChild's coordinates (see there).
   ctx.reset();
   try {
@@ -2072,8 +2087,9 @@ export function installDesktopHost(): HostCanvas | null {
   while (screen.firstChild) host.appendChild(screen.firstChild);
   screen.replaceWith(host);
 
+  // The backing store follows the viewport in paintScreenHost; a resize only
+  // re-pins the layers and asks for that paint.
   const syncSize = () => {
-    syncBackingStore(host, window.innerWidth || 1, window.innerHeight || 1);
     pinDesktopLayers(host);
     requestHostPaint(host);
   };
@@ -2081,6 +2097,7 @@ export function installDesktopHost(): HostCanvas | null {
     // layoutsubtree children are hit-tested; the canvas bitmap is what paints.
     "position:fixed;inset:0;width:100vw;height:100vh;display:block;margin:0;padding:0;border:0;z-index:0;pointer-events:auto";
   document.documentElement.dataset.htmlCanvasHosts = "1";
+  syncBackingStore(host, window.innerWidth || 1, window.innerHeight || 1);
   syncSize();
   window.addEventListener("resize", syncSize);
 
@@ -2116,28 +2133,32 @@ export function setHostedTaskbarDock(
   applyTaskbarHostFrame();
 }
 
-function applyTaskbarHostFrame() {
-  const host = _taskbarHost;
+/** The docked taskbar's box in the current viewport. */
+function taskbarHostFrame(): { left: number; top: number; width: number; height: number } | null {
   const dock = _taskbarDock;
-  if (!host?.isConnected || !dock) return;
+  if (!dock) return null;
   const vw = window.innerWidth || 1;
   const vh = window.innerHeight || 1;
   const t = dock.thickness;
-  const frame =
-    dock.edge === "top"
-      ? { left: 0, top: 0, width: vw, height: t }
-      : dock.edge === "bottom"
-        ? { left: 0, top: vh - t, width: vw, height: t }
-        : dock.edge === "left"
-          ? { left: 0, top: 0, width: t, height: vh }
-          : { left: vw - t, top: 0, width: t, height: vh };
+  return dock.edge === "top"
+    ? { left: 0, top: 0, width: vw, height: t }
+    : dock.edge === "bottom"
+      ? { left: 0, top: vh - t, width: vw, height: t }
+      : dock.edge === "left"
+        ? { left: 0, top: 0, width: t, height: vh }
+        : { left: vw - t, top: 0, width: t, height: vh };
+}
+
+function applyTaskbarHostFrame() {
+  const host = _taskbarHost;
+  const frame = taskbarHostFrame();
+  if (!host?.isConnected || !frame) return;
   host.style.position = "fixed";
   host.style.zIndex = String(taskbarStageZ());
   host.style.left = `${String(frame.left)}px`;
   host.style.top = `${String(frame.top)}px`;
   host.style.width = `${String(frame.width)}px`;
   host.style.height = `${String(frame.height)}px`;
-  syncBackingStore(host, frame.width, frame.height);
   requestHostPaint(host);
   if (_screenHost) requestHostPaint(_screenHost);
 }
@@ -2162,9 +2183,12 @@ function adoptTaskbar(host: HostCanvas) {
     _taskbarDock = { edge: "bottom", thickness };
   }
   applyTaskbarHostFrame();
+  const frame = taskbarHostFrame();
+  if (frame) syncBackingStore(barHost, frame.width, frame.height);
 
+  // The frame follows the viewport; its backing store is sized in the paint.
   barHost.onpaint = () => {
-    paintWindowHost(barHost);
+    paintWindowHost(barHost, taskbarHostFrame());
   };
   watchContextLoss(barHost);
 

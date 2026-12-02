@@ -345,16 +345,25 @@ test("painting newly attached scroll children waits for the layout worker", asyn
     const layout = tree.layout as ThreadedSceneLayout;
     const settles = layout.stats.settles;
     expect(layout.has(added[0].id)).toBe(false);
-    renderer.draw(tree);
-    expect(layout.stats.settles).toBe(settles);
-    expect(tree.cachedPicture).toBe(previousPicture);
-    // More than eight presentations may pass before a valid worker answer.
-    // Refresh rate must not turn that wait into a synchronous duplicate.
-    for (let frame = 0; frame < 20; frame++) renderer.draw(tree);
-    expect(pixels()).toEqual(previousPixels);
-    expect(layout.stats.settles).toBe(settles);
-    expect(tree.cachedPicture).toBe(previousPicture);
-    expect(tree.painter.scrollMetrics(scroller.id)?.scrollHeight).toBe(before);
+    // Present 20 frames at 60 Hz while the worker reply is pending. The
+    // separate time-cap tests cover a host delayed for a full second.
+    let now = performance.now();
+    const clock = spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      renderer.draw(tree);
+      expect(layout.stats.settles).toBe(settles);
+      expect(tree.cachedPicture).toBe(previousPicture);
+      for (let frame = 0; frame < 20; frame++) {
+        now += 1000 / 60;
+        renderer.draw(tree);
+      }
+      expect(pixels()).toEqual(previousPixels);
+      expect(layout.stats.settles).toBe(settles);
+      expect(tree.cachedPicture).toBe(previousPicture);
+      expect(tree.painter.scrollMetrics(scroller.id)?.scrollHeight).toBe(before);
+    } finally {
+      clock.mockRestore();
+    }
     for (let i = 0; i < 400 && !layout.has(added[0].id); i++)
       await new Promise((resolve) => setTimeout(resolve, 25));
     expect(layout.has(added[0].id)).toBe(true);

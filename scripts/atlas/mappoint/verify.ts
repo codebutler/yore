@@ -335,7 +335,7 @@ let planarVertices = 0;
 // (object cell → largest row referenced), checked against GeoObjGrid below.
 const refs = new Map<number, number>();
 // The label groups' geometries (GeoTagDirType): per block, their part counts.
-const tagTable = readTagDirType(anyStream("GeoTagDirType")).groups;
+const { groups: tagTable, words: tagWords } = readTagDirType(anyStream("GeoTagDirType"));
 const tagKeys = new Set(tagTable.map((t) => `${String(t.object)}/${String(t.sub)}`));
 const tagParts = new Map<object, Map<string, number>>();
 const t0 = performance.now();
@@ -451,7 +451,14 @@ for (const lcid of cdDir.streams
   for (const b of tl.blocks) {
     try {
       const groups = readLabelCell(tcb, tagGrid.subarray(b.offset, b.offset + b.size));
-      for (const g of groups) labels += g.labels.length;
+      for (const g of groups) {
+        labels += g.labels.length;
+        if (cdDir.tag === "NA.US.CD.2505") {
+          for (const l of g.labels)
+            if (Math.max(l.type, l.prefix, l.suffix) > tagWords.length)
+              throw new MadError("label references a missing direction or type");
+        }
+      }
       // Each reference must index a part of its group's geometry in the same cell.
       for (const cell of cellsOf.get(b) ?? []) {
         const gb = lookup.cells.get(cell);
@@ -494,15 +501,14 @@ for (const lcid of cdDir.streams
         console.error(`GeoStreetBodyGrid${geo} @${String(b.offset)}: ${String(err)}`);
       }
     }
-    // Street pieces (house-number ranges) are reported, not required: the
-    // US grid of 2005 has a layout this reader does not know yet.
     let pieceBlocks = 0;
     for (const b of nl.blocks) {
       try {
         pieces += readStreetPieces(ncb, ng.subarray(b.offset, b.offset + b.size));
         pieceBlocks++;
-      } catch {
-        // counted below
+      } catch (err) {
+        fail++;
+        console.error(`GeoStreetNPGrid${geo} @${String(b.offset)}: ${String(err)}`);
       }
     }
     console.log(

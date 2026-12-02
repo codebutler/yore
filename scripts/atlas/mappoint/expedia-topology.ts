@@ -16,7 +16,7 @@
 //      vertices.
 //
 //   bun scripts/atlas/mappoint/expedia-topology.ts --mad <dir> --counties <tl_2020_us_county> \
-//     [--tiger /Volumes/mediaz/Data/GIS/tiger-sources] [--conus]
+//     [--streets-2004] [--tiger /Volumes/mediaz/Data/GIS/tiger-sources] [--conus]
 //
 // Prints the measurements and the verdict; writes nothing.
 import { haversineMeters } from "../../../apps/atlas/network.ts";
@@ -32,6 +32,7 @@ import {
 } from "../nhpn/measure.ts";
 import type { NhpnLink } from "../nhpn/read.ts";
 import type { TigerChain } from "../tiger/county.ts";
+import { readStreets2004 } from "./streets2004.ts";
 import { CountyStates, readExpedia } from "./expedia.ts";
 
 const argv = process.argv.slice(2);
@@ -39,6 +40,7 @@ const arg = (k: string, d?: string) => {
   const i = argv.indexOf(k);
   return i >= 0 ? argv[i + 1] : d;
 };
+const readRoads = argv.includes("--streets-2004") ? readStreets2004 : readExpedia;
 const mad = arg("--mad");
 const countyBase = arg("--counties");
 if (!mad || !countyBase) throw new Error("--mad <dir> --counties <shapefile base> are required");
@@ -157,7 +159,7 @@ if (argv.includes("--conus")) {
   const A: number[] = [];
   const B: number[] = [];
   const M: number[] = [];
-  readExpedia(mad, counties, (b) => {
+  readRoads(mad, counties, (b) => {
     if (b.state === "02" || b.state === "15") return;
     for (const c of b.assembled.chains) {
       let m = 0;
@@ -200,7 +202,7 @@ for (const [st, postal, bbox] of [
   ["56", "WY", [-111.06, 40.99, -104.05, 45.01]],
 ] as const) {
   const chains: TigerChain[] = [];
-  readExpedia(
+  readRoads(
     mad,
     counties,
     (b) => {
@@ -208,6 +210,7 @@ for (const [st, postal, bbox] of [
     },
     {
       state: st,
+      bbox: [...bbox],
       keep: (lon, lat) => lon >= bbox[0] && lat >= bbox[1] && lon <= bbox[2] && lat <= bbox[3],
     },
   );

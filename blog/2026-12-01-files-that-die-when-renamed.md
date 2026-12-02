@@ -131,6 +131,93 @@ with an ordinary `Files.write`. Adopting its already verified OPFS stage
 without a second copy needs a file handle rather than a Blob, and that seam
 belongs to the browser slice.
 
+## The Blob contract, kept
+
+The browser binding sits behind a flag (`?yorefs=tree`). It keeps live files
+in OPFS under `yorefs/` and metadata in a new `yore-files` database, and it
+never opens the old store. Its first real-page A/B against IndexedDB made the
+probe's second answer concrete. The rest of the desktop treats a Blob from
+`stat` or `readBlob` as something it may keep, and with a literal tree a kept
+Blob dies with its file.
+
+The adapter's first answer had been to read small files into memory and hand
+out large ones live. Review rejected it: an arbitrary caller cannot be
+classified as short-lived. A single-record read now hands out an independently
+stable copy, streamed once per file generation into the browser's own
+disk-backed blob store. That cost 572 ms for 304 MB in the probe, and an OPFS
+rewrite does not touch the copy. A listing leaves tree Blobs out instead,
+because nothing reads bytes from one. The engine's identity rule still holds:
+a stable copy counts as the same content as the File it was copied from, so a
+metadata patch through it is not an edit.
+
+Internal readers get something cheaper. `openReadSource` pins the generation
+it opened. While the pin is held, an overwrite, append, truncation or removal
+first moves those bytes to a private name, and a rename is followed by id. A
+read that races a change retries on the same generation, never a newer one.
+The real check used a mounted ISO: a disc file's Blob and fresh reads survived
+the ISO being renamed, replaced, trashed and removed. The old store passed the
+same check.
+
+## Making it fast enough to argue about
+
+The first A/B was humbling: 300 note creates took 48.5 s against 4.2 s.
+Every metadata read was its own IndexedDB transaction, and every path walk
+re-resolved OPFS handles from the root. One tab owns a profile (#2568), so
+the metadata store is now an indexed in-memory mirror that writes through. Handles
+and stats are cached and invalidated exactly, because every change passes
+through the tree. Creates commit their row and then write the file, with no
+intent. Only the intent row, the decision to roll forward, waits for a strict
+commit.
+
+Two OPFS facts set the rest. A main-thread `createWritable({ keepExistingData
+})` copies the whole file to append to it: about a second per append on a
+300 MB file. Appends therefore go through a worker's sync access handle, in
+place. But a small whole-file write is cheapest through `createWritable`
+itself, because its swap file already makes the replacement atomic: 15 ms
+against 31 ms for a worker write plus a move. After those changes an 8 KiB
+autosave took 6.5–9 ms against IndexedDB's 4.6 ms, and appends matched. A
+sequential burst of creates is still 5–7× slower. One small `createWritable`
+costs the same whether calls are spaced or back to back; in parallel it costs
+a third. That cost belongs to OPFS, not to this code, so the remedy is a
+decision for the cutover, not a tweak.
+
+Reloading the page at fourteen points during a checkpoint and a 20 MB replace
+never left a torn file. The debug log showed both recoveries: an abandoned
+stage swept when the kill came before the decision, an intent replayed when
+it came after. A second tab taking the profile mid-loop found all 52 writes
+the first tab had acknowledged, and nothing half-written.
+
+The native half started in parallel. Yore attributes on real files go through
+`getxattr` and its relatives via `bun:ffi`, and a save copies them onto its
+staged replacement before the rename. A real file's icon and desktop position
+now survive saves. An automated security review then pointed out that an
+attribute can arrive on a file from anywhere. Only type-checked display
+fields are read now, so nothing in an attribute can choose an app or an
+alias target.
+
+## Moving a download instead of copying it
+
+The package installer already streams and verifies each disc into OPFS
+scratch before publishing it. On IndexedDB the publication then copied every
+byte again. On a literal tree the verified file can simply move into `/Home`.
+The handoff was negotiated with the installer's owner before any code
+existed:
+- Ownership passes at the moment the file lands in the storage's private
+  stage.
+- A durable intent carries the installer's attempt id.
+- A retry after a lost acknowledgement gets its receipt, never a second
+  publish.
+- `replaces`, the digest the installer expects to overwrite, makes the
+  publish a compare-and-set.
+
+The installer's owner then caught a hole in it. `replaces: null` was meant
+to mean "nothing is there", but a user's own digest-less file compared equal
+to null and would have been overwritten.
+
+In a real Setup run with the 355 MB Atlas disc, publication went from about
+7 s to 25 ms. The time from clicking Install to painted roads fell from 26.6
+to 21.6 s.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a
@@ -142,3 +229,8 @@ belongs to the browser slice.
   error handling, not your recovery.
 - **Read your own assertions.** The test that encoded the id collision was
   green, which is what made it dangerous.
+- **A contract includes how long a value lives.** Blob lifetime was in no type
+  and no doc, and callers depend on it anyway.
+- **Profile before optimizing, and keep the platform's floor in view.** A
+  mirror, a few caches and one fewer stat closed most of a 10× gap. The rest
+  is OPFS's per-file cost, which needs a decision rather than more code.

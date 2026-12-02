@@ -32,6 +32,9 @@ const bbox = scope ? fixtureBounds : undefined;
 try {
   const places: Locality[] = [];
   const seen = new Set<string>();
+  const addressPlaces = new Map<string, Locality>();
+  const keyFor = (district: string, name: string) => JSON.stringify([district, name]);
+  const surveyedCodes = new Set<string>();
   const input = europeRoads(
     dir,
     work,
@@ -39,18 +42,22 @@ try {
       const key = JSON.stringify([t.district, t.name, ...t.point]);
       if (seen.has(key)) return;
       seen.add(key);
-      places.push({
+      const surveyed: Locality = {
         kind: "place",
         name: t.name,
         state: t.district,
         county: "",
-        code: String(places.length + 1),
+        code: keyFor(t.district, t.name),
         lon: t.point[0],
         lat: t.point[1],
-      });
+      };
+      surveyedCodes.add(surveyed.code);
+      addressPlaces.delete(surveyed.code);
+      places.push(surveyed);
     },
     bbox,
   );
+  let indexed = 0;
   let chains = 0,
     named = 0;
   function* records() {
@@ -58,8 +65,28 @@ try {
       chains++;
       if (row.names.length) named++;
       if (chains % 500000 === 0) console.log(String(chains) + " chains");
+      const mid = row.points[Math.floor(row.points.length / 2)];
+      if (row.ranges && mid)
+        for (const range of row.ranges) {
+          indexed++;
+          if (!range.place) continue;
+          const name = range.place,
+            code = keyFor(row.district, name);
+          if (!addressPlaces.has(code) && !surveyedCodes.has(code))
+            addressPlaces.set(code, {
+              kind: "place",
+              name,
+              state: row.district,
+              county: "",
+              code,
+              lon: mid[0],
+              lat: mid[1],
+            });
+          range.place = code;
+        }
       yield row;
     }
+    for (const loc of addressPlaces.values()) places.push(loc);
   }
   const iso = join(work, "edition.iso");
   buildRegionalDisc(edition, records(), iso, places);
@@ -69,6 +96,7 @@ try {
     source: "EU.ZE.CD.0905",
     inputs,
     bbox: bbox ?? null,
+    indexed,
     chains,
     named,
     places: places.length,

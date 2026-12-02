@@ -128,6 +128,8 @@ export interface PlacesFile {
   localities: Locality[];
   counties: Record<string, string>;
   zips: Record<string, string>;
+  /** Additional regional shards containing the same postcode. */
+  postcodeDistricts?: Record<string, string[]>;
   /**
    * The disc's RT7 point landmarks, drawn from `PLACE_MINZOOM`: degrees to
    * 6 decimals, sorted by lon, lat, name.

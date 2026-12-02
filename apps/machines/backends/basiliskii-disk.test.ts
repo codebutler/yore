@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import {
@@ -15,7 +16,7 @@ import {
 } from "../../../sdk/lib/emulator/internal/basilisk-protocol.ts";
 import { diskLayer } from "../../../scripts/build-disk-layer.ts";
 
-// The vendored System 7.5 disk is Infinite Mac's image, unchanged. A new
+// The packaged System 7.5 disk is Infinite Mac's image, unchanged. A new
 // machine boots it plus `diskLayer`: the blocks one session with AppleTalk set
 // Active changed (vendor/basiliskii/SOURCE.md). Together they are the prepared
 // image recorded there.
@@ -24,13 +25,15 @@ const PREPARED_SHA256 = "cf0ebd3434516e847c766fc48a3925547842115fbe558722165e361
 
 const stockProfile = BASILISKII_PROFILES[0];
 if (!stockProfile) throw new Error("Basilisk II stock profile is missing");
-const config = stockProfile.config as { disk: string; diskLayer: string };
+const config = stockProfile.config;
 const read = (path: string) =>
   new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url)));
+const readStock = () =>
+  gunzipSync(read(`infra/package-inputs/${config.diskPackage}/${config.disk}`));
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-test("the vendored disk is Infinite Mac's image, byte for byte", () => {
-  const disk = read(config.disk);
+test("the packaged disk is Infinite Mac's image, byte for byte", () => {
+  const disk = readStock();
   expect(disk.length).toBe(41943040);
   expect(sha256(disk)).toBe(STOCK_SHA256);
 });
@@ -38,17 +41,17 @@ test("the vendored disk is Infinite Mac's image, byte for byte", () => {
 test("stock + the AppleTalk layer is the prepared image", () => {
   const layer = read(config.diskLayer);
   expect(unpackDiskOverlay(layer).blockSize).toBe(DISK_BLOCK_SIZE);
-  expect(sha256(applyDiskOverlay(read(config.disk), layer))).toBe(PREPARED_SHA256);
+  expect(sha256(applyDiskOverlay(readStock(), layer))).toBe(PREPARED_SHA256);
 });
 
 test("the layer is exactly what build-disk-layer derives from the two images", () => {
-  const stock = read(config.disk);
+  const stock = readStock();
   const layer = read(config.diskLayer);
   expect(sha256(diskLayer(stock, applyDiskOverlay(stock, layer)))).toBe(sha256(layer));
 });
 
 test("a new machine's first save holds the layer's blocks", () => {
-  const stock = read(config.disk);
+  const stock = readStock();
   const layer = read(config.diskLayer);
   const boot = bootDiskImage(stock, null, layer);
   expect(boot.source).toBe("layer");

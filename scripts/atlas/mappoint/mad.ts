@@ -1,3 +1,4 @@
+import { atIndex } from "../../../apps/atlas/must.ts";
 // scripts/atlas/mappoint/mad.ts — a strict reader for Microsoft MapPoint /
 // Streets & Trips / Expedia Streets `.mad` files: the 0x2711 container
 // (2004–2009) and MOBB 2.0/3.0 (1996–97, `mapobj03.dll`, the "97" readers). Spec: docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md § 5.
@@ -712,7 +713,7 @@ export interface ObjectRow {
 }
 
 /** A u32 column made of four byte sections, high byte first (0x601353a0). */
-function u32Column(cb: Codebook, b: CellBits, desc: number, count: number): Uint32Array {
+export function u32Column(cb: Codebook, b: CellBits, desc: number, count: number): Uint32Array {
   const out = new Uint32Array(count);
   for (let k = 0; k < 4; k++) {
     const s = section(cb, b, desc + k, count).values;
@@ -1121,6 +1122,10 @@ export interface LabelGroup {
     text: string;
     /** Part indices inside that group's geometry. */ refs: number[];
     style: number;
+    /** One-based indexes into GeoTagDirType.words (zero is absent). */
+    type: number;
+    prefix: number;
+    suffix: number;
   }>;
 }
 
@@ -1145,9 +1150,9 @@ export function readLabelCell(cb: Codebook, data: Uint8Array): LabelGroup[] {
   const counts = S(4, K);
   let n = 0;
   for (const c of counts) n += c;
-  S(5, n);
-  S(6, n);
-  S(7, n);
+  const type = S(5, n);
+  const prefix = S(6, n);
+  const suffix = S(7, n);
   const lens = S(8, n);
   let chars = 0;
   for (const x of lens) chars += x & 0xff;
@@ -1171,6 +1176,9 @@ export function readLabelCell(cb: Codebook, data: Uint8Array): LabelGroup[] {
       g.labels.push({
         text: String.fromCharCode(...text.subarray(ci, ci + len)),
         refs: Array.from(refs.subarray(ri, ri + rc)),
+        type: type[li] ?? 0,
+        prefix: prefix[li] ?? 0,
+        suffix: suffix[li] ?? 0,
         style: (style[li] ?? 0) & 0xff,
       });
       ci += len;
@@ -1459,7 +1467,7 @@ export function readTagDirType(b: Uint8Array): TagDirType97 {
 
 export interface StreetName {
   name: string;
-  /** Level-9 cells the name occurs in, each with its (s7, s8) pairs. Not part indices; what they index (they look like street-type and locality ids) is unverified. */
+  /** Level-9 cells the name occurs in. Each pair selects a country geometry and counts its consecutive NP rows. */
   cells: Array<{ cell: number; refs: Array<[number, number]> }>;
 }
 
@@ -1516,6 +1524,89 @@ export function readStreetNames(cb: Codebook, data: Uint8Array): StreetName[] {
   return out;
 }
 
+/** The compact US grid in Streets & Trips 2005 (MOBB110.dll, 0x60125e70).
+ * Body names supply the cell, geometry and number of consecutive rows.
+ * The row selects a part and a vertex span within it. The two locality
+ * indexes address GeoStCountryData's five-byte ZIP/place/state table.
+ */
+export interface USStreetPiece {
+  part: number;
+  first: number;
+  count: number;
+  prefix: number;
+  type: number;
+  suffix: number;
+  a: { from: number; to: number; locality: number };
+  b: { from: number; to: number; locality: number };
+}
+
+export function readUSStreetPieces(cb: Codebook, data: Uint8Array): USStreetPiece[] {
+  if (cb.descriptors.length !== 17) throw new MadError("expected compact street pieces");
+  const bits = new CellBits(data);
+  const S = (k: number, n: number) => section(cb, bits, k, n).values;
+  const n = S(0, 1)[0] ?? 0;
+  const part = S(1, n),
+    first = S(2, n),
+    count = S(3, n);
+  const prefix = S(4, n),
+    type = S(5, n),
+    suffix = S(6, n);
+  const hundreds = S(7, n),
+    units = S(8, n),
+    endDelta = S(9, n),
+    endUnits = S(10, n);
+  const locality = S(11, n),
+    otherDelta = S(12, n);
+  const absent = 0xfa00;
+  let explicit = 0;
+  for (const delta of otherDelta) if (delta !== absent) explicit++;
+  const extra = (k: number) => (explicit ? S(k, explicit) : new Uint16Array());
+  const otherUnits = extra(13),
+    otherEnd = extra(14),
+    otherEndUnits = extra(15);
+  const otherLocality = S(16, n);
+  if (bits.pos > bits.bits || bits.pos <= bits.bits - 32)
+    throw new MadError(`street-piece cell ends at bit ${String(bits.pos)} of ${String(bits.bits)}`);
+  // MOBB110 0x60125c10 and 0x60125ce0: both 0 and 1 encode zero.
+  const delta = (x: number) => (x & 1 ? -(x >>> 1) : x >>> 1);
+  const rows: USStreetPiece[] = [];
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const h = atIndex(hundreds, i);
+    const from = 100 * h + (atIndex(units, i) & 255);
+    const to = 100 * (h + delta(atIndex(endDelta, i))) + (atIndex(endUnits, i) & 255);
+    let otherFrom = from,
+      otherTo = to;
+    if (otherDelta[i] !== absent) {
+      const otherH = h + delta(atIndex(otherDelta, i));
+      otherFrom = 100 * otherH + (atIndex(otherUnits, j) & 255);
+      otherTo =
+        100 * (Math.trunc(otherFrom / 100) + delta(atIndex(otherEnd, j))) +
+        (atIndex(otherEndUnits, j) & 255);
+      j++;
+    } else if ((from & 1) === (to & 1) && (from || to)) {
+      const adjustment = from & 1 ? -1 : 1;
+      otherFrom += adjustment;
+      otherTo += adjustment;
+    }
+    rows.push({
+      part: atIndex(part, i),
+      first: atIndex(first, i),
+      count: atIndex(count, i),
+      prefix: atIndex(prefix, i),
+      type: atIndex(type, i),
+      suffix: atIndex(suffix, i),
+      a: { from, to, locality: atIndex(locality, i) },
+      b: {
+        from: otherFrom,
+        to: otherTo,
+        locality: otherLocality[i] === absent ? atIndex(locality, i) : atIndex(otherLocality, i),
+      },
+    });
+  }
+  return rows;
+}
+
 /**
  * One GeoStreetNP<geoid> block (the reader at 0x60134390): N rows of street
  * pieces with house-number ranges (0x60133da0/0x60133e30 combine hundreds
@@ -1523,6 +1614,8 @@ export function readStreetNames(cb: Codebook, data: Uint8Array): StreetName[] {
  * checked here: the columns are decoded and the block must end exactly.
  */
 export function readStreetPieces(cb: Codebook, data: Uint8Array): number {
+  if (cb.descriptors.length === 17) return readUSStreetPieces(cb, data).length;
+  if (cb.descriptors.length !== 30) throw new MadError("unknown street-piece layout");
   const b = new CellBits(data);
   const S = (k: number, n: number) => section(cb, b, k, n).values;
   const N = S(0, 1)[0] ?? 0;
@@ -1592,7 +1685,7 @@ function v22(b: Uint8Array, p: { p: number }): number {
  * characters, and with `payload` a varint; 0xff ends the block. Every
  * block must hold exactly the ids its last-id entry gives.
  */
-function readNameList97(b: Uint8Array, off: number, payload: boolean): NameList97 {
+export function readNameList97(b: Uint8Array, off: number, payload: boolean | "u32"): NameList97 {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint32(off, true) !== 0x494e4c46) throw new MadError(`no FLNI at ${String(off)}`);
   const dataOff = v.getUint32(off + 8, true);
@@ -1636,7 +1729,10 @@ function readNameList97(b: Uint8Array, off: number, payload: boolean): NameList9
       if (keep > name.length) throw new MadError("FLNI keeps more than the previous name");
       name = name.slice(0, keep) + latin1.decode(b.subarray(cur.p, cur.p + add));
       cur.p += add;
-      pay.push(payload ? v22(b, cur) : 0);
+      if (payload === "u32") {
+        pay.push(v.getUint32(cur.p, true));
+        cur.p += 4;
+      } else pay.push(payload ? v22(b, cur) : 0);
       // The index holds a prefix of each block's first name (0x110040de searches it).
       if (n === 0 && !name.toUpperCase().startsWith((firsts[bi] ?? "").toUpperCase()))
         throw new MadError(
@@ -1731,6 +1827,44 @@ export function readStreetFindLookup97(b: Uint8Array, streamSize: number): Stree
     places: places.names,
     streets: { names: streets.names, offset, length: streets.payload },
   };
+}
+
+/** Geometry and address locality tables of GeoStCountryData00f4. */
+export function readUSStreetCountry(b: Uint8Array) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const u32 = (p: number) => v.getUint32(p, true);
+  const geometries: Array<{ object: number; sub: number }> = [];
+  if (u32(8) % 6 !== 0) throw new MadError("partial US street geometry reference");
+  for (let i = 0; i < u32(8); i += 6) {
+    const p = u32(4) + i;
+    geometries.push({ object: u32(p), sub: v.getUint16(p + 4, true) });
+  }
+  const states = readNameList97(b, u32(28), "u32").names;
+  const places = readNameList97(b, u32(12), "u32").names;
+  const localities: Array<{ zip: number; place: number; state: number }> = [];
+  if (u32(48) % 5 !== 0) throw new MadError("partial US street locality");
+  for (let i = 0; i < u32(48); i += 5) {
+    const p = u32(44) + i;
+    const packed = u32(p);
+    const place = packed >>> 17,
+      zip = packed & 0x1ffff,
+      state = v.getUint8(p + 4);
+    if (places[place] === undefined || states[state] === undefined || zip > 99999)
+      throw new MadError("invalid US street locality");
+    localities.push({ place, zip, state });
+  }
+  const dictionary = (offset: number, size: number) => {
+    const bytes = b.subarray(offset, offset + size);
+    if (bytes.length !== size || bytes.at(-1) !== 0)
+      throw new MadError("unterminated address word table");
+    return latin1.decode(bytes.subarray(0, -1)).split("\0");
+  };
+  const typeTable = u32(60);
+  const typeCount = v.getUint16(typeTable, true);
+  const types = dictionary(typeTable + 6 + 5 * typeCount, u32(typeTable + 2));
+  if (types.length !== typeCount) throw new MadError("wrong number of address types");
+  const directions = dictionary(u32(52), u32(56));
+  return { geometries, states, places, localities, types, directions };
 }
 
 /** One side of an address run: house numbers `from`→`to`, and its place, state and ZIP. */

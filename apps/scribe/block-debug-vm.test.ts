@@ -230,6 +230,10 @@ Bus.emit("script.scribe-error", 1)
 Timers.after(5) {
   null.boom()
 }
+// Let the timer fire while the worker computes, with no later host call
+// to dispatch the block before this interpret ends.
+var spin = System.clock + 0.05
+while (System.clock < spin) {}
 `,
       "after(_,_) block argument",
     ],

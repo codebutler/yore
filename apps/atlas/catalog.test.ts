@@ -121,7 +121,12 @@ describe("the edition catalog", () => {
   test("ids are atlas-<year>, years ascend, one default edition per year", () => {
     let last = -Infinity;
     for (const e of EDITIONS) {
-      if (e === EXPEDIA_1997) continue;
+      if (e === EXPEDIA_1997 || e.kind === "streets-trips") {
+        expect(e.id).toBe(`atlas-${String(e.year)}-streets`);
+        expect(e.year).toBeGreaterThan(last);
+        last = e.year;
+        continue;
+      }
       expect(e.id).toBe(`atlas-${String(e.year)}`);
       expect(e.label).toBe(`${String(e.year)} Edition`);
       expect(e.year).toBeGreaterThan(last);
@@ -384,7 +389,9 @@ describe("the edition catalog", () => {
       ys.flatMap((y) =>
         y === 1997
           ? ["atlas-1997-streets", "atlas-1997", "atlas-1997-trip"]
-          : [`atlas-${String(y)}`],
+          : y === 2004
+            ? ["atlas-2004-streets", "atlas-2004"]
+            : [`atlas-${String(y)}`],
       );
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
     // 1994 has street files and addresses but no routing, so it is no TIGER edition.
@@ -419,7 +426,12 @@ describe("the edition catalog", () => {
                 ["1997 Highways (NHPN)", "NHPN"],
                 ["1997 Streets (Expedia)", "Expedia"],
               ]
-            : [[`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]],
+            : y === 2004
+              ? [
+                  ["2004 Highways (NHPN)", "NHPN"],
+                  ["2004 Streets (Streets & Trips)", "Streets & Trips"],
+                ]
+              : [[`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]],
         ),
     );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);

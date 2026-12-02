@@ -33,6 +33,7 @@ describe("a year's alternate maps", () => {
     expect(ALTERNATE_EDITIONS.map((e) => e.mapLabel)).toEqual([
       "1997 Highways (NHPN)",
       "1997 Highways (Trip Planner)",
+      "2004 Highways (NHPN)",
     ]);
     expect(EXPEDIA_1997).toMatchObject({
       routable: false,
@@ -42,6 +43,13 @@ describe("a year's alternate maps", () => {
     expect(EXPEDIA_1997.noDirections).not.toBeNull();
     expect(editionById("atlas-1997")?.routable).toBe(true);
     expect(editionDescription(EXPEDIA_1997)).toContain("not Census");
+  });
+
+  test("2004 defaults to Streets & Trips and falls back to its installed highway map", () => {
+    expect(yearMaps(2004).map((e) => e.id)).toEqual(["atlas-2004-streets", "atlas-2004"]);
+    const choice = { map: "year", year: 2004 } as const;
+    expect(editionInEffect(choice, () => true)).toBe("atlas-2004-streets");
+    expect(editionInEffect(choice, (id) => id === "atlas-2004")).toBe("atlas-2004");
   });
 
   test("the default map is in effect unless the choice names the alternate", () => {

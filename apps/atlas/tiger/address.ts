@@ -109,7 +109,8 @@ function numberToken(tok: string): NumberToken {
 }
 
 /** Text that starts like a street address: a house number, then a word. */
-export function looksLikeAddress(text: string): boolean {
+export function looksLikeAddress(text: string, european = false): boolean {
+  if (european && /^\s*[^,]*\p{L}[^,]*?\s+\d+\s*,/u.test(text)) return true;
   const words = text
     .trim()
     .split(/[\s,]+/)
@@ -118,6 +119,37 @@ export function looksLikeAddress(text: string): boolean {
     words.splice(1, 1);
   if (words.length < 2) return false;
   return numberToken(atIndex(words, 0)).kind !== "none" && hasLetter(atIndex(words, 1));
+}
+
+/** The European disc indexes whole street labels and the postcodes supplied
+ * by each country (for example the four-digit Dutch postcode district). */
+export function parseEuropeanAddress(
+  text: string,
+  postcodes: Record<string, string>,
+): AddressParse {
+  const [street, ...location] = text.split(",").map((s) => s.trim());
+  const parts = /^(.*?)\s+(\d+)$/.exec(street ?? "");
+  const leading = /^(\d+)\s+(.+)$/.exec(street ?? "");
+  const name = parts?.[1] ?? leading?.[2];
+  const num = parts?.[2] ?? leading?.[1];
+  if (!name || !num) return { kind: "not-address" };
+  const locality = location.filter(Boolean).join(" ").trim();
+  if (!locality) return { kind: "no-locality" };
+  const zip = locality.toUpperCase();
+  const where = Object.hasOwn(postcodes, zip) ? { zip } : { place: foldWord(locality) };
+  return {
+    kind: "query",
+    queries: [
+      {
+        number: Number(num),
+        core: name.trim().replace(/\s+/g, " ").toUpperCase(),
+        dirp: "",
+        type: "",
+        dirs: "",
+        ...where,
+      },
+    ],
+  };
 }
 
 export function parseAddress(text: string): AddressParse {
@@ -379,11 +411,12 @@ export function matchEntries(
   queries: AddressQuery | AddressQuery[],
   entries: AddressEntry[],
   codes: TownCodes,
+  mixedParity = false,
 ): AddressEntry[] {
   const out: AddressEntry[] = [];
   const seen = new Set<string>();
   for (const q of Array.isArray(queries) ? queries : [queries]) {
-    for (const e of matchOne(q, entries, codes)) {
+    for (const e of matchOne(q, entries, codes, mixedParity)) {
       const key = `${String(e.tlid)}:${e.side}:${String(e.from)}:${String(e.to)}:${e.dirp}:${e.core}:${e.type}:${e.dirs}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -393,7 +426,12 @@ export function matchEntries(
   return out;
 }
 
-function matchOne(q: AddressQuery, entries: AddressEntry[], codes: TownCodes): AddressEntry[] {
+function matchOne(
+  q: AddressQuery,
+  entries: AddressEntry[],
+  codes: TownCodes,
+  mixedParity: boolean,
+): AddressEntry[] {
   return entries.filter((e) => {
     if (e.core !== q.core) return false;
     if (q.dirp && e.dirp !== q.dirp) return false;
@@ -410,7 +448,9 @@ function matchOne(q: AddressQuery, entries: AddressEntry[], codes: TownCodes): A
     const lo = Math.min(e.from, e.to);
     const hi = Math.max(e.from, e.to);
     if (q.number < lo || q.number > hi) return false;
-    return Math.abs(q.number % 2) === Math.abs(e.from % 2);
+    return (
+      (mixedParity && e.from % 2 !== e.to % 2) || Math.abs(q.number % 2) === Math.abs(e.from % 2)
+    );
   });
 }
 

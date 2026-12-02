@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { defineUserFsConformance } from "../user-fs-conformance.test.ts";
 import type { UserFsBackend } from "../user-fs-contract.ts";
-import { createUserFs } from "../user-fs-core.ts";
 import { createWriter, recordParts, storedPartsPayload } from "../open-write.ts";
 import { QUIET_MS } from "../versions-policy.ts";
 import {
@@ -13,7 +12,11 @@ import {
   type MemoryByteTree,
   type MemoryMetaStore,
 } from "./memory-tree-store.ts";
-import { createTreeUserFsStorage, type TreeUserFsStorage } from "./tree-user-fs.ts";
+import {
+  createTreeUserFs,
+  createTreeUserFsStorage,
+  type TreeUserFsStorage,
+} from "./tree-user-fs.ts";
 
 interface Disk {
   tree: MemoryByteTree;
@@ -33,7 +36,10 @@ function newDisk(): Disk {
   };
 }
 
-function open(disk: Disk): { fs: UserFsBackend; storage: TreeUserFsStorage } {
+function open(disk: Disk): {
+  fs: ReturnType<typeof createTreeUserFs>;
+  storage: TreeUserFsStorage;
+} {
   const storage = createTreeUserFsStorage({
     tree: disk.tree,
     meta: disk.meta,
@@ -41,7 +47,7 @@ function open(disk: Disk): { fs: UserFsBackend; storage: TreeUserFsStorage } {
     ownerId: "owner",
     now: () => disk.clock.now,
   });
-  return { fs: createUserFs({ storage, now: () => disk.clock.now }), storage };
+  return { fs: createTreeUserFs(storage, { now: () => disk.clock.now }), storage };
 }
 
 async function text(tree: MemoryByteTree, path: string) {
@@ -202,7 +208,8 @@ describe("tree storage layout", () => {
     );
     for (let i = 0; i < 5; i++) await writer.write(new Uint8Array(100_000).fill(i));
     await writer.close();
-    expect(writes).toEqual(["append", "append", "append", "append", "append"]);
+    // The empty file is created, then every chunk lands in place.
+    expect(writes).toEqual(["replace", "append", "append", "append", "append", "append"]);
     const resumed = await createWriter(
       "/dl.bin",
       {
@@ -392,7 +399,8 @@ describe("tree storage recovery at every kill point", () => {
       },
     },
     {
-      name: "create with attributes",
+      name: "create with attributes (row, then file)",
+      direct: true,
       seed: () => Promise.resolve(""),
       run: (fs) => fs.write("/n.txt", { type: "note", body: "new", icon: "px-note" }),
       async check(fs, _id, done) {
@@ -511,5 +519,419 @@ describe("tree storage recovery at every kill point", () => {
     } catch {
       return false;
     }
+  }
+});
+
+describe("tree storage after the decision", () => {
+  test("a failed final metadata commit is a repair error, rolled forward before the next operation", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const doc = await fs.write("/d.txt", { type: "note", body: "before" });
+    disk.clock.now += QUIET_MS + 1;
+    let commits = 0;
+    disk.faults.before = (point) => {
+      // The intent commits; the final metadata commit runs out of quota once.
+      if (point.kind === "meta-commit" && ++commits === 2) {
+        const error = new Error("Quota exceeded");
+        error.name = "QuotaExceededError";
+        throw error;
+      }
+    };
+    expect(fs.writeById(doc.id, { type: "note", body: "after" })).rejects.toMatchObject({
+      code: "EIO",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    disk.faults.before = undefined;
+    expect(disk.meta.rows("intents")).toHaveLength(1);
+    // The same owner finishes the intent before serving anything else.
+    expect((await fs.readById(doc.id)).body).toBe("after");
+    expect(disk.meta.rows("intents")).toEqual([]);
+    const versions = await fs.listVersionsById(doc.id);
+    expect((await fs.readVersionById(doc.id, versions[0]?.vid ?? -1))?.snapshot.body).toBe(
+      "before",
+    );
+  });
+
+  test("a lost acknowledgement: the caller's retry of a finished save changes nothing more", async () => {
+    const disk = newDisk();
+    const first = open(disk);
+    await first.fs.init();
+    const doc = await first.fs.write("/d.txt", { type: "note", body: "v0" });
+    disk.clock.now += QUIET_MS + 1;
+    await first.fs.writeById(doc.id, { type: "note", body: "v1" });
+    // The caller never heard back and retries against a restarted owner.
+    const second = open(disk);
+    await second.fs.init();
+    disk.clock.now += 1000;
+    await second.fs.writeById(doc.id, { type: "note", body: "v1" });
+    expect((await second.fs.readById(doc.id)).body).toBe("v1");
+    const versions = await second.fs.listVersionsById(doc.id);
+    expect(versions.length).toBeLessThanOrEqual(2);
+    const bodies = await Promise.all(
+      versions.map(async (v) => (await second.fs.readVersionById(doc.id, v.vid))?.snapshot.body),
+    );
+    expect(bodies).toContain("v0");
+    expect(disk.meta.rows("intents")).toEqual([]);
+  });
+});
+
+test("independent creates overlap; reads of their folder wait for their files", async () => {
+  const disk = newDisk();
+  const { fs } = open(disk);
+  await fs.init();
+  await fs.mkdir("/Bulk");
+  let writing = 0;
+  let overlap = 0;
+  const write = disk.tree.write.bind(disk.tree);
+  disk.tree.write = async (path, data, options) => {
+    writing += 1;
+    overlap = Math.max(overlap, writing);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    try {
+      await write(path, data, options);
+    } finally {
+      writing -= 1;
+    }
+  };
+  const creates = Array.from({ length: 8 }, (_, i) =>
+    fs.write(`/Bulk/n${String(i)}.txt`, { type: "note", body: `note ${String(i)}` }),
+  );
+  const listed = fs.list("/Bulk");
+  await Promise.all(creates);
+  expect(overlap).toBeGreaterThan(1);
+  const names = (await listed).map((r) => [r.name, r.body]);
+  for (const [name, body] of names) expect(body).toBe(`note ${String(name).slice(1, -4)}`);
+  expect((await fs.list("/Bulk")).length).toBe(8);
+});
+
+test("an empty path segment names nothing, as in the IndexedDB store", async () => {
+  const { fs } = open(newDisk());
+  await fs.init();
+  await fs.mkdir("/Docs");
+  expect(fs.write("/Docs//n.txt", { type: "note", body: "x" })).rejects.toThrow("ENOENT");
+  await Promise.resolve();
+  expect(await fs.stat("/Docs/")).toBeNull();
+  expect((await fs.list("/Docs")).length).toBe(0);
+});
+
+describe("adopting a verified file", () => {
+  const disc = (fill: number, size = 300_000) => new Blob([new Uint8Array(size).fill(fill)]);
+  /** Stands in for the installer's move: the file appears at the stage path. */
+  const taker = (disk: Disk, blob: Blob) => (stagePath: string) => disk.tree.write(stagePath, blob);
+  const record = {
+    type: "file",
+    mime: "application/x-iso9660-image",
+    sha256: "ab",
+    versioning: false,
+  };
+
+  test("publishes by moving the staged file in; an update keeps the id", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Discs");
+    const homeWrites: string[] = [];
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = (path, data, options) => {
+      if (path.startsWith("home/")) homeWrites.push(path);
+      return write(path, data, options);
+    };
+    const first = await fs.adoptVerified("/Discs/a.iso", taker(disk, disc(1)), {
+      bytes: 300_000,
+      attempt: "attempt-1",
+      record: { ...record, pkgVersion: 1 },
+    });
+    const second = await fs.adoptVerified("/Discs/a.iso", taker(disk, disc(2)), {
+      bytes: 300_000,
+      attempt: "attempt-2",
+      record: { ...record, pkgVersion: 2 },
+    });
+    expect(second.id).toBe(first.id);
+    expect(homeWrites).toEqual([]);
+    const bytes = new Uint8Array(await (await disk.tree.read("home/Discs/a.iso")).arrayBuffer());
+    expect(bytes.length).toBe(300_000);
+    expect(bytes.every((b) => b === 2)).toBe(true);
+    expect(await fs.stat("/Discs/a.iso")).toMatchObject({ pkgVersion: 2, sha256: "ab" });
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+    ).toEqual([]);
+  });
+
+  test("a file of the wrong length is refused and nothing of it is kept", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Discs");
+    await fs.adoptVerified("/Discs/a.iso", taker(disk, disc(1)), {
+      bytes: 300_000,
+      attempt: "a1",
+      record,
+    });
+    expect(
+      fs.adoptVerified("/Discs/a.iso", taker(disk, disc(2, 1000)), {
+        bytes: 300_000,
+        attempt: "a2",
+        record,
+      }),
+    ).rejects.toMatchObject({ code: "EIO" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const bytes = new Uint8Array(await (await disk.tree.read("home/Discs/a.iso")).arrayBuffer());
+    expect(bytes.every((b) => b === 1)).toBe(true);
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+    ).toEqual([]);
+  });
+
+  test("an adoption killed at any point is wholly published or wholly not after restart", async () => {
+    let replays = 0;
+    let rollbacks = 0;
+    for (let kill = 0; kill < 40; kill++) {
+      const disk = newDisk();
+      const first = open(disk);
+      await first.fs.init();
+      await first.fs.mkdir("/Discs");
+      await first.fs.adoptVerified("/Discs/a.iso", taker(disk, disc(1)), {
+        bytes: 300_000,
+        attempt: "seed",
+        record,
+      });
+      let points = 0;
+      disk.faults.before = () => {
+        if (points++ >= kill) throw new Error("killed");
+      };
+      const finished = await first.fs
+        .adoptVerified("/Discs/a.iso", taker(disk, disc(2)), {
+          bytes: 300_000,
+          attempt: "next",
+          record,
+        })
+        .then(
+          () => true,
+          () => false,
+        );
+      disk.faults.before = undefined;
+      const second = open(disk);
+      await second.fs.init();
+      replays += second.storage.recovery?.replayed ?? 0;
+      const head = new Uint8Array(
+        await (await disk.tree.read("home/Discs/a.iso")).slice(0, 1).arrayBuffer(),
+      )[0];
+      const tail = new Uint8Array(
+        await (await disk.tree.read("home/Discs/a.iso")).slice(299_999).arrayBuffer(),
+      )[0];
+      expect(head).toBe(tail);
+      if (!finished && head === 1) rollbacks += 1;
+      expect(disk.meta.rows("intents")).toEqual([]);
+      expect(
+        disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+      ).toEqual([]);
+      if (finished) break;
+    }
+    expect(rollbacks).toBeGreaterThan(0);
+    expect(replays).toBeGreaterThan(0);
+  });
+});
+
+describe("adoption interrupted at the move, retried, or stale", () => {
+  const SIZE = 300_000;
+  const disc = (fill: number) => new Blob([new Uint8Array(SIZE).fill(fill)]);
+  /** The installer's staged file: gone once a take has moved it. */
+  function source(disk: Disk, fill: number) {
+    const state = { gone: false };
+    const take = async (stagePath: string) => {
+      if (state.gone) {
+        const error = new Error("The staged file is gone");
+        error.name = "NotFoundError";
+        throw error;
+      }
+      await disk.tree.write(stagePath, disc(fill));
+      state.gone = true;
+    };
+    return { take, state };
+  }
+  const head = async (disk: Disk) =>
+    new Uint8Array(await (await disk.tree.read("home/Discs/a.iso")).slice(0, 1).arrayBuffer())[0];
+  const stages = (disk: Disk) =>
+    disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/");
+  const rec = (sha: string) => ({ type: "file", versioning: false, sha256: sha });
+
+  async function installed(disk: Disk) {
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Discs");
+    const first = source(disk, 1);
+    await fs.adoptVerified("/Discs/a.iso", first.take, {
+      bytes: SIZE,
+      attempt: "v1",
+      record: rec("a"),
+      replaces: null,
+    });
+    return fs;
+  }
+
+  test("killed just before the move: the old install stays; the retry publishes once", async () => {
+    const disk = newDisk();
+    const fs = await installed(disk);
+    const next = source(disk, 2);
+    disk.faults.before = (point) => {
+      if (point.kind === "tree" && point.op === "write" && point.path.includes("/adopt-"))
+        throw new Error("killed before the move");
+    };
+    await fs
+      .adoptVerified("/Discs/a.iso", next.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      })
+      .catch(() => undefined);
+    disk.faults.before = undefined;
+    expect(next.state.gone).toBe(false);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await head(disk)).toBe(1);
+    expect(stages(disk)).toEqual([]);
+    const receipt = await after.fs.adoptVerified("/Discs/a.iso", next.take, {
+      bytes: SIZE,
+      attempt: "v2",
+      record: rec("b"),
+      replaces: "a",
+    });
+    expect(receipt).toMatchObject({ sha256: "b", adoptAttempt: "v2" });
+    expect(await head(disk)).toBe(2);
+  });
+
+  test("killed after the move, before the intent: boot sweeps it, the retry is told it is gone", async () => {
+    const disk = newDisk();
+    const fs = await installed(disk);
+    const next = source(disk, 2);
+    let dead = false;
+    disk.faults.before = (point) => {
+      // Sticky: the dead owner cleans nothing up.
+      if (dead || (point.kind === "meta-commit" && next.state.gone)) {
+        dead = true;
+        throw new Error("killed after the move");
+      }
+    };
+    await fs
+      .adoptVerified("/Discs/a.iso", next.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      })
+      .catch(() => undefined);
+    disk.faults.before = undefined;
+    expect(next.state.gone).toBe(true);
+    expect(stages(disk).length).toBeGreaterThan(0);
+    const after = open(disk);
+    await after.fs.init();
+    expect(after.storage.recovery?.abandonedStages).toBe(1);
+    // The prior install was readable all along and still is.
+    expect(await head(disk)).toBe(1);
+    expect(stages(disk)).toEqual([]);
+    expect(
+      after.fs.adoptVerified("/Discs/a.iso", next.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      }),
+    ).rejects.toMatchObject({ name: "NotFoundError" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await head(disk)).toBe(1);
+  });
+
+  test("a lost acknowledgement after the intent: boot publishes it, the retry gets the receipt", async () => {
+    const disk = newDisk();
+    const fs = await installed(disk);
+    const next = source(disk, 2);
+    let commits = 0;
+    let dead = false;
+    disk.faults.before = (point) => {
+      // The intent commits; the owner dies before the final metadata commit.
+      if (dead || (point.kind === "meta-commit" && next.state.gone && ++commits >= 2)) {
+        dead = true;
+        throw new Error("killed after the intent");
+      }
+    };
+    await fs
+      .adoptVerified("/Discs/a.iso", next.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      })
+      .catch(() => undefined);
+    disk.faults.before = undefined;
+    const after = open(disk);
+    await after.fs.init();
+    expect(after.storage.recovery?.replayed).toBe(1);
+    expect(await head(disk)).toBe(2);
+    const before = await after.fs.stat("/Discs/a.iso");
+    const receipt = await after.fs.adoptVerified("/Discs/a.iso", next.take, {
+      bytes: SIZE,
+      attempt: "v2",
+      record: rec("b"),
+      replaces: "a",
+    });
+    expect(receipt).toMatchObject({ id: before?.id, sha256: "b", adoptAttempt: "v2" });
+    expect((await after.fs.stat("/Discs/a.iso"))?.modifiedAt).toBe(before?.modifiedAt);
+    expect(stages(disk)).toEqual([]);
+  });
+
+  test("a stale attempt never overwrites a newer install", async () => {
+    const disk = newDisk();
+    const fs = await installed(disk);
+    const newer = source(disk, 3);
+    await fs.adoptVerified("/Discs/a.iso", newer.take, {
+      bytes: SIZE,
+      attempt: "v3",
+      record: rec("c"),
+      replaces: "a",
+    });
+    const stale = source(disk, 2);
+    expect(
+      fs.adoptVerified("/Discs/a.iso", stale.take, {
+        bytes: SIZE,
+        attempt: "v2",
+        record: rec("b"),
+        replaces: "a",
+      }),
+    ).rejects.toMatchObject({ code: "EEXIST" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await head(disk)).toBe(3);
+    expect((await fs.stat("/Discs/a.iso"))?.sha256).toBe("c");
+    expect(stages(disk)).toEqual([]);
+  });
+});
+
+test("replaces: null publishes only where nothing is there", async () => {
+  for (const intruder of ["file", "folder"] as const) {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.mkdir("/Discs");
+    // A user's own file (no digest) or folder appears while the download runs.
+    if (intruder === "file") await fs.write("/Discs/a.iso", { type: "file", body: "mine" });
+    else await fs.mkdir("/Discs/a.iso");
+    const take = (stagePath: string) =>
+      disk.tree.write(stagePath, new Blob([new Uint8Array(1000).fill(7)]));
+    expect(
+      fs.adoptVerified("/Discs/a.iso", take, {
+        bytes: 1000,
+        attempt: "fresh",
+        record: { type: "file", versioning: false, sha256: "z" },
+        replaces: null,
+      }),
+    ).rejects.toMatchObject({ code: "EEXIST" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const still = await fs.stat("/Discs/a.iso");
+    if (intruder === "file") expect(still?.body).toBe("mine");
+    else expect(still?.type).toBe("folder");
+    expect(
+      disk.tree.paths().filter((p) => p.startsWith("private/stage/") && p !== "private/stage/"),
+    ).toEqual([]);
   }
 });

@@ -149,6 +149,80 @@ For multi-disc products that means the run/map disc, not just setup.
 | `streetfinder-2000`, `streetfinder-tripmaker-deluxe-2002-…` | StreetFinder 2000, 2002 | 1999–2001 | 2.0 / 4.2 GB | USA | yes |
 | `TripMaker1996`, `TripMaker_1997_Edition_…`, `RandMcNallyTripMaker` (1998), `rand-mc-nally-trip-maker-deluxe-1999-edition`, `RandMcNallyTripMaker2000…` | TripMaker | 1995–2000 | 0.3–1.4 GB | USA, roads | yes |
 
+#### StreetFinder media and build decision (#2536)
+
+**No public edition build.** The 1996 discs contain Etak vector street maps for selected metro areas. Their MAP headers reserve rights and identify the data as proprietary. The 1997 README95 and the 1999 and 2000 READMEs explicitly identify Etak as Rand McNally's licensed electronic street-data supplier. The 1996 README and installed help describe map use and printing. The scanned 1999 booklet also reserves rights to Rand McNally. We found no permission to redistribute a converted street database. The reader produces aggregate measurements from local media. A possible owner-supplied local build, subject to the applicable terms, is tracked in [#2630](https://github.com/codebutler/pc/issues/2630).
+
+**Sources.** The inventories below give every regular file's size and ISO path and the SHA-256 of each examined image. The source ISOs and outer archives were checked against the Archive items' SHA-1 digests. The alternate 1996 item lists the same size and SHA-1 as the western ISO. Its [scanned disc label](https://archive.org/details/StreetFinder1996) identifies the Western United States, credits Etak Maps and reserves rights to Rand McNally. It offers no independent copy of the eastern index. The alternative 1999 dump was not opened.
+
+| Product | Source item | Image inventory |
+|---|---|---|
+| StreetFinder 1996 | [two original ISOs](https://archive.org/details/rand-mcnally-streetfinder-1996-edition) | [558 western and 647 eastern files](atlas-cdrom-catalogue/streetfinder/1996.txt) |
+| StreetFinder 1997 | [two original ISOs](https://archive.org/details/strfindr-97-d-1) | [780 western and 910 eastern files](atlas-cdrom-catalogue/streetfinder/1997.txt) |
+| Deluxe 1999 | [1998 three-CD set](https://archive.org/details/rand-mcnally-street-finder-deluxe-1999-edition-1998-3-cd-set) | [74 install, 721 western and 894 eastern files](atlas-cdrom-catalogue/streetfinder/1999.txt) |
+| Deluxe 2000 | [three original ISOs](https://archive.org/details/streetfinder-2000) | [58 install, 679 western and 857 eastern files](atlas-cdrom-catalogue/streetfinder/2000.txt) |
+| Deluxe 2002 | [StreetFinder & TripMaker five-CD set](https://archive.org/details/streetfinder-tripmaker-deluxe-2002-topics-rand-mcnally-5-cd-set) | [262, 313, 265, 4 and 2,688 files in physical disc order](atlas-cdrom-catalogue/streetfinder/2002.txt) |
+
+For Deluxe 1999 the original 7z SHA-256 is `b3e6b38de0175590c8bb8099b99c6984d4a61f1891f73394e8f8b13b6ec7853b`. The corresponding Deluxe 2002 archive SHA-256 is `b878faf8118ad2ecfdc482de79742955aab0fd9d8b737711e28f8c6b793cb65b`. All eight MDFs use 2,448-byte Mode 1 sectors. For each sector through the primary volume descriptor’s declared volume length, take 2,048 bytes starting at byte 16. The inventory pins both the MDF and resulting ISO volume.
+
+**Format and provenance.** In 1996, the western disc's InstallShield 3 archive contains the Windows StreetFinder executable, the GC and SFROUTE DLLs and presentation-layer files. The executable credits Etak. The national overview and attractions occupy a separate DATA tree. The detailed map for each metro consists of an Etak MAP, annotation stream ANN and index IDX. Both 1996 discs together contain 292 metro triples, including 18 metro identifiers on both discs. It would double-count features to sum these as unique roads.
+
+Each MAP carries an `ETAKATE` signature, a build string and tile-local coordinate origins. Anaheim's header names the 0-TRACK V2 tool, its build dictionary and June 1995 processing dates. Across the two 1996 discs the first textual build timestamp is from 1994 in 185 headers and 1995 in 107. The Anaheim headers record April/May 1996 in the 1997 edition, June 1997 in Deluxe 1999, and May 1999 in Deluxe 2000. Across the metro set, first timestamps span 1994–96, 1994–98 and 1998–99 respectively. These establish processing vintage. The underlying road surveys and precise datum remain unverified.
+
+All offsets below are in bytes, integers little-endian. The first u16 gives the MAP header length. Advance to the next even address, then walk the tiles using each tile's own u16 length. Each tile has a 48-byte header and a unique u16 id within the MAP. For a nonempty line table, its start (header +12) must equal 48 plus 14 bytes per directory entry and 16 per preceding point entry. Its end (+14) must equal its start plus 16 times the line count (+20). Each line gives a row-relative shape offset, vertex count and ANN offset. Consecutive line shapes must meet exactly and fit within the tile. A shape occupies four bytes for its first vertex and two per subsequent vertex. At detail level zero, unwrap each initial low word around its signed tile origin, accumulate signed byte x/y deltas and multiply by 360/2²⁴ degrees. Overview coordinate scaling remains unverified.
+
+ANN and IDX have signature 0x3f67, a u32 inflated size, u16 page size, and a six-byte (packed offset, size) entry per page. Two bytes separate the directory from page data. Each page independently uses PKWARE DCL implode. The reader checks the entire packed range, every decompressed length, and both final file boundaries. ANN uses 4 KiB pages. IDX uses 2 or 4 KiB. After inflation, each nonzero annotation record gives its length, type 1 and a terminated payload. A zero word separates groups. Every nonzero line-label reference must land on a record start. The reader uses the referenced label for comparisons. Full alias groups, index lookup, address tables and feature classes remain unresolved.
+
+**2002 layout.** The first three physical discs contain metro MNT/IDX pairs. Each MNT is a single 4 KiB paged DCL stream. Its root combines the provenance header and a tile. Fourteen-byte directory entries give absolute offsets and declared lengths of neighboring tiles, including back-references. Starting at byte zero, visit each offset once, check each target length and verify that tile ids cover zero through the root id exactly once. The line table uses the same 16-byte rows and shape codec. The directory start now comes from header +16. Label references are absolute offsets into the inflated MNT. Check each referenced record's bounds, type and terminator. Of 304 headers, 303 have a first processing timestamp in 2000 and one in 1999. Anaheim names Etak, reserves rights and dates its 0-TRACK V2 build to April 2000. Disc four contains PalmData and disc five is TripMaker. Those two discs were inventoried only. Their payload codecs, the MNT trailer, address lookup and routing remain unresolved.
+
+**Measured counts.** Each row counts the physical metro map files on that disc, including all map levels. Vertices include non-street lines. A failed IDX does not invalidate independently checked MAP and ANN bytes.
+
+| Edition / map disc | Metro files | Tiles | Lines | Named lines | Vertices | ANN or MNT pages | Valid IDX pages¹ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1996 west | 129 | 1,158,648 | 7,671,612 | 3,648,635 | 81,131,047 | 15,056 | 63,682 |
+| 1996 east | 163 | 641,959 | 8,008,012 | 4,947,037 | 65,073,717 | 21,733 | 93,657 |
+| 1997 west | 129 | 1,166,749 | 7,682,486 | 3,661,867 | 81,310,207 | 15,118 | 63,991 |
+| 1997 east | 163 | 645,772 | 7,992,611 | 4,943,453 | 65,086,954 | 21,689 | 94,291 |
+| 1999 west | 127 | 1,160,146 | 7,718,499 | 3,717,266 | 88,002,321 | 15,730 | 48,071 |
+| 1999 east | 161 | 637,382 | 8,138,551 | 5,069,755 | 70,762,432 | 22,704 | 77,735 |
+| 2000 west | 128 | 1,201,228 | 8,351,160 | 4,090,292 | 101,952,750 | 17,462 | 34,839 |
+| 2000 east | 163 | 672,110 | 8,568,648 | 5,341,664 | 78,068,424 | 23,700 | 50,613 |
+| 2002 disc 1 | 80 | 260,462 | 6,513,319 | 3,174,621 | 100,759,200 | 119,109 | 49,537 |
+| 2002 disc 2 | 124 | 192,015 | 7,734,319 | 4,900,194 | 82,914,239 | 123,790 | 87,290 |
+| 2002 disc 3 | 100 | 195,050 | 7,234,010 | 3,866,196 | 85,713,895 | 117,253 | 75,418 |
+
+¹ Pages from fully verified index files. On the 1996 eastern disc, Charleston's CRW_WV.IDX declares 624 pages. Zero-based entry 370 starts at byte 704,862 (EOF) and declares 984 bytes. A second extraction from the checksum-matched ISO produced the same failure. The verifier reports that filename, continues with the other metros and exits nonzero. The 1996 geometry and annotations passed for all 292 MAPs.
+
+**Independent controls.** For the 1996 Anaheim metro, compare every detailed vertex carrying each exact primary label to the nearest segment with the corresponding signed route in California in FHWA's 1995 National Highway Planning Network (1996 NTAD release). Use a local equirectangular distance in metres. The NHPN archive member SHA-256 is pinned in [the source registry](../../../scripts/atlas/nhpn/sources.ts).
+
+| Etak primary label | FHWA sign | Vertices | Median distance | 90th percentile |
+|---|---|---:|---:|---:|
+| 405 NB | I405 | 276 | 20 m | 41 m |
+| 405 SB | I405 | 272 | 12 m | 26 m |
+| PACIFIC COAST HWY | S1 | 651 | 2,376 m | 24,202 m |
+
+The I-405 measurements support the sign, axis order and coordinate scale for detailed geometry. The State Route 1 label comparison fails across the metro. The highway-only network is incomplete as a street reference.
+
+A second control uses the Census Bureau's TIGER/Line 1999 Orange County (06059) RT1 road records and all RT2 shape points. For each named detail vertex in ANA_CA, compare its primary label with the Census primary name including direction and type, ignoring case and outer whitespace. Measure distance to the nearest segment *of that name*. This tests name and position together. Alternate names, spelling variations, coverage beyond the county, non-road labels, repeated vertices and differences in vintage affect the denominator. The [1999 county zip](https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/TIGER1999/CA/tgr06059.zip) SHA-256 is `99d38a7a4cad8994d93f18ef9698bcfb5ae27fef442add61a18439eb215a2d3c`.
+
+| Product | Named vertices | Matching name | Within 100 m | Median / p90 for matches |
+|---|---:|---:|---:|---:|
+| 1996 | 189,232 | 119,524 | 74,686 | 83 / 361 m |
+| 1997 | 204,359 | 119,893 | 74,981 | 81 / 409 m |
+| 1999 | 211,569 | 123,629 | 77,511 | 81 / 411 m |
+| 2000 | 289,672 | 172,160 | 103,559 | 84 / 317 m |
+
+For Deluxe 2002 the same comparison against the [2002 county zip](https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/TIGER2002/06_CA/tgr06059.zip) (SHA-256 `99d98b6eba75e11935e13e794e9100e3fa284e42fd6f1e5214dcbe93a102b3c3`) gives 209,883 matches among 289,268 named Anaheim vertices, with 131,433 within 100 m and median/p90 80/318 m. Pass the MNT filename and `2002` to the Census comparison.
+
+**Reproduce.** Use xorriso to extract the map tree from each pinned ISO. Run the reader on the extracted directory, with a separate invocation per disc for separate totals. For the controls, unzip the county's RT1 and RT2 files into a directory and provide the NHPN member zip intact.
+
+```sh
+xorriso -osirrox on -indev STRFINDR001.ISO -extract /MAPDATA /tmp/streetfinder-west
+bun scripts/atlas/streetfinder/verify.ts /tmp/streetfinder-west
+bun scripts/atlas/streetfinder/compare.ts /tmp/streetfinder-west/CA/ANA_CA/ANA_CA NTAD1996_SHP_Final_NHPN_1995.zip
+bun scripts/atlas/streetfinder/census.ts /tmp/streetfinder-west/CA/ANA_CA/ANA_CA /tmp/tiger06059 1999
+```
+
 ### 2.4 European publishers
 
 | Identifier | Title | Year | Size | Coverage | Data present |
@@ -208,7 +282,7 @@ geometry and objects use `mapobj01.dll`'s own cell layouts, still unread.
 | 7 | MapPoint 2001 / 2002 Europe (Archive) | Europe | 2000, 2001 | not checked | Earlier Europe years, same family. |
 | 8 | DeLorme Street Atlas USA 2.0–6.0 (Archive) | USA streets | 1993, 1995–98 | DeLorme (TIGER-derived) | Fills 1993–98 too, but a different format and engine. A second decode project. |
 | 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | CityDisc finder checked against NWB, see #2531 below | CityDisc road shapes unresolved. ROUTE 66 remains unchecked. |
-| 10 | Rand McNally StreetFinder 1996/97 (Archive) | USA streets | 1995–96 | not checked (Rand McNally/Etak era) | Fills 1995–96 as an independent source. Another format. |
+| 10 | Rand McNally StreetFinder 1996/97 (Archive) | USA streets | 1995–96 | Etak (1996 and 1997 media verified) | Metro vectors decoded. No public build. See § 2.3. |
 
 **Cross-check with the CD-ROM catalogue** (PR #2488, `docs/superpowers/specs/atlas-cdrom-catalogue/`, open at the time of writing). It lists about 445 products, about 195 of them with an open Internet Archive image. Its top obtainable picks for Europe are:
 - Garmin MapSource European City Select 2001;

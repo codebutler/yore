@@ -306,6 +306,24 @@ async function readShard(base: string, path: string): Promise<JsonValue> {
   return parse(await readMaybeGzText(blob));
 }
 
+export const CSHAPES_VOLUME = "/Atlas CShapes";
+
+export interface PoliticalMap {
+  year: number;
+  countries: RingGeom[];
+  capitals: CityGeom[];
+}
+
+export async function politicalMap(year: number): Promise<PoliticalMap | null> {
+  if (year < 1886 || year > 2019 || !isEjectable(CSHAPES_VOLUME)) return null;
+  const data = mapMetadata(await readShard(CSHAPES_VOLUME, `/${String(year)}.json.gz`));
+  return {
+    year,
+    countries: ringGeometries(data.countries),
+    capitals: cityGeometries(data.capitals),
+  };
+}
+
 interface OverlayRecord {
   id: string;
   provides: string[];

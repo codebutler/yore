@@ -207,7 +207,7 @@ geometry and objects use `mapobj01.dll`'s own cell layouts, still unread.
 | 6 | MapPoint Europe 2009 (NAS) | 16 countries | `EU.ZE.CD.1109`, 2008 | NAVTEQ + Tele Atlas 2008 | Second Europe year; same container as rank 1. |
 | 7 | MapPoint 2001 / 2002 Europe (Archive) | Europe | 2000, 2001 | not checked | Earlier Europe years, same family. |
 | 8 | DeLorme Street Atlas USA 2.0–6.0 (Archive) | USA streets | 1993, 1995–98 | DeLorme (TIGER-derived) | Fills 1993–98 too, but a different format and engine. A second decode project. |
-| 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | not checked | A pre-2000 Dutch street map, checkable against NWB. A third format. |
+| 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | CityDisc finder checked against NWB, see #2531 below | CityDisc road shapes unresolved. ROUTE 66 remains unchecked. |
 | 10 | Rand McNally StreetFinder 1996/97 (Archive) | USA streets | 1995–96 | not checked (Rand McNally/Etak era) | Fills 1995–96 as an independent source. Another format. |
 
 **Cross-check with the CD-ROM catalogue** (PR #2488, `docs/superpowers/specs/atlas-cdrom-catalogue/`, open at the time of writing). It lists about 445 products, about 195 of them with an open Internet Archive image. Its top obtainable picks for Europe are:
@@ -801,3 +801,35 @@ All 16 street countries fit on one 470,220,800-byte CD image (448.44 MiB).
 The writer produced 14,908,193 chains, 9,342,461 with names, and 272,686
 locality records. SHA-256 of the edition without house-number ranges is
 `b103d57279c922bb5f9cb0f03dfe88cf7277659e344650d415de6235c1c94d48`.
+
+## CityDisc Nederland, Windows Service Release 2 (1996, #2531)
+
+**Decision: no street-map edition.** CityDisc's finder decodes to 131,393 street entries in 348 named locality blocks. It can locate streets to roughly a city block in a historical control. An Atlas road layer needs the underlying road shapes. The validated records carry two XY pairs, often identical, and yield neither a vertex stream nor road connectivity.
+
+**Source and date.** The Archive's `citydisc-nl/CITYDISC_NL.iso` is 687,214,592 bytes, SHA-256 `c3867226f2aa2b0eabd0e857eba7448467f7f2571df280f6db48312f53e52416`. Its SHA-1 matches the Archive manifest. The ISO 9660 volume `CITYDISC_NL` has 133 files. All ISO file dates read 12 December 1996. The application's help credits CityDisc (Tim Software BV / Triceratops BV, Den Haag), copyright 1996. The readme identifies Service Release 2. These establish the edition and publisher. Neither an upstream road survey supplier nor a road revision date was established. The four ancillary DBF update dates range from 10 May to 19 December 1996, so even the ISO timestamps cannot date every payload. [Archive manifest](https://archive.org/metadata/citydisc-nl) · [Full ISO inventory, including byte sizes and 2,048-byte sector addresses](../../../scripts/atlas/citydisc/iso-files.tsv)
+
+**Storage and engine.** `CITYNL.EXE` is the native Win32 viewer. Its help describes zoom-dependent labelling. It imports Windows GDI polyline, polygon and bitmap functions. `FOTOS.IMG` (346,657,469 bytes) accompanies the exit-sign photo feature. `MAP.DAT` is 283,648,000 bytes. All 138,500 sectors have distinct SHA-256 hashes. Byte entropy ranges from 7.99967 to 7.99987 bits/byte in 271 consecutive chunks of up to 1 MiB. At 16 MiB intervals throughout it, all 17 one-MiB samples expanded to 1,048,902 bytes under zlib level 1. A full-file scan found zero JFIF, RIFF, PNG CR/LF or ZIP local-header signatures. Those tests leave the map codec and the vector/raster representation unresolved. No road-geometry blocks passed a decode. The InstallShield Z installer archive, four xBase tables with compound indexes and the following search blocks are distinct formats.
+
+**Finder layout.** `INFDB.BLK` starts with a little-endian 16-bit directory count and 60-byte descriptors (50-byte name, 32-bit pool offset, 16-bit record count, 32-bit pool length in four-byte words). Each pool stores NUL-terminated strings in the viewer's substitution alphabet at executable file offset `0xd6240`, then one to four `cd` padding bytes. Each 16-byte index row has two 32-bit fields (relative string offset and type) and four 16-bit coordinate fields. The reader checks every string offset, terminator, translated character, padding span and record-table end against the next descriptor or EOF. Flipping the low bit of the final row’s string offset in a scratch copy makes the check fail in Zwolle. The 348 decoded names in the town selector match the 348 street directories in order.
+
+| Measured across the disc | Count |
+| --- | ---: |
+| All blocks / all index rows | 355 / 143,812 |
+| Hotels, petrol stations, roadside restaurants, exit texts | 2,208 / 795 / 153 / 1,771 |
+| Postcode, general place and town-plan selection records | 3,792 / 3,352 / 348 |
+| Unstarred (type 600) / starred (type 601) street entries | 113,756 / 17,637 |
+| Entries with coincident XY pairs, unstarred / starred | 81,320 / 15,610 |
+
+The help topic *Namen* explains that a star locates a street approximately when it is omitted from the drawn map. Every type 601 label ends in a star and every type 600 label lacks it. The town-block count measures finder coverage. Counting distinct cartographic sheets would require a map reader.
+
+**Independent control.** Match the unstarred town/street pairs to Rijkswaterstaat's 1 January 1997 NWB `WPSNAAM` and `STT_NAAM` by lowercasing only. Of 113,756 unique pairs, 90,781 (79.8%) occur in the register, across 312 CityDisc localities. Spelling and locality boundaries affect exact matches. Fit CityDisc midpoints to NWB street bounding-box centres in RD New using alternating towns in alphabetical order and streets under 400 m in both NWB bounding-box dimensions. The fitted scales were +16.0002 and −15.9993 metres per unit. Using the rounded grid `E = 10000 + 16x`, `N = 620000 − 16y` on the other 155 towns gives 35,508 compact streets, median centre separation 37.3 m, 90th percentile 100.7 m. This validates search locations. The comparison has no observation of a CityDisc bend, junction or routable edge. [NWB reference date and acquisition](../../../scripts/atlas/nwb/README.md)
+
+**Reproduce** with Python 3.10+, xorriso, and pyshp 3.1 for the independent comparison. The reader prints aggregates. A public edition would also need permission to reuse the data. The on-disc `LICENTIE.TXT`, under *Gebruiksrechten single-user versie*, expressly excludes extraction for creating or supplementing another database.
+
+```sh
+mkdir -p /tmp/citydisc-check
+xorriso -osirrox on -indev CITYDISC_NL.iso \
+  -extract /INFDB.BLK /tmp/citydisc-check/INFDB.BLK \
+  -extract /CITYNL.EXE /tmp/citydisc-check/CITYNL.EXE
+python3 scripts/atlas/citydisc/verify.py /tmp/citydisc-check --nwb /path/to/1997/Wegvakken
+```

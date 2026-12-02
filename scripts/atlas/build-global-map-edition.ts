@@ -1,4 +1,4 @@
-// bun scripts/atlas/build-global-map-edition.ts gmge10 source-directory output.iso
+// bun scripts/atlas/build-global-map-edition.ts release source-directory output.iso
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,19 +9,30 @@ import { readShapefile } from "./shp/shapefile.ts";
 import { assertFields } from "./shp/dbf.ts";
 
 const [release, directory, output] = process.argv.slice(2);
-if ((release !== "gmge10" && release !== "gmaz10") || !directory || !output)
-  throw new Error("Expected gmge10 or gmaz10, source-directory output.iso");
+if ((release !== "gmge10" && release !== "gmaz10" && release !== "gmlv10") || !directory || !output)
+  throw new Error("Expected gmge10, gmaz10 or gmlv10, source-directory output.iso");
 const editions = {
   gmge10: {
     region: "georgia",
     district: "GE",
+    year: 2008,
+    settlementPoints: true,
     credit:
       "Global Map of Georgia © ISCGM/National Agency for Public Registry (NAPR) under the Ministry of Justice",
   },
   gmaz10: {
     region: "azerbaijan",
     district: "AZ",
+    year: 2008,
+    settlementPoints: true,
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
+  },
+  gmlv10: {
+    region: "latvia",
+    district: "LV",
+    year: 2006,
+    settlementPoints: false,
+    credit: "Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency",
   },
 };
 const edition = editions[release];
@@ -61,9 +72,10 @@ function* records() {
     }
   }
 }
-const places = layer(directory, "builtupp", 11);
-assertFields(places.table, ["nam"], "builtupp");
-function* localities(): Generator<Locality> {
+function* localities(dir: string): Generator<Locality> {
+  if (!edition.settlementPoints) return;
+  const places = layer(dir, "builtupp", 11);
+  assertFields(places.table, ["nam"], "builtupp");
   for (const [i, shape] of places.shapes.entries()) {
     const point = shape.parts[0];
     const { nam } = places.table.row(i);
@@ -82,11 +94,11 @@ function* localities(): Generator<Locality> {
 buildRegionalDisc(
   {
     region: edition.region,
-    year: 2008,
-    volumeLabel: "Atlas " + edition.district + " 2008",
+    year: edition.year,
+    volumeLabel: "Atlas " + edition.district + " " + String(edition.year),
     supplier: edition.credit,
   },
   records(),
   output,
-  localities(),
+  localities(directory),
 );

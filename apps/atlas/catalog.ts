@@ -39,6 +39,7 @@ export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  latvia: { label: "Latvia", bounds: [20.9, 55.6, 28.3, 58.2] },
   azerbaijan: { label: "Azerbaijan", bounds: [44.7, 38.4, 50.7, 41.9] },
   georgia: { label: "Georgia", bounds: [39.9, 41, 46.9, 43.7] },
   netherlands: { label: "Netherlands", bounds: [3.2, 50.7, 7.3, 53.6] },
@@ -469,6 +470,7 @@ function globalMapEdition(
   released: string,
   publisher: string,
   licence: string,
+  note = "Road classes and named settlements at 1:1 million.",
 ): EditionSpec {
   const country = REGIONS[region].label;
   const year = Number(released.slice(0, 4));
@@ -489,7 +491,7 @@ function globalMapEdition(
     detail: "major",
     survey: "original",
     coverage: country,
-    note: "Road classes and named settlements at 1:1 million.",
+    note,
     noDirections: "Global Map supplies unnamed roads without routing or address data.",
     mapLabel: label,
   };
@@ -508,6 +510,15 @@ const AZERBAIJAN_EDITIONS = [
     "2008-10-20",
     "ISCGM / State Committee Land and Cartography",
     "Attribution required. Report commercial use to the State Committee Land and Cartography.",
+  ),
+];
+const LATVIA_EDITIONS = [
+  globalMapEdition(
+    "latvia",
+    "2006-08-22",
+    "ISCGM / Latvian Geospatial Information Agency",
+    "Credit required for non-commercial use. Contact LGIA for commercial use.",
+    "Classified roads at 1:500,000 accuracy. City labels come from the Atlas base map.",
   ),
 ];
 const WORLD_EDITIONS: readonly EditionSpec[] = [
@@ -540,6 +551,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     france: FRANCE_EDITIONS,
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
+    latvia: LATVIA_EDITIONS,
     netherlands: NETHERLANDS_EDITIONS,
   }[region];
 }
@@ -553,6 +565,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...FRANCE_EDITIONS,
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
+    ...LATVIA_EDITIONS,
     ...NETHERLANDS_EDITIONS,
     ...WORLD_EDITIONS,
   ].sort((a, b) => a.year - b.year),

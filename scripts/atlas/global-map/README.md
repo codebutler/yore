@@ -40,13 +40,30 @@ bun scripts/atlas/build-global-map-edition.ts gmaz10 "$dir" "$dir/atlas-azerbaij
 
 The 3,829 WGS84 road records include 529 primary routes, five limited-access routes (drawn with the primary roads), 1,378 secondary routes and 1,917 other roads. The 76 settlement points supply names. The separate built-up polygon table contains BAKU, GANJA and SUMGAYIT. The edition reads only roads and settlement points. Atlas supplies the base geography and city labels, including Baku.
 
+## Latvia 1.0
+
+[The pinned national release](https://github.com/globalmaps/gmlv10/tree/58246ff9f99c3802da53bf81a1f05b2441c937ef) is dated 22 August 2006. The [archive metadata](https://github.com/globalmaps/metadata/blob/master/metadata.csv) gives accuracy equivalent to 1:500,000 and describes generalisation from a 1:200,000 digital map based on 1993 SPOT imagery and 1994–1999 aerial photographs. The later 22 November 2012 release describes a transport layer updated to January 2012. The 2006 reader uses only the pinned v1 roads.
+
+The WGS84 PolyLineZ road layer has 4,845 operational AP030 records: 436 primary, 58 limited access (also drawn primary), 1,399 secondary and 2,952 other roads. The archive includes railways, water, airports and boundaries, but has no built-up settlement point layer. The regional disc therefore supplies no settlement names.
+
+Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency. The national notice requires attribution for non-commercial use and directs commercial users to inquire with LGIA (archived contact: info@lgia.gov.lv). The agency’s [current open-data catalogue](https://www.lgia.gov.lv/en/atvertie-dati) identifies datasets offered under CC BY 4.0; we found no listing for this historical release. Public distribution of the ISO awaits classification of the intended use and, for commercial use, the agency’s terms.
+
+```sh
+dir=$(mktemp -d)
+base=https://raw.githubusercontent.com/globalmaps/gmlv10/58246ff9f99c3802da53bf81a1f05b2441c937ef
+for ext in shp dbf prj; do
+  curl -fL "$base/roadl.$ext" -o "$dir/roadl.$ext" || exit 1
+done
+bun scripts/atlas/build-global-map-edition.ts gmlv10 "$dir" "$dir/atlas-latvia-2006.iso"
+```
+
 ## Remaining Eastern Bloc sources
 
 Each v1 README below requires attribution for non-commercial use. The commercial terms differ.
 
 | Commercial terms in national notice | Remaining v1 sources |
 | --- | --- |
-| Inquire with the national agency | [Latvia, 2006](https://github.com/globalmaps/gmlv10), [Moldova, 2008](https://github.com/globalmaps/gmmd10), [Romania, 2008](https://github.com/globalmaps/gmro10), [Bulgaria, 2009](https://github.com/globalmaps/gmbg10) |
+| Inquire with the national agency | [Moldova, 2008](https://github.com/globalmaps/gmmd10), [Romania, 2008](https://github.com/globalmaps/gmro10), [Bulgaria, 2009](https://github.com/globalmaps/gmbg10) |
 | Commercial use prohibited | [Kazakhstan, 2003](https://github.com/globalmaps/gmkz10), [Kyrgyzstan, 2003](https://github.com/globalmaps/gmkg10), [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) |
 
 Each additional edition needs its own release pin, credit, layer checks and installed readback. Serbia, Kosovo and Albania have only later v2 catalogue entries. See the [country inventory](../../../docs/superpowers/specs/2026-11-24-atlas-world-sources.md#1-global-map-in-the-former-eastern-bloc) for releases elsewhere.

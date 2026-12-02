@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Latvia 2006
+
+Choose Latvia in Layers for Global Map Latvia 1.0, released 22 August 2006. Classified roads at 1:500,000 accuracy. City labels come from the Atlas base map.
+
+Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency. Non-commercial use requires attribution. Contact the Latvian Geospatial Information Agency (LGIA) for commercial use.
+
 ## Azerbaijan 2008
 
 Choose Azerbaijan in Layers for Global Map Azerbaijan 1.0, released 20 October 2008. The national disc supplies unnamed roads and 76 named settlement points. The source records Baku, Ganja and Sumgayit as polygons in a separate layer.

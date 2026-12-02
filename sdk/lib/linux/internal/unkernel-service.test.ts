@@ -37,6 +37,14 @@ function setup(
     return Promise.resolve();
   });
   const addPort = mock(() => ({ id: "port1", detach }));
+  const networkListeners = new Set<() => void>();
+  const devices: string[] = [];
+  function device(name: string) {
+    devices.push(name);
+    return () => {
+      devices.push("stop " + name);
+    };
+  }
   const deps: ServiceDeps = {
     identity: () => Promise.resolve({ screenName: "Spíke!", host: "My PC" }),
     lock: () => Promise.resolve(busy ? null : { release }),
@@ -50,7 +58,28 @@ function setup(
     notify,
   };
   const service = createUnkernelService({
-    network: { enable, addPort, isEnabled: () => enabled, loadEnabledPref: () => networkPreferred },
+    network: {
+      enable,
+      addPort,
+      isEnabled: () => enabled,
+      loadEnabledPref: () => networkPreferred,
+      onStateChange(fn) {
+        networkListeners.add(fn);
+        return () => networkListeners.delete(fn);
+      },
+    },
+    attach: {
+      gpu: () => device("gpu"),
+      sound: () => device("sound"),
+      files: () => device("files"),
+      wayland: () =>
+        Promise.resolve(
+          Object.assign(device("wayland"), {
+            expectTrayPopup() {},
+          }),
+        ),
+    },
+    memoryMiB: () => 2048,
     shutdownTimeoutMs: 15,
     startEngine: () => ({
       ports: {
@@ -110,6 +139,11 @@ function setup(
   return {
     service,
     deps: () => deps,
+    devices,
+    setNetwork(on: boolean) {
+      enabled = on;
+      for (const fn of networkListeners) fn();
+    },
     detach,
     enable,
     addPort,
@@ -386,4 +420,86 @@ test("absent ctl seams skip ctl and failed fs startup still allows tray and boot
   expect(f.service.isBooted()).toBe(true);
   await f.service.shutdown();
   expect(events).toEqual(["fs failed", "tray", "stop tray"]);
+});
+
+test("guest RAM comes from the sizing rule", async () => {
+  const { service, posts } = setup();
+  await service.ensureBooted();
+  expect(posts[0]).toMatchObject({ memoryMiB: 2048 });
+  await service.shutdown();
+});
+
+test("turning the network on after a boot without a NIC asks for a restart, once", async () => {
+  const f = setup();
+  await f.service.ensureBooted();
+  f.setNetwork(true);
+  f.setNetwork(false);
+  f.setNetwork(true);
+  expect(f.notify.mock.calls).toEqual([["Restart Linux to connect it to the network."]]);
+  expect(f.addPort).not.toHaveBeenCalled();
+  await f.service.shutdown();
+  f.setNetwork(false);
+  f.setNetwork(true);
+  expect(f.notify).toHaveBeenCalledTimes(1);
+});
+
+test("a guest booted with a NIC follows the link and never asks for a restart", async () => {
+  const f = setup(false, false, "ok", true);
+  await f.service.ensureBooted();
+  f.setNetwork(false);
+  f.setNetwork(true);
+  expect(f.notify).not.toHaveBeenCalled();
+  await f.service.shutdown();
+});
+
+const devicesUp = ["sound", "wayland", "files"];
+const devicesDown = ["stop files", "stop wayland", "stop sound"];
+for (const end of ["shutdown", "reset", "worker death", "rejected boot"] as const) {
+  test("sound, Wayland and /mnt/yore start before boot and stop on " + end, async () => {
+    const f = setup(end === "rejected boot");
+    if (end === "rejected boot") {
+      await f.service.ensureBooted().catch(() => {});
+      expect(f.devices).toEqual([...devicesUp, ...devicesDown]);
+      return;
+    }
+    await f.service.ensureBooted();
+    expect(f.devices).toEqual(devicesUp);
+    if (end === "shutdown") await f.service.shutdown();
+    if (end === "reset") await f.service.reset({ deleteHome: false });
+    if (end === "worker death") f.emit({ t: "error", message: "worker died" });
+    await Promise.resolve();
+    expect(f.devices).toEqual(
+      end === "reset"
+        ? [...devicesUp, ...devicesDown, ...devicesUp]
+        : [...devicesUp, ...devicesDown],
+    );
+    if (end === "reset") await f.service.shutdown();
+  });
+}
+
+test("the GPU attaches only with GL scanout and a failing device does not stop boot", async () => {
+  const events: string[] = [];
+  const f = setup(false, false, "ok", false, {
+    attach: {
+      gpu: () => {
+        events.push("gpu");
+        return () => {};
+      },
+      sound: () => {
+        throw Error("no audio");
+      },
+      files: () => {
+        events.push("files");
+        return () => {
+          events.push("stop files");
+        };
+      },
+      wayland: () => Promise.reject(Error("no display")),
+    },
+  });
+  await f.service.ensureBooted();
+  expect(f.service.isBooted()).toBe(true);
+  expect(events).toEqual(["files"]);
+  await f.service.shutdown();
+  expect(events).toEqual(["files", "stop files"]);
 });

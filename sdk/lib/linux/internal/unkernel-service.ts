@@ -40,8 +40,40 @@ import {
 } from "../../../system/packages/internal/linux-debian-channel.ts";
 import type { LinuxKernelService, LinuxActivity } from "./service.ts";
 import { unixUserName, unixHostName } from "./guest-identity.ts";
+import type { UnkernelWayland } from "./unkernel-wayland.ts";
+import { guestMemoryMiB } from "./guest-memory.ts";
+import { deviceMemory } from "../../../platform/system-info.ts";
+import { isTouch } from "../../../system/environment.ts";
+import { unkernelLog } from "../../../platform/vendors/unkernel/debug.ts";
 
 const guestServices = { serveCtlVsock, serveGuestFs, serveGuestTray };
+
+type Stop = () => void | Promise<void>;
+/** The page-side devices a booting guest is attached to, before boot. */
+export interface DebianAttaches {
+  gpu(port: MessagePort): Stop;
+  sound(port: MessagePort): Stop;
+  /** Loads the Wayland host on first use, so it stays out of the boot path. */
+  wayland(port: MessagePort): Promise<UnkernelWayland>;
+  files(port: MessagePort): Stop;
+}
+const defaultAttaches: DebianAttaches = {
+  gpu: (port) => attachGpuWindow(port),
+  sound(port) {
+    const audio = createGuestAudioSink();
+    const close = servePcmOverPort(port, audio.sink);
+    return () => {
+      close();
+      audio.stop();
+    };
+  },
+  async wayland(port) {
+    const { attachUnkernelWayland } = await import("./unkernel-wayland.ts");
+    return attachUnkernelWayland(port);
+  },
+  files: (port) =>
+    serveFsOverPort(ninePVfs(files), port, ["/Linux", linuxBootDir()], files.isWritablePath),
+};
 const defaults = {
   identity: async () => ({
     screenName: (await publicIdentity()).screenName,
@@ -77,11 +109,22 @@ export function createUnkernelService(
     ctl?: CtlSeams;
     services?: typeof guestServices;
     deps?: typeof defaults;
-    network?: Pick<typeof vnet, "isEnabled" | "enable" | "addPort" | "loadEnabledPref">;
+    network?: Pick<typeof vnet, "isEnabled" | "enable" | "addPort" | "loadEnabledPref"> & {
+      /** The virtual network turned on or off. */
+      onStateChange?(fn: () => void): () => void;
+    };
+    attach?: DebianAttaches;
+    /** Guest RAM in MiB; sized by device when absent. */
+    memoryMiB?: () => number;
     shutdownTimeoutMs?: number;
   } = {},
 ): LinuxKernelService {
   const network = opts.network ?? vnet;
+  const onNetworkChange =
+    opts.network?.onStateChange ?? ((fn: () => void) => on(vnet.TOPIC_VNET_STATE, fn));
+  const attach = opts.attach ?? defaultAttaches;
+  const memoryMiB =
+    opts.memoryMiB ?? (() => guestMemoryMiB({ deviceMemoryGiB: deviceMemory(), touch: isTouch() }));
   const services = opts.services ?? guestServices;
   const stopServices: (() => void | Promise<void>)[] = [];
   let detachNetwork: (() => void) | undefined;
@@ -208,44 +251,57 @@ export function createUnkernelService(
       const engine = (opts.startEngine ?? startEngine)();
       client = engine;
       engine.on(receive);
+      // `[linux-unkernel-net]`: the NIC and its link.
+      const logNet = unkernelLog("net");
       try {
         if (network.isEnabled()) {
           const streams = pageNetStreams(engine.ports.net);
           const nic = network.addPort(streams, { mac: guestMac });
+          logNet("NIC attached", guestMac);
+          let link: boolean | undefined;
           const followLink = () => {
-            streams.setLinkUp(network.isEnabled());
+            const up = network.isEnabled();
+            if (up !== link) logNet("link", up ? "up" : "down");
+            link = up;
+            streams.setLinkUp(up);
           };
-          const off = on(vnet.TOPIC_VNET_STATE, followLink);
+          const off = onNetworkChange(followLink);
           detachNetwork = () => {
             off();
             nic.detach();
+            logNet("NIC detached");
           };
           followLink();
+        } else {
+          // Off at boot means the guest has no network device. Turning the
+          // network on later cannot add one, so say what will.
+          logNet("no NIC: the virtual network is off");
+          let told = false;
+          const off = onNetworkChange(() => {
+            if (told || !network.isEnabled()) return;
+            told = true;
+            logNet("network turned on with no NIC; asking for a restart");
+            (opts.ctl?.notify ?? deps.notify)("Restart Linux to connect it to the network.");
+          });
+          stopServices.push(off);
         }
       } catch (error) {
         console.warn("[linux] Debian vnet attach failed", error);
       }
-      const { attachUnkernelWayland } = await import("./unkernel-wayland.ts");
       const glScanout = readLocalStorage("yore.linux.glScanout") === "1";
-      if (glScanout) startService("GPU", () => attachGpuWindow(engine.ports.gpu));
-      startService("sound", () => {
-        const audio = createGuestAudioSink();
-        const close = servePcmOverPort(engine.ports.sound, audio.sink);
-        return () => {
-          close();
-          audio.stop();
-        };
-      });
-      let wayland: ReturnType<typeof attachUnkernelWayland> | undefined;
-      startService("Wayland", () => (wayland = attachUnkernelWayland(engine.ports.wayland)));
-      startService("/mnt/yore", () =>
-        serveFsOverPort(
-          ninePVfs(files),
-          engine.ports.files,
-          ["/Linux", linuxBootDir()],
-          files.isWritablePath,
-        ),
-      );
+      if (glScanout) startService("GPU", () => attach.gpu(engine.ports.gpu));
+      startService("sound", () => attach.sound(engine.ports.sound));
+      let wayland: UnkernelWayland | undefined;
+      try {
+        wayland = await attach.wayland(engine.ports.wayland);
+        const stopWayland = wayland;
+        stopServices.push(() => {
+          stopWayland();
+        });
+      } catch (error) {
+        console.warn("[linux] Debian Wayland service failed", error);
+      }
+      startService("/mnt/yore", () => attach.files(engine.ports.files));
       await exchange(
         () => {
           engine.post({
@@ -261,7 +317,7 @@ export function createUnkernelService(
               host: unixHostName(identity.host),
               reset: needsReset ? "system" : undefined,
             }),
-            memoryMiB: 1024,
+            memoryMiB: memoryMiB(),
             networkEnabled: !!detachNetwork,
           });
         },
@@ -272,7 +328,7 @@ export function createUnkernelService(
       stopServices.push(() => {
         device.dispose();
       });
-      function startService(name: string, start: () => () => void | Promise<void>) {
+      function startService(name: string, start: () => Stop) {
         try {
           stopServices.push(start());
         } catch (error) {

@@ -281,7 +281,7 @@ geometry and objects use `mapobj01.dll`'s own cell layouts, still unread.
 | 6 | MapPoint Europe 2009 (NAS) | 16 countries | `EU.ZE.CD.1109`, 2008 | NAVTEQ + Tele Atlas 2008 | Second Europe year; same container as rank 1. |
 | 7 | MapPoint 2001 / 2002 Europe (Archive) | Europe | 2000, 2001 | not checked | Earlier Europe years, same family. |
 | 8 | DeLorme Street Atlas USA 2.0–6.0 (Archive) | USA streets | 1993, 1995–98 | DeLorme (TIGER-derived) | Fills 1993–98 too, but a different format and engine. A second decode project. |
-| 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | CityDisc finder checked against NWB, see #2531 below | CityDisc road shapes unresolved. ROUTE 66 remains unchecked. |
+| 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | CityDisc finder checked against NWB, see #2531 below | CityDisc road shapes unresolved. [ROUTE 66 vectors checked against NWB](atlas-cdrom-catalogue/benelux.md#route-66-disc-readback-2532). |
 | 10 | Rand McNally StreetFinder 1996/97 (Archive) | USA streets | 1995–96 | Etak (1996 and 1997 media verified) | Metro vectors decoded. No public build. See § 2.3. |
 
 **Cross-check with the CD-ROM catalogue** (PR #2488, `docs/superpowers/specs/atlas-cdrom-catalogue/`, open at the time of writing). It lists about 445 products, about 195 of them with an open Internet Archive image. Its top obtainable picks for Europe are:

@@ -101,7 +101,7 @@ The ranking favours, in order: street-level data with address ranges or house nu
 | 9 | Zenrin みんなの地図 1, 2 (+ 地域版), 3; みんなのナビ (PSP) | 2006–08 (R) | Japan | Several Zenrin vintages, all with images | `minna-no-chizu-psp` … `minna-no-navi-psp` (0.6–3.6 GB each) | PSP UMD; unknown |
 | 10 | TomTom Citymaps 3.0 | 2001 | several European countries | Street maps with routing | `tomtom-citymaps-2001` (682 MB) | TomTom's pre-GO format |
 | 11 | Blaupunkt Tele Atlas Benelux 2001 DX K1 | 2001 | Benelux | Tele Atlas data from its home market | `cd-1-1151-v-2` (1.2 GB) | Blaupunkt DX nav CD |
-| 12 | Route 66 Europe 2000 | 2000 | Europe | Dutch engine and data | `route-66_20230716` (631 MB) | unknown |
+| 12 | Route 66 Europe 2000 | 2000 | Europe | ROUTE 66 engine, AND data | `route-66_20230716` (631 MB) | [PDL vectors verified](atlas-cdrom-catalogue/benelux.md#route-66-disc-readback-2532) |
 | 13 | Карты ДубльГИС (2GIS), October 2007 | 2007 | 15 cities, mostly Urals and Siberia | Streets, buildings and addresses where no open data exists | `2gis-102007` (170 MB) | `.dgdat` |
 | 14 | Blaupunkt Navi Deutschland Süd 2004; Blaupunkt Tele Atlas Navigation CD Deutschland 2004/2005; Destinator Germany 2004.Q1 | 2004 | Germany | A second German vintage, from two suppliers | `deu-sued-2004`; `Blaupunkt_TeleAtlas_NavigationCD_Deutschland_2004_2005` (732 MB); `destinator_2577` | nav CDs |
 | 15 | DaimlerChrysler navigation DVD (NavTech on board); Garmin City Select NA v4.01; NAVTECH DVD NA 2002-1 | 2002–03 | US, Canada | NavTech streets independent of TIGER, between Atlas's 2000 and 2006 editions | `daimler-chrysler-navigation-dvd-2003` (7.2 GB); `Garmin_MapSource_City_Select_North_America_v4.01`; `navtech-navmapsdvd-2002-1` | SDAL (Navtech DVD); Garmin IMG |

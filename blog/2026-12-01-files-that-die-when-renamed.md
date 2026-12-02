@@ -195,6 +195,29 @@ attribute can arrive on a file from anywhere. Only type-checked display
 fields are read now, so nothing in an attribute can choose an app or an
 alias target.
 
+## Moving a download instead of copying it
+
+The package installer already streams and verifies each disc into OPFS
+scratch before publishing it. On IndexedDB the publication then copied every
+byte again. On a literal tree the verified file can simply move into `/Home`.
+The handoff was negotiated with the installer's owner before any code
+existed:
+- Ownership passes at the moment the file lands in the storage's private
+  stage.
+- A durable intent carries the installer's attempt id.
+- A retry after a lost acknowledgement gets its receipt, never a second
+  publish.
+- `replaces`, the digest the installer expects to overwrite, makes the
+  publish a compare-and-set.
+
+The installer's owner then caught a hole in it. `replaces: null` was meant
+to mean "nothing is there", but a user's own digest-less file compared equal
+to null and would have been overwritten.
+
+In a real Setup run with the 355 MB Atlas disc, publication went from about
+7 s to 25 ms. The time from clicking Install to painted roads fell from 26.6
+to 21.6 s.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a

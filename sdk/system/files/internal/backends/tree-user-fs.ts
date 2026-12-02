@@ -137,6 +137,31 @@ export interface TreeUserFsStorage extends UserFsStorage {
    * generation, never a newer one.
    */
   openReader(id: string): Promise<TreeReader>;
+  /**
+   * Takes a file someone else wrote and verified into the private stage, for
+   * the next write of `record.blob` to publish by moving it (no copy). `take`
+   * moves the file to the stage path given; once it has, the storage owns it.
+   * Rejects, keeping nothing, when the moved file is not `bytes` long.
+   */
+  adoptStaged(
+    take: (stagePath: string) => Promise<void>,
+    bytes: number,
+    attempt: string,
+    replaces?: string | null,
+  ): Promise<{ file: Blob; release: () => Promise<void> }>;
+}
+
+/** What publishing an adopted file needs besides the file. */
+export interface AdoptOptions {
+  /** The file's verified length. */
+  readonly bytes: number;
+  /** The caller's id for this publication attempt (recorded in the intent). */
+  readonly attempt: string;
+  /** The record to write, without `blob`. */
+  readonly record: Record<string, unknown>;
+  /** The `sha256` of the install this replaces (null: none); absent, no
+   *  check. A different one now at the path refuses the publication. */
+  readonly replaces?: string | null;
 }
 
 export interface TreeReader {
@@ -450,6 +475,12 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
   let nextVid = 1;
   let pendingRepair: { opId: string; error: unknown } | null = null;
   const pins = new Map<string, Map<number, Pin>>();
+  /** Adopted files waiting to be published: the Blob read from the stage →
+   *  where it is and whose attempt it is. */
+  const prestaged = new WeakMap<
+    Blob,
+    { path: string; attempt: string; replaces: string | null | undefined }
+  >();
   /** Creates whose file is still being written after their row committed
    *  (tree path → settles when it is). Operations wait for the ones they
    *  touch, so independent creates overlap. */
@@ -1162,6 +1193,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
      *  first, then the item appears. A crash between leaves a row with no
      *  file, which nothing shows. */
     create: { id: string; path: string; blob: Blob | null } | null;
+    /** Stage paths of adopted files this plan publishes. */
+    adoptedStages: string[];
+    attempt: string | undefined;
     /** Cache updates once everything committed. */
     after: Array<() => Promise<void>>;
     needsIntent: boolean;
@@ -1203,6 +1237,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     let liveWrites = 0;
     let coupled = false;
     const directs: NonNullable<Plan["direct"]>[] = [];
+    const adoptedStages: string[] = [];
+    let attempt: string | undefined;
     const creates: NonNullable<Plan["create"]>[] = [];
     /** An item leaving `path` takes its path id with it. */
     const vacated = new Set<string>();
@@ -1588,7 +1624,31 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       }
 
       let installed: { blob: Blob; inline: Blob | string | undefined; parts: Blob[] } | null = null;
-      if (!existing || !unchanged) {
+      const adopted = source.blob ? prestaged.get(source.blob) : undefined;
+      if (adopted && adopted.replaces !== undefined) {
+        // Compare and set: publish only over the install the caller expects
+        // (by its digest), and with null only where nothing is there at all
+        // (a user's file or folder that appeared meanwhile wins).
+        const expected =
+          adopted.replaces === null
+            ? loc === null
+            : existing?.row != null && str(existing.row.attrs.sha256) === adopted.replaces;
+        if (!expected)
+          throw new YoreError(
+            `${put.name} changed since this install began; it was not replaced`,
+            "EEXIST",
+          );
+      }
+      if (adopted && (!existing || !unchanged)) {
+        // Someone else's verified file, already in the stage: publish it by
+        // moving it into place.
+        liveWrites += 1;
+        installs.push({ op: "move", from: adopted.path, to: homePath(target) });
+        adoptedStages.push(adopted.path);
+        attempt = adopted.attempt;
+        installed = { blob: source.blob as Blob, inline: undefined, parts: source.parts.slice() };
+        coupled = true;
+      } else if (!existing || !unchanged) {
         const blob = source.blob ?? new Blob([]);
         liveWrites += 1;
         if (appendable && !rotatedTo && !moved) {
@@ -1782,6 +1842,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       create,
       after,
       needsIntent,
+      adoptedStages,
+      attempt,
     };
   }
 
@@ -1888,12 +1950,21 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     });
   }
 
+  /** The stage folders an intent's files are in. */
+  function stageDirsOf(intent: IntentRow): Set<string> {
+    const dirs = new Set([encodeName(intent.opId)]);
+    for (const path of intent.staged)
+      if (path.startsWith(`${STAGE_DIR}/`))
+        dirs.add(path.slice(STAGE_DIR.length + 1).split("/")[0] ?? "");
+    dirs.delete("");
+    return dirs;
+  }
+
   async function finishIntent(intent: IntentRow) {
     for (const step of intent.steps) await applyStep(step);
     await commitWrites(intent.writes, intent.opId);
-    await tree
-      .remove(`${STAGE_DIR}/${encodeName(intent.opId)}`, { recursive: true })
-      .catch(() => undefined);
+    for (const dir of stageDirsOf(intent))
+      await tree.remove(`${STAGE_DIR}/${dir}`, { recursive: true }).catch(() => undefined);
   }
 
   /** Cache updates after a commit. The commit stands whatever happens here:
@@ -1976,8 +2047,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       opId: p.opId,
       createdAt: now(),
       steps: p.steps,
-      staged: p.stages.map((s) => s.path),
+      staged: [...p.stages.map((s) => s.path), ...p.adoptedStages],
       writes: p.writes,
+      ...(p.attempt ? { attempt: p.attempt } : {}),
     };
     try {
       await meta.transact("readwrite", (tx) => tx.put("intents", intent), { durable: true });
@@ -2019,9 +2091,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
   async function sweepStages(): Promise<number> {
     const intents = new Set(
-      (await meta.transact("readonly", (tx) => tx.getAll("intents"))).map((i) =>
-        encodeName(i.opId),
-      ),
+      (await meta.transact("readonly", (tx) => tx.getAll("intents"))).flatMap((i) => [
+        ...stageDirsOf(i),
+      ]),
     );
     let swept = 0;
     for (const entry of await tree.list(STAGE_DIR)) {
@@ -2147,6 +2219,38 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       });
     },
     isTreeBlob: (blob) => unstable.has(blob),
+    async adoptStaged(take, bytes, attempt, replaces) {
+      const dir = `${STAGE_DIR}/adopt-${encodeName(attempt)}-${encodeName(createId())}`;
+      const path = `${dir}/file`;
+      await enqueue(async () => {
+        await guard();
+        await tree.mkdir(dir);
+      });
+      // Before this resolves the file is the caller's; after, the storage's.
+      try {
+        await take(path);
+      } catch (error) {
+        await enqueue(() => tree.remove(dir, { recursive: true })).catch(() => undefined);
+        throw error;
+      }
+      const release = () =>
+        enqueue(async () => {
+          // Kept while an intent still names it; a sweep at boot otherwise.
+          const intents = await meta.transact("readonly", (tx) => tx.getAll("intents"));
+          if (intents.some((intent) => intent.staged.includes(path))) return;
+          await tree.remove(dir, { recursive: true });
+        });
+      const file = await tree.read(path);
+      if (file.size !== bytes) {
+        await release();
+        throw new YoreError(
+          `The adopted file has ${String(file.size)} bytes, not ${String(bytes)}`,
+          "EIO",
+        );
+      }
+      prestaged.set(file, { path, attempt, replaces });
+      return { file, release };
+    },
     openReader(id) {
       return enqueue(async () => {
         await guard();
@@ -2282,6 +2386,11 @@ export function createTreeUserFs(
 ): UserFsBackend & {
   openReadSource(subPath: string): Promise<TreeReader>;
   concurrentCreates: number;
+  adoptVerified(
+    subPath: string,
+    take: (stagePath: string) => Promise<void>,
+    options: AdoptOptions,
+  ): Promise<UserRecord & { path: string | null }>;
 } {
   const engine = createUserFs({ storage, ...options });
   const strip = <R extends UserRecord>(record: R) =>
@@ -2304,6 +2413,33 @@ export function createTreeUserFs(
     statById: (id) => stable(() => engine.statById(id)),
     readById: (id) => stable(() => engine.readById(id)),
     readVersionById: (id, vid) => stable(() => engine.readVersionById(id, vid)),
+    /** Publishes a file someone else wrote and verified by moving it in. The
+     *  caller owns the file until `take` has moved it; then this does. */
+    async adoptVerified(subPath, take, options) {
+      let adopted: Awaited<ReturnType<typeof storage.adoptStaged>>;
+      try {
+        adopted = await storage.adoptStaged(take, options.bytes, options.attempt, options.replaces);
+      } catch (error) {
+        // A retry whose file this storage already took: if that attempt was
+        // published, its receipt is the answer — never a second publish.
+        if (error instanceof Error && error.name === "NotFoundError") {
+          const current = await engine.stat(subPath);
+          if (current && current.adoptAttempt === options.attempt) return strip(current);
+        }
+        throw error;
+      }
+      try {
+        return strip(
+          await engine.write(subPath, {
+            ...options.record,
+            adoptAttempt: options.attempt,
+            blob: adopted.file,
+          }),
+        );
+      } finally {
+        await adopted.release();
+      }
+    },
     /** A ranged reader that keeps the file's current bytes while it is
      *  open: no copy, whatever happens to the file. */
     async openReadSource(subPath: string) {

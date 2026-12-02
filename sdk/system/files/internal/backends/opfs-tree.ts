@@ -159,11 +159,18 @@ export async function createOpfsWriter(): Promise<OpfsWriter> {
  * A byte tree over `root`, a directory of the origin's OPFS. `rootPath` is
  * that directory's path from the OPFS root, for the writer worker.
  */
+export interface OpfsTree extends ByteTree {
+  /** Moves an OPFS file from anywhere in the origin to `to` in this tree.
+   *  Rejects with NotSupportedError, before touching it, where the browser
+   *  cannot move files. */
+  adoptFile(handle: FileSystemFileHandle, to: string): Promise<void>;
+}
+
 export function createOpfsTree(
   root: FileSystemDirectoryHandle,
   rootPath: readonly string[],
   writer: OpfsWriter,
-): ByteTree {
+): OpfsTree {
   // Every change to the tree passes through here (one owner per profile), so
   // handles and stats can be cached and invalidated exactly.
   const dirs = new Map<string, FileSystemDirectoryHandle>([["", root]]);
@@ -213,7 +220,15 @@ export function createOpfsTree(
     return parent.getFileHandle(name);
   }
 
-  const tree: ByteTree = {
+  const tree: OpfsTree = {
+    async adoptFile(handle, to) {
+      const movable = handle as MovableFile;
+      if (typeof movable.move !== "function")
+        throw domError("NotSupportedError", "This browser cannot move files");
+      forget(to);
+      const target = await parentOf(to);
+      await movable.move(target.dir, target.name);
+    },
     async stat(path) {
       if (!segments(path).length) return { name: "", kind: "directory", size: 0, modifiedAt: 0 };
       const key = segments(path).join("/");

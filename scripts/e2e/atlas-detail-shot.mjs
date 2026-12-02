@@ -42,7 +42,7 @@ await page.evaluate(async () => {
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
-const canvas = win.getByLabel("Map", { exact: true });
+const canvas = win.locator('canvas[aria-label="Map"]');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(1200);
 await win.screenshot({ path: `${OUT}/atlas-base.png` });
@@ -116,7 +116,8 @@ await page.waitForTimeout(900);
 // 3. Pick "Detailed" in the Layers panel — the genuine user flow: the map
 //    kind mounts the installed disc and reloads the dataset
 //    (apps/atlas/map-canvas.ts showChoice → "<label> loaded.").
-await win.getByRole("button", { name: "Detailed", exact: true }).click({ timeout: 10000 });
+await win.getByRole("button", { name: "Map", exact: true }).click({ timeout: 10000 });
+await page.getByRole("menu").getByText("Detailed", { exact: true }).click({ timeout: 10000 });
 await win.getByText("Detailed loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>

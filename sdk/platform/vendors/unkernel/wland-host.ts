@@ -349,6 +349,8 @@ export async function attachWland(
             y: e.y - (origin?.y ?? 0),
             clientDecorated: csd,
             title: m.title ?? "",
+            width: geom.width,
+            height: geom.height,
           });
           if (m.limits) send(m.limits);
           for (const request of m.initialRequests?.values() ?? []) send(request);

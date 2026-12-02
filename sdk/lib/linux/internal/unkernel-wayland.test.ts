@@ -237,10 +237,20 @@ test("worker canvas commits wait for the renderer and park when presentation sto
 
 const menuFrame = (width: number, height: number, frameId = id) =>
   ({ w: "frame", id: frameId, width, height, rects: [] }) satisfies WlToPage;
-test("after a tray right-click the next compact toplevel is a frameless menu above the click", async () => {
+const openSized = (openId: string, title: string, width: number, height: number) =>
+  ({
+    w: "open",
+    id: openId,
+    kind: "toplevel",
+    title,
+    clientDecorated: false,
+    width,
+    height,
+  }) satisfies WlToPage;
+test("after a tray right-click the next menu-sized toplevel is a frameless menu above the click", async () => {
   const t = setup();
   t.wayland.expectTrayPopup(500, 590);
-  await t.send({ w: "open", id, kind: "toplevel", title: "YAD", clientDecorated: false });
+  await t.send(openSized(id, "YAD", 120, 60));
   expect(t.host.mountToplevel).toHaveBeenCalledWith(
     expect.objectContaining({ clientDecorated: true, hideFromTaskbar: true }),
   );
@@ -253,26 +263,48 @@ test("after a tray right-click the next compact toplevel is a frameless menu abo
   expect(t.host.setTaskButtonHidden).not.toHaveBeenCalled();
   expect(t.win.setClientDecorated).not.toHaveBeenCalled();
 });
-test("a tray hint is used once, and a large first frame gives the window back its frame", async () => {
+test("an unrelated window that opens before the menu keeps its frame and leaves the hint to the menu", async () => {
   const t = setup();
   t.wayland.expectTrayPopup(500, 590);
-  await t.send({ w: "open", id, kind: "toplevel", title: "Big", clientDecorated: false });
-  await t.send(menuFrame(1000, 700));
+  await t.send(openSized(id, "Editor", 900, 700));
+  expect(t.host.mountToplevel).toHaveBeenLastCalledWith(
+    expect.objectContaining({ title: "Editor", clientDecorated: false, hideFromTaskbar: false }),
+  );
+  await t.send(menuFrame(900, 700));
   expect(t.win.setFrame).not.toHaveBeenCalled();
-  expect(t.win.setClientDecorated).toHaveBeenCalledWith(false);
-  expect(t.host.setTaskButtonHidden).toHaveBeenCalledWith(t.win, false);
-  await t.send({ w: "open", id: "1-3", kind: "toplevel", title: "Next", clientDecorated: false });
+  await t.send(openSized("1-3", "YAD", 120, 60));
+  expect(t.host.mountToplevel).toHaveBeenLastCalledWith(
+    expect.objectContaining({ clientDecorated: true, hideFromTaskbar: true }),
+  );
+  await t.send(menuFrame(120, 60, "1-3"));
+  expect(t.win.setFrame).toHaveBeenCalledTimes(1);
+  // Used once: the next menu-sized window is an ordinary one.
+  await t.send(openSized("1-4", "Small", 120, 60));
   expect(t.host.mountToplevel).toHaveBeenLastCalledWith(
     expect.objectContaining({ clientDecorated: false, hideFromTaskbar: false }),
   );
 });
-test("a toplevel opened while the pointer is in a tray menu is its submenu, beside it", async () => {
+test("an expired tray hint is not used", async () => {
+  const t = setup();
+  const now = Date.now;
+  t.wayland.expectTrayPopup(500, 590);
+  Date.now = () => now() + 6000;
+  try {
+    await t.send(openSized(id, "YAD", 120, 60));
+  } finally {
+    Date.now = now;
+  }
+  expect(t.host.mountToplevel).toHaveBeenCalledWith(
+    expect.objectContaining({ clientDecorated: false }),
+  );
+});
+test("a menu-sized toplevel opened while the pointer is in a tray menu is its submenu, beside it", async () => {
   const t = setup();
   t.wayland.expectTrayPopup(500, 590);
-  await t.send({ w: "open", id, kind: "toplevel", title: "YAD", clientDecorated: false });
+  await t.send(openSized(id, "YAD", 120, 60));
   await t.send(menuFrame(120, 60));
   t.pointer("move", 70, 75);
-  await t.send({ w: "open", id: "1-3", kind: "toplevel", title: "YAD", clientDecorated: false });
+  await t.send(openSized("1-3", "YAD", 120, 60));
   expect(t.host.mountToplevel).toHaveBeenLastCalledWith(
     expect.objectContaining({ clientDecorated: true, hideFromTaskbar: true }),
   );
@@ -282,7 +314,7 @@ test("a toplevel opened while the pointer is in a tray menu is its submenu, besi
 });
 test("without a tray hint a toplevel keeps its own frame and place", async () => {
   const t = setup();
-  await t.send({ w: "open", id, kind: "toplevel", title: "YAD", clientDecorated: false });
+  await t.send(openSized(id, "YAD", 120, 60));
   await t.send(menuFrame(120, 60));
   expect(t.host.mountToplevel).toHaveBeenCalledWith(
     expect.objectContaining({ clientDecorated: false }),

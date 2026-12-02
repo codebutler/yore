@@ -28,8 +28,6 @@ interface TrayAnchor {
   y: number;
   /** Set for a submenu: the left edge of the menu it opened from. */
   parentLeft?: number;
-  clientDecorated: boolean;
-  title: string;
 }
 
 export interface UnkernelWayland {
@@ -37,8 +35,9 @@ export interface UnkernelWayland {
   /**
    * A guest tray icon was right-clicked at desktop (x, y). Rootless X11
    * menus reach Wayland as plain toplevels with no position, so the next
-   * compact toplevel within a few seconds is placed there, without a
-   * desktop frame or task button (nix-wasm's compositor does the same).
+   * toplevel within a few seconds whose first frame is menu-sized is placed
+   * there, without a desktop frame or task button (nix-wasm's compositor
+   * does the same). Other windows that open meanwhile leave the hint alone.
    */
   expectTrayPopup(x: number, y: number): void;
 }
@@ -71,15 +70,18 @@ export function attachUnkernelWayland(
   let pendingTray: { x: number; y: number; expires: number } | undefined;
   const anchors = new Map<string, TrayAnchor & { placed: boolean }>();
   const lastPointer = { x: 0, y: 0 };
-  // The tray hint, or for a submenu the tray menu of the same client the
-  // pointer is in.
-  function claimTrayAnchor(id: string, clientDecorated: boolean, title: string) {
-    if (pendingTray && Date.now() <= pendingTray.expires) {
+  // For a toplevel whose first frame is menu-sized: the tray hint, or for a
+  // submenu the tray menu of the same client the pointer is in. A window of
+  // any other size never consumes the hint.
+  function claimTrayAnchor(id: string, width?: number, height?: number): TrayAnchor | undefined {
+    if (width === undefined || height === undefined || !isMenuSized(width, height))
+      return undefined;
+    if (pendingTray && Date.now() > pendingTray.expires) pendingTray = undefined;
+    if (pendingTray) {
       const { x, y } = pendingTray;
       pendingTray = undefined;
-      return { x, y, clientDecorated, title };
+      return { x, y };
     }
-    pendingTray = undefined;
     const client = id.slice(0, id.indexOf("-") + 1);
     for (const [other, anchor] of [...anchors].reverse()) {
       const item = windows.get(other);
@@ -91,13 +93,7 @@ export function attachUnkernelWayland(
         lastPointer.y >= f.top &&
         lastPointer.y < f.top + f.height
       )
-        return {
-          x: f.left + f.width,
-          y: lastPointer.y,
-          parentLeft: f.left,
-          clientDecorated,
-          title,
-        };
+        return { x: f.left + f.width, y: lastPointer.y, parentLeft: f.left };
     }
     return undefined;
   }
@@ -297,7 +293,7 @@ export function attachUnkernelWayland(
         }
       } else if (!windows.has(id)) {
         if (!windows.size) send({ w: "output", ...host.workingArea() });
-        const anchor = claimTrayAnchor(id, m.clientDecorated ?? false, m.title ?? "");
+        const anchor = claimTrayAnchor(id, m.width, m.height);
         const item = await host.mountToplevel({
           app: "linux",
           instanceKey: "debian-" + id,
@@ -370,11 +366,8 @@ export function attachUnkernelWayland(
         });
         break;
       case "decoration":
-        if (anchors.has(id)) {
-          const anchor = anchors.get(id);
-          if (anchor) anchor.clientDecorated = m.clientDecorated;
-          break;
-        }
+        // A tray menu stays frameless.
+        if (anchors.has(id)) break;
         item?.window.setClientDecorated(m.clientDecorated);
         item?.surface.setDragBlocked(m.clientDecorated);
         break;
@@ -411,9 +404,7 @@ export function attachUnkernelWayland(
       case "title":
         if (item) {
           item.window.setTitle(m.title);
-          const anchor = anchors.get(id);
-          if (anchor) anchor.title = m.title;
-          else host.setTaskButtonHidden(item.window, !m.title);
+          if (!anchors.has(id)) host.setTaskButtonHidden(item.window, !m.title);
         }
         break;
       case "frame": {
@@ -436,16 +427,8 @@ export function attachUnkernelWayland(
           host.setBodySize(item.window, m.width, m.height);
         const anchor = anchors.get(id);
         if (item && anchor && !anchor.placed) {
-          if (isMenuSized(m.width, m.height)) {
-            anchor.placed = true;
-            placeTrayPopup(item, anchor);
-          } else {
-            // Not a menu after all: an ordinary window with its own frame.
-            anchors.delete(id);
-            item.window.setClientDecorated(anchor.clientDecorated);
-            item.surface.setDragBlocked(anchor.clientDecorated);
-            host.setTaskButtonHidden(item.window, !anchor.title);
-          }
+          anchor.placed = true;
+          placeTrayPopup(item, anchor);
         }
         break;
       }

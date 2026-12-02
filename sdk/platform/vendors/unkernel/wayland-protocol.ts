@@ -17,6 +17,9 @@ export type WlToPage =
       title?: string;
       x?: number;
       y?: number;
+      /** The size of the first frame, which this message is sent with. */
+      width?: number;
+      height?: number;
     }
   | { w: "drawn" | "move"; id: string }
   | { w: "decoration"; id: string; clientDecorated: boolean }

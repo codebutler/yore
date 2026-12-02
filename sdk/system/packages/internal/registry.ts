@@ -324,6 +324,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas AZ 2008",
   },
+  "atlas-latvia-2006": {
+    pkgId: "atlas-latvia-2006",
+    title: "Atlas Latvia 2006",
+    isoName: "atlas-latvia-2006.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-latvia-2006/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas LV 2006",
+  },
   "atlas-world-1985": {
     pkgId: "atlas-world-1985",
     title: "Atlas World c. 1980s",

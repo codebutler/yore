@@ -9,9 +9,23 @@ import { readShapefile } from "./shp/shapefile.ts";
 import { assertFields } from "./shp/dbf.ts";
 
 const [release, directory, output] = process.argv.slice(2);
-if (release !== "gmge10" || !directory || !output)
-  throw new Error("Expected gmge10 source-directory output.iso");
-const pins = readFileSync(new URL("./global-map/gmge10.sha256", import.meta.url), "utf8");
+if ((release !== "gmge10" && release !== "gmaz10") || !directory || !output)
+  throw new Error("Expected gmge10 or gmaz10, source-directory output.iso");
+const editions = {
+  gmge10: {
+    region: "georgia",
+    district: "GE",
+    credit:
+      "Global Map of Georgia © ISCGM/National Agency for Public Registry (NAPR) under the Ministry of Justice",
+  },
+  gmaz10: {
+    region: "azerbaijan",
+    district: "AZ",
+    credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
+  },
+};
+const edition = editions[release];
+const pins = readFileSync(new URL(`./global-map/${release}.sha256`, import.meta.url), "utf8");
 function layer(dir: string, name: string, type: 11 | 13) {
   function file(ext: string) {
     const filename = name + "." + ext;
@@ -38,7 +52,12 @@ function* records() {
       const points = [];
       for (let j = 0; j < part.length; j += 2)
         points.push([atIndex(part, j), atIndex(part, j + 1)]);
-      yield { points, names: [], district: "GE", draw: rtt === 14 ? "P" : rtt === 15 ? "S" : "O" };
+      yield {
+        points,
+        names: [],
+        district: edition.district,
+        draw: rtt === 14 || rtt === 16 ? "P" : rtt === 15 ? "S" : "O",
+      };
     }
   }
 }
@@ -51,7 +70,7 @@ function* localities(): Generator<Locality> {
     if (point && typeof nam === "string" && nam && nam !== "UNK")
       yield {
         kind: "place",
-        state: "GE",
+        state: edition.district,
         county: "",
         code: String(i + 1),
         name: nam,
@@ -62,11 +81,10 @@ function* localities(): Generator<Locality> {
 }
 buildRegionalDisc(
   {
-    region: "georgia",
+    region: edition.region,
     year: 2008,
-    volumeLabel: "Atlas GE 2008",
-    supplier:
-      "Global Map of Georgia © ISCGM/National Agency for Public Registry (NAPR) under the Ministry of Justice",
+    volumeLabel: "Atlas " + edition.district + " 2008",
+    supplier: edition.credit,
   },
   records(),
   output,

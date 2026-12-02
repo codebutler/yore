@@ -1134,11 +1134,13 @@ export function mountAtlasEngine(
       src && overlays.some((o) => o.src === src && o.provides.includes("land")) ? terrain : 1;
     const landSrc = provider("land");
     const alpha = alphaOf(landSrc);
-    if (d.world && (!landSrc || alpha < 1))
-      for (const f of d.world.land) drawRings(f.rings, "land", 0.5);
+    // Some US road discs omit the world backdrop from their own dataset.
+    const world = d.world ?? (political ? baseMap?.world : undefined);
+    if (world && (!landSrc || alpha < 1))
+      for (const f of world.land) drawRings(f.rings, "land", 0.5);
     if (landSrc && alpha > 0) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5, alpha);
-    if (!political && d.world && (!d.region || layers.stateLines)) {
-      for (const f of d.world.countries) drawRings(f.rings, null, 0.5);
+    if (!political && world && (!d.region || layers.stateLines)) {
+      for (const f of world.countries) drawRings(f.rings, null, 0.5);
     }
 
     // states (land fill + borders)
@@ -1167,7 +1169,7 @@ export function mountAtlasEngine(
     // (polygon water composes: a worldwide terrain lake and a regional NHD
     // waterbody are both correct; drawing both just refines the fill).
     if (layers.water) {
-      if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, "water", 0.6);
+      if (world) for (const lk of world.lakes) drawRings(lk.rings, "water", 0.6);
       for (const lk of d.lakes) drawRings(lk.rings, "water", 0.6);
       for (const o of overlays) {
         const a = alphaOf(o.src);
@@ -1181,7 +1183,7 @@ export function mountAtlasEngine(
       const finest = provider("rivers");
       const riverSrc = finest && alphaOf(finest) > 0 ? finest : null;
       const riverAlpha = alphaOf(riverSrc);
-      const riverList = riverSrc ? riverSrc.rivers : d.world ? d.world.rivers : null;
+      const riverList = riverSrc ? riverSrc.rivers : world ? world.rivers : null;
       if (riverList && riverList.length) {
         steps.push({
           op: "line",
@@ -2718,6 +2720,7 @@ export function mountAtlasEngine(
     .then((b) => {
       if (quitting) return;
       baseMap = b as AtlasData;
+      if (political && data && !data.world) draw("other");
       for (const o of overviews) overviewFrame(o);
     })
     .catch(() => {});
@@ -2750,12 +2753,19 @@ export function mountAtlasEngine(
     overviewSteps.push({
       op: "rings",
       rings: (
-        (worldwide && (political?.countries ?? baseMap.world?.countries)) ||
+        (worldwide && (political ? baseMap.world?.land : baseMap.world?.countries)) ||
         baseMap.states
       ).flatMap((st) => st.rings.map(flat)),
       fill: "land",
       width: 0.5,
     });
+    if (worldwide && political)
+      overviewSteps.push({
+        op: "rings",
+        rings: political.countries.flatMap((country) => country.rings.map(flat)),
+        fill: null,
+        width: 0.5,
+      });
     overviewSteps.push({
       op: "rings",
       rings: ((worldwide && baseMap.world?.lakes) || baseMap.lakes).flatMap((lk) =>

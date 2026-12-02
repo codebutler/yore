@@ -1,7 +1,4 @@
-import {
-  canvasWorkerPresented,
-  postCanvasToWorker,
-} from "../../../platform/canvas-worker-bridge.ts";
+import { postCanvasToWorker } from "../../../platform/canvas-worker-bridge.ts";
 import { computeResizeGeometry } from "../../../platform/vendors/wayland/resize.ts";
 import { waylandWindowHost } from "./wayland-window-host.ts";
 import type {
@@ -59,13 +56,13 @@ export function attachUnkernelWayland(
   const send = (msg: PageToWl) => {
     if (!closed) port.postMessage(msg);
   };
-  const bindings = new Map<
-    string,
-    { token: ReturnType<WaylandSurfaceView["transfer"]>; due: boolean }
-  >();
+  const bindings = new Map<string, { token: ReturnType<WaylandSurfaceView["transfer"]> }>();
+  const stopPresentation = new Map<string, () => void>();
   const limits = new Map<string, Extract<WlToPage, { w: "size-limits" }>>();
   let cancelFrame: (() => void) | undefined;
   let previousVisible = "";
+  let shown = new Set<string>();
+  let dueIds: string[] = [];
   let lastPress: { id: string; x: number; y: number } | undefined;
   let pendingTray: { x: number; y: number; expires: number } | undefined;
   const anchors = new Map<string, TrayAnchor & { placed: boolean }>();
@@ -110,24 +107,38 @@ export function attachUnkernelWayland(
     });
   }
   let grab: { id: string; edges: number; start: WaylandRect; x: number; y: number } | undefined;
-  function presentation(time: number) {
+  // Nothing here runs per display frame. Visibility is recomputed when a
+  // window's presentation may have changed (minimize, desktop switch, roll
+  // up, show) and sent only when it differs; a display-paced surface's frame
+  // callbacks go to the worker as they come due, coalesced per frame. A
+  // surface the browser presents itself is paced by the worker's own clock.
+  function refreshVisibility() {
     cancelFrame = undefined;
-    if (closed || !bindings.size) return;
-    const visible: string[] = [],
-      due: string[] = [];
-    for (const [id, b] of bindings) {
-      const ownerId = popups.get(id)?.parent ?? id;
-      const owner = windows.get(ownerId);
-      const ownerBinding = bindings.get(ownerId);
-      if (!owner || !ownerBinding) continue;
-      if (!(canvasWorkerPresented(ownerBinding.token) ?? host.isPresented(owner.window))) continue;
-      visible.push(id);
-      if (!b.token.displayPaced || b.due) due.push(id);
+    if (closed) return;
+    const visible: string[] = [];
+    for (const id of bindings.keys()) {
+      const owner = windows.get(popups.get(id)?.parent ?? id);
+      if (owner && host.isPresented(owner.window)) visible.push(id);
     }
     const key = visible.join(",");
-    if (due.length || key !== previousVisible) send({ w: "presentation", visible, due, time });
+    if (key === previousVisible) return;
     previousVisible = key;
-    cancelFrame = host.presentationFrame(presentation);
+    shown = new Set(visible);
+    send({ w: "visible", ids: visible });
+  }
+  function visibilityChanged() {
+    cancelFrame ??= host.presentationFrame(refreshVisibility);
+  }
+  function frameDue(id: string) {
+    // A due proves the compositor presents the surface.
+    if (!shown.has(id)) visibilityChanged();
+    if (!dueIds.length)
+      queueMicrotask(() => {
+        const ids = dueIds;
+        dueIds = [];
+        send({ w: "due", ids });
+      });
+    if (!dueIds.includes(id)) dueIds.push(id);
   }
   function bind(
     id: string,
@@ -137,12 +148,11 @@ export function attachUnkernelWayland(
   ) {
     if (bindings.has(id)) return;
     const token = view.transfer(width, height, () => {
-      const b = bindings.get(id);
-      if (b) b.due = true;
+      if (bindings.has(id)) frameDue(id);
     });
-    bindings.set(id, { token, due: true });
+    bindings.set(id, { token });
     postCanvasToWorker(port, token, { w: "bind", id, displayPaced: token.displayPaced });
-    cancelFrame ??= host.presentationFrame(presentation);
+    visibilityChanged();
   }
   function dismiss(except?: string) {
     for (const id of Array.from(popups.keys()).reverse()) {
@@ -159,6 +169,9 @@ export function attachUnkernelWayland(
     popups.delete(id);
     dismissing.delete(id);
     bindings.delete(id);
+    stopPresentation.get(id)?.();
+    stopPresentation.delete(id);
+    visibilityChanged();
     limits.delete(id);
     anchors.delete(id);
     if (grab?.id === id) grab = undefined;
@@ -309,6 +322,7 @@ export function attachUnkernelWayland(
           return;
         }
         windows.set(id, item);
+        stopPresentation.set(id, host.onPresentationChange(frame, visibilityChanged));
         input(id, surface, surface.clientRect);
         host.setCloseAction(frame, () => {
           send({ w: "close", id });
@@ -350,10 +364,6 @@ export function attachUnkernelWayland(
       popup = popups.get(id);
     switch (m.w) {
       case "drawn":
-        {
-          const binding = bindings.get(id);
-          if (binding) binding.due = false;
-        }
         (item?.surface ?? popup?.view)?.committed();
         break;
       case "size-limits":
@@ -445,6 +455,8 @@ export function attachUnkernelWayland(
   const stop = () => {
     closed = true;
     cancelFrame?.();
+    for (const stopWatching of stopPresentation.values()) stopWatching();
+    stopPresentation.clear();
     port.close();
     for (const id of windows.keys()) destroy(id);
     for (const id of popups.keys()) destroy(id);

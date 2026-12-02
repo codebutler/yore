@@ -110,7 +110,15 @@ export interface WaylandMountedWindow {
 
 export interface WaylandWindowHost {
   readonly presentationFrame: (callback: (time: number) => void) => () => void;
+  /**
+   * Whether anybody can see the window: not minimized, hidden, rolled up or
+   * on another desktop. Occlusion by other windows is not counted — only the
+   * compositor can prove a cover opaque, and it withholds a display-paced
+   * surface's frame callbacks for that itself.
+   */
   readonly isPresented: (window: WaylandWindow) => boolean;
+  /** Calls `fn` whenever `isPresented(window)` may have changed. Returns a stop. */
+  readonly onPresentationChange: (window: WaylandWindow, fn: () => void) => () => void;
   readonly mountToplevel: (options: {
     readonly app?: "linux";
     readonly instanceKey: string;

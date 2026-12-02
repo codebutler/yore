@@ -8,8 +8,8 @@ import {
   unmaximizeWindow,
   requestAttention,
 } from "../../../system/windows.ts";
-import { subtractOpaque } from "../../../platform/renderer/output-damage.ts";
-import { workingArea, listSemanticWindows } from "../../../system/windows/internal/index.ts";
+import { workingArea, TOPIC_WINDOWS_CHANGED } from "../../../system/windows/internal/index.ts";
+import { on as busOn } from "../../../system/bus.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
@@ -277,20 +277,22 @@ export const waylandWindowHost: WaylandWindowHost = {
   presentationFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
   isPresented(frame) {
     const target = windowOf(frame);
-    if (target.isSuspended() || windowSystem(target).frameState().collapsed) return false;
-    const z = windowSystem(target).authoredGeometry().zIndex ?? 0;
-    const cover = listSemanticWindows()
-      .filter(
-        (other) =>
-          other !== target &&
-          !other.isSuspended() &&
-          !windowSystem(other).frameState().collapsed &&
-          windowSystem(other).frameState().active &&
-          (windowSystem(other).authoredGeometry().zIndex ?? 0) > z,
-      )
-      .map((other) => other.rect());
-    const remaining = subtractOpaque({ kind: "rects", rects: [target.rect()] }, cover);
-    return remaining.kind === "full" || remaining.rects.length > 0;
+    return !target.isSuspended() && !windowSystem(target).frameState().collapsed;
+  },
+  onPresentationChange(frame, fn) {
+    const target = windowOf(frame);
+    let live = true;
+    const changed = () => {
+      if (live) fn();
+    };
+    target.onSuspendedChange(changed);
+    const offFrame = windowSystem(target).onFrameEvent(changed);
+    const off = busOn(TOPIC_WINDOWS_CHANGED, changed);
+    return () => {
+      live = false;
+      offFrame();
+      off();
+    };
   },
   async mountToplevel(options): Promise<WaylandMountedWindow> {
     const canvas = new Canvas()

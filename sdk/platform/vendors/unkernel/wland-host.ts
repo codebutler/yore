@@ -16,6 +16,7 @@ import {
 } from "../../../../vendor/unkernel/wland/engine.mjs";
 import { toStraightAlpha } from "./wland-scene.ts";
 import { WlandDisplay } from "./wland-display.ts";
+import { unkernelLog } from "./debug.ts";
 import type { LayerCommit } from "./wland-display.ts";
 import {
   clientDrawsDecorations,
@@ -83,6 +84,8 @@ export async function attachWland(
   vm: KernelInstance,
   port: MessagePort,
   makeEngine = createEngine,
+  // `[linux-unkernel-wayland]`: surface open, destroy, bind and visibility.
+  logWayland = unkernelLog("wayland", false),
 ) {
   const shm = vm.shm;
   if (!shm || !vm.vsock) throw Error("Wayland requires vsock and kwshm");
@@ -127,7 +130,10 @@ export async function attachWland(
     port.postMessage(m, transfer);
   }
   function remove(id: string) {
-    if (surfaces.delete(id)) send({ w: "destroy", id });
+    if (surfaces.delete(id)) {
+      logWayland("destroy", id);
+      send({ w: "destroy", id });
+    }
     metadata.delete(id);
     const [c, n] = id.split("-").map(Number);
     if (c !== undefined && n !== undefined) displays.get(c)?.remove(n);
@@ -143,6 +149,7 @@ export async function attachWland(
   // it again, with the title and limits kept in its metadata.
   function unmap(id: string) {
     if (!surfaces.delete(id)) return;
+    logWayland("unmap", id);
     send({ w: "destroy", id });
     const m = metadata.get(id);
     if (m) delete m.csd;
@@ -269,7 +276,10 @@ export async function attachWland(
         break;
       }
       case "commit": {
-        if (e.format !== "rgba" || e.width <= 0 || e.height <= 0) return;
+        if (e.format !== "rgba" || e.width <= 0 || e.height <= 0) {
+          if (e.role !== ROLE_CURSOR) displays.get(e.conn)?.frameRequested(e.surface);
+          return;
+        }
         const rects = damageRects(e.width, e.height, e.damage, e.pixels);
         if (e.role === ROLE_CURSOR) {
           if (e.width > 256 || e.height > 256) return;
@@ -308,6 +318,7 @@ export async function attachWland(
         if (e.role === ROLE_SUBSURFACE) {
           const owner = d.owner(e.surface);
           if (owner !== undefined) d.paint(owner);
+          d.frameRequested(e.surface);
           return;
         }
         const m = meta(),
@@ -340,6 +351,7 @@ export async function attachWland(
           const parent = popup ? String(e.conn) + "-" + String(e.root) : undefined;
           surfaces.set(id, parent);
           const origin = popup ? d.views.get(e.root)?.box : undefined;
+          logWayland("open", id, popup ? "popup" : "toplevel", `${String(geom.width)}x${String(geom.height)}`);
           send({
             w: "open",
             id,
@@ -359,6 +371,7 @@ export async function attachWland(
         m.csd = csd;
         if (changed) send({ w: "frame", id, width: geom.width, height: geom.height, rects: [] });
         d.paint(e.surface);
+        d.frameRequested(e.surface);
         break;
       }
     }
@@ -382,7 +395,48 @@ export async function attachWland(
   engine.setOutput(1024, 768);
   engine.setBounds(1024, 768);
   engine.start();
-  let lastPresentation: number | undefined;
+  // Frame callbacks run on engine.tick. A display-paced view ticks when the
+  // page says its frame came due; a view the browser presents itself is
+  // ticked by this worker's own clock while it is visible, so a busy page
+  // never holds the guest's frames back.
+  let lastTick: number | undefined;
+  function tick() {
+    const now = performance.now();
+    engine.tick(now, lastTick !== undefined && now - lastTick < 250 ? now - lastTick : 0);
+    lastTick = now;
+  }
+  const frame: (fn: () => void) => void =
+    typeof self.requestAnimationFrame === "function"
+      ? (fn) => {
+          self.requestAnimationFrame(fn);
+        }
+      : (fn) => {
+          setTimeout(fn, 16);
+        };
+  let selfPaced = false;
+  function selfPacedFrame() {
+    selfPaced = false;
+    let any = false;
+    for (const d of displays.values())
+      for (const surface of d.unpaced()) {
+        const v = d.views.get(surface);
+        if (v) v.ready = true;
+        d.paint(surface);
+        any = true;
+      }
+    if (!any) return;
+    tick();
+    paceUnpaced();
+  }
+  function paceUnpaced() {
+    if (selfPaced) return;
+    for (const d of displays.values())
+      for (const _ of d.unpaced()) {
+        selfPaced = true;
+        frame(selfPacedFrame);
+        return;
+      }
+  }
   port.onmessage = ({ data: m }: MessageEvent<PageToWl>) => {
     if (m.w === "selection") {
       setSelectionText(engine, m.text);
@@ -393,29 +447,32 @@ export async function attachWland(
       engine.setBounds(m.width, m.height);
       return;
     }
-    if (m.w === "presentation") {
-      const visible = new Set(m.visible),
-        due = new Set(m.due);
-      let tick = false;
+    if (m.w === "visible") {
+      const visible = new Set(m.ids);
       for (const [conn, d] of displays)
         for (const [surface, v] of d.views) {
-          const id = String(conn) + "-" + String(surface),
-            present = visible.has(id);
-          if (v.visible !== present) {
-            v.visible = present;
-            engine.setVisible(conn, surface, present);
-          }
-          if (!present || !due.has(id)) continue;
+          const present = visible.has(String(conn) + "-" + String(surface));
+          if (v.visible === present) continue;
+          v.visible = present;
+          engine.setVisible(conn, surface, present);
+          logWayland(present ? "shown" : "hidden", String(conn) + "-" + String(surface));
+          if (present && v.target && !v.target.paced) v.ready = true;
+          if (present) d.paint(surface);
+        }
+      paceUnpaced();
+      return;
+    }
+    if (m.w === "due") {
+      const due = new Set(m.ids);
+      let ticked = false;
+      for (const [conn, d] of displays)
+        for (const [surface, v] of d.views) {
+          if (!v.visible || !due.has(String(conn) + "-" + String(surface))) continue;
           v.ready = true;
           d.paint(surface);
-          tick = true;
+          ticked = true;
         }
-      if (tick)
-        engine.tick(
-          performance.now(),
-          lastPresentation === undefined ? 0 : m.time - lastPresentation,
-        );
-      lastPresentation = tick ? m.time : undefined;
+      if (ticked) tick();
       return;
     }
     if (!surfaces.has(m.id)) return;
@@ -424,6 +481,8 @@ export async function attachWland(
     switch (m.w) {
       case "bind":
         display(conn).bind(m, surface);
+        logWayland("bind", m.id, m.displayPaced ? "display-paced" : "self-paced");
+        paceUnpaced();
         break;
       case "blur":
         if (focus === m.id) {

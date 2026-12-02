@@ -205,6 +205,25 @@ export class WlandDisplay {
       this.drawn(surface);
     }
   }
+  /**
+   * A guest commit that drew nothing on a visible display-paced view (a
+   * frame request with no damage, a bufferless commit) still gets one page
+   * commit, so a frame callback comes due and the guest's frame callback
+   * runs. A commit that drew already did this; one waiting for its due
+   * gets that due.
+   */
+  frameRequested(surface: number) {
+    const owner = this.owner(surface) ?? surface;
+    const v = this.views.get(owner);
+    if (!v?.target?.paced || !v.visible || !v.ready) return;
+    v.ready = false;
+    this.drawn(owner);
+  }
+  /** The bound views the browser presents itself, which the worker paces. */
+  *unpaced() {
+    for (const [surface, v] of this.views)
+      if (v.target && !v.target.paced && v.visible) yield surface;
+  }
   hit(surface: number, x: number, y: number) {
     const v = this.views.get(surface);
     x += v?.box.x ?? 0;

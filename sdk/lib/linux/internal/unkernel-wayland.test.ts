@@ -61,9 +61,16 @@ function setup() {
     releasePointer: mock(),
   };
   const popup = { place: mock(), dispose: mock(), onPointer: mock(), blitPixels: mock() };
+  let presentChange = () => {};
+  const presentationFrame = mock((callback: typeof frame) => {
+    frame = callback;
+    return () => {};
+  });
   const host = {
-    presentationFrame(callback: typeof frame) {
-      frame = callback;
+    presentationFrame,
+    isPresented: () => presented,
+    onPresentationChange: (_: unknown, fn: () => void) => {
+      presentChange = fn;
       return () => {};
     },
     mountToplevel: mock(() => Promise.resolve({ window: win, surface })),
@@ -98,8 +105,10 @@ function setup() {
   return {
     present(value: boolean) {
       presented = value;
+      presentChange();
       frame(42);
     },
+    presentationFrame,
     due: () => {
       due();
     },
@@ -216,23 +225,34 @@ test("client move follows the captured press", async () => {
   expect(t.win.setFrame).toHaveBeenCalledWith({ left: 60, top: 80 });
 });
 
-test("worker canvas commits wait for the renderer and park when presentation stops", async () => {
+test("visibility follows window events and frame dues go to the worker; nothing runs per frame", async () => {
   const t = setup();
   await t.open();
   await t.send({ w: "frame", id, width: 80, height: 40, rects: [] });
   expect(t.posted.find((m) => m.w === "bind")).toMatchObject({ w: "bind", id });
   t.present(true);
-  expect(t.posted.at(-1)).toMatchObject({ w: "presentation", visible: [id], due: [id] });
+  expect(t.posted.at(-1)).toEqual({ w: "visible", ids: [id] });
+  const scheduled = t.presentationFrame.mock.calls.length;
+  t.due();
+  t.due();
+  await Promise.resolve();
+  expect(t.posted.at(-1)).toEqual({ w: "due", ids: [id] });
+  expect(t.posted.filter((m) => m.w === "due")).toHaveLength(1);
   await t.send({ w: "drawn", id });
   expect(t.surface.committed).toHaveBeenCalledTimes(1);
+  // No frame callback is requested again until something changes.
+  expect(t.presentationFrame.mock.calls.length).toBe(scheduled);
   t.present(false);
-  expect(t.posted.at(-1)).toMatchObject({ w: "presentation", visible: [], due: [] });
+  expect(t.posted.at(-1)).toEqual({ w: "visible", ids: [] });
   const count = t.posted.length;
   t.present(false);
   expect(t.posted).toHaveLength(count);
+  // A due proves the compositor shows it again.
   t.due();
+  await Promise.resolve();
+  expect(t.posted.at(-1)).toEqual({ w: "due", ids: [id] });
   t.present(true);
-  expect(t.posted.at(-1)).toMatchObject({ w: "presentation", visible: [id], due: [id] });
+  expect(t.posted.at(-1)).toEqual({ w: "visible", ids: [id] });
 });
 
 const menuFrame = (width: number, height: number, frameId = id) =>

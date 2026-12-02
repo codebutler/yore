@@ -40,7 +40,10 @@ export type WlToPage =
   | { w: "destroy"; id: string }
   | { w: "selection"; text: string };
 export type PageToWl =
-  | { w: "presentation"; visible: string[]; due: string[]; time: number }
+  /** The bound surfaces somebody can see; sent when it changes. */
+  | { w: "visible"; ids: string[] }
+  /** Display-paced surfaces whose frame callback came due this display frame. */
+  | { w: "due"; ids: string[] }
   | { w: "bind"; id: string; canvas: OffscreenCanvas; displayPaced: boolean }
   | { w: "output"; width: number; height: number }
   | { w: "position"; id: string; x: number; y: number }

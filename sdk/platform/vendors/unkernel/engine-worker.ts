@@ -87,7 +87,12 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     if (!vm.vsock) throw new Error("Guest vsock unavailable");
     try {
       const { attachWland } = await import("./wland-host.ts");
-      stopDisplay = await attachWland(vm, request.wayland);
+      stopDisplay = await attachWland(
+        vm,
+        request.wayland,
+        undefined,
+        unkernelLog("wayland", debug),
+      );
     } catch (error) {
       request.wayland.close();
       progress("display-unavailable", String(error));

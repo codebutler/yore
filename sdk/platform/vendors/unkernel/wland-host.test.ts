@@ -136,17 +136,18 @@ test("focus changes and deactivation leave the old guest", async () => {
     t.stop();
   }
 });
-test("presentation drives ticks and disconnect retires that connection only", async () => {
+test("frame dues tick visible surfaces and disconnect retires that connection only", async () => {
   const t = await setup();
   try {
     t.commit(2, 9);
     t.commit(3, 2);
     expect(t.engine.tick).not.toHaveBeenCalled();
-    t.post({ w: "presentation", visible: ["2-9"], due: ["2-9"], time: 10 });
+    t.post({ w: "due", ids: ["2-9"] });
     expect(t.engine.tick).toHaveBeenCalledTimes(1);
-    t.post({ w: "presentation", visible: [], due: [], time: 20 });
-    expect(t.engine.tick).toHaveBeenCalledTimes(1);
+    t.post({ w: "visible", ids: ["3-2"] });
     expect(t.engine.setVisible).toHaveBeenCalledWith(2, 9, false);
+    t.post({ w: "due", ids: ["2-9"] });
+    expect(t.engine.tick).toHaveBeenCalledTimes(1);
     t.emit({ type: "disconnect", conn: 2 });
     expect(t.messages.filter((m) => m.w === "destroy")).toEqual([{ w: "destroy", id: "2-9" }]);
   } finally {
@@ -299,5 +300,66 @@ test("an unmapped popup closes and its toplevel stays", async () => {
     expect(t.messages.filter((m) => m.w === "destroy")).toEqual([{ w: "destroy", id: "4-2" }]);
   } finally {
     t.stop();
+  }
+});
+
+class FakeImageData {
+  constructor(
+    readonly data: Uint8ClampedArray,
+    readonly width: number,
+    readonly height: number,
+  ) {}
+}
+function fakeCanvas() {
+  return { width: 0, height: 0, getContext: () => ({ putImageData: mock() }) };
+}
+test("a commit that draws nothing on a paced view gets one page commit, then waits for its due", () => {
+  const drawn = mock();
+  const d = new WlandDisplay(drawn);
+  d.viewport(5, { x: 0, y: 0, width: 4, height: 4 });
+  const v = d.views.get(5);
+  if (!v) throw Error("no view");
+  v.target = {
+    canvas: fakeCanvas() as never,
+    context: fakeCanvas().getContext() as never,
+    publish: null,
+    paced: true,
+  };
+  v.dirty = null;
+  d.frameRequested(5);
+  expect(drawn).toHaveBeenCalledTimes(1);
+  d.frameRequested(5);
+  expect(drawn).toHaveBeenCalledTimes(1);
+  v.ready = true;
+  d.frameRequested(5);
+  expect(drawn).toHaveBeenCalledTimes(2);
+  v.ready = true;
+  v.visible = false;
+  d.frameRequested(5);
+  expect(drawn).toHaveBeenCalledTimes(2);
+});
+test("a view the browser presents itself is ticked by the worker's clock only while visible", async () => {
+  const g = globalThis as { ImageData?: unknown };
+  const saved = g.ImageData;
+  g.ImageData = FakeImageData;
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.post({ w: "bind", id: "2-9", canvas: fakeCanvas() as never, displayPaced: false });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const ticks = t.engine.tick.mock.calls.length;
+    expect(ticks).toBeGreaterThan(1);
+    t.post({ w: "visible", ids: [] });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const stopped = t.engine.tick.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(t.engine.tick.mock.calls.length).toBe(stopped);
+    t.post({ w: "visible", ids: ["2-9"] });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(t.engine.tick.mock.calls.length).toBeGreaterThan(stopped);
+  } finally {
+    t.post({ w: "visible", ids: [] });
+    t.stop();
+    g.ImageData = saved;
   }
 });

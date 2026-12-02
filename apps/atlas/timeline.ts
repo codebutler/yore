@@ -161,6 +161,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   else if (!exact && spec) cursor = `${String(c.year)} — no edition that year${showing}`;
 
   const source = spec ?? exact;
+  const editionNote = [source?.sheetEditions, source?.note].filter(Boolean).join(" ") || null;
   const notice = source?.licence
     ? { sourceNotice: [source.source, source.released, source.licence].filter(Boolean).join(" · ") }
     : {};
@@ -179,7 +180,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       size: null,
       action: null,
       unavailable: exactUnpublished ? (exactUnreachable ? UNREACHABLE : NOT_PUBLISHED) : null,
-      note: exact && missing ? missing.reason : exact?.region ? exact.note : null,
+      note: exact && missing ? missing.reason : exact?.region ? editionNote : null,
       onMap: null,
       overlays:
         !c.region && first && c.year < first.year
@@ -203,7 +204,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
     size: sizeOf(st),
     action: actionOf(st),
     unavailable: unavailableOf(st),
-    note: exact && missing ? missing.reason : spec.note,
+    note: exact && missing ? missing.reason : editionNote,
     onMap: shownSpec ? `On the map: the ${shownSpec.label}.` : null,
     overlays: null,
   };

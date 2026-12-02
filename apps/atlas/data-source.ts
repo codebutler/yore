@@ -349,6 +349,8 @@ type AtlasDataset = {
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
   boundaryTiles?: TiledSource;
+  railTiles?: TiledSource;
+  annotationTiles?: TiledSource;
   tiled?: StreetSource | TiledSource;
   overlays?: OverlayRecord[];
 };
@@ -436,6 +438,12 @@ async function loadStreetDisc(
     bbox: region || hasTerritories ? mapBounds(meta.bbox) : land.bbox,
     ...(region ? { region } : {}),
     ...((region || hasTerritories) && land.world ? { world: land.world } : {}),
+    ...(meta.editionRail === true
+      ? { railTiles: await openTiledSource(await readBlob(base + "/rail.pmtiles")) }
+      : {}),
+    ...(meta.placedAnnotations === true
+      ? { annotationTiles: await openTiledSource(await readBlob(base + "/annotations.pmtiles")) }
+      : {}),
     ...(meta.communeBoundaries === true
       ? { boundaryTiles: await openTiledSource(await readBlob(base + "/boundaries.pmtiles")) }
       : {}),

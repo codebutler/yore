@@ -69,15 +69,19 @@ describe("TiledSource", () => {
           },
         ],
         cities: [],
+        annotations: [{ name: "Map text", weight: 0, pop: 0, lon: -72.7, lat: 41.7 }],
       };
     }
     src.refresh(512, 512, view(-72.7, 41.7), 0.5);
     expect(src.signature).not.toBe("");
     expect(src.boundaries.length).toBeGreaterThan(0);
+    expect(src.annotations[0]?.name).toBe("Map text");
+    expect(src.cities).toEqual([]);
     // Across the country, nothing loaded yet: the old set is not kept.
     src.refresh(512, 512, view(-120, 38), 0.5);
     expect(src.signature).toBe("");
     expect(src.boundaries).toEqual([]);
+    expect(src.annotations).toEqual([]);
   });
 });
 

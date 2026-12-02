@@ -118,22 +118,27 @@ function decodeTile(
   eachFeature("water", polys(water));
 
   const cities: PlaceLabel[] = [];
-  eachFeature("places", (f) => {
-    const g = f.toGeoJSON(x, y, z).geometry;
-    if (typeof f.properties.name !== "string" || (g.type !== "Point" && g.type !== "MultiPoint"))
-      return;
-    const points = (g.type === "MultiPoint" ? g.coordinates : [g.coordinates]) as LonLat[];
-    for (const [lon, lat] of points) {
-      cities.push({
-        name: f.properties.name,
-        lon,
-        lat,
-        pop: 0,
-        weight: Number(f.properties.weight) || 0,
-      });
-    }
-  });
-  return { land, water, rivers, roads, rail, boundaries, cities };
+  const annotations: PlaceLabel[] = [];
+  for (const [layer, bucket] of [
+    ["places", cities],
+    ["annotations", annotations],
+  ] as const)
+    eachFeature(layer, (f) => {
+      const g = f.toGeoJSON(x, y, z).geometry;
+      if (typeof f.properties.name !== "string" || (g.type !== "Point" && g.type !== "MultiPoint"))
+        return;
+      const points = (g.type === "MultiPoint" ? g.coordinates : [g.coordinates]) as LonLat[];
+      for (const [lon, lat] of points) {
+        bucket.push({
+          name: f.properties.name,
+          lon,
+          lat,
+          pop: 0,
+          weight: Number(f.properties.weight) || 0,
+        });
+      }
+    });
+  return { land, water, rivers, roads, rail, boundaries, cities, annotations };
 }
 
 interface PolyFeature {
@@ -153,6 +158,7 @@ interface TransportRoad extends RiverFeature {
   cls: string;
 }
 interface DecodedTile {
+  annotations: PlaceLabel[];
   cities: PlaceLabel[];
   roads: TransportRoad[];
   rail: RiverFeature[];
@@ -169,6 +175,7 @@ const EMPTY_TILE = (): DecodedTile => ({
   roads: [],
   rail: [],
   boundaries: [],
+  annotations: [],
   cities: [],
 });
 
@@ -202,6 +209,7 @@ export class TiledSource {
   rail: RiverFeature[] = [];
   boundaries: RiverFeature[] = [];
   cities: PlaceLabel[] = [];
+  annotations: PlaceLabel[] = [];
   z: number;
   /** Which loaded tiles the last refresh collected ("z/x/y" keys): the same
    *  signature means the same features. */
@@ -327,11 +335,13 @@ export class TiledSource {
     const rail: RiverFeature[] = [];
     const boundaries: RiverFeature[] = [];
     const cities: PlaceLabel[] = [];
+    const annotations: PlaceLabel[] = [];
     const done: string[] = [];
     for (const key of keys) {
       const e = this.cache.get(key);
       if (e?.state !== "done" || !e.data) continue;
       done.push(key);
+      for (const c of e.data.annotations) annotations.push(c);
       for (const c of e.data.cities) cities.push(c);
       for (const r of e.data.roads) roads.push(r);
       for (const r of e.data.boundaries) boundaries.push(r);
@@ -346,6 +356,7 @@ export class TiledSource {
     this.roads = roads;
     this.boundaries = boundaries;
     this.rail = rail;
+    this.annotations = annotations;
     this.cities = cities.sort((a, b) => b.weight - a.weight);
     this.#shown = new Set(done);
     this.signature = done.join(" ");

@@ -41,6 +41,8 @@ export interface RegionalEdition {
   routable?: boolean;
   boundaries?: string;
   sourceMetadata?: string;
+  railTiles?: string;
+  annotationTiles?: string;
 }
 
 /** Build in scratch and replace the output only after the ISO has been written. */
@@ -105,6 +107,9 @@ export function buildRegionalDisc(
         ranges: row.ranges.map((r) => ({ ...r, cousub: "" })),
       });
       if (chains.length === 2000) flush(row.district, chains);
+      // Keep partial batches bounded on sources with thousands of districts.
+      if (pending.size > 64)
+        for (const [district, batch] of pending) flush(district, batch);
       const point = row.namePoint ?? row.points[Math.floor(row.points.length / 2)];
       if (point)
         for (const name of row.names) {
@@ -159,12 +164,17 @@ export function buildRegionalDisc(
           JSON.stringify({
             ...meta,
             ...(edition.boundaries ? { communeBoundaries: true } : {}),
+            ...(edition.railTiles ? { editionRail: true } : {}),
+            ...(edition.annotationTiles ? { placedAnnotations: true } : {}),
             region: edition.region,
             streetNames: "/find/streets.json.gz",
           }),
         ),
       ),
     );
+    if (edition.railTiles) copyFileSync(edition.railTiles, join(disc, "rail.pmtiles"));
+    if (edition.annotationTiles)
+      copyFileSync(edition.annotationTiles, join(disc, "annotations.pmtiles"));
     if (edition.sourceMetadata)
       cpSync(edition.sourceMetadata, join(disc, "sources"), { recursive: true });
     writeIsoReplacing({ volumeLabel: edition.volumeLabel, dir: disc, out: output });

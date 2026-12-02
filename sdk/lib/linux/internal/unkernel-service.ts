@@ -290,17 +290,18 @@ export function createUnkernelService(
         }),
       );
       for (const cb of activity) cb(null);
-      if (version !== image.version) {
-        try {
-          await deps.prune(image.version);
-        } catch (err) {
-          console.warn("[linux] Could not prune older Debian image pieces", err);
-        }
-      }
       deps.record(image.version);
       needsReset = false;
       ready = true;
       opts.onBootProgress?.({ stage: "ready", mode: "debian" });
+      // An older image's pieces go once the new one has booted. The prune
+      // waits for the offline-download lock, so it never holds up boot: a
+      // first boot (no version recorded) has nothing to prune at all.
+      if (version && version !== image.version) {
+        deps.prune(image.version).catch((err: unknown) => {
+          console.warn("[linux] Could not prune older Debian image pieces", err);
+        });
+      }
     } catch (err) {
       await dispose();
       for (const cb of activity) cb(null);

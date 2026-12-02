@@ -12,6 +12,7 @@ function cmdline(m: ToWorker | undefined) {
   if (m?.t !== "boot") throw new Error("Expected boot");
   return m.cmdline;
 }
+type ServiceDeps = NonNullable<NonNullable<Parameters<typeof createUnkernelService>[0]>["deps"]>;
 function setup(
   fail = false,
   busy = false,
@@ -36,6 +37,18 @@ function setup(
     return Promise.resolve();
   });
   const addPort = mock(() => ({ id: "port1", detach }));
+  const deps: ServiceDeps = {
+    identity: () => Promise.resolve({ screenName: "Spíke!", host: "My PC" }),
+    lock: () => Promise.resolve(busy ? null : { release }),
+    persist: () => Promise.resolve(true),
+    version: () => version,
+    record: (v) => {
+      version = v;
+    },
+    prune,
+    erase,
+    notify,
+  };
   const service = createUnkernelService({
     network: { enable, addPort, isEnabled: () => enabled, loadEnabledPref: () => networkPreferred },
     shutdownTimeoutMs: 15,
@@ -91,22 +104,12 @@ function setup(
         bytes: 512,
         sha256: "abc",
       }),
-    deps: {
-      identity: () => Promise.resolve({ screenName: "Spíke!", host: "My PC" }),
-      lock: () => Promise.resolve(busy ? null : { release }),
-      persist: () => Promise.resolve(true),
-      version: () => version,
-      record: (v) => {
-        version = v;
-      },
-      prune,
-      erase,
-      notify,
-    },
+    deps,
     ...options,
   });
   return {
     service,
+    deps: () => deps,
     detach,
     enable,
     addPort,
@@ -246,6 +249,36 @@ for (const shutdown of ["timeout", "silent"] as const) {
     300,
   );
 }
+test("a first boot prunes nothing and never waits on the download lock", async () => {
+  const f = setup();
+  await f.service.ensureBooted();
+  expect(f.service.isBooted()).toBe(true);
+  expect(f.prune).not.toHaveBeenCalled();
+  await f.service.shutdown();
+});
+test("a held download lock delays the prune, not boot readiness", async () => {
+  let unlock!: () => void;
+  const held = new Promise<void>((resolve) => {
+    unlock = resolve;
+  });
+  const prune = mock(() => held);
+  const stages: string[] = [];
+  const f = setup(false, false, "ok", false, {
+    onBootProgress(p) {
+      stages.push(p.stage);
+    },
+  });
+  f.old();
+  const deps = f.deps();
+  deps.prune = prune;
+  await f.service.ensureBooted();
+  expect(f.service.isBooted()).toBe(true);
+  expect(stages.at(-1)).toBe("ready");
+  expect(prune).toHaveBeenCalledWith("2");
+  unlock();
+  await held;
+  await f.service.shutdown();
+});
 test("prunes obsolete pieces only after the new guest boots", async () => {
   const failed = setup(true);
   failed.old();

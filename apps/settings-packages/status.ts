@@ -28,9 +28,10 @@ export interface PackageRowStatus {
 }
 
 export function packageRowStatus(
-  pkg: Pick<PackageInfo, "state" | "published" | "bytes" | "ownerTitle" | "installedVersion"> & {
-    kind?: string;
-  },
+  pkg: Pick<
+    PackageInfo,
+    "kind" | "state" | "published" | "bytes" | "ownerTitle" | "installedVersion"
+  >,
 ): PackageRowStatus {
   const { state } = pkg;
   // Only a missing package can be unpublished or unknown: an installed one

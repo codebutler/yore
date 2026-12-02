@@ -14,7 +14,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bunRealFileOperations } from "../../../../../sdk/platform/native/real-files.ts";
+import {
+  bunRealFileOperations,
+  type HeldDescriptor,
+} from "../../../../../sdk/platform/native/real-files.ts";
 import type {
   RealFileAttributes,
   RealFileOperations,
@@ -31,6 +34,8 @@ interface Host {
   readonly sqlite: SqliteFileHost;
   readonly attributes: RealFileAttributes | null;
   readonly inodePath: (device: number, inode: number) => Promise<string | null>;
+  /** The runtime's production opener for holds. */
+  readonly openHeld: (path: string) => Promise<HeldDescriptor | null>;
 }
 
 function codeOf(error: unknown): string {
@@ -89,7 +94,7 @@ async function run(host: Host, root: string): Promise<void> {
 
   // ── Held files ──
   const ops: RealFileOperations = {
-    ...bunRealFileOperations(host.inodePath, { attributes }),
+    ...bunRealFileOperations(host.inodePath, { attributes, openHeld: host.openHeld }),
     homeDirectory: () => home,
   };
   const held = join(docs, "held.txt");
@@ -234,14 +239,27 @@ function withoutBirth(stat: RealStat | null): RealStat | null {
  * `dir` (its records in `dir/files.sqlite3`) and prints its id; `read`, run
  * by the other runtime, opens the same folder and records and checks the id
  * by path and by id, then saves by it; `check` (the first runtime again)
- * sees that save under the same id.
+ * sees that save under the same id. `fifo` opens a FIFO at `dir/pipe` to hold
+ * it, which must neither block nor hold it.
  */
 export async function crossRuntime(host: Host, mode: string, folder: string): Promise<void> {
   // The path the host reports for it (/var is /private/var on macOS).
   const dir = realpathSync(folder);
+  if (mode === "fifo") {
+    // `dir/pipe` is a FIFO (build.mjs makes it): opening it must not block,
+    // and the descriptor it gives is not a regular file, so nothing is held.
+    const pipe = join(dir, "pipe");
+    console.log(`fifo opener ${(await host.openHeld(pipe)) === null ? "null" : "held"}`);
+    const ops = bunRealFileOperations(host.inodePath, {
+      attributes: host.attributes,
+      openHeld: host.openHeld,
+    });
+    console.log(`fifo hold ${(await ops.hold?.(pipe)) === null ? "null" : "held"}`);
+    return;
+  }
   const attributes = host.attributes;
   const ops: RealFileOperations = {
-    ...bunRealFileOperations(host.inodePath, { attributes }),
+    ...bunRealFileOperations(host.inodePath, { attributes, openHeld: host.openHeld }),
     homeDirectory: () => dir,
   };
   const records = createSqliteRealFileRecords(join(dir, "files.sqlite3"), host.sqlite);

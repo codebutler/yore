@@ -15,6 +15,7 @@ import { createNativeStorage } from "../../storage.ts";
 import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file-attributes.ts";
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
+import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
 import type { AppPackage } from "./package.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
@@ -49,6 +50,7 @@ export async function runBunPackagedApp(
       sqlite: bunSqliteFileHost,
       attributes: bunRealFileAttributes(),
       inodePath: macInodePath,
+      openHeld: bunOpenHeld,
     },
     bindings,
   );

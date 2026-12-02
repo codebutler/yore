@@ -327,7 +327,8 @@ runtimes on disposable files.
 
 The pinned probe compiler refused it at once (`BlobPart` is a DOM type it
 lacks). The newer compiler that packaged builds use went further, and
-showed that the packaged real-file path did not compile with it at all. It had generic helpers nested in a closure, an overloaded `fs.watch`
+showed that the packaged real-file path did not compile with it at all.
+It had generic helpers nested in a closure, an overloaded `fs.watch`
 passed as a value, and options objects that were not literals. Each one
 needed a small change. The last difference was the most instructive. Every
 line matched Bun except one: following a file that another app had renamed.
@@ -341,6 +342,21 @@ Making the types line up also exposed an old bug. A file's icon is a
 `FileIcon` object, but the real-file backend only accepted a bare glyph
 string, so every icon set on a real file had been dropped silently. The
 tests never type-checked their arguments, so they had been passing strings.
+
+One of those small changes was a regression, and review caught it.
+ScriptC's promise `open` takes only string flags, so the held-file open
+became `open(path, "r")`. That lost `O_NONBLOCK`. The path is checked to be
+a regular file before it is opened, but another process could swap in a
+FIFO between the check and the open. A blocking open of a FIFO then waits
+for a writer forever, and holds are opened one at a time, so every later
+hold would wait behind it. The old open, pointed at a FIFO, was still
+blocked after three seconds. There are now two openers. ScriptC's uses
+`openSync` with numeric flags, which its synchronous API accepts. Bun keeps
+an asynchronous one on its thread pool. Both open without blocking and call
+`fstat` on the descriptor they got, and they keep it only if it is a regular
+file. Checking the path told us what was there a moment ago; checking the
+descriptor tells us what we actually opened. Both return null for a FIFO in
+under two milliseconds.
 
 ## Lessons
 

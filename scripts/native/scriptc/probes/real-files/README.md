@@ -10,7 +10,11 @@ Coverage:
   `bun:ffi` binding also uses. Checked: support probe, binary round trip,
   list, idempotent removal, `ENOENT`.
 - **Held files** (`RealFileOperations.hold`): link count 1, 0 after an outside
-  delete, null once closed; a folder is not held.
+  delete, null once closed; a folder is not held. Each runtime holds through its
+  production opener: `openHeld` (`real-files.ts`, synchronous) under ScriptC,
+  `bunOpenHeld` (`real-file-holds.ts`, on Bun's thread pool) under Bun. Both open
+  `O_RDONLY | O_NONBLOCK` and keep the descriptor only when `fstat` on it says a
+  regular file.
 - **Held-file identity** on a volume without birth times: a save by id works while the
   file is held, and fails with `ENOENT` once the file is deleted outside the backend and
   another of the same length takes its path.
@@ -36,22 +40,47 @@ saves by it. The first runtime then sees that save under the same id. Ids carry 
 times to the microsecond, so this pass is what shows the two runtimes read the same
 records the same way.
 
-Build and run with the compiler packaged builds use (`$SCRIPTC`, as
-`standalone/build.ts`), from the repository root:
+**FIFOs:** `--run` then makes a FIFO and has each runtime open it to hold it (mode
+`fifo`, 20 s limit). Both openers must return at once with nothing held. A blocking open
+of a FIFO waits for a writer forever.
+
+Build and run with ScriptC 0.4.17, the compiler packaged builds use. It is
+`integrate-upstream-0.4.17` at `02b0d6a44d220c9b9ac4d8ea751dba81bda6bad2` in
+`codebutler/scriptc`, built the way `calc/README.md` builds its compiler (macOS arm64,
+Homebrew `llvm@22`, Node 24 or later, pnpm 11.1.3; without a global pnpm,
+`bunx pnpm@11.1.3` in its place works). From the repository root:
 
 ```sh
-SCRIPTC=/path/to/scriptc-cli node scripts/native/scriptc/probes/real-files/build.mjs /tmp/real-files --run
+work=$(mktemp -d)
+compiler="$work/scriptc-src"
+export LLVM_BIN="$(brew --prefix llvm@22)/bin"
+export PATH="$LLVM_BIN:$PATH"
+git clone --branch integrate-upstream-0.4.17 https://github.com/codebutler/scriptc.git "$compiler"
+git -C "$compiler" checkout --detach 02b0d6a44d220c9b9ac4d8ea751dba81bda6bad2
+(
+  cd "$compiler" &&
+  pnpm install --frozen-lockfile &&
+  pnpm --filter @scriptc/compiler run build &&
+  pnpm --filter scriptc run build &&
+  CC="$LLVM_BIN/clang" node packages/runtime-darwin-arm64/scripts/build.mjs &&
+  node packages/llvm-darwin-arm64/scripts/build.mjs
+)
+printf '#!/bin/sh\nexec node "%s/packages/cli/dist/main.js" "$@"\n' "$compiler" > "$work/scriptc"
+chmod +x "$work/scriptc"
+SCRIPTC="$work/scriptc" node scripts/native/scriptc/probes/real-files/build.mjs "$work/real-files" --run
 ```
 
-`bun scripts/native/scriptc/probes/run.mjs real-files` does the same, and uses the pinned
-toolchain when `$SCRIPTC` is unset.
+`$SCRIPTC` overrides the pinned toolchain here as in `standalone/build.ts`. The pinned
+`SCRIPTC_REF` cannot build the probe (below), so `bun scripts/native/scriptc/probes/run.mjs
+real-files` passes only with `$SCRIPTC` set.
 
 ## Results: macOS arm64, 2026-12-02
 
-- **ScriptC 0.4.17** (`codebutler/scriptc` integrate-0.4.17 `02b0d6a44d`, a local build
-  outside this repository): builds. The executable links only `/usr/lib/libsqlite3.dylib`
-  and `libSystem`. Its output is identical to Bun 1.4.2's, and the cross-runtime pass
-  agrees in both directions.
+- **ScriptC 0.4.17** (`02b0d6a44d`, above): a fresh clone built with the steps above
+  (Node 26.13.1, `bunx pnpm@11.1.3`; 184 s) builds the probe and passes `--run`. The
+  executable links only `/usr/lib/libsqlite3.dylib` and `libSystem`. Its output is
+  identical to Bun 1.4.2's, the cross-runtime pass agrees in both directions, and
+  neither runtime blocks on or holds a FIFO.
 - **The pinned probe toolchain** (`SCRIPTC_REF` `e4723960`) refuses the backend at type
   checking: `BlobPart` is undeclared in `open-write.ts` and `vfs-instance.ts`.
 - **Lowering fixes this probe required** in the shared code. The packaged app imports the
@@ -61,7 +90,18 @@ toolchain when `$SCRIPTC` is unset.
   - `fs.watch` is wrapped in one concrete signature with literal options, and returns a
     record rather than an `FSWatcher`;
   - `fs.promises.mkdir` is called with a literal `recursive`;
-  - `open()` uses a string flag.
-- **Not covered:** the packaged launcher (`shell/platforms/macos-app/launch.ts`) itself.
-  A full packaged build also needs the static Skia/SDL/Yoga archives and an ICU runtime
-  pack for the current head (`calc/README.md`), and none were available here.
+  - a file is opened to hold it with `openSync` and numeric flags, because ScriptC's
+    `fs/promises` `open` takes only string flags. A Bun host keeps an async open
+    (`bunOpenHeld`).
+- **Not covered: the packaged launcher** (`shell/platforms/macos-app/launch.ts`) itself.
+  No packaged app was built because the generated packaged Text entry does not compile.
+  With 0.4.17 it reaches the compile phase and fails with 578 errors in 94 files. 96% of
+  its 96,575 statements lower. None is in the real-file backend, its records or the
+  native bindings, but 86 are in `vfs-instance.ts`, the Files service above them
+  (`Promise.finally`, `then` as a value, nested generic functions). On `main` it
+  stops earlier, at preflight, on three `MessageEvent<unknown>` annotations this branch
+  removes. The pinned toolchain stops at preflight on DOM names (`pdf-export.ts`,
+  `webrtc-host.ts`, the bundled `bidi-worker.mjs`). The graphics inputs are not what
+  stopped it: a verified Skia cache for the pinned `e2def78f` and a static SDL 3.4.16
+  were on hand. A shared SDL and Yoga would still have to be built
+  (`calc/README.md`).

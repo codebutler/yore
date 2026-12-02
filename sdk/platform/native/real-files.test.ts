@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { fstatSync, unlinkSync } from "node:fs";
 import {
   chmod,
   link,
@@ -15,7 +17,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bunRealFileOperations } from "./real-files.ts";
+import { bunRealFileOperations, openHeld } from "./real-files.ts";
+import { bunOpenHeld } from "./real-file-holds.ts";
 import { macInodePath } from "./macos/inode-path.ts";
 import { bindRealFileOperations, realFileOperations } from "../real-files.ts";
 
@@ -191,4 +194,50 @@ test("a watch that fails after it starts warns, closes and does not crash", () =
   } finally {
     warn.mockRestore();
   }
+});
+
+// Holding a file: both openers are non-blocking and keep only a descriptor
+// that is a regular file, so a FIFO at the path (even one swapped in after
+// the path was checked) is never a hang and never held.
+for (const [name, opener] of [
+  ["openHeld", openHeld],
+  ["bunOpenHeld", bunOpenHeld],
+] as const) {
+  test(`${name} opens a FIFO without blocking and does not hold it`, async () => {
+    const fifo = join(root, "pipe");
+    execFileSync("mkfifo", [fifo]);
+    expect(await opener(fifo)).toBeNull();
+  });
+
+  test(`${name} holds a regular file and nothing else`, async () => {
+    const path = join(root, "a.txt");
+    await writeFile(path, "a");
+    const held = await opener(path);
+    expect(held).not.toBeNull();
+    expect(fstatSync(held?.fd ?? -1).nlink).toBe(1);
+    unlinkSync(path);
+    expect(fstatSync(held?.fd ?? -1).nlink).toBe(0);
+    held?.close();
+    expect(await opener(root)).toBeNull();
+    expect(await opener(join(root, "missing"))).toBeNull();
+  });
+}
+
+test("a hold is the opener's descriptor, and a FIFO is never held", async () => {
+  const fifo = join(root, "pipe");
+  execFileSync("mkfifo", [fifo]);
+  for (const opener of [openHeld, bunOpenHeld]) {
+    const files = bunRealFileOperations(macInodePath, { openHeld: opener });
+    expect(await files.hold?.(fifo)).toBeNull();
+    const path = join(root, "b.txt");
+    await writeFile(path, "b");
+    const hold = await files.hold?.(path);
+    expect(hold?.stat()?.links).toBe(1);
+    hold?.close();
+    expect(hold?.stat()).toBeNull();
+  }
+  // An opener that refuses (the file was swapped for a FIFO after the
+  // check) leaves nothing held.
+  const refusing = bunRealFileOperations(macInodePath, { openHeld: () => Promise.resolve(null) });
+  expect(await refusing.hold?.(join(root, "b.txt"))).toBeNull();
 });

@@ -11,6 +11,7 @@ import {
 import { createStaticNativeSkia } from "../../../scripts/native/scriptc/skia/bindings.ts";
 import { nativeYogaEngine } from "../../../scripts/native/scriptc/yoga/engine.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
+import { openHeld } from "../../../sdk/platform/native/real-files.ts";
 import { runPackagedAppOn } from "./run.ts";
 import type { SingleAppBinding } from "./runtime.ts";
 
@@ -31,6 +32,7 @@ export async function runPackagedApp(
       sqlite: scriptcSqliteFileHost,
       attributes: scriptcRealFileAttributes(),
       inodePath: scriptcInodePath,
+      openHeld,
     },
     bindings,
   );

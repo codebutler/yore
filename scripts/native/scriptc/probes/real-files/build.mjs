@@ -88,5 +88,18 @@ if (process.argv.includes("--run")) {
     process.stdout.write(report);
     if (/ false$/m.test(report)) throw new Error("The two runtimes disagree on a document");
   }
+  // Holding a FIFO: each runtime's opener returns at once and holds nothing.
+  const fifoDir = mkdtempSync(join(out, "fifo-"));
+  execFileSync("mkfifo", [join(fifoDir, "pipe")]);
+  for (const runtime of [bun, native]) {
+    const report = execFileSync(runtime.command, [...runtime.args, "fifo", fifoDir], {
+      cwd: probe,
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    process.stdout.write(report.replace(/^(?=.)/gm, `${runtime.label} `));
+    if (report !== "fifo opener null\nfifo hold null\n")
+      throw new Error(`${runtime.label} held a FIFO or could not open one`);
+  }
 }
 console.log(executable);

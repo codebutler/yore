@@ -38,6 +38,10 @@ export interface LayerValues {
   editionRail: boolean;
   /** The history disc's layers (drawn only on a year's map). */
   rail: boolean;
+  japanRail: boolean;
+  japanStations: boolean;
+  japanExpressways: boolean;
+  japanMunicipalities: boolean;
   canals: boolean;
   steamboats: boolean;
   historicCounties: boolean;
@@ -74,6 +78,10 @@ export const DEFAULT_LAYERS: Readonly<LayerValues> = Object.freeze({
   terrainOpacity: 0.6,
   editionRail: true,
   rail: true,
+  japanRail: true,
+  japanStations: true,
+  japanExpressways: true,
+  japanMunicipalities: true,
   canals: true,
   steamboats: true,
   historicCounties: true,
@@ -98,6 +106,10 @@ const SWITCHES = [
   "scaleBar",
   "editionRail",
   "rail",
+  "japanRail",
+  "japanStations",
+  "japanExpressways",
+  "japanMunicipalities",
   "canals",
   "steamboats",
   "historicCounties",
@@ -147,6 +159,10 @@ export function createLayerVisibility(store?: LayerStore): LayerVisibility {
     terrainOpacity: signal(v.terrainOpacity),
     editionRail: signal(v.editionRail),
     rail: signal(v.rail),
+    japanRail: signal(v.japanRail),
+    japanStations: signal(v.japanStations),
+    japanExpressways: signal(v.japanExpressways),
+    japanMunicipalities: signal(v.japanMunicipalities),
     canals: signal(v.canals),
     steamboats: signal(v.steamboats),
     historicCounties: signal(v.historicCounties),
@@ -176,6 +192,10 @@ export function layerValues(layers: LayerVisibility): LayerValues {
     terrainOpacity: layers.terrainOpacity.get(),
     editionRail: layers.editionRail.get(),
     rail: layers.rail.get(),
+    japanRail: layers.japanRail.get(),
+    japanStations: layers.japanStations.get(),
+    japanExpressways: layers.japanExpressways.get(),
+    japanMunicipalities: layers.japanMunicipalities.get(),
     canals: layers.canals.get(),
     steamboats: layers.steamboats.get(),
     historicCounties: layers.historicCounties.get(),
@@ -259,6 +279,8 @@ export function formatBytes(bytes: number): string {
 /** What the panel knows about a disc: the package's state and size, and,
  *  once read off an installed disc, whether it has routing data. */
 export interface DiscStatus {
+  /** Layers recorded by the locally mounted history disc. */
+  historyLayers?: readonly string[];
   /** "missing", "current", "stale" or "unavailable" (`packages()`). */
   state: string;
   bytes: number;

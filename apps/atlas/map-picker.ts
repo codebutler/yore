@@ -114,11 +114,20 @@ export function mapEntries(
       label: m.mapLabel ?? yearLabel(m.year, shown.region),
     }));
   });
-  const history = (shown.region ? [] : HISTORY_YEARS).map((y) => year(y));
+  const japan = shown.region === "world" && ready(status("atlas-japan-history"));
+  const historyYears = japan
+    ? [1920, 1950, 1955, 1960, 1965, 1970, 1975, 1980, 1995, 2000]
+    : shown.region
+      ? []
+      : HISTORY_YEARS;
+  const history = historyYears.map((y) => year(y));
   if (shown.map === "year" && !regional.some((e) => e.year === shown.year)) {
     const extra = year(shown.year);
     const list = shown.year < (regional[0]?.year ?? YEAR_MAX) ? history : editions;
-    if (!list.some((r) => r.value === extra.value)) {
+    if (
+      !history.some((r) => r.value === extra.value) &&
+      !editions.some((r) => r.value === extra.value)
+    ) {
       const at = list.findIndex((r) => Number(r.value.slice(2)) > shown.year);
       list.splice(at < 0 ? list.length : at, 0, extra);
     }
@@ -127,6 +136,7 @@ export function mapEntries(
     return [
       { header: `${REGIONS[shown.region].label} road maps by year` },
       ...editions,
+      ...(japan ? [{ header: "Japan history" }] : []),
       ...history,
     ];
   const detailedIcon = rowIcon(detailed);

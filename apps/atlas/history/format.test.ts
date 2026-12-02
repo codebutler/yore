@@ -388,7 +388,7 @@ describe("historyPlan", () => {
   test("z5: level 0, every layer in HISTORY_LAYERS order, no dots", () => {
     expect(historyPlan(5, all)).toEqual({
       level: 0,
-      layers: ["rail", "canal", "steamboat", "county", "interstate"],
+      layers: ["rail", "canal", "steamboat", "county", "interstate", "shinkansen"],
       placeDots: false,
       placeLabels: false,
     });

@@ -731,3 +731,9 @@ be had:
 **2005 First Edition.** The 2005 First Edition survives only in a research archive that needs an account.
 
 **Before 1980.** No street map of the country exists in a form Atlas can read.
+
+## Japan history
+
+Select **World** in Layers and check **Japan history** in Map Features to install the historical municipal boundaries. Choose a timeline year to draw that survey. For an owner-built transport or combined disc, import the ISO into Filer and double-click it to mount **Atlas Japan**. Atlas uses that disc until you eject it. The layer list reflects the mounted disc. A combined disc offers independent switches for passenger rail, station dots, expressways and municipal boundaries. Zoom in for stations. The heavier railway stroke marks a Shinkansen line. The Tōkaidō Shinkansen first appears in 1964.
+
+The MLIT 2022 transport survey covers passenger rail from 1950 and expressways through 2022. The boundary layer follows the latest available historical survey from 1920 through 2023. VMap0 supplies its separate World road edition from the 1985 timeline position. Earlier years show historical overlays on the worldwide land backdrop. For a transport-only comparison, clear the road edition's roads and railways.

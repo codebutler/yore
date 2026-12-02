@@ -41,7 +41,9 @@ export function historyDrawYear(
   choice: { map: string; year: number; region?: string },
   playYear: number | null,
 ): number | null {
-  return choice.map === "year" && !choice.region ? (playYear ?? choice.year) : null;
+  return choice.map === "year" && (!choice.region || choice.region === "world")
+    ? (playYear ?? choice.year)
+    : null;
 }
 
 /** Said wherever a year past the railroad data is shown (the card, the legend). */

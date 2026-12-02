@@ -222,6 +222,10 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
         terrainOpacity: L.terrainOpacity.get(),
         editionRail: L.editionRail.get(),
         rail: L.rail.get(),
+        japanRail: L.japanRail.get(),
+        japanStations: L.japanStations.get(),
+        japanExpressways: L.japanExpressways.get(),
+        japanMunicipalities: L.japanMunicipalities.get(),
         canals: L.canals.get(),
         steamboats: L.steamboats.get(),
         historicCounties: L.historicCounties.get(),
@@ -237,6 +241,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       overlays: {
         "atlas-terrain": overlay("atlas-terrain"),
         "atlas-hydro": overlay("atlas-hydro"),
+        "atlas-japan-history": overlay("atlas-japan-history"),
         "atlas-history": overlay("atlas-history"),
         "atlas-places": overlay("atlas-places"),
         "atlas-businesses": overlay("atlas-businesses"),

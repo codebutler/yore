@@ -28,6 +28,7 @@ export type SwitchKey = Exclude<keyof LayerValues, "cityLabels" | "terrainOpacit
 export type DiscId =
   | "atlas-terrain"
   | "atlas-hydro"
+  | "atlas-japan-history"
   | "atlas-history"
   | "atlas-places"
   | "atlas-businesses";
@@ -36,6 +37,7 @@ export type DiscId =
 const DISC_LEAVES: Readonly<Record<DiscId, readonly SwitchKey[]>> = {
   "atlas-terrain": [],
   "atlas-hydro": [],
+  "atlas-japan-history": ["japanRail", "japanStations", "japanExpressways", "japanMunicipalities"],
   "atlas-history": [
     "rail",
     "canals",
@@ -98,6 +100,7 @@ export const DEFAULT_OPEN: readonly string[] = [GROUP.roads, "atlas-places"];
 const DISC_NAMES: Readonly<Record<DiscId, string>> = {
   "atlas-terrain": "Terrain",
   "atlas-hydro": "US hydrography",
+  "atlas-japan-history": "Japan history",
   "atlas-history": "History",
   "atlas-places": "Places of Interest",
   "atlas-businesses": "Businesses",
@@ -310,6 +313,28 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
     );
   }
 
+  if (input.region === "world") {
+    const jp = o["atlas-japan-history"];
+    rows.push(
+      installed(jp.status)
+        ? group(
+            "atlas-japan-history",
+            "Japan history",
+            (
+              [
+                ["rail", "japanRail", "Passenger rail"],
+                ["station", "japanStations", "Stations"],
+                ["interstate", "japanExpressways", "Expressways"],
+                ["county", "japanMunicipalities", "Municipal boundaries"],
+              ] as const
+            )
+              .filter(([layer]) => jp.status?.historyLayers?.includes(layer))
+              .map(([, key, label]) => leaf(input, key, { label, on: discOn(input, key) })),
+            "MLIT National Land Numerical Information, historical snapshots.",
+          )
+        : discRow("atlas-japan-history", jp.status),
+    );
+  }
   const terrain = o["atlas-terrain"];
   rows.push(
     installed(terrain.status)
@@ -431,10 +456,9 @@ export function applyCheck(
     const leaves = DISC_LEAVES[disc];
     if (checked) {
       // An overlay that was off shows only what was just checked.
-      if (!on)
-        for (const k of leaves)
-          if (!disabled.has(k)) set[k] = keys.includes(k);
-          else for (const k of keys) set[k] = true;
+      if (!on) {
+        for (const k of leaves) if (!disabled.has(k)) set[k] = keys.includes(k);
+      } else for (const k of keys) set[k] = true;
       if (!on) overlays.set(disc, true);
     } else {
       // The overlay stays attached (Find and the place cards read it).

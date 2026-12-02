@@ -52,6 +52,20 @@
     <content type="text/markdown" src="2026-12-01-files-that-die-when-renamed.md"/>
   </entry>
   <entry>
+    <title>The year the Tōkaidō line appears</title>
+    <id>2026-12-01-atlas-japan-history</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-atlas-japan-history.md"/>
+    <published>2026-12-01T16:57:00Z</published>
+    <updated>2026-12-01T16:57:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="gis"/>
+    <category term="japan"/>
+    <summary>Why a railway&#39;s opening year, a municipal survey date and a map disc&#39;s edition need three different clocks.</summary>
+    <link rel="related" href="paseo://agent/574d983a-2279-4398-9991-b61edc2a89ce" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-atlas-japan-history.md"/>
+  </entry>
+  <entry>
     <title>Which Lambert puts Marseille in Marseille?</title>
     <id>2026-12-01-atlas-france-lambert</id>
     <link rel="alternate" type="text/markdown" href="2026-12-01-atlas-france-lambert.md"/>

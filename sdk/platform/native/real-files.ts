@@ -1,7 +1,7 @@
 // The real filesystem over Bun's `node:fs`: portable to any host Bun runs on.
 // Only resolving an inode to its path is per-host (macOS: `/.vol`), so the
 // root composing this passes it in.
-import { watch as watchPath, type FSWatcher } from "node:fs";
+import { fstatSync, watch as watchPath, type FSWatcher } from "node:fs";
 import {
   access,
   appendFile,
@@ -10,6 +10,7 @@ import {
   copyFile,
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   realpath,
@@ -27,10 +28,18 @@ import { basename, dirname, join } from "node:path";
 import {
   REAL_WRITE_TEMP_PREFIX,
   type RealFileAttributes,
+  type RealFileHold,
   type RealFileOperations,
   type RealStat,
 } from "../real-files.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+
+// macOS keeps every file's birth time (st_birthtime); on Linux Bun reads it
+// with statx where the filesystem keeps one (ext4, btrfs, xfs, tmpfs), and a
+// filesystem that keeps none reports 0, which is left out. Elsewhere
+// `node:fs` may report the change time in its place, which a metadata write
+// moves, so no birth time is reported.
+const BIRTH_TIMES = process.platform === "darwin" || process.platform === "linux";
 
 function realStat(info: Stats): RealStat {
   return {
@@ -39,6 +48,7 @@ function realStat(info: Stats): RealStat {
     modifiedAt: info.mtimeMs,
     device: info.dev,
     inode: info.ino,
+    ...(BIRTH_TIMES && info.birthtimeMs > 0 ? { createdAt: info.birthtimeMs } : {}),
   };
 }
 
@@ -134,9 +144,9 @@ export function bunRealFileOperations(
           // (chown first: it may clear set-id bits the chmod restores.)
           await chown(temp, before.uid, before.gid).catch(() => undefined);
           await chmod(temp, before.mode & 0o7777);
-          // The document keeps its Yore attributes (its identity among
-          // them) across the replacement. A failure stops the save: the
-          // original stays, rather than losing them silently.
+          // The document keeps its Yore attributes across the
+          // replacement. A failure stops the save: the original stays,
+          // rather than losing them silently.
           if (attributes) await copyYoreAttributes(attributes, target, temp);
         }
         await rename(temp, target);
@@ -161,6 +171,30 @@ export function bunRealFileOperations(
       const info = await stat(path);
       if (info.isDirectory()) await rmdir(path);
       else await unlink(path);
+    },
+    async hold(path): Promise<RealFileHold | null> {
+      const info = await stat(path).catch(() => null);
+      if (!info?.isFile()) return null;
+      // Non-blocking: a FIFO swapped in after the stat must not hang the open.
+      const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => null);
+      if (!handle) return null;
+      let closed = false;
+      return {
+        stat() {
+          if (closed) return null;
+          try {
+            const now = fstatSync(handle.fd);
+            return { ...realStat(now), links: now.nlink };
+          } catch {
+            return null;
+          }
+        },
+        close() {
+          if (closed) return;
+          closed = true;
+          void handle.close().catch(() => undefined);
+        },
+      };
     },
     pathOfInode: inodePath,
     async isWritable(path) {

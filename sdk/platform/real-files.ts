@@ -19,6 +19,19 @@ export interface RealStat {
   /** The device it is on. With `inode` it names the file across renames. */
   readonly device: number;
   readonly inode: number;
+  /** When the file was created (ms since 1970), where the host reports it
+   *  reliably; absent elsewhere. With `device` and `inode` it tells a file
+   *  from a later one given the same inode number. */
+  readonly createdAt?: number;
+}
+
+/** A file kept open. While it is held no other file can have its inode
+ *  number, and it says whether the file is still linked (a deleted or
+ *  replaced file is not). */
+export interface RealFileHold {
+  /** The held file now, with its link count; null once closed. */
+  stat(): (RealStat & { readonly links: number }) | null;
+  close(): void;
 }
 
 /** Whether a volume keeps Yore attributes on its files. `unknown`: no probe
@@ -73,6 +86,9 @@ export interface RealFileOperations {
   copy(from: string, to: string): Promise<void>;
   /** Removes a file or an empty folder. */
   remove(path: string): Promise<void>;
+  /** Opens the regular file at `path` to hold it (see RealFileHold); null
+   *  when it is not one or cannot be opened. */
+  hold?(path: string): Promise<RealFileHold | null>;
   /** Where the inode is now, or null when it has no path. */
   pathOfInode(device: number, inode: number): Promise<string | null>;
   isWritable(path: string): Promise<boolean>;

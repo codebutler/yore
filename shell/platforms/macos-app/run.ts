@@ -13,6 +13,10 @@ import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.t
 import { macInodePath } from "../../../sdk/platform/native/macos/inode-path.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
+import {
+  createSqliteRealFileRecords,
+  type RealFileRecords,
+} from "../../../sdk/system/files/internal/real-file-records.ts";
 import { nodeWorker } from "../../../scripts/native/node-worker.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import type { SingleAppBinding } from "./runtime.ts";
@@ -40,7 +44,7 @@ export async function runPackagedAppOn(
   const appDataRoot = join(homedir(), "Library", "Application Support", "Yore");
   const opened = openPackagedStorage(appDataRoot, pkg.initialApp, platform);
   try {
-    const { storage, identity } = opened;
+    const { storage, identity, files } = opened;
     const unbind = bindMacosAppPlatform(storage, bunRealFileOperations(macInodePath), identity);
     try {
       const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
@@ -52,7 +56,7 @@ export async function runPackagedAppOn(
             native,
             platform.layout,
             (path) => platform.readAsset(path),
-            appDataRoot,
+            { appDataRoot, records: files },
             bindings,
           );
         } finally {
@@ -70,8 +74,11 @@ export async function runPackagedAppOn(
 }
 
 /** The packaged app's storage: the system preferences and identity every
- *  app shares (`Yore/settings.sqlite3`, `Yore/identity.sqlite3`), and the
- *  app's own preferences in its launcher profile, `Yore/Profiles/<app id>/`.
+ *  app shares (`Yore/settings.sqlite3`, `Yore/identity.sqlite3`), the
+ *  records of real files every app shares (`Yore/files.sqlite3`: documents'
+ *  ids across saves, and display fields where a volume keeps no attributes),
+ *  and the app's own preferences in its launcher profile,
+ *  `Yore/Profiles/<app id>/`.
  *  The profile is kept out of the app's data folder (`Yore/<app id>/`, the
  *  files' `appDataFolder`), which holds only what the app itself stores. */
 export function openPackagedStorage(
@@ -82,6 +89,13 @@ export function openPackagedStorage(
   const profile = join(appDataRoot, "Profiles", appId);
   mkdirSync(profile, { recursive: true });
   const shared = openSharedYoreStore(appDataRoot, platform.sqlite);
+  let files: RealFileRecords;
+  try {
+    files = createSqliteRealFileRecords(join(appDataRoot, "files.sqlite3"), platform.sqlite);
+  } catch (error) {
+    shared.dispose();
+    throw error;
+  }
   try {
     const own = platform.storage(profile);
     try {
@@ -89,12 +103,17 @@ export function openPackagedStorage(
       return {
         storage,
         identity: shared.identity,
+        files,
         dispose() {
           try {
             storage.dispose();
             own.dispose();
           } finally {
-            shared.dispose();
+            try {
+              files.close();
+            } finally {
+              shared.dispose();
+            }
           }
         },
       };
@@ -103,7 +122,11 @@ export function openPackagedStorage(
       throw error;
     }
   } catch (error) {
-    shared.dispose();
+    try {
+      files.close();
+    } finally {
+      shared.dispose();
+    }
     throw error;
   }
 }

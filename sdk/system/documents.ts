@@ -52,10 +52,14 @@ import { getProc, maybeQuit } from "./apps.ts";
 import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
-import { buildExportMenuItem } from "./documents/internal/doc-export.ts";
+import {
+  buildExportMenuItem,
+  exportFormatLabel,
+  runExport,
+} from "./documents/internal/doc-export.ts";
 import { prepareFileDragSnapshot } from "./files/internal/file-transfer.ts";
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
-import { notify } from "./notify.ts";
+import { notify, type Notification } from "./notify.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
   getWindowHistory,
@@ -63,12 +67,14 @@ import {
   isWindowDocumentEdited,
   onWindowHistoryChange,
   onWindowRevertChange,
+  applyWindowDocumentDirty,
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
   setWindowClosePrompt,
   setWindowCloseAction,
 } from "./windows/internal/window-policy-state.ts";
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
+import { saveFailureNotice } from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
@@ -1071,6 +1077,17 @@ export function installDocumentClose(
     return authorizeDocumentClose({
       draft: isDraftPath(documentCfg, path),
       edited: isWindowDocumentEdited(win),
+      unsaved: saveFailures.has(win),
+      confirmDiscard: async () =>
+        await confirmDialog(
+          `Your latest changes to “${win.label()}” are not saved. Close it without them?`,
+          {
+            parent: win,
+            title: "Unsaved changes",
+            okLabel: "Close Without Saving",
+            cancelLabel: "Cancel",
+          },
+        ),
       confirmDelete: async () =>
         await confirmDialog("Delete this draft?", {
           parent: win,
@@ -1137,7 +1154,8 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
     // A window leaving its desktop is done with its file: its draft may be
     // on its way to the Trash, which is no recent document.
     if (!windowSystem(win).onDesktop()) return;
-    const dirty = isDraftPath(documentCfg, path) && isWindowDocumentEdited(win);
+    const dirty =
+      (isDraftPath(documentCfg, path) && isWindowDocumentEdited(win)) || saveFailures.has(win);
     setWindowDirty(win, dirty);
     noteRecent(documentCfg, path);
   };
@@ -1159,7 +1177,7 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
     onGone: () => {
       if (active) {
         revision++;
-        setWindowDirty(win, false);
+        setWindowDirty(win, saveFailures.has(win));
       }
     },
   });
@@ -1169,6 +1187,55 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
     unfollow();
     setWindowDocumentDirtyApplier(win, null);
   });
+}
+
+// ── Saves that fail ──────────────────────────────────────────────────
+// A document window whose save failed holds edits its file does not: the
+// file was removed or replaced outside Yore (the document's id names
+// nothing now, so a save by it is refused rather than written over the
+// other file), or it cannot be written. The window keeps the edits — its
+// editor is untouched — says so once, offers to write them to a new file
+// through Export, and asks before it closes, until a save succeeds again.
+const saveFailures = new WeakMap<DocWin, Notification | null>();
+
+/** Reports that the window's latest edits could not be saved. Shown once
+ *  until `documentSaved`; later failures are quiet. */
+export function documentSaveFailed(win: DocWin, error: unknown): void {
+  if (saveFailures.has(win) || win.isClosed()) return;
+  saveFailures.set(win, null);
+  setWindowDirty(win, true);
+  const cfg = windowCfgs.get(win);
+  const recovery = cfg?.exporter?.recovery;
+  const notice = saveFailureNotice(
+    win.label(),
+    cfg?.appLabel ?? "Document",
+    error,
+    recovery,
+    recovery ? exportFormatLabel(recovery.format) : undefined,
+  );
+  const shown = notify(
+    notice.text,
+    { title: notice.title, timeout: 0, ...(notice.action ? { actions: [notice.action] } : {}) },
+    () => {
+      if (cfg && recovery) void runExport(win, cfg, recovery.format);
+    },
+  );
+  if (saveFailures.has(win)) saveFailures.set(win, shown);
+}
+
+/** The window's save succeeded: a failure reported earlier is over. */
+export function documentSaved(win: DocWin): void {
+  if (!saveFailures.has(win)) return;
+  saveFailures.get(win)?.dismiss();
+  saveFailures.delete(win);
+  void applyWindowDocumentDirty(win)?.catch((error: unknown) => {
+    console.warn("[document] dirty state failed:", error);
+  });
+}
+
+/** Whether the window holds edits a failed save left unsaved. */
+export function documentSaveFailing(win: DocWin): boolean {
+  return saveFailures.has(win);
 }
 
 const RECENTS_LIMIT = 10;

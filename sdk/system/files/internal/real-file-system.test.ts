@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
-import { renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
-import type { RealFileOperations } from "../../../platform/real-files.ts";
+import type { RealFileOperations, RealStat } from "../../../platform/real-files.ts";
+import {
+  createMemoryRealFileRecords,
+  createSqliteRealFileRecords,
+  type RealFileRecords,
+} from "./real-file-records.ts";
+import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
 
@@ -186,7 +192,7 @@ test("an id survives the backend's own saves, which replace the inode", async ()
   const path = `${home}/Documents/doc.txt`;
   const id = (await fs.writeText(path, "one")).id;
   if (!id) throw new Error("no id");
-  expect(id).toMatch(/^real:\d+:\d+$/);
+  expect(id).toMatch(/^real:\d+:\d+(:\d+|-[a-z0-9]+)$/);
   await fs.writeById(id, { type: "note", body: "two" });
   await fs.writeText(path, "three");
   expect((await fs.stat(path))?.id).toBe(id);
@@ -197,17 +203,45 @@ test("an id survives the backend's own saves, which replace the inode", async ()
   expect(await fs.readText(path)).toBe("four");
 });
 
-test("a save right after another app's atomic save goes to the file, with no watcher", async () => {
+test("a file put over a document keeping its birth and modified times is still another file", async () => {
+  // An editor's atomic save that keeps the creation date looks the same as
+  // a restore from a backup or a file made within one tick of a coarse
+  // clock: the same name, length and times, another inode. No evidence
+  // says it is the document, so a stale save must not land on it.
+  for (const watched of [false, true]) {
+    const volume = fakeVolume();
+    const fs1 = session(createMemoryRealFileRecords(), volume.ops);
+    const path = `${home}/Documents/doc-${String(watched)}.txt`;
+    const id = (await fs1.writeText(path, "mine")).id ?? "";
+    const heard = watched ? replacementHeard(fs1, path, id) : null;
+    if (heard) await settle();
+    volume.replaceKeepingTimes(path, "THEM");
+    if (heard) {
+      expect(await heard.next).not.toBe(id);
+      expect(heard.gone()).toBe(false);
+    }
+    expect((await failure(() => fs1.writeById(id, { type: "note", body: "MINE" })))?.code).toBe(
+      "ENOENT",
+    );
+    expect(await readFile(path, "utf8")).toBe("THEM");
+    expect(await fs1.statById(id)).toBeNull();
+    expect((await fs1.stat(path))?.id).not.toBe(id);
+  }
+});
+
+test("an atomic save that does not keep the birth time leaves the id naming nothing", async () => {
+  // It cannot be told from a delete and an unrelated file made at the path:
+  // the file there is opened again by its path, with an id of its own.
   const path = `${home}/Documents/doc.txt`;
   const id = (await fs.writeText(path, "mine")).id ?? "";
-  // TextEdit-style save: a new inode renamed over the path. Nothing is
-  // watching, so no event re-points the id.
   writeFileSync(`${home}/Documents/.saving`, "theirs");
   renameSync(`${home}/Documents/.saving`, path);
-  await fs.writeById(id, { type: "note", body: "mine again" });
-  expect(await readFile(path, "utf8")).toBe("mine again");
-  expect((await fs.stat(path))?.id).toBe(id);
-  expect(await fs.pathFor(id)).toBe(path);
+  expect((await failure(() => fs.writeById(id, { type: "note", body: "stale" })))?.code).toBe(
+    "ENOENT",
+  );
+  expect(await readFile(path, "utf8")).toBe("theirs");
+  expect((await fs.stat(path))?.id).not.toBe(id);
+  expect(await fs.statById(id)).toBeNull();
 });
 
 test("rename, move, copy and remove act on the real files", async () => {
@@ -347,6 +381,28 @@ function reported<T>(listen: (report: (value: T) => void) => () => void): Promis
   });
 }
 
+/** Waits for the watcher to report a file at `path` under an id other than
+ *  `id`, noting whether `id` was ever reported gone. */
+function replacementHeard(host: FileSystemHost, path: string, id: string) {
+  let gone = false;
+  const unfollow = followById(host, id, {
+    onGone: () => {
+      gone = true;
+    },
+  });
+  listening.add(unfollow);
+  const next = reported<string>((report) => {
+    const watch = host.watch(dirname(path), (event) => {
+      const { path: at, id: other } = event as { path: string; id?: string };
+      if (at === path && other !== undefined && other !== id) report(other);
+    });
+    return () => {
+      watch.cancel();
+    };
+  });
+  return { next, gone: () => gone };
+}
+
 /** FSEvents starts listening asynchronously. */
 const settle = () => Bun.sleep(150);
 
@@ -424,23 +480,20 @@ test(
 );
 
 test(
-  "another app's atomic save (a new inode at the path) keeps the id",
+  "the watcher hears another app's atomic save as a new file: the old id names nothing, and is not reported gone",
   async () => {
+    // Something is still at the path, so an editor following the document
+    // keeps its window and text; only a save by the old id is refused.
     const path = `${home}/Documents/open.txt`;
     const id = (await fs.writeText(path, "mine")).id ?? "";
-    const changed = reported<string | undefined>((report) =>
-      followById(fs, id, {
-        onChange: (entry) => {
-          report((entry as { path?: string } | null)?.path);
-        },
-      }),
-    );
+    const heard = replacementHeard(fs, path, id);
     await settle();
     writeFileSync(`${home}/Documents/.saving`, "theirs");
     renameSync(`${home}/Documents/.saving`, path);
-    expect(await changed).toBe(path);
-    expect(await fs.pathFor(id)).toBe(path);
-    expect(await fs.readText((await fs.readById(id)).path ?? "")).toBe("theirs");
+    expect(await heard.next).not.toBe(id);
+    expect(heard.gone()).toBe(false);
+    expect(await fs.statById(id)).toBeNull();
+    expect((await fs.stat(path))?.id).not.toBe(id);
   },
   WATCH_TIMEOUT,
 );
@@ -752,6 +805,14 @@ test(
 );
 
 const yoreAttributes = bunRealFileAttributes();
+
+/** Real files with Yore attributes, as a Bun host binds them. */
+function withAttributeOps(attributes: NonNullable<typeof yoreAttributes>): RealFileOperations {
+  return {
+    ...bunRealFileOperations(scanInodePath(root), { attributes }),
+    homeDirectory: () => home,
+  };
+}
 (yoreAttributes ? test : test.skip)(
   "Yore-only fields live in a Yore attribute: kept across saves and renames, copied, removable",
   async () => {
@@ -797,3 +858,786 @@ const yoreAttributes = bunRealFileAttributes();
     expect(await attributes.list(renamed)).toEqual([]);
   },
 );
+
+// ── Persisted identity (#2558) ─────────────────────────────────────────
+
+/** A session of the backend over `records` (a new process, when the records
+ *  are a store another session wrote). */
+function session(
+  records: RealFileRecords,
+  ops: RealFileOperations = testOps(root, home),
+): FileSystemHost {
+  return createRealFileSystem({ ops, appDataRoot: appData, records });
+}
+
+/** Records that count their writes. */
+function countingRecords(records: RealFileRecords = createMemoryRealFileRecords()) {
+  const counted = {
+    ...records,
+    puts: 0,
+    put(record: Parameters<RealFileRecords["put"]>[0]) {
+      counted.puts += 1;
+      records.put(record);
+    },
+  };
+  return counted;
+}
+
+/** Real files whose stats report a birth time, from `born` by inode (1 when
+ *  it has none), so verification behaves the same on every host. */
+function bornOps(
+  base: RealFileOperations,
+  born: Map<number, number> = new Map(),
+  deviceShift = 0,
+): RealFileOperations {
+  const dress = (stat: RealStat): RealStat => ({
+    ...stat,
+    device: stat.device + deviceShift,
+    createdAt: born.get(stat.inode) ?? 1,
+  });
+  return {
+    ...base,
+    stat: async (path) => {
+      const stat = await base.stat(path);
+      return stat && dress(stat);
+    },
+    list: async (path) =>
+      (await base.list(path)).map((item) => ({ ...item, stat: dress(item.stat) })),
+    pathOfInode: (device, inode) => base.pathOfInode(device - deviceShift, inode),
+  };
+}
+
+/** TextEdit-style save from another app: a new inode renamed over the path. */
+function replaceOutside(path: string, text: string): void {
+  const temp = join(home, "Documents", `.outside-${String(Math.random()).slice(2)}`);
+  writeFileSync(temp, text);
+  renameSync(temp, path);
+}
+
+test("a saved document keeps its id in the next session", async () => {
+  const { ops } = fakeVolume();
+  const records = createMemoryRealFileRecords();
+  const path = `${home}/Documents/doc.txt`;
+  const first = session(records, ops);
+  const id = (await first.writeText(path, "one")).id ?? "";
+  await first.writeText(path, "two");
+  await first.writeById(id, { type: "note", body: "three" });
+  const next = session(records, ops);
+  expect((await next.stat(path))?.id).toBe(id);
+  expect(await next.pathFor(id)).toBe(path);
+  expect((await next.statById(id))?.body).toBe("three");
+  // A session that has not looked at the file finds it by id alone.
+  expect((await session(records, ops).readById(id)).path).toBe(path);
+});
+
+test("on a volume with no birth times a saved id lasts the session, never naming another file", async () => {
+  const { ops } = fakeVolume(false);
+  const records = createMemoryRealFileRecords();
+  const path = `${home}/Documents/doc.txt`;
+  const first = session(records, ops);
+  const id = (await first.writeText(path, "one")).id ?? "";
+  await first.writeText(path, "two");
+  expect(await first.pathFor(id)).toBe(path);
+  // The next session cannot be sure the file is the one the id was given to.
+  await expectStale(records, ops, id, path, "two");
+});
+
+test("a saved document renamed by another app is found by id in the next session", async () => {
+  const { ops } = fakeVolume();
+  const records = createMemoryRealFileRecords();
+  const first = session(records, ops);
+  const path = `${home}/Documents/doc.txt`;
+  const id = (await first.writeText(path, "one")).id ?? "";
+  await first.writeText(path, "two");
+  renameSync(path, `${home}/Documents/renamed.txt`);
+  const next = session(records, ops);
+  expect(await next.pathFor(id)).toBe(`${home}/Documents/renamed.txt`);
+  expect((await next.stat(`${home}/Documents/renamed.txt`))?.id).toBe(id);
+});
+
+test("a save cut short after its rename leaves the old id naming nothing, never another file", async () => {
+  const records = createMemoryRealFileRecords();
+  const base = fakeVolume().ops;
+  const path = `${home}/Documents/doc.txt`;
+  const id = (await session(records, base).writeText(path, "one")).id ?? "";
+  const dying = session(records, {
+    ...base,
+    write: async (at, bytes) => {
+      await base.write(at, bytes);
+      throw new Error("the app died here");
+    },
+  });
+  expect((await failure(() => dying.writeText(path, "two")))?.message).toBe("the app died here");
+  // Nothing says the file there is the document: it may be, but a new id is
+  // safe where a wrong one is not.
+  await expectStale(records, base, id, path, "two");
+});
+
+test("two sessions sharing records give a document one id through each other's saves", async () => {
+  const { ops } = fakeVolume();
+  const records = createMemoryRealFileRecords();
+  const path = `${home}/Documents/doc.txt`;
+  const a = session(records, ops);
+  const b = session(records, ops);
+  const id = (await a.writeText(path, "a1")).id ?? "";
+  expect((await b.stat(path))?.id).toBe(id);
+  await b.writeById(id, { type: "note", body: "b1" });
+  await a.writeById(id, { type: "note", body: "a2" });
+  await b.writeText(path, "b2");
+  expect((await a.stat(path))?.id).toBe(id);
+  expect((await b.statById(id))?.body).toBe("b2");
+  expect(await a.pathFor(id)).toBe(path);
+  expect(await session(records, ops).pathFor(id)).toBe(path);
+});
+
+test("two apps' processes, each with its own connection, agree on a document's id", async () => {
+  const connect = () =>
+    createSqliteRealFileRecords(join(appData, "files.sqlite3"), bunSqliteFileHost);
+  await mkdir(appData, { recursive: true });
+  const [textRecords, pageRecords] = [connect(), connect()];
+  try {
+    const path = `${home}/Documents/doc.txt`;
+    const { ops } = fakeVolume();
+    const text = session(textRecords, ops);
+    const page = session(pageRecords, ops);
+    const id = (await text.writeText(path, "1")).id ?? "";
+    for (let n = 2; n < 8; n++) {
+      const app = n % 2 ? text : page;
+      await app.writeById(id, { type: "note", body: String(n) });
+      expect((await (n % 2 ? page : text).stat(path))?.id).toBe(id);
+    }
+    const later = connect();
+    try {
+      expect((await session(later, ops).statById(id))?.body).toBe("7");
+    } finally {
+      later.close();
+    }
+  } finally {
+    textRecords.close();
+    pageRecords.close();
+  }
+});
+
+// The shipped combination: the host's own birth times, through SQLite.
+// (macOS reports them; elsewhere `bunRealFileOperations` reports none.)
+(process.platform === "darwin" ? test : test.skip)(
+  "a saved document keeps its id across sessions on the host's own birth times",
+  async () => {
+    await mkdir(appData, { recursive: true });
+    const connect = () =>
+      createSqliteRealFileRecords(join(appData, "files.sqlite3"), bunSqliteFileHost);
+    const path = `${home}/Documents/doc.txt`;
+    expect((await testOps(root, home).stat(home))?.createdAt).toBeGreaterThan(0);
+    const first = connect();
+    let id = "";
+    try {
+      const fs1 = session(first);
+      id = (await fs1.writeText(path, "one")).id ?? "";
+      await fs1.writeText(path, "two");
+      await fs1.writeById(id, { type: "note", body: "three" });
+    } finally {
+      first.close();
+    }
+    for (const where of [path, `${home}/Documents/renamed.txt`]) {
+      if (where !== path) renameSync(path, where);
+      const next = connect();
+      try {
+        const fs2 = session(next);
+        expect((await fs2.stat(where))?.id).toBe(id);
+        expect(await fs2.pathFor(id)).toBe(where);
+        expect((await session(next).statById(id))?.body).toBe("three");
+      } finally {
+        next.close();
+      }
+    }
+  },
+);
+
+test("a file with no birth time gets no id recorded, but keeps its display fields", async () => {
+  const records = countingRecords();
+  const fs1 = session(records, fakeVolume(false).ops);
+  const path = `${home}/Documents/n.txt`;
+  await fs1.writeText(path, "one");
+  await fs1.writeText(path, "two");
+  expect(records.puts).toBe(0);
+  await fs1.patch(path, { icon: "px-note" });
+  await fs1.writeText(path, "three");
+  expect(await fs1.stat(path)).toMatchObject({ icon: "px-note" });
+  expect(records.atPath(path).map((record) => record.id)).toEqual([null]);
+});
+
+test("a copy has an id of its own; a removed document's id names nothing", async () => {
+  const { ops } = fakeVolume();
+  const records = createMemoryRealFileRecords();
+  const fs1 = session(records, ops);
+  const docs = `${home}/Documents`;
+  const id = (await fs1.writeText(`${docs}/a.txt`, "a")).id ?? "";
+  await fs1.writeText(`${docs}/a.txt`, "saved");
+  const copy = (await fs1.copy(`${docs}/a.txt`, `${docs}/b.txt`)).id;
+  expect(copy).not.toBe(id);
+  expect((await session(records, ops).stat(`${docs}/b.txt`))?.id).not.toBe(id);
+  await fs1.remove(`${docs}/a.txt`);
+  expect(records.byId(id)).toBeNull();
+  expect(await fs1.statById(id)).toBeNull();
+  expect(await session(records, ops).statById(id)).toBeNull();
+  // A new file at its path is a new document.
+  const fresh = (await fs1.writeText(`${docs}/a.txt`, "new")).id;
+  expect(fresh).not.toBe(id);
+});
+
+test("a document moved over another replaces it: the other's id is gone", async () => {
+  const { ops } = fakeVolume();
+  const records = createMemoryRealFileRecords();
+  const fs1 = session(records, ops);
+  const docs = `${home}/Documents`;
+  const keep = (await fs1.writeText(`${docs}/keep.txt`, "k")).id ?? "";
+  await fs1.writeText(`${docs}/keep.txt`, "k2");
+  const lost = (await fs1.writeText(`${docs}/lost.txt`, "l")).id ?? "";
+  await fs1.writeText(`${docs}/lost.txt`, "l2");
+  await fs1.renameById(keep, { name: "lost.txt", overwrite: true });
+  const next = session(records, ops);
+  expect((await next.stat(`${docs}/lost.txt`))?.id).toBe(keep);
+  expect(await next.statById(lost)).toBeNull();
+});
+
+test("looking at files writes no records; only a save that replaces a file does", async () => {
+  const records = countingRecords();
+  const fs1 = session(records, fakeVolume().ops);
+  const docs = `${home}/Documents`;
+  for (const name of ["a.txt", "b.txt", "c.txt"]) writeFileSync(`${docs}/${name}`, name);
+  await fs1.list(docs);
+  for (const name of ["a.txt", "b.txt", "c.txt"]) await fs1.stat(`${docs}/${name}`);
+  await fs1.writeText(`${docs}/new.txt`, "new");
+  expect(records.puts).toBe(0);
+  await fs1.writeText(`${docs}/a.txt`, "saved");
+  expect(records.puts).toBeGreaterThan(0);
+});
+
+test("a later file given a removed or saved document's inode number gets an id of its own", async () => {
+  const volume = fakeVolume(false);
+  const records = createMemoryRealFileRecords();
+  const docs = `${home}/Documents`;
+  const fs1 = session(records, volume.ops);
+  const removed = (await fs1.writeText(`${docs}/a.txt`, "a")).id ?? "";
+  const inode = await volume.inodeOf(`${docs}/a.txt`);
+  const device = statSync(`${docs}/a.txt`).dev;
+  await fs1.remove(`${docs}/a.txt`);
+  volume.reuse(inode);
+  writeFileSync(`${docs}/stranger.txt`, "s");
+  expect((await fs1.stat(`${docs}/stranger.txt`))?.id).toBe(`${removed}~1`);
+  expect(await fs1.statById(removed)).toBeNull();
+  // Where birth times say when a file was made, the number alone is not its
+  // id: a later file never shares one.
+  const born = fakeVolume();
+  writeFileSync(`${docs}/later.txt`, "l");
+  const later = await born.inodeOf(`${docs}/later.txt`);
+  const laterId = (await session(records, born.ops).stat(`${docs}/later.txt`))?.id;
+  expect(laterId).toMatch(new RegExp(`^real:${String(device)}:${String(later)}:\\d+$`));
+  // A record left at the inode by a file born earlier gives it nothing.
+  records.put({
+    device,
+    inode: later,
+    createdAt: 7,
+    path: `${docs}/old-place.txt`,
+    id: "real:1:2",
+    fields: { icon: "px-evil" },
+  });
+  const fresh = await session(records, born.ops).stat(`${docs}/later.txt`);
+  expect(fresh?.id).toBe(laterId);
+  expect(fresh?.icon).toBeUndefined();
+  expect(await session(records, born.ops).pathFor("real:1:2")).toBeNull();
+});
+
+test("a document saved back onto its first inode number keeps its id", async () => {
+  // Hosts that give inode numbers out again may put a save's replacement at
+  // the number the document's id was made from.
+  for (const births of [false, true]) {
+    const volume = fakeVolume(births);
+    const records = createMemoryRealFileRecords();
+    const path = `${home}/Documents/doc-${String(births)}.txt`;
+    const fs1 = session(records, volume.ops);
+    const id = (await fs1.writeText(path, "one")).id ?? "";
+    const first = await volume.inodeOf(path);
+    await fs1.writeText(path, "two");
+    volume.reuse(first);
+    await fs1.writeById(id, { type: "note", body: "three" });
+    expect(await volume.inodeOf(path)).toBe(first);
+    expect((await fs1.stat(path))?.id).toBe(id);
+    expect(await fs1.pathFor(id)).toBe(path);
+    // With birth times the next session is sure of it too.
+    if (births) expect((await session(records, volume.ops).statById(id))?.body).toBe("three");
+  }
+});
+
+test("records that fail leave ids to the session and never fail a save or a read", async () => {
+  const broken = () => {
+    throw new Error("SQLITE_CORRUPT: database disk image is malformed");
+  };
+  const records: RealFileRecords = {
+    at: broken,
+    atPath: broken,
+    byId: broken,
+    put: broken,
+    remove: broken,
+    movePaths: broken,
+    close: broken,
+  };
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const fs1 = session(records);
+    const docs = `${home}/Documents`;
+    const id = (await fs1.writeText(`${docs}/doc.txt`, "one")).id ?? "";
+    await fs1.writeText(`${docs}/doc.txt`, "two");
+    await fs1.writeById(id, { type: "note", body: "three" });
+    expect((await fs1.stat(`${docs}/doc.txt`))?.id).toBe(id);
+    expect((await fs1.list(docs)).map((entry) => entry.id)).toContain(id);
+    await fs1.rename(`${docs}/doc.txt`, `${docs}/renamed.txt`);
+    expect((await fs1.statById(id))?.body).toBe("three");
+    await fs1.remove(`${docs}/renamed.txt`);
+    // Display fields that cannot be stored are an error, never a silent loss.
+    await fs1.writeText(`${docs}/n.txt`, "n");
+    expect(
+      (await failure(() => fs1.patch(`${docs}/n.txt`, { icon: "px-note" })))?.message,
+    ).toContain("SQLITE_CORRUPT");
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test("a remounted volume's documents keep their ids and fields", async () => {
+  const records = createMemoryRealFileRecords();
+  const path = `${home}/Documents/doc.txt`;
+  const before = session(records, bornOps(testOps(root, home)));
+  const id = (await before.writeText(path, "one")).id ?? "";
+  await before.writeText(path, "two");
+  await before.patch(path, { icon: "px-note" });
+  // The same volume, mounted again under another device number.
+  const after = session(records, bornOps(testOps(root, home), new Map(), 1));
+  expect(await after.pathFor(id)).toBe(path);
+  expect(await after.stat(path)).toMatchObject({ id, icon: "px-note" });
+});
+
+test("display fields on a volume without attributes live in the records", async () => {
+  const records = createMemoryRealFileRecords();
+  const docs = `${home}/Documents`;
+  const fs1 = session(records);
+  await fs1.writeText(`${docs}/n.txt`, "one");
+  expect(await fs1.patch(`${docs}/n.txt`, { icon: "px-note", x: 10, y: 20 })).toMatchObject({
+    icon: "px-note",
+    x: 10,
+    y: 20,
+  });
+  await fs1.writeText(`${docs}/n.txt`, "two");
+  await fs1.rename(`${docs}/n.txt`, `${docs}/m.txt`);
+  expect(await session(records).stat(`${docs}/m.txt`)).toMatchObject({ icon: "px-note", x: 10 });
+  await fs1.copy(`${docs}/m.txt`, `${docs}/c.txt`);
+  expect(await session(records).stat(`${docs}/c.txt`)).toMatchObject({ icon: "px-note", y: 20 });
+  await fs1.patch(`${docs}/c.txt`, { icon: null, x: null, y: null });
+  expect((await fs1.stat(`${docs}/c.txt`))?.icon).toBeUndefined();
+  await fs1.remove(`${docs}/m.txt`);
+  writeFileSync(`${docs}/m.txt`, "new");
+  expect((await session(records).stat(`${docs}/m.txt`))?.icon).toBeUndefined();
+});
+
+test("a volume that refuses attributes keeps the fields in the records", async () => {
+  const records = createMemoryRealFileRecords();
+  const refuse = () =>
+    Promise.reject(Object.assign(new Error("ENOTSUP: no attributes"), { code: "ENOTSUP" }));
+  const ops: RealFileOperations = {
+    ...fakeVolume().ops,
+    attributes: {
+      support: () => Promise.resolve("unsupported" as const),
+      get: refuse,
+      set: refuse,
+      remove: refuse,
+      list: refuse,
+    },
+  };
+  const fs1 = session(records, ops);
+  const path = `${home}/Documents/n.txt`;
+  const id = (await fs1.writeText(path, "one")).id ?? "";
+  await fs1.writeText(path, "two");
+  await fs1.patch(path, { icon: "px-note" });
+  expect(await session(records, ops).stat(path)).toMatchObject({ id, icon: "px-note" });
+});
+
+// ── Stale ids after a restart (#2621 review) ───────────────────────────
+
+/**
+ * A volume whose inode numbers and birth times the test decides, over the
+ * real files. Each new file is born when first seen (APFS never gives a
+ * number out twice); `reuse(n)` makes the next new file report inode number
+ * `n`, as a host that gives freed numbers out again would. `unlink` deletes a
+ * file outside the backend. `births: false` is a volume with no birth times.
+ */
+function fakeVolume(births = true) {
+  const base = testOps(root, home);
+  const reported = new Map<number, { inode: number; born: number }>();
+  let armed: number | null = null;
+  let clock = 1000;
+  const dress = (stat: RealStat): RealStat => {
+    let seen = reported.get(stat.inode);
+    if (!seen) {
+      seen = { inode: armed ?? stat.inode, born: clock++ };
+      armed = null;
+      reported.set(stat.inode, seen);
+    }
+    const { createdAt: _host, ...rest } = stat;
+    return births
+      ? { ...rest, inode: seen.inode, createdAt: seen.born }
+      : { ...rest, inode: seen.inode };
+  };
+  const realInode = async (path: string) => (await base.stat(path))?.inode;
+  const ops: RealFileOperations = {
+    ...base,
+    stat: async (path) => {
+      const found = await base.stat(path);
+      return found && dress(found);
+    },
+    list: async (path) =>
+      (await base.list(path)).map((item) => ({ ...item, stat: dress(item.stat) })),
+    pathOfInode: async (device, inode) => {
+      for (const [real, seen] of reported)
+        if (seen.inode === inode) {
+          const found = await base.pathOfInode(device, real);
+          if (found !== null) return found;
+        }
+      return null;
+    },
+    write: async (path, bytes) => {
+      const before = await realInode(path);
+      await base.write(path, bytes);
+      if (before !== undefined && before !== (await realInode(path))) reported.delete(before);
+    },
+    remove: async (path) => {
+      const before = await realInode(path);
+      await base.remove(path);
+      if (before !== undefined) reported.delete(before);
+    },
+    hold: async (path) => {
+      const hold = await base.hold?.(path);
+      if (!hold) return null;
+      return {
+        stat: () => {
+          const now = hold.stat();
+          if (!now) return null;
+          const seen = reported.get(now.inode);
+          const { createdAt: _host, ...rest } = now;
+          const inode = seen?.inode ?? now.inode;
+          return births && seen ? { ...rest, inode, createdAt: seen.born } : { ...rest, inode };
+        },
+        close: () => {
+          hold.close();
+        },
+      };
+    },
+  };
+  return {
+    ops,
+    reuse(inode: number) {
+      armed = inode;
+    },
+    unlink(path: string) {
+      const real = statSync(path).ino;
+      unlinkSync(path);
+      reported.delete(real);
+    },
+    /** A new file put over `path` keeping the old one's birth time and
+     *  modified time: an editor's atomic save that keeps the creation date,
+     *  a restore from a backup, or a coarse clock. */
+    replaceKeepingTimes(path: string, text: string) {
+      const old = statSync(path);
+      const born = reported.get(old.ino)?.born ?? clock++;
+      const temp = join(dirname(path), ".saving");
+      writeFileSync(temp, text);
+      utimesSync(temp, old.atime, old.mtime);
+      const real = statSync(temp).ino;
+      reported.set(real, { inode: real, born });
+      renameSync(temp, path);
+      reported.delete(old.ino);
+    },
+    async inodeOf(path: string) {
+      return (await ops.stat(path))?.inode ?? -1;
+    },
+  };
+}
+
+/** What a stale id must do in a new session: name nothing, refuse a write,
+ *  and leave the file now at `path` — `text` — alone, with an id of its own. */
+async function expectStale(
+  records: RealFileRecords,
+  ops: RealFileOperations,
+  id: string,
+  path: string,
+  text: string,
+) {
+  const next = session(records, ops);
+  expect(await next.statById(id)).toBeNull();
+  expect(await next.pathFor(id)).toBeNull();
+  const write = await failure(() => next.writeById(id, { type: "note", body: "stale" }));
+  expect(write?.code).toBe("ENOENT");
+  expect(await readFile(path, "utf8")).toBe(text);
+  expect((await next.stat(path))?.id).not.toBe(id);
+  expect(await next.statById(id)).toBeNull();
+  expect(await readFile(path, "utf8")).toBe(text);
+}
+
+for (const births of [true, false])
+  for (const reused of [false, true])
+    test(`a saved document deleted while no session ran names nothing (${reused ? "reused" : "new"} inode, ${births ? "" : "no "}birth times)`, async () => {
+      const volume = fakeVolume(births);
+      const records = createMemoryRealFileRecords();
+      const path = `${home}/Documents/doc.txt`;
+      const first = session(records, volume.ops);
+      const id = (await first.writeText(path, "mine 1")).id ?? "";
+      await first.writeText(path, "mine 2");
+      const inode = await volume.inodeOf(path);
+      // Deleted and an unrelated file made at its path, with no Yore app open.
+      volume.unlink(path);
+      volume.reuse(reused ? inode : inode + 1_000_000);
+      writeFileSync(path, "theirs");
+      expect(await volume.inodeOf(path)).toBe(reused ? inode : inode + 1_000_000);
+      await expectStale(records, volume.ops, id, path, "theirs");
+    });
+
+for (const births of [true, false])
+  test(`an id never saved names nothing once its file is gone (${births ? "" : "no "}birth times)`, async () => {
+    const volume = fakeVolume(births);
+    const records = createMemoryRealFileRecords();
+    const path = `${home}/Documents/doc.txt`;
+    const id = (await session(records, volume.ops).writeText(path, "mine")).id ?? "";
+    const inode = await volume.inodeOf(path);
+    volume.unlink(path);
+    volume.reuse(inode);
+    writeFileSync(`${home}/Documents/other.txt`, "theirs");
+    await expectStale(records, volume.ops, id, `${home}/Documents/other.txt`, "theirs");
+  });
+
+test("another app's save made while no session ran leaves the old id naming nothing", async () => {
+  const volume = fakeVolume();
+  const records = createMemoryRealFileRecords();
+  const path = `${home}/Documents/doc.txt`;
+  const first = session(records, volume.ops);
+  const id = (await first.writeText(path, "one")).id ?? "";
+  await first.writeText(path, "two");
+  replaceOutside(path, "theirs");
+  await expectStale(records, volume.ops, id, path, "theirs");
+});
+
+(yoreAttributes ? test : test.skip)(
+  "a copy or a forged id attribute is never the deleted document",
+  async () => {
+    const attributes = yoreAttributes;
+    if (!attributes) return;
+    const ops = withAttributeOps(attributes);
+    const records = createMemoryRealFileRecords();
+    const docs = `${home}/Documents`;
+    const first = session(records, ops);
+    const id = (await first.writeText(`${docs}/doc.txt`, "one")).id ?? "";
+    await first.writeText(`${docs}/doc.txt`, "two");
+    // Finder's Duplicate carries every attribute.
+    writeFileSync(`${docs}/copy.txt`, "copy");
+    for (const name of await attributes.list(`${docs}/doc.txt`)) {
+      const value = await attributes.get(`${docs}/doc.txt`, name);
+      if (value) await attributes.set(`${docs}/copy.txt`, name, value);
+    }
+    unlinkSync(`${docs}/doc.txt`);
+    await expectStale(records, ops, id, `${docs}/copy.txt`, "copy");
+    // A file made afterwards at the document's own path, claiming its id.
+    writeFileSync(`${docs}/doc.txt`, "forged");
+    await attributes.set(`${docs}/doc.txt`, "id", new TextEncoder().encode(id));
+    await expectStale(records, ops, id, `${docs}/doc.txt`, "forged");
+  },
+);
+
+// ── Stale ids within a session (#2621 review) ──────────────────────────
+
+for (const births of [true, false])
+  for (const reused of [false, true])
+    for (const watched of [false, true])
+      test(
+        `a tracked file deleted and remade by another app is not written by its old id (${reused ? "reused" : "new"} inode, ${births ? "" : "no "}birth times, ${watched ? "after" : "before"} the watcher)`,
+        async () => {
+          const volume = fakeVolume(births);
+          const fs1 = session(createMemoryRealFileRecords(), volume.ops);
+          const path = `${home}/Documents/doc.txt`;
+          const id = (await fs1.writeText(path, "mine 1")).id ?? "";
+          await fs1.writeText(path, "mine 2");
+          const inode = await volume.inodeOf(path);
+          const heard = watched ? replacementHeard(fs1, path, id) : null;
+          if (heard) await settle();
+          volume.unlink(path);
+          volume.reuse(reused ? inode : inode + 1_000_000);
+          writeFileSync(path, "theirs, longer");
+          if (heard) {
+            expect(await heard.next).not.toBe(id);
+            expect(heard.gone()).toBe(false);
+          }
+          const write = await failure(() => fs1.writeById(id, { type: "note", body: "stale" }));
+          expect(write?.code).toBe("ENOENT");
+          expect(await readFile(path, "utf8")).toBe("theirs, longer");
+          expect(await fs1.statById(id)).toBeNull();
+          expect((await fs1.stat(path))?.id).not.toBe(id);
+          expect(await fs1.statById(id)).toBeNull();
+        },
+        WATCH_TIMEOUT,
+      );
+
+for (const watched of [false, true])
+  test(
+    `with no birth times, a held file tells a remade file of the same length and times from the document (${watched ? "after" : "before"} the watcher)`,
+    async () => {
+      const volume = fakeVolume(false);
+      const fs1 = session(createMemoryRealFileRecords(), volume.ops);
+      const docs = `${home}/Documents`;
+      const id = (await fs1.writeText(`${docs}/doc.txt`, "mine")).id ?? "";
+      await fs1.writeById(id, { type: "note", body: "mine 2" });
+      // A rename and an edit in place keep the file: still held, still linked.
+      renameSync(`${docs}/doc.txt`, `${docs}/renamed.txt`);
+      expect(await fs1.pathFor(id)).toBe(`${docs}/renamed.txt`);
+      writeFileSync(`${docs}/renamed.txt`, "edit 2");
+      expect((await fs1.statById(id))?.body).toBe("edit 2");
+      await fs1.writeById(id, { type: "note", body: "mine 3" });
+      expect((await fs1.stat(`${docs}/renamed.txt`))?.id).toBe(id);
+      const heard = watched ? replacementHeard(fs1, `${docs}/renamed.txt`, id) : null;
+      if (heard) await settle();
+      // Deleted, and an unrelated file of the same length given its inode
+      // number and its modified time.
+      const before = statSync(`${docs}/renamed.txt`);
+      const inode = await volume.inodeOf(`${docs}/renamed.txt`);
+      volume.unlink(`${docs}/renamed.txt`);
+      volume.reuse(inode);
+      writeFileSync(`${docs}/renamed.txt`, "THEM 3");
+      utimesSync(`${docs}/renamed.txt`, before.atime, before.mtime);
+      expect(await volume.inodeOf(`${docs}/renamed.txt`)).toBe(inode);
+      if (heard) {
+        expect(await heard.next).not.toBe(id);
+        expect(heard.gone()).toBe(false);
+      }
+      expect((await failure(() => fs1.writeById(id, { type: "note", body: "stale" })))?.code).toBe(
+        "ENOENT",
+      );
+      expect(await readFile(`${docs}/renamed.txt`, "utf8")).toBe("THEM 3");
+      expect(await fs1.statById(id)).toBeNull();
+      expect((await fs1.stat(`${docs}/renamed.txt`))?.id).not.toBe(id);
+    },
+    WATCH_TIMEOUT,
+  );
+
+test("with no birth times and no way to hold a file, ids name nothing once handed out", async () => {
+  // The trade-off where the host gives no evidence at all: an editor's saves
+  // by id fail (ENOENT), and the document must be opened again by its path.
+  const ops: RealFileOperations = { ...fakeVolume(false).ops };
+  delete ops.hold;
+  const fs1 = session(createMemoryRealFileRecords(), ops);
+  const path = `${home}/Documents/doc.txt`;
+  const id = (await fs1.writeText(path, "mine")).id ?? "";
+  expect((await failure(() => fs1.writeById(id, { type: "note", body: "two" })))?.code).toBe(
+    "ENOENT",
+  );
+  await fs1.writeText(path, "by path");
+  expect(await readFile(path, "utf8")).toBe("by path");
+});
+
+for (const births of [true, false])
+  test(`a host that cannot find an inode finds a document only where it was, as itself (${births ? "" : "no "}birth times)`, async () => {
+    // No `/.vol` for the volume: an id is followed only to the last place
+    // it was seen, and only to the same file there.
+    const volume = fakeVolume(births);
+    const ops: RealFileOperations = { ...volume.ops, pathOfInode: () => Promise.resolve(null) };
+    const fs1 = session(createMemoryRealFileRecords(), ops);
+    const path = `${home}/Documents/doc.txt`;
+    const id = (await fs1.writeText(path, "mine")).id ?? "";
+    await fs1.writeById(id, { type: "note", body: "mine 2" });
+    expect((await fs1.readById(id)).body).toBe("mine 2");
+    const before = statSync(path);
+    const inode = await volume.inodeOf(path);
+    volume.unlink(path);
+    volume.reuse(inode);
+    writeFileSync(path, "THEM 2");
+    utimesSync(path, before.atime, before.mtime);
+    expect((await failure(() => fs1.writeById(id, { type: "note", body: "stale" })))?.code).toBe(
+      "ENOENT",
+    );
+    expect(await readFile(path, "utf8")).toBe("THEM 2");
+  });
+
+/** Ops whose held files are counted: how many are open now, and at most. */
+function countingHolds(ops: RealFileOperations) {
+  const counts = { open: 0, most: 0, opened: 0 };
+  const hold = ops.hold ? (path: string) => ops.hold?.(path) ?? Promise.resolve(null) : undefined;
+  return {
+    counts,
+    ops: {
+      ...ops,
+      ...(hold
+        ? {
+            hold: async (path: string) => {
+              const held = await hold(path);
+              if (!held) return null;
+              counts.opened += 1;
+              counts.open += 1;
+              counts.most = Math.max(counts.most, counts.open);
+              let closed = false;
+              return {
+                stat: () => held.stat(),
+                close: () => {
+                  if (!closed) counts.open -= 1;
+                  closed = true;
+                  held.close();
+                },
+              };
+            },
+          }
+        : {}),
+    } satisfies RealFileOperations,
+  };
+}
+
+test("with no birth times, listing a folder of 200 files opens none and leaves an open document's saves working", async () => {
+  const { ops, counts } = countingHolds(fakeVolume(false).ops);
+  const fs1 = session(createMemoryRealFileRecords(), ops);
+  const docs = `${home}/Documents`;
+  const id = (await fs1.writeText(`${docs}/doc.txt`, "mine")).id ?? "";
+  await mkdir(`${docs}/Many`);
+  for (let n = 0; n < 200; n++) writeFileSync(`${docs}/Many/${String(n)}.txt`, String(n));
+  const opened = counts.opened;
+  const listed = await fs1.list(`${docs}/Many`);
+  expect(listed).toHaveLength(200);
+  await fs1.list(docs);
+  expect(counts.opened).toBe(opened);
+  await fs1.writeById(id, { type: "note", body: "mine 2" });
+  expect(await readFile(`${docs}/doc.txt`, "utf8")).toBe("mine 2");
+  // An id a listing handed out names nothing by id; the file, stat'ed, gets
+  // an id of its own that does.
+  const listedId = listed.find((entry) => entry.name === "7.txt")?.id ?? "";
+  expect(await fs1.statById(listedId)).toBeNull();
+  const own = (await fs1.stat(`${docs}/Many/7.txt`))?.id ?? "";
+  expect(own).not.toBe(listedId);
+  expect((await fs1.statById(own))?.body).toBe("7");
+});
+
+test("with no birth times, files held are bounded, and an id let go is never held again", async () => {
+  const { ops, counts } = countingHolds(fakeVolume(false).ops);
+  const fs1 = session(createMemoryRealFileRecords(), ops);
+  const docs = `${home}/Documents`;
+  const id = (await fs1.writeText(`${docs}/doc.txt`, "mine")).id ?? "";
+  await mkdir(`${docs}/Many`);
+  for (let n = 0; n < 200; n++) writeFileSync(`${docs}/Many/${String(n)}.txt`, String(n));
+  // Opened one at a time, however many stats are in flight.
+  await Promise.all(
+    Array.from({ length: 200 }, (_, n) => fs1.stat(`${docs}/Many/${String(n)}.txt`)),
+  );
+  expect(counts.most).toBeLessThanOrEqual(129);
+  expect(counts.open).toBeLessThanOrEqual(128);
+  // The document's id was let go: it names nothing, even though its file is
+  // unchanged, and stays so — the file gets a new id when stat'ed.
+  expect((await failure(() => fs1.writeById(id, { type: "note", body: "x" })))?.code).toBe(
+    "ENOENT",
+  );
+  const again = (await fs1.stat(`${docs}/doc.txt`))?.id ?? "";
+  expect(again).not.toBe(id);
+  expect(await fs1.statById(id)).toBeNull();
+  expect((await fs1.statById(again))?.body).toBe("mine");
+});

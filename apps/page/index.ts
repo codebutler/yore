@@ -46,7 +46,7 @@ import {
 } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../sdk/system/awareness.ts";
-import { type DocumentCfg } from "../../sdk/system/documents.ts";
+import { documentSaveFailing, type DocumentCfg } from "../../sdk/system/documents.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -172,10 +172,23 @@ export function create() {
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
     beforeClose: async (win) => {
-      await getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+      // A save that failed again after the close was confirmed without the
+      // unsaved edits (documentSaveFailed) does not stop the close.
+      await Promise.resolve(
+        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+      ).catch((error: unknown) => {
+        if (!documentSaveFailing(win)) throw error;
+      });
     },
     exporter: {
       formats: ["pdf", "html", "md"],
+      // Page has no export that is a Page document: the web page is the
+      // closest, and the save-failure notice says what it lacks.
+      recovery: {
+        format: "html",
+        full: false,
+        loses: "its theme colours become fixed colours and it is a web page, not a Page document",
+      },
       async build(win, format: string) {
         const entry = getWindowInstance(win, pageWindowInstanceKey);
         const surface = entry?.surface;

@@ -218,6 +218,103 @@ In a real Setup run with the 355 MB Atlas disc, publication went from about
 7 s to 25 ms. The time from clicking Install to painted roads fell from 26.6
 to 21.6 s.
 
+## Ids that outlive a save
+
+A standalone Mac app names a real file `real:<device>:<inode>`, and every
+save replaces the inode. The backend re-pointed the id at the new inode, but
+only in memory, so a document's id lasted one session in one process.
+Reopen the app, or open the same file in a second app, and the document had
+a new name.
+
+The design document says to put identity in an extended attribute. Reading
+the packaged app's launcher changed the plan: it never binds the attribute
+calls at all, because the ScriptC build has no `dlopen`. The private
+fallback was therefore the path that actually ships. Several apps run at
+once, each in its own process, so the records went into one shared SQLite
+file, `Yore/files.sqlite3`, in WAL mode next to the settings and identity
+stores. A record names a file by device and inode, checked by birth time,
+and follows the document to each new inode.
+
+The first version was too generous, and three rounds of review took it
+apart. The records also kept each document's last path. When a document's
+inode was gone, the next session gave its id to whatever file now sat at
+that path, on the theory that another app had saved it atomically. Copies
+that carried the id attribute could claim it too, once the original was
+gone. Review asked what happens when the user deletes a document while no
+Yore app is running and then makes an unrelated file with the same name.
+The new file inherited the old id. Any stale write by that id would have
+overwritten it. A differing birth time showed the file had changed, and the
+id was handed over anyway. Eight regression tests, run on a fake volume
+that chooses its own inode numbers and birth times, failed on the head that
+review saw.
+
+The rule is now that an id goes back only to a file that is certainly the
+one it was given to: the same inode, born at the same moment. A path, an
+attribute, or the fact that nothing else claims the id do not count as
+evidence. Review then asked the same question about a running session, and
+main had the same flaw there. Thirteen in-session cases failed on main:
+delete and recreate, with a fresh or reused inode, with and without birth
+times, before and after the watcher reported it. The old id followed the
+new file every time.
+
+An atomic save by another app looks exactly like a delete and a recreate.
+It now leaves the old id naming nothing, and the file, opened again by its
+path, gets a new id. A new id is safe where a wrong one is not. For one
+round I let a replacement that kept the document's birth time keep its id.
+I reasoned that an editor's safe save keeps the creation date. Review asked
+whether a birth time is evidence at all. It is not. On APFS, setting a
+file's modification time earlier than its birth moves the birth back, so
+two ordinary `utimes` calls gave an unrelated file of the same length the
+document's birth and modification times, equal to the microsecond. A
+restore from a backup does the same, and a coarse clock repeats them.
+
+Ordinary ids carry the birth time too (`real:<device>:<inode>:<birth>`), so
+an inode number given out again never matches an old id. A quick probe in a
+Linux VM showed Bun reading real birth times there through statx, so Linux
+now gets them as well. That leaves volumes that report no birth time at
+all, where an inode number proves nothing once its file may have been
+deleted. Even the file's length and modification time can match. The
+evidence there is a held file. The backend keeps each file it hands out
+open, up to 128 of them. While a file is held, no other file can be given
+its inode number, and its link count goes to zero once it is deleted or
+replaced. Renames and edits in place keep the id. A delete and a remake do
+not, even with the same length, times and inode number.
+
+The first version of that held every file a listing handed out. Review
+asked two questions. What does a folder of 200 files do to an editor that is
+open? Does `Promise.all` open 200 descriptors at once? The answers were that
+it evicted the editor's hold, and it did open them all. So listings now hold
+nothing, holds are opened one at a time, and an id that has been let go is
+never held again. An automated security review spotted the last gap: a hold
+re-taken later could bind an old id to whatever file had the number by
+then.
+
+Review also asked what happens to a dirty editor when another app saves the
+same file. The packaged app's test harness answered it. On main, Yore's next
+autosave silently overwrote the other app's save. On the strict head, the
+window vanished, taking the user's unsaved text with it, because the
+replacement was announced as a removal. The fix is to announce a removal
+only when the path is empty. The window now stays, the other app's file
+stands, and Export can still write the unsaved text elsewhere. That left
+one gap in the editor: Text only logged that its save failed. The document
+chrome now says so once, in a notice that stays until it is dismissed. The
+window is marked unsaved, so quitting or closing asks first. For Text, the
+notice offers Save a Copy, a Plain Text export of exactly what is in the
+editor. The harness drives it to a second file and reads back the edited
+text, and the other app's file is left intact. Page's nearest export is a
+web page, which freezes theme colours and is not a Page document, so its
+notice calls it an export and says what it lacks.
+
+Review also found two bugs that a Mac could never show. APFS never reuses
+inode numbers, but ext4 hands a freed number to the next temporary file. A
+document saved back onto the inode number its id came from was being given
+a salted `~1` id, because the session had forgotten that the id belonged to
+that inode. The second bug was a broken `files.sqlite3`, which would have
+failed every save and every listing in every app. Identity is now best
+effort: records that cannot be read or written leave ids lasting for the
+session, as they did before. Storing display fields still reports its
+failure, so nothing is ever said to be stored when it was not.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a
@@ -234,3 +331,13 @@ to 21.6 s.
 - **Profile before optimizing, and keep the platform's floor in view.** A
   mirror, a few caches and one fewer stat closed most of a 10× gap. The rest
   is OPFS's per-file cost, which needs a decision rather than more code.
+- **Find out which path ships before choosing the primary one.** The
+  fallback was the only path the packaged app could take.
+- **A metadata store is a dependency of every read.** Decide up front what a
+  failing store costs. Here the answer was session-only ids, not a failed
+  save.
+- **An identity rule must prefer forgetting to guessing.** A path, an
+  attribute or a timestamp is a hint. When the hint is wrong, a write meant
+  for one file lands on another.
+- **Check that the evidence cannot be forged before trusting it.** Two
+  `utimes` calls were enough to fake a birth time.

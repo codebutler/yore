@@ -1,3 +1,4 @@
+import { unkernelDebugEnabled } from "./debug.ts";
 import {
   portNames,
   type EnginePorts,
@@ -48,7 +49,7 @@ export function startEngine(opts: { debug?: boolean } = {}): EngineClient {
     ports,
     post(m) {
       if (m.t === "boot") {
-        const debug = opts.debug ?? localStorage.getItem("yore.linux.unkernelDebug") === "1";
+        const debug = opts.debug ?? unkernelDebugEnabled();
         const boot: WorkerRequest = {
           ...m,
           imageUrl: new URL(m.imageUrl, document.baseURI).href,

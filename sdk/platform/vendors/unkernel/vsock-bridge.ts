@@ -1,3 +1,5 @@
+import { unkernelLog } from "./debug.ts";
+
 interface GuestConnection {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;
@@ -89,17 +91,26 @@ export function bridgeVsock(socket: Socket, channel: MessagePort, ports: number[
   };
 }
 
-export function pageVsockDevice(channel: MessagePort) {
+export function pageVsockDevice(
+  channel: MessagePort,
+  // `[linux-unkernel-vsock]`: each guest connection's port, accept and close.
+  log = unkernelLog("vsock"),
+) {
   const listeners = new Map<number, (conn: PageConnection) => void>();
-  const active = new Map<number, { receive(bytes: Uint8Array): void; end(): void; ack(): void }>();
+  const active = new Map<
+    number,
+    { port: number; receive(bytes: Uint8Array): void; end(): void; ack(): void }
+  >();
   channel.onmessage = ({ data: m }: MessageEvent<Frame>) => {
     const { c } = m;
     if ("port" in m) {
       const accept = listeners.get(m.port);
       if (!accept) {
+        log("refused", "port", m.port, "conn", c, "(no listener)");
         channel.postMessage({ c, close: true });
         return;
       }
+      log("connect", "port", m.port, "conn", c);
       let receive: (b: Uint8Array) => void = () => {};
       let ended: () => void = () => {};
       // Callback writers cannot await credit. Keep queued writes on the page
@@ -116,6 +127,7 @@ export function pageVsockDevice(channel: MessagePort) {
         } else if (closing) channel.postMessage({ c, close: true });
       }
       active.set(c, {
+        port: m.port,
         receive(b) {
           receive(b);
         },
@@ -143,6 +155,7 @@ export function pageVsockDevice(channel: MessagePort) {
           }
         },
         close() {
+          if (!closing) log("close", "port", m.port, "conn", c, "by host");
           closing = true;
           flush();
         },
@@ -155,6 +168,7 @@ export function pageVsockDevice(channel: MessagePort) {
       } else if ("ack" in m) conn?.ack();
       else {
         active.delete(c);
+        if (conn) log("close", "port", conn.port, "conn", c, "by guest");
         conn?.end();
       }
     }

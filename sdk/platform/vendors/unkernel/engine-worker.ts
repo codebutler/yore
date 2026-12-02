@@ -8,6 +8,7 @@ import { createDispatcher, failureMessage } from "./dispatch.ts";
 import { spawnDetachedApp, watchDetachedApp } from "./detached-app.ts";
 import type { KernelInstance, Pty } from "../../../../vendor/unkernel/dist/web.mjs";
 import { UnsupportedJspiError, type FromWorker, type WorkerRequest } from "./protocol.ts";
+import { unkernelLog, type UnkernelLog } from "./debug.ts";
 
 let vm: KernelInstance | undefined;
 let guestUser: string | undefined;
@@ -16,6 +17,7 @@ let stopGpu: (() => void) | undefined;
 let stopDisplay: (() => void) | undefined;
 let stopVsock: (() => void) | undefined;
 let debug = false;
+let logSync: UnkernelLog = unkernelLog("sync", false);
 const ptys = new Map<number, Pty>();
 
 function send(message: FromWorker, transfer: Transferable[] = []) {
@@ -42,6 +44,7 @@ function progress(stage: string, detail?: string) {
 async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
   const start = performance.now();
   debug = request.debug;
+  logSync = unkernelLog("sync", debug);
   progress("support");
   const { createKernel } = await import("../../../../vendor/unkernel/dist/web.mjs");
   await requireJspi();
@@ -73,7 +76,7 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     vsock: true,
     va: false,
     shm: true,
-    sound: soundSinkOverPort(request.sound),
+    sound: soundSinkOverPort(request.sound, unkernelLog("sound", debug)),
     gl: true,
     gpu: true,
     onProgress(p) {
@@ -101,6 +104,7 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     // The SDK prepends the read-only distro at wda. The changes disk is wdb.
     const disk = vm.kernel.block.disks[1];
     if (!disk?.persistent) throw new Error("Changes disk is not persistent");
+    traceDiskFlushes(disk, unkernelLog("disk", debug));
     progress("guest-ready-check");
     const result = await vm.exec("sh", ["-c", "exit 0"]);
     if (result.exitCode !== 0) throw new Error("Guest readiness check failed");
@@ -118,6 +122,34 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
     vm = undefined;
     throw err;
   }
+}
+
+// `[linux-unkernel-disk]`: each flush the guest asks of the changes disk,
+// with its time. Only wrapped while the trace is on.
+function traceDiskFlushes(disk: { flush?(): unknown }, log: UnkernelLog) {
+  const flush = disk.flush?.bind(disk);
+  if (!log.enabled || !flush) return;
+  let count = 0;
+  disk.flush = async () => {
+    const start = performance.now();
+    const n = ++count;
+    try {
+      const result: unknown = await flush();
+      log("flush", n, "ok", Math.round(performance.now() - start) + "ms");
+      return result;
+    } catch (error) {
+      log("flush", n, "failed", Math.round(performance.now() - start) + "ms", error);
+      throw error;
+    }
+  };
+}
+
+async function syncChanges(reason: string) {
+  if (!vm) throw new Error("Engine is not running");
+  const start = performance.now();
+  const ok = await vm.sync({ timeout: 5000 });
+  logSync(reason, ok ? "ok" : "timed out", Math.round(performance.now() - start) + "ms");
+  return ok;
 }
 
 async function streamPty(id: number, pty: Pty) {
@@ -210,12 +242,12 @@ async function handle(m: WorkerRequest) {
       break;
     }
     case "sync":
-      if (!(await vm.sync({ timeout: 5000 }))) throw new Error("Changes disk sync timed out");
+      if (!(await syncChanges("sync"))) throw new Error("Changes disk sync timed out");
       send({ t: "synced" });
       break;
     case "shutdown":
       try {
-        if (!(await vm.sync({ timeout: 5000 })))
+        if (!(await syncChanges("shutdown")))
           throw new Error("Changes disk sync timed out during shutdown");
       } finally {
         // Stop even when sync times out. The dispatcher reports the original

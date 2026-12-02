@@ -10,6 +10,7 @@ import type {
   VfsRecord,
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { unkernelDebugEnabled, unkernelLog } from "./debug.ts";
 import { readLocalStorage } from "../../storage.ts";
 
 const limit = 1024 * 1024;
@@ -61,6 +62,13 @@ export function serveFsOverPort(
   port: MessagePort,
   hiddenRoots: readonly string[] = ["/Linux"],
   writable?: (path: string) => boolean | Promise<boolean>,
+  // `[linux-unkernel-fs]`: every /mnt/yore request and its answer (sizes,
+  // not bytes), under yore.linux.unkernelDebug or the older, narrower
+  // yore.linux.fsDebug. Read once when serving starts.
+  log = unkernelLog(
+    "fs",
+    unkernelDebugEnabled() || readLocalStorage("yore.linux.fsDebug") === "1",
+  ),
 ) {
   const handles = new Map<number, { state: State; write: boolean; append: boolean }>();
   const live = new Map<string, State>();
@@ -364,12 +372,9 @@ export function serveFsOverPort(
         await blocker.done;
       }
       if (stopping) return;
-      // localStorage["yore.linux.fsDebug"]="1": every /mnt/yore request and
-      // its answer, as `[linux-fs]` lines (sizes, not bytes).
-      const debug = readLocalStorage("yore.linux.fsDebug") === "1";
       try {
         const value = await dispatch(q);
-        if (debug) console.debug("[linux-fs]", describe(q), "→", describe(value));
+        if (log.enabled) log(describe(q), "→", describe(value));
         port.postMessage({ id: q.id, value }, value instanceof ArrayBuffer ? [value] : []);
       } catch (error) {
         const code =
@@ -378,7 +383,7 @@ export function serveFsOverPort(
             : error instanceof Error
               ? (/^(E[A-Z]+):/.exec(error.message)?.[1] ?? "EIO")
               : "EIO";
-        if (debug) console.debug("[linux-fs]", describe(q), "→", code);
+        if (log.enabled) log(describe(q), "→", code);
         port.postMessage({ id: q.id, code });
       }
     })().finally(() => {

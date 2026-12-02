@@ -16,7 +16,7 @@ The bidirectional 2026 road sections do not connect the Amsterdam and Utrecht te
 
 ## European street editions
 
-Choose Europe in Layers to step through European map years. The Europe 2005 catalog row is reserved for MapPoint Europe 2006, whose road data is credited to NAVTEQ 2005 and Ordnance Survey in Great Britain. Street names only where supplied by the installed disc. The European street edition has no verified routing graph. A year before the first installed European disc shows the base geography.
+Choose Europe in Layers to step through European map years. The Europe 2005 catalog row is reserved for MapPoint Europe 2006, whose road data is credited to NAVTEQ 2005 and Ordnance Survey in Great Britain. Street names and house-number ranges where supplied by the installed disc. In Find, enter a street and house number followed by a town or postcode district, such as `Damrak 1, Amsterdam` or `Damrak 1, 1012`. The European street edition has no verified routing graph. A year before the first installed European disc shows the base geography.
 
 ## France road editions
 

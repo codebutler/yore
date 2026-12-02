@@ -443,6 +443,7 @@ export class TigerDiscBuild {
   readonly #localities: Locality[] = [];
   readonly #counties: Record<string, string> = {};
   readonly #zips: Record<string, string> = {};
+  readonly #postcodeDistricts = new Map<string, Set<string>>();
   readonly #countyFips: string[] = [];
   readonly #landmarks: Landmark[] = [];
   /** A draw-only build's major streets, for its overview lines (dime-overview.ts). */
@@ -632,6 +633,11 @@ export class TigerDiscBuild {
         if (!r.zip) continue;
         const st = (r.side === "L" ? c.stateL : c.stateR) || state;
         const have = this.#zips[r.zip];
+        if (regional && have !== undefined && have !== st) {
+          const districts = this.#postcodeDistricts.get(r.zip) ?? new Set([have]);
+          districts.add(st);
+          this.#postcodeDistricts.set(r.zip, districts);
+        }
         if (have === undefined || st < have) this.#zips[r.zip] = st;
       }
     const t = this.totals;
@@ -759,9 +765,16 @@ export class TigerDiscBuild {
         const places = this.clock.time("places + highways", () =>
           gzip(
             utf8.encode(
-              JSON.stringify(
-                placesFile(this.#localities, this.#counties, this.#zips, this.#landmarks),
-              ),
+              JSON.stringify({
+                ...placesFile(this.#localities, this.#counties, this.#zips, this.#landmarks),
+                ...(this.#postcodeDistricts.size
+                  ? {
+                      postcodeDistricts: Object.fromEntries(
+                        [...this.#postcodeDistricts].map(([k, v]) => [k, [...v].sort()]),
+                      ),
+                    }
+                  : {}),
+              }),
             ),
           ),
         );

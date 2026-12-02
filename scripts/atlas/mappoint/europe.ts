@@ -2,6 +2,7 @@
 // chains can go straight to the tile writer. A cell edge is a clipping line,
 // not evidence of a junction: join only an unambiguous pair of compatible
 // ends from different cells at the exact 1023-grid coordinate.
+import { addressSections, indexEuropeRanges } from "./europe-ranges.ts";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { modernCells, type Bounds, type ModernRoad } from "./modern.ts";
@@ -14,6 +15,8 @@ interface Road {
   draw: Draw;
   names: string[];
   points: Point[];
+  namePoint?: Point;
+  ranges?: ReturnType<typeof addressSections>[number]["ranges"];
 }
 export interface EuropeTown {
   district: string;
@@ -45,6 +48,7 @@ export function* europeRoads(
 ): Generator<Road> {
   const db = new Database(join(work, "seams.sqlite"));
   try {
+    const addressRuns = indexEuropeRanges(db, dir, bbox);
     db.run(
       "CREATE TABLE road(id INTEGER PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE endpt(id INTEGER, side INTEGER, cell INTEGER, pos TEXT, attr TEXT)",
     );
@@ -77,6 +81,12 @@ export function* europeRoads(
           ),
         ];
         const row = { points, draw: draw(r), district: district(mid), names };
+        const runs = addressRuns(cell, r);
+        if (runs.length && names.length) {
+          for (const section of addressSections(points, runs))
+            yield { ...row, ...section, namePoint: mid };
+          continue;
+        }
         const edges = [0, r.xy.length - 2].flatMap((i, side) => {
           const x = r.xy[i],
             y = r.xy[i + 1];

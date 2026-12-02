@@ -347,13 +347,26 @@ by `0x60125400`):
 - US 2005 labels are base names only ("Main", not "Main St"). Expedia 98's labels carry the type and directions as indexes into `GeoTagDirType`'s word list (§ 5.5); whether the 2004+ label columns 5–7 do the same is unverified.
 
 Other per-country streams, decoded exactly:
-- `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. The pairs are not part indices; what they index is unverified.
+- `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. Each pair selects a geometry and consumes consecutive NP rows, as measured below.
   - Europe: 2,204,595 names across 16 countries.
   - US 2005: 1,880,120 names; Canada: 118,178.
 - `GeoStreetNPGrid<geoid>` (`0x60134390`) is street pieces with house-number ranges: hundreds plus units, zigzag offsets, and odd/even rules (`0x60133da0`, `0x60133e30`).
   - Every European country decodes exactly: 945,714 pieces in the Netherlands, 4.38 M in Germany.
   - Canada 2005 decodes exactly (1,205,624).
   - **The US 2005 grid decodes in 0 of 4,875 blocks**: a different layout, undecoded.
+
+**The European house-number join (#2524).** Read the name blocks in lookup order. Within each name, the body gives a level-9 cell and pairs. The first word of each pair indexes the country’s six-byte (object, sub) geometry table (offset at +4, length at +8 in GeoStCountryData). The second word counts consecutive rows of GeoStreetNPGrid. The NP cursor runs across block boundaries. Columns 1–3 of each row give the zero-based part within that geometry, the zero-based first vertex and the vertex count. Counting unnamed parts preserves this ordinal.
+
+Across all 16 countries, the body consumes exactly 20,302,606 pieces. 20,302,490 (99.99943%) point to an existing part and an interval of at least two vertices wholly inside it. The Netherlands accounts for 945,709 of 945,714. The five exceptions include four absent parts and one too-short part. All 58,602 pieces in the cells touching the Amsterdam–Utrecht fixture fit. Reproduce with `bun scripts/atlas/mappoint/europe-address-check.ts <EUR MAD directory>`, optionally followed by a country geoid (`00b0` for the Netherlands). The check reads the source geometry without generating an edition.
+
+In the 30-column layout, columns 7–10 give the first side’s start hundreds, units, signed change in hundreds, and end units. Column 18 changes the start hundreds for the other side. An explicit change consumes a row of 19–21. The 0xfa00 sentinel derives the opposite parity for same-parity endpoints, preserves a mixed-parity range and leaves an empty range empty. Columns 11 and 14–17 select the first side’s town and postcode dictionaries. Columns 22 and 25–28 inherit them on 0xfa00 and 0xffffffff respectively. Damrak’s final two vertices on the local carriageway carry 12 through 1 in Amsterdam, postcode district 1012.
+
+**Handedness against NWB.** Use `nwb-address-check.ts <EUR MAD directory> <GeoJSON> west south east north` with the PDOK WFS `nwbwegen:wegvakken` layer in WGS84. For each numbered piece with the centre of its middle segment inside the box, take the closest same-label NWB segment within 30 m. Reverse the NWB sides when segment directions oppose. Compare nonzero per-side endpoints. The parity control further requires both NWB sides to have single and opposite parities.
+
+| Box | NWB sections | Matched numbered runs | First side = left, discriminating sides | Same parity | Overlapping number ranges |
+|---|---:|---:|---:|---:|---:|
+| Amsterdam 4.890–4.900 E, 52.370–52.375 N | 365 | 230/231 | 154/156 | 256/258 | 258/263 |
+| Utrecht 5.110–5.120 E, 52.090–52.095 N | 370 | 151/178 | 95/103 | 125/134 | 139/145 |
 
 `Find Grid`'s framing is certain (every block exact), but its field meanings are not. Its rows look like front-coded fragments (" 8PB", "-le-Vieux", "Bank [10 Hart Street}").
 

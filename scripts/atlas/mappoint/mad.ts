@@ -712,7 +712,7 @@ export interface ObjectRow {
 }
 
 /** A u32 column made of four byte sections, high byte first (0x601353a0). */
-function u32Column(cb: Codebook, b: CellBits, desc: number, count: number): Uint32Array {
+export function u32Column(cb: Codebook, b: CellBits, desc: number, count: number): Uint32Array {
   const out = new Uint32Array(count);
   for (let k = 0; k < 4; k++) {
     const s = section(cb, b, desc + k, count).values;
@@ -1459,7 +1459,7 @@ export function readTagDirType(b: Uint8Array): TagDirType97 {
 
 export interface StreetName {
   name: string;
-  /** Level-9 cells the name occurs in, each with its (s7, s8) pairs. Not part indices; what they index (they look like street-type and locality ids) is unverified. */
+  /** Level-9 cells the name occurs in. Each pair selects a country geometry and counts its consecutive NP rows. */
   cells: Array<{ cell: number; refs: Array<[number, number]> }>;
 }
 
@@ -1592,7 +1592,7 @@ function v22(b: Uint8Array, p: { p: number }): number {
  * characters, and with `payload` a varint; 0xff ends the block. Every
  * block must hold exactly the ids its last-id entry gives.
  */
-function readNameList97(b: Uint8Array, off: number, payload: boolean): NameList97 {
+export function readNameList97(b: Uint8Array, off: number, payload: boolean | "u32"): NameList97 {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint32(off, true) !== 0x494e4c46) throw new MadError(`no FLNI at ${String(off)}`);
   const dataOff = v.getUint32(off + 8, true);
@@ -1636,7 +1636,10 @@ function readNameList97(b: Uint8Array, off: number, payload: boolean): NameList9
       if (keep > name.length) throw new MadError("FLNI keeps more than the previous name");
       name = name.slice(0, keep) + latin1.decode(b.subarray(cur.p, cur.p + add));
       cur.p += add;
-      pay.push(payload ? v22(b, cur) : 0);
+      if (payload === "u32") {
+        pay.push(v.getUint32(cur.p, true));
+        cur.p += 4;
+      } else pay.push(payload ? v22(b, cur) : 0);
       // The index holds a prefix of each block's first name (0x110040de searches it).
       if (n === 0 && !name.toUpperCase().startsWith((firsts[bi] ?? "").toUpperCase()))
         throw new MadError(

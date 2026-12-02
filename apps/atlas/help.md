@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Romania 2008
+
+Choose Romania in Layers for Global Map Romania 1.0, released 18 February 2008. 5,658 roads, including 13 under construction, and 243 named settlement points. The 13 segments under construction are drawn with the other limited-access roads. The archive places Bucharest in a separate polygon layer.
+
+Global Map of Romania ©ISCGM/ NACLR. Non-commercial use requires attribution. Contact the National Agency for Cadastre and Land Registration (NACLR) for commercial use.
+
 ## Moldova 2008
 
 Choose Moldova in Layers for Global Map Moldova 1.0, released 3 June 2008. 316 classified roads and 1,040 named settlement points. The source represents five larger settlements, including Chisinau, as polygons in a separate layer.

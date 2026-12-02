@@ -8,13 +8,7 @@ import { buildRegionalDisc } from "./regional.ts";
 import { readShapefile } from "./shp/shapefile.ts";
 import { assertFields } from "./shp/dbf.ts";
 
-const [release, directory, output] = process.argv.slice(2);
-if (
-  (release !== "gmge10" && release !== "gmaz10" && release !== "gmlv10" && release !== "gmmd10") ||
-  !directory ||
-  !output
-)
-  throw new Error("Expected gmge10, gmaz10, gmlv10 or gmmd10, source-directory output.iso");
+const [requestedRelease, directory, output] = process.argv.slice(2);
 const editions = {
   gmge10: {
     region: "georgia",
@@ -31,6 +25,13 @@ const editions = {
     settlementPoints: true,
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
   },
+  gmro10: {
+    region: "romania",
+    district: "RO",
+    year: 2008,
+    settlementPoints: true,
+    credit: "Global Map of Romania ©ISCGM/ NACLR",
+  },
   gmmd10: {
     region: "moldova",
     district: "MD",
@@ -46,7 +47,12 @@ const editions = {
     credit: "Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency",
   },
 };
-const edition = editions[release];
+const match = Object.entries(editions).find(([id]) => id === requestedRelease);
+if (!match || !directory || !output)
+  throw new Error(
+    `Expected release (${Object.keys(editions).join(", ")}), source-directory output.iso`,
+  );
+const [release, edition] = match;
 const pins = readFileSync(new URL(`./global-map/${release}.sha256`, import.meta.url), "utf8");
 function layer(dir: string, name: string, type: 11 | 13) {
   function file(ext: string) {

@@ -39,6 +39,7 @@ export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  romania: { label: "Romania", bounds: [20.2, 43.5, 29.8, 48.4] },
   moldova: { label: "Moldova", bounds: [26.5, 45.4, 30.3, 48.6] },
   latvia: { label: "Latvia", bounds: [20.9, 55.6, 28.3, 58.2] },
   azerbaijan: { label: "Azerbaijan", bounds: [44.7, 38.4, 50.7, 41.9] },
@@ -513,6 +514,15 @@ const AZERBAIJAN_EDITIONS = [
     "Attribution required. Report commercial use to the State Committee Land and Cartography.",
   ),
 ];
+const ROMANIA_EDITIONS = [
+  globalMapEdition(
+    "romania",
+    "2008-02-18",
+    "ISCGM / National Agency for Cadastre and Land Registration",
+    "Credit required for non-commercial use. Inquire with NACLR for commercial use.",
+    "5,658 roads, including 13 under construction, and 243 named settlement points.",
+  ),
+];
 const MOLDOVA_EDITIONS = [
   globalMapEdition(
     "moldova",
@@ -562,6 +572,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
+    romania: ROMANIA_EDITIONS,
     moldova: MOLDOVA_EDITIONS,
     netherlands: NETHERLANDS_EDITIONS,
   }[region];
@@ -577,6 +588,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,
+    ...ROMANIA_EDITIONS,
     ...MOLDOVA_EDITIONS,
     ...NETHERLANDS_EDITIONS,
     ...WORLD_EDITIONS,

@@ -1,55 +1,7 @@
 // Cloudflare serves matching static assets before invoking this handler.
 import largeAssets from "./large-assets.json";
+import { serveLinuxPackage } from "./package-route.js";
 import { parseRange } from "./range.js";
-
-async function serveLinuxPackage(request, bucket, key, headers) {
-  headers.set(
-    "Access-Control-Expose-Headers",
-    "Content-Range, Accept-Ranges, ETag, Content-Length",
-  );
-  const head = request.method === "HEAD";
-  const rangeHeader = request.headers.get("Range");
-  let object = head || rangeHeader ? await bucket.head(key) : await bucket.get(key);
-  if (!object) return new Response(null, { status: 404, headers });
-
-  let range = parseRange(
-    rangeHeader,
-    request.headers.get("If-Range"),
-    object.httpEtag,
-    object.size,
-  );
-  if (range === "unsatisfiable") {
-    headers.set("Accept-Ranges", "bytes");
-    headers.set("ETag", object.httpEtag);
-    headers.set("Content-Range", "bytes */" + object.size);
-    headers.set("Content-Length", "0");
-    return new Response(null, { status: 416, headers });
-  }
-
-  if (!head && rangeHeader) {
-    object = await bucket.get(key, range ? { range, onlyIf: { etagMatches: object.etag } } : {});
-    if (!object) return new Response(null, { status: 404, headers });
-    // If the object changed after head(), serve the new representation in full.
-    if (!("body" in object)) {
-      range = null;
-      object = await bucket.get(key);
-      if (!object) return new Response(null, { status: 404, headers });
-    }
-  }
-
-  headers.set("Accept-Ranges", "bytes");
-  headers.set("ETag", object.httpEtag);
-  headers.set("Content-Type", object.httpMetadata?.contentType ?? "application/octet-stream");
-  if (key !== "linux-debian/latest.json") {
-    headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  }
-  headers.set("Content-Length", String(range?.length ?? object.size));
-  if (range) {
-    const { offset, length } = range;
-    headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
-  }
-  return new Response(head ? null : object.body, { headers, status: range ? 206 : 200 });
-}
 
 export default {
   async fetch(request, env) {
@@ -60,18 +12,19 @@ export default {
       "Access-Control-Allow-Origin": "*",
       "Cache-Control": "no-store",
     });
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      headers.set("Allow", "GET, HEAD");
-      return new Response(null, { status: 405, headers });
-    }
+    const read = request.method === "GET" || request.method === "HEAD";
     let path;
     try {
       path = decodeURIComponent(new URL(request.url).pathname);
     } catch {
-      return new Response(null, { status: 400, headers });
+      if (read) return new Response(null, { status: 400, headers });
     }
-    if (path.startsWith("/packages/linux-debian/")) {
+    if (path?.startsWith("/packages/linux-debian/") && (read || request.method === "OPTIONS")) {
       return serveLinuxPackage(request, env.PACKAGES, path.slice("/packages/".length), headers);
+    }
+    if (!read) {
+      headers.set("Allow", "GET, HEAD");
+      return new Response(null, { status: 405, headers });
     }
     const file = largeAssets[path];
     if (!file) return new Response(null, { status: 404, headers });

@@ -115,13 +115,16 @@ async function installedPackages(image: string, statusPath: string): Promise<str
   return packages.sort().join("\n") + "\n";
 }
 
-async function upload(path: string, key: string): Promise<void> {
+async function upload(path: string, key: string, contentType: string): Promise<void> {
   const child = Bun.spawn(
     [
       "rclone",
       "copyto",
       path,
       `r2:pc-packages/linux-debian/${key}`,
+      "--metadata",
+      "--metadata-set",
+      `content-type=${contentType}`,
       "--no-check-dest",
       "--s3-no-check-bucket",
     ],
@@ -181,9 +184,9 @@ async function mirror(tag: string, publish: boolean): Promise<void> {
     console.log(`latest.json: ${String(pointerBytes)} bytes\n${JSON.stringify(pointer, null, 2)}`);
 
     if (publish) {
-      await upload(image, `${pointer.version}/debian.erofs`);
-      await upload(packages, `${pointer.version}/packages.txt`);
-      await upload(latest, "latest.json");
+      await upload(image, `${pointer.version}/debian.erofs`, "application/octet-stream");
+      await upload(packages, `${pointer.version}/packages.txt`, "text/plain; charset=utf-8");
+      await upload(latest, "latest.json", "application/json");
     }
   } finally {
     await rm(scratch, { recursive: true, force: true });

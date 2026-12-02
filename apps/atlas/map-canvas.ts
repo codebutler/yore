@@ -423,10 +423,10 @@ export interface AtlasEngine {
    *  road-less map ("none"). With `install` the edition in effect is
    *  installed or updated first when it is not here (the Setup wizard);
    *  without it nothing is installed. The view stays where it is. Sets the
-   *  `edition` signal to what is shown; false when cancelled, failed (a
-   *  year whose disc cannot be read is then road-less) or superseded by a
-   *  later show. Remembers nothing. */
-  showChoice(c: MapChoice, opts: { install: boolean; reload?: boolean }): Promise<boolean>;
+   *  `edition` signal to what is shown and returns the choice to remember.
+   *  Setup may supply a different year from the same region. A cancelled,
+   *  failed or superseded show returns null. */
+  showChoice(c: MapChoice, opts: { install: boolean; reload?: boolean }): Promise<MapChoice | null>;
   /** Shows an edition only when its disc is installed and current (or it is
    *  "base" or the road-less "none"), never installing and never
    *  remembering it; false otherwise. */
@@ -2577,16 +2577,16 @@ export function mountAtlasEngine(
   async function showChoice(
     c: MapChoice,
     opts: { install: boolean; reload?: boolean },
-  ): Promise<boolean> {
+  ): Promise<MapChoice | null> {
     const mine = ++showTicket;
     await booted;
     // No map at all (the boot load failed): nothing is shown.
-    if (quitting || !data) return false;
+    if (quitting || !data) return null;
     const onMap = data.edition || "base";
     const superseded = (): boolean => mine !== showTicket || hasQuit();
     try {
       const current = await currentEditions();
-      if (superseded()) return false;
+      if (superseded()) return null;
       const step = choiceStep(c, (id) => current.has(id), published, opts.install);
       if (step.kind === "install") {
         // The edition in effect is not here (or is stale): the user asked
@@ -2597,23 +2597,22 @@ export function mountAtlasEngine(
         tdbg("show", JSON.stringify(c), "shown", step.edition);
         if (!opts.reload && step.edition === onMap && data.region === c.region) {
           clearLoading();
-          return true;
+          return c;
         }
         if (step.edition !== NO_ROADS) state.message.set(LOADING);
       }
       const loaded = await loadChoice(c, step, onMap, {
         install: async (id) => (await loadEdition(id, reuseOverlay)) as AtlasData,
         load: async (id) => (await loadInstalledEdition(id, reuseOverlay, c.region)) as AtlasData,
-        cancelled: (err) => err instanceof CancelError,
       });
       if (isDisposed() || superseded()) {
         if (loaded.kind === "shown") discard(loaded.data);
         if (loaded.kind === "failed" && loaded.fallback) discard(loaded.fallback);
-        return false;
+        return null;
       }
       if (loaded.kind === "cancelled") {
         state.message.set("");
-        return false;
+        return null;
       }
       if (loaded.kind === "failed") {
         console.warn("atlas: edition load failed", loaded.error);
@@ -2623,19 +2622,19 @@ export function mountAtlasEngine(
             ? "That edition's disc is out of date. Update it in Layers."
             : "Could not load that edition.",
         );
-        return false;
+        return null;
       }
       const ds = loaded.data;
       adoptShown(ds);
       const id = ds.edition || "base";
       const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label;
       state.message.set(label ? `${label} loaded.` : "");
-      return true;
+      return loaded.choice ?? c;
     } catch (err) {
-      if (isDisposed() || superseded()) return false;
+      if (isDisposed() || superseded()) return null;
       console.warn("atlas: edition load failed", err);
       state.message.set("Could not load that edition.");
-      return false;
+      return null;
     }
   }
 

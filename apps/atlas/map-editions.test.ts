@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { NO_ROADS } from "./catalog.ts";
+import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { loadBase, loadEdition, loadInstalledEdition } from "./data-source.ts";
 import { choiceStep, loadChoice, loadShownEdition } from "./map-editions.ts";
 
@@ -112,14 +113,13 @@ describe("showing a map choice", () => {
 });
 
 describe("loading a choice (map-canvas showChoice)", () => {
-  class Cancel extends Error {}
   const seams = (unreadable: string) => {
     const loads: string[] = [];
     return {
       loads,
       install: (id: string) => {
         loads.push(`install ${id}`);
-        return Promise.reject(new Cancel());
+        return Promise.reject(new CancelError(id));
       },
       load: (id: string) => {
         loads.push(id);
@@ -127,9 +127,35 @@ describe("loading a choice (map-canvas showChoice)", () => {
           ? Promise.reject(new Error("unreadable"))
           : Promise.resolve({ edition: id });
       },
-      cancelled: (err: unknown) => err instanceof Cancel,
     };
   };
+
+  test("from the Guadalajara pilot, grouped Setup can install Mexico 2004 instead of the latest year", async () => {
+    const requested = { map: "year", region: "mexico-national", year: 2007 } as const;
+    const step = { kind: "install", edition: "atlas-mexico-national-2007" } as const;
+    const pilot = "atlas-mexico-2004";
+    const setup = (installed: string[]) => ({
+      ...seams(""),
+      install: () => Promise.reject(new CancelError(step.edition, installed)),
+    });
+    const selected = await loadChoice(
+      requested,
+      step,
+      pilot,
+      setup(["atlas-mexico-national-2004"]),
+    );
+    expect(selected).toEqual({
+      kind: "shown",
+      data: { edition: "atlas-mexico-national-2004" },
+      choice: { map: "year", region: "mexico-national", year: 2004 },
+    });
+    // Cancelling the wizard, or installing only another region, leaves the pilot on screen.
+    for (const installed of [[], [pilot]]) {
+      expect(await loadChoice(requested, step, pilot, setup(installed))).toEqual({
+        kind: "cancelled",
+      });
+    }
+  });
 
   test("a year whose disc cannot be read puts up the road-less map, never the map before it", async () => {
     const s = seams("atlas-1992");

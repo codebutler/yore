@@ -5,8 +5,10 @@
 // road-less one (NO_ROADS), which need no disc. Pure over
 // injected seams, so it loads headless.
 
-import { NO_ROADS } from "./catalog.ts";
+import { CancelError } from "../../sdk/system/packages/cancel.ts";
+import { editionsOf, NO_ROADS } from "./catalog.ts";
 import {
+  choiceFromEdition,
   editionInEffect,
   shownEdition,
   type MapChoice,
@@ -55,8 +57,6 @@ export interface ChoiceLoadSeams<T> {
   install(id: string): Promise<T>;
   /** Loads an installed edition, or "base" / NO_ROADS. */
   load(id: string): Promise<T>;
-  /** Whether a failure is the user cancelling Setup. */
-  cancelled(err: unknown): boolean;
 }
 
 /** What loading a choice's step gave. A failure carries the map to put up in
@@ -64,7 +64,7 @@ export interface ChoiceLoadSeams<T> {
  *  the map shown before (it may be a newer edition's, or the built-in
  *  highways). */
 export type ChoiceLoad<T> =
-  | { readonly kind: "shown"; readonly data: T }
+  | { readonly kind: "shown"; readonly data: T; readonly choice?: MapChoice }
   | { readonly kind: "cancelled" }
   | { readonly kind: "failed"; readonly error: unknown; readonly fallback: T | null };
 
@@ -81,11 +81,24 @@ export async function loadChoice<T>(
   seams: ChoiceLoadSeams<T>,
 ): Promise<ChoiceLoad<T>> {
   try {
-    const data =
-      step.kind === "install" ? await seams.install(step.edition) : await seams.load(step.edition);
-    return { kind: "shown", data };
+    if (step.kind === "show") return { kind: "shown", data: await seams.load(step.edition) };
+    try {
+      return { kind: "shown", data: await seams.install(step.edition) };
+    } catch (error) {
+      if (!(error instanceof CancelError)) throw error;
+      // Grouped Setup may finish with a different year's disc. Only a disc
+      // installed by this wizard in the requested region can change the map.
+      const other =
+        c.region && [...editionsOf(c.region)].reverse().find((e) => error.installed.includes(e.id));
+      if (!other) return { kind: "cancelled" };
+      return {
+        kind: "shown",
+        data: await seams.load(other.id),
+        choice: choiceFromEdition(other.id, c.year),
+      };
+    }
   } catch (error) {
-    if (seams.cancelled(error)) return { kind: "cancelled" };
+    if (error instanceof CancelError) return { kind: "cancelled" };
     let fallback: T | null = null;
     if (c.map === "year" && onMap !== NO_ROADS)
       try {

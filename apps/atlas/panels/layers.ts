@@ -100,15 +100,17 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     try {
       tdbg(todo.action.toLowerCase(), todo.id, JSON.stringify(next));
       if (todo.action === "Update" && !(await install(todo.id))) return;
-      if (!(await ctx.engine.showChoice(next, { install: true }))) return;
-      commit(next);
+      const shown = await ctx.engine.showChoice(next, { install: true });
+      if (shown) commit(shown);
     } catch (err: unknown) {
       console.warn(`atlas: ${todo.id} install failed`, err);
     } finally {
       ctx.trip.mapShown();
       settled();
       // A cancelled Setup leaves the map where it was: the drop-down follows.
-      mapSelect.value(mapValue(untrack(() => ctx.mapChoice.get())));
+      const current = untrack(() => ctx.mapChoice.get());
+      regionChoice.value(current.region ?? "us");
+      mapSelect.value(mapValue(current));
     }
   };
 

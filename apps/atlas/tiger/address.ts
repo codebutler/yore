@@ -152,7 +152,7 @@ export function parseEuropeanAddress(
   };
 }
 
-export function parseAddress(text: string): AddressParse {
+export function parseAddress(text: string, wholeStreet = false): AddressParse {
   const segments = text
     .split(",")
     .map((s) => s.replace(/\s+/g, " ").trim())
@@ -217,6 +217,16 @@ export function parseAddress(text: string): AddressParse {
   if (state !== undefined) locality.state = state;
   if (zip !== undefined) locality.zip = zip;
   const queries: AddressQuery[] = [{ number: num.n, ...parts, ...locality }];
+  // Regional indexes retain the entire source label, including a final directional.
+  if (wholeStreet && name.toUpperCase() !== parts.core)
+    queries.push({
+      number: num.n,
+      core: name.toUpperCase(),
+      dirp: "",
+      type: "",
+      dirs: "",
+      ...locality,
+    });
   // The name ended in a type word: also the whole name as the core, any type.
   if (parts.type) {
     const words = foldWord(name).split(" ").filter(Boolean);

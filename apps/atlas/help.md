@@ -84,6 +84,12 @@ The bidirectional 2026 road sections do not connect the Amsterdam and Utrecht te
 
 Choose Europe in Layers to step through European map years. The Europe 2005 catalog row is reserved for MapPoint Europe 2006, whose road data is credited to NAVTEQ 2005 and Ordnance Survey in Great Britain. Street names and house-number ranges where supplied by the installed disc. In Find, enter a street and house number followed by a town or postcode district, such as `Damrak 1, Amsterdam` or `Damrak 1, 1012`. The European street edition has no verified routing graph. A year before the first installed European disc shows the base geography.
 
+## Canada street editions
+
+Choose Canada in Layers for the June 2005, January 2006 and July 2007 road networks. In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+
+Adapted from Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
+
 ## France road editions
 
 Choose France in Layers for the 1999, 2000, 2001, 2003, 2006 and 2007 IGN editions. Classified roads and commune boundaries. Directions omit turn restrictions and one-way rules. Find uses the GEOFLA names from the selected edition, including the arrondissements of Paris. Zoom in with Country borders enabled to see commune boundaries.

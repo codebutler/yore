@@ -352,8 +352,8 @@ export function create() {
     if (!ok) return;
     try {
       if (!kernel.rollback) return;
-      await kernel.rollback();
-      notify("The previous Linux generation will start on the next boot.", {
+      const selected = await kernel.rollback();
+      notify(`Linux generation ${String(selected.generation)} will start on the next boot.`, {
         title: "Linux",
       });
     } catch (error) {

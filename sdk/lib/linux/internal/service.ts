@@ -22,7 +22,8 @@ export interface LinuxKernelService {
   launchGuestApp(cmd: string): Promise<void>;
   shutdown(opts?: { releaseLock?: boolean }): Promise<void>;
   reset(opts: { deleteHome: boolean }): Promise<void>;
-  rollback?: () => Promise<void>;
+  /** Select the previous installed generation; answers the one selected. */
+  rollback?: () => Promise<{ generation: number }>;
   flushCachedDiskOnPageHide(): void;
   isBooted(): boolean;
   isStarting(): boolean;
@@ -77,7 +78,14 @@ export function selectLinuxService(
     shutdown: (opts) => run((s) => s.shutdown(opts)),
     reset: (opts) => run((s) => s.reset(opts)),
     get rollback() {
-      return current().rollback && (() => run((s) => s.rollback?.()));
+      return (
+        current().rollback &&
+        (() =>
+          run((s) => {
+            if (!s.rollback) throw new Error("This Linux engine cannot roll back");
+            return s.rollback();
+          }))
+      );
     },
     flushCachedDiskOnPageHide() {
       live.flushCachedDiskOnPageHide();

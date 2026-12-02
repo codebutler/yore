@@ -1214,9 +1214,7 @@ export function createLinuxService(
       },
       openConsole: () => kernel.openConsole(),
       reset: ({ deleteHome }) => kernel.resetLinux({ keepHome: !deleteHome }),
-      rollback: async () => {
-        await kernel.rollbackLinux();
-      },
+      rollback: async () => ({ generation: (await kernel.rollbackLinux()).generation }),
     };
   });
 }

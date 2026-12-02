@@ -20,7 +20,13 @@ function fixture(boot?: () => Promise<void>) {
           await record("stopped");
         },
         reset: ({ deleteHome }) => record(String(deleteHome)),
-        rollback: engine === "debian" ? undefined : () => record("rollback"),
+        rollback:
+          engine === "debian"
+            ? undefined
+            : async () => {
+                await record("rollback");
+                return { generation: 7 };
+              },
         isBooted: () => false,
         isStarting: () => false,
         hasFreeConsole: () => true,
@@ -63,7 +69,7 @@ test("rollback is undefined when the inner service lacks it", async () => {
   const f = fixture();
   expect(f.service.rollback).toBeUndefined();
   f.switchEngine();
-  await f.service.rollback?.();
+  expect(await f.service.rollback?.()).toEqual({ generation: 7 });
   expect(f.events).toContain("mmu rollback");
 });
 test("reset passes deleteHome through", async () => {

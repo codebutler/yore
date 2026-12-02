@@ -1,3 +1,4 @@
+import { UnsupportedJspiError } from "./protocol.ts";
 import { expect, test } from "bun:test";
 import { createDispatcher, failureMessage } from "./dispatch.ts";
 import type { FromWorker, WorkerRequest } from "./protocol.ts";
@@ -74,4 +75,12 @@ test("control failures report the operation that the caller is waiting for", asy
     { t: "error", op: "sync", message: "guest unavailable" },
     { t: "error", op: "exec-detached", message: "guest unavailable" },
   ]);
+});
+
+test("JSPI preflight failure carries the typed error code over the worker boundary", () => {
+  expect(failureMessage({ t: "check-support" }, new UnsupportedJspiError())).toMatchObject({
+    t: "error",
+    op: "check-support",
+    code: "unsupported-jspi",
+  });
 });

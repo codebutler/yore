@@ -165,8 +165,8 @@ export function createUnkernelService(
   }
   function exchange(
     send: () => void,
-    success: "booted" | "exited" | "launched",
-    op: "boot" | "shutdown" | "exec-detached",
+    success: "supported" | "booted" | "exited" | "launched",
+    op: "check-support" | "boot" | "shutdown" | "exec-detached",
   ) {
     return new Promise<void>((resolve, reject) => {
       reply = (m) => {
@@ -410,6 +410,24 @@ export function createUnkernelService(
       return queued(async () => {
         await acquire();
         try {
+          if (!ready) {
+            const probe = (opts.startEngine ?? startEngine)();
+            try {
+              probe.on((message) => {
+                reply?.(message);
+              });
+              await exchange(
+                () => {
+                  probe.post({ t: "check-support" });
+                },
+                "supported",
+                "check-support",
+              );
+            } finally {
+              reply = undefined;
+              probe.terminate();
+            }
+          }
           await stop();
           if (deleteHome) {
             await deps.erase();

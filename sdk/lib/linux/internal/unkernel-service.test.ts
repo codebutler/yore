@@ -1,5 +1,7 @@
 import { expect, test, mock } from "bun:test";
 import { createUnkernelService } from "./unkernel-service.ts";
+import { failureMessage } from "../../../platform/vendors/unkernel/dispatch.ts";
+import { UnsupportedJspiError } from "../../../platform/vendors/unkernel/protocol.ts";
 import type {
   FromWorker,
   ToWorker,
@@ -50,6 +52,10 @@ function setup(
       terminate,
       post(m) {
         posts.push(m);
+        if (m.t === "check-support")
+          queueMicrotask(() => {
+            emit(fail ? failureMessage(m, new UnsupportedJspiError()) : { t: "supported" });
+          });
         if (m.t === "exec-detached")
           queueMicrotask(() => {
             emit(execReply);
@@ -167,8 +173,26 @@ test("deduplicates boot, passes image, cache and sanitized identity", async () =
     cmdline: "console=hvc0 rdinit=/init kw.wayland=1 yore.user=spike yore.host=my-pc",
   });
 });
+test("a cold full Reset checks worker support before erasing and booting", async () => {
+  const f = setup();
+  await f.service.reset({ deleteHome: true });
+  expect(f.posts.map((m) => m.t)).toEqual(["check-support", "boot"]);
+  expect(f.erase).toHaveBeenCalledTimes(1);
+  expect(f.service.isBooted()).toBe(true);
+  await f.service.shutdown();
+});
+test("an unsupported cold Reset leaves both the changes disk and system untouched", async () => {
+  for (const deleteHome of [true, false]) {
+    const f = setup(true);
+    const error = await f.service.reset({ deleteHome }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UnsupportedJspiError);
+    expect(f.posts).toEqual([{ t: "check-support" }]);
+    expect(f.erase).not.toHaveBeenCalled();
+    expect(f.release).toHaveBeenCalledTimes(1);
+  }
+});
 test("boot errors identify browser and lock contention", () => {
-  expect(setup(true).service.ensureBooted()).rejects.toThrow("browser");
+  expect(setup(true).service.ensureBooted()).rejects.toBeInstanceOf(UnsupportedJspiError);
   expect(setup(false, true).service.ensureBooted()).rejects.toThrow("open in another tab");
 });
 test("pty input and data; synchronous page-hide sync", async () => {

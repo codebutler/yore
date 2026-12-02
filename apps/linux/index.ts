@@ -1,3 +1,4 @@
+import { createBootFallback, resetSelectedEngine } from "./engine-actions.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
@@ -22,7 +23,7 @@ import * as vfs from "../../sdk/system/files.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
-import { createLinuxService, UnsupportedJspiError } from "../../sdk/lib/linux.ts";
+import { createLinuxService } from "../../sdk/lib/linux.ts";
 import { presentLinuxBootProgress } from "../../sdk/lib/linux/internal/boot-progress.ts";
 import {
   collectApplications,
@@ -321,10 +322,17 @@ export function create() {
       okLabel: "Reset",
       cancelLabel: "Cancel",
     });
-    if ((await dialog.result()) !== true || engine !== selectedMode) return;
+    const choice = (await dialog.result()) === true && engine === selectedMode ? deleteHome : null;
     try {
-      await kernel.reset({ deleteHome });
-      notify("Linux reset — next start installs from the selected image.", { title: "Linux" });
+      const result = await resetSelectedEngine(
+        choice,
+        (options) => kernel.reset(options),
+        withBootFallback,
+        () => kernel.ensureBooted(),
+      );
+      if (result === "reset") notify("Linux reset.", { title: "Linux" });
+      if (result === "switched")
+        notify("Switched to nix-wasm. Debian reset was interrupted.", { title: "Linux" });
     } catch (error) {
       console.error("[linux] reset failed", error);
       const message = error instanceof Error ? error.message : String(error);
@@ -351,30 +359,17 @@ export function create() {
     }
   }
 
-  let fallback: Promise<boolean> | undefined;
-  async function withBootFallback<T>(action: () => Promise<T>): Promise<T> {
-    try {
-      return await action();
-    } catch (error) {
-      if (!(error instanceof UnsupportedJspiError)) throw error;
-      fallback ??= confirmDialog(
+  const withBootFallback = createBootFallback(
+    () =>
+      confirmDialog(
         "This browser can't run the Debian engine (it needs WebAssembly JSPI: Chrome 137+, Firefox 153+, Safari 27+). Switch to nix-wasm?",
         { title: "Linux", okLabel: "Use nix-wasm", cancelLabel: "Cancel" },
-      )
-        .then((ok) => {
-          if (ok) {
-            selectedMode = "nommu";
-            saveLinuxMode(selectedMode);
-          }
-          return ok;
-        })
-        .finally(() => {
-          fallback = undefined;
-        });
-      if (!(await fallback)) throw error;
-      return action();
-    }
-  }
+      ),
+    (mode) => {
+      selectedMode = mode;
+      saveLinuxMode(mode);
+    },
+  );
 
   // Published intent: bind the next free hvc console as a TerminalSession,
   // booting the kernel on first use. The Terminal app's "Linux" shell provider
@@ -399,7 +394,15 @@ export function create() {
   async function launchGuestApp(cmd: string) {
     ensureTray();
     try {
-      await withBootFallback(() => kernel.launchGuestApp(cmd));
+      await withBootFallback(
+        () => kernel.launchGuestApp(cmd),
+        async () => {
+          await kernel.ensureBooted();
+          notify("Switched to nix-wasm. Choose an application from its Applications menu.", {
+            title: "Linux",
+          });
+        },
+      );
     } catch (e) {
       console.error("[linux] launchGuestApp failed", e);
       const msg = e instanceof Error ? e.message : String(e);

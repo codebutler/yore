@@ -43,8 +43,8 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
   const start = performance.now();
   debug = request.debug;
   progress("support");
-  const { checkSupport, createKernel } = await import("../../../../vendor/unkernel/dist/web.mjs");
-  if (!(await checkSupport()).jspi) throw new UnsupportedJspiError();
+  const { createKernel } = await import("../../../../vendor/unkernel/dist/web.mjs");
+  await requireJspi();
   guestUser = /(?:^| )yore\.user=([^ ]+)/.exec(request.cmdline)?.[1];
   const backend = "FileSystemSyncAccessHandle" in self ? request.dataDisk.backend : "idb";
   progress("data-disk", backend);
@@ -150,7 +150,17 @@ async function streamPty(id: number, pty: Pty) {
   }
 }
 
+async function requireJspi() {
+  const { checkSupport } = await import("../../../../vendor/unkernel/dist/web.mjs");
+  if (!(await checkSupport()).jspi) throw new UnsupportedJspiError();
+}
+
 async function handle(m: WorkerRequest) {
+  if (m.t === "check-support") {
+    await requireJspi();
+    send({ t: "supported" });
+    return;
+  }
   if (m.t === "boot") {
     if (vm) throw new Error("Engine already booted");
     await boot(m);

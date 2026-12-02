@@ -16,6 +16,7 @@ export interface Boot {
 
 export type ToWorker =
   | Boot
+  | { t: "check-support" }
   | { t: "pty-open"; id: number; cols: number; rows: number; user: string }
   | { t: "pty-input"; id: number; bytes: Uint8Array }
   | { t: "pty-resize"; id: number; cols: number; rows: number }
@@ -35,12 +36,13 @@ export class UnsupportedJspiError extends Error {
 
 export type FromWorker =
   | { t: "progress"; stage: string; detail?: string }
+  | { t: "supported" }
   | { t: "booted"; ms: number }
   | {
       t: "error";
       code?: "unsupported-jspi";
       message: string;
-      op?: "prefetch-all" | "boot" | "sync" | "exec-detached" | "shutdown";
+      op?: "check-support" | "prefetch-all" | "boot" | "sync" | "exec-detached" | "shutdown";
     }
   | { t: "pty-data"; id: number; bytes: Uint8Array }
   | { t: "pty-exit"; id: number; code: number }

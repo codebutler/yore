@@ -8,15 +8,6 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-**Engine selection and reset.** The Linux tray's **Engine** submenu offers Debian
-(aarch64), nix-wasm (MMU) and nix-wasm (NOMMU). Debian defaults to a persistent
-changes disk and supports `apt update` and `apt install`. It requires WebAssembly
-JSPI (Chrome 137+, Firefox 153+, Safari 27+). **Use nix-wasm** saves NOMMU and
-retries the boot. **Reset Linux…** restores the selected engine and preserves
-home unless **Also delete my home folder** is checked. The nix-wasm reset
-covers both memory modes. GL Wayland clients (#2555), Vulkan and SMP remain
-phase 2 work.
-
 > **Last updated:** 2026-12-01 (**Debian Applications menu and launch failures**).
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
@@ -260,13 +251,6 @@ phase 2 work.
 > and Reset Linux. The guest installs `/nix` to that disk once and later mounts
 > it directly. Boot mirrors are reused only for the memory mode that produced
 > them, so switching MMU ↔ NOMMU cannot cross-boot the wrong kernel.
->
-> **Last updated:** 2026-08-17 (**NOMMU is the default; MMU remains selectable**).
-> The Linux tray menu persists a Memory Mode choice and boots the matching
-> channel image. NOMMU is the conservative default while software-MMU + COW
-> and real `fork` receives more field testing. Their ISOs, offline metadata,
-> and installed state disks are separate, while legacy channel pointers
-> and existing `linux.iso` installs remain valid for MMU.
 >
 > **Last updated:** 2026-08-13 (**kernel worker parse error**). The #896
 > squash left `<<<<<<< HEAD` conflict markers in
@@ -622,6 +606,15 @@ phase 2 work.
 > version was dead weight. #139 ports the Nix binary instead.)
 
 ## What it is
+
+**Engine selection and reset.** The Linux tray's **Engine** submenu offers Debian
+(aarch64), nix-wasm (MMU) and nix-wasm (NOMMU). Debian is the default engine. It uses a persistent
+changes disk and supports `apt update` and `apt install`. It requires WebAssembly
+JSPI (Chrome 137+, Firefox 153+, Safari 27+). **Use nix-wasm** saves NOMMU and
+retries the boot. **Reset Linux…** restores the selected engine and preserves
+home unless **Also delete my home folder** is checked. The nix-wasm reset
+covers both memory modes. GL Wayland clients (#2555), Vulkan and SMP remain
+phase 2 work.
 
 V2 of the terminal effort: a **real Linux kernel** running inside pc, on the
 *same* VFS and the *same* terminal app as V1 (#73, the WASI/uutils shell, which

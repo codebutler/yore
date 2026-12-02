@@ -370,9 +370,9 @@ export function create() {
         okLabel: "Use nix-wasm",
         cancelLabel: "Cancel",
       }),
-    (mode) => {
+    (mode, persist) => {
       selectedMode = mode;
-      saveLinuxMode(mode);
+      if (persist) saveLinuxMode(mode);
     },
   );
 

@@ -13,12 +13,18 @@ export function bootFallbackMessage(reason: BootFallbackReason): string {
       : reason.reason === "abi"
         ? "the published image needs a newer Linux engine than this version of Yore has"
         : "it can't be downloaded and no copy is saved on this computer";
-  return `The Debian system image isn't available right now: ${why}. Switch to nix-wasm?`;
+  return `The Debian system image isn't available right now: ${why}. Use nix-wasm until Yore restarts?`;
 }
 
+/**
+ * Offer nix-wasm when Debian cannot start. A browser without JSPI never will,
+ * so that switch is saved; an unavailable image is a passing state (not
+ * published yet, offline), so that switch lasts for this session only and
+ * the next one tries Debian again.
+ */
 export function createBootFallback(
   confirm: (reason: BootFallbackReason) => Promise<boolean>,
-  save: (mode: "nommu") => void,
+  save: (mode: "nommu", persist: boolean) => void,
 ) {
   let pending: Promise<boolean> | undefined;
   return async function withBootFallback<T>(
@@ -32,7 +38,7 @@ export function createBootFallback(
         throw error;
       pending ??= confirm(error)
         .then((ok) => {
-          if (ok) save("nommu");
+          if (ok) save("nommu", error instanceof UnsupportedJspiError);
           return ok;
         })
         .finally(() => {

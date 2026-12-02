@@ -21,7 +21,7 @@ test("concurrent requests share the choice, save NOMMU once and retry", async ()
   expect(ask).toHaveBeenCalledTimes(1);
   decide(true);
   expect(await both).toEqual(["console", "console"]);
-  expect(save.mock.calls).toEqual([["nommu"]]);
+  expect(save.mock.calls).toEqual([["nommu", true]]);
   expect(action).toHaveBeenCalledTimes(4);
 });
 test("cancel rethrows the original error and leaves the engine alone", async () => {
@@ -90,7 +90,12 @@ test("an unavailable Debian image offers nix-wasm and says why", async () => {
     });
     expect(await run(action)).toBe("console");
   }
-  expect(save.mock.calls).toEqual([["nommu"], ["nommu"], ["nommu"]]);
+  // An unavailable image is passing: the switch is for this session only.
+  expect(save.mock.calls).toEqual([
+    ["nommu", false],
+    ["nommu", false],
+    ["nommu", false],
+  ]);
   expect(asked).toHaveLength(3);
   for (const message of asked)
     expect(message).toStartWith("The Debian system image isn't available right now: ");

@@ -1047,6 +1047,64 @@ test("a later file given a saved document's old inode number gets an id of its o
   expect(await session(records, born).pathFor("real:1:2")).toBeNull();
 });
 
+test("a document replaced at its first inode number keeps its id", async () => {
+  // Hosts that give inode numbers out again may put the replacement of a
+  // saved document at the number its id was made from.
+  const records = createMemoryRealFileRecords();
+  const path = `${home}/Documents/doc.txt`;
+  writeFileSync(path, "back");
+  const { dev, ino } = await stat(path);
+  const id = `real:${String(dev)}:${String(ino)}`;
+  records.put({
+    device: dev,
+    inode: ino + 1_000_000,
+    createdAt: null,
+    path,
+    id,
+    fields: null,
+  });
+  const fs1 = session(records);
+  expect((await fs1.stat(path))?.id).toBe(id);
+  expect(await fs1.pathFor(id)).toBe(path);
+  expect((await session(records).statById(id))?.body).toBe("back");
+});
+
+test("records that fail leave ids to the session and never fail a save or a read", async () => {
+  const broken = () => {
+    throw new Error("SQLITE_CORRUPT: database disk image is malformed");
+  };
+  const records: RealFileRecords = {
+    at: broken,
+    atPath: broken,
+    byId: broken,
+    put: broken,
+    remove: broken,
+    movePaths: broken,
+    close: broken,
+  };
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const fs1 = session(records);
+    const docs = `${home}/Documents`;
+    const id = (await fs1.writeText(`${docs}/doc.txt`, "one")).id ?? "";
+    await fs1.writeText(`${docs}/doc.txt`, "two");
+    await fs1.writeById(id, { type: "note", body: "three" });
+    expect((await fs1.stat(`${docs}/doc.txt`))?.id).toBe(id);
+    expect((await fs1.list(docs)).map((entry) => entry.id)).toContain(id);
+    await fs1.rename(`${docs}/doc.txt`, `${docs}/renamed.txt`);
+    expect((await fs1.statById(id))?.body).toBe("three");
+    await fs1.remove(`${docs}/renamed.txt`);
+    // Display fields that cannot be stored are an error, never a silent loss.
+    await fs1.writeText(`${docs}/n.txt`, "n");
+    expect(
+      (await failure(() => fs1.patch(`${docs}/n.txt`, { icon: "px-note" })))?.message,
+    ).toContain("SQLITE_CORRUPT");
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 test("a remounted volume's documents keep their ids and fields", async () => {
   const records = createMemoryRealFileRecords();
   const path = `${home}/Documents/doc.txt`;

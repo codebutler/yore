@@ -92,7 +92,8 @@ const INODE_ID = /^real:(\d+):(\d+)$/;
  * The Yore-only fields a real file may carry, each checked by type. An
  * attribute can arrive with a file from anywhere (an archive, a copy from
  * another machine), so only display fields are read from one: nothing that
- * chooses an app, an alias target, bytes or identity.
+ * chooses an app, an alias target or bytes. (The `id` attribute is read only
+ * to corroborate what Yore's own records say; see `claimedByAttribute`.)
  */
 const STORED_FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
   icon: (value) => typeof value === "string" && /^px-[a-z0-9-]+$/.test(value),
@@ -167,9 +168,57 @@ function hasContent(record: object): boolean {
   return "body" in record || "blob" in record || "blobs" in record;
 }
 
+/** `records`, with every failure warned about once and answered as if they
+ *  held nothing. */
+function bestEffort(records: RealFileRecords): RealFileRecords {
+  let warned = false;
+  function guard<T>(run: () => T, fallback: T): T {
+    try {
+      return run();
+    } catch (error) {
+      if (!warned) {
+        warned = true;
+        console.warn("[real-files] records unavailable; ids last for this session:", error);
+      }
+      return fallback;
+    }
+  }
+  return {
+    at: (device, inode) => guard(() => records.at(device, inode), null),
+    atPath: (path) => guard(() => records.atPath(path), []),
+    byId: (id) => guard(() => records.byId(id), null),
+    put: (record) => {
+      guard(() => {
+        records.put(record);
+      }, undefined);
+    },
+    remove: (device, inode) => {
+      guard(() => {
+        records.remove(device, inode);
+      }, undefined);
+    },
+    movePaths: (from, to) => {
+      guard(() => {
+        records.movePaths(from, to);
+      }, undefined);
+    },
+    close: () => {
+      guard(() => {
+        records.close();
+      }, undefined);
+    },
+  };
+}
+
 export function createRealFileSystem(options: RealFileSystemOptions): FileSystemHost {
   const { ops, appDataRoot } = options;
-  const records = options.records ?? createMemoryRealFileRecords();
+  const store = options.records ?? createMemoryRealFileRecords();
+  // Identity is best effort: records that cannot be read or written (a busy,
+  // full or damaged store) leave ids to last for the session, as they did
+  // before there were records, and never fail a save or a read. Only storing
+  // display fields reports a failure (`store`), so nothing is said to be
+  // stored that was not.
+  const records = bestEffort(store);
   const attributes = ops.attributes ?? null;
   /** Devices whose volume refused an attribute (ENOTSUP): their files' Yore
    *  fields live in the records. */
@@ -177,10 +226,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   const useAttributes = (device: number) => attributes !== null && !noAttributes.has(device);
 
   // ── Identity ─────────────────────────────────────────────────────────
-  // canonical: inode → the id of the file now at that inode, when that is not
-  // the inode's own `real:` id. current: id → the inode it names now (absent:
-  // the one in the id). Both are this session's; a persisted id is adopted
-  // into them from the records the first time its file is looked at.
+  // canonical: inode → the id of the file now at that inode, once this
+  // session has had to decide it (absent: the inode's own `real:` id).
+  // current: id → the inode it names now (absent: the one in the id). Both
+  // are this session's; a persisted id is adopted into them from the records
+  // the first time its file is looked at.
   const canonical = new Map<string, string>();
   const current = new Map<string, { device: number; inode: number }>();
   // Ids of files this backend removed: they name nothing any more, even if
@@ -338,7 +388,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
         noAttributes.add(stat.device);
       }
     }
-    records.put(
+    store.put(
       recordFor(path, stat, record?.id ?? null, next.size ? Object.fromEntries(next) : null),
     );
   }
@@ -401,13 +451,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (old && canonical.get(inodeKey(old)) === id) canonical.delete(inodeKey(old));
     const key = inodeKey(stat);
     gone.delete(id);
-    if (`real:${key}` === id) {
-      current.delete(id);
-      canonical.delete(key);
-    } else {
-      current.set(id, { device: stat.device, inode: stat.inode });
-      canonical.set(key, id);
-    }
+    // Kept even when the id is the inode's own: a document back at its first
+    // inode number (a host that gives numbers out again) is still the
+    // document, whatever the records say about where it was.
+    current.set(id, { device: stat.device, inode: stat.inode });
+    canonical.set(key, id);
   }
 
   function inodeOfId(id: string): { device: number; inode: number } | null {
@@ -702,6 +750,10 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       for (const id of here) {
         const now = await pathOfId(id);
         if (now === null) {
+          // Its inode may be given to a new file, which is not this one.
+          const held = current.get(id);
+          if (held && canonical.get(inodeKey(held)) === id) canonical.delete(inodeKey(held));
+          current.delete(id);
           seen.delete(id);
           dropUrl(id);
           notify(path, { kind: "remove", id });

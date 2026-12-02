@@ -44,7 +44,7 @@ const sheet = z.object({
 const readText = (p: string) => new TextDecoder().decode(file(p));
 const sheets = sheet.array().parse(JSON.parse(readText("/sources/sheets.json")));
 const { root } = await parseIso(image);
-const sources = root.children?.find((entry) => entry.name === "sources")?.children;
+const sources = root.children.find((entry) => entry.name === "sources")?.children;
 assert(sources);
 const documented = new Set(
   sources

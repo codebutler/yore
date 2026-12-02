@@ -451,6 +451,164 @@ describe("tree storage: a create is acknowledged only once it is whole", () => {
     expect(markers(disk)).toEqual([]);
   });
 
+  /** Removing `name` fails once; later removals work. */
+  const failRemoveOnce = (disk: Disk, name: string) => {
+    let failed = false;
+    disk.faults.before = (point) => {
+      if (!failed && point.kind === "tree" && point.op === "remove" && point.path.endsWith(name)) {
+        failed = true;
+        const error = new Error("The file is in use");
+        error.name = "NoModificationAllowedError";
+        throw error;
+      }
+    };
+  };
+  /** The next transaction that deletes a creating marker fails. */
+  const failMarkerClearOnce = (disk: Disk) => {
+    const transact = disk.meta.transact.bind(disk.meta);
+    let failed = false;
+    disk.meta.transact = (mode, operation, options) =>
+      transact(
+        mode,
+        async (tx) => {
+          const del = tx.delete.bind(tx);
+          tx.delete = (store, key) => {
+            if (!failed && store === "creating") {
+              failed = true;
+              throw new Error("IndexedDB refused the commit");
+            }
+            return del(store, key);
+          };
+          return operation(tx);
+        },
+        options,
+      );
+  };
+  const rejection = (run: Promise<unknown>) =>
+    run.then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+  test("a failed create whose file cannot be removed keeps its row and marker for the next start", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    disk.tree.quota = 10;
+    failRemoveOnce(disk, "q.bin");
+    expect(
+      await rejection(fs.write("/q.bin", { type: "file", blob: new Blob(["x".repeat(100)]) })),
+    ).toMatchObject({ code: "ENOSPC" });
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    disk.faults.before = undefined;
+    // The recovery record survives the failed cleanup.
+    expect(markers(disk)).toHaveLength(1);
+    expect(disk.tree.paths().some((p) => p.endsWith("q.bin"))).toBe(true);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/q.bin")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("q.bin"))).toBe(false);
+    expect(markers(disk)).toEqual([]);
+    // And the same create, retried, lands.
+    await after.fs.write("/q.bin", { type: "file", blob: new Blob([new Uint8Array([7])]) });
+    expect(await bytesOf(after.fs, "/q.bin")).toEqual([7]);
+  });
+
+  test("a marker that cannot be cleared, and a file that cannot be removed, still roll back at the next start", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    failMarkerClearOnce(disk);
+    failRemoveOnce(disk, "m.bin");
+
+    expect(
+      await rejection(
+        fs.write("/m.bin", { type: "file", blob: new Blob([new Uint8Array([1, 2])]) }),
+      ),
+    ).not.toBeNull();
+    disk.faults.before = undefined;
+    expect(markers(disk)).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/m.bin")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("m.bin"))).toBe(false);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a folder made but not acknowledged is removed with its row, or kept whole when it cannot be", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    failMarkerClearOnce(disk);
+    expect(await rejection(fs.mkdir("/Made"))).not.toBeNull();
+    // Removed in-session: no row, no directory, no marker.
+    expect(await fs.stat("/Made")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.includes("Made"))).toBe(false);
+    expect(markers(disk)).toEqual([]);
+    // When the directory cannot be removed, its row and marker stay; the next
+    // start keeps the folder, which exists (making one is atomic).
+    failMarkerClearOnce(disk);
+    failRemoveOnce(disk, "Kept");
+    expect(await rejection(fs.mkdir("/Kept"))).not.toBeNull();
+    disk.faults.before = undefined;
+    expect(markers(disk)).toHaveLength(1);
+    expect((await fs.stat("/Kept"))?.type).toBe("folder");
+    const after = open(disk);
+    await after.fs.init();
+    expect((await after.fs.stat("/Kept"))?.type).toBe("folder");
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a recovery that cannot remove a file still opens, keeps the marker, and finishes later", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.write("/keep.bin", { type: "file", blob: new Blob([new Uint8Array([4, 4])]) });
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      if (path.endsWith("r.bin")) {
+        await write(path, new Blob([]), options);
+        return new Promise<void>(() => {});
+      }
+      return write(path, data, options);
+    };
+    void fs.write("/r.bin", { type: "file", blob: new Blob([new Uint8Array([2])]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    disk.tree.write = write;
+    failRemoveOnce(disk, "r.bin");
+    const stuck = open(disk);
+    await stuck.fs.init();
+    disk.faults.before = undefined;
+    // The rest of /Home works; the unfinished create is still recorded.
+    expect(await bytesOf(stuck.fs, "/keep.bin")).toEqual([4, 4]);
+    await stuck.fs.write("/other.bin", { type: "file", blob: new Blob([new Uint8Array([5])]) });
+    expect(markers(disk)).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/r.bin")).toBeNull();
+    expect(markers(disk)).toEqual([]);
+    expect(await bytesOf(after.fs, "/other.bin")).toEqual([5]);
+  });
+
+  test("an unfinished create overwritten in the same session keeps the newer file", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    disk.tree.quota = 10;
+    failRemoveOnce(disk, "n.bin");
+    expect(
+      await rejection(fs.write("/n.bin", { type: "file", blob: new Blob(["x".repeat(100)]) })),
+    ).not.toBeNull();
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    disk.faults.before = undefined;
+    expect(markers(disk)).toHaveLength(1);
+    await fs.write("/n.bin", { type: "file", blob: new Blob([new Uint8Array([8, 8])]) });
+    const after = open(disk);
+    await after.fs.init();
+    expect(await bytesOf(after.fs, "/n.bin")).toEqual([8, 8]);
+    expect(markers(disk)).toEqual([]);
+  });
+
   test("a recovery cut short is finished by the next start", async () => {
     const disk = newDisk();
     const { fs } = open(disk);

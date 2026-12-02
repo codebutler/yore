@@ -434,6 +434,17 @@ renderer crash, gave the same answer every time. On main the file came
 back as a tracked empty file; with the fix it was gone. Both arms checked
 the code they served first.
 
+Review then caught the fix's own cleanup. A create that failed in-session
+removed its file and then dropped the row and marker, but it ignored a
+failed removal. A file that could not be removed would then outlive the
+only record that would ever remove it. Now the row and marker go only
+after the removal succeeds. Otherwise they stay for the next start, and a
+start that still cannot remove the file keeps the record and opens the
+rest of `/Home` normally. The fake had hidden this one as well. Its
+`remove` threw before returning a promise, so the cleanup's `.catch` never
+ran, and the old code passed a test written to catch it. OPFS rejects
+instead, and the fake now does too.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a

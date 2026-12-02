@@ -2039,12 +2039,18 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       // once the bytes are written.
       const writing = (async () => {
         const undo = async () => {
-          // OPFS creates the file before writing a byte, so a write that runs
-          // out of quota leaves it empty at the path, where a listing would
-          // show it as an untracked file. The path was free when the create
-          // was planned, and later operations on it wait for this one.
-          if (made.blob) await tree.remove(made.path).catch(() => undefined);
-          // Nothing shows a row without its file; drop it anyway.
+          // What the create left on disk goes first: OPFS shows a new file,
+          // empty, before any byte lands, and a folder may already exist.
+          // The path was free when the create was planned, and later
+          // operations on it wait for this one. Only once that removal has
+          // succeeded do the row and marker go: if it fails, they stay, and
+          // the next start finishes the job (rollBackCreates).
+          try {
+            await tree.remove(made.path);
+          } catch (error) {
+            dbg("create cleanup deferred to the next start", made.path, error);
+            return;
+          }
           await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null, {
             remove: made.id,
           }).catch(() => undefined);
@@ -2164,8 +2170,15 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
             pending = false;
         } else if (path !== null) {
           // Its length proves nothing: OPFS shows the file, empty, before
-          // any byte of it lands, and a file may be empty on purpose.
-          await tree.remove(homePath(path));
+          // any byte of it lands, and a file may be empty on purpose. A file
+          // that cannot be removed keeps its row and marker for the next
+          // start; the rest of /Home opens as usual.
+          try {
+            await tree.remove(homePath(path));
+          } catch (error) {
+            dbg("unfinished create kept for the next start", path, error);
+            continue;
+          }
         }
       }
       await meta.transact("readwrite", async (tx) => {

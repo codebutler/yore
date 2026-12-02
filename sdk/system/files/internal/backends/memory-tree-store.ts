@@ -174,7 +174,9 @@ export function createMemoryByteTree(
       const alive = () => lookup(path) === node && node.version === version;
       return Promise.resolve(new TreeFileBlob([node.bytes.slice()], alive));
     },
-    mkdir(path) {
+    // Async, as OPFS is: a failure (a fault included) is a rejection,
+    // never a throw before the promise exists.
+    async mkdir(path) {
       fault("mkdir", path);
       const existing = lookup(path);
       if (existing) {
@@ -210,7 +212,7 @@ export function createMemoryByteTree(
       if (prior?.kind === "file") prior.version += 1;
       dir.children.set(name, { kind: "file", bytes: next, modifiedAt: stamp(), version: 0 });
     },
-    truncate(path, size) {
+    async truncate(path, size) {
       fault("truncate", path);
       const node = lookup(path);
       if (!node) return Promise.reject(notFound(path));
@@ -220,7 +222,7 @@ export function createMemoryByteTree(
       node.version += 1;
       return Promise.resolve();
     },
-    move(from, to) {
+    async move(from, to) {
       fault("move", from);
       const source = parentOf(from);
       const node = source.dir.children.get(source.name);
@@ -236,7 +238,7 @@ export function createMemoryByteTree(
       target.dir.children.set(target.name, node);
       return Promise.resolve();
     },
-    remove(path, options) {
+    async remove(path, options) {
       fault("remove", path);
       const node = lookup(path);
       if (!node) return Promise.resolve();

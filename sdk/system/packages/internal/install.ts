@@ -10,7 +10,7 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
-import type { StageDisc } from "./staged-disc.ts";
+import type { AdoptDisc, StageDisc, VerifiedStage } from "./staged-disc.ts";
 import { persisted } from "../../storage.ts";
 import { CancelError } from "../cancel.ts";
 import { discPath, discsDir } from "./discs.ts";
@@ -138,6 +138,7 @@ export interface DiscRecord {
   pkgVersion?: number | string;
   size?: number;
   sha256?: string;
+  adoptAttempt?: string;
   origName?: string;
   name?: string;
 }
@@ -215,6 +216,7 @@ export interface InstallDeps {
   ui: InstallerUI;
   fetchImpl?: typeof fetch;
   stageDisc?: StageDisc;
+  adoptDisc?: AdoptDisc;
   unmountExisting?: (id: string) => unknown;
 }
 
@@ -262,15 +264,29 @@ async function runInstall(
         trace(`download ${MB(loaded)}/${MB(bytes)}`);
       }
     };
-    const publish = async (blob: Blob) => {
+    const matchesReceipt = (record: DiscRecord | null) =>
+      record?.pkgVersion === entry.version && record.sha256 === sha256 && record.size === bytes;
+    const installed = async () => {
+      const record = await deps.stat(isoPath);
+      if (matchesReceipt(record)) return record;
+      // Setup may have waited for another installer. Even two releases with
+      // identical bytes can have different versions.
+      if (
+        record?.id !== existing?.id ||
+        record?.pkgVersion !== existing?.pkgVersion ||
+        record?.sha256 !== existing?.sha256
+      )
+        throw new Error("The installed disc changed. Reopen Setup to update it.");
+      return null;
+    };
+    const publish = async (blob: Blob, stage?: VerifiedStage) => {
       await mkdirp(discsDir());
       signal.throwIfAborted();
       // The VFS transaction is the commit boundary. Until it succeeds an
       // update retains the prior file, metadata and session mount.
       beginPublishing?.();
-      return write(isoPath, {
+      const record: Omit<DiscWriteRecord, "blob"> = {
         type: "file",
-        blob,
         mime: "application/x-iso9660-image",
         size: blob.size,
         kind: "disc",
@@ -279,7 +295,26 @@ async function runInstall(
         pkgVersion: entry.version,
         sha256,
         versioning: false,
-      });
+      };
+      if (stage && deps.adoptDisc && (!existing || existing.sha256)) {
+        try {
+          const adopted = await deps.adoptDisc(isoPath, {
+            ...stage,
+            bytes,
+            record,
+            replaces: existing?.sha256 ?? null,
+          });
+          if (adopted) return adopted;
+        } catch (error) {
+          // A lost reply can follow a successful commit. Reconcile under the
+          // package lock before reporting failure. The source may have moved.
+          const committed = await deps.stat(isoPath);
+          if (committed?.adoptAttempt === stage.attempt && matchesReceipt(committed))
+            return committed;
+          throw error;
+        }
+      }
+      return write(isoPath, { ...record, blob });
     };
     let rec: DiscRecord | null = null;
     if (!entry.bufferedInstall && deps.stageDisc && bytes > 0) {
@@ -291,10 +326,7 @@ async function runInstall(
           if (loaded === bytes) ui.beginInstalling?.();
         },
         publish,
-        async () => {
-          const record = await deps.stat(isoPath);
-          return record?.pkgVersion === entry.version && record.sha256 === sha256 ? record : null;
-        },
+        installed,
       );
     }
     if (!rec) {
@@ -628,8 +660,10 @@ async function wireDeps(owner: InstallerOwner) {
   const { loadAppModule } = await import("../../apps.ts");
   const installer = await loadAppModule("installer");
   const { packageFileStore } = await import("./file-store.ts");
+  const store = packageFileStore();
   const deps: InstallDeps = {
-    stageDisc: packageFileStore()?.stageDisc,
+    stageDisc: store?.stageDisc,
+    adoptDisc: store?.adoptDisc,
     // The vfs module's stat/write return the optional-field FileEntry;
     // installed-disc records satisfy DiscRecord's required fields.
     stat: vfs.stat as InstallDeps["stat"],

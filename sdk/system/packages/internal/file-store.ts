@@ -9,10 +9,11 @@
 // WebLLM requests, so its cache-first loader (ArtifactCache: match →
 // only fetch on a miss) hits every key and never goes to the network.
 
-import type { StageDisc } from "./staged-disc.ts";
+import type { AdoptDisc, StageDisc } from "./staged-disc.ts";
 
 export interface FileStore {
   stageDisc?: StageDisc;
+  adoptDisc?: AdoptDisc;
   has: (scope: string, key: string) => Promise<boolean>;
   put: (scope: string, key: string, blob: Blob) => Promise<void>;
   read: (scope: string, key: string) => Promise<Blob | null>;

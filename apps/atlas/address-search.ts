@@ -203,7 +203,9 @@ export async function searchAddress(
     t(`${edition}: the disc has no address data`);
     return { kind: "noAddressData", year };
   }
-  const parse = european ? parseEuropeanAddress(query, src.places.zips) : parseAddress(query);
+  const parse = european
+    ? parseEuropeanAddress(query, src.places.zips)
+    : parseAddress(query, !!(src.regionalStreets || src.streets));
   t(
     `parse ${JSON.stringify(query)} → ${parse.kind}` +
       (parse.kind === "query"

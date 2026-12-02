@@ -87,6 +87,18 @@ function leftOf(a: [number, number], b: [number, number], p: { lon: number; lat:
 }
 
 describe("address", () => {
+  test("regional address indexes keep the full label with its trailing direction", () => {
+    const parsed = parseAddress("100 Queen St W, Toronto", true);
+    expect(parsed.kind === "query" && parsed.queries).toContainEqual({
+      number: 100,
+      core: "QUEEN ST W",
+      dirp: "",
+      type: "",
+      dirs: "",
+      place: "TORONTO",
+    });
+  });
+
   test("parse", () => {
     expect(query("181 Cow Hill Rd, Clinton, CT")).toEqual({
       number: 181,

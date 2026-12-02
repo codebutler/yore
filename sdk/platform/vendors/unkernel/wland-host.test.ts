@@ -250,3 +250,54 @@ test("translucent shm layers retain their color on an opaque root and on glass",
     128, 0, 127, 255, 255, 0, 0, 128,
   ]);
 });
+test("an unmapped surface closes its page window until it has content again", async () => {
+  const t = await setup();
+  try {
+    t.emit({ type: "title", conn: 3, surface: 5, title: "Tip" });
+    t.commit(3, 5);
+    expect(t.messages.filter((m) => m.w === "open")).toHaveLength(1);
+    // wland reports attach(NULL) + commit as role none; no commit carries it.
+    t.emit({ type: "surface", conn: 3, surface: 5, role: 0, root: 5 });
+    expect(t.messages.at(-1)).toEqual({ w: "destroy", id: "3-5" });
+    // A role event for a surface that was never mapped sends nothing.
+    t.emit({ type: "surface", conn: 3, surface: 6, role: 0, root: 6 });
+    expect(t.messages.filter((m) => m.w === "destroy")).toHaveLength(1);
+    t.commit(3, 5);
+    const opens = t.messages.filter((m) => m.w === "open");
+    expect(opens).toHaveLength(2);
+    expect(opens[1]).toMatchObject({ id: "3-5", title: "Tip" });
+  } finally {
+    t.stop();
+  }
+});
+test("an unmapped popup closes and its toplevel stays", async () => {
+  const t = await setup();
+  try {
+    t.commit(4, 1);
+    t.emit({
+      type: "commit",
+      conn: 4,
+      surface: 2,
+      root: 1,
+      maximized: false,
+      parent: 1,
+      role: 4,
+      x: 5,
+      y: 5,
+      z: 0,
+      geometry: { x: 0, y: 0, width: 10, height: 10 },
+      width: 10,
+      height: 10,
+      logicalWidth: 10,
+      logicalHeight: 10,
+      format: "rgba",
+      damage: Int32Array.of(0, 0, 1, 1),
+      pixels: Uint8Array.of(1, 2, 3, 255),
+    });
+    expect(t.messages.filter((m) => m.w === "open")).toHaveLength(2);
+    t.emit({ type: "surface", conn: 4, surface: 2, role: 0, root: 1 });
+    expect(t.messages.filter((m) => m.w === "destroy")).toEqual([{ w: "destroy", id: "4-2" }]);
+  } finally {
+    t.stop();
+  }
+});

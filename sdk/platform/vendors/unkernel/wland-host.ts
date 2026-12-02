@@ -12,6 +12,7 @@ import {
   ROLE_POPUP,
   ROLE_CURSOR,
   ROLE_SUBSURFACE,
+  ROLE_NONE,
 } from "../../../../vendor/unkernel/wland/engine.mjs";
 import { toStraightAlpha } from "./wland-scene.ts";
 import { WlandDisplay } from "./wland-display.ts";
@@ -52,6 +53,7 @@ type Event =
       hotspotY: number;
     }
   | { type: "destroy"; conn: number; surface: number }
+  | { type: "surface"; conn: number; surface: number; role: number; root: number }
   | { type: "selection" | "disconnect"; conn: number }
   | { type: "configure"; conn: number; surface: number; width: number; height: number }
   | { type: "position"; conn: number; surface: number; x: number; y: number; z: number }
@@ -130,6 +132,22 @@ export async function attachWland(
     const [c, n] = id.split("-").map(Number);
     if (c !== undefined && n !== undefined) displays.get(c)?.remove(n);
     cursors.delete(id);
+    if (hover === id) {
+      hover = "";
+      buttons = 0;
+    }
+    if (focus === id) focus = "";
+  }
+  // attach(NULL) + commit: wland reports role none and keeps the surface.
+  // Close the page window (or popup) now; the next commit with content opens
+  // it again, with the title and limits kept in its metadata.
+  function unmap(id: string) {
+    if (!surfaces.delete(id)) return;
+    send({ w: "destroy", id });
+    const m = metadata.get(id);
+    if (m) delete m.csd;
+    const [c, n] = id.split("-").map(Number);
+    if (c !== undefined && n !== undefined) displays.get(c)?.remove(n);
     if (hover === id) {
       hover = "";
       buttons = 0;
@@ -220,6 +238,9 @@ export async function attachWland(
         break;
       case "destroy":
         remove(id);
+        break;
+      case "surface":
+        if (e.role === ROLE_NONE) unmap(id);
         break;
       case "disconnect":
         for (const key of [...surfaces.keys(), ...metadata.keys(), ...cursors.keys()])

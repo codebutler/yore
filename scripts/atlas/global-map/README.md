@@ -76,13 +76,32 @@ done
 bun scripts/atlas/build-global-map-edition.ts gmmd10 "$dir" "$dir/atlas-moldova-2008.iso"
 ```
 
+## Romania 1.0
+
+The [release catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b31a9549510f9f66a63063403d83/metadata.csv) dates gmro10 to 18 February 2008 and describes a national 1:500,000 DWG source. It gives no survey date. The larger-scale transport updates and expanded village coverage belong to gmro20, released 9 February 2013.
+
+The [pinned v1 archive](https://github.com/globalmaps/gmro10/tree/647503448eab6e303e326d5cb0b33edc1ddadc5b) has 5,658 WGS84 PolyLineZ AP030 road records without street names: 2,464 primary, 3,150 secondary and 44 limited access. The disc retains all 44 limited-access records in the primary draw class, including 13 marked under construction. The other 5,645 road records are marked operational. Each of the 243 PointZ settlements has a distinct ASCII name; the reader preserves the original spelling and case. The separate polygon layer contains 41 named built-up areas, including BUCHAREST. Other layers cover railways, transport structures, airports, coastlines, canals, inland water, watercourses, political boundaries and tile references.
+
+Global Map of Romania ©ISCGM/ NACLR. The [historic notice](https://github.com/globalmaps/gmro10/blob/647503448eab6e303e326d5cb0b33edc1ddadc5b/README.md) requires attribution for non-commercial use and directs commercial users to inquire with the National Agency for Cadastre and Land Registration (NACLR). Its [archived contact](https://github.com/globalmaps/gmro10/blob/647503448eab6e303e326d5cb0b33edc1ddadc5b/email.png) is office@ancpi.ro. Public distribution of the ISO awaits classification of the intended use and, for commercial use, terms from NACLR.
+
+```sh
+dir=$(mktemp -d)
+base=https://raw.githubusercontent.com/globalmaps/gmro10/647503448eab6e303e326d5cb0b33edc1ddadc5b
+for layer in roadl builtupp; do
+  for ext in shp dbf prj; do
+    curl -fL "$base/$layer.$ext" -o "$dir/$layer.$ext" || exit 1
+  done
+done
+bun scripts/atlas/build-global-map-edition.ts gmro10 "$dir" "$dir/atlas-romania-2008.iso"
+```
+
 ## Remaining Eastern Bloc sources
 
 Each v1 README below requires attribution for non-commercial use. The commercial terms differ.
 
 | Commercial terms in national notice | Remaining v1 sources |
 | --- | --- |
-| Inquire with the national agency | [Romania, 2008](https://github.com/globalmaps/gmro10), [Bulgaria, 2009](https://github.com/globalmaps/gmbg10) |
+| Inquire with the national agency | [Bulgaria, 2009](https://github.com/globalmaps/gmbg10) |
 | Commercial use prohibited | [Kazakhstan, 2003](https://github.com/globalmaps/gmkz10), [Kyrgyzstan, 2003](https://github.com/globalmaps/gmkg10), [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) |
 
 Each additional edition needs its own release pin, credit, layer checks and installed readback. Serbia, Kosovo and Albania have only later v2 catalogue entries. See the [country inventory](../../../docs/superpowers/specs/2026-11-24-atlas-world-sources.md#1-global-map-in-the-former-eastern-bloc) for releases elsewhere.

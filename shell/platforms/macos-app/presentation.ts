@@ -8,6 +8,7 @@ import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import { runStandaloneApp, type StandaloneAppSpec } from "./window.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
+import type { RealFileRecords } from "../../../sdk/system/files/internal/real-file-records.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
 import {
   createNativeFilePanelHost,
@@ -55,8 +56,9 @@ export async function presentPackage(
   native: Parameters<typeof runStandaloneApp>[0] & NativeFilePanels,
   layout: Parameters<typeof runStandaloneApp>[1],
   readAsset: (path: string) => Promise<ArrayBuffer>,
-  /** Where app data folders are (`~/Library/Application Support/Yore`). */
-  appDataRoot: string,
+  /** Where app data folders are (`~/Library/Application Support/Yore`), and
+   *  the records of real files every app shares (session-only without). */
+  realFiles: { readonly appDataRoot: string; readonly records?: RealFileRecords },
   /** The optional seams the app's code reaches (the build's choice). */
   bindings: readonly SingleAppBinding[],
   /** Hears each run's window host and renderer (a probe's screenshots). */
@@ -146,7 +148,7 @@ export async function presentPackage(
       },
       async mount(environment, root, preferences) {
         host = root;
-        const files = createRealFileSystem({ ops: realFileOperations(), appDataRoot });
+        const files = createRealFileSystem({ ops: realFileOperations(), ...realFiles });
         const suspendListeners = new Set<() => void>();
         const owner = await startPackagedSession(pkg, files, readAsset, {
           environment,

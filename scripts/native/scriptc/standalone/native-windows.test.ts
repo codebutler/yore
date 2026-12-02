@@ -125,7 +125,7 @@ async function session(
     native,
     { engine: wasmYogaEngine, threaded: false },
     readAsset,
-    join(root, "support"),
+    { appDataRoot: join(root, "support") },
     options.bindings ?? (await appBindings(app)),
     observe,
   ).then(() => {

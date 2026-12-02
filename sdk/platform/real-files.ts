@@ -19,6 +19,10 @@ export interface RealStat {
   /** The device it is on. With `inode` it names the file across renames. */
   readonly device: number;
   readonly inode: number;
+  /** When the file was created (ms since 1970), where the host reports it
+   *  reliably; absent elsewhere. With `device` and `inode` it tells a file
+   *  from a later one given the same inode number. */
+  readonly createdAt?: number;
 }
 
 /** Whether a volume keeps Yore attributes on its files. `unknown`: no probe

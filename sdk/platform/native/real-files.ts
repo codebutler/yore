@@ -32,6 +32,11 @@ import {
 } from "../real-files.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 
+// macOS keeps every file's birth time (st_birthtime). Elsewhere `node:fs`
+// may report the change time in its place, which a metadata write moves, so
+// a birth time is reported only on macOS.
+const BIRTH_TIMES = process.platform === "darwin";
+
 function realStat(info: Stats): RealStat {
   return {
     kind: info.isDirectory() ? "directory" : "file",
@@ -39,6 +44,7 @@ function realStat(info: Stats): RealStat {
     modifiedAt: info.mtimeMs,
     device: info.dev,
     inode: info.ino,
+    ...(BIRTH_TIMES && info.birthtimeMs > 0 ? { createdAt: info.birthtimeMs } : {}),
   };
 }
 

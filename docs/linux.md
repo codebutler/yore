@@ -8,7 +8,7 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-01 (**Debian Applications menu and launch failures**).
+> **Last updated:** 2026-12-01 (**Debian apt cache, X11 tray icons and unmapped surfaces**).
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
 > The Linux tray reads Debian's live `/usr/share/applications` and launches the selected
@@ -33,6 +33,13 @@
 > it sets the uid-1000 account and hostname before login. Runlevel 2 starts reverse 9P
 > and the session-bus tray agent. The X11 bridge requires a live local display socket.
 > A system reset clears the distro overlay before mount and retains its `home` directory.
+> The layer replaces the container image's `docker-clean` apt hooks, which deleted
+> `.deb` files a concurrent install was still downloading. The hourly apt list
+> refresh first runs a minute after boot.
+> The X11 tray bridge reads each icon window at its own size, centered in the slot.
+> It clicks icons where the X server actually placed them and parks the guest pointer
+> away from the tray. When a Wayland surface is unmapped (wland reports role none),
+> its desktop window or popup closes until the surface has content again.
 > The fork commit and bundle checksums are recorded in [SOURCE.md](../vendor/unkernel/SOURCE.md).
 >
 > 2026-11-29. Browser GPU producers can transfer ImageBitmap

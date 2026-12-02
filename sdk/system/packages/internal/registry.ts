@@ -302,6 +302,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Sts 2004",
   },
+  "atlas-mexico-2004": {
+    pkgId: "atlas-mexico-2004",
+    title: "Atlas Guadalajara 2004",
+    isoName: "atlas-mexico-2004.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-mexico-2004/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas MX 2004",
+  },
   "atlas-georgia-2008": {
     pkgId: "atlas-georgia-2008",
     title: "Atlas Georgia 2008",

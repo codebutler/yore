@@ -1,6 +1,6 @@
 // A decoder hands Atlas WGS84 geometry and display classes. Road names are
 // independent of house-number ranges: an edition can supply the former alone.
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -40,6 +40,7 @@ export interface RegionalEdition {
   volumeLabel: string;
   routable?: boolean;
   boundaries?: string;
+  sourceMetadata?: string;
 }
 
 /** Build in scratch and replace the output only after the ISO has been written. */
@@ -164,6 +165,8 @@ export function buildRegionalDisc(
         ),
       ),
     );
+    if (edition.sourceMetadata)
+      cpSync(edition.sourceMetadata, join(disc, "sources"), { recursive: true });
     writeIsoReplacing({ volumeLabel: edition.volumeLabel, dir: disc, out: output });
   } finally {
     rmSync(work, { recursive: true, force: true });

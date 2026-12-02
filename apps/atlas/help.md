@@ -24,6 +24,12 @@ Choose Romania in Layers for Global Map Romania 1.0, released 18 February 2008. 
 
 Global Map of Romania ©ISCGM/ NACLR. Non-commercial use requires attribution. Contact the National Agency for Cadastre and Land Registration (NACLR) for commercial use.
 
+## Guadalajara 2004
+
+Choose Mexico in Layers for the two Guadalajara sheets. F13D65 Oeste (June 1995) and F13D66 Este (January 1995) draw unnamed streets. Selected avenues carry names on the Jalisco 1:250,000 lines, surveyed October 2003 and revised May 2004.
+
+Fuente: INEGI, Conjunto de datos vectoriales de información topográfica, Guadalajara Oeste, Guadalajara Este and Jalisco. Atlas reprojected and classified the lines and selected named segments within the two sheets. Find includes avenue names and settlement points. This edition has no address ranges or verified routing topology. [INEGI terms of use](https://www.inegi.org.mx/inegi/terminos.html)
+
 ## Moldova 2008
 
 Choose Moldova in Layers for Global Map Moldova 1.0, released 3 June 2008. 316 classified roads and 1,040 named settlement points. The source represents five larger settlements, including Chisinau, as polygons in a separate layer.

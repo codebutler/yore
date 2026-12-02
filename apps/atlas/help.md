@@ -6,6 +6,12 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Kazakhstan 2003
+
+Choose Kazakhstan in Layers for Global Map Kazakhstan 1.0, released 12 July 2003. 4,272 classified roads and 234 named settlement points. The release retains Soviet-era place names. The national point table records KRASNOARMEISK. TSELINOGRAD and ALMA-ATA appear in the separate polygon layer. Atlas supplies the base city labels.
+
+Global Map of Kazakhstan ©ISCGM/Scientific Technical Enterprise of Digital Cartography and GIS, The Committee for Management of Land Resources, Ministry of Agriculture STE Kartinform, Kazakhstan. Non-commercial use requires attribution. Commercial use is prohibited.
+
 ## Bulgaria 2009
 
 Choose Bulgaria in Layers for Global Map Bulgaria 1.0, released 25 December 2009. 246 classified road records and 4,642 named places from two point layers. The roads consist of 505 separate line parts. Sofia and eight other cities appear in a separate polygon layer in the source.

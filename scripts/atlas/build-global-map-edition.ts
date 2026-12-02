@@ -25,6 +25,14 @@ const editions = {
     settlementLayers: ["builtupp"],
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
   },
+  gmkz10: {
+    region: "kazakhstan",
+    district: "KZ",
+    year: 2003,
+    settlementLayers: ["builtupp"],
+    credit:
+      "Global Map of Kazakhstan ©ISCGM/Scientific Technical Enterprise of Digital Cartography and GIS, The Committee for Management of Land Resources, Ministry of Agriculture STE Kartinform, Kazakhstan",
+  },
   gmbg10: {
     region: "bulgaria",
     district: "BG",

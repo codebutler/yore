@@ -116,8 +116,27 @@ done
 bun scripts/atlas/build-global-map-edition.ts gmbg10 "$dir" "$dir/atlas-bulgaria-2009.iso"
 ```
 
+## Kazakhstan 1.0
+
+The [ISCGM catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b31a9549510f9f66a63063403d83/metadata.csv) records a 12 July 2003 release for gmkz10. It gives no source description or survey date. The [national archive](https://github.com/globalmaps/gmkz10/tree/7ff35b2f111f03d50fde14fa6e410881d3e1fb88) preserves earlier place names, including KRASNOARMEISK in the point layer and TSELINOGRAD and ALMA-ATA in the built-up polygons.
+
+The road table contains 4,272 operational WGS84 PolyLineZ AP030 records, all single-part: 1,990 primary, 2,246 secondary and 36 other roads. It has no street names. Of 243 PointZ settlements, 234 carry ASCII names and nine are marked UNK (“No entry present”). The disc includes the 234 named points and preserves spelling, case and repeated names. The archive separately contains 61 built-up polygons, airports, railways, transport structures, miscellaneous lines, inland water, watercourses, political boundaries, tile references and elevation, land cover, land use and vegetation rasters.
+
+Global Map of Kazakhstan ©ISCGM/Scientific Technical Enterprise of Digital Cartography and GIS, The Committee for Management of Land Resources, Ministry of Agriculture STE Kartinform, Kazakhstan. The [historical notice](https://github.com/globalmaps/gmkz10/blob/7ff35b2f111f03d50fde14fa6e410881d3e1fb88/README.md) requires attribution for non-commercial use and prohibits commercial use. The archive names STE Kartinform as the contact. The public channel stays unpublished while the intended use is unclassified.
+
+```sh
+dir=$(mktemp -d)
+base=https://raw.githubusercontent.com/globalmaps/gmkz10/7ff35b2f111f03d50fde14fa6e410881d3e1fb88
+for layer in roadl builtupp; do
+  for ext in shp dbf prj; do
+    curl -fL "$base/$layer.$ext" -o "$dir/$layer.$ext" || exit 1
+  done
+done
+bun scripts/atlas/build-global-map-edition.ts gmkz10 "$dir" "$dir/atlas-kazakhstan-2003.iso"
+```
+
 ## Remaining Eastern Bloc sources
 
-The v1 notices for [Kazakhstan, 2003](https://github.com/globalmaps/gmkz10), [Kyrgyzstan, 2003](https://github.com/globalmaps/gmkg10) and [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) require attribution for non-commercial use and prohibit commercial use.
+The v1 notices for [Kyrgyzstan, 2003](https://github.com/globalmaps/gmkg10) and [North Macedonia, 2006](https://github.com/globalmaps/gmmk10) require attribution for non-commercial use and prohibit commercial use.
 
 Each additional edition needs its own release pin, credit, layer checks and installed readback. Serbia, Kosovo and Albania have only later v2 catalogue entries. See the [country inventory](../../../docs/superpowers/specs/2026-11-24-atlas-world-sources.md#1-global-map-in-the-former-eastern-bloc) for releases elsewhere.

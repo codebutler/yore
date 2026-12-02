@@ -257,19 +257,28 @@ delete and recreate, with a fresh or reused inode, with and without birth
 times, before and after the watcher reported it. The old id followed the
 new file every time.
 
-An atomic save by another app that does not keep the birth time looks
-exactly like a delete and a recreate. It now leaves the old id naming
-nothing, and the file, opened again by its path, gets a new id. A new id is
-safe where a wrong one is not. An editor that keeps the creation date when
-it saves, as macOS's safe save does, keeps its document's id.
+An atomic save by another app looks exactly like a delete and a recreate.
+It now leaves the old id naming nothing, and the file, opened again by its
+path, gets a new id. A new id is safe where a wrong one is not. For one
+round I let a replacement that kept the document's birth time keep its id.
+I reasoned that an editor's safe save keeps the creation date. Review asked
+whether a birth time is evidence at all. It is not. On APFS, setting a
+file's modification time earlier than its birth moves the birth back, so
+two ordinary `utimes` calls gave an unrelated file of the same length the
+document's birth and modification times, equal to the microsecond. A
+restore from a backup does the same, and a coarse clock repeats them.
 
 Ordinary ids carry the birth time too (`real:<device>:<inode>:<birth>`), so
 an inode number given out again never matches an old id. A quick probe in a
 Linux VM showed Bun reading real birth times there through statx, so Linux
-now gets them as well. Volumes that report no birth time get ids carrying
-the session that issued them instead. Within that session, a file changed
-outside Yore cannot be told from a deleted file whose inode number was
-reused, so any outside change gives it a new id. A rename keeps the id.
+now gets them as well. That leaves volumes that report no birth time at
+all, where an inode number proves nothing once its file may have been
+deleted. Even the file's length and modification time can match. The
+evidence there is a held file. The backend keeps each file it hands out
+open, up to 128 of them. While a file is held, no other file can be given
+its inode number, and its link count goes to zero once it is deleted or
+replaced. Renames and edits in place keep the id. A delete and a remake do
+not, even with the same length, times and inode number.
 
 Review also found two bugs that a Mac could never show. APFS never reuses
 inode numbers, but ext4 hands a freed number to the next temporary file. A
@@ -302,6 +311,8 @@ failure, so nothing is ever said to be stored when it was not.
 - **A metadata store is a dependency of every read.** Decide up front what a
   failing store costs. Here the answer was session-only ids, not a failed
   save.
-- **An identity rule must prefer forgetting to guessing.** A path or an
-  attribute is a hint. When the hint is wrong, a write meant for one file
-  lands on another.
+- **An identity rule must prefer forgetting to guessing.** A path, an
+  attribute or a timestamp is a hint. When the hint is wrong, a write meant
+  for one file lands on another.
+- **Check that the evidence cannot be forged before trusting it.** Two
+  `utimes` calls were enough to fake a birth time.

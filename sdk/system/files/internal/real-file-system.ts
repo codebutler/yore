@@ -26,6 +26,7 @@ import { YoreError } from "../../../std/errors.ts";
 import { filePanelHost } from "../../../platform/file-panels.ts";
 import {
   REAL_WRITE_TEMP_PREFIX,
+  type RealFileHold,
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
@@ -331,30 +332,74 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     return record.inode === stat.inode && sameMoment(record.createdAt, stat.createdAt);
   }
 
-  /** Whether the file `stat` describes, found where `id`'s file was, kept
-   *  that file's birth time: the same document after an atomic save by an
-   *  editor that keeps the creation date. A delete and a recreate, or a save
-   *  that does not keep it, cannot be told from a different file. */
-  function keptBirth(id: string, stat: RealStat): boolean {
-    const born =
-      current.get(id)?.createdAt ?? inodeOfId(id)?.createdAt ?? records.byId(id)?.createdAt;
-    return stat.kind === "file" && sameMoment(born, stat.createdAt);
+  // ── Held files (volumes without birth times) ─────────────────────────
+  // With no birth time an inode number proves nothing once its file may
+  // have been deleted: the host gives the number to the next file, which
+  // can even have the same size and modified time (a restore, a coarse
+  // clock). A file this backend holds open keeps its number — no other file
+  // can have it — and says whether it is still linked. So the ids of the
+  // files it hands out there are held, up to HOLD_LIMIT, the least recently
+  // used let go first. An id names its file only while it is held; one let
+  // go names nothing (the file opens again by its path, with a new id).
+  const HOLD_LIMIT = 128;
+  const kept = new Map<string, RealFileHold>();
+
+  /** Holds `id`'s file (on a volume without birth times). */
+  async function keep(id: string, path: string, stat: RealStat): Promise<void> {
+    if (!ops.hold || stat.createdAt !== undefined || stat.kind !== "file" || gone.has(id)) return;
+    if (heldAt(id, stat)) return;
+    letGo(id);
+    const hold = await ops.hold(path).catch(() => null);
+    if (!hold) return;
+    // Replaced between the stat and the open: not the file the id was given.
+    const opened = hold.stat();
+    if (!opened || opened.device !== stat.device || opened.inode !== stat.inode) {
+      hold.close();
+      return;
+    }
+    kept.set(id, hold);
+    for (const [oldest] of kept) {
+      if (kept.size <= HOLD_LIMIT) break;
+      letGo(oldest);
+    }
   }
 
-  /** Whether the file at `id`'s inode is still the file `id` was given to.
-   *  Birth times settle it in the inode key; with none, only a file
-   *  unchanged since this session last saw it is sure to be the same one (a
-   *  change made outside Yore cannot be told from a delete and a recreate
-   *  that got the same number). Folders change with their contents. */
+  function letGo(id: string): void {
+    kept.get(id)?.close();
+    kept.delete(id);
+  }
+
+  /** Whether `id`'s file is held, still linked, and is the file `stat`
+   *  describes. (A use counts as recent: it is let go last.) */
+  function heldAt(id: string, stat: RealStat): boolean {
+    const hold = kept.get(id);
+    const now = hold?.stat() ?? null;
+    if (!hold || !now || now.links === 0 || now.device !== stat.device || now.inode !== stat.inode)
+      return false;
+    kept.delete(id);
+    kept.set(id, hold);
+    return true;
+  }
+
+  /** Whether the file at `id`'s inode is certainly the file `id` was given
+   *  to. Birth times settle it in the inode key. With none, only a held
+   *  file does. Folders are never replaced by a save. */
   function stillHolds(id: string, stat: RealStat): boolean {
     if (stat.createdAt !== undefined || stat.kind === "directory") return true;
-    const known = seen.get(id);
-    return known === undefined || known.signature === signatureOf(stat);
+    return heldAt(id, stat);
+  }
+
+  /** Whether the file `stat` describes is certainly not `id`'s: on a volume
+   *  without birth times, the file `id` holds was deleted or is another. */
+  function disproved(id: string, stat: RealStat): boolean {
+    if (stat.createdAt !== undefined || stat.kind !== "file") return false;
+    return kept.has(id) && !heldAt(id, stat);
   }
 
   /** `id` names nothing any more. */
   function retire(id: string): void {
     gone.add(id);
+    letGo(id);
     const held = current.get(id);
     if (held && canonical.get(inodeKey(held)) === id) canonical.delete(inodeKey(held));
     current.delete(id);
@@ -401,18 +446,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       const stat = await ops.stat(path);
       if (stat && certainly(record, stat)) return { path, stat };
     }
-    const stat = await ops.stat(record.path);
-    if (!stat || !sameMoment(stat.createdAt, record.createdAt)) return null;
     // A remount moved the device number: it is where it was.
-    if (stat.inode === record.inode)
-      return stat.device === record.device ? null : { path: record.path, stat };
-    // Replaced where it was by a file that kept its birth time (an editor's
-    // atomic save that keeps the creation date), and claimed by no other
-    // document.
-    const other = identityOf(record.path, stat)?.id ?? null;
-    return stat.kind === "file" && (other === null || other === record.id)
-      ? { path: record.path, stat }
-      : null;
+    const stat = await ops.stat(record.path);
+    if (stat && stat.device !== record.device && certainly(record, stat))
+      return { path: record.path, stat };
+    return null;
   }
 
   /** The Yore-only fields stored for the file at `path`: in its Yore
@@ -489,6 +527,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (id !== undefined) {
       canonical.delete(key);
       current.delete(id);
+      letGo(id);
     }
     unclaimed.delete(path);
   }
@@ -499,7 +538,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const key = inodeKey(stat);
     const held = canonical.get(key);
     if (held !== undefined) {
-      if (stillHolds(held, stat)) return held;
+      if (!disproved(held, stat)) return held;
       retire(held);
     }
     if (unclaimed.get(path) !== key) {
@@ -511,7 +550,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       unclaimed.set(path, key);
     }
     const own = stat.createdAt === undefined ? `real:${key}-${sessionTag}` : `real:${key}`;
-    if (seen.has(own) && !stillHolds(own, stat)) retire(own);
+    if (disproved(own, stat)) retire(own);
     const holds = (id: string) => {
       if (gone.has(id)) return false;
       const holder = records.byId(id);
@@ -594,33 +633,33 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     return claimed === null || claimed === id ? path : null;
   }
 
-  /** Where the id's file is: where its inode is, or — when that inode has no
-   *  path because another app saved the file atomically (a new inode renamed
-   *  over it) keeping its birth time — the file now at the path the id was
-   *  last known at. That is what the watcher concludes when it hears the
-   *  save; a save, read or stat must not wait for it (FSEvents latency), nor
-   *  fail for good where the folder cannot be watched. A replacement that did
-   *  not keep the birth time cannot be told from an unrelated file: the id
-   *  names nothing, and the file, opened again by its path, has a new id.
+  /** Where the id's file is: where its inode is, or — on a host that cannot
+   *  say where an inode is (no `/.vol` for the volume) — where it was last
+   *  seen, if the file there is still that inode, born then. A file another
+   *  app put at its path (an atomic save, or a delete and a recreate) is
+   *  never taken for it: nothing the host reports tells those apart from an
+   *  unrelated file, not even a matching birth time (a restore keeps one,
+   *  `utimes` sets one, a coarse clock repeats one). The id then names
+   *  nothing, and the file, opened again by its path, has a new id.
    *  (classify keeps asking `pathOfId`: a null answer is how it tells a
    *  replaced or removed file.) */
   async function resolvePath(id: string): Promise<string | null> {
     const path = await pathOfId(id);
-    if (path !== null) return path;
-    if (gone.has(id)) return null;
-    const last = seen.get(id);
-    if (!last || last.folder) return null;
-    const info = await ops.stat(last.path);
-    if (!info || !keptBirth(id, info)) return null;
-    // Certainly another document.
-    const claimed = identityOf(last.path, info)?.id ?? null;
-    if (claimed !== null && claimed !== id) return null;
-    const other = idFor(info, last.path);
-    if (other !== id && seen.get(other)?.path === last.path) seen.delete(other);
-    // The signature stays the one last seen: the watcher still reports the
-    // outside change when it hears it.
-    repoint(id, info);
-    return last.path;
+    if (path !== null || gone.has(id)) return path;
+    const record = records.byId(id);
+    const last = seen.get(id)?.path ?? record?.path;
+    if (last === undefined) return null;
+    const info = await ops.stat(last);
+    if (!info) return null;
+    if (record) {
+      if (!certainly(record, info)) return null;
+      repoint(id, info);
+      return last;
+    }
+    const target = current.get(id) ?? inodeOfId(id);
+    if (!target || inodeKey(info) !== inodeKey(target) || !stillHolds(id, info)) return null;
+    if (target.createdAt === undefined && !seen.has(id) && !current.has(id)) return null;
+    return last;
   }
 
   async function requirePath(id: string): Promise<string> {
@@ -631,6 +670,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
 
   async function entryFor(path: string, stat: RealStat): Promise<FileEntry> {
     const id = idFor(stat, path);
+    await keep(id, path, stat);
     if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
     const writable = await ops.isWritable(path);
@@ -812,8 +852,8 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!known && identityOf(path, info) === null) {
       // A new inode where a file this backend knows was, whose inode has no
       // path any more: another app saved it atomically, or deleted it and
-      // made another. Only a file that kept its birth time is the same
-      // document; otherwise its id names nothing now.
+      // made another. Neither can be told from an unrelated file, so the old
+      // id names nothing now.
       for (const other of here) {
         if (other === id) continue;
         const now = await pathOfId(other);
@@ -822,11 +862,6 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
           break;
         }
         if (now !== null) continue;
-        if (keptBirth(other, info)) {
-          repoint(other, info);
-          id = other;
-          break;
-        }
         retire(other);
         seen.delete(other);
         notify(path, { kind: "remove", id: other });
@@ -934,7 +969,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     const after = await ops.stat(path);
     if (!after) throw notFound(path);
     unclaimed.delete(path);
-    if (id) repoint(id, after);
+    if (id) {
+      // The held file was the one this save replaced.
+      letGo(id);
+      repoint(id, after);
+    }
     if (record && before && inodeKey(after) !== inodeKey(before)) {
       records.remove(record.device, record.inode);
       const keep = after.createdAt === undefined ? null : record.id;
@@ -1146,8 +1185,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!info) throw notFound(path);
     const id = idFor(info, path);
     await removeTree(path, info);
-    gone.add(id);
-    dropUrl(id);
+    retire(id);
     seen.delete(id);
     vacate(path);
     notify(path, { kind: "remove", id });

@@ -1,6 +1,25 @@
-import { UnsupportedJspiError } from "../../sdk/lib/linux.ts";
+import { UnsupportedJspiError, DebianImageUnavailableError } from "../../sdk/lib/linux.ts";
 
-export function createBootFallback(confirm: () => Promise<boolean>, save: (mode: "nommu") => void) {
+/** Why Debian could not start, when nix-wasm can stand in for it. */
+export type BootFallbackReason = UnsupportedJspiError | DebianImageUnavailableError;
+
+/** What to tell the user before offering nix-wasm. */
+export function bootFallbackMessage(reason: BootFallbackReason): string {
+  if (reason instanceof UnsupportedJspiError)
+    return "This browser can't run the Debian engine (it needs WebAssembly JSPI: Chrome 137+, Firefox 153+, Safari 27+). Switch to nix-wasm?";
+  const why =
+    reason.reason === "unpublished"
+      ? "it hasn't been published yet"
+      : reason.reason === "abi"
+        ? "the published image needs a newer Linux engine than this version of Yore has"
+        : "it can't be downloaded and no copy is saved on this computer";
+  return `The Debian system image isn't available right now: ${why}. Switch to nix-wasm?`;
+}
+
+export function createBootFallback(
+  confirm: (reason: BootFallbackReason) => Promise<boolean>,
+  save: (mode: "nommu") => void,
+) {
   let pending: Promise<boolean> | undefined;
   return async function withBootFallback<T>(
     action: () => Promise<T>,
@@ -9,8 +28,9 @@ export function createBootFallback(confirm: () => Promise<boolean>, save: (mode:
     try {
       return await action();
     } catch (error) {
-      if (!(error instanceof UnsupportedJspiError)) throw error;
-      pending ??= confirm()
+      if (!(error instanceof UnsupportedJspiError || error instanceof DebianImageUnavailableError))
+        throw error;
+      pending ??= confirm(error)
         .then((ok) => {
           if (ok) save("nommu");
           return ok;

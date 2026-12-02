@@ -1,6 +1,6 @@
 import { expect, mock, test } from "bun:test";
-import { UnsupportedJspiError } from "../../sdk/lib/linux.ts";
-import { createBootFallback, resetSelectedEngine } from "./engine-actions.ts";
+import { UnsupportedJspiError, DebianImageUnavailableError } from "../../sdk/lib/linux.ts";
+import { bootFallbackMessage, createBootFallback, resetSelectedEngine } from "./engine-actions.ts";
 
 test("concurrent requests share the choice, save NOMMU once and retry", async () => {
   let decide!: (ok: boolean) => void;
@@ -73,4 +73,30 @@ test("unsupported Reset boots the fallback without resetting it", async () => {
   ).toBe("switched");
   expect(reset).toHaveBeenCalledTimes(1);
   expect(boot).toHaveBeenCalledTimes(1);
+});
+test("an unavailable Debian image offers nix-wasm and says why", async () => {
+  const asked: string[] = [];
+  const save = mock();
+  const run = createBootFallback((reason) => {
+    asked.push(bootFallbackMessage(reason));
+    return Promise.resolve(true);
+  }, save);
+  for (const reason of ["unpublished", "unreachable", "abi"] as const) {
+    let failed = false;
+    const action = mock(() => {
+      if (failed) return Promise.resolve("console");
+      failed = true;
+      return Promise.reject(new DebianImageUnavailableError(reason, "no image"));
+    });
+    expect(await run(action)).toBe("console");
+  }
+  expect(save.mock.calls).toEqual([["nommu"], ["nommu"], ["nommu"]]);
+  expect(asked).toHaveLength(3);
+  for (const message of asked)
+    expect(message).toStartWith("The Debian system image isn't available right now: ");
+  expect(asked[0]).toContain("hasn't been published yet");
+  expect(asked[2]).toContain("newer Linux engine");
+});
+test("the JSPI message still names the browsers", () => {
+  expect(bootFallbackMessage(new UnsupportedJspiError())).toContain("WebAssembly JSPI");
 });

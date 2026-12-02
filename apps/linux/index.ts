@@ -1,4 +1,8 @@
-import { createBootFallback, resetSelectedEngine } from "./engine-actions.ts";
+import {
+  bootFallbackMessage,
+  createBootFallback,
+  resetSelectedEngine,
+} from "./engine-actions.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
@@ -360,11 +364,12 @@ export function create() {
   }
 
   const withBootFallback = createBootFallback(
-    () =>
-      confirmDialog(
-        "This browser can't run the Debian engine (it needs WebAssembly JSPI: Chrome 137+, Firefox 153+, Safari 27+). Switch to nix-wasm?",
-        { title: "Linux", okLabel: "Use nix-wasm", cancelLabel: "Cancel" },
-      ),
+    (reason) =>
+      confirmDialog(bootFallbackMessage(reason), {
+        title: "Linux",
+        okLabel: "Use nix-wasm",
+        cancelLabel: "Cancel",
+      }),
     (mode) => {
       selectedMode = mode;
       saveLinuxMode(mode);

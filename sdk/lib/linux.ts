@@ -1,4 +1,5 @@
 export { UnsupportedJspiError } from "../platform/vendors/unkernel/protocol.ts";
+export { DebianImageUnavailableError } from "../system/packages/internal/linux-debian-channel.ts";
 export type { LinuxEngineChoice } from "./linux/internal/mode.ts";
 import { createUnkernelService } from "./linux/internal/unkernel-service.ts";
 // kernel-service.js — the singleton linux-wasm kernel behind the Linux app

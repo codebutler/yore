@@ -104,11 +104,13 @@ export async function resolvePackageEntry(
   if (!row.channel) return row;
 
   if (row.kind === "remote-image") {
-    const { resolveDebianImage } = await import("./linux-debian-channel.ts");
+    const { resolveDebianImage, DebianImageUnavailableError } = await import(
+      "./linux-debian-channel.ts"
+    );
     try {
       return { ...row, ...(await resolveDebianImage(deps.fetchImpl)) };
     } catch (error) {
-      return error instanceof Error && error.message === "Not published yet"
+      return error instanceof DebianImageUnavailableError && error.reason === "unpublished"
         ? { ...row, unpublished: true }
         : { ...row, unreachable: true };
     }

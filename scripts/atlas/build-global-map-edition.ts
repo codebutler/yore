@@ -25,6 +25,15 @@ const editions = {
     settlementLayers: ["builtupp"],
     credit: "GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography",
   },
+  gmnz10: {
+    region: "new-zealand",
+    unclassifiedOverview: true,
+    district: "NZ",
+    year: 2007,
+    settlementLayers: [],
+    credit:
+      "Global Map of New Zealand © ISCGM / Land Information New Zealand, New Zealand Crown Copyright Reserved",
+  },
   gmmk10: {
     region: "north-macedonia",
     district: "MK",
@@ -153,6 +162,7 @@ buildRegionalDisc(
     year: edition.year,
     volumeLabel: "Atlas " + edition.district + " " + String(edition.year),
     supplier: edition.credit,
+    unclassifiedOverview: "unclassifiedOverview" in edition && edition.unclassifiedOverview,
   },
   records(),
   output,

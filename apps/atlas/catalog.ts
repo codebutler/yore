@@ -40,7 +40,9 @@ export const REGIONS = {
   us: { label: "United States" },
   mexico: { label: "Guadalajara", bounds: [-103.667, 20.499, -102.999, 20.751] },
   "mexico-national": { label: "Mexico", bounds: [-118.5, 14.4, -86.6, 32.8] },
+  canada: { label: "Canada", bounds: [-141, 41.6, -52.5, 83.1] },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  "new-zealand": { label: "New Zealand", bounds: [166.4, -48.1, 178.7, -34.1] },
   "north-macedonia": { label: "North Macedonia", bounds: [20.4, 40.8, 23.1, 42.4] },
   kyrgyzstan: { label: "Kyrgyzstan", bounds: [69.2, 39.1, 80.4, 43.4] },
   kazakhstan: { label: "Kazakhstan", bounds: [46.4, 40.5, 87.4, 55.5] },
@@ -535,6 +537,26 @@ const MEXICO_NATIONAL_EDITIONS: readonly EditionSpec[] = mexicoSheetCounts.map(
     };
   },
 );
+const CANADA_EDITIONS: readonly EditionSpec[] = [2005, 2006, 2007].map((year) => ({
+  region: "canada",
+  id: "atlas-canada-" + String(year),
+  year,
+  label: "Canada " + String(year),
+  mapLabel: "Canada " + String(year),
+  kind: "regional",
+  source: "Road Network File and 2006 Census geographic attributes",
+  publisher: "Statistics Canada",
+  released: null,
+  licence: "Open Government Licence – Canada",
+  datum: "NAD83",
+  routable: false,
+  addresses: true,
+  detail: "streets",
+  survey: "original",
+  coverage: "Canada",
+  note: "Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.",
+  noDirections: "The census road network joins freeway overpasses to surface streets.",
+}));
 const FRANCE_EDITIONS: readonly EditionSpec[] = [1999, 2000, 2001, 2003, 2006, 2007].map(
   (year) => ({
     region: "france",
@@ -624,6 +646,15 @@ const AZERBAIJAN_EDITIONS = [
     "2008-10-20",
     "ISCGM / State Committee Land and Cartography",
     "Attribution required. Report commercial use to the State Committee Land and Cartography.",
+  ),
+];
+const NEW_ZEALAND_EDITIONS = [
+  globalMapEdition(
+    "new-zealand",
+    "2007-06-14",
+    "ISCGM / Land Information New Zealand",
+    "Attribution required for commercial and non-commercial use. Global Map of New Zealand © ISCGM / Land Information New Zealand, New Zealand Crown Copyright Reserved",
+    "24,161 roads. The source gives no route class for any road. Named built-up areas appear as polygons.",
   ),
 ];
 const NORTH_MACEDONIA_EDITIONS = [
@@ -720,10 +751,12 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     europe: EUROPE_EDITIONS,
     mexico: MEXICO_EDITIONS,
     "mexico-national": MEXICO_NATIONAL_EDITIONS,
+    canada: CANADA_EDITIONS,
     france: FRANCE_EDITIONS,
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
+    "new-zealand": NEW_ZEALAND_EDITIONS,
     "north-macedonia": NORTH_MACEDONIA_EDITIONS,
     kyrgyzstan: KYRGYZSTAN_EDITIONS,
     kazakhstan: KAZAKHSTAN_EDITIONS,
@@ -742,10 +775,12 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...EUROPE_EDITIONS,
     ...MEXICO_EDITIONS,
     ...MEXICO_NATIONAL_EDITIONS,
+    ...CANADA_EDITIONS,
     ...FRANCE_EDITIONS,
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,
+    ...NEW_ZEALAND_EDITIONS,
     ...NORTH_MACEDONIA_EDITIONS,
     ...KYRGYZSTAN_EDITIONS,
     ...KAZAKHSTAN_EDITIONS,

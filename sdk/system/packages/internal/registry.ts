@@ -379,6 +379,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas BG 2009",
   },
+  "atlas-new-zealand-2007": {
+    pkgId: "atlas-new-zealand-2007",
+    title: "Atlas New Zealand 2007",
+    isoName: "atlas-new-zealand-2007.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-new-zealand-2007/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas NZ 2007",
+  },
   "atlas-north-macedonia-2006": {
     pkgId: "atlas-north-macedonia-2006",
     title: "Atlas North Macedonia 2006",
@@ -457,6 +468,25 @@ const PACKAGES: Record<string, PackageEntry> = {
           sha256: "0".repeat(64),
           version: 1,
           volumeName: "Atlas NL " + String(year),
+        } satisfies PackageEntry,
+      ];
+    }),
+  ),
+  ...Object.fromEntries(
+    [2005, 2006, 2007].map((year) => {
+      const id = "atlas-canada-" + String(year);
+      return [
+        id,
+        {
+          pkgId: id,
+          title: "Atlas Canada " + String(year),
+          isoName: id + ".iso",
+          channel: true,
+          url: `https://pc-previews.eric-c6b.workers.dev/packages/${id}/1.iso`,
+          bytes: 0,
+          sha256: "0".repeat(64),
+          version: 1,
+          volumeName: "Atlas CA " + String(year),
         } satisfies PackageEntry,
       ];
     }),

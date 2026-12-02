@@ -39,6 +39,8 @@ export interface RegionalEdition {
   supplier: string;
   volumeLabel: string;
   routable?: boolean;
+  /** Include other roads in the overview when the entire survey lacks a route class. */
+  unclassifiedOverview?: boolean;
   boundaries?: string;
   sourceMetadata?: string;
   railTiles?: string;
@@ -59,6 +61,7 @@ export function buildRegionalDisc(
     const build = new TigerDiscBuild({
       codes: "regional",
       routing: edition.routable ?? false,
+      unclassifiedOverview: edition.unclassifiedOverview ?? false,
       junctions: "noded",
       year: edition.year,
       work,

@@ -3,7 +3,11 @@ import {
   resourceLocksSupported,
   type ResourceLock,
 } from "../sdk/system/locks.ts";
-import { browserPageHost, showProfileNotice } from "../sdk/platform/browser-page-host.ts";
+import {
+  browserPageHost,
+  checkProfileWorker,
+  showProfileNotice,
+} from "../sdk/platform/browser-page-host.ts";
 import { browserStorage } from "../sdk/platform/browser-storage.ts";
 
 const reclaim = "yore.profile.reclaim";
@@ -26,6 +30,23 @@ export async function enterBrowserProfile() {
       const attempt = async (ask: boolean) => {
         const held = await acquireResourceLock(name);
         if (held) {
+          // A free lock on the initial click means the old owner disappeared.
+          // Keep the lock through any recovery navigation. The new document
+          // must win its own lock before booting.
+          if (ask) {
+            try {
+              const worker = await checkProfileWorker();
+              if (worker === "reloading") return;
+              if (worker === "updating") {
+                await held.release();
+                notice.retry("Yore is updating. Try again in a moment.");
+                return;
+              }
+            } catch (error) {
+              await held.release();
+              throw error;
+            }
+          }
           clearTimeout(timer);
           channel.onmessage = null;
           notice.close();

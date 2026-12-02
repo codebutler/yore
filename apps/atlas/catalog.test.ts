@@ -42,6 +42,7 @@ describe("the edition catalog", () => {
           title: "Atlas " + e.label,
           volumeName:
             {
+              "new-zealand": "Atlas NZ",
               "north-macedonia": "Atlas MK",
               kyrgyzstan: "Atlas KG",
               kazakhstan: "Atlas KZ",

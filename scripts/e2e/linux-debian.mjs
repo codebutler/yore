@@ -254,28 +254,17 @@ try {
   check(`Debian prompt as e2e@${host}`, true);
 
   // 2. apt over the uplink.
-  // Spec acceptance 2, literally: the first thing after a cold boot. The
-  // guest's boot-time apt-refresh (/etc/init.d/yore-guest) runs `apt-get
-  // update` then; its docker-clean Post-Invoke deletes this install's
-  // partial/*.deb ("rename failed, No such file or directory"), and an
-  // `apt-get update` of the user's own fails on its lock. Record that, then
-  // repeat the command as a user would so the later rows still run.
-  const install = "apt-get install -y cowsay && /usr/games/cowsay hi";
-  let attempt = await run(install);
-  const firstError = /^E: .*$/m.exec(attempt.output)?.[0] ?? "";
+  // Spec acceptance 2, literally: the first thing after a cold boot, one
+  // attempt. (A boot-time apt list refresh once deleted this install's
+  // downloads; the guest layer now keeps the archive cache and waits.)
+  const install = await run("apt-get install -y cowsay && /usr/games/cowsay hi");
+  const firstError = /^E: .*$/m.exec(install.output)?.[0] ?? "";
   check(
     "apt-get install -y cowsay right after a cold boot",
-    attempt.status === 0,
-    attempt.status === 0 ? "" : `exit ${String(attempt.status)}: ${firstError}`,
+    install.status === 0 && /< hi >/.test(install.output),
+    install.status === 0 ? "" : `exit ${String(install.status)}: ${firstError}`,
   );
-  for (let retry = 1; attempt.status !== 0 && retry <= 3; retry++) {
-    console.log(`[linux-debian] repeating the install (attempt ${String(retry + 1)})`);
-    await sleep(15_000);
-    attempt = await run(install);
-  }
-  assert.equal(attempt.status, 0, "apt-get install never succeeded");
-  assert.match(attempt.output, /< hi >/, "cowsay output");
-  check("cowsay installed over the uplink and runs", true);
+  assert.equal(install.status, 0, "apt-get install failed");
   await guest("echo retained > ~/keep && sync");
   shot("debian-cowsay");
 

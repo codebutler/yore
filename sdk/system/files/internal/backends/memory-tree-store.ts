@@ -187,26 +187,23 @@ export function createMemoryByteTree(
       return Promise.resolve();
     },
     async write(path, data, options) {
-      fault(options?.append ? "append" : "write", path);
-      const bytes = new Uint8Array(await data.arrayBuffer());
       const { dir, name } = parentOf(path);
       const prior = dir.children.get(name);
       if (prior?.kind === "directory") throw typeMismatch(path);
+      // Like OPFS: a new file exists, empty, before any byte of it is
+      // written, so a death or a quota failure part way leaves it behind
+      // (#2558).
+      if (!prior)
+        dir.children.set(name, {
+          kind: "file",
+          bytes: new Uint8Array(0),
+          modifiedAt: stamp(),
+          version: 0,
+        });
+      fault(options?.append ? "append" : "write", path);
+      const bytes = new Uint8Array(await data.arrayBuffer());
       const base = options?.append && prior ? prior.bytes : new Uint8Array(0);
-      try {
-        checkQuota(bytes.byteLength + base.byteLength - (prior?.bytes.byteLength ?? 0));
-      } catch (error) {
-        // Like OPFS: a new file exists before any byte is written, so one
-        // that runs out of quota is left behind, empty (#2558).
-        if (!prior)
-          dir.children.set(name, {
-            kind: "file",
-            bytes: new Uint8Array(0),
-            modifiedAt: stamp(),
-            version: 0,
-          });
-        throw error;
-      }
+      checkQuota(bytes.byteLength + base.byteLength - (prior?.bytes.byteLength ?? 0));
       const next = new Uint8Array(base.byteLength + bytes.byteLength);
       next.set(base);
       next.set(bytes, base.byteLength);
@@ -287,6 +284,7 @@ const STORE_NAMES: MetaStoreName[] = [
   "states",
   "intents",
   "counters",
+  "creating",
 ];
 
 const DELETED = Symbol("deleted");

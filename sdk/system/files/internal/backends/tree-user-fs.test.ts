@@ -354,6 +354,170 @@ describe("tree storage when an append cannot be taken back", () => {
   });
 });
 
+describe("tree storage: a create is acknowledged only once it is whole", () => {
+  const bytesOf = async (fs: UserFsBackend, path: string) =>
+    Array.from(new Uint8Array(await new Blob(recordParts(await fs.stat(path))).arrayBuffer()));
+  const markers = (disk: Disk) => disk.meta.rows("creating");
+
+  test("an acknowledged create survives an immediate restart, empty or not", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.write("/a.bin", { type: "file", blob: new Blob([new Uint8Array([1, 2, 3])]) });
+    await fs.write("/empty.bin", { type: "file", blob: new Blob([]) });
+    // No later commit of any kind: the process ends here.
+    const after = open(disk);
+    await after.fs.init();
+    expect(await bytesOf(after.fs, "/a.bin")).toEqual([1, 2, 3]);
+    expect((await after.fs.stat("/empty.bin"))?.size).toBe(0);
+    expect(markers(disk)).toEqual([]);
+    expect(after.storage.recovery?.abandonedCreates).toBe(0);
+  });
+
+  test("concurrent creates: one never finished goes; the others, and their commits, do not take its marker", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    await fs.write("/a.bin", { type: "file", blob: new Blob([new Uint8Array([1])]) });
+    // B's bytes never land: OPFS shows its file, empty, and then the tab dies.
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      if (path.endsWith("b.bin")) {
+        await write(path, new Blob([]), options);
+        return new Promise<void>(() => {});
+      }
+      return write(path, data, options);
+    };
+    void fs.write("/b.bin", { type: "file", blob: new Blob([new Uint8Array([2, 2])]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(markers(disk).map((row) => (row as { id: string }).id)).toHaveLength(1);
+    // Unrelated commits while B is pending: another create and an edit.
+    await fs.write("/c.bin", { type: "file", blob: new Blob([new Uint8Array([3, 3, 3])]) });
+    await fs.write("/a.bin", { type: "file", blob: new Blob([new Uint8Array([9])]) });
+    expect(markers(disk)).toHaveLength(1);
+    disk.tree.write = write;
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/b.bin")).toBeNull();
+    expect(disk.tree.paths().some((p) => p.endsWith("b.bin"))).toBe(false);
+    expect(await bytesOf(after.fs, "/a.bin")).toEqual([9]);
+    expect(await bytesOf(after.fs, "/c.bin")).toEqual([3, 3, 3]);
+    expect(markers(disk)).toEqual([]);
+    expect(after.storage.recovery?.abandonedCreates).toBe(1);
+  });
+
+  test("creates acknowledged together share marker commits and all survive a restart", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    let markerCommits = 0;
+    const transact = disk.meta.transact.bind(disk.meta);
+    disk.meta.transact = (mode, operation, options) =>
+      transact(
+        mode,
+        async (tx) => {
+          const del = tx.delete.bind(tx);
+          let counted = false;
+          tx.delete = async (store, key) => {
+            if (store === "creating" && !counted) {
+              counted = true;
+              markerCommits += 1;
+              // A commit takes a few milliseconds, as IndexedDB's does.
+              await new Promise((resolve) => setTimeout(resolve, 3));
+            }
+            return del(store, key);
+          };
+          return operation(tx);
+        },
+        options,
+      );
+    // The bytes take a moment to land, as OPFS writes do, so several creates
+    // finish while one marker commit is under way.
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return write(path, data, options);
+    };
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        fs.write(`/p${String(i)}.bin`, { type: "file", blob: new Blob([new Uint8Array([i])]) }),
+      ),
+    );
+    disk.tree.write = write;
+    expect(markerCommits).toBeLessThan(20);
+    const after = open(disk);
+    await after.fs.init();
+    for (let i = 0; i < 20; i++) expect(await bytesOf(after.fs, `/p${String(i)}.bin`)).toEqual([i]);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a recovery cut short is finished by the next start", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const write = disk.tree.write.bind(disk.tree);
+    disk.tree.write = async (path, data, options) => {
+      if (path.endsWith("b.bin")) {
+        await write(path, new Blob([]), options);
+        return new Promise<void>(() => {});
+      }
+      return write(path, data, options);
+    };
+    void fs.write("/b.bin", { type: "file", blob: new Blob([new Uint8Array([2])]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    disk.tree.write = write;
+    // The first recovery dies after removing the file, before the row goes.
+    let removed = false;
+    disk.faults.before = (point) => {
+      if (point.kind === "tree" && point.op === "remove" && point.path.endsWith("b.bin"))
+        removed = true;
+      else if (removed && point.kind === "meta-commit") throw new Error("killed in recovery");
+    };
+    const cut = open(disk);
+    const failed = await cut.fs.init().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(String(failed)).toContain("killed in recovery");
+    disk.faults.before = undefined;
+    expect(markers(disk)).toHaveLength(1);
+    const after = open(disk);
+    await after.fs.init();
+    expect(await after.fs.stat("/b.bin")).toBeNull();
+    expect(
+      disk.meta.rows("entries").some((row) => (row as { name: string }).name === "b.bin"),
+    ).toBe(false);
+    expect(markers(disk)).toEqual([]);
+  });
+
+  test("a stale marker never removes a newer generation or another file at the path", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    const kept = await fs.write("/p.bin", { type: "file", blob: new Blob([new Uint8Array([1])]) });
+    const gen0 = (
+      disk.meta.rows("entries").find((row) => (row as { id: string }).id === kept.id) as {
+        gen: number;
+      }
+    ).gen;
+    await fs.write("/p.bin", { type: "file", blob: new Blob([new Uint8Array([2])]) });
+    const gone = await fs.write("/q.bin", { type: "file", blob: new Blob([new Uint8Array([3])]) });
+    await fs.remove("/q.bin");
+    await fs.write("/q.bin", { type: "file", blob: new Blob([new Uint8Array([4])]) });
+    // Markers left behind for the earlier generation and the removed file.
+    await disk.meta.transact("readwrite", async (tx) => {
+      await tx.put("creating", { id: kept.id, gen: gen0, createdAt: 1 });
+      await tx.put("creating", { id: gone.id, gen: 0, createdAt: 1 });
+    });
+    const after = open(disk);
+    await after.fs.init();
+    expect(await bytesOf(after.fs, "/p.bin")).toEqual([2]);
+    expect(await bytesOf(after.fs, "/q.bin")).toEqual([4]);
+    expect(markers(disk)).toEqual([]);
+    expect(after.storage.recovery?.abandonedCreates).toBe(0);
+  });
+});
+
 describe("tree storage out of quota on a new file", () => {
   // OPFS creates the file before writing a byte, so a create that runs out of
   // quota left an empty file the listing showed as an untracked one (#2558).
@@ -476,6 +640,45 @@ describe("tree storage recovery at every kill point", () => {
       },
     },
     {
+      name: "create an empty file (row, then file)",
+      direct: true,
+      seed: () => Promise.resolve(""),
+      run: (fs) => fs.write("/empty.bin", { type: "file", blob: new Blob([]) }),
+      async check(fs, _id, done) {
+        const rec = await fs.stat("/empty.bin");
+        if (done) expect(rec?.size).toBe(0);
+        else expect(rec).toBeNull();
+      },
+    },
+    {
+      name: "create a large file (row, then file)",
+      direct: true,
+      seed: () => Promise.resolve(""),
+      run: (fs) =>
+        fs.write("/big.bin", { type: "file", blob: new Blob([new Uint8Array(1 << 20).fill(5)]) }),
+      async check(fs, _id, done) {
+        const rec = await fs.stat("/big.bin");
+        if (!done) {
+          expect(rec).toBeNull();
+          return;
+        }
+        const bytes = new Uint8Array(await new Blob(recordParts(rec)).arrayBuffer());
+        expect(bytes.length).toBe(1 << 20);
+        expect(bytes.every((b) => b === 5)).toBe(true);
+      },
+    },
+    {
+      name: "create a folder (row, then folder)",
+      direct: true,
+      seed: () => Promise.resolve(""),
+      run: (fs) => fs.mkdir("/Made"),
+      async check(fs, _id, done) {
+        const rec = await fs.stat("/Made");
+        if (done) expect(rec?.type).toBe("folder");
+        else expect(rec).toBeNull();
+      },
+    },
+    {
       name: "rename over an existing file",
       async seed(fs) {
         await fs.write("/dest", { type: "note", body: "dest" });
@@ -567,7 +770,12 @@ describe("tree storage recovery at every kill point", () => {
         // A second recovery has nothing left to do.
         const third = open(disk);
         await third.fs.init();
-        expect(third.storage.recovery).toEqual({ replayed: 0, abandonedStages: 0, collected: 0 });
+        expect(third.storage.recovery).toEqual({
+          replayed: 0,
+          abandonedCreates: 0,
+          abandonedStages: 0,
+          collected: 0,
+        });
         if (finished) break;
       }
       // Every scenario was cut both before and after its decision.

@@ -52,6 +52,7 @@ import {
 import type {
   ByteTree,
   ContentKind,
+  CreatingRow,
   EntryRow,
   ForkRef,
   IntentRow,
@@ -112,6 +113,8 @@ export interface TreeUserFsOptions {
 export interface TreeRecoveryReport {
   /** Committed intents finished before serving. */
   readonly replayed: number;
+  /** Creates that never reached their acknowledgement, removed. */
+  readonly abandonedCreates: number;
   /** Staged files from operations that never reached their decision. */
   readonly abandonedStages: number;
   /** Private history/fork files nothing referenced. */
@@ -1938,7 +1941,11 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     }
   }
 
-  async function commitWrites(writes: MetaWrites, intentId: string | null) {
+  async function commitWrites(
+    writes: MetaWrites,
+    intentId: string | null,
+    creating: { put?: CreatingRow; remove?: string } = {},
+  ) {
     await meta.transact("readwrite", async (tx) => {
       for (const id of writes.deleteEntries) await tx.delete("entries", id);
       for (const row of writes.putEntries) await tx.put("entries", row);
@@ -1953,6 +1960,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         if (!prior || prior.value < row.value) await tx.put("counters", row);
       }
       if (intentId) await tx.delete("intents", intentId);
+      if (creating.put) await tx.put("creating", creating.put);
+      if (creating.remove !== undefined) await tx.delete("creating", creating.remove);
     });
   }
 
@@ -1986,6 +1995,28 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     }
   }
 
+  // Creates whose bytes have landed delete their markers together: creates
+  // running at once (a folder copy) share one transaction. A batch takes the
+  // ids that arrive while the batch before it commits; each create is
+  // acknowledged once the transaction holding its own id has committed.
+  let markerBatch: { ids: string[]; done: Promise<void> } | null = null;
+  let markerTail: Promise<void> = Promise.resolve();
+  function clearCreating(id: string): Promise<void> {
+    if (!markerBatch) {
+      const ids: string[] = [];
+      const done = markerTail.then(() => {
+        markerBatch = null;
+        return meta.transact("readwrite", async (tx) => {
+          for (const each of ids) await tx.delete("creating", each);
+        });
+      });
+      markerBatch = { ids, done };
+      markerTail = done.catch(() => undefined);
+    }
+    markerBatch.ids.push(id);
+    return markerBatch.done;
+  }
+
   /** Commits the overlay. A create may return the write still in flight,
    *  for the caller to await after the queue moves on. */
   async function commit(overlay: Overlay): Promise<{ writing: Promise<void> } | null> {
@@ -1997,24 +2028,39 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     if (!p.needsIntent && p.create) {
       const made = p.create;
       await settled(made.path);
-      await commitWrites(p.writes, null);
+      // The row commits with a marker saying the create is not finished.
+      // Only this create deletes it, once its bytes (or folder) landed, and
+      // only then does the caller hear back: a start that finds the marker
+      // removes the file and its row (rollBackCreates).
+      const gen = p.writes.putEntries.find((row) => row.id === made.id)?.gen ?? 0;
+      await commitWrites(p.writes, null, { put: { id: made.id, gen, createdAt: now() } });
       // The file is written outside the queue: the next operation may start,
       // and waits only if it touches this path. The caller still hears back
       // once the bytes are written.
       const writing = (async () => {
-        try {
-          if (made.blob) await tree.write(made.path, made.blob);
-          else await tree.mkdir(made.path);
-        } catch (error) {
-          // Nothing shows a row without its file; drop it anyway.
-          await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null).catch(
-            () => undefined,
-          );
+        const undo = async () => {
           // OPFS creates the file before writing a byte, so a write that runs
           // out of quota leaves it empty at the path, where a listing would
           // show it as an untracked file. The path was free when the create
           // was planned, and later operations on it wait for this one.
           if (made.blob) await tree.remove(made.path).catch(() => undefined);
+          // Nothing shows a row without its file; drop it anyway.
+          await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null, {
+            remove: made.id,
+          }).catch(() => undefined);
+        };
+        try {
+          if (made.blob) await tree.write(made.path, made.blob);
+          else await tree.mkdir(made.path);
+        } catch (error) {
+          await undo();
+          throw storageError(error, "create this file");
+        }
+        try {
+          await clearCreating(made.id);
+        } catch (error) {
+          // Not acknowledged: undo it now, or at the next start if this fails too.
+          await undo();
           throw storageError(error, "create this file");
         }
         await refresh(p.after);
@@ -2100,6 +2146,41 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     return intents.length;
   }
 
+  /** Creates that died before their acknowledgement (their marker is still
+   *  here): the file and its row go. Not a row that has moved on to a newer
+   *  generation, and a folder that exists stays, as making one is atomic.
+   *  The file goes before the row and marker, so a recovery cut short is
+   *  finished by the next one. */
+  async function rollBackCreates(): Promise<number> {
+    const markers = await meta.transact("readonly", (tx) => tx.getAll("creating"));
+    let removed = 0;
+    for (const marker of markers) {
+      const row = await meta.transact("readonly", (tx) => tx.get("entries", marker.id));
+      let pending = row !== undefined && row.gen === marker.gen;
+      if (row && pending) {
+        const path = await rowPath(row, new Map());
+        if (row.kind === "directory") {
+          if (path !== null && (await tree.stat(homePath(path)))?.kind === "directory")
+            pending = false;
+        } else if (path !== null) {
+          // Its length proves nothing: OPFS shows the file, empty, before
+          // any byte of it lands, and a file may be empty on purpose.
+          await tree.remove(homePath(path));
+        }
+      }
+      await meta.transact("readwrite", async (tx) => {
+        const current = await tx.get("entries", marker.id);
+        if (pending && current && current.gen === marker.gen) {
+          await tx.delete("entries", marker.id);
+          await tx.delete("states", marker.id);
+        }
+        await tx.delete("creating", marker.id);
+      });
+      if (pending) removed += 1;
+    }
+    return removed;
+  }
+
   async function sweepStages(): Promise<number> {
     const intents = new Set(
       (await meta.transact("readonly", (tx) => tx.getAll("intents"))).flatMap((i) => [
@@ -2162,13 +2243,14 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     for (const dir of [HOME_DIR, PRIVATE_DIR, STAGE_DIR, HISTORY_DIR, FORKS_DIR])
       await tree.mkdir(dir);
     const replayed = await replayIntents();
+    const abandonedCreates = await rollBackCreates();
     const counter = await meta.transact("readonly", (tx) => tx.get("counters", "vid"));
     const versions = await meta.transact("readonly", (tx) => tx.getAll("versions"));
     nextVid = Math.max(counter?.value ?? 1, ...versions.map((row) => row.vid + 1), 1);
     const abandonedStages = await sweepStages();
     const collected = await collectGarbage();
-    recovery = { replayed, abandonedStages, collected };
-    if (replayed || abandonedStages || collected) dbg("recovered", recovery);
+    recovery = { replayed, abandonedCreates, abandonedStages, collected };
+    if (replayed || abandonedCreates || abandonedStages || collected) dbg("recovered", recovery);
   }
 
   function ensureOpen(): Promise<void> {

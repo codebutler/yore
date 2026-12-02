@@ -199,6 +199,33 @@ describe("createWriter", () => {
     ).toBe("0123");
   });
 
+  test("a write that cannot be stored is forgotten, and a retry stores it once", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    await w.write(new Blob(["abc"]));
+    const save = store.save.bind(store);
+    let full = true;
+    store.save = (parts, meta) => {
+      if (full)
+        return Promise.reject(Object.assign(new Error("Not enough storage"), { code: "ENOSPC" }));
+      return save(parts, meta);
+    };
+    const failed = await w.write(new Blob(["def"])).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failed).toMatchObject({ code: "ENOSPC" });
+    expect(w.size).toBe(3);
+    full = false;
+    await w.write(new Blob(["def"]));
+    await w.close();
+    expect(
+      await coalesceBlob(
+        requireFixture(store.saved, "open-write.test.ts: expected store.saved").parts,
+      ).text(),
+    ).toBe("abcdef");
+  });
+
   test("write after close rejects", async () => {
     const store = memStore();
     const w = await createWriter("/Home/x.bin", store, { append: false });

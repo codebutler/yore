@@ -193,7 +193,20 @@ export function createMemoryByteTree(
       const prior = dir.children.get(name);
       if (prior?.kind === "directory") throw typeMismatch(path);
       const base = options?.append && prior ? prior.bytes : new Uint8Array(0);
-      checkQuota(bytes.byteLength + base.byteLength - (prior?.bytes.byteLength ?? 0));
+      try {
+        checkQuota(bytes.byteLength + base.byteLength - (prior?.bytes.byteLength ?? 0));
+      } catch (error) {
+        // Like OPFS: a new file exists before any byte is written, so one
+        // that runs out of quota is left behind, empty (#2558).
+        if (!prior)
+          dir.children.set(name, {
+            kind: "file",
+            bytes: new Uint8Array(0),
+            modifiedAt: stamp(),
+            version: 0,
+          });
+        throw error;
+      }
       const next = new Uint8Array(base.byteLength + bytes.byteLength);
       next.set(base);
       next.set(bytes, base.byteLength);

@@ -31,6 +31,9 @@ export interface TreeEntry {
  * next rewritten, appended, moved or removed (an OPFS `File`). `write`
  * replaces a file atomically (a reader sees the old or the new bytes, never a
  * mix) unless `append` is set, in which case the bytes are added in place.
+ * An append that fails adds nothing: a binding that writes in pieces takes
+ * back the pieces it wrote (an OPFS sync access handle runs out of quota part
+ * way through a large append).
  * `move` moves a FILE and replaces a file at the destination; directories are
  * moved by the storage, one file at a time, unless the binding offers
  * `moveDirectory`. Every method rejects with an `Error` whose `name` is the

@@ -39,8 +39,9 @@ async function open(path: readonly string[], create: boolean): Promise<SyncAcces
 
 async function write(path: readonly string[], data: Blob, append: boolean) {
   const access = await open(path, true);
+  const start = append ? access.getSize() : 0;
   try {
-    let at = append ? access.getSize() : 0;
+    let at = start;
     if (!append) access.truncate(0);
     const reader = data.stream().getReader();
     for (;;) {
@@ -55,6 +56,18 @@ async function write(path: readonly string[], data: Blob, append: boolean) {
       at += value.length;
     }
     access.flush();
+  } catch (error) {
+    // An append is all or nothing: the stream is written in pieces, and a
+    // piece can run out of quota after earlier ones landed (#2558).
+    if (append) {
+      try {
+        access.truncate(start);
+        access.flush();
+      } catch {
+        // The original error says what went wrong.
+      }
+    }
+    throw error;
   } finally {
     access.close();
   }

@@ -2004,6 +2004,11 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null).catch(
             () => undefined,
           );
+          // OPFS creates the file before writing a byte, so a write that runs
+          // out of quota leaves it empty at the path, where a listing would
+          // show it as an untracked file. The path was free when the create
+          // was planned, and later operations on it wait for this one.
+          if (made.blob) await tree.remove(made.path).catch(() => undefined);
           throw storageError(error, "create this file");
         }
         await refresh(p.after);

@@ -314,6 +314,32 @@ describe("tree storage layout", () => {
   });
 });
 
+describe("tree storage out of quota on a new file", () => {
+  // OPFS creates the file before writing a byte, so a create that runs out of
+  // quota left an empty file the listing showed as an untracked one (#2558).
+  test("a create that runs out of quota leaves no file behind", async () => {
+    const disk = newDisk();
+    const { fs } = open(disk);
+    await fs.init();
+    disk.tree.quota = 10;
+    const failed = await fs
+      .write("/big.bin", { type: "file", blob: new Blob(["x".repeat(100)]) })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(failed).toMatchObject({ code: "ENOSPC" });
+    disk.tree.quota = Number.POSITIVE_INFINITY;
+    expect(await fs.stat("/big.bin")).toBeNull();
+    expect((await fs.list("/")).map((e) => e.name)).not.toContain("big.bin");
+    expect(disk.tree.paths().filter((p) => p.endsWith("big.bin"))).toEqual([]);
+    expect(disk.meta.rows("entries").length).toBe(0);
+    // Space freed: the same create succeeds.
+    await fs.write("/big.bin", { type: "file", blob: new Blob(["x".repeat(100)]) });
+    expect((await fs.stat("/big.bin"))?.size).toBe(100);
+  });
+});
+
 // Every mutation point of an operation, killed in turn: a fresh storage over
 // the same bytes and rows must show the operation wholly done or wholly not,
 // with nothing staged or unreferenced left behind.

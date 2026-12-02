@@ -201,6 +201,25 @@ export async function createWriter(
     if (closed) throw new Error("EBADF: writer is closed");
   };
 
+  /** Takes `next` as the file's parts and persists it. When persisting
+   *  fails (out of storage), the writer goes back to the parts it had, so
+   *  its size stays the file's and a retried chunk is stored once. */
+  const change = async (next: Blob[]) => {
+    const before = parts;
+    parts = next;
+    const mine = ++revision;
+    if (deferPersistence) {
+      dirty = true;
+      return;
+    }
+    try {
+      await persist();
+    } catch (error) {
+      if (revision === mine) parts = before;
+      throw error;
+    }
+  };
+
   const writer: FileWriter = {
     path,
     get size() {
@@ -210,17 +229,11 @@ export async function createWriter(
       guard();
       const chunk = asBlob(data);
       if (chunk.size === 0) return;
-      parts = parts.concat(chunk);
-      revision += 1;
-      if (deferPersistence) dirty = true;
-      else await persist();
+      await change(parts.concat(chunk));
     },
     async truncate(size: number) {
       guard();
-      parts = truncateParts(parts, size);
-      revision += 1;
-      if (deferPersistence) dirty = true;
-      else await persist();
+      await change(truncateParts(parts, size));
     },
     async flush() {
       guard();

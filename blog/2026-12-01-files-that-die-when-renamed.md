@@ -218,6 +218,45 @@ In a real Setup run with the 355 MB Atlas disc, publication went from about
 7 s to 25 ms. The time from clicking Install to painted roads fell from 26.6
 to 21.6 s.
 
+## Ids that outlive a save
+
+A standalone Mac app names a real file `real:<device>:<inode>`, and every
+save replaces the inode. The backend re-pointed the id at the new inode, but
+only in memory, so a document's id lasted one session in one process.
+Reopen the app, or open the same file in a second app, and the document had
+a new name.
+
+The design document says to put identity in an extended attribute. Reading
+the packaged app's launcher changed the plan: it never binds the attribute
+calls at all, because the ScriptC build has no `dlopen`. The private
+fallback was therefore the path that actually ships. Several apps run at
+once, each in its own process, so the records went into one shared SQLite
+file, `Yore/files.sqlite3`, in WAL mode next to the settings and identity
+stores. A record names a file by device and inode, checked by birth time.
+It follows the document to each new inode and also remembers the last path.
+That path is how the next session finds a document that another app saved
+atomically while no Yore app was running.
+
+That made the attribute's role awkward. Finder's Duplicate and `cp` copy
+extended attributes, so a copy carries the same id as its original. An
+attribute can also arrive inside a download. The records are now the
+authority, and the attribute only corroborates them. A file may claim the
+id its attribute names only if the records issued that id, the file holding
+it is gone, and nothing else sits at that file's last path. A copy made
+while the document still exists gets its own id. A forged attribute gets
+nothing.
+
+Review then found two bugs that a Mac could never show. APFS never reuses
+inode numbers, but ext4 hands a freed number to the next temporary file. A
+document replaced onto the very inode number its id came from was being
+given a salted `~1` id, because the session dropped "this id is this
+inode's own" and then believed the stale record. The fix keeps that
+mapping. The second bug was a broken `files.sqlite3`, which would have
+failed every save and every listing in every app. Identity is now best
+effort: records that cannot be read or written leave ids to last for the
+session, as they did before. Storing display fields still reports its
+failure, so nothing is ever said to be stored when it was not.
+
 ## Lessons
 
 - **Probe the platform before the design hardens.** Ten minutes in a
@@ -234,3 +273,8 @@ to 21.6 s.
 - **Profile before optimizing, and keep the platform's floor in view.** A
   mirror, a few caches and one fewer stat closed most of a 10× gap. The rest
   is OPFS's per-file cost, which needs a decision rather than more code.
+- **Find out which path ships before choosing the primary one.** The
+  fallback was the only path the packaged app could take.
+- **A metadata store is a dependency of every read.** Decide up front what a
+  failing store costs. Here the answer was session-only ids, not a failed
+  save.

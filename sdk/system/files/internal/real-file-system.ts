@@ -427,11 +427,12 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   }
 
   /** Records that the file at `path` is the document `id` before a save
-   *  replaces its inode; the save moves the record to the replacement.
-   *  Returns the record. */
-  function persistIdentity(path: string, stat: RealStat, id: string): RealFileRecord {
+   *  replaces its inode; the save moves the record (and its display fields)
+   *  to the replacement. A file with no birth time gets no id recorded: no
+   *  later session could be sure of it. Returns the record, if any. */
+  function persistIdentity(path: string, stat: RealStat, id: string): RealFileRecord | null {
     const record = recordOf(path, stat);
-    if (record?.id === id && record.path === path) return record;
+    if (stat.createdAt === undefined || (record?.id === id && record.path === path)) return record;
     const next = recordFor(path, stat, id, record?.fields ?? null);
     records.put(next);
     return next;
@@ -877,8 +878,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!after) throw notFound(path);
     unclaimed.delete(path);
     if (id) repoint(id, after);
-    if (record && before && inodeKey(after) !== inodeKey(before))
-      records.put(recordFor(path, after, record.id, record.fields));
+    if (record && before && inodeKey(after) !== inodeKey(before)) {
+      records.remove(record.device, record.inode);
+      const keep = after.createdAt === undefined ? null : record.id;
+      records.put(recordFor(path, after, keep, record.fields));
+    }
     track(idFor(after, path), path, after);
     const entry = await entryFor(path, after);
     dropUrl(entry.id);

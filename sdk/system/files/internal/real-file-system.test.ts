@@ -971,6 +971,54 @@ test("two apps' processes, each with its own connection, agree on a document's i
   }
 });
 
+// The shipped combination: the host's own birth times, through SQLite.
+// (macOS reports them; elsewhere `bunRealFileOperations` reports none.)
+(process.platform === "darwin" ? test : test.skip)(
+  "a saved document keeps its id across sessions on the host's own birth times",
+  async () => {
+    await mkdir(appData, { recursive: true });
+    const connect = () =>
+      createSqliteRealFileRecords(join(appData, "files.sqlite3"), bunSqliteFileHost);
+    const path = `${home}/Documents/doc.txt`;
+    expect((await testOps(root, home).stat(home))?.createdAt).toBeGreaterThan(0);
+    const first = connect();
+    let id = "";
+    try {
+      const fs1 = session(first);
+      id = (await fs1.writeText(path, "one")).id ?? "";
+      await fs1.writeText(path, "two");
+      await fs1.writeById(id, { type: "note", body: "three" });
+    } finally {
+      first.close();
+    }
+    for (const where of [path, `${home}/Documents/renamed.txt`]) {
+      if (where !== path) renameSync(path, where);
+      const next = connect();
+      try {
+        const fs2 = session(next);
+        expect((await fs2.stat(where))?.id).toBe(id);
+        expect(await fs2.pathFor(id)).toBe(where);
+        expect((await session(next).statById(id))?.body).toBe("three");
+      } finally {
+        next.close();
+      }
+    }
+  },
+);
+
+test("a file with no birth time gets no id recorded, but keeps its display fields", async () => {
+  const records = countingRecords();
+  const fs1 = session(records, fakeVolume(false).ops);
+  const path = `${home}/Documents/n.txt`;
+  await fs1.writeText(path, "one");
+  await fs1.writeText(path, "two");
+  expect(records.puts).toBe(0);
+  await fs1.patch(path, { icon: "px-note" });
+  await fs1.writeText(path, "three");
+  expect(await fs1.stat(path)).toMatchObject({ icon: "px-note" });
+  expect(records.atPath(path).map((record) => record.id)).toEqual([null]);
+});
+
 test("a copy has an id of its own; a removed document's id names nothing", async () => {
   const { ops } = fakeVolume();
   const records = createMemoryRealFileRecords();
@@ -1007,7 +1055,7 @@ test("a document moved over another replaces it: the other's id is gone", async 
 
 test("looking at files writes no records; only a save that replaces a file does", async () => {
   const records = countingRecords();
-  const fs1 = session(records);
+  const fs1 = session(records, fakeVolume().ops);
   const docs = `${home}/Documents`;
   for (const name of ["a.txt", "b.txt", "c.txt"]) writeFileSync(`${docs}/${name}`, name);
   await fs1.list(docs);

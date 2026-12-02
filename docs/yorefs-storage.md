@@ -67,6 +67,13 @@ Extend the internal native binding for supported platforms. Probe on a disposabl
 
 For a Yore-managed native volume lacking suitable xattrs, keep small Yore records in its private metadata store, with verified volume/entry identity and cleanup on managed move/delete. Where a user-selected external or read-only volume offers neither reliable identity nor a writable managed fallback, ordinary operations retain their supported behavior and metadata-specific operations use the current capability/error contract. A backend must never report successful attribute storage after silently discarding the value. Native real-file mounts currently report unsupported history/session operations. A backend placement decision does not expand their advertised guarantees to writes made by other applications.
 
+**As built ([#2621](https://github.com/codebutler/pc/pull/2621)).** Document identity is kept in Yore's private records on every volume: `Yore/files.sqlite3`, which every standalone app shares. It is never kept in an attribute, because a copy, an archive or a download can carry any attribute, and an attribute therefore cannot say which file a document is. A record names a file by device, inode and birth time, and it follows the document through each managed save.
+- An id is given back only to the same inode born at the same moment. A path or an attribute is never evidence.
+- A document that is deleted, or replaced by another application, while no Yore app is running leaves its id naming nothing. Its file gets a new id.
+- On volumes that report no birth time, ids last for one session only.
+
+Attributes carry only display fields. Volumes without attributes keep those fields in the same records.
+
 ## Evidence and alternatives
 
 All browser timings below use disposable Chrome 158 profiles on shared M1 Pro hardware. The first three columns compared matched worker/catalog operations. The IDB prototype stored small text in its catalog and kept a published length for the append experiment. The selected backend reads live text from OPFS. Those numbers are comparisons of particular implementations. An ordinary OPFS append in the chosen backend requires no parallel length record.

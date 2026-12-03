@@ -11,6 +11,9 @@ import {
   EDITIONS,
   TIGER_1994,
   editionById,
+  editionsOf,
+  isRegionalMap,
+  REGIONS,
   MISSING_EDITIONS,
   NO_ROADS,
   ROAD_ROWS,
@@ -31,6 +34,10 @@ import { searchAddress } from "./address-search.ts";
 import { TIGER_MPH } from "./tiger/classes.ts";
 
 describe("the edition catalog", () => {
+  test("each regional picker edition can be discovered by package id", () => {
+    for (const region of Object.keys(REGIONS).filter(isRegionalMap))
+      for (const edition of editionsOf(region)) expect(editionById(edition.id)).toBe(edition);
+  });
   test("the catalog and the package registry agree, both ways", () => {
     for (const e of ALL_EDITIONS) {
       // A year's second map (1997 Streets) has its own title and volume.
@@ -42,6 +49,7 @@ describe("the edition catalog", () => {
           title: "Atlas " + e.label,
           volumeName:
             {
+              japan: "Atlas JP",
               "new-zealand": "Atlas NZ",
               "north-macedonia": "Atlas MK",
               kyrgyzstan: "Atlas KG",

@@ -523,8 +523,7 @@ Not period sources, recorded so they are not looked for again:
   910 MB GeoPackage in 2025). It starts in 2014.
 - **INEGI 1:50k serie I** (1970–1992): 2,119 sheets, PDF scans only. There
   are no vectors.
-- **Global Map Canada**: only `gmca22` (v2.2, 2013) exists, distributed
-  from GeoGratis. There is no v1.
+- **Global Map Canada**. The archived GeoGratis product is v2.2, published 1 February 2013 under Open Government Licence – Canada. Its transportation file is `gm_can_trans.zip`. The ISCGM catalogue records only `gmca22`. The final inventory lists a 2007 first release with v2 vector layers. The 2007 v1 road files and their terms remain unverified. [GeoGratis product](https://web.archive.org/web/20160313134425/http://geogratis.gc.ca/api/en/nrcan-rncan/ess-sst/28a7cfa1-b995-5a3c-b850-a6df2a6403b5) · [ISCGM release table](https://www.gsi.go.jp/common/000186728.pdf#page=2)
 
 ### Canada: the details
 

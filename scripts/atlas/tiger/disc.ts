@@ -948,6 +948,7 @@ export function discMeta(o: {
   builtFrom: string;
   states: string[];
   classes: StreetClass[];
+  datum?: "NAD83" | "WGS84" | "Unverified";
   /** Written as `tiger.codes` only when given (an MTFCC or DIME disc); absent means CFCC. */
   codes?: "mtfcc" | "regional" | DrawOnlyCodes;
   /**
@@ -964,7 +965,7 @@ export function discMeta(o: {
     bbox: o.bbox,
     builtFrom: o.builtFrom,
     ...(routing ? { routing: 1 } : {}),
-    datum: o.codes === "regional" ? "WGS84" : "NAD83",
+    datum: o.datum ?? (o.codes === "regional" ? "WGS84" : "NAD83"),
     tiger: {
       year: o.year,
       tileDeg: STREET_TILE_MICRO / 1e6,

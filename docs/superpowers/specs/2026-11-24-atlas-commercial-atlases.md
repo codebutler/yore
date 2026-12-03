@@ -268,8 +268,7 @@ its stream names (`GeoGemGrid`, `GeoObjGrid`, `GeoTag`) run from 1996 to
 (2004–2009) was decoded first (§ 5). Expedia Streets 98 (MOBB 3.0, 1997)
 now decodes completely: geometry, objects, labels and the label-group
 table (§ 5.5). Its "compressed" streams (flags 2) are plain raw deflate per
-block. Automap 1996 (MOBB 2.0) inflates and its labels read, but its
-geometry and objects use `mapobj01.dll`'s own cell layouts, still unread.
+block. Automap 1996 (MOBB 2.0) uses its own byte-coded geometry and optional external object IDs. Both readers and the address index are verified in § 5.5.
 
 | Rank | Source | Coverage | Data vintage | Supplier | Why |
 |---|---|---|---|---|---|
@@ -536,14 +535,46 @@ now in `mad.ts` and checked by `verify.ts`:
 - **Seams.** Road endpoints meet their neighbour's across cell edges: north and south 97.5–100%, east and west 98.1–100% (Austin and Middletown, 5×5 cells). With round-to-nearest in place of the engine's round-up, half the east–west edges missed by exactly one unit (9.6 m); that is how the rounding mode was found.
 - **`GeoStreetFind`** (the address index) is read in § 5.9. **Not read:** `Find Grid` (USSF.mad).
 
-Automap Streets Plus 1996 (MOBB 2.0, `mapobj01.dll`): its flag-2 streams inflate exactly (all 177,520 `GeoGemGrid` blocks), and its labels decode with the 1997 reader (105,875/105,875 blocks). Its object rows (4,574 of 36,396 blocks parse with the 1997 layout) and geometry cells differ, and nothing places its label references yet.
+#### Automap Streets Plus 1997 Edition (SEUSS5, MOBB 2.0)
+
+The CD map file is dated 8 August 1996. The installed software and readme are dated 13 December 1996. Those dates establish the compiler and product vintage only. The upstream survey dates and supplier are unconfirmed. The readme reserves rights to Microsoft and the credits refer to Microsoft and/or its suppliers. No redistribution grant for converted roads was identified. Only the reader, synthetic tests and aggregate measurements accompany the local build recipe.
+
+MapObj01's object reader at `0x11011266` consumes a four-byte external ID when flag 1 is set and defaults the ID to zero otherwise. The 1997 reader consumes those bytes on every row. All 36,396 blocks end exactly with the 1996 rule, including 500,563 rows.
+
+Geometry starts with the same object/subobject runs as Expedia. MapObj01 then reads byte-coded part counts, repeated draw types and vertex counts at `0x11015407`, `0x110154bc` and `0x1101558f`. A small count can share its byte with the next non-point part. Draw records are 31 bytes wide. Coordinates at `0x11015723` use absolute pairs of ten-bit values, signed nibble deltas and larger base-61 deltas. All 177,520 blocks end exactly at 16,235,012 parts and 164,259,490 vertices. All 105,875 label blocks decode. Every one of the 6,324,426 references indexes a part of the assigned geometry.
+
+The address lookup has eight-byte geometry entries. The existing street-record reader consumes all 725,273 street chunks covering 127,920,046 bytes. Of 13,568,913 runs, two exceed their part's vertex count (138th in cell 2958921 and Beroon in cell 2959956). The builder omits those runs. Shifting each geometry index by one yields only 520,254 in-range runs.
+
+**Independent name and position check.** Each row tests all local-street references (group 9) in the level-9 cell at the stated point. A hit requires the same normalized base name on a control segment within 30 m of the referenced part's middle vertex. The 1994 control is the local TIGER 94 geocoder edition. The 1999 control uses the county's RT1 and RT2. Substituting the best other geometry in each cell scored at most 0.1% for either control.
+
+| City | Longitude, latitude | References | TIGER 1994 | TIGER 1999 |
+|---|---|---:|---:|---:|
+| Middletown | −72.65, 41.56 | 527 | 90.1% | 86.5% |
+| Denver | −104.99, 39.74 | 953 | 95.9% | 83.6% |
+| Portland | −122.67, 45.52 | 1,700 | 96.6% | 83.4% |
+| Austin | −97.74, 30.27 | 1,429 | 92.4% | 91.9% |
+| Ames | −93.62, 42.03 | 411 | 93.2% | 87.6% |
+| Chicago | −87.63, 41.88 | 1,250 | 94.2% | 93.1% |
+
+Reproduce with the two local MAD files, the unzipped county TIGER files, and the Atlas 1994 ISO:
+
+```sh
+bun scripts/atlas/mappoint/verify.ts "$mad" USS
+bun scripts/atlas/mappoint/label-check.ts "$mad" USS - -72.65 41.56 tiger "$county/TGR09007"
+bun scripts/atlas/mappoint/label-check.ts "$mad" USS - -72.65 41.56 tiger94 "$atlas1994"
+bun scripts/atlas/build-expedia-edition.mjs --automap-1996 --mad "$mad" --counties "$countyShape" --out "$local/atlas-1996.iso"
+```
+
+The national disc retains the source coordinates and records its datum as **Unverified**. The build covers 50 states and DC. Fresh Setup disables the unpublished component. With only the 1995 highway disc installed, placing the year cursor on 1996 displays that 1995 map.
+
+The local Middletown fixture contains 978 chains, 857 with addresses. The Atlas installer mounted it as `Atlas Sts 1996`, and the 1996 timeline selection displayed its streets. Routing is disabled. No original or converted map bytes accompany the package entry.
 
 ### 5.6 Next steps, in order
 
 1. ~~Build the 1997 street edition from Expedia 98~~ (done, § 5.8). Streets with names and road classes from the data above, and no addresses until `GeoStreetFind` is read; routing only if a graph built from the joined seams checks out, on the DIME build's template (`build-dime-edition.mjs`, `TigerDiscBuild.addAssembled`). It needs a class scheme for the 21 road objects in `apps/atlas/tiger/classes.ts` (as DIME has), a state for each chain (from the disc's own state areas), and a catalog year that does not collide with the NHPN 1997 edition.
 2. ~~Decode `GeoStreetFind`~~ (done, § 5.9; the edition has addresses, § 5.8; its roads do not route, § 5.10).
 3. The US 2005 house-number grid and its name, geometry and locality joins are decoded (§ 5.4).
-4. **Automap 1996:** read `mapobj01.dll`'s object and geometry cells.
+4. **Automap 1996:** resolve source survey vintage and redistribution rights before considering publication.
 
 ### 5.8 The 1997 street edition (atlas-1997-streets)
 

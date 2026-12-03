@@ -22,6 +22,21 @@ import {
 } from "./mad.ts";
 
 export type Bounds = [number, number, number, number];
+// Both formats tile nominally in degrees. In 0x1f46 a row's last encoded x
+// is ceil(1023 * cos(latitude)), which toLonLat97 maps to the far cell edge.
+// Its radians-to-degrees arithmetic can round just beyond the nominal edge.
+export function intersectsCell(place: CellPlace, bbox: Bounds, version: 0x1f46 | 0x2711): boolean {
+  const [x, y] = toLonLat(place, 0, 0);
+  const [xx, yy] = toLonLat(place, 1023, 1023);
+  const margin = version === 0x1f46 ? 1e-12 : 0; // degrees
+  return (
+    Math.min(x, xx) - margin <= bbox[2] &&
+    Math.max(x, xx) + margin >= bbox[0] &&
+    Math.min(y, yy) - margin <= bbox[3] &&
+    Math.max(y, yy) + margin >= bbox[1]
+  );
+}
+
 export interface ModernRoad extends Part {
   index: number;
   category: string;
@@ -100,17 +115,7 @@ export function* modernCells(
   for (const [cell] of geometry.lookup.cells) {
     const place = placeCell(levels, cell);
     if (place.level !== 9) continue;
-    if (bbox) {
-      const [x, y] = toLonLat(place, 0, 0),
-        [xx, yy] = toLonLat(place, 1023, 1023);
-      if (
-        Math.min(x, xx) > bbox[2] ||
-        Math.max(x, xx) < bbox[0] ||
-        Math.min(y, yy) > bbox[3] ||
-        Math.max(y, yy) < bbox[1]
-      )
-        continue;
-    }
+    if (bbox && !intersectsCell(place, bbox, version)) continue;
     const block = geometry.block(cell);
     if (!block) throw new Error("Missing geometry block");
     const parts = readGeometryCell(geometry.book, types, block).parts;

@@ -237,9 +237,6 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
       .border(fg(0.3))
       .background(bgInput())
       .expanded(groupIds(request))
-      .onSelect((id) => {
-        highlight.set(id);
-      })
       .onCheck((id, on) => {
         checks.set(toggleRow(request, checks.get(), id, on));
       });
@@ -248,6 +245,10 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
     const description = computed(() => describeRow(request, checks.get(), highlight.get()));
     const space = computed(() => fmtBytes(spaceRequired(request.components, checks.get())));
     const descBox = new Box()
+      .role("group")
+      .ariaLabel("Component description")
+      .tabIndex(0)
+      .scrollY()
       .flexNone()
       .h(70)
       .p(6)
@@ -256,6 +257,10 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
       .gap(2)
       .child(new Text().weight("bold").bindText(computed(() => description.get().title)))
       .child(new Text().foreground(fg(0.75)).bindText(computed(() => description.get().text)));
+    tree.onSelect((id) => {
+      highlight.set(id);
+      descBox.scrollTo(0, 0);
+    });
     return new InstallerPage("components")
       .flexCol()
       .grow()

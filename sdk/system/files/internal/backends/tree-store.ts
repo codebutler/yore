@@ -31,12 +31,20 @@ export interface TreeEntry {
  * next rewritten, appended, moved or removed (an OPFS `File`). `write`
  * replaces a file atomically (a reader sees the old or the new bytes, never a
  * mix) unless `append` is set, in which case the bytes are added in place.
+ * An append that fails adds nothing: a binding that writes in pieces takes
+ * back the pieces it wrote (an OPFS sync access handle runs out of quota part
+ * way through a large append). When it cannot, it rejects with an error
+ * named `APPEND_NOT_UNDONE`, and the file may end with part of the append.
  * `move` moves a FILE and replaces a file at the destination; directories are
  * moved by the storage, one file at a time, unless the binding offers
  * `moveDirectory`. Every method rejects with an `Error` whose `name` is the
  * DOM exception name (`NotFoundError`, `QuotaExceededError`,
  * `TypeMismatchError`, …) or whose `code` is an errno name.
  */
+/** The name of a failed append's error when the part already written could
+ *  not be taken back. */
+export const APPEND_NOT_UNDONE = "AppendNotUndoneError";
+
 export interface ByteTree {
   stat(path: string): Promise<TreeEntry | null>;
   list(path: string): Promise<TreeEntry[]>;
@@ -147,7 +155,25 @@ export interface IntentRow {
   steps: TreeStep[];
   /** Private files staged before the decision; removed after publication. */
   staged: string[];
+  /** The caller's id for an adopted file's publication attempt. */
+  attempt?: string;
   writes: MetaWrites;
+}
+
+/**
+ * A new file or folder whose row is committed but whose create has not been
+ * acknowledged yet. The row and this marker commit together, and only the
+ * create itself deletes the marker, after its bytes (or its folder) landed
+ * and before the caller hears back. At the next start a marker still here
+ * means the create never finished: recovery removes the file and its row,
+ * unless the row has moved on to a newer generation (#2558).
+ */
+export interface CreatingRow {
+  /** The created entry's id. */
+  id: string;
+  /** The entry's generation when it was created. */
+  gen: number;
+  createdAt: number;
 }
 
 export interface CounterRow {
@@ -162,6 +188,7 @@ export interface MetaSchema {
   states: RecordVersionState;
   intents: IntentRow;
   counters: CounterRow;
+  creating: CreatingRow;
 }
 
 export type MetaStoreName = keyof MetaSchema;
@@ -194,8 +221,15 @@ export interface MetaTx {
 }
 
 export interface MetaStore {
-  /** Runs `operation` in one transaction: all of its writes commit or none. */
-  transact<T>(mode: "readonly" | "readwrite", operation: (tx: MetaTx) => Promise<T>): Promise<T>;
+  /** Runs `operation` in one transaction: all of its writes commit or none.
+   *  `durable` asks for the commit to reach the disk before it resolves (an
+   *  intent: the decision to roll forward); otherwise the store's default
+   *  durability applies, as for the old IndexedDB store. */
+  transact<T>(
+    mode: "readonly" | "readwrite",
+    operation: (tx: MetaTx) => Promise<T>,
+    options?: { readonly durable?: boolean },
+  ): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -214,6 +248,7 @@ export const META_KEY_PATHS: Record<MetaStoreName, string> = {
   states: "recordId",
   intents: "opId",
   counters: "name",
+  creating: "id",
 };
 
 /** The index key of a row, for bindings that index in memory. */

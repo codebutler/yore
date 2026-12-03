@@ -38,6 +38,13 @@ describe("readDbf", () => {
     const b = writeDbf([FIELDS[0] as DbfField], [["Café"]], "utf-8");
     expect(readDbf(b, { encoding: "utf-8", what: "u" }).row(0).NAME).toBe("Café");
   });
+  test("decodes Central European settlement names", () => {
+    const bytes = writeDbf([FIELDS[0] as DbfField], [["ab"]], "latin1");
+    const header = new DataView(bytes.buffer).getUint16(8, true);
+    bytes.set([0xba, 0xe3], header + 1);
+    const encoding = encodingFromCpg("ISO-8859-2", "places");
+    expect(readDbf(bytes, { encoding, what: "places" }).row(0).NAME).toBe("şă");
+  });
   test("trailing 0x1A is optional", () => {
     const b = make();
     expect(read(b.subarray(0, b.length - 1)).count).toBe(3);

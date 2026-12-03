@@ -15,6 +15,12 @@ export function registerBrowserWorkerSurface(
   transfer: CanvasWorkerTransfer,
   canvas: OffscreenCanvas,
   framePort: MessagePort,
+  presented?: () => boolean,
 ): void {
-  registerCanvasWorkerBinding(transfer, { surface: canvas, transferables: [canvas], framePort });
+  registerCanvasWorkerBinding(transfer, {
+    surface: canvas,
+    transferables: [canvas],
+    framePort,
+    presented,
+  });
 }

@@ -29,6 +29,7 @@ import {
   readTables97,
   readDrawKinds,
   readGeometryCell97,
+  readGeometryCell96,
   readLabelCell97,
   readTagDirType,
   readObjectCell97,
@@ -36,7 +37,6 @@ import {
   readStreetFindLookup97,
   readStreetFindChunk97,
   inflateBlock97,
-  type ObjectRow97,
   readTypes,
   stream,
   type MadDirectory,
@@ -120,12 +120,11 @@ if (cdDir.version === 0x65) {
   const ob = blocks97("GeoObjGrid", "GeoObjLookup", () => 0);
   let bad = 0;
   let rows = 0;
-  const objRows = new Map<number, ObjectRow97[]>();
+  const version = cdDir.tag === "MOBB - Version 2.0" ? 2 : 3;
   for (const b of ob.lk.blocks) {
     try {
-      const r = readObjectCell97(ob.data(b));
+      const r = readObjectCell97(ob.data(b), version);
       rows += r.length;
-      objRows.set(b.offset, r);
     } catch (err) {
       if (++bad <= 3) console.error(`GeoObjGrid ${String(b.offset)}: ${String(err)}`);
     }
@@ -141,7 +140,10 @@ if (cdDir.version === 0x65) {
   let kinds: Uint8Array = new Uint8Array(0);
   let tables: ReturnType<typeof readTables97>["tables"] = [];
   const gem = blocks97("GeoGemGrid", "GeoGemLookup", (g) => {
-    if (stream(cdDir, "GeoGemGrid").flags) return 0;
+    if (version === 2) {
+      kinds = readDrawKinds(part(hdDir, hd, "GeoDraw"), 31);
+      return 0;
+    }
     const t = readTables97(g);
     tables = t.tables;
     kinds = readDrawKinds(part(hdDir, hd, "GeoDraw"));
@@ -154,29 +156,23 @@ if (cdDir.version === 0x65) {
   // GeoStreetFind's geometries: per block, per geometry, each part's vertex count.
   const sfl = stream(cdDir, "GeoStreetFindLookup");
   const sfs = stream(cdDir, "GeoStreetFind");
-  const findLookup = readStreetFindLookup97(readRange(cdPath, sfl.offset, sfl.size), sfs.size);
+  const findLookup = readStreetFindLookup97(
+    readRange(cdPath, sfl.offset, sfl.size),
+    sfs.size,
+    version,
+  );
   const findKeys = new Map(
     findLookup.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]),
   );
   const vertsByOffset = new Map<number, number[][]>();
-  if (gem.gs.flags) {
-    console.log(
-      `${cdDir.tag} GeoGemGrid: flags ${String(gem.gs.flags)}; inflating only (no reader for this engine's cells)`,
-    );
+  {
     for (const b of gem.lk.blocks) {
       try {
-        gem.data(b);
-      } catch (err) {
-        if (++bad <= 3) console.error(`GeoGemGrid ${String(b.offset)}: ${String(err)}`);
-      }
-    }
-    tally("GeoGemGrid inflate", gem.lk.blocks.length, bad, "");
-  } else {
-    for (const b of gem.lk.blocks) {
-      try {
-        const c = readGeometryCell97(tables, kinds, gem.data(b));
-        if (c.used !== b.size)
-          throw new MadError(`cell uses ${String(c.used)} of ${String(b.size)} bytes`);
+        const data = gem.data(b);
+        const c =
+          version === 2 ? readGeometryCell96(kinds, data) : readGeometryCell97(tables, kinds, data);
+        if (c.used !== data.length)
+          throw new MadError(`cell uses ${String(c.used)} of ${String(data.length)} bytes`);
         parts += c.parts.length;
         verts += c.vertices;
         const per = new Map<string, number>();
@@ -243,15 +239,14 @@ if (cdDir.version === 0x65) {
     bad,
     `; ${String(labels)} labels; ${String(inRange)}/${String(refs)} references inside their group's geometry`,
   );
-  if (!gem.gs.flags && inRange !== refs) failed = true;
+  if (inRange !== refs) failed = true;
 
   // GeoStreetFind: every street's chunk decodes exactly, the chunks tile the
   // stream (readStreetFindLookup97), and every run's vertices lie inside its
-  // part: cell → geometry (the lookup's table) → part → vertices. Six runs in
-  // the source do not fit (part 0 or 1 of geometry 0, more vertices than the
+  // part: cell → geometry (the lookup's table) → part → vertices. A few source runs do not fit (part 0 or 1 of geometry 0, more vertices than the
   // part has; named below), and are expected. As a control, the next
   // geometry of the table must not fit as well.
-  if (!gem.gs.flags) {
+  {
     const sf = readRange(cdPath, sfs.offset, sfs.size);
     let runs = 0;
     let fit = 0;
@@ -279,19 +274,23 @@ if (cdDir.version === 0x65) {
         if (c !== undefined && r.first + r.count <= c) shifted++;
       }
     }
-    const expected = [
-      "60th@2959944",
-      "Airport@2957896",
-      "Arlington@3011159",
-      "Avenue@2968138",
-      "Beeline@2988624",
-      "Beroon@2959956",
-    ];
-    const unexpected = misfits.filter((m) => !expected.includes(m));
+    const expected =
+      version === 2
+        ? ["138th@2958921", "Beroon@2959956"]
+        : [
+            "60th@2959944",
+            "Airport@2957896",
+            "Arlington@3011159",
+            "Avenue@2968138",
+            "Beeline@2988624",
+            "Beroon@2959956",
+          ];
+    const exactMisfits =
+      misfits.length === expected.length && misfits.every((m, i) => m === expected[i]);
     console.log(
       `${cdDir.tag} GeoStreetFind: ${String(findLookup.streets.names.length)} streets, ${String(findLookup.places.length)} places, chunks tile ${String(sfs.size)} B; ${String(runs)} runs, ${String(chunkBad)} chunks failed; ${String(fit)}/${String(runs)} inside their part (misfits: ${misfits.join(", ")}); control (next geometry) ${String(shifted)}`,
     );
-    if (chunkBad || unexpected.length || misfits.length !== expected.length) failed = true;
+    if (chunkBad || !exactMisfits || shifted >= fit) failed = true;
   }
   process.exit(failed ? 1 : 0);
 }
@@ -335,7 +334,7 @@ let planarVertices = 0;
 // (object cell → largest row referenced), checked against GeoObjGrid below.
 const refs = new Map<number, number>();
 // The label groups' geometries (GeoTagDirType): per block, their part counts.
-const tagTable = readTagDirType(anyStream("GeoTagDirType")).groups;
+const { groups: tagTable, words: tagWords } = readTagDirType(anyStream("GeoTagDirType"));
 const tagKeys = new Set(tagTable.map((t) => `${String(t.object)}/${String(t.sub)}`));
 const tagParts = new Map<object, Map<string, number>>();
 const t0 = performance.now();
@@ -451,7 +450,14 @@ for (const lcid of cdDir.streams
   for (const b of tl.blocks) {
     try {
       const groups = readLabelCell(tcb, tagGrid.subarray(b.offset, b.offset + b.size));
-      for (const g of groups) labels += g.labels.length;
+      for (const g of groups) {
+        labels += g.labels.length;
+        if (cdDir.tag === "NA.US.CD.2505") {
+          for (const l of g.labels)
+            if (Math.max(l.type, l.prefix, l.suffix) > tagWords.length)
+              throw new MadError("label references a missing direction or type");
+        }
+      }
       // Each reference must index a part of its group's geometry in the same cell.
       for (const cell of cellsOf.get(b) ?? []) {
         const gb = lookup.cells.get(cell);
@@ -494,15 +500,14 @@ for (const lcid of cdDir.streams
         console.error(`GeoStreetBodyGrid${geo} @${String(b.offset)}: ${String(err)}`);
       }
     }
-    // Street pieces (house-number ranges) are reported, not required: the
-    // US grid of 2005 has a layout this reader does not know yet.
     let pieceBlocks = 0;
     for (const b of nl.blocks) {
       try {
         pieces += readStreetPieces(ncb, ng.subarray(b.offset, b.offset + b.size));
         pieceBlocks++;
-      } catch {
-        // counted below
+      } catch (err) {
+        fail++;
+        console.error(`GeoStreetNPGrid${geo} @${String(b.offset)}: ${String(err)}`);
       }
     }
     console.log(

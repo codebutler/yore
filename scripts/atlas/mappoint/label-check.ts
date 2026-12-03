@@ -4,6 +4,7 @@
 //   bun scripts/atlas/mappoint/label-check.ts <dir> <prefix> <lcid> <lon> <lat> nwb <nwb.json> [radius]
 //   bun scripts/atlas/mappoint/label-check.ts <dir> <prefix> <lcid> <lon> <lat> tiger <TGRsscccc base> [radius]
 //
+// For Automap 1996 use prefix USS and lcid -, with tiger or tiger94 <Atlas 1994 ISO>.
 // For the level-9 cell holding (lon, lat): each GeoTag label group's
 // references are part indices inside the geometry GeoTagDirType names for
 // the group, (object, sub). A reference matches when an open-data road of
@@ -13,6 +14,7 @@
 // match rate, and as a control the best rate any other geometry of the cell
 // gives the same references.
 import { openSync, readFileSync, readSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 import { join } from "node:path";
 import {
   cellAt,
@@ -28,8 +30,14 @@ import {
   readTypes,
   stream,
   toLonLat,
+  readLevels97,
+  readDrawKinds,
+  readGeometryCell96,
+  readObjectCell97,
+  readTagDirType97,
+  readLabelCell97,
+  toLonLat97,
   type MadDirectory,
-  type ObjectRow,
   type Part,
 } from "./mad.ts";
 
@@ -55,8 +63,8 @@ const any = (n: string): Uint8Array => {
   const h = stream(hdd, n);
   return hd.subarray(h.offset, h.offset + h.size);
 };
-const types = readTypes(any("PDCAttribute"));
-const levels = readLevels(any("GeoFaceScale"));
+const automap = cdd.tag === "MOBB - Version 2.0";
+const levels = (automap ? readLevels97 : readLevels)(any("GeoFaceScale"));
 const level = levels[9];
 if (!level) throw new Error("no level 9");
 const cell = cellAt(level, Number(lonS), Number(latS));
@@ -64,27 +72,28 @@ const place = placeCell(levels, cell);
 const gem = stream(cdd, "GeoGemGrid");
 const gemBlock = readLookup(any("GeoGemLookup")).cells.get(cell);
 if (!gemBlock) throw new Error(`no geometry in cell ${String(cell)}`);
-const cell9 = readGeometryCell(
-  readCodebook(rd(gem.offset, 0x40000)),
-  types,
-  rd(gem.offset + gemBlock.offset, gemBlock.size),
-);
+const bytes = rd(gem.offset + gemBlock.offset, gemBlock.size);
+const unpack = (b: Uint8Array) => (b.length > 0x8000 ? b : inflateRawSync(b));
+const cell9 = automap
+  ? readGeometryCell96(readDrawKinds(any("GeoDraw"), 31), unpack(bytes))
+  : readGeometryCell(readCodebook(rd(gem.offset, 0x40000)), readTypes(any("PDCAttribute")), bytes);
 const tagGrid = any("GeoTag");
 const tagBlock = readLookup(any("GeoTagLookup")).cells.get(cell);
 if (!tagBlock) throw new Error(`no labels in cell ${String(cell)}`);
-const groups = readLabelCell(
-  readCodebook(tagGrid),
-  tagGrid.subarray(tagBlock.offset, tagBlock.offset + tagBlock.size),
-);
-const objGrid = any(`GeoObjGrid${lcid}`);
-const objLookup = readLookup(any(`GeoObjLookup${lcid}`));
-const objCb = readCodebook(objGrid);
-const objCache = new Map<number, ObjectRow[]>();
-const objectName = (c: number, s: number): string => {
+const tags = tagGrid.subarray(tagBlock.offset, tagBlock.offset + tagBlock.size);
+const groups = automap ? readLabelCell97(unpack(tags)) : readLabelCell(readCodebook(tagGrid), tags);
+const suffix = automap ? "" : lcid;
+const objGrid = any(`GeoObjGrid${suffix}`);
+const objLookup = readLookup(any(`GeoObjLookup${suffix}`));
+const objCb = automap ? undefined : readCodebook(objGrid);
+const objCache = new Map<number, { name: string }[]>();
+const objectName = (c: number, s: number) => {
   let rows = objCache.get(c);
   if (!rows) {
     const b = objLookup.cells.get(c);
-    rows = b ? readObjectCell(objCb, objGrid.subarray(b.offset, b.offset + b.size)) : [];
+    if (!b) return "?";
+    const bytes = objGrid.subarray(b.offset, b.offset + b.size);
+    rows = objCb ? readObjectCell(objCb, bytes) : readObjectCell97(unpack(bytes), 2);
     objCache.set(c, rows);
   }
   return rows[s]?.name ?? "?";
@@ -135,6 +144,35 @@ if (source === "nwb") {
     ).features ?? [];
   for (const f of feats)
     for (const l of f.geometry?.coordinates ?? []) addLine(l, f.properties?.sttNaam ?? "");
+} else if (source === "tiger94") {
+  const { tigerFilesFromIso } = await import("../tiger/iso-files.ts");
+  const { openStreetStore } = await import("../../../apps/atlas/tiger/streets.ts");
+  const files = await tigerFilesFromIso(readFileSync(sourcePath));
+  const store = await openStreetStore(files.streets, files.classes);
+  // Include nearby home tiles on every side of the control cell (US level 9).
+  for (
+    let tx = Math.floor(Number(lonS) / 0.05) - 6;
+    tx <= Math.floor(Number(lonS) / 0.05) + 6;
+    tx++
+  ) {
+    for (
+      let ty = Math.floor(Number(latS) / 0.05) - 4;
+      ty <= Math.floor(Number(latS) / 0.05) + 4;
+      ty++
+    ) {
+      const tile = store.find(tx, ty);
+      if (tile < 0) continue;
+      const g = await store.geometry(tile);
+      const names = await store.names(tile);
+      for (const [i, name] of names.primary.entries()) {
+        if (!name) continue;
+        const pts: number[][] = [];
+        for (let k = g.starts[i] ?? 0; k < (g.starts[i + 1] ?? 0); k++)
+          pts.push([(g.coords[2 * k] ?? 0) / 1e6, (g.coords[2 * k + 1] ?? 0) / 1e6]);
+        addLine(pts, name.name);
+      }
+    }
+  }
 } else if (source === "tiger") {
   // TIGER/Line RT1 + RT2 (fixed width): base name FENAME (cols 20–49),
   // CFCC (56–58), from/to points (191–228) and RT2 shape points.
@@ -183,7 +221,7 @@ function near(lon: number, lat: number, name: string): boolean {
   return false;
 }
 
-const table = readTagDirType(any("GeoTagDirType")).groups;
+const table = (automap ? readTagDirType97 : readTagDirType)(any("GeoTagDirType")).groups;
 const byGeometry = new Map<string, Part[]>();
 for (const p of cell9.parts) {
   const k = `${String(p.object)}/${String(p.sub)}`;
@@ -210,7 +248,11 @@ for (const g of groups) {
         const p = parts[r];
         if (!p) continue;
         const m = Math.floor(p.xy.length / 4);
-        const [lo, la] = toLonLat(place, p.xy[2 * m] ?? 0, p.xy[2 * m + 1] ?? 0);
+        const [lo, la] = (automap ? toLonLat97 : toLonLat)(
+          place,
+          p.xy[2 * m] ?? 0,
+          p.xy[2 * m + 1] ?? 0,
+        );
         if (near(lo, la, norm(l.text))) hit++;
       }
     return { rate: total ? hit / total : 0, total };

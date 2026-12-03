@@ -28,9 +28,13 @@ export async function checkEuropeDisc(bytes: Uint8Array) {
   for (let tile = 0; tile < store.tiles; tile++) chains += store.entry(tile).chains;
   const home = store.find(Math.floor(hit.lon / 0.05), Math.floor(hit.lat / 0.05));
   const [geometry, tileNames] = await Promise.all([store.geometry(home), store.names(home)]);
-  const classes = tileNames.primary.flatMap((name, i) =>
-    name?.name === "Damrak" ? [files.classes[geometry.classIdx[i] ?? -1]?.[0]] : [],
-  );
+  const classes = [
+    ...new Set(
+      tileNames.primary.flatMap((name, i) =>
+        name?.name === "Damrak" ? [files.classes[geometry.classIdx[i] ?? -1]?.[0]] : [],
+      ),
+    ),
+  ].sort((a, b) => (a ?? "").localeCompare(b ?? ""));
   if (
     classes.length !== 2 ||
     !classes.includes("A") ||

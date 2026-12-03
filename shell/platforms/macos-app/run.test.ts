@@ -43,3 +43,26 @@ test("the launcher's own files stay out of the app's data folder", async () => {
     "yore-preferences.sqlite3",
   );
 });
+
+test("every app shares one record of real files", async () => {
+  const appDataRoot = await mkdtemp(join(tmpdir(), "yore-packaged-storage-"));
+  roots.push(appDataRoot);
+  const platform = { storage: createNativeStorage, sqlite: bunSqliteFileHost };
+  const text = openPackagedStorage(appDataRoot, "text", platform);
+  const page = openPackagedStorage(appDataRoot, "page", platform);
+  try {
+    text.files.put({
+      device: 1,
+      inode: 2,
+      createdAt: null,
+      path: "/Users/someone/doc.txt",
+      id: "real:1:1",
+      fields: null,
+    });
+    expect(page.files.byId("real:1:1")?.inode).toBe(2);
+  } finally {
+    text.dispose();
+    page.dispose();
+  }
+  expect(await entries(appDataRoot)).toContain("files.sqlite3");
+});

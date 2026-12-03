@@ -16,7 +16,7 @@ import { openTigerSource } from "../../../apps/atlas/tiger/plan.ts";
 const root = new URL("../../../test-fixtures/", import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root));
 
-describe("the 1997 Expedia street disc, Connecticut", () => {
+describe("commercial street discs, Connecticut", () => {
   test("the fixture is the disc its record and pin describe", () => {
     const iso = read("atlas-1997-streets-ct.iso");
     const record = JSON.parse(read("atlas-1997-streets-ct.iso.json").toString()) as Json;
@@ -47,8 +47,29 @@ describe("the 1997 Expedia street disc, Connecticut", () => {
     expect(meta.tiger.classes.every((c) => c[1] === null)).toBe(true);
   });
 
-  test("Find searches its addresses by town and by ZIP code", async () => {
-    const files = await tigerFilesFromIso(new Uint8Array(read("atlas-1997-streets-ct.iso")));
+  test("2004 disc matches its source record and has no routing graph", async () => {
+    const iso = read("atlas-2004-streets-ct.iso");
+    const record = JSON.parse(read("atlas-2004-streets-ct.iso.json").toString()) as {
+      sha256: string;
+      bytes: number;
+      counts: { ranges: number };
+    };
+    expect(createHash("sha256").update(iso).digest("hex")).toBe(record.sha256);
+    expect(iso.length).toBe(record.bytes);
+    expect(record.counts.ranges).toBe(285451);
+    const meta = isoMeta(await isoReader(new Uint8Array(iso)));
+    expect(meta).toMatchObject({
+      format: "street",
+      volumeLabel: "Atlas Sts 2004",
+      tiger: { year: 2004, states: ["09"] },
+    });
+    expect(meta).not.toHaveProperty("routing");
+  });
+
+  test.each([1997, 2004])("%i finds an address by town and ZIP", async (year) => {
+    const files = await tigerFilesFromIso(
+      new Uint8Array(read(`atlas-${String(year)}-streets-ct.iso`)),
+    );
     const src = await openTigerSource(files);
     const shards = (st: string) => {
       const blob = files.address[st];
@@ -56,7 +77,7 @@ describe("the 1997 Expedia street disc, Connecticut", () => {
       return openAddressShard(blob, (id) => src.homeTile(id));
     };
     for (const q of ["500 Main St, Middletown", "500 Main St 06457"]) {
-      const a = await searchAddress(src, shards, "atlas-1997-streets", q);
+      const a = await searchAddress(src, shards, `atlas-${String(year)}-streets`, q);
       if (a.kind !== "hits") throw new Error(`${q}: ${JSON.stringify(a)}`);
       const hit = a.hits[0];
       expect(hit?.label).toBe("500 Main St");

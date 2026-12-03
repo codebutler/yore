@@ -22,7 +22,12 @@ import { receivePagePeerSnapshot, receivePagePeerStructuralSnapshot } from "./pe
 import type { PagePeerSnapshot } from "./share-binding.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
-import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import {
+  documentSaved,
+  documentSaveFailed,
+  markDocumentEdited,
+  type DocWin,
+} from "../../sdk/system/documents.ts";
 import { DOC_TEXT_CAP, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { readById, writeById, isWritablePath, readBlob } from "../../sdk/system/files.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../sdk/system/urls.ts";
@@ -278,20 +283,22 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     // draft windows may already have had their records deleted by close policy.
     if (retired || !loaded || entry.win.isClosed() || !entry.id || !entry.writable || entry.isPeer)
       return persistence.settled();
-    return persistence.save(checkpointPageDocument(surface, documentPolicy));
+    return persistence.save(checkpointPageDocument(surface, documentPolicy)).then(
+      () => {
+        documentSaved(entry.win);
+      },
+      (error: unknown) => {
+        documentSaveFailed(entry.win, error);
+        throw error;
+      },
+    );
   }
 
   function saveInBackground(): void {
     ownPageOperation(() =>
+      // A failure is reported to the user once (documentSaveFailed).
       flushSave().catch((err: unknown) => {
         console.error("[page] save failed:", err);
-        const readonly = !!err && typeof err === "object" && "code" in err && err.code === "EROFS";
-        notify(
-          readonly
-            ? `"${String(entry.path)}" is read-only — changes not saved.`
-            : `Could not save "${String(entry.path)}".`,
-          { title: "Page", timeout: 5000 },
-        );
       }),
     );
   }

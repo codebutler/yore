@@ -14,6 +14,7 @@ export type EditionKind =
   | "nhpn"
   | "expedia"
   | "regional"
+  | "streets-trips"
   | "vmap0";
 
 /** What an edition draws: every street, or the major roads only. */
@@ -37,7 +38,21 @@ export function surveyOf(year: number): Survey {
 export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
+  mexico: { label: "Guadalajara", bounds: [-103.667, 20.499, -102.999, 20.751] },
+  "mexico-national": { label: "Mexico", bounds: [-118.5, 14.4, -86.6, 32.8] },
+  canada: { label: "Canada", bounds: [-141, 41.6, -52.5, 83.1] },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  japan: { label: "Japan", bounds: [122.7, 23.9, 149, 45.8] },
+  "new-zealand": { label: "New Zealand", bounds: [166.4, -48.1, 178.7, -34.1] },
+  "north-macedonia": { label: "North Macedonia", bounds: [20.4, 40.8, 23.1, 42.4] },
+  kyrgyzstan: { label: "Kyrgyzstan", bounds: [69.2, 39.1, 80.4, 43.4] },
+  kazakhstan: { label: "Kazakhstan", bounds: [46.4, 40.5, 87.4, 55.5] },
+  bulgaria: { label: "Bulgaria", bounds: [22.3, 41.2, 28.7, 44.3] },
+  romania: { label: "Romania", bounds: [20.2, 43.5, 29.8, 48.4] },
+  moldova: { label: "Moldova", bounds: [26.5, 45.4, 30.3, 48.6] },
+  latvia: { label: "Latvia", bounds: [20.9, 55.6, 28.3, 58.2] },
+  azerbaijan: { label: "Azerbaijan", bounds: [44.7, 38.4, 50.7, 41.9] },
+  georgia: { label: "Georgia", bounds: [39.9, 41, 46.9, 43.7] },
   netherlands: { label: "Netherlands", bounds: [3.2, 50.7, 7.3, 53.6] },
   europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
 } as const;
@@ -60,8 +75,9 @@ export interface EditionSpec {
   readonly publisher: string;
   /** The release date, from the release's own documentation; null until read. */
   readonly released: string | null;
+  readonly licence?: string;
   /** The datum the source was filed in. */
-  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93";
+  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93" | "ITRF92" | "Unverified";
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
@@ -69,6 +85,8 @@ export interface EditionSpec {
   readonly survey: Survey;
   /** "Every county". */
   readonly coverage: string;
+  /** Distribution of source sheet editions when the map assembles a number of vintages. */
+  readonly sheetEditions?: string;
   /** The card's one catalog note line. */
   readonly note: string | null;
   /**
@@ -295,6 +313,24 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
     true,
     "No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.",
   ),
+  {
+    id: "atlas-1996",
+    year: 1996,
+    label: "1996 Edition",
+    kind: "expedia",
+    source: "Microsoft Automap Streets Plus 1997 Edition",
+    publisher: "Microsoft",
+    released: "Map file dated August 1996",
+    datum: "Unverified",
+    routable: false,
+    addresses: true,
+    detail: "streets",
+    survey: "original",
+    coverage: "50 states and DC",
+    note: "Built locally from the 1997 Edition CD. August 1996 dates the map file. The road survey date is unknown.",
+    noDirections: "Road connectivity has not been qualified for directions.",
+    mapLabel: null,
+  },
   EXPEDIA_1997,
   nhpn(
     1998,
@@ -317,13 +353,24 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(2000, "TIGER/Line 2000", "NAD83", null),
   tigerRt(2002, "TIGER/Line 2002", "NAD83", null, "Issued January 2003"),
   tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
-  nhpn(
-    2004,
-    "2004.06",
-    "Issued 2005",
-    true,
-    "Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.",
-  ),
+  Object.freeze({
+    id: "atlas-2004-streets",
+    year: 2004,
+    label: "2004 Streets",
+    kind: "streets-trips",
+    source: "Microsoft Streets & Trips 2005",
+    publisher: "Microsoft",
+    released: "Data May 2004",
+    datum: "NAD83",
+    routable: false,
+    addresses: true,
+    detail: "streets",
+    survey: "original",
+    coverage: "Every state",
+    note: "Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code.",
+    noDirections: "Choose 2004 Highways (NHPN) for directions.",
+    mapLabel: "2004 Streets (Streets & Trips)",
+  } as const),
   tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
   tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
   // The TIGER/Line Shapefile years, one edition each (scripts/atlas/tiger/shp-years.ts).
@@ -370,6 +417,16 @@ export const ALTERNATE_EDITIONS: readonly EditionSpec[] = Object.freeze([
       "Trip Planner joins some roads at overpasses. Choose 1997 Highways (NHPN) for directions.",
     mapLabel: "1997 Highways (Trip Planner)",
   }),
+  Object.freeze({
+    ...nhpn(
+      2004,
+      "2004.06",
+      "Issued 2005",
+      true,
+      "Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this highway edition shows the national major roads.",
+    ),
+    mapLabel: "2004 Highways (NHPN)",
+  }),
 ]);
 
 /** Regional rows use independent package channels. Europe 2005 stays
@@ -386,16 +443,142 @@ const EUROPE_EDITIONS: readonly EditionSpec[] = [
     released: null,
     datum: "WGS84",
     routable: false,
-    addresses: false,
+    addresses: true,
     detail: "streets",
     survey: "original",
     coverage: "Europe",
-    note: "Street names only where supplied by the installed disc.",
+    note: "Street names and house-number ranges where supplied by the installed disc.",
     noDirections: "The European street edition has no verified routing graph.",
     mapLabel: "Europe 2005",
   },
 ];
 
+const MEXICO_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "mexico",
+    id: "atlas-mexico-2004",
+    year: 2004,
+    label: "Guadalajara 2004",
+    mapLabel: "Guadalajara 2004",
+    kind: "regional",
+    source: "INEGI F13D65 + F13D66 (1995), Jalisco (2004)",
+    publisher: "INEGI",
+    released: null,
+    licence: "INEGI Términos de Libre Uso",
+    datum: "ITRF92",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Guadalajara Oeste and Este, Jalisco",
+    note: "F13D65 Oeste (June 1995) and F13D66 Este (January 1995) draw unnamed streets. Selected avenues carry names on the Jalisco 1:250,000 lines, surveyed October 2003 and revised May 2004.",
+    noDirections: "Street topology is unverified. The source has no house-number ranges.",
+  },
+];
+// Distinct from the two-sheet pilot. Its "mexico" key survives in saved trips.
+const mexicoSheetCounts: readonly (readonly [number, number, number])[] = [
+  [110, 109, 99],
+  [130, 129, 117],
+  [281, 277, 257],
+  [491, 485, 446],
+  [737, 729, 642],
+  [1007, 996, 823],
+  [1288, 1274, 988],
+  [1515, 1498, 1105],
+  [1925, 1903, 1295],
+  [2235, 2207, 1478],
+  [2281, 2253, 1506],
+  [2304, 2276, 1520],
+  [2313, 2285, 1527],
+];
+// INEGI's dated Series II inventory has no sheet repeated across edition years.
+const mexicoSheetVintages = [
+  [1991, 1],
+  [1994, 19],
+  [1995, 90],
+  [1996, 20],
+  [1997, 151],
+  [1998, 210],
+  [1999, 246],
+  [2000, 270],
+  [2001, 281],
+  [2002, 227],
+  [2003, 410],
+  [2004, 310],
+  [2005, 46],
+  [2006, 23],
+  [2007, 9],
+] as const;
+const MEXICO_NATIONAL_EDITIONS: readonly EditionSpec[] = mexicoSheetCounts.map(
+  ([sheets, roads, streets], i) => {
+    const year = 1995 + i;
+    const label = "Mexico " + String(year);
+    const coverage =
+      String(sheets) +
+      " available sheets (1991–" +
+      String(year) +
+      "), " +
+      String(roads) +
+      " with roads or tracks, " +
+      String(streets) +
+      " with streets";
+    return {
+      region: "mexico-national",
+      id: "atlas-mexico-national-" + String(year),
+      year,
+      label,
+      mapLabel: label,
+      kind: "regional",
+      source: "INEGI Serie II · " + coverage + (year >= 2005 ? " · Urban census text omitted" : ""),
+      publisher: "INEGI",
+      released: null,
+      licence: "INEGI Términos de Libre Uso",
+      datum: "ITRF92",
+      routable: false,
+      addresses: false,
+      detail: "streets",
+      survey: "original",
+      coverage,
+      sheetEditions:
+        "Sheet editions by year: " +
+        mexicoSheetVintages
+          .filter(([vintage]) => vintage <= year)
+          .map(([vintage, count]) => String(vintage) + " (" + String(count) + ")")
+          .join(", ") +
+        ".",
+      note:
+        year < 2004
+          ? "Street lines are unnamed. Numbered highways appear where recorded."
+          : year === 2004
+            ? "The 2004 state maps supply named avenues, highways, railways and settlements."
+            : "Street names come from the 2004 state maps. The urban census text layer is omitted." +
+              (year === 2007
+                ? " The 2007 municipal boundary metadata records projection and municipal key processing in 2010."
+                : ""),
+      noDirections: "Street topology is unverified. The source has no house-number ranges.",
+    };
+  },
+);
+const CANADA_EDITIONS: readonly EditionSpec[] = [2005, 2006, 2007].map((year) => ({
+  region: "canada",
+  id: "atlas-canada-" + String(year),
+  year,
+  label: "Canada " + String(year),
+  mapLabel: "Canada " + String(year),
+  kind: "regional",
+  source: "Road Network File and 2006 Census geographic attributes",
+  publisher: "Statistics Canada",
+  released: null,
+  licence: "Open Government Licence – Canada",
+  datum: "NAD83",
+  routable: false,
+  addresses: true,
+  detail: "streets",
+  survey: "original",
+  coverage: "Canada",
+  note: "Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.",
+  noDirections: "The census road network joins freeway overpasses to surface streets.",
+}));
 const FRANCE_EDITIONS: readonly EditionSpec[] = [1999, 2000, 2001, 2003, 2006, 2007].map(
   (year) => ({
     region: "france",
@@ -439,6 +622,137 @@ const NETHERLANDS_EDITIONS: readonly EditionSpec[] = [1997, 2006, 2016, 2026].ma
       : null,
   mapLabel: "Netherlands " + String(year),
 }));
+function globalMapEdition(
+  region: AtlasRegion,
+  released: string,
+  publisher: string,
+  licence: string,
+  note = "Road classes and named settlements at 1:1 million.",
+  source = "Global Map " + REGIONS[region].label + " 1.0",
+): EditionSpec {
+  const country = REGIONS[region].label;
+  const year = Number(released.slice(0, 4));
+  const label = country + " " + String(year);
+  return {
+    region,
+    id: "atlas-" + region + "-" + String(year),
+    year,
+    label,
+    kind: "regional",
+    source,
+    publisher,
+    released,
+    licence,
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: country,
+    note,
+    noDirections: "Global Map supplies unnamed roads without routing or address data.",
+    mapLabel: label,
+  };
+}
+const GEORGIA_EDITIONS = [
+  globalMapEdition(
+    "georgia",
+    "2008-01-18",
+    "ISCGM / NAPR",
+    "Attribution required. Report commercial use to NAPR.",
+  ),
+];
+const AZERBAIJAN_EDITIONS = [
+  globalMapEdition(
+    "azerbaijan",
+    "2008-10-20",
+    "ISCGM / State Committee Land and Cartography",
+    "Attribution required. Report commercial use to the State Committee Land and Cartography.",
+  ),
+];
+const JAPAN_EDITIONS = [
+  globalMapEdition(
+    "japan",
+    "2000-11-28",
+    "ISCGM / Geographical Survey Institute, Japan",
+    "Global Map of Japan ©ISCGM/GSI, Japan. Adapted by Atlas. GSI terms require source and edit credit.",
+    "55,004 operational roads. The original transport layer also contains rail lines and tunnels. Named settlements come from the population point layer.",
+  ),
+];
+const NEW_ZEALAND_EDITIONS = [
+  globalMapEdition(
+    "new-zealand",
+    "2007-06-14",
+    "ISCGM / Land Information New Zealand",
+    "Attribution required for commercial and non-commercial use. Global Map of New Zealand © ISCGM / Land Information New Zealand, New Zealand Crown Copyright Reserved",
+    "24,161 roads. The source gives no route class for any road. Named built-up areas appear as polygons.",
+  ),
+];
+const NORTH_MACEDONIA_EDITIONS = [
+  globalMapEdition(
+    "north-macedonia",
+    "2006-03-08",
+    "ISCGM / Republic of Macedonia, Agency for Real Estate Cadastre",
+    "Attribution required for non-commercial use. Commercial use prohibited.",
+    "644 classified roads and 291 named settlement points. Skopje appears in the source’s separate built-up polygon layer.",
+    "Global Map Macedonia 1.0",
+  ),
+];
+const KYRGYZSTAN_EDITIONS = [
+  globalMapEdition(
+    "kyrgyzstan",
+    "2003-07-12",
+    "ISCGM / State Service of Cartography and Geodesy of Kyrgyz Republic",
+    "Attribution required for non-commercial use. Commercial use prohibited.",
+    "The source marks all 1,731 roads as “Doubtful”. Two point layers supply 436 named settlements.",
+    "Global Map Kyrgyz 1.0",
+  ),
+];
+const KAZAKHSTAN_EDITIONS = [
+  globalMapEdition(
+    "kazakhstan",
+    "2003-07-12",
+    "ISCGM / STE Kartinform, Kazakhstan",
+    "Attribution required for non-commercial use. Commercial use prohibited.",
+    "4,272 classified roads and 234 named settlement points. The release retains Soviet-era place names.",
+  ),
+];
+const BULGARIA_EDITIONS = [
+  globalMapEdition(
+    "bulgaria",
+    "2009-12-25",
+    "ISCGM / The Agency by Geodesy, cartography and cadastre, Bulgaria",
+    "Credit required for non-commercial use. For commercial use, inquire with Bulgaria’s geodesy, cartography and cadastre agency.",
+    "246 classified road records and 4,642 named places from two point layers.",
+  ),
+];
+const ROMANIA_EDITIONS = [
+  globalMapEdition(
+    "romania",
+    "2008-02-18",
+    "ISCGM / National Agency for Cadastre and Land Registration",
+    "Credit required for non-commercial use. Inquire with NACLR for commercial use.",
+    "5,658 roads, including 13 under construction, and 243 named settlement points.",
+  ),
+];
+const MOLDOVA_EDITIONS = [
+  globalMapEdition(
+    "moldova",
+    "2008-06-03",
+    "ISCGM / Agency for Land Relations and Cadastre, Moldova",
+    "Credit required for non-commercial use. For commercial use, inquire with the Agency for Land Relations and Cadastre.",
+    "316 classified roads and 1,040 named settlement points.",
+  ),
+];
+const LATVIA_EDITIONS = [
+  globalMapEdition(
+    "latvia",
+    "2006-08-22",
+    "ISCGM / Latvian Geospatial Information Agency",
+    "Credit required for non-commercial use. Contact LGIA for commercial use.",
+    "Classified roads at 1:500,000 accuracy. City labels come from the Atlas base map.",
+  ),
+];
 const WORLD_EDITIONS: readonly EditionSpec[] = [
   {
     region: "world",
@@ -466,7 +780,21 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     us: EDITIONS,
     world: WORLD_EDITIONS,
     europe: EUROPE_EDITIONS,
+    mexico: MEXICO_EDITIONS,
+    "mexico-national": MEXICO_NATIONAL_EDITIONS,
+    canada: CANADA_EDITIONS,
     france: FRANCE_EDITIONS,
+    georgia: GEORGIA_EDITIONS,
+    azerbaijan: AZERBAIJAN_EDITIONS,
+    latvia: LATVIA_EDITIONS,
+    japan: JAPAN_EDITIONS,
+    "new-zealand": NEW_ZEALAND_EDITIONS,
+    "north-macedonia": NORTH_MACEDONIA_EDITIONS,
+    kyrgyzstan: KYRGYZSTAN_EDITIONS,
+    kazakhstan: KAZAKHSTAN_EDITIONS,
+    bulgaria: BULGARIA_EDITIONS,
+    romania: ROMANIA_EDITIONS,
+    moldova: MOLDOVA_EDITIONS,
     netherlands: NETHERLANDS_EDITIONS,
   }[region];
 }
@@ -477,7 +805,21 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...EDITIONS,
     ...ALTERNATE_EDITIONS,
     ...EUROPE_EDITIONS,
+    ...MEXICO_EDITIONS,
+    ...MEXICO_NATIONAL_EDITIONS,
+    ...CANADA_EDITIONS,
     ...FRANCE_EDITIONS,
+    ...GEORGIA_EDITIONS,
+    ...AZERBAIJAN_EDITIONS,
+    ...LATVIA_EDITIONS,
+    ...JAPAN_EDITIONS,
+    ...NEW_ZEALAND_EDITIONS,
+    ...NORTH_MACEDONIA_EDITIONS,
+    ...KYRGYZSTAN_EDITIONS,
+    ...KAZAKHSTAN_EDITIONS,
+    ...BULGARIA_EDITIONS,
+    ...ROMANIA_EDITIONS,
+    ...MOLDOVA_EDITIONS,
     ...NETHERLANDS_EDITIONS,
     ...WORLD_EDITIONS,
   ].sort((a, b) => a.year - b.year),
@@ -523,6 +865,8 @@ export interface RoadRow {
 
 /** A road row's source in a word or two: "TIGER/Line", "NHPN". */
 export function rowSource(e: EditionSpec): string {
+  if (e.id === "atlas-1996") return "Automap";
+  if (e.kind === "streets-trips") return "Streets & Trips";
   if (e.region) return e.source;
   return e.kind === "nhpn"
     ? "NHPN"
@@ -549,26 +893,32 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
  * edition's own facts.
  */
 export function editionDescription(e: EditionSpec): string {
+  if (e.id === "atlas-1996")
+    return `${e.source}. Local disc only. ${e.released ?? "Map file date unknown"}. Survey date unknown. Streets and addresses in ${e.coverage}. No directions.`;
   if (e.region)
-    return [e.label, e.source, e.publisher, e.note, e.noDirections].filter(Boolean).join(". ");
+    return [e.label, e.source, e.publisher, e.sheetEditions, e.note, e.noDirections]
+      .filter(Boolean)
+      .join(". ");
   const source =
-    e.kind === "nhpn"
-      ? "National Highway Planning Network"
-      : e.kind === "dime"
-        ? "GBF/DIME"
-        : e.kind === "expedia"
-          ? e.detail === "major"
-            ? e.source
-            : "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
-          : e.kind === "tiger-ghp"
-            ? "TIGER/Line, as a 1996 geocoder kept it"
-            : e.kind === "tiger-shp"
-              ? "TIGER/Line Shapefiles"
-              : "TIGER/Line";
+    e.kind === "streets-trips"
+      ? e.source + " (GDT and NAVTEQ)"
+      : e.kind === "nhpn"
+        ? "National Highway Planning Network"
+        : e.kind === "dime"
+          ? "GBF/DIME"
+          : e.kind === "expedia"
+            ? e.id !== EXPEDIA_1997.id
+              ? e.source
+              : "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
+            : e.kind === "tiger-ghp"
+              ? "TIGER/Line, as a 1996 geocoder kept it"
+              : e.kind === "tiger-shp"
+                ? "TIGER/Line Shapefiles"
+                : "TIGER/Line";
   const what =
     e.detail === "major"
       ? "highways only"
-      : e.kind === "expedia"
+      : e.kind === "expedia" || e.kind === "streets-trips"
         ? "every street in the US, with the names the map labels"
         : e.coverage === "Every county"
           ? `every street, address and highway in the US, as the Census Bureau mapped them in ${String(e.year)}`

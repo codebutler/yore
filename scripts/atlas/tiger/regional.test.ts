@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { required } from "../../../sdk/std/testing/required.ts";
 import { buildSearchIndex, search } from "../../../apps/atlas/search-index.ts";
+import { openStreetDrawer } from "../../../apps/atlas/street-worker.ts";
 import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
 import { openTigerSource } from "../../../apps/atlas/tiger/plan.ts";
 import { buildRegionalDisc } from "../regional.ts";
@@ -92,6 +93,42 @@ test("regional chains retain aliases, signed coordinates and optional side range
       );
     }).toThrow();
     expect(bytes.equals(readFileSync(out))).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unclassified-only survey draws Other roads at country and street zooms", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "atlas-unclassified-test-"));
+  try {
+    const edition = {
+      region: "test",
+      year: 2007,
+      supplier: "Test survey",
+      volumeLabel: "Test roads",
+    };
+    const out = join(dir, "disc.iso");
+    const roads = [
+      {
+        district: "NZ",
+        draw: "O",
+        names: [],
+        points: [
+          [174, -41],
+          [174.2, -41.1],
+        ],
+      },
+    ];
+    for (const unclassifiedOverview of [false, true]) {
+      buildRegionalDisc({ ...edition, unclassifiedOverview }, roads, out);
+      const files = await tigerFilesFromIso(readFileSync(out));
+      const drawer = await openStreetDrawer(files);
+      for (const z of [3, 4, 7, 9, 10, 11]) {
+        const result = await drawer.view([173.9, -41.2, 174.3, -40.9], z);
+        const visible = z >= 11 || (unclassifiedOverview && z >= 4);
+        expect(result?.batches.map((b) => b.cls)).toEqual(visible ? ["O"] : []);
+      }
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

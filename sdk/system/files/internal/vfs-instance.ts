@@ -812,8 +812,29 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       const rootId = root.id;
       if (!rootId) throw new YoreError("Copied folder has no persistent id", "EIO");
       try {
+        // Independent files may be created a few at a time where the backend
+        // overlaps creates (one bound across the whole tree); everywhere else
+        // they are copied one after another, as before. Folders are always
+        // made before anything inside them.
+        const width = Math.max(1, Math.min(4, backendFor(staging)?.fs.concurrentCreates ?? 1));
+        const running = new Set<Promise<void>>();
+        let failure: { error: unknown } | null = null;
+        const schedule = async (task: () => Promise<unknown>) => {
+          while (running.size >= width) await Promise.race(running);
+          if (failure) return;
+          const tracked: Promise<void> = task()
+            .then(
+              () => undefined,
+              (error: unknown) => {
+                failure ??= { error };
+              },
+            )
+            .finally(() => running.delete(tracked));
+          running.add(tracked);
+        };
         async function populate(source: string, destination: string): Promise<void> {
           for (const child of await list(source)) {
+            if (failure) return;
             if (!child.path) throw new YoreError("Directory child has no path", "EINVAL");
             const name = child.path.slice(source.length + (source === "/" ? 0 : 1));
             if (!name || name.includes("/") || name === "." || name === "..")
@@ -833,10 +854,21 @@ export function createVfsInstance(options: VfsInstanceOptions) {
                 Reflect.deleteProperty(payload, key);
               await write(target, payload);
               await populate(child.path, target);
-            } else await copy(child.path, target);
+            } else if (width === 1) await copy(child.path, target);
+            else {
+              const from = child.path;
+              await schedule(() => copy(from, target));
+            }
           }
         }
-        await populate(srcPath, staging);
+        try {
+          await populate(srcPath, staging);
+        } catch (error) {
+          failure ??= { error };
+        }
+        // Nothing is cleaned up while a copy is still writing into the stage.
+        while (running.size) await Promise.allSettled(running);
+        if (failure) throw failure.error;
         return await renameById(rootId, {
           name: dstPath.slice(dstPath.lastIndexOf("/") + 1),
           overwrite: false,

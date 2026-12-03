@@ -64,6 +64,8 @@ export interface PackageEntry {
   channel?: boolean;
   kind?: "files" | "remote-image";
   manifest?: () => Promise<{ default: FilesManifest }>;
+  /** Use the buffered installer for images with their own delivery lifecycle. */
+  bufferedInstall?: boolean;
   preflight?: (entry: PackageEntry & { minEngine?: number }) => Promise<void>;
   removeAlso?: string[];
 }
@@ -80,6 +82,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   // manifest `packages`). See .claude/rules/disc-packages.md §"linux".
   linux: {
     pkgId: "linux",
+    bufferedInstall: true,
     title: "Linux System",
     isoName: "linux.iso",
     volumeName: "Linux System",
@@ -258,6 +261,18 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Data 1995",
   },
+  // Local Automap edition. No public image or channel pointer is seeded.
+  "atlas-1996": {
+    pkgId: "atlas-1996",
+    title: "Atlas USA 1996",
+    isoName: "atlas-1996.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1996/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Sts 1996",
+  },
   "atlas-1997": {
     pkgId: "atlas-1997",
     title: "Atlas USA 1997",
@@ -286,6 +301,160 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Sts 1997",
   },
+  "atlas-japan-boundaries": {
+    pkgId: "atlas-japan-boundaries",
+    title: "Atlas Japan municipal boundaries",
+    isoName: "atlas-japan-boundaries.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-japan-boundaries/1.iso",
+    bytes: 41484288,
+    sha256: "240bdb211c109e8d7230271fc511ca5671d952a774a560e5ac199eda575593d0",
+    version: 1,
+    volumeName: "Atlas Japan",
+  },
+  "atlas-2004-streets": {
+    pkgId: "atlas-2004-streets",
+    title: "Atlas USA 2004 Streets",
+    isoName: "atlas-2004-streets.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2004-streets/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Sts 2004",
+  },
+  "atlas-mexico-2004": {
+    pkgId: "atlas-mexico-2004",
+    title: "Atlas Guadalajara 2004",
+    isoName: "atlas-mexico-2004.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-mexico-2004/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas MX 2004",
+  },
+  "atlas-georgia-2008": {
+    pkgId: "atlas-georgia-2008",
+    title: "Atlas Georgia 2008",
+    isoName: "atlas-georgia-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-georgia-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas GE 2008",
+  },
+  "atlas-azerbaijan-2008": {
+    pkgId: "atlas-azerbaijan-2008",
+    title: "Atlas Azerbaijan 2008",
+    isoName: "atlas-azerbaijan-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-azerbaijan-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas AZ 2008",
+  },
+  "atlas-latvia-2006": {
+    pkgId: "atlas-latvia-2006",
+    title: "Atlas Latvia 2006",
+    isoName: "atlas-latvia-2006.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-latvia-2006/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas LV 2006",
+  },
+  "atlas-moldova-2008": {
+    pkgId: "atlas-moldova-2008",
+    title: "Atlas Moldova 2008",
+    isoName: "atlas-moldova-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-moldova-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas MD 2008",
+  },
+  "atlas-romania-2008": {
+    pkgId: "atlas-romania-2008",
+    title: "Atlas Romania 2008",
+    isoName: "atlas-romania-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-romania-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas RO 2008",
+  },
+  "atlas-bulgaria-2009": {
+    pkgId: "atlas-bulgaria-2009",
+    title: "Atlas Bulgaria 2009",
+    isoName: "atlas-bulgaria-2009.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-bulgaria-2009/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas BG 2009",
+  },
+  "atlas-japan-2000": {
+    pkgId: "atlas-japan-2000",
+    title: "Atlas Japan 2000",
+    isoName: "atlas-japan-2000.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-japan-2000/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas JP 2000",
+  },
+  "atlas-new-zealand-2007": {
+    pkgId: "atlas-new-zealand-2007",
+    title: "Atlas New Zealand 2007",
+    isoName: "atlas-new-zealand-2007.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-new-zealand-2007/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas NZ 2007",
+  },
+  "atlas-north-macedonia-2006": {
+    pkgId: "atlas-north-macedonia-2006",
+    title: "Atlas North Macedonia 2006",
+    isoName: "atlas-north-macedonia-2006.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-north-macedonia-2006/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas MK 2006",
+  },
+  "atlas-kyrgyzstan-2003": {
+    pkgId: "atlas-kyrgyzstan-2003",
+    title: "Atlas Kyrgyzstan 2003",
+    isoName: "atlas-kyrgyzstan-2003.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-kyrgyzstan-2003/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas KG 2003",
+  },
+  "atlas-kazakhstan-2003": {
+    pkgId: "atlas-kazakhstan-2003",
+    title: "Atlas Kazakhstan 2003",
+    isoName: "atlas-kazakhstan-2003.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-kazakhstan-2003/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas KZ 2003",
+  },
   "atlas-world-1985": {
     pkgId: "atlas-world-1985",
     title: "Atlas World c. 1980s",
@@ -297,6 +466,25 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas World 1985",
   },
+  ...Object.fromEntries(
+    Array.from({ length: 13 }, (_, i) => 1995 + i).map((year) => {
+      const pkgId = "atlas-mexico-national-" + String(year);
+      return [
+        pkgId,
+        {
+          pkgId,
+          title: "Atlas Mexico " + String(year),
+          isoName: pkgId + ".iso",
+          channel: true,
+          url: "https://pc-previews.eric-c6b.workers.dev/packages/" + pkgId + "/1.iso",
+          bytes: 0,
+          sha256: "0".repeat(64),
+          version: 1,
+          volumeName: "Atlas MXN " + String(year),
+        } satisfies PackageEntry,
+      ];
+    }),
+  ),
   ...Object.fromEntries(
     [1997, 2006, 2016, 2026].map((year) => {
       const pkgId = "atlas-netherlands-" + String(year);
@@ -312,6 +500,25 @@ const PACKAGES: Record<string, PackageEntry> = {
           sha256: "0".repeat(64),
           version: 1,
           volumeName: "Atlas NL " + String(year),
+        } satisfies PackageEntry,
+      ];
+    }),
+  ),
+  ...Object.fromEntries(
+    [2005, 2006, 2007].map((year) => {
+      const id = "atlas-canada-" + String(year);
+      return [
+        id,
+        {
+          pkgId: id,
+          title: "Atlas Canada " + String(year),
+          isoName: id + ".iso",
+          channel: true,
+          url: `https://pc-previews.eric-c6b.workers.dev/packages/${id}/1.iso`,
+          bytes: 0,
+          sha256: "0".repeat(64),
+          version: 1,
+          volumeName: "Atlas CA " + String(year),
         } satisfies PackageEntry,
       ];
     }),

@@ -2,7 +2,7 @@
 
 Status: survey (Phase A) done 2026-11-24. Phase B decoded MapPoint Europe
 2006, Streets & Trips 2005 and Expedia Streets 98, including the street
-labels' link to their roads (§ 5). No disc has been built yet. This document records what each disc holds, how that was established,
+labels' link to their roads (§ 5). The 1997 and 2004 US street editions use these readers. This document records what each disc holds, how that was established,
 and which source is worth decoding first.
 
 Atlas's US editions have no street map for 1993–1998 apart from the NHPN
@@ -149,6 +149,80 @@ For multi-disc products that means the run/map disc, not just setup.
 | `streetfinder-2000`, `streetfinder-tripmaker-deluxe-2002-…` | StreetFinder 2000, 2002 | 1999–2001 | 2.0 / 4.2 GB | USA | yes |
 | `TripMaker1996`, `TripMaker_1997_Edition_…`, `RandMcNallyTripMaker` (1998), `rand-mc-nally-trip-maker-deluxe-1999-edition`, `RandMcNallyTripMaker2000…` | TripMaker | 1995–2000 | 0.3–1.4 GB | USA, roads | yes |
 
+#### StreetFinder media and build decision (#2536)
+
+**No public edition build.** The 1996 discs contain Etak vector street maps for selected metro areas. Their MAP headers reserve rights and identify the data as proprietary. The 1997 README95 and the 1999 and 2000 READMEs explicitly identify Etak as Rand McNally's licensed electronic street-data supplier. The 1996 README and installed help describe map use and printing. The scanned 1999 booklet also reserves rights to Rand McNally. We found no permission to redistribute a converted street database. The reader produces aggregate measurements from local media. A possible owner-supplied local build, subject to the applicable terms, is tracked in [#2630](https://github.com/codebutler/pc/issues/2630).
+
+**Sources.** The inventories below give every regular file's size and ISO path and the SHA-256 of each examined image. The source ISOs and outer archives were checked against the Archive items' SHA-1 digests. The alternate 1996 item lists the same size and SHA-1 as the western ISO. Its [scanned disc label](https://archive.org/details/StreetFinder1996) identifies the Western United States, credits Etak Maps and reserves rights to Rand McNally. It offers no independent copy of the eastern index. The alternative 1999 dump was not opened.
+
+| Product | Source item | Image inventory |
+|---|---|---|
+| StreetFinder 1996 | [two original ISOs](https://archive.org/details/rand-mcnally-streetfinder-1996-edition) | [558 western and 647 eastern files](atlas-cdrom-catalogue/streetfinder/1996.txt) |
+| StreetFinder 1997 | [two original ISOs](https://archive.org/details/strfindr-97-d-1) | [780 western and 910 eastern files](atlas-cdrom-catalogue/streetfinder/1997.txt) |
+| Deluxe 1999 | [1998 three-CD set](https://archive.org/details/rand-mcnally-street-finder-deluxe-1999-edition-1998-3-cd-set) | [74 install, 721 western and 894 eastern files](atlas-cdrom-catalogue/streetfinder/1999.txt) |
+| Deluxe 2000 | [three original ISOs](https://archive.org/details/streetfinder-2000) | [58 install, 679 western and 857 eastern files](atlas-cdrom-catalogue/streetfinder/2000.txt) |
+| Deluxe 2002 | [StreetFinder & TripMaker five-CD set](https://archive.org/details/streetfinder-tripmaker-deluxe-2002-topics-rand-mcnally-5-cd-set) | [262, 313, 265, 4 and 2,688 files in physical disc order](atlas-cdrom-catalogue/streetfinder/2002.txt) |
+
+For Deluxe 1999 the original 7z SHA-256 is `b3e6b38de0175590c8bb8099b99c6984d4a61f1891f73394e8f8b13b6ec7853b`. The corresponding Deluxe 2002 archive SHA-256 is `b878faf8118ad2ecfdc482de79742955aab0fd9d8b737711e28f8c6b793cb65b`. All eight MDFs use 2,448-byte Mode 1 sectors. For each sector through the primary volume descriptor’s declared volume length, take 2,048 bytes starting at byte 16. The inventory pins both the MDF and resulting ISO volume.
+
+**Format and provenance.** In 1996, the western disc's InstallShield 3 archive contains the Windows StreetFinder executable, the GC and SFROUTE DLLs and presentation-layer files. The executable credits Etak. The national overview and attractions occupy a separate DATA tree. The detailed map for each metro consists of an Etak MAP, annotation stream ANN and index IDX. Both 1996 discs together contain 292 metro triples, including 18 metro identifiers on both discs. It would double-count features to sum these as unique roads.
+
+Each MAP carries an `ETAKATE` signature, a build string and tile-local coordinate origins. Anaheim's header names the 0-TRACK V2 tool, its build dictionary and June 1995 processing dates. Across the two 1996 discs the first textual build timestamp is from 1994 in 185 headers and 1995 in 107. The Anaheim headers record April/May 1996 in the 1997 edition, June 1997 in Deluxe 1999, and May 1999 in Deluxe 2000. Across the metro set, first timestamps span 1994–96, 1994–98 and 1998–99 respectively. These establish processing vintage. The underlying road surveys and precise datum remain unverified.
+
+All offsets below are in bytes, integers little-endian. The first u16 gives the MAP header length. Advance to the next even address, then walk the tiles using each tile's own u16 length. Each tile has a 48-byte header and a unique u16 id within the MAP. For a nonempty line table, its start (header +12) must equal 48 plus 14 bytes per directory entry and 16 per preceding point entry. Its end (+14) must equal its start plus 16 times the line count (+20). Each line gives a row-relative shape offset, vertex count and ANN offset. Consecutive line shapes must meet exactly and fit within the tile. A shape occupies four bytes for its first vertex and two per subsequent vertex. At detail level zero, unwrap each initial low word around its signed tile origin, accumulate signed byte x/y deltas and multiply by 360/2²⁴ degrees. Overview coordinate scaling remains unverified.
+
+ANN and IDX have signature 0x3f67, a u32 inflated size, u16 page size, and a six-byte (packed offset, size) entry per page. Two bytes separate the directory from page data. Each page independently uses PKWARE DCL implode. The reader checks the entire packed range, every decompressed length, and both final file boundaries. ANN uses 4 KiB pages. IDX uses 2 or 4 KiB. After inflation, each nonzero annotation record gives its length, type 1 and a terminated payload. A zero word separates groups. Every nonzero line-label reference must land on a record start. The reader uses the referenced label for comparisons. Full alias groups, index lookup, address tables and feature classes remain unresolved.
+
+**2002 layout.** The first three physical discs contain metro MNT/IDX pairs. Each MNT is a single 4 KiB paged DCL stream. Its root combines the provenance header and a tile. Fourteen-byte directory entries give absolute offsets and declared lengths of neighboring tiles, including back-references. Starting at byte zero, visit each offset once, check each target length and verify that tile ids cover zero through the root id exactly once. The line table uses the same 16-byte rows and shape codec. The directory start now comes from header +16. Label references are absolute offsets into the inflated MNT. Check each referenced record's bounds, type and terminator. Of 304 headers, 303 have a first processing timestamp in 2000 and one in 1999. Anaheim names Etak, reserves rights and dates its 0-TRACK V2 build to April 2000. Disc four contains PalmData and disc five is TripMaker. Those two discs were inventoried only. Their payload codecs, the MNT trailer, address lookup and routing remain unresolved.
+
+**Measured counts.** Each row counts the physical metro map files on that disc, including all map levels. Vertices include non-street lines. A failed IDX does not invalidate independently checked MAP and ANN bytes.
+
+| Edition / map disc | Metro files | Tiles | Lines | Named lines | Vertices | ANN or MNT pages | Valid IDX pages¹ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1996 west | 129 | 1,158,648 | 7,671,612 | 3,648,635 | 81,131,047 | 15,056 | 63,682 |
+| 1996 east | 163 | 641,959 | 8,008,012 | 4,947,037 | 65,073,717 | 21,733 | 93,657 |
+| 1997 west | 129 | 1,166,749 | 7,682,486 | 3,661,867 | 81,310,207 | 15,118 | 63,991 |
+| 1997 east | 163 | 645,772 | 7,992,611 | 4,943,453 | 65,086,954 | 21,689 | 94,291 |
+| 1999 west | 127 | 1,160,146 | 7,718,499 | 3,717,266 | 88,002,321 | 15,730 | 48,071 |
+| 1999 east | 161 | 637,382 | 8,138,551 | 5,069,755 | 70,762,432 | 22,704 | 77,735 |
+| 2000 west | 128 | 1,201,228 | 8,351,160 | 4,090,292 | 101,952,750 | 17,462 | 34,839 |
+| 2000 east | 163 | 672,110 | 8,568,648 | 5,341,664 | 78,068,424 | 23,700 | 50,613 |
+| 2002 disc 1 | 80 | 260,462 | 6,513,319 | 3,174,621 | 100,759,200 | 119,109 | 49,537 |
+| 2002 disc 2 | 124 | 192,015 | 7,734,319 | 4,900,194 | 82,914,239 | 123,790 | 87,290 |
+| 2002 disc 3 | 100 | 195,050 | 7,234,010 | 3,866,196 | 85,713,895 | 117,253 | 75,418 |
+
+¹ Pages from fully verified index files. On the 1996 eastern disc, Charleston's CRW_WV.IDX declares 624 pages. Zero-based entry 370 starts at byte 704,862 (EOF) and declares 984 bytes. A second extraction from the checksum-matched ISO produced the same failure. The verifier reports that filename, continues with the other metros and exits nonzero. The 1996 geometry and annotations passed for all 292 MAPs.
+
+**Independent controls.** For the 1996 Anaheim metro, compare every detailed vertex carrying each exact primary label to the nearest segment with the corresponding signed route in California in FHWA's 1995 National Highway Planning Network (1996 NTAD release). Use a local equirectangular distance in metres. The NHPN archive member SHA-256 is pinned in [the source registry](../../../scripts/atlas/nhpn/sources.ts).
+
+| Etak primary label | FHWA sign | Vertices | Median distance | 90th percentile |
+|---|---|---:|---:|---:|
+| 405 NB | I405 | 276 | 20 m | 41 m |
+| 405 SB | I405 | 272 | 12 m | 26 m |
+| PACIFIC COAST HWY | S1 | 651 | 2,376 m | 24,202 m |
+
+The I-405 measurements support the sign, axis order and coordinate scale for detailed geometry. The State Route 1 label comparison fails across the metro. The highway-only network is incomplete as a street reference.
+
+A second control uses the Census Bureau's TIGER/Line 1999 Orange County (06059) RT1 road records and all RT2 shape points. For each named detail vertex in ANA_CA, compare its primary label with the Census primary name including direction and type, ignoring case and outer whitespace. Measure distance to the nearest segment *of that name*. This tests name and position together. Alternate names, spelling variations, coverage beyond the county, non-road labels, repeated vertices and differences in vintage affect the denominator. The [1999 county zip](https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/TIGER1999/CA/tgr06059.zip) SHA-256 is `99d38a7a4cad8994d93f18ef9698bcfb5ae27fef442add61a18439eb215a2d3c`.
+
+| Product | Named vertices | Matching name | Within 100 m | Median / p90 for matches |
+|---|---:|---:|---:|---:|
+| 1996 | 189,232 | 119,524 | 74,686 | 83 / 361 m |
+| 1997 | 204,359 | 119,893 | 74,981 | 81 / 409 m |
+| 1999 | 211,569 | 123,629 | 77,511 | 81 / 411 m |
+| 2000 | 289,672 | 172,160 | 103,559 | 84 / 317 m |
+
+For Deluxe 2002 the same comparison against the [2002 county zip](https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/TIGER2002/06_CA/tgr06059.zip) (SHA-256 `99d98b6eba75e11935e13e794e9100e3fa284e42fd6f1e5214dcbe93a102b3c3`) gives 209,883 matches among 289,268 named Anaheim vertices, with 131,433 within 100 m and median/p90 80/318 m. Pass the MNT filename and `2002` to the Census comparison.
+
+**Reproduce.** Use xorriso to extract the map tree from each pinned ISO. Run the reader on the extracted directory, with a separate invocation per disc for separate totals. For the controls, unzip the county's RT1 and RT2 files into a directory and provide the NHPN member zip intact.
+
+```sh
+xorriso -osirrox on -indev STRFINDR001.ISO -extract /MAPDATA /tmp/streetfinder-west
+bun scripts/atlas/streetfinder/verify.ts /tmp/streetfinder-west
+bun scripts/atlas/streetfinder/compare.ts /tmp/streetfinder-west/CA/ANA_CA/ANA_CA NTAD1996_SHP_Final_NHPN_1995.zip
+bun scripts/atlas/streetfinder/census.ts /tmp/streetfinder-west/CA/ANA_CA/ANA_CA /tmp/tiger06059 1999
+```
+
 ### 2.4 European publishers
 
 | Identifier | Title | Year | Size | Coverage | Data present |
@@ -194,8 +268,7 @@ its stream names (`GeoGemGrid`, `GeoObjGrid`, `GeoTag`) run from 1996 to
 (2004–2009) was decoded first (§ 5). Expedia Streets 98 (MOBB 3.0, 1997)
 now decodes completely: geometry, objects, labels and the label-group
 table (§ 5.5). Its "compressed" streams (flags 2) are plain raw deflate per
-block. Automap 1996 (MOBB 2.0) inflates and its labels read, but its
-geometry and objects use `mapobj01.dll`'s own cell layouts, still unread.
+block. Automap 1996 (MOBB 2.0) uses its own byte-coded geometry and optional external object IDs. Both readers and the address index are verified in § 5.5.
 
 | Rank | Source | Coverage | Data vintage | Supplier | Why |
 |---|---|---|---|---|---|
@@ -206,9 +279,9 @@ geometry and objects use `mapobj01.dll`'s own cell layouts, still unread.
 | 5 | Automap Streets 1995 (Archive) | USA streets | 1995 | not stated | Fills 1995. Container version unknown until opened. |
 | 6 | MapPoint Europe 2009 (NAS) | 16 countries | `EU.ZE.CD.1109`, 2008 | NAVTEQ + Tele Atlas 2008 | Second Europe year; same container as rank 1. |
 | 7 | MapPoint 2001 / 2002 Europe (Archive) | Europe | 2000, 2001 | not checked | Earlier Europe years, same family. |
-| 8 | DeLorme Street Atlas USA 2.0–6.0 (Archive) | USA streets | 1993, 1995–98 | DeLorme (TIGER-derived) | Fills 1993–98 too, but a different format and engine. A second decode project. |
-| 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | not checked | A pre-2000 Dutch street map, checkable against NWB. A third format. |
-| 10 | Rand McNally StreetFinder 1996/97 (Archive) | USA streets | 1995–96 | not checked (Rand McNally/Etak era) | Fills 1995–96 as an independent source. Another format. |
+| 8 | DeLorme Street Atlas USA | USA streets | Early source vintages unresolved. Deluxe credits January 2001. | DeLorme, TIGER names in 1.0, GDT in Deluxe | [Disc readback](atlas-cdrom-catalogue/delorme.md) verifies early place points and the Deluxe routing graph. No public edition. |
+| 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | CityDisc finder checked against NWB, see #2531 below | CityDisc road shapes unresolved. [ROUTE 66 vectors checked against NWB](atlas-cdrom-catalogue/benelux.md#route-66-disc-readback-2532). |
+| 10 | Rand McNally StreetFinder 1996/97 (Archive) | USA streets | 1995–96 | Etak (1996 and 1997 media verified) | Metro vectors decoded. No public build. See § 2.3. |
 
 **Cross-check with the CD-ROM catalogue** (PR #2488, `docs/superpowers/specs/atlas-cdrom-catalogue/`, open at the time of writing). It lists about 445 products, about 195 of them with an open Internet Archive image. Its top obtainable picks for Europe are:
 - Garmin MapSource European City Select 2001;
@@ -240,7 +313,7 @@ would need:
 ## 5. Phase B: decoding MapPoint Europe 2006
 
 **Outcome: geometry, named objects, search index, labels, street names
-and (outside the US 2005 grid) street pieces decode with certainty, in
+and street pieces decode with certainty, in
 MapPoint Europe 2006, Streets & Trips 2005 and 2009, and Expedia Streets 98
 (1997) decodes completely, its address index included. Street labels reach
 street geometry through a table read from each disc's `GeoTagDirType`;
@@ -344,16 +417,29 @@ by `0x60125400`):
   - Europe 2006 (14 groups): 1 primary road with limited access, 2 major highway without limited access, 3 secondary road with limited access, 4 primary road without limited access, 5 major road, 6 access ramp, 7 high-speed access ramp, 8 minor road, 9 track and trail, 10 roundabout, plus ferries, tramways and car trains.
   - US 2005 (12 groups): 3 primary road without limited access, 4 major road, 5 street, 7 access ramp (whose Middletown labels matched no TIGER name), plus interstates, highways, ramps, tracks, roundabouts and ferries.
   - **Every reference lands inside its group's geometry in the same cell**, on every disc: Europe 2006 12,408,501/12,408,501, Streets & Trips 2005 9,578,955/9,578,955, Expedia 98 6,403,974/6,403,974 (`verify.ts`). As a control, shifting Expedia 98's table by one group puts only 2.7% of references in range.
-- US 2005 labels are base names only ("Main", not "Main St"). Expedia 98's labels carry the type and directions as indexes into `GeoTagDirType`'s word list (§ 5.5); whether the 2004+ label columns 5–7 do the same is unverified.
+- The US 2005 label text holds the base name. Columns 5, 6 and 7 supply the type, prefix and suffix as one-based indexes into `GeoTagDirType` words. In cell 3141106, “Main” with (11, 7, 0) reads “S Main St” and (11, 5, 0) reads “E Main St”.
 
 Other per-country streams, decoded exactly:
-- `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. The pairs are not part indices; what they index is unverified.
+- `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. Each pair selects a geometry and consumes consecutive NP rows, as measured below.
   - Europe: 2,204,595 names across 16 countries.
   - US 2005: 1,880,120 names; Canada: 118,178.
 - `GeoStreetNPGrid<geoid>` (`0x60134390`) is street pieces with house-number ranges: hundreds plus units, zigzag offsets, and odd/even rules (`0x60133da0`, `0x60133e30`).
   - Every European country decodes exactly: 945,714 pieces in the Netherlands, 4.38 M in Germany.
   - Canada 2005 decodes exactly (1,205,624).
-  - **The US 2005 grid decodes in 0 of 4,875 blocks**: a different layout, undecoded.
+  - **US 2005 decodes exactly in 4,875/4,875 blocks, giving 19,857,798 pieces** (§ 5.4).
+
+**The European house-number join (#2524).** Read the name blocks in lookup order. Within each name, the body gives a level-9 cell and pairs. The first word of each pair indexes the country’s six-byte (object, sub) geometry table (offset at +4, length at +8 in GeoStCountryData). The second word counts consecutive rows of GeoStreetNPGrid. The NP cursor runs across block boundaries. Columns 1–3 of each row give the zero-based part within that geometry, the zero-based first vertex and the vertex count. Counting unnamed parts preserves this ordinal.
+
+Across all 16 countries, the body consumes exactly 20,302,606 pieces. 20,302,490 (99.99943%) point to an existing part and an interval of at least two vertices wholly inside it. The Netherlands accounts for 945,709 of 945,714. The five exceptions include four absent parts and one too-short part. All 58,602 pieces in the cells touching the Amsterdam–Utrecht fixture fit. Reproduce with `bun scripts/atlas/mappoint/europe-address-check.ts <EUR MAD directory>`, optionally followed by a country geoid (`00b0` for the Netherlands). The check reads the source geometry without generating an edition.
+
+In the 30-column layout, columns 7–10 give the first side’s start hundreds, units, signed change in hundreds, and end units. Column 18 changes the start hundreds for the other side. An explicit change consumes a row of 19–21. The 0xfa00 sentinel derives the opposite parity for same-parity endpoints, preserves a mixed-parity range and leaves an empty range empty. Columns 11 and 14–17 select the first side’s town and postcode dictionaries. Columns 22 and 25–28 inherit them on 0xfa00 and 0xffffffff respectively. Damrak’s final two vertices on the local carriageway carry 12 through 1 in Amsterdam, postcode district 1012.
+
+**Handedness against NWB.** Use `nwb-address-check.ts <EUR MAD directory> <GeoJSON> west south east north` with the PDOK WFS `nwbwegen:wegvakken` layer in WGS84. For each numbered piece with the centre of its middle segment inside the box, take the closest same-label NWB segment within 30 m. Reverse the NWB sides when segment directions oppose. Compare nonzero per-side endpoints. The parity control further requires both NWB sides to have single and opposite parities.
+
+| Box | NWB sections | Matched numbered runs | First side = left, discriminating sides | Same parity | Overlapping number ranges |
+|---|---:|---:|---:|---:|---:|
+| Amsterdam 4.890–4.900 E, 52.370–52.375 N | 365 | 230/231 | 154/156 | 256/258 | 258/263 |
+| Utrecht 5.110–5.120 E, 52.090–52.095 N | 370 | 151/178 | 95/103 | 125/134 | 139/145 |
 
 `Find Grid`'s framing is certain (every block exact), but its field meanings are not. Its rows look like front-coded fragments (" 8PB", "-le-Vieux", "Bank [10 Hart Street}").
 
@@ -385,6 +471,51 @@ unit is about 9.5 m at level 9) limits a vertex-to-vertex comparison, so
 this rests on line distance, and three counties are a sample, not a map of
 which supplier covers where.
 
+**Address records.** The executable on the 2005 North American disc is
+`MOBB110.dll`. Its routine at `0x60125e70` reads 17 descriptors for the US
+grid. The 30-descriptor routine at `0x601262a0` reads Canada. In both, the
+first side is built from hundreds, units and a signed change in hundreds.
+The other side either carries its own values or inherits the first side
+with an odd/even adjustment (`0x60125c10`, `0x60125ce0`).
+
+Each US street-name dictionary entry lists cells. Within a cell, each
+pair selects a geometry in the country table and consumes consecutive
+house-number rows. The 6,162,764 pairs consume exactly 19,857,798 rows.
+Each row gives the part ordinal and a vertex span. Two locality IDs select
+five-byte records containing a 17-bit ZIP, a 15-bit town index and a state
+byte. Locality 3918 resolves to Middletown, Connecticut, ZIP 06457. Address
+types and directions come from separate country dictionaries.
+
+Against TIGER 2003 in Middlesex County, comparing the nearest like-named
+segment within 40 m, 4,621 of 5,306 runs with distinguishable TIGER side
+parities put the first side on the left of the source vertex order. Numbers
+rise the same way on 5,189 of 5,908 comparable matches. The Atlas adapter
+uses that orientation and splits chains at the address-run boundaries.
+
+The build uses `scripts/atlas/build-expedia-edition.mjs --streets-2004`
+with the USA MAD files and the 2020 county boundary shapefile. The default
+street choice uses the May 2004 data. NHPN remains the highway alternate
+and supplies directions. The street disc has no routing graph.
+
+The same topology check as § 5.10 (`expedia-topology.ts --streets-2004`)
+finds 96.93% of road kilometres in Connecticut's largest connected piece
+and 63.39% in Wyoming's. The minimum is 98%. Of apparent freeway
+junctions, 188/214 (87.9%) in CT and 100/147 (68.0%) in WY lie near a
+TIGER 1999 ramp, below the 90% minimum in both states. These checks use
+the final address-split geometry. The separate NHPN map retains its own
+routing eligibility.
+
+The national ISO is 368,246,784 bytes (SHA-256
+`f713edf2ea1a8b68c2bd040926bf32b507a351bc8f708a4d93ab25587b6a5766`).
+It contains 8,719,160 road parts split into 17,695,471 chains in 50 states,
+DC and Puerto Rico. Of these, 13,379,842 chains carry 25,936,032 side
+ranges. The locality list has 23,598 entries. Both town and ZIP queries for
+500 Main St return the same chain, side and coordinates in Middletown
+(41.563044, −72.651144). The Connecticut fixture rebuilt byte-for-byte
+with 285,451 side ranges across 233 towns. The search for
+“1 Microsoft Way 98052” also resolves on the national disc. A probe for
+“1600 Pennsylvania Ave NW 20500” returned no match.
+
 ### 5.5 Expedia Streets 98 (US, data 1997-06) and Automap 1996
 
 Expedia 98's engine (`mapobj03.dll`, 1997-07-02) has its own codecs, all
@@ -404,14 +535,46 @@ now in `mad.ts` and checked by `verify.ts`:
 - **Seams.** Road endpoints meet their neighbour's across cell edges: north and south 97.5–100%, east and west 98.1–100% (Austin and Middletown, 5×5 cells). With round-to-nearest in place of the engine's round-up, half the east–west edges missed by exactly one unit (9.6 m); that is how the rounding mode was found.
 - **`GeoStreetFind`** (the address index) is read in § 5.9. **Not read:** `Find Grid` (USSF.mad).
 
-Automap Streets Plus 1996 (MOBB 2.0, `mapobj01.dll`): its flag-2 streams inflate exactly (all 177,520 `GeoGemGrid` blocks), and its labels decode with the 1997 reader (105,875/105,875 blocks). Its object rows (4,574 of 36,396 blocks parse with the 1997 layout) and geometry cells differ, and nothing places its label references yet.
+#### Automap Streets Plus 1997 Edition (SEUSS5, MOBB 2.0)
+
+The CD map file is dated 8 August 1996. The installed software and readme are dated 13 December 1996. Those dates establish the compiler and product vintage only. The upstream survey dates and supplier are unconfirmed. The readme reserves rights to Microsoft and the credits refer to Microsoft and/or its suppliers. No redistribution grant for converted roads was identified. Only the reader, synthetic tests and aggregate measurements accompany the local build recipe.
+
+MapObj01's object reader at `0x11011266` consumes a four-byte external ID when flag 1 is set and defaults the ID to zero otherwise. The 1997 reader consumes those bytes on every row. All 36,396 blocks end exactly with the 1996 rule, including 500,563 rows.
+
+Geometry starts with the same object/subobject runs as Expedia. MapObj01 then reads byte-coded part counts, repeated draw types and vertex counts at `0x11015407`, `0x110154bc` and `0x1101558f`. A small count can share its byte with the next non-point part. Draw records are 31 bytes wide. Coordinates at `0x11015723` use absolute pairs of ten-bit values, signed nibble deltas and larger base-61 deltas. All 177,520 blocks end exactly at 16,235,012 parts and 164,259,490 vertices. All 105,875 label blocks decode. Every one of the 6,324,426 references indexes a part of the assigned geometry.
+
+The address lookup has eight-byte geometry entries. The existing street-record reader consumes all 725,273 street chunks covering 127,920,046 bytes. Of 13,568,913 runs, two exceed their part's vertex count (138th in cell 2958921 and Beroon in cell 2959956). The builder omits those runs. Shifting each geometry index by one yields only 520,254 in-range runs.
+
+**Independent name and position check.** Each row tests all local-street references (group 9) in the level-9 cell at the stated point. A hit requires the same normalized base name on a control segment within 30 m of the referenced part's middle vertex. The 1994 control is the local TIGER 94 geocoder edition. The 1999 control uses the county's RT1 and RT2. Substituting the best other geometry in each cell scored at most 0.1% for either control.
+
+| City | Longitude, latitude | References | TIGER 1994 | TIGER 1999 |
+|---|---|---:|---:|---:|
+| Middletown | −72.65, 41.56 | 527 | 90.1% | 86.5% |
+| Denver | −104.99, 39.74 | 953 | 95.9% | 83.6% |
+| Portland | −122.67, 45.52 | 1,700 | 96.6% | 83.4% |
+| Austin | −97.74, 30.27 | 1,429 | 92.4% | 91.9% |
+| Ames | −93.62, 42.03 | 411 | 93.2% | 87.6% |
+| Chicago | −87.63, 41.88 | 1,250 | 94.2% | 93.1% |
+
+Reproduce with the two local MAD files, the unzipped county TIGER files, and the Atlas 1994 ISO:
+
+```sh
+bun scripts/atlas/mappoint/verify.ts "$mad" USS
+bun scripts/atlas/mappoint/label-check.ts "$mad" USS - -72.65 41.56 tiger "$county/TGR09007"
+bun scripts/atlas/mappoint/label-check.ts "$mad" USS - -72.65 41.56 tiger94 "$atlas1994"
+bun scripts/atlas/build-expedia-edition.mjs --automap-1996 --mad "$mad" --counties "$countyShape" --out "$local/atlas-1996.iso"
+```
+
+The national disc retains the source coordinates and records its datum as **Unverified**. The build covers 50 states and DC. Fresh Setup disables the unpublished component. With only the 1995 highway disc installed, placing the year cursor on 1996 displays that 1995 map.
+
+The local Middletown fixture contains 978 chains, 857 with addresses. The Atlas installer mounted it as `Atlas Sts 1996`, and the 1996 timeline selection displayed its streets. Routing is disabled. No original or converted map bytes accompany the package entry.
 
 ### 5.6 Next steps, in order
 
 1. ~~Build the 1997 street edition from Expedia 98~~ (done, § 5.8). Streets with names and road classes from the data above, and no addresses until `GeoStreetFind` is read; routing only if a graph built from the joined seams checks out, on the DIME build's template (`build-dime-edition.mjs`, `TigerDiscBuild.addAssembled`). It needs a class scheme for the 21 road objects in `apps/atlas/tiger/classes.ts` (as DIME has), a state for each chain (from the disc's own state areas), and a catalog year that does not collide with the NHPN 1997 edition.
 2. ~~Decode `GeoStreetFind`~~ (done, § 5.9; the edition has addresses, § 5.8; its roads do not route, § 5.10).
-3. **Read the US 2005 house-number grid** (0 of 4,875 blocks) from `Mobb200.dll`, then consider a 2004 edition (§ 5.4).
-4. **Automap 1996:** read `mapobj01.dll`'s object and geometry cells.
+3. The US 2005 house-number grid and its name, geometry and locality joins are decoded (§ 5.4).
+4. **Automap 1996:** resolve source survey vintage and redistribution rights before considering publication.
 
 ### 5.8 The 1997 street edition (atlas-1997-streets)
 
@@ -743,3 +906,35 @@ All 16 street countries fit on one 470,220,800-byte CD image (448.44 MiB).
 The writer produced 14,908,193 chains, 9,342,461 with names, and 272,686
 locality records. SHA-256 of the edition without house-number ranges is
 `b103d57279c922bb5f9cb0f03dfe88cf7277659e344650d415de6235c1c94d48`.
+
+## CityDisc Nederland, Windows Service Release 2 (1996, #2531)
+
+**Decision: no street-map edition.** CityDisc's finder decodes to 131,393 street entries in 348 named locality blocks. It can locate streets to roughly a city block in a historical control. An Atlas road layer needs the underlying road shapes. The validated records carry two XY pairs, often identical, and yield neither a vertex stream nor road connectivity.
+
+**Source and date.** The Archive's `citydisc-nl/CITYDISC_NL.iso` is 687,214,592 bytes, SHA-256 `c3867226f2aa2b0eabd0e857eba7448467f7f2571df280f6db48312f53e52416`. Its SHA-1 matches the Archive manifest. The ISO 9660 volume `CITYDISC_NL` has 133 files. All ISO file dates read 12 December 1996. The application's help credits CityDisc (Tim Software BV / Triceratops BV, Den Haag), copyright 1996. The readme identifies Service Release 2. These establish the edition and publisher. Neither an upstream road survey supplier nor a road revision date was established. The four ancillary DBF update dates range from 10 May to 19 December 1996, so even the ISO timestamps cannot date every payload. [Archive manifest](https://archive.org/metadata/citydisc-nl) · [Full ISO inventory, including byte sizes and 2,048-byte sector addresses](../../../scripts/atlas/citydisc/iso-files.tsv)
+
+**Storage and engine.** `CITYNL.EXE` is the native Win32 viewer. Its help describes zoom-dependent labelling. It imports Windows GDI polyline, polygon and bitmap functions. `FOTOS.IMG` (346,657,469 bytes) accompanies the exit-sign photo feature. `MAP.DAT` is 283,648,000 bytes. All 138,500 sectors have distinct SHA-256 hashes. Byte entropy ranges from 7.99967 to 7.99987 bits/byte in 271 consecutive chunks of up to 1 MiB. At 16 MiB intervals throughout it, all 17 one-MiB samples expanded to 1,048,902 bytes under zlib level 1. A full-file scan found zero JFIF, RIFF, PNG CR/LF or ZIP local-header signatures. Those tests leave the map codec and the vector/raster representation unresolved. No road-geometry blocks passed a decode. The InstallShield Z installer archive, four xBase tables with compound indexes and the following search blocks are distinct formats.
+
+**Finder layout.** `INFDB.BLK` starts with a little-endian 16-bit directory count and 60-byte descriptors (50-byte name, 32-bit pool offset, 16-bit record count, 32-bit pool length in four-byte words). Each pool stores NUL-terminated strings in the viewer's substitution alphabet at executable file offset `0xd6240`, then one to four `cd` padding bytes. Each 16-byte index row has two 32-bit fields (relative string offset and type) and four 16-bit coordinate fields. The reader checks every string offset, terminator, translated character, padding span and record-table end against the next descriptor or EOF. Flipping the low bit of the final row’s string offset in a scratch copy makes the check fail in Zwolle. The 348 decoded names in the town selector match the 348 street directories in order.
+
+| Measured across the disc | Count |
+| --- | ---: |
+| All blocks / all index rows | 355 / 143,812 |
+| Hotels, petrol stations, roadside restaurants, exit texts | 2,208 / 795 / 153 / 1,771 |
+| Postcode, general place and town-plan selection records | 3,792 / 3,352 / 348 |
+| Unstarred (type 600) / starred (type 601) street entries | 113,756 / 17,637 |
+| Entries with coincident XY pairs, unstarred / starred | 81,320 / 15,610 |
+
+The help topic *Namen* explains that a star locates a street approximately when it is omitted from the drawn map. Every type 601 label ends in a star and every type 600 label lacks it. The town-block count measures finder coverage. Counting distinct cartographic sheets would require a map reader.
+
+**Independent control.** Match the unstarred town/street pairs to Rijkswaterstaat's 1 January 1997 NWB `WPSNAAM` and `STT_NAAM` by lowercasing only. Of 113,756 unique pairs, 90,781 (79.8%) occur in the register, across 312 CityDisc localities. Spelling and locality boundaries affect exact matches. Fit CityDisc midpoints to NWB street bounding-box centres in RD New using alternating towns in alphabetical order and streets under 400 m in both NWB bounding-box dimensions. The fitted scales were +16.0002 and −15.9993 metres per unit. Using the rounded grid `E = 10000 + 16x`, `N = 620000 − 16y` on the other 155 towns gives 35,508 compact streets, median centre separation 37.3 m, 90th percentile 100.7 m. This validates search locations. The comparison has no observation of a CityDisc bend, junction or routable edge. [NWB reference date and acquisition](../../../scripts/atlas/nwb/README.md)
+
+**Reproduce** with Python 3.10+, xorriso, and pyshp 3.1 for the independent comparison. The reader prints aggregates. A public edition would also need permission to reuse the data. The on-disc `LICENTIE.TXT`, under *Gebruiksrechten single-user versie*, expressly excludes extraction for creating or supplementing another database.
+
+```sh
+mkdir -p /tmp/citydisc-check
+xorriso -osirrox on -indev CITYDISC_NL.iso \
+  -extract /INFDB.BLK /tmp/citydisc-check/INFDB.BLK \
+  -extract /CITYNL.EXE /tmp/citydisc-check/CITYNL.EXE
+python3 scripts/atlas/citydisc/verify.py /tmp/citydisc-check --nwb /path/to/1997/Wegvakken
+```

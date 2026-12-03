@@ -6,6 +6,84 @@ pushpins, measurements, annotations and saved views. Each window is a
 **trip**: a document that keeps all of that, which you can save, print, mail
 and share (see Trips, below).
 
+## Japan 2000
+
+Choose Japan in Layers for Global Map Japan 1.0, released 28 November 2000. 55,004 operational roads. The original transport layer also contains rail lines and tunnels. Named settlements come from the population point layer. Atlas indexes all 3,284 settlement records. Roads have no street names, addresses or routing. The separate historical overlays show MLIT’s rail, expressway and municipal records.
+
+Global Map of Japan ©ISCGM/GSI, Japan. Atlas adapted the [GSI source](https://www.gsi.go.jp/kankyochiri/gm_japan_e.html) by selecting the roads and settlements and converting them to the Atlas disc format. GSI’s content terms require attribution and identification of edits.
+
+## New Zealand 2007
+
+Choose New Zealand in Layers for Global Map New Zealand 1.0, released 14 June 2007. 24,161 roads. The source gives no route class for any road. Named built-up areas appear as polygons. The disc draws the road lines as Other roads. Atlas supplies the base city labels.
+
+Global Map of New Zealand © ISCGM / Land Information New Zealand, New Zealand Crown Copyright Reserved. Attribution is required for commercial and non-commercial use.
+
+## North Macedonia 2006
+
+Choose North Macedonia in Layers for Global Map Macedonia 1.0, released 8 March 2006. 644 classified roads and 291 named settlement points. Skopje appears in the source’s separate built-up polygon layer. Atlas supplies the base city labels. The road table marks 643 roads operational and leaves the status description of one other road blank.
+
+Global Map of Macedonia ©ISCGM/ Republic of Macedonia, Agency for Real Estate Cadastre. Non-commercial use requires attribution. Commercial use is prohibited.
+
+## Kyrgyzstan 2003
+
+Choose Kyrgyzstan in Layers for Global Map Kyrgyz 1.0, released 12 July 2003. The source marks all 1,731 roads as “Doubtful”. Two point layers supply 436 named settlements. The catalogue gives no survey date. Atlas draws the source roads without addresses or directions.
+
+Global Map Kyrgyz ©ISCGM/State Service of Cartography and Geodesy of Kyrgyz Republic. Non-commercial use requires attribution. Commercial use is prohibited.
+
+## Kazakhstan 2003
+
+Choose Kazakhstan in Layers for Global Map Kazakhstan 1.0, released 12 July 2003. 4,272 classified roads and 234 named settlement points. The release retains Soviet-era place names. The national point table records KRASNOARMEISK. TSELINOGRAD and ALMA-ATA appear in the separate polygon layer. Atlas supplies the base city labels.
+
+Global Map of Kazakhstan ©ISCGM/Scientific Technical Enterprise of Digital Cartography and GIS, The Committee for Management of Land Resources, Ministry of Agriculture STE Kartinform, Kazakhstan. Non-commercial use requires attribution. Commercial use is prohibited.
+
+## Bulgaria 2009
+
+Choose Bulgaria in Layers for Global Map Bulgaria 1.0, released 25 December 2009. 246 classified road records and 4,642 named places from two point layers. The roads consist of 505 separate line parts. Sofia and eight other cities appear in a separate polygon layer in the source.
+
+Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. Non-commercial use requires attribution. Contact the agency for commercial use.
+
+## Romania 2008
+
+Choose Romania in Layers for Global Map Romania 1.0, released 18 February 2008. 5,658 roads, including 13 under construction, and 243 named settlement points. The 13 segments under construction are drawn with the other limited-access roads. The archive places Bucharest in a separate polygon layer.
+
+Global Map of Romania ©ISCGM/ NACLR. Non-commercial use requires attribution. Contact the National Agency for Cadastre and Land Registration (NACLR) for commercial use.
+
+## Mexico 1995–2007
+
+Choose Mexico in Layers to see the sheets available by the selected year. Each card gives the sheet count and edition years. The disc’s `/sources/sheets.json` records each included sheet, its edition and its road extent. Some sheets contain no roads. Original metadata records the observation and revision dates where supplied.
+
+Street lines are unnamed. Numbered highways appear where recorded. The 2004 state maps supply named avenues, highways, railways and settlements. For the 2005–2007 editions, the available layers reflect the source grants. Street names come from the 2004 state maps. The urban census text layer is omitted. The 2007 municipal boundary metadata records projection and municipal key processing in 2010. Find can look up names carried by road lines. There are no house-number ranges or verified routing graph.
+
+## Guadalajara 2004
+
+Choose Guadalajara in Layers for the two Guadalajara sheets. F13D65 Oeste (June 1995) and F13D66 Este (January 1995) draw unnamed streets. Selected avenues carry names on the Jalisco 1:250,000 lines, surveyed October 2003 and revised May 2004.
+
+Fuente: INEGI, Conjunto de datos vectoriales de información topográfica, Guadalajara Oeste, Guadalajara Este and Jalisco. Atlas reprojected and classified the lines and selected named segments within the two sheets. Find includes avenue names and settlement points. This edition has no address ranges or verified routing topology. [INEGI terms of use](https://www.inegi.org.mx/inegi/terminos.html)
+
+## Moldova 2008
+
+Choose Moldova in Layers for Global Map Moldova 1.0, released 3 June 2008. 316 classified roads and 1,040 named settlement points. The source represents five larger settlements, including Chisinau, as polygons in a separate layer.
+
+Global Map of Moldova ©ISCGM/ Agency for Land Relations and Cadastre, Moldova. Non-commercial use requires attribution. Contact the Agency for Land Relations and Cadastre for commercial use.
+
+## Latvia 2006
+
+Choose Latvia in Layers for Global Map Latvia 1.0, released 22 August 2006. Classified roads at 1:500,000 accuracy. City labels come from the Atlas base map.
+
+Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency. Non-commercial use requires attribution. Contact the Latvian Geospatial Information Agency (LGIA) for commercial use.
+
+## Azerbaijan 2008
+
+Choose Azerbaijan in Layers for Global Map Azerbaijan 1.0, released 20 October 2008. The national disc supplies unnamed roads and 76 named settlement points. The source records Baku, Ganja and Sumgayit as polygons in a separate layer.
+
+GlobalMap of The Republic of Azerbaijan © ISCGM State Committee Land and Cartography. Attribution is required for all use. Commercial users must also report use to the State Committee Land and Cartography.
+
+## Georgia 2008
+
+Choose Georgia in Layers for Global Map Georgia 1.0, released 18 January 2008. Road classes and named settlements at 1:1 million. Global Map supplies unnamed roads without routing or address data.
+
+Global Map of Georgia © ISCGM/National Agency for Public Registry (NAPR) under the Ministry of Justice. Attribution is required for all use. Commercial users must also report use to NAPR.
+
 ## Netherlands street editions
 
 Choose Netherlands in Layers for the 1997, 2006, 2016 and 2026 NWB-Wegen maps from Rijkswaterstaat. Find accepts a street and town such as **Damrak, Amsterdam** and house numbers where the source supplies ranges.
@@ -16,7 +94,13 @@ The bidirectional 2026 road sections do not connect the Amsterdam and Utrecht te
 
 ## European street editions
 
-Choose Europe in Layers to step through European map years. The Europe 2005 catalog row is reserved for MapPoint Europe 2006, whose road data is credited to NAVTEQ 2005 and Ordnance Survey in Great Britain. Street names only where supplied by the installed disc. The European street edition has no verified routing graph. A year before the first installed European disc shows the base geography.
+Choose Europe in Layers to step through European map years. The Europe 2005 catalog row is reserved for MapPoint Europe 2006, whose road data is credited to NAVTEQ 2005 and Ordnance Survey in Great Britain. Street names and house-number ranges where supplied by the installed disc. In Find, enter a street and house number followed by a town or postcode district, such as `Damrak 1, Amsterdam` or `Damrak 1, 1012`. The European street edition has no verified routing graph. A year before the first installed European disc shows the base geography.
+
+## Canada street editions
+
+Choose Canada in Layers for the June 2005, January 2006 and July 2007 road networks. In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+
+Adapted from Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
 
 ## France road editions
 
@@ -666,6 +750,8 @@ in **Layers**:
   packed into the street files of its own map program. Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table. Those files keep
   how each road was drawn, not what kind of road it is: a ramp is filed as
   a street. So there are no directions on this map.
+- **2004 Streets** is the default map for 2004. Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code. Choose 2004 Highways (NHPN) for directions.
+- **1996 Edition** (Microsoft Automap Streets Plus). Built locally from the 1997 Edition CD. August 1996 dates the map file. The road survey date is unknown.
 - **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
   and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.
   Every road keeps the class the original map gave it (Interstates and
@@ -687,7 +773,7 @@ in **Layers**:
   - **1995.** No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
   - **1997.** The only 1997 TIGER/Line copy online was corrected by a third party, so the 1997 highway map shows the national major roads.
   - **1998.** No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
-  - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.
+  - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this highway edition shows the national major roads.
 
 An edition whose disc is not published yet is dimmed in the **Map** list and
 reads **Not published yet** when you point at it; until it is, its
@@ -703,7 +789,7 @@ before the first edition, shows no roads: land, water and state lines only.
 Find still finds the built-in places there, but Directions cannot plan.
 
 Directions and street addresses work on the TIGER editions (see Directions
-and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
+and Find). The Census editions are drawn on the NAD83 datum. Automap retains its source coordinates and its datum is unverified. The 1992 Census files
 used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
 NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
 editions, which were filed in NAD83. The 1980 files used NAD27 too (and
@@ -730,3 +816,11 @@ be had:
 **2005 First Edition.** The 2005 First Edition survives only in a research archive that needs an account.
 
 **Before 1980.** No street map of the country exists in a form Atlas can read.
+
+## Japan history
+
+Select **World** in Layers and check **Japan history** in Map Features to install the historical municipal boundaries. Choose a timeline year to draw that survey. For an owner-built transport or combined disc, import the ISO into Filer and double-click it to mount **Atlas Japan**. Atlas uses that disc until you eject it. The layer list reflects the mounted disc. A combined disc offers independent switches for passenger rail, station dots, expressways and municipal boundaries. Zoom in for stations. The heavier railway stroke marks a Shinkansen line. The Tōkaidō Shinkansen first appears in 1964.
+
+The MLIT 2022 transport survey covers passenger rail from 1950 and expressways through 2022. The boundary layer follows the latest available historical survey from 1920 through 2023. VMap0 supplies its separate World road edition from the 1985 timeline position. Earlier years show historical overlays on the worldwide land backdrop. For a transport-only comparison, clear the road edition's roads and railways.
+
+On By year maps, mounting the Atlas CShapes disc in Filer adds national outlines and capitals as of 1 January. The status bar identifies the source. The global disc covers 1886–2019. Terrain, streets and directions still use the selected road edition. See Sources.txt on the disc for attribution and licence.

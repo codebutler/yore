@@ -1,7 +1,6 @@
 /** @import {InstallerUI} from "../../sdk/system/packages/internal/install.ts" */
-// scripts/e2e/atlas-editions-shot.mjs — capture the Layers panel's Edition
-// section (map kind + year timeline) and a vintage edition rendering through
-// the real Layers flow.
+// scripts/e2e/atlas-editions-shot.mjs — capture the Layers panel's Map picker
+// and a vintage edition rendered through that picker.
 // node scripts/e2e/atlas-editions-shot.mjs http://localhost:8127 <outdir>
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
@@ -32,7 +31,7 @@ await page.evaluate(async () => {
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
-const canvas = win.getByLabel("Map", { exact: true });
+const canvas = win.locator('canvas[aria-label="Map"]');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
@@ -103,18 +102,20 @@ await page.evaluate(async () => {
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
-// 1. The Layers panel (open by default): By year shows the year timeline.
-await win.getByRole("button", { name: "By year", exact: true }).click({ timeout: 10000 });
-const year = win.getByRole("slider", { name: "Year", exact: true });
-await year.waitFor({ state: "visible", timeout: 10000 });
-await page.waitForTimeout(200);
+// 1. Capture the Layers panel's Map dropdown, including its road editions.
+const map = win.getByRole("button", { name: "Map", exact: true });
+const menu = page.getByRole("menu");
+await map.click({ timeout: 10000 });
+await menu.getByText("1992 TIGER/Line", { exact: true }).waitFor({ timeout: 10000 });
 await page.screenshot({ path: `${OUT}/atlas-layers-editions.png` });
 
-// 2. Home (1790: no roads), then PageUp to the first edition, 1992 → it
-// mounts + renders once the cursor settles.
-await year.press("Home");
-await win.getByText("No road map for 1790.").waitFor({ timeout: 20000 });
-await year.press("PageUp");
+// 2. Pick a history year without roads, then mount and render the 1992 edition.
+await menu.getByText("1790", { exact: true }).click({ timeout: 10000 });
+await menu.waitFor({ state: "hidden", timeout: 10000 });
+await map.getByText("1790", { exact: true }).waitFor({ timeout: 20000 });
+await map.and(win.locator('[aria-description^="No road map"]')).waitFor({ timeout: 20000 });
+await map.click({ timeout: 10000 });
+await menu.getByText("1992 TIGER/Line", { exact: true }).click({ timeout: 10000 });
 await win.getByText("1992 Edition loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);
 await win.screenshot({ path: `${OUT}/atlas-1992-edition.png` });

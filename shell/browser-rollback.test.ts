@@ -266,3 +266,68 @@ assert.equal(await acquireResourceLock("yore.profile"), null);
 process.exit(0);
 `);
 });
+
+test("a waiter keeps the profile fenced until its recovery navigation replaces it", async () => {
+  await runIsolated(`
+import { mock } from "bun:test";
+import { strict as assert } from "node:assert";
+const root = ${JSON.stringify(root)};
+const { createMemoryLockManager, acquireResourceLock } = await import(root + "sdk/system/locks.ts");
+Object.defineProperty(navigator, "locks", {value: createMemoryLockManager()});
+const oldOwner = await acquireResourceLock("yore.profile");
+let click;
+let probes = 0;
+mock.module(root + "sdk/platform/browser-page-host.ts", () => ({
+  browserPageHost: {},
+  showProfileNotice: () => ({ onRequest(fn) { click = fn; }, wait() {}, close() {} }),
+  checkProfileWorker: async () => { probes++; return "reloading"; },
+}));
+mock.module(root + "sdk/platform/browser-storage.ts", () => ({
+  browserStorage: {session: {get: () => null}}
+}));
+const { enterBrowserProfile } = await import(root + "shell/browser-profile.ts");
+let booted = false;
+void enterBrowserProfile().then(() => { booted = true; });
+await new Promise(resolve => setTimeout(resolve, 0));
+await oldOwner.release();
+click();
+await new Promise(resolve => setTimeout(resolve, 0));
+assert.equal(probes, 1);
+assert.equal(booted, false);
+assert.equal(await acquireResourceLock("yore.profile"), null);
+process.exit(0);
+`);
+});
+
+test("a timed-out profile probe preserves a successor in the same registration", async () => {
+  await runIsolated(`
+import { strict as assert } from "node:assert";
+const root = ${JSON.stringify(root)};
+const { checkProfileWorker } = await import(root + "sdk/platform/browser-page-host.ts");
+const controller = { scriptURL: new URL("file://" + root + "sw.js").href };
+let unregisters = 0;
+let reloads = 0;
+const registration = { active: controller, unregister() { unregisters++; } };
+Object.defineProperty(navigator, "serviceWorker", { value: {
+  controller, getRegistration: async () => registration,
+} });
+globalThis.location = { reload() { reloads++; } };
+AbortSignal.timeout = () => AbortSignal.abort();
+globalThis.fetch = async () => { throw new Error("timeout"); };
+console.warn = () => {};
+for (const state of ["installing", "waiting"]) {
+  registration[state] = {};
+  assert.equal(await checkProfileWorker(), "updating");
+  delete registration[state];
+}
+assert.equal(unregisters, 0);
+assert.equal(reloads, 0);
+registration.active = {};
+assert.equal(await checkProfileWorker(), "reloading");
+assert.equal(unregisters, 0);
+registration.active = controller;
+assert.equal(await checkProfileWorker(), "reloading");
+assert.equal(unregisters, 1);
+assert.equal(reloads, 2);
+`);
+});

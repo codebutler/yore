@@ -11,6 +11,9 @@ import {
   EDITIONS,
   TIGER_1994,
   editionById,
+  editionsOf,
+  isRegionalMap,
+  REGIONS,
   MISSING_EDITIONS,
   NO_ROADS,
   ROAD_ROWS,
@@ -31,6 +34,10 @@ import { searchAddress } from "./address-search.ts";
 import { TIGER_MPH } from "./tiger/classes.ts";
 
 describe("the edition catalog", () => {
+  test("each regional picker edition can be discovered by package id", () => {
+    for (const region of Object.keys(REGIONS).filter(isRegionalMap))
+      for (const edition of editionsOf(region)) expect(editionById(edition.id)).toBe(edition);
+  });
   test("the catalog and the package registry agree, both ways", () => {
     for (const e of ALL_EDITIONS) {
       // A year's second map (1997 Streets) has its own title and volume.
@@ -42,6 +49,20 @@ describe("the edition catalog", () => {
           title: "Atlas " + e.label,
           volumeName:
             {
+              japan: "Atlas JP",
+              "new-zealand": "Atlas NZ",
+              "north-macedonia": "Atlas MK",
+              kyrgyzstan: "Atlas KG",
+              kazakhstan: "Atlas KZ",
+              bulgaria: "Atlas BG",
+              romania: "Atlas RO",
+              moldova: "Atlas MD",
+              latvia: "Atlas LV",
+              azerbaijan: "Atlas AZ",
+              georgia: "Atlas GE",
+              mexico: "Atlas MX",
+              "mexico-national": "Atlas MXN",
+              canada: "Atlas CA",
               france: "Atlas FR",
               netherlands: "Atlas NL",
               world: "Atlas World",
@@ -61,7 +82,7 @@ describe("the edition catalog", () => {
         title: `Atlas USA ${String(e.year)}${trip ? " Trip Planner" : second ? " Streets" : ""}`,
         volumeName: trip
           ? "Atlas Trip 1997"
-          : second
+          : second || e.id === "atlas-1996"
             ? `Atlas Sts ${String(e.year)}`
             : `Atlas Data ${String(e.year)}`,
       });
@@ -121,7 +142,12 @@ describe("the edition catalog", () => {
   test("ids are atlas-<year>, years ascend, one default edition per year", () => {
     let last = -Infinity;
     for (const e of EDITIONS) {
-      if (e === EXPEDIA_1997) continue;
+      if (e === EXPEDIA_1997 || e.kind === "streets-trips") {
+        expect(e.id).toBe(`atlas-${String(e.year)}-streets`);
+        expect(e.year).toBeGreaterThan(last);
+        last = e.year;
+        continue;
+      }
       expect(e.id).toBe(`atlas-${String(e.year)}`);
       expect(e.label).toBe(`${String(e.year)} Edition`);
       expect(e.year).toBeGreaterThan(last);
@@ -235,14 +261,14 @@ describe("the edition catalog", () => {
       });
   });
 
-  test("30 editions, ascending: every shapefile year 2007–2025", () => {
+  test("31 editions, ascending: every shapefile year 2007–2025", () => {
     expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
     const years = EDITIONS.filter((e) => e.kind !== "dime" && e.kind !== "tiger-ghp").map(
       (e) => e.year,
     );
-    expect(years).toHaveLength(30);
+    expect(years).toHaveLength(31);
     expect(years).toEqual([...years].sort((a, b) => a - b));
-    expect(new Set(years).size).toBe(30);
+    expect(new Set(years).size).toBe(31);
     const shp = Array.from({ length: 19 }, (_, i) => 2007 + i);
     expect(EDITIONS.filter((e) => e.kind === "tiger-shp").map((e) => e.year)).toEqual(shp);
     for (const year of shp) {
@@ -384,11 +410,13 @@ describe("the edition catalog", () => {
       ys.flatMap((y) =>
         y === 1997
           ? ["atlas-1997-streets", "atlas-1997", "atlas-1997-trip"]
-          : [`atlas-${String(y)}`],
+          : y === 2004
+            ? ["atlas-2004-streets", "atlas-2004"]
+            : [`atlas-${String(y)}`],
       );
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
     // 1994 has street files and addresses but no routing, so it is no TIGER edition.
-    const streets = ids([...years, 1994].sort((a, b) => a - b));
+    const streets = ids([...years, 1994, 1996].sort((a, b) => a - b));
     expect(STREET_FILE_EDITIONS.filter((id) => !editionById(id)?.region)).toEqual([
       "atlas-1980",
       ...streets,
@@ -410,7 +438,7 @@ describe("the edition catalog", () => {
         .slice(2, -1)
         .map((s) => [s.label, s.sub]),
     ).toEqual(
-      [...years, 1994]
+      [...years, 1994, 1996]
         .sort((a, b) => b - a)
         .flatMap((y) =>
           y === 1997
@@ -419,7 +447,17 @@ describe("the edition catalog", () => {
                 ["1997 Highways (NHPN)", "NHPN"],
                 ["1997 Streets (Expedia)", "Expedia"],
               ]
-            : [[`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]],
+            : y === 2004
+              ? [
+                  ["2004 Highways (NHPN)", "NHPN"],
+                  ["2004 Streets (Streets & Trips)", "Streets & Trips"],
+                ]
+              : [
+                  [
+                    `${String(y)} Edition`,
+                    nhpn.includes(y) ? "NHPN" : y === 1996 ? "Automap" : "TIGER/Line",
+                  ],
+                ],
         ),
     );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);

@@ -1,4 +1,4 @@
-// Level-9 roads in the 0x2711 editions. GeoTag references count every part
+// Level-9 roads in the 0x1f46 and 0x2711 editions. GeoTag references count every part
 // within (object, sub), including unnamed parts. Preserve that ordinal for
 // consumers joining address runs from a separate stream.
 import { join } from "node:path";
@@ -14,6 +14,7 @@ import {
   readTagDirType,
   placeCell,
   toLonLat,
+  toLonLat97,
   type ObjectRow,
   type Part,
   type CellPlace,
@@ -35,11 +36,12 @@ export interface ModernCell {
   towns: { name: string; point: [number, number] }[];
 }
 
-export function openModernStreams(dir: string, prefix: string) {
+export function openModernStreams(dir: string, prefix: string, version: 0x1f46 | 0x2711 = 0x2711) {
   const files = ["CD", "HD"].map((suffix) => {
     const bytes = Bun.mmap(join(dir, prefix + "_" + suffix + ".mad"), { shared: false });
     const directory = readDirectory(bytes.subarray(0, 65536));
-    if (directory.version !== 0x2711) throw new Error("Expected 0x2711 map data");
+    if (directory.version !== version)
+      throw new Error("Expected 0x" + version.toString(16) + " map data");
     return { bytes, directory };
   });
   return function stream(name: string) {
@@ -56,8 +58,10 @@ export function* modernCells(
   prefix: string,
   lcid: string,
   bbox?: Bounds,
+  version: 0x1f46 | 0x2711 = 0x2711,
 ): Generator<ModernCell> {
-  const stream = openModernStreams(dir, prefix);
+  const stream = openModernStreams(dir, prefix, version);
+  const project = version === 0x1f46 ? toLonLat97 : toLonLat;
   function grid(name: string, index: string) {
     const bytes = stream(name);
     const lookup = readLookup(stream(index));
@@ -136,7 +140,7 @@ export function* modernCells(
       ) {
         towns.push({
           name: objectName(p.object, p.sub),
-          point: toLonLat(place, p.xy[0] ?? 0, p.xy[1] ?? 0),
+          point: project(place, p.xy[0] ?? 0, p.xy[1] ?? 0),
         });
       }
       if (p.xy.length < 4 || !type?.flag) continue;

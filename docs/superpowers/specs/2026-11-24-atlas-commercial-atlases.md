@@ -125,6 +125,48 @@ For multi-disc products that means the run/map disc, not just setup.
 | `arx-7-eur`, `auto-route-express-europe-98`, `microsoft-auto-route-express-europe-1997`, `msautoroute98.deu` | AutoRoute Express Europe 1997–2000 | 1996–2000 | 497–552 MB | Europe, roads and city plans (not verified) | yes |
 | `gbrarx5`, `microsoft-auto-route-express-great-britain-98` | AutoRoute Express GB 97/98 | 1997 | 78–88 MB | GB, major roads (size says no streets) | yes |
 
+#### Streets & Trips 2001, North America (#2529)
+
+**Decision: no public edition.** Both MADs on the 2001-labelled discs date to **20 February 2000**. The product credits Geographic Data Technology and Navigation Technologies in 1999, and credits Canadian sources including Compusearch. These are copyright years. The source gives no single survey date for all its roads. The two Connecticut controls below show materially different agreement with TIGER/Line 2000 within one county. Neither the disc dates nor the control qualifies this as a new 2001 survey.
+
+**Rights.** The setup disc's `Streets.chm` Credits topic and `MSM8USA.dll` reserve rights to Microsoft and its suppliers. The help topic *About copyrighted material* discusses copying map images into documents and displaying them with attribution. The supplied `stn8eula.txt` (§§1, 4) reserves rights and grants no rights to the underlying content. No grant for redistribution of a converted street database was found. The Archive provides the media for inspection. This decision adds no Atlas disc, package entry or download.
+
+**Media identity.** The named item's disc ZIP is 979,144,053 bytes. Its SHA-1 matches the Archive manifest (`8bd955594fc826099ebeccef912fc40a3d7c0d8f`), and its SHA-256 is `b4f9c75f3dbf4125e3dc24770c64cd02b1eea16cc6606ef3f23ab31075a63792`. Each disc directory holds an MDF, an MDS and a read log. The separate scans ZIP contributes to the item's advertised size. The inventory gives every regular ISO file, size and UTC timestamp. [Archive manifest](https://archive.org/metadata/microsoft-streets-trips-2001-2000-microsoft-2-disc-set) · [250-file inventory](../../../scripts/atlas/mappoint/streets2001-files.tsv)
+
+| Source | Bytes | SHA-256 |
+|---|---:|---|
+| Setup X05-38330/X05-38332, CD1.mdf | 274,598,352 | `ba8e535ae276c1a94792be1a3d66264f5150e2837dada61aa0d884012fadb420` |
+| Run X05-38338/X05-38336, GEO8NA.mdf | 768,471,312 | `05d569824df9b709fbc91ee3cf4f50ac0c76eaae5796ccb4f16d2025da4c6255` |
+| CD1, 2,048-byte user sectors, 243 files | 239,106,048 | `5e50d5ed3bf5e59d32006b631f8be27c38454365e3106ec9a92600a3a8f84c41` |
+| GEO8NA, 2,048-byte user sectors, 7 files | 669,145,088 | `f7ea240b28a04b016fa39b7da3bf598e59e5bfb6c5f03edc5c9cba4a9c7a96a2` |
+| CD1 USA_HD.mad, 05:20:04 UTC | 1,860,142 | `3eca7074d453709100b60d45957567a074af90574c56c134227fa06cce8e1696` |
+| GEO8NA USA_CD.mad, 05:21:30 UTC | 575,420,798 | `4f3b90ae8e417d180749e4a2645d8d1e011498b4e48d82dc5ed1e163234beffa` |
+
+**Geometry and names.** Both directories have version `0x1f46`, tag `NA.US.0C.1902` and 48-byte entries, 25 in the CD file and 30 in the HD file. The later MAD block readers decode all 345,403 geometry blocks, 22,749,758 parts and 270,444,091 vertices across all levels and feature types. Every coordinate is in range. All 54,667 referenced object cells resolve (1,979,404 object rows). The Find grid has 2,285,655 rows in 1,117 blocks. All 8,172,810 references from 6,103,224 labels index a part in their declared geometry group.
+
+The in-cell longitude uses the Expedia quantised cosine. In 30 level-9 cells spanning 72.75–72.30° W, 41.25–41.65° N, take the line types selected by `edges.ts` and look at ends with x = 0 and 0 < y < 1023. With `toLonLat97`, 346 of 385 meet an endpoint in a different cell to nine decimal places. With the later `toLonLat`, zero meet.
+
+**Period comparison.** For level-9 road parts in the label table, measure each in-window vertex to the nearest TIGER 2000 class-A segment, including RT2 bends, from the committed Middlesex County fixture. For each printable label, test its part's middle vertex against the TIGER primary base name within 30 m. Repeat each test after moving the commercial coordinates 100 m east. Repeated vertices count each time they occur.
+
+| Window | Vertices | Median to TIGER, actual / shifted | Within 5 m, actual / shifted | Same name within 30 m, actual / shifted |
+|---|---:|---:|---:|---:|
+| Middletown | 2,380 | 14.14 / 25.13 m | 391 / 301 | 252 / 81 of 326 |
+| Essex | 753 | 6.59 / 34.70 m | 293 / 59 | 78 / 9 of 108 |
+
+Middletown's 16.4% within 5 m resembles the later metropolitan sample in §5.4. Essex follows TIGER more closely (38.9%). Neither reaches the roughly 80% observed for the TIGER-shaped samples there. Both name joins outperform their displaced controls. This measures two windows and does not identify a supplier or survey year for any individual road.
+
+**Address index.** The US dictionary has 1,518,844 names and 17,820,686 pieces (17 descriptors), and Canada's has 56,911 names and 699,070 pieces (30 descriptors). The US name and piece cursors exhaust together. In Middletown cell 3141106, all 1,503 address runs fit their declared part and vertex span, and 1,386 carry numbers. The dictionary and draw label agree on 1,304 base names, against 53 when the part index is incremented. For 1,035 numbered runs the middle segment matches a same-name TIGER segment within 30 m. Where TIGER's two sides have distinct parities, 1,244 of 1,351 comparable sides agree with A on the left and B on the right after orienting the segments. This supports the US side interpretation locally. Exact house-number accuracy and Canadian side semantics remain unmeasured.
+
+**Routing.** The run disc contains a separate 64,930,723-byte routing-layer VLF, a 269,734-byte GeoBlock index and a 792-byte roads DAT. Testing only draw-part endpoints in the whole cells intersecting the two windows gives 435 components across 307 km in Middletown and 216 across 169 km in Essex. The largest components contain 24.57% and 19.45% of their respective lengths. Neither meets the 98% connected-length gate. The product's native routing graph, directions, turn restrictions and costs have no validated Atlas join.
+
+**Repeat locally.** Extract each MDF from the ZIP. For each 2,352-byte Mode 1 sector, concatenate bytes 16 through 2063 inclusive, retaining every sector for the image hashes above. Extract the two files under `MSMap/PFiles/MSMap/Data` into a writable scratch directory. Use writable copies for Bun's memory mapping.
+
+```sh
+bun scripts/atlas/mappoint/verify.ts "$mad_dir" USA
+bun scripts/atlas/mappoint/tiger2000-check.ts "$mad_dir"
+bun scripts/atlas/mappoint/streets2001-address-check.ts "$mad_dir"
+```
+
 ### 2.2 DeLorme
 
 | Identifier | Title | Year | Size | Coverage | Data present |

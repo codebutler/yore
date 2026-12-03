@@ -1,7 +1,7 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { CanvasBackingCommittedError } from "../canvas-surface-contract.ts";
-import { DomCanvasSurface } from "./canvas-surface.ts";
+import { DomCanvasSurface, receivePainterBitmaps } from "./canvas-surface.ts";
 import { setRemoteDesktopControlActive } from "../../desktop-remote-input.ts";
 
 test("remote control releases DOM pointer lock and refuses new host capture", () => {
@@ -109,4 +109,33 @@ test("DOM Canvas publishes accepted Skia backing before surfacing old cleanup fa
   expect(() => host.command({ type: "set-backing", width: 8, height: 6 })).not.toThrow();
   expect(surfaces).toHaveLength(0);
   host.dispose();
+});
+
+test("a final painter bitmap arriving after the host sampled triggers a fresh sample", () => {
+  let source = "coast";
+  const samples: string[] = [];
+  const sample = () => {
+    samples.push(source);
+  };
+  const port = new MessageChannel();
+  const canvas = {
+    width: 2,
+    height: 1,
+    getContext: () => ({
+      transferFromImageBitmap: (bitmap: { frame: string }) => {
+        source = bitmap.frame;
+      },
+    }),
+  };
+  try {
+    receivePainterBitmaps(canvas as unknown as HTMLCanvasElement, port.port1, sample);
+    sample(); // The host painted while the last worker bitmap was still in transit.
+    const bitmap = { width: 3, height: 2, frame: "roads", close() {} };
+    port.port1.dispatchEvent(new MessageEvent("message", { data: { bitmap } }));
+    expect(samples).toEqual(["coast", "roads"]);
+    expect([canvas.width, canvas.height]).toEqual([3, 2]);
+  } finally {
+    port.port1.close();
+    port.port2.close();
+  }
 });

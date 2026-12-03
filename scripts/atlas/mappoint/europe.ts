@@ -25,15 +25,17 @@ export interface EuropeTown {
 }
 export const fixtureBounds: Bounds = [4.84, 52.07, 5.15, 52.4];
 function draw(r: ModernRoad): Draw {
-  if (r.category.includes("primary road with limited access")) return "P";
+  const category = r.category.toLowerCase();
+  if (category === "european motorway" || category.includes("primary road with limited access"))
+    return "P";
   if (
     /highway without limited access|secondary road with limited access|primary road without limited access/.test(
-      r.category,
+      category,
     )
   )
     return "S";
-  if (r.category.includes("major road")) return "A";
-  if (/minor road|Roundabout/i.test(r.category)) return "L";
+  if (category.includes("major road")) return "A";
+  if (category === "street" || /minor road|roundabout/.test(category)) return "L";
   return "O";
 }
 function inside([x, y]: Point, b: Bounds) {
@@ -45,10 +47,11 @@ export function* europeRoads(
   work: string,
   town: (t: EuropeTown) => void,
   bbox?: Bounds,
+  addresses = true,
 ): Generator<Road> {
   const db = new Database(join(work, "seams.sqlite"));
   try {
-    const addressRuns = indexEuropeRanges(db, dir, bbox);
+    const addressRuns = addresses ? indexEuropeRanges(db, dir, bbox) : undefined;
     db.run(
       "CREATE TABLE road(id INTEGER PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE endpt(id INTEGER, side INTEGER, cell INTEGER, pos TEXT, attr TEXT)",
     );
@@ -81,7 +84,7 @@ export function* europeRoads(
           ),
         ];
         const row = { points, draw: draw(r), district: district(mid), names };
-        const runs = addressRuns(cell, r);
+        const runs = addressRuns?.(cell, r) ?? [];
         if (runs.length && names.length) {
           for (const section of addressSections(points, runs))
             yield { ...row, ...section, namePoint: mid };

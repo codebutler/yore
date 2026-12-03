@@ -1,5 +1,5 @@
 // bun scripts/atlas/build-mappoint-edition.ts <directory with EUR_{CD,HD}.mad> <output.iso> [--fixture]
-// The two pinned files are in MapPoint/MSMap/PFiles/MSMap/Data on GEO13EU.
+// Both digests select the local edition. Stage the CD and HD maps in one directory.
 import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { buildRegionalDisc } from "./regional.ts";
@@ -12,18 +12,47 @@ const [dir, target, scope, ...extra] = process.argv.slice(2);
 if (!dir || !target || (scope !== undefined && scope !== "--fixture") || extra.length)
   throw new Error("Usage: build-mappoint-edition.ts <EUR MAD directory> <output.iso> [--fixture]");
 const inputs = {
-  "EUR_CD.mad": "a976941f7fe8d389319d5b3ccd34581f0eb46200dac065004e7279024c8ea3ba",
-  "EUR_HD.mad": "08767eeeb964d48c6a3b0292575894b91d98967eb05295f3e4fddcbdf142f217",
+  "EUR_CD.mad": sha256File(join(dir, "EUR_CD.mad")),
+  "EUR_HD.mad": sha256File(join(dir, "EUR_HD.mad")),
 };
-for (const [file, digest] of Object.entries(inputs))
-  if (sha256File(join(dir, file)) !== digest)
-    throw new Error("Unexpected source digest for " + file);
+const editions = [
+  {
+    cd: "2899af9c746731d2014f64f0f9cf4ce51e65147df7760f99494cdf8067acde4c",
+    hd: "fe589c8138d895c3e8bac790c35af2cf55dc1ca9866f5ec4dec8c1a3d79cbc0f",
+    tag: "EU.ZE.CD.2205",
+    year: 2004,
+    addresses: false,
+    supplier:
+      "Microsoft AutoRoute 2005. © 1993–2003 NAVTEQ and its suppliers. © Crown Copyright 2004. Licence 100025500.",
+  },
+  {
+    cd: "a976941f7fe8d389319d5b3ccd34581f0eb46200dac065004e7279024c8ea3ba",
+    hd: "08767eeeb964d48c6a3b0292575894b91d98967eb05295f3e4fddcbdf142f217",
+    tag: "EU.ZE.CD.0905",
+    year: 2005,
+    addresses: true,
+    supplier:
+      "NAVTEQ 2005 / OS. Microsoft MapPoint Europe 2006. © 2005 NAVTEQ. Great Britain © Crown Copyright 2005, Ordnance Survey licence 100025500.",
+  },
+  {
+    cd: "2caf87a40eae820f9a013d787539eba347b43480f82299f38e1955a0cba03668",
+    hd: "b76b4ea1e93e0a08693f113cd74504deca42a12b7b1adede8c1df96c03ece941",
+    tag: "EU.ZE.CD.1109",
+    year: 2008,
+    addresses: false,
+    supplier:
+      "Microsoft MapPoint Europe 2009. © 2008 NAVTEQ, © 1984–2008 Tele Atlas. Ordnance Survey postcodes. AGS.",
+  },
+];
+const product = editions.find(
+  (e) => inputs["EUR_CD.mad"] === e.cd && inputs["EUR_HD.mad"] === e.hd,
+);
+if (!product) throw new Error("Unqualified EUR MAD pair");
 const edition = {
   region: "europe",
-  year: 2005,
-  volumeLabel: "Atlas EUR 2005",
-  supplier:
-    "NAVTEQ 2005 / OS. Microsoft MapPoint Europe 2006. © 2005 NAVTEQ. Great Britain © Crown Copyright 2005, Ordnance Survey licence 100025500.",
+  year: product.year,
+  volumeLabel: "Atlas EUR " + String(product.year),
+  supplier: product.supplier,
 };
 const output = resolve(target);
 mkdirSync(dirname(output), { recursive: true });
@@ -56,6 +85,7 @@ try {
       places.push(surveyed);
     },
     bbox,
+    product.addresses,
   );
   let indexed = 0;
   let chains = 0,
@@ -93,7 +123,7 @@ try {
   const bytes = statSync(iso).size;
   if (bytes > CD_BYTES) throw new Error("Disc exceeds 650 MiB: " + String(bytes) + " bytes");
   const record = {
-    source: "EU.ZE.CD.0905",
+    source: product.tag,
     inputs,
     bbox: bbox ?? null,
     indexed,

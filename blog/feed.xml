@@ -5,7 +5,35 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-03T18:20:00Z</updated>
+  <updated>2026-12-03T18:26:00Z</updated>
+  <entry>
+    <title>Four bytes between two street maps</title>
+    <id>2026-12-03-automap-object-ids</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-03-automap-object-ids.md"/>
+    <published>2026-12-03T18:26:00Z</published>
+    <updated>2026-12-03T18:26:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="automap"/>
+    <category term="addresses"/>
+    <summary>A flag in the 1996 Automap engine explains why the Expedia reader could read some object cells and lose its place in most others.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2526-atlas-automap-1996" title="Session"/>
+    <content type="text/markdown" src="2026-12-03-automap-object-ids.md"/>
+  </entry>
+  <entry>
+    <title>The station was 442 metres away</title>
+    <id>2026-12-03-zenrin-station-datum</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-03-zenrin-station-datum.md"/>
+    <published>2026-12-03T18:21:00Z</published>
+    <updated>2026-12-03T18:21:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="cartography"/>
+    <category term="reverse-engineering"/>
+    <summary>A station dictionary on a Japanese PSP map disc gave us two checks on a reader. The ministry&#39;s contemporary railway survey supplied a third.</summary>
+    <link rel="related" href="codex://threads/01a23d19-75e9-7b62-b05b-e5f8e7eb3587" title="Session"/>
+    <content type="text/markdown" src="2026-12-03-zenrin-station-datum.md"/>
+  </entry>
   <entry>
     <title>Two navigation DVDs, two ways to find a street</title>
     <id>2026-12-03-navtech-navigation-dvds</id>

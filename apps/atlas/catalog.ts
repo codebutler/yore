@@ -38,7 +38,8 @@ export function surveyOf(year: number): Survey {
 export const REGIONS = {
   world: { label: "World", bounds: [-180, -85, 180, 85] },
   us: { label: "United States" },
-  mexico: { label: "Mexico", bounds: [-103.667, 20.499, -102.999, 20.751] },
+  mexico: { label: "Guadalajara", bounds: [-103.667, 20.499, -102.999, 20.751] },
+  "mexico-national": { label: "Mexico", bounds: [-118.5, 14.4, -86.6, 32.8] },
   canada: { label: "Canada", bounds: [-141, 41.6, -52.5, 83.1] },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
   japan: { label: "Japan", bounds: [122.7, 23.9, 149, 45.8] },
@@ -84,6 +85,8 @@ export interface EditionSpec {
   readonly survey: Survey;
   /** "Every county". */
   readonly coverage: string;
+  /** Distribution of source sheet editions when the map assembles a number of vintages. */
+  readonly sheetEditions?: string;
   /** The card's one catalog note line. */
   readonly note: string | null;
   /**
@@ -454,6 +457,90 @@ const MEXICO_EDITIONS: readonly EditionSpec[] = [
     noDirections: "Street topology is unverified. The source has no house-number ranges.",
   },
 ];
+// Distinct from the two-sheet pilot. Its "mexico" key survives in saved trips.
+const mexicoSheetCounts: readonly (readonly [number, number, number])[] = [
+  [110, 109, 99],
+  [130, 129, 117],
+  [281, 277, 257],
+  [491, 485, 446],
+  [737, 729, 642],
+  [1007, 996, 823],
+  [1288, 1274, 988],
+  [1515, 1498, 1105],
+  [1925, 1903, 1295],
+  [2235, 2207, 1478],
+  [2281, 2253, 1506],
+  [2304, 2276, 1520],
+  [2313, 2285, 1527],
+];
+// INEGI's dated Series II inventory has no sheet repeated across edition years.
+const mexicoSheetVintages = [
+  [1991, 1],
+  [1994, 19],
+  [1995, 90],
+  [1996, 20],
+  [1997, 151],
+  [1998, 210],
+  [1999, 246],
+  [2000, 270],
+  [2001, 281],
+  [2002, 227],
+  [2003, 410],
+  [2004, 310],
+  [2005, 46],
+  [2006, 23],
+  [2007, 9],
+] as const;
+const MEXICO_NATIONAL_EDITIONS: readonly EditionSpec[] = mexicoSheetCounts.map(
+  ([sheets, roads, streets], i) => {
+    const year = 1995 + i;
+    const label = "Mexico " + String(year);
+    const coverage =
+      String(sheets) +
+      " available sheets (1991–" +
+      String(year) +
+      "), " +
+      String(roads) +
+      " with roads or tracks, " +
+      String(streets) +
+      " with streets";
+    return {
+      region: "mexico-national",
+      id: "atlas-mexico-national-" + String(year),
+      year,
+      label,
+      mapLabel: label,
+      kind: "regional",
+      source: "INEGI Serie II · " + coverage + (year >= 2005 ? " · Urban census text omitted" : ""),
+      publisher: "INEGI",
+      released: null,
+      licence: "INEGI Términos de Libre Uso",
+      datum: "ITRF92",
+      routable: false,
+      addresses: false,
+      detail: "streets",
+      survey: "original",
+      coverage,
+      sheetEditions:
+        "Sheet editions by year: " +
+        mexicoSheetVintages
+          .filter(([vintage]) => vintage <= year)
+          .map(([vintage, count]) => String(vintage) + " (" + String(count) + ")")
+          .join(", ") +
+        ".",
+      note:
+        year < 2004
+          ? "Street lines are unnamed. Numbered highways appear where recorded."
+          : year === 2004
+            ? "The 2004 state maps supply named avenues, highways, railways and settlements."
+            : "Street names come from the 2004 state maps. The urban census text layer is omitted." +
+              (year === 2007
+                ? " The 2007 municipal boundary metadata records projection and municipal key processing in 2010."
+                : ""),
+      noDirections: "Street topology is unverified. The source has no house-number ranges.",
+    };
+  },
+);
 const CANADA_EDITIONS: readonly EditionSpec[] = [2005, 2006, 2007].map((year) => ({
   region: "canada",
   id: "atlas-canada-" + String(year),
@@ -676,6 +763,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     world: WORLD_EDITIONS,
     europe: EUROPE_EDITIONS,
     mexico: MEXICO_EDITIONS,
+    "mexico-national": MEXICO_NATIONAL_EDITIONS,
     canada: CANADA_EDITIONS,
     france: FRANCE_EDITIONS,
     georgia: GEORGIA_EDITIONS,
@@ -700,6 +788,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...ALTERNATE_EDITIONS,
     ...EUROPE_EDITIONS,
     ...MEXICO_EDITIONS,
+    ...MEXICO_NATIONAL_EDITIONS,
     ...CANADA_EDITIONS,
     ...FRANCE_EDITIONS,
     ...GEORGIA_EDITIONS,
@@ -786,7 +875,9 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
  */
 export function editionDescription(e: EditionSpec): string {
   if (e.region)
-    return [e.label, e.source, e.publisher, e.note, e.noDirections].filter(Boolean).join(". ");
+    return [e.label, e.source, e.publisher, e.sheetEditions, e.note, e.noDirections]
+      .filter(Boolean)
+      .join(". ");
   const source =
     e.kind === "streets-trips"
       ? e.source + " (GDT and NAVTEQ)"

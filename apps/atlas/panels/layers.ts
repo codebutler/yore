@@ -30,6 +30,7 @@ import { drawPoiMark } from "../places/marks.ts";
 import { drawBizMark } from "../businesses/marks.ts";
 import { BORDER, FERRY_DASH, HISTORY_STROKES, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
 import { install } from "../../../sdk/system/packages.ts";
+import { customDialog } from "../../../sdk/system/dialog.ts";
 import type { AtlasContext } from "../context.ts";
 import { OVERLAY_SOURCES, disableOverlay, overlayEnabled, setMapChoice } from "../data-source.ts";
 import { choiceLabel, type MapChoice } from "../map-choice.ts";
@@ -100,15 +101,17 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     try {
       tdbg(todo.action.toLowerCase(), todo.id, JSON.stringify(next));
       if (todo.action === "Update" && !(await install(todo.id))) return;
-      if (!(await ctx.engine.showChoice(next, { install: true }))) return;
-      commit(next);
+      const shown = await ctx.engine.showChoice(next, { install: true });
+      if (shown) commit(shown);
     } catch (err: unknown) {
       console.warn(`atlas: ${todo.id} install failed`, err);
     } finally {
       ctx.trip.mapShown();
       settled();
       // A cancelled Setup leaves the map where it was: the drop-down follows.
-      mapSelect.value(mapValue(untrack(() => ctx.mapChoice.get())));
+      const current = untrack(() => ctx.mapChoice.get());
+      regionChoice.value(current.region ?? "us");
+      mapSelect.value(mapValue(current));
     }
   };
 
@@ -123,6 +126,23 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     return mapEntries(shownChoice.get(), (id) => discs.status(id));
   });
   const card = computed(() => editionCard(shownChoice.get(), (id) => discs.status(id)));
+  const cardText = computed(() => {
+    const c = card.get();
+    const action = c.action === null ? null : `${c.action}: pick it in this list.`;
+    return [
+      c.heading,
+      c.cursor,
+      [c.supports, c.size].filter((p) => p !== null).join(" · ") || null,
+      action,
+      c.unavailable,
+      c.onMap,
+      c.overlays,
+      c.note,
+      c.sourceNotice ?? null,
+    ]
+      .filter((l): l is string => l !== null && l !== "")
+      .join("\n");
+  });
   const mapSelect = new Select()
     .ariaLabel("Map")
     .grow()
@@ -130,27 +150,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     .bindEntries(entries)
     .bindValue(computed(() => mapValue(shownChoice.get())))
     .bindEnabled(editable)
-    // What the edition card said: the edition, what it supports, its size,
-    // and why another one is drawn.
-    .bindTooltip(
-      computed(() => {
-        const c = card.get();
-        const action = c.action === null ? null : `${c.action}: pick it in this list.`;
-        return [
-          c.heading,
-          c.cursor,
-          [c.supports, c.size].filter((p) => p !== null).join(" · ") || null,
-          action,
-          c.unavailable,
-          c.onMap,
-          c.overlays,
-          c.note,
-          c.sourceNotice ?? null,
-        ]
-          .filter((l): l is string => l !== null && l !== "")
-          .join("\n");
-      }),
-    )
+    .bindTooltip(cardText)
     // A pick of the map already shown still installs it when its disc is
     // not here (◀/▶ step onto a year without installing).
     .onPick((value) => {
@@ -187,10 +187,29 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
           : { map: "base", year: currentYear },
       );
     });
+  const details = new Button("Map details…").onClick(() => {
+    const body = new Box()
+      .role("group")
+      .ariaLabel("Edition information")
+      .tabIndex(0)
+      .grow()
+      .minH(0)
+      .scrollY()
+      .child(new Text(cardText.get()).preWrap());
+    customDialog({
+      title: "Map details",
+      body,
+      parent: ctx.window,
+      initialFocus: body,
+      growBody: true,
+      resize: { width: 500, height: 320, minWidth: 260, minHeight: 180 },
+      cancel: false,
+    });
+  });
   const regionRow = new Box()
     .flexRow()
     .gap(4)
-    .children([new Text("Region:"), regionChoice]);
+    .children([new Text("Region:"), regionChoice.minW(0), details]);
   const mapRow = new Box()
     .flexRow()
     .items("center")

@@ -446,6 +446,25 @@ const PACKAGES: Record<string, PackageEntry> = {
     volumeName: "Atlas World 1985",
   },
   ...Object.fromEntries(
+    Array.from({ length: 13 }, (_, i) => 1995 + i).map((year) => {
+      const pkgId = "atlas-mexico-national-" + String(year);
+      return [
+        pkgId,
+        {
+          pkgId,
+          title: "Atlas Mexico " + String(year),
+          isoName: pkgId + ".iso",
+          channel: true,
+          url: "https://pc-previews.eric-c6b.workers.dev/packages/" + pkgId + "/1.iso",
+          bytes: 0,
+          sha256: "0".repeat(64),
+          version: 1,
+          volumeName: "Atlas MXN " + String(year),
+        } satisfies PackageEntry,
+      ];
+    }),
+  ),
+  ...Object.fromEntries(
     [1997, 2006, 2016, 2026].map((year) => {
       const pkgId = "atlas-netherlands-" + String(year);
       return [

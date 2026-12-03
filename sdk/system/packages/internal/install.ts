@@ -601,7 +601,7 @@ export function ensureDisc(pkgId: string): Promise<string> {
       if (existing?.pkgVersion !== entry.version) {
         const paths = await installApp(owner, deps, pkgId);
         const path = paths[pkgId];
-        if (path === undefined) throw new CancelError(pkgId);
+        if (path === undefined) throw new CancelError(pkgId, Object.keys(paths));
         return path;
       }
     }

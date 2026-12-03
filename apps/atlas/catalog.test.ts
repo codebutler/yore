@@ -61,6 +61,7 @@ describe("the edition catalog", () => {
               azerbaijan: "Atlas AZ",
               georgia: "Atlas GE",
               mexico: "Atlas MX",
+              "mexico-national": "Atlas MXN",
               canada: "Atlas CA",
               france: "Atlas FR",
               netherlands: "Atlas NL",

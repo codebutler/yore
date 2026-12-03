@@ -48,9 +48,15 @@ Choose Romania in Layers for Global Map Romania 1.0, released 18 February 2008. 
 
 Global Map of Romania ©ISCGM/ NACLR. Non-commercial use requires attribution. Contact the National Agency for Cadastre and Land Registration (NACLR) for commercial use.
 
+## Mexico 1995–2007
+
+Choose Mexico in Layers to see the sheets available by the selected year. Each card gives the sheet count and edition years. The disc’s `/sources/sheets.json` records each included sheet, its edition and its road extent. Some sheets contain no roads. Original metadata records the observation and revision dates where supplied.
+
+Street lines are unnamed. Numbered highways appear where recorded. The 2004 state maps supply named avenues, highways, railways and settlements. For the 2005–2007 editions, the available layers reflect the source grants. Street names come from the 2004 state maps. The urban census text layer is omitted. The 2007 municipal boundary metadata records projection and municipal key processing in 2010. Find can look up names carried by road lines. There are no house-number ranges or verified routing graph.
+
 ## Guadalajara 2004
 
-Choose Mexico in Layers for the two Guadalajara sheets. F13D65 Oeste (June 1995) and F13D66 Este (January 1995) draw unnamed streets. Selected avenues carry names on the Jalisco 1:250,000 lines, surveyed October 2003 and revised May 2004.
+Choose Guadalajara in Layers for the two Guadalajara sheets. F13D65 Oeste (June 1995) and F13D66 Este (January 1995) draw unnamed streets. Selected avenues carry names on the Jalisco 1:250,000 lines, surveyed October 2003 and revised May 2004.
 
 Fuente: INEGI, Conjunto de datos vectoriales de información topográfica, Guadalajara Oeste, Guadalajara Este and Jalisco. Atlas reprojected and classified the lines and selected named segments within the two sheets. Find includes avenue names and settlement points. This edition has no address ranges or verified routing topology. [INEGI terms of use](https://www.inegi.org.mx/inegi/terminos.html)
 

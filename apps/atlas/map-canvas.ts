@@ -259,6 +259,10 @@ interface AtlasData {
   towns?: TownFeature[];
   tiled?: TiledSource;
   boundaryTiles?: TiledSource & { boundaries: LineFeature[] };
+  railTiles?: TiledSource;
+  annotationTiles?: TiledSource & {
+    annotations: readonly { lon: number; lat: number; name: string }[];
+  };
   overlays?: OverlayRec[];
 }
 interface SourceRow {
@@ -419,10 +423,10 @@ export interface AtlasEngine {
    *  road-less map ("none"). With `install` the edition in effect is
    *  installed or updated first when it is not here (the Setup wizard);
    *  without it nothing is installed. The view stays where it is. Sets the
-   *  `edition` signal to what is shown; false when cancelled, failed (a
-   *  year whose disc cannot be read is then road-less) or superseded by a
-   *  later show. Remembers nothing. */
-  showChoice(c: MapChoice, opts: { install: boolean; reload?: boolean }): Promise<boolean>;
+   *  `edition` signal to what is shown and returns the choice to remember.
+   *  Setup may supply a different year from the same region. A cancelled,
+   *  failed or superseded show returns null. */
+  showChoice(c: MapChoice, opts: { install: boolean; reload?: boolean }): Promise<MapChoice | null>;
   /** Shows an edition only when its disc is installed and current (or it is
    *  "base" or the road-less "none"), never installing and never
    *  remembering it; false otherwise. */
@@ -848,16 +852,17 @@ export function mountAtlasEngine(
     // JSON edition marks Interstates only if its roads say so.
     state.layerSupport.set(
       ds.tiled
-        ? { interstates: true, ferries: false, rail: ds.tiled.rail !== undefined }
+        ? { interstates: true, ferries: false, rail: ds.tiled.rail !== undefined || !!ds.railTiles }
         : {
             interstates: ds.roads.some((r) => r.lvl === "I" || !!r.xw),
             ferries: ds.roads.some((r) => r.type === "Ferry Route"),
           },
     );
-    if (ds.boundaryTiles)
-      ds.boundaryTiles.onLoad = () => {
-        if (data === ds) scheduleDraw("tile");
-      };
+    for (const source of [ds.boundaryTiles, ds.railTiles, ds.annotationTiles])
+      if (source)
+        source.onLoad = () => {
+          if (data === ds) scheduleDraw("tile");
+        };
     if (ds.tiled)
       ds.tiled.onLoad = () => {
         scheduleDraw("tile");
@@ -945,6 +950,8 @@ export function mountAtlasEngine(
       parallel,
       d.tiled?.signature ?? "",
       d.boundaryTiles?.signature ?? "",
+      d.railTiles?.signature ?? "",
+      d.annotationTiles?.signature ?? "",
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
       // A year's history draws differently: rebuilt, never panned.
       hasHistory(d) ? historyYear : null,
@@ -986,6 +993,8 @@ export function mountAtlasEngine(
     // this view — collects loaded tiles into data.tiled.roads/.cities and
     // lazy-loads the rest (which trigger a redraw as they arrive).
     if (layers.stateLines && view.scale > 350) d.boundaryTiles?.refresh(W, H, unproject, MARGIN);
+    if (layers.editionRail) d.railTiles?.refresh(W, H, unproject, MARGIN);
+    if (view.scale >= 6000 && layers.highways) d.annotationTiles?.refresh(W, H, unproject, MARGIN);
     if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN, factor);
     // Streamed overlays (terrain, hydro, future datasets): refresh each for
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
@@ -1005,7 +1014,9 @@ export function mountAtlasEngine(
     const tiled = d.tiled;
     // Every source that held an answer back shows it in a rebuild (no short-circuit).
     const holders = [
-      ...(d.boundaryTiles?.adoptHeld ? [() => d.boundaryTiles?.adoptHeld?.() ?? false] : []),
+      ...[d.boundaryTiles, d.railTiles, d.annotationTiles].flatMap((s) =>
+        s?.adoptHeld ? [() => s.adoptHeld?.() ?? false] : [],
+      ),
       ...(tiled?.adoptHeld ? [() => tiled.adoptHeld?.() ?? false] : []),
       ...(d.overlays ?? []).flatMap((o) => {
         const src = o.src;
@@ -1199,10 +1210,11 @@ export function mountAtlasEngine(
     // The history disc's railroads, canals, steamboat rivers and county
     // lines: after water, before roads.
     steps.push(...history.under);
-    if (layers.editionRail && d.tiled?.rail?.length)
+    const rails = d.railTiles?.rail ?? d.tiled?.rail;
+    if (layers.editionRail && rails?.length)
       steps.push({
         op: "line",
-        lines: d.tiled.rail.flatMap((r) => roadPieces(r.pts, W, H)),
+        lines: rails.flatMap((r) => roadPieces(r.pts, W, H)),
         ink: "rail",
         width: 1,
         dash: [4, 2],
@@ -1335,6 +1347,17 @@ export function mountAtlasEngine(
         const [x, y] = project(l.lon, l.lat);
         return { x, y, name: l.name };
       });
+    if (layers.highways && view.scale >= 6000 && d.annotationTiles) {
+      const occupied = new Set<string>();
+      for (const text of d.annotationTiles.annotations) {
+        const [x, y] = project(text.lon, text.lat);
+        const cell = String(Math.floor(x / 70)) + "," + String(Math.floor(y / 20));
+        if (!occupied.has(cell)) {
+          occupied.add(cell);
+          roadLabels.push({ x, y, name: text.name });
+        }
+      }
+    }
     if (layers.cityLabels !== "off" || roadLabels.length)
       drawCities(d, [
         ...(layers.cityLabels === "off" ? [] : [...history.labels, ...pois.labels, ...biz.labels]),
@@ -2554,16 +2577,16 @@ export function mountAtlasEngine(
   async function showChoice(
     c: MapChoice,
     opts: { install: boolean; reload?: boolean },
-  ): Promise<boolean> {
+  ): Promise<MapChoice | null> {
     const mine = ++showTicket;
     await booted;
     // No map at all (the boot load failed): nothing is shown.
-    if (quitting || !data) return false;
+    if (quitting || !data) return null;
     const onMap = data.edition || "base";
     const superseded = (): boolean => mine !== showTicket || hasQuit();
     try {
       const current = await currentEditions();
-      if (superseded()) return false;
+      if (superseded()) return null;
       const step = choiceStep(c, (id) => current.has(id), published, opts.install);
       if (step.kind === "install") {
         // The edition in effect is not here (or is stale): the user asked
@@ -2574,23 +2597,22 @@ export function mountAtlasEngine(
         tdbg("show", JSON.stringify(c), "shown", step.edition);
         if (!opts.reload && step.edition === onMap && data.region === c.region) {
           clearLoading();
-          return true;
+          return c;
         }
         if (step.edition !== NO_ROADS) state.message.set(LOADING);
       }
       const loaded = await loadChoice(c, step, onMap, {
         install: async (id) => (await loadEdition(id, reuseOverlay)) as AtlasData,
         load: async (id) => (await loadInstalledEdition(id, reuseOverlay, c.region)) as AtlasData,
-        cancelled: (err) => err instanceof CancelError,
       });
       if (isDisposed() || superseded()) {
         if (loaded.kind === "shown") discard(loaded.data);
         if (loaded.kind === "failed" && loaded.fallback) discard(loaded.fallback);
-        return false;
+        return null;
       }
       if (loaded.kind === "cancelled") {
         state.message.set("");
-        return false;
+        return null;
       }
       if (loaded.kind === "failed") {
         console.warn("atlas: edition load failed", loaded.error);
@@ -2600,19 +2622,19 @@ export function mountAtlasEngine(
             ? "That edition's disc is out of date. Update it in Layers."
             : "Could not load that edition.",
         );
-        return false;
+        return null;
       }
       const ds = loaded.data;
       adoptShown(ds);
       const id = ds.edition || "base";
       const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label;
       state.message.set(label ? `${label} loaded.` : "");
-      return true;
+      return loaded.choice ?? c;
     } catch (err) {
-      if (isDisposed() || superseded()) return false;
+      if (isDisposed() || superseded()) return null;
       console.warn("atlas: edition load failed", err);
       state.message.set("Could not load that edition.");
-      return false;
+      return null;
     }
   }
 

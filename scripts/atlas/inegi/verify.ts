@@ -87,6 +87,17 @@ if (boundary.year === 2005) {
   assert.equal(Object.keys(boundary.crsSource.controlVerticesMetres).length, 6);
   assert(readText("/sources/README.txt").includes("municipal polygons lack a PRJ"));
 }
+if (boundary.year === 2007) {
+  assert.equal(
+    createHash("sha256").update(file("/sources/Municipios_2007.xml")).digest("hex"),
+    "17d8ccf0749f1d218cac7dec61f75f93cf85b8cb1538b37b203263adfc27662d",
+  );
+  assert.equal(
+    createHash("sha256").update(file("/sources/Municipios_2007.prj")).digest("hex"),
+    "aaeac58f17e28949308e247e46d708de46e385176598710da6936faec2fd80fd",
+  );
+  assert(readText("/sources/README.txt").includes("municipal key calculation on 20 December 2010"));
+}
 async function verifyGuadalajaraOverlay(name: "boundaries" | "rail") {
   const tiles = await openTiledSource(new Blob([file("/" + name + ".pmtiles").slice()]));
   const view = (x: number, y: number): [number, number] => [

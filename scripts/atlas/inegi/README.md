@@ -59,4 +59,6 @@ The municipal member of Marco 2005 v1 has no PRJ. The same UPC includes an expli
 
 Reading those six regional controls as NAD27 with the same Lambert parameters moves them 123–129 m from the AGEB positions. The WGS84 and ITRF2008 Lambert candidates yield effectively the same displayed positions as ITRF92 at these controls. The frame identification comes from the sibling PRJ. The shared vertices establish that its projected coordinates apply to the municipal geometry. The builder checks the original PRJ digest and a shared vertex in each of the six regions, and carries that evidence in `/sources/boundary-source.json`. [INEGI Marco 2005 v1](https://www.inegi.org.mx/app/biblioteca/ficha.html?upc=702825292850)
 
+The 2007 Marco municipal archive contains its own ITRF92 Lambert projection file and an ArcGIS processing history. The XML records a projection definition on 12 October 2010 and a municipal key calculation on 20 December 2010. It gives no later survey date. The 2007 ISO retains both original files in `/sources`. [INEGI Marco 2007](https://www.inegi.org.mx/app/biblioteca/ficha.html?upc=702825292867)
+
 Guadalajara retains the `mexico` region key and `atlas-mexico-2004` package used by existing trips and installs. The Mexico timeline uses `mexico-national` and `atlas-mexico-national-YYYY`. Its 2004 disc can coexist with the Guadalajara pilot.

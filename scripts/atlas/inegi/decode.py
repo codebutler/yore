@@ -218,6 +218,17 @@ if not sheets:
         credits.append(
             "The 2005 municipal polygons lack a PRJ. Atlas applied the ITRF92 Lambert definition from the same Marco release’s urban AGEB layer after matching vertices in six regions. See /sources/boundary-source.json."
         )
+    if vintage == 2007:
+        with ZipFile(cache / (upc + ".zip")) as outer:
+            with ZipFile(io.BytesIO(outer.read(boundary["archive"]))) as municipal:
+                for ext in (".xml", ".prj"):
+                    name = boundary["table"] + ext
+                    (work / "sources" / name).write_bytes(municipal.read(name))
+        credits.append(
+            "The 2007 Marco municipal edition includes an ArcGIS processing history. "
+            "It records a projection definition on 12 October 2010 and a municipal key calculation on 20 December 2010. "
+            "The original Municipios_2007.xml and Municipios_2007.prj are in /sources."
+        )
     credits.extend(
         [
             "No house-number ranges or verified routing graph.",

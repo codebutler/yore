@@ -46,7 +46,7 @@ Global Map of Romania ©ISCGM/ NACLR. Non-commercial use requires attribution. C
 
 Choose Mexico in Layers to see the sheets available by the selected year. Each card gives the sheet count and edition years. The disc’s `/sources/sheets.json` records each included sheet, its edition and its road extent. Some sheets contain no roads. Original metadata records the observation and revision dates where supplied.
 
-Street lines are unnamed. Numbered highways appear where recorded. The 2004 state maps supply named avenues, highways, railways and settlements. For the 2005–2007 editions, the available layers reflect the source grants. Street names come from the 2004 state maps. The urban census text layer is omitted. Find can look up names carried by road lines. There are no house-number ranges or verified routing graph.
+Street lines are unnamed. Numbered highways appear where recorded. The 2004 state maps supply named avenues, highways, railways and settlements. For the 2005–2007 editions, the available layers reflect the source grants. Street names come from the 2004 state maps. The urban census text layer is omitted. The 2007 municipal boundary metadata records projection and municipal key processing in 2010. Find can look up names carried by road lines. There are no house-number ranges or verified routing graph.
 
 ## Guadalajara 2004
 

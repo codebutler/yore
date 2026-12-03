@@ -532,7 +532,10 @@ const MEXICO_NATIONAL_EDITIONS: readonly EditionSpec[] = mexicoSheetCounts.map(
           ? "Street lines are unnamed. Numbered highways appear where recorded."
           : year === 2004
             ? "The 2004 state maps supply named avenues, highways, railways and settlements."
-            : "Street names come from the 2004 state maps. The urban census text layer is omitted.",
+            : "Street names come from the 2004 state maps. The urban census text layer is omitted." +
+              (year === 2007
+                ? " The 2007 municipal boundary metadata records projection and municipal key processing in 2010."
+                : ""),
       noDirections: "Street topology is unverified. The source has no house-number ranges.",
     };
   },

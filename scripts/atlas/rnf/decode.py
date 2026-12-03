@@ -1,0 +1,194 @@
+"""Decode pinned national RNF centreline editions; match CSD sides on oriented geometry."""
+
+import hashlib
+import json
+import math
+import struct
+import sys
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+from metadata import write_metadata
+
+PINS = {
+    "grnf000r05a_e": "ea15391ec57e013c229c93a8b9c0625a12b028762a32b7630915c9fb28fab5b0",
+    "grnf000r06a_e": "c112d701cb30dc05c31e4fdf536da70cd81238ff3e1378155233edebee7028ae",
+    "grnf000r07a_e": "e32163b66fe1a3c35549d26d938d6fef509290e75a5caf4746f47165da1a22f0",
+    "grgf000r06a_e": "54e65bbf79f454b05496f5e1c6deb7b42642c288640783394c04d19a8b91f01e",
+}
+year, roads, geography, output = sys.argv[1:]
+work = Path(output)
+sources = work / "sources"
+sources.mkdir(parents=True)
+write_metadata(sources, year)
+places = {}
+stats = Counter()
+
+
+def arcs(path, stem):
+    with open(path, "rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    if digest != PINS[stem]:
+        raise ValueError(f"{path}: expected the pinned {stem} archive")
+    with zipfile.ZipFile(path) as z:
+        if "GCS_North_American_1983" not in z.read(stem + ".prj").decode():
+            raise ValueError("Expected geographic NAD83")
+        with z.open(stem + ".shp") as shp, z.open(stem + ".dbf") as db:
+            header = db.read(32)
+            count, length, width = struct.unpack_from("<IHH", header, 4)
+            desc = db.read(length - 32)
+            schema = struct.Struct(
+                "1x" + "".join(f"{desc[i + 16]}s" for i in range(0, len(desc) - 1, 32))
+            )
+            names = [
+                desc[i : i + 11].rstrip(b"\0").decode()
+                for i in range(0, len(desc) - 1, 32)
+            ]
+            assert (
+                schema.size == width and len(z.read(stem + ".shx")) == 100 + 8 * count
+            )
+            shp.read(100)
+            for i in range(count):
+                seq, words = struct.unpack(">ii", shp.read(8))
+                line = shp.read(2 * words)
+                parts, vertices, first = struct.unpack_from("<iii", line, 36)
+                if (
+                    seq != i + 1
+                    or line[:4] != b"\x03\0\0\0"
+                    or parts != 1
+                    or first != 0
+                    or len(line) != 48 + 16 * vertices
+                ):
+                    raise ValueError(f"{stem}: unexpected arc {seq}")
+                row = db.read(width)
+                if row[:1] != b" ":
+                    raise ValueError("Deleted road")
+                yield line[48:], dict(zip(names, schema.unpack(row)))
+            assert not shp.read(1) and db.read() in (b"", b"\x1a")
+        for member in z.namelist():
+            if member.endswith(".pdf"):
+                (sources / Path(member).name).write_bytes(z.read(member))
+
+
+def key(line):
+    # Same vertex sequence, in the same direction, at Atlas storage precision.
+    xy = [round(x * 1e6) for (x,) in struct.iter_unpack("<d", line)]
+    return hashlib.blake2b(struct.pack(f"<{len(xy)}i", *xy), digest_size=16).digest()
+
+
+def field(row, name):
+    return row[name].strip().decode("cp1252")
+
+
+attrs = {}
+for geometry, row in arcs(geography, "grgf000r06a_e"):
+    ids = []
+    for side in ("LE", "RG"):
+        code = field(row, "CSDUID_" + side)
+        ids.append(int(code) if code else 0)
+        if code:
+            places[code] = field(row, "CSDNAME_" + side)
+    shape = key(geometry)
+    value = (*ids, field(row, "RANK"))
+    attrs[shape] = value if attrs.get(shape, value) == value else None
+
+centres = {}
+localities = {}
+batch = []
+batches = 0
+
+
+def flush():
+    global batches
+    (work / f"roads-{batches}.json").write_text(
+        json.dumps(batch, separators=(",", ":"))
+    )
+    batches += 1
+    batch.clear()
+
+
+for geometry, row in arcs(roads, "grnf000r" + year[-2:] + "a_e"):
+    pts = list(struct.iter_unpack("<dd", geometry))
+    matched = attrs.get(key(geometry))
+    left, right, rank = matched or (0, 0, "")
+    stats["arcs"] += 1
+    stats["localityJoin"] += bool(matched)
+    town = str(left or right or "")
+    district = "CA" + town[:2]
+    name = (
+        " ".join(v for v in (field(row, k) for k in ("NAME", "TYPE", "DIRECTION")) if v)
+        if row["NAME"].strip()
+        else ""
+    )
+    ranges = []
+    for suffix, side, code in [("LE", "L", left), ("RG", "R", right)]:
+        ends = [field(row, f"ADDR_{end}_{suffix}") for end in ("FM", "TO")]
+        if name and all(v.isdecimal() and int(v) > 0 for v in ends):
+            ranges.append(
+                dict(
+                    side=side,
+                    place=str(code) if code else "",
+                    **{"from": int(ends[0]), "to": int(ends[1])},
+                )
+            )
+            stats["ranges" + side] += 1
+        if code:
+            centre = centres.setdefault((district, str(code)), [0.0, 0.0, 0])
+            centre[0] += pts[0][0]
+            centre[1] += pts[0][1]
+            centre[2] += 1
+    roadclass = row.get("CLASS", b"").strip()
+    draw = (
+        "P"
+        if (rank in ("1", "2") or roadclass == b"HI")
+        else "S"
+        if rank == "3"
+        else "L"
+    )
+    record = dict(
+        points=pts,
+        names=[name] if name else [],
+        ranges=ranges,
+        district=district,
+        draw=draw,
+        routingClass={"P": "A1", "S": "A2", "L": "A4"}[draw],
+    )
+    if town:
+        record["town"] = places[town]
+    stats["named"] += bool(name)
+    batch.append(record)
+    if len(batch) == 5000:
+        flush()
+if batch:
+    flush()
+# Select a surveyed endpoint close to each subdivision's mean road endpoint.
+for i in range(batches):
+    for r in json.loads((work / f"roads-{i}.json").read_bytes()):
+        lon, lat = r["points"][0]
+        for side in r["ranges"]:
+            code = side["place"]
+            if not code:
+                continue
+            k = (r["district"], code)
+            x, y, n = centres[k]
+            dist = ((lon - x / n) * math.cos(math.radians(y / n))) ** 2 + (
+                lat - y / n
+            ) ** 2
+            if k not in localities or dist < localities[k][0]:
+                localities[k] = (
+                    dist,
+                    dict(
+                        kind="place",
+                        state=k[0],
+                        county="",
+                        code=code,
+                        name=places[code],
+                        lon=lon,
+                        lat=lat,
+                    ),
+                )
+(work / "places.json").write_text(json.dumps([v for _, v in localities.values()]))
+(sources / "coverage.json").write_text(json.dumps(stats, indent=2))
+(work / "count").write_text(str(batches))
+print(year, stats, flush=True)

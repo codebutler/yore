@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-02T13:58:36Z</updated>
+  <updated>2026-12-02T18:00:00Z</updated>
+  <entry>
+    <title>The right side of Queen Street</title>
+    <id>2026-12-02-atlas-canada-queen-street</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-02-atlas-canada-queen-street.md"/>
+    <published>2026-12-02T18:00:00Z</published>
+    <updated>2026-12-02T18:00:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="canada"/>
+    <category term="maps"/>
+    <category term="routing"/>
+    <summary>Three Canadian census road networks put number 100 on the same block. A 431-kilometre test drive exposed a turn that the map could never justify.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2521-canada-rnf" title="Session"/>
+    <content type="text/markdown" src="2026-12-02-atlas-canada-queen-street.md"/>
+  </entry>
   <entry>
     <title>Where Guadalajara kept its street names</title>
     <id>2026-12-02-guadalajara-streets</id>

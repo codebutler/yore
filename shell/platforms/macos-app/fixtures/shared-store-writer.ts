@@ -9,32 +9,78 @@ import { openSharedYoreStore } from "../shared-store.ts";
 
 const [root, id, startAt] = process.argv.slice(2);
 if (!root || !id || !startAt) throw new Error("usage: shared-store-writer <root> <id> <startAt>");
-const errors: string[] = [];
+const errors = [];
+const elapsedMs: Record<string, number> = {};
+let operation = "";
+let started = 0;
+function begin(label: string) {
+  operation = label;
+  started = performance.now();
+}
+function elapsed() {
+  return Math.round((performance.now() - started) * 100) / 100;
+}
+function failure(error: unknown) {
+  return {
+    operation,
+    elapsedMs: elapsed(),
+    message: String(error),
+    code: error instanceof Error && "code" in error ? error.code : null,
+    errno: error instanceof Error && "errno" in error ? error.errno : null,
+    stack: error instanceof Error ? error.stack : null,
+  };
+}
+
 while (Date.now() < Number(startAt)) await Bun.sleep(1);
-const store = openSharedYoreStore(root, bunSqliteFileHost);
+const startLagMs = Date.now() - Number(startAt);
+let store: ReturnType<typeof openSharedYoreStore> | undefined;
 let pubkey = "";
+let written = 0;
+let longestWriteMs = 0;
 try {
+  begin("openSharedYoreStore");
+  store = openSharedYoreStore(root, bunSqliteFileHost);
+  elapsedMs[operation] = elapsed();
+  begin("identity.getIdentity");
   let record = await store.identity.getIdentity();
+  elapsedMs[operation] = elapsed();
   if (!record) {
     const key = new Uint8Array(randomBytes(32));
+    begin("identity.setIdentity");
     await store.identity.setIdentity({
       nostrPrivKey: key,
       nostrPubkey: Buffer.from(randomBytes(32)).toString("hex"),
       screenName: null,
     });
+    elapsedMs[operation] = elapsed();
+    begin("identity.readBack");
     record = await store.identity.getIdentity();
+    elapsedMs[operation] = elapsed();
   }
   pubkey = record?.nostrPubkey ?? "";
+  const writesStarted = performance.now();
   for (let n = 0; n < 200; n++) {
+    const key = `yore.race.${id}.${String(n)}`;
+    begin(`preferences.local.set(${key})`);
     try {
-      store.preferences.local.set(`yore.race.${id}.${String(n)}`, String(n));
+      store.preferences.local.set(key, String(n));
+      written++;
     } catch (error) {
-      errors.push(String(error));
+      errors.push(failure(error));
     }
+    longestWriteMs = Math.max(longestWriteMs, elapsed());
   }
+  elapsedMs.preferences = Math.round(performance.now() - writesStarted);
 } catch (error) {
-  errors.push(String(error));
+  errors.push(failure(error));
 } finally {
-  store.dispose();
+  begin("dispose");
+  try {
+    store?.dispose();
+  } catch (error) {
+    errors.push(failure(error));
+  }
 }
-process.stdout.write(JSON.stringify({ pubkey, errors }));
+process.stdout.write(
+  JSON.stringify({ id, pubkey, errors, written, startLagMs, elapsedMs, longestWriteMs }),
+);

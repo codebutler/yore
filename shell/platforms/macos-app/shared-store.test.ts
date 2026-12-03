@@ -134,13 +134,16 @@ test("two processes writing at once on an empty root lose nothing and create one
       ]);
       expect(err).toBe("");
       expect(code).toBe(0);
-      return JSON.parse(out) as { pubkey: string; errors: string[] };
+      return JSON.parse(out) as { id: string; pubkey: string; errors: unknown[]; written: number };
     }),
   );
-  for (const result of results) expect(result.errors).toEqual([]);
-  // Both apps ended up holding the one identity that was stored.
+  const diagnostics = JSON.stringify(results, null, 2);
+  expect(
+    results.map(({ id, errors, written }) => ({ id, errors, written })),
+    diagnostics,
+  ).toEqual(["a", "b"].map((id) => ({ id, errors: [], written: 200 })));
   const [first, second] = results;
-  expect(first?.pubkey).toBe(second?.pubkey ?? "");
+
   // Inspect the files before another store open can switch their journal mode.
   for (const name of ["settings.sqlite3", "identity.sqlite3"]) {
     const database = new Database(join(root, name), { readonly: true });
@@ -152,7 +155,16 @@ test("two processes writing at once on an empty root lose nothing and create one
   }
   const store = open(root);
   try {
-    expect(store.preferences.local.entries("yore.race.").length).toBe(400);
+    const actual = new Map(store.preferences.local.entries("yore.race."));
+    for (const { id } of results) {
+      for (let n = 0; n < 200; n++) {
+        const key = `yore.race.${id}.${String(n)}`;
+        expect(actual.get(key), key).toBe(String(n));
+      }
+    }
+    expect(actual.size).toBe(400);
+    expect(first?.pubkey).toMatch(/^[0-9a-f]{64}$/);
+    expect(second?.pubkey).toBe(first?.pubkey);
     expect((await store.identity.getIdentity())?.nostrPubkey).toBe(first?.pubkey ?? "");
   } finally {
     store.dispose();

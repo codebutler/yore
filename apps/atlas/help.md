@@ -751,6 +751,7 @@ in **Layers**:
   how each road was drawn, not what kind of road it is: a ramp is filed as
   a street. So there are no directions on this map.
 - **2004 Streets** is the default map for 2004. Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code. Choose 2004 Highways (NHPN) for directions.
+- **1996 Edition** (Microsoft Automap Streets Plus). Built locally from the 1997 Edition CD. August 1996 dates the map file. The road survey date is unknown.
 - **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
   and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.
   Every road keeps the class the original map gave it (Interstates and

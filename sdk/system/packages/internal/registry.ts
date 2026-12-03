@@ -252,6 +252,18 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Data 1995",
   },
+  // Local Automap edition. No public image or channel pointer is seeded.
+  "atlas-1996": {
+    pkgId: "atlas-1996",
+    title: "Atlas USA 1996",
+    isoName: "atlas-1996.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1996/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Sts 1996",
+  },
   "atlas-1997": {
     pkgId: "atlas-1997",
     title: "Atlas USA 1997",

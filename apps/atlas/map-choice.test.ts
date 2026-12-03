@@ -34,7 +34,7 @@ describe("map choice", () => {
     // 2004 defaults to Streets & Trips. The missing 2001 edition falls back to 2000.
     expect(editionInEffect({ map: "year", year: 2004 }, ALL)).toBe("atlas-2004-streets");
     expect(editionInEffect({ map: "year", year: 2001 }, ALL)).toBe("atlas-2000");
-    expect(editionInEffect({ map: "year", year: 1996 }, ALL)).toBe("atlas-1995");
+    expect(editionInEffect({ map: "year", year: 1996 }, ALL)).toBe("atlas-1996");
     expect(editionInEffect({ map: "base", year: 1850 }, ALL)).toBe("base");
     expect(editionInEffect({ map: "detailed", year: 1850 }, ALL)).toBe("atlas-data");
   });

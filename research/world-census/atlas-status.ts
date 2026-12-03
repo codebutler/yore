@@ -205,7 +205,9 @@ function editionFeatures(e: EditionSpec): Record<FeatureKey, Feature> {
       return {
         draw: yes(),
         names: partial(
-          "59% of road parts named (6,121,423 of 10,324,996); the map leaves the rest unlabelled",
+          e.id === "atlas-1996"
+            ? "Local Automap build uses the labels and address index on SEUSS5."
+            : "59% of road parts named (6,121,423 of 10,324,996); the map leaves the rest unlabelled",
         ),
         addresses,
         routing,
@@ -536,29 +538,6 @@ records.push(
     notes: [
       `${SPEC} § 5.4: 370,749 of 370,749 geometry blocks decode. Atlas's 2004 is the NHPN highway map only, so this would be the year's first street map.`,
     ],
-  },
-  {
-    id: "decode-automap-1996",
-    title: "Microsoft Automap Streets Plus 1996 (partly decoded)",
-    kind: "decoded",
-    country: "US",
-    years: { from: 1996, to: 1996 },
-    source: "Microsoft Automap Streets Plus 1996 (MOBB 2.0)",
-    censusSource: censusLink("automap-streets", "2-USA"),
-    entities: ["2-USA"],
-    published: null,
-    staged: null,
-    status: "decoded-not-built",
-    features: {
-      draw: no("object and geometry cells differ from the 1997 layout and are not read"),
-      names: partial(
-        "labels decode (105,875 of 105,875 blocks) but nothing places their references",
-      ),
-      addresses: no("not decoded"),
-      routing: no("not decoded"),
-      pois: no("not decoded"),
-    },
-    notes: [`${SPEC} § 5.5, next step 4: 1996 would fill an empty year.`],
   },
 );
 

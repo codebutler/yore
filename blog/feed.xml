@@ -204,6 +204,25 @@
     <content type="text/markdown" src="2026-12-02-citydisc-street-finder.md"/>
   </entry>
   <entry>
+    <title>Trading our wasm Linux for an emulated one (and keeping both)</title>
+    <id>2026-12-02-debian-on-unkernel</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-02-debian-on-unkernel.md"/>
+    <published>2026-12-02T05:01:30Z</published>
+    <updated>2026-12-02T05:01:30Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="wasm"/>
+    <category term="unkernel"/>
+    <category term="debian"/>
+    <category term="wayland"/>
+    <category term="benchmarks"/>
+    <category term="orchestration"/>
+    <summary>A comparison with trynix.dev turned into a benchmark, two spikes, and a switch: Yore&#39;s Linux now boots Debian on unkernel (aarch64 emulated inside a wasm kernel) by default, with our pure-wasm nix-wasm engine kept one menu away. Along the way: a NIC that left checksums to hardware that wasn&#39;t there, a container hook that deleted packages mid-install, and a kernel bug that turned new bytes into zeros.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2615" title="Pull request"/>
+    <link rel="related" href="paseo://agent/d7c9e7cd-8eed-40cd-945b-04cef5a0f64f" title="Session"/>
+    <content type="text/markdown" src="2026-12-02-debian-on-unkernel.md"/>
+  </entry>
+  <entry>
     <title>The timer fired before Run returned</title>
     <id>2026-12-01-a-timer-outlived-its-block</id>
     <link rel="alternate" type="text/markdown" href="2026-12-01-a-timer-outlived-its-block.md"/>

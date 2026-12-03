@@ -1,7 +1,7 @@
-// The 2005 Europe adapter. Keep only boundary parts on scratch disk. Interior
+// The Microsoft Europe adapter. Keep only boundary parts on scratch disk. Interior
 // chains can go straight to the tile writer. A cell edge is a clipping line,
 // not evidence of a junction: join only an unambiguous pair of compatible
-// ends from different cells at the exact 1023-grid coordinate.
+// ends from different cells at the shared cell-edge coordinate.
 import { addressSections, indexEuropeRanges } from "./europe-ranges.ts";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";

@@ -1,4 +1,4 @@
-// Level-9 roads in the 0x1f46 and 0x2711 editions. GeoTag references count every part
+// Level-9 roads in the 0x1f46, 0x2329 and 0x2711 editions. GeoTag references count every part
 // within (object, sub), including unnamed parts. Preserve that ordinal for
 // consumers joining address runs from a separate stream.
 import { join } from "node:path";

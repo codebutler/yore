@@ -1,7 +1,11 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { CanvasBackingCommittedError } from "../canvas-surface-contract.ts";
-import { bindDomWorkerCanvas, DomCanvasSurface, receivePainterBitmaps } from "./canvas-surface.ts";
+import {
+  createDomWorkerSurface,
+  DomCanvasSurface,
+  receivePainterBitmaps,
+} from "./canvas-surface.ts";
 import { setRemoteDesktopControlActive } from "../../desktop-remote-input.ts";
 
 test("remote control releases DOM pointer lock and refuses new host capture", () => {
@@ -154,7 +158,7 @@ test("a hosted painter without bitmaprenderer keeps the transferred placeholder"
     },
     transferControlToOffscreen: () => offscreen,
   };
-  const binding = bindDomWorkerCanvas(
+  const binding = createDomWorkerSurface(
     element as unknown as HTMLCanvasElement,
     { type: "canvas-worker-transfer", width: 40, height: 30, displayPaced: true },
     true,

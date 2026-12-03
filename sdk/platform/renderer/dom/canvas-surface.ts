@@ -59,7 +59,7 @@ export function receivePainterBitmaps(
 
 /** A missing bitmaprenderer leaves the HTML canvas unclaimed, so it can
  * still use its transferred placeholder, as raw worker surfaces do. */
-export function bindDomWorkerCanvas(
+export function createDomWorkerSurface(
   element: HTMLCanvasElement,
   transfer: CanvasWorkerTransfer,
   painter: boolean,
@@ -305,7 +305,7 @@ export class DomCanvasSurface {
           height,
           displayPaced: hostsEnabled(),
         };
-        const binding = bindDomWorkerCanvas(
+        const binding = createDomWorkerSurface(
           this.#element,
           transfer,
           action.type === "begin-drawing",

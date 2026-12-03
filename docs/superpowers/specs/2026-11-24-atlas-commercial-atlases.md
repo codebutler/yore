@@ -565,6 +565,8 @@ bun scripts/atlas/mappoint/label-check.ts "$mad" USS - -72.65 41.56 tiger94 "$at
 bun scripts/atlas/build-expedia-edition.mjs --automap-1996 --mad "$mad" --counties "$countyShape" --out "$local/atlas-1996.iso"
 ```
 
+The national disc retains the source coordinates and records its datum as **Unverified**. The build covers 50 states and DC. Fresh Setup disables the unpublished component. With only the 1995 highway disc installed, placing the year cursor on 1996 displays that 1995 map.
+
 The local Middletown fixture contains 978 chains, 857 with addresses. The Atlas installer mounted it as `Atlas Sts 1996`, and the 1996 timeline selection displayed its streets. Routing is disabled. No original or converted map bytes accompany the package entry.
 
 ### 5.6 Next steps, in order

@@ -126,6 +126,7 @@ function main() {
     classes: r.classes,
     codes: "expedia",
     routing: false,
+    ...(automap ? { datum: /** @type {const} */ ("Unverified") } : {}),
   });
   writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
 

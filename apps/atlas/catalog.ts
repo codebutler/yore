@@ -326,7 +326,7 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
     addresses: true,
     detail: "streets",
     survey: "original",
-    coverage: "United States",
+    coverage: "50 states and DC",
     note: "Built locally from the 1997 Edition CD. August 1996 dates the map file. The road survey date is unknown.",
     noDirections: "Road connectivity has not been qualified for directions.",
     mapLabel: null,
@@ -893,6 +893,8 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
  * edition's own facts.
  */
 export function editionDescription(e: EditionSpec): string {
+  if (e.id === "atlas-1996")
+    return `${e.source}. Local disc only. ${e.released ?? "Map file date unknown"}. Survey date unknown. Streets and addresses in ${e.coverage}. No directions.`;
   if (e.region)
     return [e.label, e.source, e.publisher, e.sheetEditions, e.note, e.noDirections]
       .filter(Boolean)

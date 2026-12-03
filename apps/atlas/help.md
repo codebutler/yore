@@ -789,7 +789,7 @@ before the first edition, shows no roads: land, water and state lines only.
 Find still finds the built-in places there, but Directions cannot plan.
 
 Directions and street addresses work on the TIGER editions (see Directions
-and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
+and Find). The Census editions are drawn on the NAD83 datum. Automap retains its source coordinates and its datum is unverified. The 1992 Census files
 used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
 NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
 editions, which were filed in NAD83. The 1980 files used NAD27 too (and

@@ -70,6 +70,8 @@ export interface TigerGraph {
    * chain's direction cannot be read from its end points, so it is stored.
    */
   memberReversed?: Uint8Array;
+  /** Optional per-edge travel mask: bit 0 permits A → B, bit 1 permits B → A. */
+  directions?: Uint8Array;
   roads: GraphRoad[];
 }
 

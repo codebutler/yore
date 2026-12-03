@@ -835,6 +835,43 @@ The national ISO is 32,309,248 bytes. Its SHA-256 is `666e30bab2d34877c868da1f25
 
 To reproduce the undirected control, run the builder on the `CT` and `WY` polygon slices in a scratch copy. Set the street builder to `junctions: "noded"` and the builder and disc metadata to `codes: "cfcc"`. Give road categories 1–2 class A1, category 3 class A2, and the rest class A3, with CFCCs A10, A20, and A30 respectively. Enable routing in the control metadata. Run `bun scripts/atlas/tiger/oracle-iso.ts <control.iso> --pairs 150` on each image. On the shipping slices the same command reports that the disc carries no routing data.
 
+##### Directed controls and allowed turns
+
+The TPUSA6 executable separates edge direction from changes between roads. In `automap6.exe` the adjacency iterator at 0x51a980 starts from a node ID and an index into its outgoing records. Its special recursion follows zero-length links. The search loop at 0x51de8f walks the node's adjacency, skips the entering record and records with DAT flag 0x40, and calculates the cost of a nonzero-length edge. None of the 509,895 on-disc records has 0x40 set. At 0x51df5d a change in the low six bits of byte 8 invokes an additional cost and search continues. Matching those bits would incorrectly reject real exits. This establishes what these fields do in this search path. No decoded field identifies a permitted incoming/outgoing pair at the bridge.
+
+The VLF node section consumes all 316,227 entries in forward node order. FF is empty. Other entries have counted DCT names followed by three bytes, or five when the suffix starts FF FF. The probe retains the opaque suffix. All 2,102 block sizes match. At 788/126 the single name is **Riversville**, suffix 9B 04 5C. Another node carries the identical label and suffix. All four incident arms are unflagged, positive-length roads. The parkway arms to 788/122 and 663/135 have low bits 4, and the Riversville arms to 663/159 and 789/6 have 2. The road and bridge have distinct physical levels in the HAER record. [Riversville Road Bridge](https://loc.gov/pictures/item/ct0486/)
+
+The August 1997 CD calls nodes 788/122, 663/135 and 663/99 SR-15 exits 27, 28 and 31. The original source also collapses genuine interchanges to shared nodes. The following positive controls use independent **1999 TIGER/Line** A63 chains. Their endpoints join the named roads or a contiguous ramp chain. Distance to a ramp alone would accept unrelated nearby crossings.
+
+| Movement | Native junction | Independent TIGER TLID evidence |
+|---|---|---|
+| Merritt to Round Hill Road | 663/135 | 3255496 joins both roads in Fairfield County |
+| Merritt to North Street | 663/99 | 3255622 joins the parkway to 3255620, which joins North Street |
+| SR-25 to Daniels Farm Road | 660/152 | 3219460 joins Henry Mucci Highway to Daniels Farm Road |
+| I-80 to CR-154 at Egbert | 707/47 | 160158477 joins I-80 to Egbert South Road |
+
+Daniels Farm has an empty VLF node record and Egbert has a place label. Requiring an exit label would sever both transfers. At WY node 581/88 the label is I-80 Exit 136. That label alone cannot determine which movements the interchange provides. At the issue's bridge, splitting a native node by road class or low-bit value would also split the legal class-changing controls.
+
+The directed qualification reads the scratch routable discs through the street reader, joins the native flags by packed chain ID and runs Atlas's stop-window and leg router. Local roads permit positive distance in source point order on a flagged chain. A contracted graph edge allows a direction only when every member permits it in its stored orientation. These control discs still use the stock coordinate-based node builder and Atlas class speeds. Their results qualify directional travel on the decoded geometry, not national turn legality or Trip Planner's original route costs.
+
+| Directed control, shortest distance | CT I-84, 525/43→48 | WY I-90, 241/165→166 |
+|---|---:|---:|
+| Two interior stops in source order | 208.5 m | 1,241.0 m |
+| Same stops swapped | 2,117.6 m | 5,324.5 m |
+
+Both objectives also passed on the opposing carriageways. The reverse trips used the other carriageway between the two partial traversals. The production route client and module worker also read the original pair of I-84 lines as an experimental Detailed road shard in Chromium. The resulting itineraries measured 208.5 m and 2,119.4 m using that reader’s geometry lengths. These checks establish travel direction on each chain. A turnaround between carriageways at their shared end requires separate turn evidence.
+
+The undirected controls again passed the stock 150 near and 150 far pair oracle per state. With the source flags applied, the same oracle had zero misses and zero mixed pairs in both states. CT had zero approximate legs. WY had 94 quickest and 65 shortest approximate legs, with maximum excesses of 7.05% and 8.32%. All four legal exit controls and both through roads at the bridge passed. **Every one of the eight directed transfers between the two roads at the bridge failed the prohibition, for both objectives.** The issue coordinates still produced 528.4 m in each direction. The CT qualification deliberately exits nonzero on these failures. Trip Planner remains display-only.
+
+Run on the two scratch routable controls built above:
+
+```sh
+python3 -B scripts/atlas/mappoint/trip-node.py "$data_dir" 788/126 663/135 663/99 660/152 707/47 581/88
+bun scripts/atlas/mappoint/trip-routing-check.ts CT-control.iso
+bun scripts/atlas/mappoint/trip-routing-check.ts WY-control.iso
+```
+
+
 ### 5.7 Earlier next steps (superseded by § 5.6)
 
 1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.

@@ -181,10 +181,11 @@ export async function createWriter(
     parts = [];
   }
 
+  let length = partsByteLength(parts);
   const persist = async () => {
     const savingParts = parts.slice();
     const savingRevision = revision;
-    const size = partsByteLength(savingParts);
+    const size = length;
     await store.save(savingParts, {
       mime,
       size,
@@ -220,21 +221,22 @@ export async function createWriter(
   /** Applies `next` to the file's parts and persists the result. When
    *  persisting fails (out of storage), the writer goes back to the parts
    *  it had, so its size stays the file's. */
-  const change = (next: (current: Blob[]) => Blob[]): Promise<void> => {
+  // `apply` changes the parts (and `length`) in place and returns how to put
+  // them back, so an append stays O(1) instead of copying every part.
+  const change = (apply: () => () => void): Promise<void> => {
     if (deferPersistence) {
-      parts = next(parts);
+      apply();
       revision += 1;
       dirty = true;
       return Promise.resolve();
     }
     return inTurn(async () => {
-      const before = parts;
-      parts = next(parts);
+      const undo = apply();
       revision += 1;
       try {
         await persist();
       } catch (error) {
-        parts = before;
+        undo();
         throw error;
       }
     });
@@ -248,17 +250,34 @@ export async function createWriter(
   const writer: FileWriter = {
     path,
     get size() {
-      return partsByteLength(parts);
+      return length;
     },
     async write(data: BufferSource | Blob) {
       guard();
       const chunk = asBlob(data);
       if (chunk.size === 0) return;
-      await change((current) => current.concat(chunk));
+      await change(() => {
+        const count = parts.length;
+        parts.push(chunk);
+        length += chunk.size;
+        return () => {
+          parts.length = count;
+          length -= chunk.size;
+        };
+      });
     },
     async truncate(size: number) {
       guard();
-      await change((current) => truncateParts(current, size));
+      await change(() => {
+        const before = parts;
+        const beforeLength = length;
+        parts = truncateParts(parts, size);
+        length = size;
+        return () => {
+          parts = before;
+          length = beforeLength;
+        };
+      });
     },
     async flush() {
       guard();

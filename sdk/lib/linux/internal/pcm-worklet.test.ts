@@ -80,3 +80,11 @@ test("guest PCM validates messages and flushes without retaining old samples", (
   value.port.onmessage({ data: { type: "flush" } });
   expect(render(value, 1)).toEqual([[0], [0]]);
 });
+
+test("44100 input is resampled to the context rate", () => {
+  const value = processor(88200);
+  value.port.onmessage({
+    data: { type: "pcm", channels: 1, rate: 44100, buf: new Int16Array([0, 16384]).buffer },
+  });
+  expect(render(value, 3)[0]).toEqual([0, 0.25, 0.5]);
+});

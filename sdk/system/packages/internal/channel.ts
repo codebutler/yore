@@ -103,6 +103,17 @@ export async function resolvePackageEntry(
   const row = getPackage(pkgId);
   if (!row.channel) return row;
 
+  if (row.kind === "remote-image") {
+    const { resolveDebianImage, DebianImageUnavailableError } =
+      await import("./linux-debian-channel.ts");
+    try {
+      return { ...row, ...(await resolveDebianImage(deps.fetchImpl)) };
+    } catch (error) {
+      return error instanceof DebianImageUnavailableError && error.reason === "unpublished"
+        ? { ...row, unpublished: true }
+        : { ...row, unreachable: true };
+    }
+  }
   const fetchImpl = deps.fetchImpl || fetch;
   try {
     const resp = await fetchImpl(`${CHANNEL_BASE}/${pkgId}/latest.json`, { cache: "no-store" });

@@ -62,7 +62,7 @@ export interface PackageEntry {
   volumeName?: string;
   icon?: string;
   channel?: boolean;
-  kind?: "files";
+  kind?: "files" | "remote-image";
   manifest?: () => Promise<{ default: FilesManifest }>;
   /** Use the buffered installer for images with their own delivery lifecycle. */
   bufferedInstall?: boolean;
@@ -114,6 +114,15 @@ const PACKAGES: Record<string, PackageEntry> = {
       "linux-installed-nommu.iso",
       "linux-installed-nommu.channel.json",
     ],
+  },
+  "linux-debian": {
+    pkgId: "linux-debian",
+    title: "Linux (Debian)",
+    icon: "px-linux",
+    kind: "remote-image",
+    channel: true,
+    bytes: 0,
+    version: "0",
   },
   sample: {
     pkgId: "sample",

@@ -1,0 +1,403 @@
+import { test, expect, mock } from "bun:test";
+import { WlandDisplay, type LayerCommit } from "./wland-display.ts";
+import { compose, orderedLayers } from "./wland-scene.ts";
+import { attachWland } from "./wland-host.ts";
+import type { PageToWl, WlToPage } from "./wayland-protocol.ts";
+
+async function setup() {
+  const messages: WlToPage[] = [];
+  let emit!: (e: unknown) => void;
+  const engine = {
+    start: mock(),
+    dispose: mock(),
+    setBounds: mock(),
+    setOutput: mock(),
+    tick: mock(),
+    setVisible: mock(),
+    setMinimized: mock(),
+    pointerEnter: mock(),
+    pointerLeave: mock(),
+    pointerButton: mock(),
+    pointerMotion: mock(),
+    keyboardEnter: mock(),
+    keyboardLeave: mock(),
+  };
+  const listener = { close: mock() };
+  const vm = { vsock: { listen: () => listener }, shm: {} };
+  const port = {
+    postMessage: (m: WlToPage) => {
+      messages.push(m);
+    },
+    close: mock(),
+    onmessage: (_: { data: PageToWl }) => {},
+  };
+  const make = ({ onEvent }: { onEvent: typeof emit }) => {
+    emit = onEvent;
+    return Promise.resolve(engine);
+  };
+  const stop = await attachWland(vm as never, port as never, make as never);
+  const post = (data: PageToWl) => {
+    port.onmessage({ data });
+  };
+  const commit = (conn: number, surface: number, role = 1, inset = 0, maximized = false) => {
+    emit({
+      type: "commit",
+      conn,
+      surface,
+      root: surface,
+      maximized,
+      parent: 0,
+      role,
+      x: 0,
+      y: 0,
+      z: 0,
+      geometry: { x: inset, y: inset, width: 64 - 2 * inset, height: 64 - 2 * inset },
+      width: 64,
+      height: 64,
+      logicalWidth: 64,
+      logicalHeight: 64,
+      format: "rgba",
+      damage: Int32Array.of(0, 0, 1, 1),
+      pixels: Uint8Array.of(1, 2, 3, 255),
+    });
+  };
+  return { messages, engine, emit, post, stop, commit };
+}
+test("maximized CSD keeps control of its titlebar when GTK removes the shadow", async () => {
+  const t = await setup();
+  try {
+    t.emit({ type: "maximize", conn: 2, surface: 9, maximized: true });
+    t.commit(2, 9, 1, 10);
+    t.commit(2, 9);
+    const open = t.messages.findIndex((m) => m.w === "open");
+    expect(t.messages[open]).toMatchObject({ clientDecorated: true });
+    expect(t.messages.findIndex((m) => m.w === "maximize")).toBeGreaterThan(open);
+    expect(t.messages.filter((m) => m.w === "decoration")).toEqual([]);
+  } finally {
+    t.stop();
+  }
+});
+test("a silent client starting maximized uses the relay's default until its floating geometry arrives", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9, 1, 0, true);
+    expect(t.messages[0]).toMatchObject({ w: "open", clientDecorated: true });
+    t.commit(2, 9);
+    expect(t.messages).toContainEqual({ w: "decoration", id: "2-9", clientDecorated: false });
+  } finally {
+    t.stop();
+  }
+});
+test("restoring a client-minimized window resumes its wland frame callbacks", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.emit({ type: "minimize", conn: 2, surface: 9, minimized: true });
+    t.post({ w: "focus", id: "2-9" });
+    expect(t.engine.setMinimized).toHaveBeenCalledWith(2, 9, false);
+  } finally {
+    t.stop();
+  }
+});
+test("pointer target and button transitions use connection and surface ids", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    const id = "2-9";
+    for (const buttons of [1, 1, 3, 2, 0])
+      t.post({ w: "pointer", kind: "move", id, x: 6, y: 4, buttons });
+    expect(t.engine.pointerEnter).toHaveBeenCalledWith(2, 9, 6, 4);
+    expect(t.engine.pointerButton.mock.calls.map((c) => (c as unknown[]).slice(2))).toEqual([
+      [272, true],
+      [273, true],
+      [272, false],
+      [273, false],
+    ]);
+    t.commit(3, 9);
+    t.post({ w: "pointer", kind: "move", id: "3-9", x: 1, y: 2, buttons: 0 });
+    expect(t.engine.pointerLeave).toHaveBeenCalledWith(2);
+    expect(t.engine.pointerEnter).toHaveBeenCalledWith(3, 9, 1, 2);
+    t.post({ w: "leave", id: "3-9" });
+    expect(t.engine.pointerLeave).toHaveBeenCalledWith(3);
+  } finally {
+    t.stop();
+  }
+});
+test("focus changes and deactivation leave the old guest", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.commit(3, 9);
+    t.post({ w: "focus", id: "2-9" });
+    t.post({ w: "focus", id: "3-9" });
+    t.post({ w: "blur", id: "3-9" });
+    expect(t.engine.keyboardLeave.mock.calls).toEqual([[2], [3]]);
+  } finally {
+    t.stop();
+  }
+});
+test("frame dues tick visible surfaces and disconnect retires that connection only", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.commit(3, 2);
+    expect(t.engine.tick).not.toHaveBeenCalled();
+    t.post({ w: "due", ids: ["2-9"] });
+    expect(t.engine.tick).toHaveBeenCalledTimes(1);
+    t.post({ w: "visible", ids: ["3-2"] });
+    expect(t.engine.setVisible).toHaveBeenCalledWith(2, 9, false);
+    t.post({ w: "due", ids: ["2-9"] });
+    expect(t.engine.tick).toHaveBeenCalledTimes(1);
+    t.emit({ type: "disconnect", conn: 2 });
+    expect(t.messages.filter((m) => m.w === "destroy")).toEqual([{ w: "destroy", id: "2-9" }]);
+  } finally {
+    t.stop();
+  }
+});
+test("cursor retains incremental damage and hotspot", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9, 3);
+    t.emit({ type: "cursor", conn: 2, surface: 9, hotspotX: 2, hotspotY: 4 });
+    t.emit({
+      type: "commit",
+      conn: 2,
+      surface: 9,
+      role: 3,
+      width: 64,
+      height: 64,
+      format: "rgba",
+      damage: Int32Array.of(1, 0, 1, 1),
+      pixels: Uint8Array.of(4, 5, 6, 255),
+    });
+    const m = t.messages.at(-1);
+    expect(m).toMatchObject({ w: "cursor", hotspotX: 2, hotspotY: 4 });
+    if (m?.w === "cursor" && "image" in m)
+      expect(Array.from(m.image.data.subarray(0, 8))).toEqual([1, 2, 3, 255, 4, 5, 6, 255]);
+  } finally {
+    t.stop();
+  }
+});
+
+test("nested subsurfaces stack, crop and move in root coordinates", () => {
+  const d = new WlandDisplay(() => {});
+  const root = {
+    conn: 1,
+    surface: 20,
+    parent: 0,
+    root: 20,
+    role: 1,
+    x: 0,
+    y: 0,
+    z: 0,
+    width: 4,
+    height: 2,
+    logicalWidth: 4,
+    logicalHeight: 2,
+  };
+  const fill = (e: LayerCommit, r: number, g: number, b: number, a = 255) => {
+    const data = new Uint8ClampedArray(e.width * e.height * 4);
+    for (let n = 0; n < data.length; n += 4) data.set([r, g, b, a], n);
+    d.commit(e, [{ x: 0, y: 0, w: e.width, h: e.height, data }]);
+  };
+  fill(root, 4, 5, 6);
+  const child = {
+    ...root,
+    surface: 21,
+    parent: 20,
+    role: 2,
+    z: 1,
+    width: 2,
+    height: 1,
+    logicalWidth: 2,
+    logicalHeight: 1,
+    x: 1,
+  };
+  fill(child, 200, 0, 0);
+  fill({ ...child, surface: 22, parent: 21, x: 2, width: 1, logicalWidth: 1 }, 0, 0, 200);
+  const crop = { x: 1, y: 0, width: 2, height: 1 };
+  d.viewport(20, crop);
+  const pixel = () => [...compose(orderedLayers(d.layers, 20), crop).data];
+  expect(pixel()).toEqual([200, 0, 0, 255, 0, 0, 200, 255]);
+  expect(d.hit(20, 1, 0)).toEqual({ surface: 22, x: 0, y: 0 });
+  d.position(22, 1, 0, 1);
+  expect(pixel()).toEqual([0, 0, 200, 255, 200, 0, 0, 255]);
+  d.remove(22);
+  d.position(21, 1, 0, -1);
+  expect(pixel()).toEqual([4, 5, 6, 255, 4, 5, 6, 255]);
+});
+
+test("translucent shm layers retain their color on an opaque root and on glass", () => {
+  const d = new WlandDisplay(() => {});
+  const e = {
+    conn: 1,
+    surface: 1,
+    parent: 0,
+    root: 1,
+    role: 1,
+    z: 0,
+    x: 0,
+    y: 0,
+    width: 2,
+    height: 1,
+    logicalWidth: 2,
+    logicalHeight: 1,
+  };
+  d.commit(e, [{ x: 0, y: 0, w: 2, h: 1, data: Uint8ClampedArray.of(0, 0, 255, 255, 0, 0, 0, 0) }]);
+  d.commit({ ...e, surface: 2, parent: 1, role: 2, z: 1 }, [
+    { x: 0, y: 0, w: 2, h: 1, data: Uint8ClampedArray.of(128, 0, 0, 128, 128, 0, 0, 128) },
+  ]);
+  expect([...compose(orderedLayers(d.layers, 1), e).data]).toEqual([
+    128, 0, 127, 255, 255, 0, 0, 128,
+  ]);
+});
+test("an unmapped surface closes its page window until it has content again", async () => {
+  const t = await setup();
+  try {
+    t.emit({ type: "title", conn: 3, surface: 5, title: "Tip" });
+    t.commit(3, 5);
+    expect(t.messages.filter((m) => m.w === "open")).toHaveLength(1);
+    // wland reports attach(NULL) + commit as role none; no commit carries it.
+    t.emit({ type: "surface", conn: 3, surface: 5, role: 0, root: 5 });
+    expect(t.messages.at(-1)).toEqual({ w: "destroy", id: "3-5" });
+    // A role event for a surface that was never mapped sends nothing.
+    t.emit({ type: "surface", conn: 3, surface: 6, role: 0, root: 6 });
+    expect(t.messages.filter((m) => m.w === "destroy")).toHaveLength(1);
+    t.commit(3, 5);
+    const opens = t.messages.filter((m) => m.w === "open");
+    expect(opens).toHaveLength(2);
+    expect(opens[1]).toMatchObject({ id: "3-5", title: "Tip" });
+  } finally {
+    t.stop();
+  }
+});
+test("an unmapped popup closes and its toplevel stays", async () => {
+  const t = await setup();
+  try {
+    t.commit(4, 1);
+    t.emit({
+      type: "commit",
+      conn: 4,
+      surface: 2,
+      root: 1,
+      maximized: false,
+      parent: 1,
+      role: 4,
+      x: 5,
+      y: 5,
+      z: 0,
+      geometry: { x: 0, y: 0, width: 10, height: 10 },
+      width: 10,
+      height: 10,
+      logicalWidth: 10,
+      logicalHeight: 10,
+      format: "rgba",
+      damage: Int32Array.of(0, 0, 1, 1),
+      pixels: Uint8Array.of(1, 2, 3, 255),
+    });
+    expect(t.messages.filter((m) => m.w === "open")).toHaveLength(2);
+    t.emit({ type: "surface", conn: 4, surface: 2, role: 0, root: 1 });
+    expect(t.messages.filter((m) => m.w === "destroy")).toEqual([{ w: "destroy", id: "4-2" }]);
+  } finally {
+    t.stop();
+  }
+});
+
+class FakeImageData {
+  constructor(
+    readonly data: Uint8ClampedArray,
+    readonly width: number,
+    readonly height: number,
+  ) {}
+}
+function fakeCanvas() {
+  return { width: 0, height: 0, getContext: () => ({ putImageData: mock() }) };
+}
+test("a commit that draws nothing on a paced view gets one page commit, then waits for its due", () => {
+  const drawn = mock();
+  const d = new WlandDisplay(drawn);
+  d.viewport(5, { x: 0, y: 0, width: 4, height: 4 });
+  const v = d.views.get(5);
+  if (!v) throw Error("no view");
+  v.target = {
+    canvas: fakeCanvas() as never,
+    context: fakeCanvas().getContext() as never,
+    publish: null,
+    paced: true,
+  };
+  v.dirty = null;
+  d.frameRequested(5);
+  expect(drawn).toHaveBeenCalledTimes(1);
+  d.frameRequested(5);
+  expect(drawn).toHaveBeenCalledTimes(1);
+  v.ready = true;
+  d.frameRequested(5);
+  expect(drawn).toHaveBeenCalledTimes(2);
+  v.ready = true;
+  v.visible = false;
+  d.frameRequested(5);
+  expect(drawn).toHaveBeenCalledTimes(2);
+});
+test("a view the browser presents itself is ticked by the worker's clock only while visible", async () => {
+  const g = globalThis as { ImageData?: unknown };
+  const saved = g.ImageData;
+  g.ImageData = FakeImageData;
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.post({ w: "bind", id: "2-9", canvas: fakeCanvas() as never, displayPaced: false });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const ticks = t.engine.tick.mock.calls.length;
+    expect(ticks).toBeGreaterThan(1);
+    t.post({ w: "visible", ids: [] });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const stopped = t.engine.tick.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(t.engine.tick.mock.calls.length).toBe(stopped);
+    t.post({ w: "visible", ids: ["2-9"] });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(t.engine.tick.mock.calls.length).toBeGreaterThan(stopped);
+  } finally {
+    t.post({ w: "visible", ids: [] });
+    t.stop();
+    g.ImageData = saved;
+  }
+});
+test("a due that arrives while a view is hidden is kept for when it is shown", async () => {
+  const g = globalThis as { ImageData?: unknown };
+  const saved = g.ImageData;
+  g.ImageData = FakeImageData;
+  const t = await setup();
+  const drawn = () => t.messages.filter((m) => m.w === "drawn").length;
+  try {
+    t.commit(2, 9);
+    t.post({ w: "bind", id: "2-9", canvas: fakeCanvas() as never, displayPaced: true });
+    expect(drawn()).toBe(1);
+    // Hidden while awaiting its due; the guest draws meanwhile.
+    t.post({ w: "visible", ids: [] });
+    t.commit(2, 9);
+    expect(drawn()).toBe(1);
+    // The owed due reaches the worker before the "visible" of the restore.
+    t.post({ w: "due", ids: ["2-9"] });
+    expect(t.engine.tick).not.toHaveBeenCalled();
+    t.post({ w: "visible", ids: ["2-9"] });
+    expect(drawn()).toBe(2);
+  } finally {
+    t.stop();
+    g.ImageData = saved;
+  }
+});
+test("pointer motion gets a tick on the worker's next frame, which sends it", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.post({ w: "pointer", id: "2-9", x: 3, y: 4, buttons: 0, kind: "move" });
+    t.post({ w: "pointer", id: "2-9", x: 5, y: 6, buttons: 0, kind: "move" });
+    expect(t.engine.pointerMotion).toHaveBeenCalledTimes(2);
+    expect(t.engine.tick).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(t.engine.tick).toHaveBeenCalledTimes(1);
+  } finally {
+    t.stop();
+  }
+});

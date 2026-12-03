@@ -1,5 +1,6 @@
 // Concrete browser/Bun renderer transfer bridge. Image operations and shared
 // drawing protocols never import native surface or transferable objects.
+import { workerBitmapForwarder } from "./worker-frame-publisher.ts";
 import type { CanvasWorkerTransfer } from "./renderer/canvas-values-contract.ts";
 import { WORKER_FRAME_PORTS } from "../std/worker-frame-protocol.ts";
 
@@ -7,6 +8,7 @@ interface WorkerBinding {
   readonly surface: unknown;
   readonly transferables: readonly Transferable[];
   readonly framePort?: MessagePort;
+  readonly presented?: () => boolean;
 }
 const workerTransfers = new WeakMap<object, WorkerBinding>();
 
@@ -21,6 +23,12 @@ export function registerCanvasWorkerBinding(
   binding: WorkerBinding,
 ): void {
   workerTransfers.set(transfer, binding);
+}
+
+/** A compositor can answer for its own occlusion and live preview state.
+ * Self-presented surfaces leave this decision to their window host. */
+export function canvasWorkerPresented(transfer: CanvasWorkerTransfer): boolean | undefined {
+  return workerTransfers.get(transfer)?.presented?.();
 }
 
 /** Post a semantic worker payload while the platform bridge attaches the
@@ -65,4 +73,33 @@ export function postCanvasBindingsToWorker(
     (attached as Record<string, unknown>)[WORKER_FRAME_PORTS] = framePorts;
   }
   worker.postMessage(attached, transferables);
+}
+
+/** Present bitmaps already transferred from a guest renderer. */
+export function canvasWorkerBitmapSink(token: CanvasWorkerTransfer) {
+  const binding = workerTransfers.get(token);
+  if (!binding) throw new Error("Missing worker canvas binding");
+  if (binding.framePort) {
+    const forward = workerBitmapForwarder(
+      { [WORKER_FRAME_PORTS]: { canvas: binding.framePort } },
+      "canvas",
+      true,
+    );
+    if (forward) return { present: forward, stop: forward.stop };
+  }
+  const canvas = binding.surface as OffscreenCanvas;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Missing GPU presentation context");
+  return {
+    stop: () => {},
+    present(bitmap: ImageBitmap) {
+      try {
+        if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
+        if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+        context.drawImage(bitmap, 0, 0);
+      } finally {
+        bitmap.close();
+      }
+    },
+  };
 }

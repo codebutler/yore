@@ -372,7 +372,7 @@ function persist() {
     writeLocalStorage(STORE_KEY, JSON.stringify(config));
   } catch {}
 }
-function loadEnabledPref() {
+export function loadEnabledPref() {
   try {
     return readLocalStorage(ENABLED_KEY) !== "0";
   } catch {

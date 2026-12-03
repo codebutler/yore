@@ -1,4 +1,4 @@
-import type { LinuxMode } from "./mode.ts";
+import type { NixWasmMode } from "./mode.ts";
 import { workerHost } from "../../../platform/worker-host.ts";
 
 export const PRESEEDED_STATE_FORMAT = "preseeded-state-v1" as const;
@@ -24,7 +24,7 @@ export type LinuxStateBaseline = {
   diskBytes: number;
   systemPath: string;
   generation: number;
-  mode: LinuxMode;
+  mode: NixWasmMode;
 };
 
 type BaselineWorkerReply =
@@ -82,13 +82,13 @@ export async function applyLinuxStateBaseline(
 
 export function parseStateBaselineManifest(
   value: unknown,
-  expectedMode: LinuxMode,
+  expectedMode: NixWasmMode,
 ): {
   member: string;
   diskBytes: number;
   systemPath: string;
   generation: number;
-  mode: LinuxMode;
+  mode: NixWasmMode;
 } | null {
   if (
     typeof value !== "object" ||

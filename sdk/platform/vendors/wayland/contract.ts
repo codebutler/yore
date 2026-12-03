@@ -42,6 +42,7 @@ export interface WaylandWindow {
 
 /** Worker canvas presentation shared by guest windows and popups. */
 interface WaylandCanvasView {
+  onWheel?(handler: (dx: number, dy: number, x: number, y: number) => void): void;
   scale(): number;
   transfer(width: number, height: number, due: () => void): CanvasWorkerTransfer;
   committed(): void;
@@ -49,10 +50,11 @@ interface WaylandCanvasView {
 
 /** A guest popup above the desktop, with input in desktop coordinates. */
 export interface WaylandPopupView extends WaylandCanvasView {
+  onOutsidePress?(handler: (x: number, y: number) => void): void;
   /** Where it shows, in desktop pixels. */
   place(rect: WaylandRect): void;
   /** Its picture, at the guest buffer's size. */
-  blitPixels(pixels: CanvasPixels): void;
+  blitPixels(pixels: CanvasPixels, x?: number, y?: number): void;
   onPointer(handler: (sample: WaylandPointerSample) => void): void;
   capturePointer(pointerId: number): void;
   releasePointer(pointerId: number): void;
@@ -89,7 +91,7 @@ export interface WaylandSurfaceView extends WaylandCanvasView {
   readonly clientRect: () => WaylandRect;
   readonly backingSize: () => { readonly width: number; readonly height: number };
   readonly setBacking: (width: number, height: number) => void;
-  readonly blitPixels: (pixels: CanvasPixels) => void;
+  readonly blitPixels: (pixels: CanvasPixels, x?: number, y?: number) => void;
   readonly onPointer: (handler: (sample: WaylandPointerSample) => void) => void;
   readonly onKey: (handler: (sample: WaylandKeySample) => void) => void;
   readonly focus: () => void;
@@ -107,7 +109,18 @@ export interface WaylandMountedWindow {
 }
 
 export interface WaylandWindowHost {
+  readonly presentationFrame: (callback: (time: number) => void) => () => void;
+  /**
+   * Whether anybody can see the window: not minimized, hidden, rolled up or
+   * on another desktop. Occlusion by other windows is not counted — only the
+   * compositor can prove a cover opaque, and it withholds a display-paced
+   * surface's frame callbacks for that itself.
+   */
+  readonly isPresented: (window: WaylandWindow) => boolean;
+  /** Calls `fn` whenever `isPresented(window)` may have changed. Returns a stop. */
+  readonly onPresentationChange: (window: WaylandWindow, fn: () => void) => () => void;
   readonly mountToplevel: (options: {
+    readonly app?: "linux";
     readonly instanceKey: string;
     readonly title: string;
     readonly clientDecorated: boolean;

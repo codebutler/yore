@@ -63,6 +63,7 @@ export function createDomWorkerSurface(
   element: HTMLCanvasElement,
   transfer: CanvasWorkerTransfer,
   painter: boolean,
+  presented?: () => boolean,
 ): { offscreen: OffscreenCanvas | null; port: MessagePort | null } {
   const { width, height } = transfer;
   const output = painter && transfer.displayPaced ? element.getContext("bitmaprenderer") : null;
@@ -71,13 +72,18 @@ export function createDomWorkerSurface(
     element.height = height;
     const channel = new MessageChannel();
     receivePainterBitmaps(element, output, channel.port1, invalidateHostedDescendant);
-    registerBrowserWorkerSurface(transfer, new OffscreenCanvas(width, height), channel.port2);
+    registerBrowserWorkerSurface(
+      transfer,
+      new OffscreenCanvas(width, height),
+      channel.port2,
+      presented,
+    );
     return { offscreen: null, port: channel.port1 };
   }
   const canvas = element.transferControlToOffscreen();
   canvas.width = width;
   canvas.height = height;
-  registerCanvasWorkerTransfer(transfer, canvas);
+  registerCanvasWorkerTransfer(transfer, canvas, presented);
   return { offscreen: canvas, port: null };
 }
 
@@ -309,6 +315,9 @@ export class DomCanvasSurface {
           this.#element,
           transfer,
           action.type === "begin-drawing",
+          transfer.displayPaced
+            ? () => hostedDescendantPresentation(this.#element) !== "none"
+            : undefined,
         );
         this.#painterPort = binding.port;
         this.#offscreen = binding.offscreen;

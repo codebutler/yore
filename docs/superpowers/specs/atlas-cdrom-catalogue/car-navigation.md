@@ -51,3 +51,7 @@ Factory and aftermarket navigation discs carry the densest pre-2008 street data 
 | — | BMW | CCC navigation, Middle East | Middle East | S R | | 1 DVD image (85 MB) | | IA [`cd-4912`](https://archive.org/details/cd-4912) ✓ 85 MB | | IA (date unknown) |
 
 The [Blaupunkt media investigation](blaupunkt.md) records the verified inventories, display and traffic readers, dated geographic controls and four edition decisions.
+
+## North American NAVTECH DVDs opened for #2538
+
+North America 2002-1 uses a multi-region SDAL database. The 2003 DaimlerChrysler RB1 DVD uses Alpine APNHALDB map files. Both edition decisions are no build. [Hashes, format checks, TIGER comparisons and inventory](navtech.md)

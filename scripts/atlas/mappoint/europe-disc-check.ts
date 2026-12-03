@@ -18,13 +18,16 @@ export async function checkEuropeDisc(bytes: Uint8Array) {
   const names = regional?.count ?? source.streets?.length;
   const matches = regional?.search("Damrak", 50);
   const hit = search(index, "Damrak", 50, null, null, null, matches).groups[0]?.items[0];
-  const vintage2008 = tigerMeta(meta)?.year === 2008;
-  const lon = vintage2008 ? 4.89816 : 4.89507;
-  const lat = vintage2008 ? 52.37697 : 52.37456;
+  // The representative vertex moves between surveys. Check the street at
+  // Amsterdam Centraal and retain the exact pin for the published 2005 disc.
   if (
     hit?.label !== "Damrak" ||
-    Math.abs(hit.lon - lon) > 0.0001 ||
-    Math.abs(hit.lat - lat) > 0.0001
+    hit.lon < 4.8929 ||
+    hit.lon > 4.899 ||
+    hit.lat < 52.373 ||
+    hit.lat > 52.3775 ||
+    (tigerMeta(meta)?.year === 2005 &&
+      (Math.abs(hit.lon - 4.89507) > 0.0001 || Math.abs(hit.lat - 52.37456) > 0.0001))
   )
     throw new Error("Find missed the Amsterdam Damrak");
   const store = await openStreetStore(files.streets, files.classes);

@@ -5,8 +5,8 @@
 import { addressSections, indexEuropeRanges } from "./europe-ranges.ts";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
-import { modernCells, type Bounds, type ModernRoad } from "./modern.ts";
-import { toLonLat } from "./mad.ts";
+import { modernCells, type Bounds, type ModernRoad, type ModernVersion } from "./modern.ts";
+import { rowWidth97, modernProjection } from "./mad.ts";
 
 type Point = [number, number];
 type Draw = "P" | "S" | "A" | "L" | "O";
@@ -48,7 +48,9 @@ export function* europeRoads(
   town: (t: EuropeTown) => void,
   bbox?: Bounds,
   addresses = true,
+  version: ModernVersion = 0x2711,
 ): Generator<Road> {
+  const project = modernProjection(version);
   const db = new Database(join(work, "seams.sqlite"));
   try {
     const addressRuns = addresses ? indexEuropeRanges(db, dir, bbox) : undefined;
@@ -59,7 +61,7 @@ export function* europeRoads(
     const end = db.prepare("INSERT INTO endpt VALUES (?,?,?,?,?)");
     let id = 0;
     db.run("BEGIN");
-    for (const { cell, place, roads, towns } of modernCells(dir, "EUR", "0809", bbox)) {
+    for (const { cell, place, roads, towns } of modernCells(dir, "EUR", "0809", bbox, version)) {
       // The source has no country key on the geometry. Partition the index
       // geographically to keep common street names in distant towns apart.
       const district = ([lon, lat]: Point) =>
@@ -69,7 +71,7 @@ export function* europeRoads(
       for (const r of roads) {
         const points: Point[] = [];
         for (let i = 0; i < r.xy.length; i += 2)
-          points.push(toLonLat(place, r.xy[i] ?? 0, r.xy[i + 1] ?? 0));
+          points.push(project(place, r.xy[i] ?? 0, r.xy[i + 1] ?? 0));
         const mid = points[Math.floor(points.length / 2)];
         if (!mid || (bbox && !inside(mid, bbox))) continue;
         const names = [
@@ -93,8 +95,13 @@ export function* europeRoads(
         const edges = [0, r.xy.length - 2].flatMap((i, side) => {
           const x = r.xy[i],
             y = r.xy[i + 1];
-          if (x !== 0 && x !== 1023 && y !== 0 && y !== 1023) return [];
-          return [{ side, pos: JSON.stringify(points[i / 2]) }];
+          const point = points[i / 2];
+          if (!point) return [];
+          const width = version === 0x1f46 ? rowWidth97(place, y ?? 0) : 1023;
+          if (x !== 0 && x !== width && y !== 0 && y !== 1023) return [];
+          const pos =
+            version === 0x1f46 ? point.map((v) => v.toFixed(9)).join(",") : JSON.stringify(point);
+          return [{ side, pos }];
         });
         if (!edges.length) {
           yield row;

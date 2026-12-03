@@ -14,18 +14,19 @@ import {
   readTagDirType,
   placeCell,
   toLonLat,
-  toLonLat97,
+  modernProjection,
   type ObjectRow,
   type Part,
   type CellPlace,
   type LabelGroup,
 } from "./mad.ts";
 
+export type ModernVersion = 0x1f46 | 0x2329 | 0x2711;
 export type Bounds = [number, number, number, number];
-// Both formats tile nominally in degrees. In 0x1f46 a row's last encoded x
+// These formats tile nominally in degrees. In 0x1f46 a row's last encoded x
 // is ceil(1023 * cos(latitude)), which toLonLat97 maps to the far cell edge.
 // Its radians-to-degrees arithmetic can round just beyond the nominal edge.
-export function intersectsCell(place: CellPlace, bbox: Bounds, version: 0x1f46 | 0x2711): boolean {
+export function intersectsCell(place: CellPlace, bbox: Bounds, version: ModernVersion): boolean {
   const [x, y] = toLonLat(place, 0, 0);
   const [xx, yy] = toLonLat(place, 1023, 1023);
   const margin = version === 0x1f46 ? 1e-12 : 0; // degrees
@@ -51,7 +52,7 @@ export interface ModernCell {
   towns: { name: string; point: [number, number] }[];
 }
 
-export function openModernStreams(dir: string, prefix: string, version: 0x1f46 | 0x2711 = 0x2711) {
+export function openModernStreams(dir: string, prefix: string, version: ModernVersion = 0x2711) {
   const files = ["CD", "HD"].map((suffix) => {
     const bytes = Bun.mmap(join(dir, prefix + "_" + suffix + ".mad"), { shared: false });
     const directory = readDirectory(bytes.subarray(0, 65536));
@@ -73,10 +74,10 @@ export function* modernCells(
   prefix: string,
   lcid: string,
   bbox?: Bounds,
-  version: 0x1f46 | 0x2711 = 0x2711,
+  version: ModernVersion = 0x2711,
 ): Generator<ModernCell> {
   const stream = openModernStreams(dir, prefix, version);
-  const project = version === 0x1f46 ? toLonLat97 : toLonLat;
+  const project = modernProjection(version);
   function grid(name: string, index: string) {
     const bytes = stream(name);
     const lookup = readLookup(stream(index));

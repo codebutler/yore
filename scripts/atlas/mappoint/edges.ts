@@ -18,7 +18,8 @@ import {
   readLookup,
   readTypes,
   stream,
-  toLonLat,
+  modernProjection,
+  rowWidth97,
 } from "./mad.ts";
 
 const [dir, a, b, c, d, lvArg] = process.argv.slice(2);
@@ -38,6 +39,7 @@ const rd = (o: number, n: number) => {
   return buf;
 };
 const hdd = readDirectory(hd.subarray(0, 0x10000));
+const project = modernProjection(hdd.version);
 const sub = (n: string) => {
   const s = stream(hdd, n);
   return hd.subarray(s.offset, s.offset + s.size);
@@ -76,12 +78,13 @@ for (const cell of cells) {
     for (const i of [0, n - 1]) {
       const x = p.xy[2 * i] ?? 0;
       const y = p.xy[2 * i + 1] ?? 0;
-      const [lon, lat] = toLonLat(place, x, y);
+      const [lon, lat] = project(place, x, y);
       const k = key(lon, lat);
       const s = ends.get(k) ?? new Set<number>();
       s.add(cell);
       ends.set(k, s);
-      if (x === 0 || x === 1023 || y === 0 || y === 1023) edgeEnds.push({ k, cell });
+      const width = hdd.version === 0x1f46 ? rowWidth97(place, y) : 1023;
+      if (x === 0 || x === width || y === 0 || y === 1023) edgeEnds.push({ k, cell });
     }
   }
 }

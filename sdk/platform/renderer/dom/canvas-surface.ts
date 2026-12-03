@@ -1,6 +1,7 @@
 // Renderer-private realization of the Canvas pixel and worker capabilities.
 // Native canvas objects never cross this boundary.
 
+import type { CanvasWorkerTransfer } from "../canvas-values-contract.ts";
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult } from "../types.ts";
 import {
   onRemoteDesktopControlChange,
@@ -38,11 +39,10 @@ const LIVE_ONLY_FRAME_MS = 30;
  * bitmap has become the synchronous drawImage source for its next paint. */
 export function receivePainterBitmaps(
   element: HTMLCanvasElement,
+  output: ImageBitmapRenderingContext,
   port: MessagePort,
   invalidate: (element: HTMLCanvasElement) => void,
 ): void {
-  const output = element.getContext("bitmaprenderer");
-  if (!output) throw new Error("Canvas: bitmap presentation unavailable");
   port.onmessage = ({ data }: MessageEvent<{ bitmap: ImageBitmap }>) => {
     const bitmap = data.bitmap;
     try {
@@ -55,6 +55,30 @@ export function receivePainterBitmaps(
       port.postMessage({ type: "ack" });
     }
   };
+}
+
+/** A missing bitmaprenderer leaves the HTML canvas unclaimed, so it can
+ * still use its transferred placeholder, as raw worker surfaces do. */
+export function bindDomWorkerCanvas(
+  element: HTMLCanvasElement,
+  transfer: CanvasWorkerTransfer,
+  painter: boolean,
+): { offscreen: OffscreenCanvas | null; port: MessagePort | null } {
+  const { width, height } = transfer;
+  const output = painter && transfer.displayPaced ? element.getContext("bitmaprenderer") : null;
+  if (output) {
+    element.width = width;
+    element.height = height;
+    const channel = new MessageChannel();
+    receivePainterBitmaps(element, output, channel.port1, invalidateHostedDescendant);
+    registerBrowserWorkerSurface(transfer, new OffscreenCanvas(width, height), channel.port2);
+    return { offscreen: null, port: channel.port1 };
+  }
+  const canvas = element.transferControlToOffscreen();
+  canvas.width = width;
+  canvas.height = height;
+  registerCanvasWorkerTransfer(transfer, canvas);
+  return { offscreen: canvas, port: null };
 }
 
 export class DomCanvasSurface {
@@ -281,22 +305,13 @@ export class DomCanvasSurface {
           height,
           displayPaced: hostsEnabled(),
         };
-        if (action.type === "begin-drawing" && transfer.displayPaced) {
-          // A worker's commit can precede publication of its placeholder canvas
-          // by more than a display frame. Give the host the completed bitmap
-          // itself so its last invalidation always samples the new picture.
-          this.#setBacking(width, height);
-          const channel = new MessageChannel();
-          this.#painterPort = channel.port1;
-          receivePainterBitmaps(this.#element, channel.port1, invalidateHostedDescendant);
-          registerBrowserWorkerSurface(transfer, new OffscreenCanvas(width, height), channel.port2);
-        } else {
-          const canvas = this.#element.transferControlToOffscreen();
-          canvas.width = width;
-          canvas.height = height;
-          this.#offscreen = canvas;
-          registerCanvasWorkerTransfer(transfer, canvas);
-        }
+        const binding = bindDomWorkerCanvas(
+          this.#element,
+          transfer,
+          action.type === "begin-drawing",
+        );
+        this.#painterPort = binding.port;
+        this.#offscreen = binding.offscreen;
         this.#workerOwned = true;
         return action.type === "begin-drawing"
           ? { type: "canvas-drawing", target: transfer }

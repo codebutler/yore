@@ -1,7 +1,7 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { CanvasBackingCommittedError } from "../canvas-surface-contract.ts";
-import { DomCanvasSurface, receivePainterBitmaps } from "./canvas-surface.ts";
+import { bindDomWorkerCanvas, DomCanvasSurface, receivePainterBitmaps } from "./canvas-surface.ts";
 import { setRemoteDesktopControlActive } from "../../desktop-remote-input.ts";
 
 test("remote control releases DOM pointer lock and refuses new host capture", () => {
@@ -128,7 +128,12 @@ test("a final painter bitmap arriving after the host sampled triggers a fresh sa
     }),
   };
   try {
-    receivePainterBitmaps(canvas as unknown as HTMLCanvasElement, port.port1, sample);
+    receivePainterBitmaps(
+      canvas as unknown as HTMLCanvasElement,
+      canvas.getContext() as unknown as ImageBitmapRenderingContext,
+      port.port1,
+      sample,
+    );
     sample(); // The host painted while the last worker bitmap was still in transit.
     const bitmap = { width: 3, height: 2, frame: "roads", close() {} };
     port.port1.dispatchEvent(new MessageEvent("message", { data: { bitmap } }));
@@ -138,4 +143,23 @@ test("a final painter bitmap arriving after the host sampled triggers a fresh sa
     port.port1.close();
     port.port2.close();
   }
+});
+
+test("a hosted painter without bitmaprenderer keeps the transferred placeholder", () => {
+  const offscreen = { width: 0, height: 0 };
+  const element = {
+    getContext: (kind: string) => {
+      expect(kind).toBe("bitmaprenderer");
+      return null;
+    },
+    transferControlToOffscreen: () => offscreen,
+  };
+  const binding = bindDomWorkerCanvas(
+    element as unknown as HTMLCanvasElement,
+    { type: "canvas-worker-transfer", width: 40, height: 30, displayPaced: true },
+    true,
+  );
+  expect(binding.port).toBeNull();
+  expect(binding.offscreen).toBe(offscreen as unknown as OffscreenCanvas);
+  expect(offscreen).toEqual({ width: 40, height: 30 });
 });

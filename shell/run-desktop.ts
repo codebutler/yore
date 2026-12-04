@@ -1,3 +1,4 @@
+import type { HomeSeedScope } from "./system-defaults.ts";
 // The desktop session every host runs once its runtime is built: log on,
 // start the desktop behind the curtain, reveal it, then the steps that wait
 // for a revealed desktop (UI sounds, an invite link the desktop was opened
@@ -23,7 +24,7 @@ export interface DesktopSessionOwner extends DesktopBootOptions {
 }
 
 export interface RunDesktopOptions {
-  readonly homeSeedScope?: import("./system-defaults.ts").HomeSeedScope;
+  readonly homeSeedScope?: HomeSeedScope;
   /** Log on as this user (a native launch argument). */
   readonly user?: string;
   /** The last session logged off, so the Log On panel shows. */

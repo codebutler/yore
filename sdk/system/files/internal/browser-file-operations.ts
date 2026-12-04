@@ -51,7 +51,7 @@ export { FileWatch, type WatchOptions } from "./file-watch.ts";
 export { appFolderIcon };
 export const TRASH = "/Home/Trash";
 /** The /Home store used by the VFS and the package installer. */
-const home = await openBrowserHome(globalThis.navigator?.storage);
+const home = await openBrowserHome(globalThis.navigator.storage);
 export const browserHomeSeedScope = home?.scope ?? "legacy";
 export const browserUserFs = home ? await createBrowserTreeUserFs(home.root) : userFS;
 export const browserFileSystem = createVfsInstance({

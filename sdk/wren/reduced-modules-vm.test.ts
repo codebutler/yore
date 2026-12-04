@@ -13,12 +13,16 @@ interface Step {
   readonly out: string;
   readonly errors: readonly string[];
 }
+type Run = "main" | "worker" | "briefMain" | "briefWorker";
 interface Report {
   readonly carried: readonly string[];
+  readonly brief: readonly string[];
   readonly sliderClass: string | null;
   readonly sliderFamily: string | null;
   readonly main: Readonly<Record<string, Step>>;
   readonly worker: Readonly<Record<string, Step>>;
+  readonly briefMain: Readonly<Record<string, Step>>;
+  readonly briefWorker: Readonly<Record<string, Step>>;
 }
 
 const child = Bun.spawn(
@@ -41,7 +45,7 @@ test("the realm ran to the end", () => {
 });
 
 const report = (): Report => JSON.parse(stdout) as Report;
-const step = (thread: "main" | "worker", name: string): Step => {
+const step = (thread: Run, name: string): Step => {
   const found = report()[thread][name];
   if (!found) throw new Error(`no ${name} step on ${thread}`);
   return found;
@@ -54,7 +58,41 @@ test("the uncarried subclass's family is registered, so the downgrade is not vac
   expect(report().sliderFamily).toBe("Slider");
 });
 
+// The brief's set, exactly: two generated modules, no closure.
+for (const [thread, run] of [
+  ["main", "briefMain"],
+  ["worker", "briefWorker"],
+] as const) {
+  test(`${thread}, std/color and system/program: a carried module imports`, () => {
+    expect(report().brief).toEqual(["std/color", "system/program"]);
+    expect(step(run, "color")).toEqual({ rc: 0, out: "Color\n", errors: [] });
+  });
+
+  test(`${thread}, std/color and system/program: system/files is refused at its import`, () => {
+    const { rc, errors } = step(run, "files");
+    expect(rc).toBe(2);
+    expect(errors[0]).toBe("system/files is not available in a standalone app");
+    // A bare import runs the module too, so it is refused the same way.
+    expect(step(run, "bare").errors[0]).toBe("system/dialog is not available in a standalone app");
+  });
+
+  test(`${thread}, std/color and system/program: Runtime.modules`, () => {
+    const expected = [...report().brief, ...Object.keys(STDLIB_MODULE_FILES)].sort();
+    expect(step(run, "modules")).toEqual({ rc: 0, out: `${expected.join(",")}\n`, errors: [] });
+  });
+}
+
 for (const thread of ["main", "worker"] as const) {
+  test(`${thread}: a class arriving before any import loads its carried module`, () => {
+    // SplitView.paneA (gui/toolkit, carried) is typed Widget; the pane is a
+    // Slider (gui/values, not carried), and arrives as a Widget.
+    expect(step(thread, "lazy")).toEqual({
+      rc: 0,
+      out: "SplitView\nWidget\ntrue\n",
+      errors: [],
+    });
+  });
+
   test(`${thread}: a carried module imports`, () => {
     expect(step(thread, "color")).toEqual({ rc: 0, out: "Color\n", errors: [] });
   });

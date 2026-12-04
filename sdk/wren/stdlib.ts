@@ -125,10 +125,9 @@ export async function loadStdlibSource(modules?: readonly string[]): Promise<str
   return source;
 }
 
-/** The modules a stdlib VM may import, by name. With `modules`, a generated
- *  module the set does not carry (and "apps") is a module that aborts its
- *  importer with the standalone message, so the program hears why at the
- *  `import`; an unknown name still gets Wren's own error. */
+/** The modules a stdlib VM may import, by name. With `modules`, only the
+ *  carried generated modules and the hand-written ones: an import of any
+ *  other finds no module, and `standaloneErrors` says why. */
 export async function loadStdlibModules(
   modules?: readonly string[],
 ): Promise<Record<string, string>> {
@@ -137,13 +136,8 @@ export async function loadStdlibModules(
   const cached = cachedModules.get(key);
   if (cached) return modules ? cached : withAppsModule(cached);
   const out: Record<string, string> = {};
-  const carried = new Set(generated.map((m) => m.path));
-  for (const m of GENERATED_MODULES)
-    out[m.path] = carried.has(m.path)
-      ? emitWrenModule(m.descriptors, m.path)
-      : refusalModule(m.path);
+  for (const m of generated) out[m.path] = emitWrenModule(m.descriptors, m.path);
   for (const [name, file] of Object.entries(STDLIB_MODULE_FILES)) out[name] = await fetchText(file);
-  if (modules) out[APPS_MODULE] = refusalModule(APPS_MODULE);
   if (bindingsDebug())
     for (const [name, source] of Object.entries(out))
       console.debug(`[wren-bindings] module "${name}"\n${debugDump(source)}`);
@@ -151,23 +145,26 @@ export async function loadStdlibModules(
   return modules ? out : withAppsModule(out);
 }
 
-/** A module whose body aborts its importer: `import` runs it in the
- *  importer's fiber. */
-const refusalModule = (name: string) => `Fiber.abort(${JSON.stringify(notCarried(name))})\n`;
-
-/** A carried set's runtime error messages, as its program should read them.
- *  The VM keeps a module whose body aborted, so a second `import` of a
- *  refused module does not run it again: it says the module has no such
- *  variable. That is said as the first import said it. */
-export function standaloneErrors(modules: readonly string[]): (message: string) => string {
+/** A carried set's runtime error messages, as its program should read them:
+ *  Wren's "Could not load module" for a module the desktop library has (a
+ *  generated one, or "apps") but the set does not carry says it is not
+ *  available in a standalone app. Wren keeps no module that failed to load,
+ *  so every later import of it, bare or not, says so again. `embedded`
+ *  names the embedder's own modules (`VMOptions.modules`), which are never
+ *  the library's. */
+export function standaloneErrors(
+  modules: readonly string[],
+  embedded: readonly string[] = [],
+): (message: string) => string {
   const carried = new Set<string>(carriedGenerated(modules).map((m) => m.path));
+  const own = new Set(embedded);
   const refused = new Set(
-    [...GENERATED_MODULES.map((m) => m.path), APPS_MODULE].filter((name) => !carried.has(name)),
+    [...GENERATED_MODULES.map((m) => m.path), APPS_MODULE].filter(
+      (name) => !carried.has(name) && !own.has(name),
+    ),
   );
   return (message) => {
-    const module = /^Could not find a variable named '[^']*' in module '([^']*)'\.$/.exec(
-      message,
-    )?.[1];
+    const module = /^Could not load module '([^']*)'\.$/.exec(message)?.[1];
     return module !== undefined && refused.has(module) ? notCarried(module) : message;
   };
 }

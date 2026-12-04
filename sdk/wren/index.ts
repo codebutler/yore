@@ -173,8 +173,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   // arrive while it is still Infinity, so all of them read as library lines.
   let offset = Infinity;
   const onError = opts.onError ?? (() => {});
-  // A packaged program's: a refused module's second import says why too.
-  const said = stdlib && source?.modules ? stdlib.standaloneErrors(source.modules) : null;
+  // A packaged program's: an import of a module it does not carry says why.
+  const said =
+    stdlib && source?.modules
+      ? stdlib.standaloneErrors(source.modules, Object.keys(opts.modules ?? {}))
+      : null;
   // A hot swap's own error records go back to its caller, not to onError.
   let captured: SwapErrorRecord[] | null = null;
   /** What the evaluateValue in flight reported (VALUE_CALL, VALUE_ERROR_CALL). */

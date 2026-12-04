@@ -16,6 +16,7 @@ import {
   DESKTOP_OWN_REFUSED,
   loadStdlibModules,
   loadStdlibSource,
+  standaloneErrors,
   stdlibBindings,
   stdlibModuleNames,
 } from "./stdlib.ts";
@@ -503,14 +504,9 @@ describe("carried modules", () => {
     expect(() => stdlibModuleNames(["std/colour"])).toThrow('No Wren module "std/colour"');
   });
 
-  test("an uncarried known module is served as the standalone refusal", async () => {
+  test("a carried set serves only its modules", async () => {
     const modules = await loadStdlibModules(carried);
-    for (const name of [...carried, ...handWritten]) expect(modules[name]).toBeString();
-    expect(modules["system/files"]).toBe(
-      'Fiber.abort("system/files is not available in a standalone app")\n',
-    );
-    expect(modules[APPS_MODULE]).toBe('Fiber.abort("apps is not available in a standalone app")\n');
-    expect(Object.hasOwn(modules, "nowhere")).toBe(false);
+    expect(Object.keys(modules).sort()).toEqual([...carried, ...handWritten].sort());
     // The full library is still served whole.
     const full = await loadStdlibModules();
     expect(full["system/files"]).toContain("class Files");
@@ -518,10 +514,23 @@ describe("carried modules", () => {
     // A set of hand-written modules only carries no generated one: it is
     // not the full library, whichever was asked for first.
     const none = await loadStdlibModules(["std/signal"]);
-    expect(none["std/color"]).toBe(
-      'Fiber.abort("std/color is not available in a standalone app")\n',
-    );
+    expect(Object.keys(none).sort()).toEqual([...handWritten].sort());
     expect(await loadStdlibSource(["std/signal"])).not.toContain('import "std/color"');
+  });
+
+  test("a refused module's load error is the standalone message", () => {
+    const said = standaloneErrors(carried, ["mine"]);
+    expect(said("Could not load module 'system/files'.")).toBe(
+      "system/files is not available in a standalone app",
+    );
+    expect(said("Could not load module 'apps'.")).toBe("apps is not available in a standalone app");
+    // Wren's own words for a path nothing knows, and for what is carried.
+    expect(said("Could not load module 'nowhere'.")).toBe("Could not load module 'nowhere'.");
+    expect(said("Could not load module 'std/color'.")).toBe("Could not load module 'std/color'.");
+    // An embedder's own module is the embedder's, whatever its name.
+    expect(
+      standaloneErrors(carried, ["system/files"])("Could not load module 'system/files'."),
+    ).toBe("Could not load module 'system/files'.");
   });
 
   test("a carried set's bootstrap lists and loads only carried classes", async () => {

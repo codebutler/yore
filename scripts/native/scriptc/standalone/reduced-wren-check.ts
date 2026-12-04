@@ -152,6 +152,7 @@ const runBrief = async (thread: "main" | "worker") => {
       files: await step('import "system/files" for Files\nSystem.print(Files)'),
       bare: await step('import "system/dialog"'),
       bareAgain: await step('import "system/dialog"'),
+      forAfterBare: await step('import "system/dialog" for Dialog\nSystem.print(Dialog)'),
       modules: await step('System.print(Runtime.modules.join(","))'),
     };
   } finally {

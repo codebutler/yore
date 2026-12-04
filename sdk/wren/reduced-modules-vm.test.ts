@@ -72,8 +72,13 @@ for (const [thread, run] of [
     const { rc, errors } = step(run, "files");
     expect(rc).toBe(2);
     expect(errors[0]).toBe("system/files is not available in a standalone app");
-    // A bare import runs the module too, so it is refused the same way.
-    expect(step(run, "bare").errors[0]).toBe("system/dialog is not available in a standalone app");
+    // A bare import is refused the same way, and so is every later import,
+    // bare or not: a refused module is never loaded.
+    for (const name of ["bare", "bareAgain", "forAfterBare"]) {
+      const again = step(run, name);
+      expect(again.rc).toBe(2);
+      expect(again.errors[0]).toBe("system/dialog is not available in a standalone app");
+    }
   });
 
   test(`${thread}, std/color and system/program: Runtime.modules`, () => {

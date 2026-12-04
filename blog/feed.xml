@@ -280,6 +280,22 @@
     <content type="text/markdown" src="2026-12-01-gecko-on-disc.md"/>
   </entry>
   <entry>
+    <title>Every sticky is a pad: tearing sheets off a note</title>
+    <id>2026-12-01-tear-off-stickies</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-tear-off-stickies.md"/>
+    <published>2026-12-01T19:57:15Z</published>
+    <updated>2026-12-01T19:57:15Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="stickies"/>
+    <category term="toolkit"/>
+    <category term="canvas"/>
+    <category term="painter"/>
+    <category term="interaction"/>
+    <summary>Stickies grew a dog-eared corner. Drag it and the page folds back after the pointer; pull far enough and the sheet tears off into a sticky of its own, leaving the note behind as a blank pad. A flat fold, a canvas that takes no presses, and four bugs a single screenshot would have hidden.</summary>
+    <link rel="related" href="Claude Code session 7b62200c-387f-46a3-91b6-abe0546fbb23 (Paseo workspace 25nhaapq)" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-tear-off-stickies.md"/>
+  </entry>
+  <entry>
     <title>Files that die when you rename them</title>
     <id>2026-12-01-files-that-die-when-renamed</id>
     <link rel="alternate" type="text/markdown" href="2026-12-01-files-that-die-when-renamed.md"/>
@@ -294,6 +310,23 @@
     <summary>The first slice of YoreFS on a real file tree: a storage adapter that keeps names and bytes in a literal tree and everything else in a metadata store, shaped by two surprises from a ten-minute Chrome probe and checked by killing the store at every mutation point.</summary>
     <link rel="related" href="paseo://agent/82bab8bc-fde9-48b9-ba4a-45ff16149abd" title="Session"/>
     <content type="text/markdown" src="2026-12-01-files-that-die-when-renamed.md"/>
+  </entry>
+  <entry>
+    <title>Sliding the map without a seam</title>
+    <id>2026-12-01-sliding-the-map-without-seams</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-01-sliding-the-map-without-seams.md"/>
+    <published>2026-12-01T17:20:00Z</published>
+    <updated>2026-12-01T17:20:00Z</updated>
+    <category term="atlas"/>
+    <category term="drawing"/>
+    <category term="performance"/>
+    <category term="skia"/>
+    <category term="gpu"/>
+    <category term="measurement"/>
+    <summary>Atlas now draws the slow part of the map (water, land, overlays, roads) once into an offscreen layer and copies it on every pan frame, drawing the next layer a few milliseconds a frame in the background. The primitive, Painter.beginLayer/drawLayer, is generic and realized by every renderer. The hard part was the requirement that nothing shows: a copy and a fresh picture of the same view had to match. They now match to the pixel for every fractional step, and to a few isolated antialiasing pixels after long pans, but getting there took 32-bit floats, a world grid, line clipping and a pre-existing culling bug.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2610" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-12-01-sliding-the-map-without-seams.md"/>
   </entry>
   <entry>
     <title>The year the Tōkaidō line appears</title>

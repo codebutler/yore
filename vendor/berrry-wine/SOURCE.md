@@ -11,7 +11,7 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `9ea474d505f0ba02b12bb5ba71297c1d3ca5cf2f` (2026-12-04).
+- **Vendored snapshot:** fork commit `60f70ffbb5f1a655e8b2112f930981cc9c320d8f` (2026-12-04).
 - **Since the previous pin (`c28fcdc3`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
@@ -30,6 +30,9 @@ audio, threading and network imports.
     sheet) now delivers WM_PAINT to windows with guest procedures instead of
     dropping it. AIM's buddy-list controls stayed blank behind and after its
     New User Wizard.
+  - Scalable text keeps strokes narrower than a pixel: the hinted glyph box
+    no longer rounds to empty, so Arial, Small Fonts and Verdana keep their
+    i and l below 10 pixels.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
     pc's replacement in `apps/wine/worker/guest-main.ts` records none, since

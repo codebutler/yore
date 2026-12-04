@@ -224,10 +224,18 @@ the modal-pump fix; pc vendors that commit.
 
 Some honest caveats:
 
-- **Two pieces of the buddy list are still wrong.** The Online / List Setup
-  tab strip above the list is still blank, and AIM's small font drops its
-  narrow glyphs ("Prces de ayed at east 15 m nutes"). Neither has been looked
-  at yet.
+- **The tab strip is still blank, and why is known.** AIM's small captions
+  read "Prces de ayed at east 15 m nutes": at 8 and 9 pixels Liberation Sans
+  (Arial's stand-in) leaves the stems of i and l unsnapped, about 0.7 pixel
+  wide, and the hinted glyph box rounded both edges to the nearest pixel
+  (0.53..1.23 became 1..1), so the glyph had no bitmap at all. Keeping the
+  floor and ceiling when rounding empties the box fixed it. The Online / List
+  Setup tab strip is a different story: `oscarui.dll` creates its controls
+  inside a `WH_CALLWNDPROC` hook that attaches each control's object when it
+  sees `WM_NCCREATE`, and Win32 `SetWindowsHookExA` in the emulator only
+  supports `WH_KEYBOARD`, `WH_GETMESSAGE` and `WH_CBT`. The hook install
+  fails, AIM ignores the failure, and the tab control answers everything,
+  `WM_PAINT` included, with `DefWindowProc`.
 
 - **The window table shrank.** Upstream now keeps each window's update region
   inline, about 3.3 KB a slot, and at the fork's 4,096 windows the memory map

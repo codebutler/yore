@@ -23,6 +23,7 @@ export interface DesktopSessionOwner extends DesktopBootOptions {
 }
 
 export interface RunDesktopOptions {
+  readonly homeSeedScope?: import("./system-defaults.ts").HomeSeedScope;
   /** Log on as this user (a native launch argument). */
   readonly user?: string;
   /** The last session logged off, so the Log On panel shows. */
@@ -47,7 +48,7 @@ export async function runDesktop(
     throw error;
   }
   if (signal?.aborted) return;
-  const desktop = await startDesktop(owner, reportBootProgress);
+  const desktop = await startDesktop(owner, reportBootProgress, options.homeSeedScope);
   await owner.ownShell(desktop.dispose);
   if (signal?.aborted) return;
   if (options.bootRevealed) await untilStopped(options.bootRevealed, signal);

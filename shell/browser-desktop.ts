@@ -3,13 +3,13 @@ import {
   revealBrowserDesktopWhenFontsReady,
 } from "./bootstrap-host.ts";
 import "./bootstrap-preferences.ts";
-import { resetBrowserDatabases } from "../sdk/platform/browser-session-reset.ts";
+import { resetBrowserProfileStorage } from "../sdk/platform/browser-session-reset.ts";
 import { bindSessionHost, createSessionHost } from "../sdk/platform/session.ts";
 import { browserPageHost } from "../sdk/platform/browser-page-host.ts";
 import { browserStorage } from "../sdk/platform/browser-storage.ts";
 import "./bootstrap-storage.ts";
 import "./bootstrap-mono-font.ts";
-import "./bootstrap-files.ts";
+import { browserHomeSeedScope } from "./bootstrap-files.ts";
 import "./bootstrap-identity.ts";
 import "./bootstrap-pdf.ts";
 import "./bootstrap-thumbnails.ts";
@@ -46,7 +46,7 @@ const releaseSession = bindSessionHost(
       return desktopUi.dispose();
     },
     async reset() {
-      await resetBrowserDatabases();
+      await resetBrowserProfileStorage(navigator.storage);
       browserStorage.local.clear();
       browserStorage.session.clear();
     },
@@ -100,7 +100,11 @@ export async function boot(signal?: AbortSignal) {
     // Gate the system on login: show the boot session (mobile warning + login),
     // THEN build the desktop behind the still-up curtain, THEN reveal it. Invite-
     // link routing runs only after the user has logged in and the system is up.
-    await runDesktop(desktopUi, { bootRevealed: windowsRevealed, signal });
+    await runDesktop(desktopUi, {
+      bootRevealed: windowsRevealed,
+      signal,
+      homeSeedScope: browserHomeSeedScope,
+    });
   } catch (error) {
     releaseSession();
     try {

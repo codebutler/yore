@@ -46,13 +46,14 @@ import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app
 import * as tray from "../../sdk/system/tray.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { buildStickyBody } from "./view.ts";
+import { buildStickyBody, type TearOff } from "./view.ts";
 import {
   stickiesDir,
   createStickyFile,
   DEFAULT_W,
   DEFAULT_H,
   SAVE_DEBOUNCE_MS,
+  TITLEBAR_H,
   PLACEMENT_BASE_X,
   PLACEMENT_BASE_Y,
   COLORS,
@@ -560,7 +561,7 @@ export function create() {
             ? undefined
             : (at) => {
                 const entry = entryOf(win);
-                if (entry) void track(tearOff(entry, at));
+                return entry ? tearOff(entry, at) : null;
               },
           mobileCard: mobileCardLabel
             ? {
@@ -634,8 +635,32 @@ export function create() {
   // The sheet you wrote on comes away where it was dropped, as a sticky of
   // its own; this sticky stays behind as the pad, a fresh blank sheet of
   // the same colour. Its old text stays in the file's Version History.
-  async function tearOff(entry: StickyEntry, at: { x: number; y: number }): Promise<void> {
-    if (!isWritablePath(entry.path) || isQuitting()) return;
+  // Where the torn sheet will land is decided at once, so the view can fly
+  // the sheet there; the files are written once it has landed, so that
+  // work does not stall the flight.
+  function tearOff(entry: StickyEntry, at: { x: number; y: number }): TearOff | null {
+    if (!isWritablePath(entry.path) || isQuitting()) return null;
+    const geom = readGeom(entry.win);
+    const w = geom?.w ?? DEFAULT_W;
+    const h = geom?.h ?? DEFAULT_H;
+    // Centred on where it was let go, kept on the desktop.
+    const area = windowWorkArea();
+    const clamp = (v: number, lo: number, hi: number) =>
+      Math.max(lo, Math.min(v, Math.max(lo, hi)));
+    const x = snap(clamp(at.x - w / 2, area.left, area.left + area.width - w));
+    const y = snap(clamp(at.y - h / 2, area.top, area.top + area.height - h));
+    // The new note opens with the focus: its frame is the full rect, a
+    // one-pixel border around the titlebar and the body.
+    return {
+      body: { x: x + 1, y: y + TITLEBAR_H + 1, w: w - 2, h: h - TITLEBAR_H - 1 },
+      land: () => track(finishTearOff(entry, { x, y, w, h })),
+    };
+  }
+
+  async function finishTearOff(
+    entry: StickyEntry,
+    place: { x: number; y: number; w: number; h: number },
+  ): Promise<void> {
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
@@ -652,27 +677,18 @@ export function create() {
         console.warn("[stickies] tear-off checkpoint failed:", e);
       });
     }
-    const geom = readGeom(entry.win);
-    const w = geom?.w ?? DEFAULT_W;
-    const h = geom?.h ?? DEFAULT_H;
-    // Centred on where it was let go, kept on the desktop.
-    const area = windowWorkArea();
-    const clamp = (v: number, lo: number, hi: number) =>
-      Math.max(lo, Math.min(v, Math.max(lo, hi)));
-    const x = clamp(at.x - w / 2, area.left, area.left + area.width - w);
-    const y = clamp(at.y - h / 2, area.top, area.top + area.height - h);
     // A note's own name goes with its writing; the pad takes a fresh one.
     const name = pathLabel(entry.path);
     const named = !/^Sticky \d+$/.test(name);
     if (named) await vfsRenameById(entry.id, { name: await nextStickyName() });
     if (isQuitting()) return;
-    const path = await createStickyFile({ x: snap(x), y: snap(y) }, STICKIES_DIR_ICON, {
+    const path = await createStickyFile({ x: place.x, y: place.y }, STICKIES_DIR_ICON, {
       name: named ? name : undefined,
       body: text,
       color: normalizeColor(entry.colorId),
       pinned: isPinned(entry.win),
-      w,
-      h,
+      w: place.w,
+      h: place.h,
     });
     if (isQuitting()) return;
     entry.body.handle.setValue("");

@@ -150,6 +150,23 @@ the corner springs back or the sheet tears off.
 
 ![Pulling the sheet past the note's bottom edge, then the torn sheet on the desktop and the unfocused pad with no corner](assets/2026-12-01-tear-off-stickies/outside.png)
 
+The torn sheet also needed to turn over: while you pull, you see its back,
+but the note it becomes shows its front. Once the sheet comes away it is
+rigid, so the whole page is the page mirrored across the fold line. Blending
+that mirror's matrix toward the new note's rectangle passes through a matrix
+of determinant zero, where the sheet narrows to a line along the fold. That
+is the turn-over, with no 3D maths: the back is drawn while the determinant
+is negative, and the ruled front with the note's writing once it is positive.
+The first version stalled. The sheet hung for a second, then popped, because
+the files were written and the new window mounted while the animation's
+timer was trying to run. Now the sheet flies first and the files are written
+once it has landed. The layer holds the landed sheet until the new window
+has faded in under it.
+
+[Video: peel, spring back, tear off, flip](assets/2026-12-01-tear-off-stickies/tear-off.mp4)
+
+<video controls src="assets/2026-12-01-tear-off-stickies/tear-off.mp4"></video>
+
 ## Lessons
 
 - **Measure the widget before redesigning its look.** "The dog-ear is too

@@ -1,3 +1,7 @@
+export { UnsupportedJspiError } from "../platform/vendors/unkernel/protocol.ts";
+export { DebianImageUnavailableError } from "../system/packages/internal/linux-debian-channel.ts";
+export type { LinuxEngineChoice } from "./linux/internal/mode.ts";
+import { createUnkernelService } from "./linux/internal/unkernel-service.ts";
 // kernel-service.js — the singleton linux-wasm kernel behind the Linux app
 // (ticket #74, docs/linux.md §13.1). ONE kernel boots and stays resident as a
 // background service (tray icon; survives all windows closing — booting is
@@ -31,7 +35,13 @@ import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
 import { ensureLinuxImage } from "../system/packages/internal/linux-channel.ts";
 import { readLocalStorage } from "../platform/storage.ts";
-import type { LinuxMode } from "./linux/internal/mode.ts";
+import {
+  selectLinuxService,
+  type LinuxKernelService,
+  type LinuxActivity,
+} from "./linux/internal/service.ts";
+export type { LinuxKernelService } from "./linux/internal/service.ts";
+import type { LinuxEngineChoice, NixWasmMode } from "./linux/internal/mode.ts";
 import { lastGuestStatusLine } from "./linux/internal/boot-progress.ts";
 import { liveWriteSizes } from "../system/files/internal/open-write.ts";
 import { ninePVfs } from "../system/files/internal/ninep-vfs.ts";
@@ -124,39 +134,38 @@ interface NixConsoleSession {
 }
 
 export type LinuxBootProgress =
-  | { stage: "preparing"; mode: LinuxMode }
+  | { stage: "preparing"; mode: LinuxEngineChoice }
   | {
       stage: "restoring";
-      mode: LinuxMode;
+      mode: LinuxEngineChoice;
       installed: boolean;
       written?: number;
       total?: number;
     }
-  | { stage: "starting"; mode: LinuxMode; installed: boolean }
+  | { stage: "starting"; mode: LinuxEngineChoice; installed: boolean }
   | {
       stage: "installing";
-      mode: LinuxMode;
+      mode: LinuxEngineChoice;
       written?: number;
       total?: number;
       detail?: string;
       file?: string;
       copying?: boolean;
     }
-  | { stage: "saving"; mode: LinuxMode; written?: number; total?: number }
-  | { stage: "ready"; mode: LinuxMode }
-  | { stage: "error"; mode: LinuxMode; message: string };
+  | { stage: "saving"; mode: LinuxEngineChoice; written?: number; total?: number }
+  | { stage: "ready"; mode: LinuxEngineChoice }
+  | { stage: "error"; mode: LinuxEngineChoice; message: string };
 
 /**
- * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => LinuxMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
+ * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => NixWasmMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
  */
-export function createKernelService(
-  opts: {
-    vfs?: typeof vfs & { mount: typeof mountBackend };
-    ctl?: CtlSeams;
-    mode?: () => LinuxMode;
-    onBootProgress?: (progress: LinuxBootProgress) => void;
-  } = {},
-) {
+export interface KernelServiceOptions {
+  vfs?: typeof vfs & { mount: typeof mountBackend };
+  ctl?: CtlSeams;
+  mode?: () => NixWasmMode;
+  onBootProgress?: (progress: LinuxBootProgress) => void;
+}
+export function createKernelService(opts: KernelServiceOptions = {}) {
   let handle: NixSystemHandle | null = null;
   // nix-wasm#10 option 3 (#66, nix-wasm#60 Phase 2): the /Ctl desktop-control
   // bridge rides AF_VSOCK (virtio-vsock) — the standard host↔guest socket. The
@@ -201,7 +210,7 @@ export function createKernelService(
   // #177: one persistent state disk, guarded across tabs. saveDisk() returns
   // incremental CBHD frames; linux-store appends them as a durable journal.
   let stateLock: ResourceLock | null = null;
-  let activeMode: LinuxMode | null = null;
+  let activeMode: NixWasmMode | null = null;
   let stateDiskBytes = DEFAULT_STATE_DISK_BYTES;
   // True after a compatible guest boot export is observed. Disk progress is
   // persisted before this flips; installed metadata is committed only after
@@ -263,7 +272,7 @@ export function createKernelService(
     return path.includes(`${linuxRoot()}/boot/`);
   }
 
-  async function reportInstallingProgress(mode: LinuxMode) {
+  async function reportInstallingProgress(mode: NixWasmMode) {
     const progress = await guestBootExportProgress(
       bootExportExpected ?? undefined,
       undefined,
@@ -307,12 +316,7 @@ export function createKernelService(
   // bytes, from the closure store's lazy blob fetch) then 'preparing' (the opaque
   // stream+compile tail, closed by the host's on_module_cached). null = idle.
   /** @type {{ tool: string, loaded: number, total: number, phase: 'download'|'preparing' } | null} */
-  let activity: {
-    tool: string;
-    loaded: number;
-    total: number;
-    phase: "download" | "preparing";
-  } | null = null;
+  let activity: LinuxActivity = null;
   /** @type {Set<(a: typeof activity) => void>} */
   const activityListeners: Set<(a: typeof activity) => void> = new Set();
   const emitActivity = () => {
@@ -1189,6 +1193,28 @@ export function createKernelService(
     hasFreeConsole,
     onActivity,
     ensureWaylandProxy,
+    applicationsDir: () => "/Linux/run/current-system/sw/share/applications",
     launchGuestApp,
   };
+}
+
+export function createLinuxService(
+  opts: KernelServiceOptions & { engine: () => LinuxEngineChoice },
+): LinuxKernelService {
+  return selectLinuxService(opts.engine, (choice) => {
+    if (choice === "debian") return createUnkernelService(opts);
+    const kernel = createKernelService({
+      ...opts,
+      mode: () => choice,
+    });
+    return {
+      ...kernel,
+      ensureBooted: async () => {
+        await kernel.ensureBooted();
+      },
+      openConsole: () => kernel.openConsole(),
+      reset: ({ deleteHome }) => kernel.resetLinux({ keepHome: !deleteHome }),
+      rollback: async () => ({ generation: (await kernel.rollbackLinux()).generation }),
+    };
+  });
 }

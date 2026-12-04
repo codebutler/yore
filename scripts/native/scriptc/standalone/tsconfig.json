@@ -7,6 +7,9 @@
     "wren.ts",
     "wren-worker.ts",
     "../../../../sdk/platform/native/real-files.ts",
+    "../../../../sdk/platform/native/real-file-attributes.ts",
+    "../../../../sdk/platform/native/real-file-attributes-core.ts",
+    "../../../../sdk/platform/native/real-file-holds.ts",
     "../../../../sdk/platform/native/macos/inode-path.ts"
   ],
   "compilerOptions": {

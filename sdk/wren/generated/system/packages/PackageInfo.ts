@@ -23,16 +23,17 @@ export const PackageInfo = defineValue("PackageInfo", {
     owner: t.optional(t.string),
     ownerTitle: t.string,
     running: t.bool,
+    removalNote: t.optional(t.string),
   },
   fieldDocs: {
     id: "Its id (what `install`, `remove` and `ensureDisc` take).",
     title: "Its name.",
     icon: "Its glyph (a `px-` icon name).",
-    kind: '"disc" (a mounted image) or "files" (cached files).',
+    kind: '"disc" (a mounted image), "files" (cached files) or "remote-image" (a system image read in place from its host, cached as it is read).',
     bytes: "How much it downloads, in bytes (0 when unknown).",
     version: "The version the catalog offers.",
     state:
-      '"missing", "current", "stale" (an update is available) or "unavailable" (this desktop cannot install it; `unavailableReason` says why).',
+      '"missing", "current", "stale" (an update is available), "partial" (some of a remote image is cached here, not all of it) or "unavailable" (this desktop cannot install it; `unavailableReason` says why).',
     unavailableReason: 'Why an "unavailable" package cannot be installed here, else null.',
     published:
       'Whether it is published. False when there is nothing to install: a channel package whose host answered that it has no latest.json, with no disc installed here and an empty registry seed (the "not yet published" row). Null when that is not known: the host could not be reached and no disc is installed. True otherwise (always true once installed).',
@@ -40,5 +41,6 @@ export const PackageInfo = defineValue("PackageInfo", {
     owner: "The app that uses it (an app id), or null.",
     ownerTitle: 'That app\'s name ("—" when none).',
     running: "Whether that app is running now (removing the package shuts it down first).",
+    removalNote: "Package-specific consequences to show before removal, when provided.",
   },
 });

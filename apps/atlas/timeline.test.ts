@@ -268,3 +268,17 @@ test("the History layers and the 1916 railroad note draw the same year, Play's f
   expect(historyDrawYear(year, null)).toBe(1900);
   expect(historyDrawYear({ map: "detailed", year: 1950 }, 1950)).toBeNull();
 });
+
+test("Georgia's edition card names its national source, release date and commercial terms", () => {
+  const choice = { map: "year", year: 2008, region: "georgia" } as const;
+  expect(editionCard(choice, missingAll).sourceNotice).toBe(
+    "Global Map Georgia 1.0 · 2008-01-18 · Attribution required. Report commercial use to NAPR.",
+  );
+});
+
+test("the two 2008 Global Map releases have distinct dates and national terms", () => {
+  const card = editionCard({ map: "year", year: 2008, region: "azerbaijan" }, missingAll);
+  expect(card.sourceNotice).toBe(
+    "Global Map Azerbaijan 1.0 · 2008-10-20 · Attribution required. Report commercial use to the State Committee Land and Cartography.",
+  );
+});

@@ -364,6 +364,13 @@ describe("discMeta → tigerMeta", () => {
     });
   });
 
+  test("a source with an unverified datum keeps that qualification on the disc", () => {
+    const common = { ...base, format: "street" as const, classes: [] };
+    expect(discMeta({ ...common, codes: "expedia", datum: "Unverified" }).datum).toBe("Unverified");
+    expect(discMeta({ ...common, codes: "expedia" }).datum).toBe("NAD83");
+    expect(discMeta({ ...common, codes: "regional" }).datum).toBe("WGS84");
+  });
+
   test("tiger.codes is written only when given", () => {
     const tigerOf = (m: Record<string, unknown>) => m.tiger as Record<string, unknown>;
     const classes: StreetClass[] = [["S1400", "A4"]];

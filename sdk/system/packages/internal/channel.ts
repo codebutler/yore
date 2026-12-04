@@ -101,6 +101,7 @@ export async function resolvePackageEntry(
 ): Promise<ResolvedPackageEntry> {
   const getPackage = deps.getPackage || (await import("./registry.ts")).getPackage;
   const row = getPackage(pkgId);
+  if (row.kind === "remote-image") return { ...row, ...(await row.resolve(deps.fetchImpl)) };
   if (!row.channel) return row;
 
   const fetchImpl = deps.fetchImpl || fetch;

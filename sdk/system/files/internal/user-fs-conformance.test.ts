@@ -3,7 +3,20 @@ import { describe, expect, test } from "bun:test";
 
 import type { UserFsBackend } from "./user-fs-contract.ts";
 
-export function defineUserFsConformance(label: string, createBackend: () => UserFsBackend) {
+export interface UserFsConformanceOptions {
+  /** Whether an append-built `blobs` record reads back with its original
+   *  parts. A literal file tree stores one file and reads back one part
+   *  (docs/yorefs-storage.md retires Blob-array packing); the bytes match
+   *  either way. */
+  readonly preservesBlobParts?: boolean;
+}
+
+export function defineUserFsConformance(
+  label: string,
+  createBackend: () => UserFsBackend,
+  options: UserFsConformanceOptions = {},
+) {
+  const preservesBlobParts = options.preservesBlobParts ?? true;
   describe(`${label} userFS conformance`, () => {
     test("keeps stable inode identity across overwrite and move", async () => {
       const fs = createBackend();
@@ -56,7 +69,7 @@ export function defineUserFsConformance(label: string, createBackend: () => User
         const prior = await fs.readVersionById(created.id, versions[0].vid);
         const parts = prior?.snapshot.blobs as Blob[];
         const forks = prior?.snapshot.forks as Record<string, Blob>;
-        expect(parts).toHaveLength(2);
+        if (preservesBlobParts) expect(parts).toHaveLength(2);
         expect([...new Uint8Array(await new Blob(parts).arrayBuffer())]).toEqual([1, 2, 3]);
         expect(forks.rsrc.type).toBe("application/x-mac-resource-fork");
         expect([...new Uint8Array(await forks.rsrc.arrayBuffer())]).toEqual([4, 5]);

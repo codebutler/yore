@@ -32,6 +32,7 @@ import { STATE_ABBR, STATE_FIPS } from "./states.ts";
 import {
   matchEntries,
   parseAddress,
+  parseEuropeanAddress,
   type AddressQuery,
   interpolate,
   type TownCodes,
@@ -106,7 +107,7 @@ function statesFor(q: AddressQuery, src: TigerSource): string[] {
     return out;
   }
   const z = q.zip !== undefined ? src.places.zips[q.zip] : undefined;
-  return z ? [z] : [];
+  return (q.zip && src.places.postcodeDistricts?.[q.zip]) || (z ? [z] : []);
 }
 
 /**
@@ -190,7 +191,8 @@ export async function searchAddress(
   trace?: (line: string) => void,
 ): Promise<AddressAnswer> {
   const t = (line: string): void => trace?.(line);
-  if (!looksLikeAddress(query)) return { kind: "hits", hits: [] };
+  const european = edition === "atlas-europe-2005";
+  if (!looksLikeAddress(query, european)) return { kind: "hits", hits: [] };
   const editionYear = addressEditionYear(edition);
   if (editionYear === null) {
     t(`${edition}: not an edition with addresses`);
@@ -201,7 +203,9 @@ export async function searchAddress(
     t(`${edition}: the disc has no address data`);
     return { kind: "noAddressData", year };
   }
-  const parse = parseAddress(query);
+  const parse = european
+    ? parseEuropeanAddress(query, src.places.zips)
+    : parseAddress(query, !!(src.regionalStreets || src.streets));
   t(
     `parse ${JSON.stringify(query)} → ${parse.kind}` +
       (parse.kind === "query"
@@ -229,7 +233,7 @@ export async function searchAddress(
     }
     const entries = await addressCandidates(shard, parse.queries);
     const codes = townCodes(first, src, state);
-    const matched = matchEntries(parse.queries, entries, codes);
+    const matched = matchEntries(parse.queries, entries, codes, european);
     t(
       `state ${state}: ${String(entries.length)} candidates over ${String(new Set(parse.queries.map((q) => q.core)).size)} cores;` +
         ` town codes place ${[...codes.places].join(",") || "-"} cousub ${[...codes.cousubs].join(",") || "-"} zip ${[...(codes.zips ?? [])].join(",") || "-"};` +
@@ -250,7 +254,9 @@ export async function searchAddress(
         .filter(Boolean)
         .join(", ");
       const approx = at.approx && year !== 1992;
-      const label = `${String(first.number)} ${streetLabel(e)}`;
+      const label = european
+        ? `${streetLabel(e)} ${String(first.number)}`
+        : `${String(first.number)} ${streetLabel(e)}`;
       const same = hits.find(
         (h) =>
           h.label === label &&

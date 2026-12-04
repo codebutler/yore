@@ -66,14 +66,16 @@ export interface PackageInfo {
   readonly title: string;
   /** Its glyph (a `px-` icon name). */
   readonly icon: string;
-  /** "disc" (a mounted image) or "files" (cached files). */
+  /** "disc" (a mounted image), "files" (cached files) or "remote-image" (a
+   *  system image read in place from its host, cached as it is read). */
   readonly kind: string;
   /** How much it downloads, in bytes (0 when unknown). */
   readonly bytes: number;
   /** The version the catalog offers. */
   readonly version: string;
-  /** "missing", "current", "stale" (an update is available) or "unavailable"
-   *  (this desktop cannot install it; `unavailableReason` says why). */
+  /** "missing", "current", "stale" (an update is available), "partial" (some
+   *  of a remote image is cached here, not all of it) or "unavailable" (this
+   *  desktop cannot install it; `unavailableReason` says why). */
   readonly state: string;
   /** Why an "unavailable" package cannot be installed here, else null. */
   readonly unavailableReason: string | null;
@@ -91,6 +93,8 @@ export interface PackageInfo {
   readonly ownerTitle: string;
   /** Whether that app is running now (removing the package shuts it down first). */
   readonly running: boolean;
+  /** Package-specific consequences to show before removal, when provided. */
+  readonly removalNote?: string;
 }
 
 /** Every package the desktop offers, with what is installed (a channel package's live version when online). */
@@ -100,9 +104,10 @@ export async function packages(): Promise<PackageInfo[]> {
     id: pkg.pkgId,
     title: pkg.title,
     icon: pkg.icon || "px-cd",
-    kind: pkg.kind === "files" ? "files" : "disc",
+    kind: pkg.kind ?? "disc",
     bytes: pkg.bytes ?? 0,
     version: String(pkg.version ?? ""),
+    ...(pkg.kind === "remote-image" ? { removalNote: pkg.removalNote } : {}),
     state,
     unavailableReason: reason ?? null,
     published: publishedOf(state, pkg),

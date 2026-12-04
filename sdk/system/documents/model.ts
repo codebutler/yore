@@ -24,6 +24,16 @@ export type DocWin = Window;
 export interface ExporterCfg {
   formats: string[] | ((win: DocWin) => string[]);
   build: (win: DocWin, formatId: string) => Promise<unknown>;
+  /** The export offered when the document's save fails
+   *  (`documentSaveFailed`): `full` when it keeps everything the document
+   *  holds, else `loses` says what the copy lacks. */
+  recovery?:
+    | { readonly format: string; readonly full: true }
+    | {
+        readonly format: string;
+        readonly full: false;
+        readonly loses: string;
+      };
 }
 
 export interface DocumentCfg {

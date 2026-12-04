@@ -33,6 +33,9 @@ import {
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import {
+  documentSaved,
+  documentSaveFailed,
+  documentSaveFailing,
   markDocumentEdited,
   noteDocumentParticipants,
   type DocWin,
@@ -175,7 +178,11 @@ export function create() {
     beforeClose: async (win) => {
       const entry = entryOf(win);
       lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
-      await flushSave(entry);
+      // A save that failed again after the close was confirmed without the
+      // unsaved edits (documentSaveFailed) does not stop the close.
+      await Promise.resolve(flushSave(entry)).catch((error: unknown) => {
+        if (!documentSaveFailing(win)) throw error;
+      });
       await textRetirement([
         async () => {
           if (
@@ -191,10 +198,12 @@ export function create() {
       lifecycleTrace("before-close-complete", { id: entry?.id });
     },
     exporter: {
-      formats: ["pdf", "md"],
+      formats: ["txt", "md", "pdf"],
+      // The text as it is in the editor: a whole copy.
+      recovery: { format: "txt", full: true },
       async build(win: WinHandle, format: string) {
         const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
-        if (format === "md") return text; // already plain text / markdown
+        if (format === "txt" || format === "md") return text; // already plain text / markdown
         const { pdfFromText } = await import("../../sdk/platform/vendors/pdf-export.ts");
         return pdfFromText(text);
       },
@@ -676,8 +685,10 @@ export function create() {
         try {
           await patchById(entry.id, { body }, { window: entry.win });
           lifecycleTrace("save-complete", { id: entry.id });
+          documentSaved(entry.win);
         } catch (error) {
           lifecycleTrace("save-failed", { id: entry.id, error });
+          documentSaveFailed(entry.win, error);
           throw error;
         }
       });

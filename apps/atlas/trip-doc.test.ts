@@ -575,6 +575,16 @@ describe("bindTrip", () => {
     });
   });
 
+  test("changing regions leaves the new trip camera to its regional fit", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-georgia-2008"]));
+    await settle();
+    f.models.mapChoice.set({ map: "year", year: 2008, region: "georgia" });
+    binding.edited("Georgia", "map");
+    expect(sets[0]?.value).toMatchObject({ region: "georgia", view: null });
+  });
+
   test("opening a European trip without its disc still puts the European base under it", async () => {
     const map = { map: "year" as const, year: 2005, region: "europe" as const };
     const { doc } = fakeDoc(tripValue({ map }));

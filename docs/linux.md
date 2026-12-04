@@ -8,7 +8,54 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-11-29. Browser GPU producers can transfer ImageBitmap
+> **Last updated:** 2026-12-01 (**Debian /mnt/yore growth reads and X11 tray menus**).
+> A missing or invalid engine preference defaults to Debian. The Debian preference boots
+> unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
+> The Linux tray reads Debian's live `/usr/share/applications` and launches the selected
+> command in a detached login shell as the boot user. The shell loads the guest image's
+> display environment from `/etc/profile` and the `/etc/profile.d` scripts it sources.
+> The first five seconds of a detached app launch are monitored for a nonzero exit.
+> Linux reports the exit status and up to 1 KiB of trailing stderr.
+> For Debian, the kernel worker listens on vsock port 1023 for the image's wland relay.
+> It keeps shared-memory damage for each surface and draws changed regions onto a worker-owned
+> window or popup canvas. Subsurfaces follow their client's stacking order. GTK's own headerbar
+> replaces the desktop frame when decoration negotiation or the window geometry indicates CSD.
+> Guest frame callbacks follow desktop presentation and wait while their toplevel is hidden.
+> A display startup failure is reported separately so terminal sessions can still boot.
+> X11 clients use the same path. The relay starts its bundled satellite on demand.
+> Install the Debian `xwayland` package and start a new login shell to pick up its display.
+> A fresh offline image needs cached packages to install Xwayland. Installed X11 apps
+> can run offline from the changes disk. The Debian relay supplies guest-relative
+> popup positions. An X11 tray icon's right-click arms a five-second hint, as
+> Greenfield's next-tray-popup anchor does for nix-wasm: the next compact toplevel
+> opens without a desktop frame or task button just above the click, and one opened
+> while the pointer is in that menu opens beside it as its submenu.
+>
+> The Debian kw layer installs `yorectl`. On boots with `yore.user` or `yore.host`,
+> it sets the uid-1000 account and hostname before login. Runlevel 2 starts reverse 9P
+> and the session-bus tray agent. The X11 bridge requires a live local display socket.
+> A system reset clears the distro overlay before mount and retains its `home` directory.
+> The layer replaces the container image's `docker-clean` apt hooks, which deleted
+> `.deb` files a concurrent install was still downloading. The hourly apt list
+> refresh first runs a minute after boot.
+> The X11 tray bridge reads each icon window at its own size, centered in the slot.
+> It clicks icons where the X server actually placed them and parks the guest pointer
+> away from the tray. When a Wayland surface is unmapped (wland reports role none),
+> its desktop window or popup closes until the surface has content again.
+> The kernel's 9p metatimeout refresh sets netfs's zero_point to the server's size
+> when a file changed on the host. Before, bytes a host file gained past the size the
+> guest had cached (all of a file first seen empty) read back as zeros.
+> `localStorage["yore.linux.unkernelDebug"]="1"` turns on the Debian engine's trace,
+> one `[linux-unkernel-<area>]` prefix per area: `boot`, `vsock` (connect and close
+> per port), `net` (NIC attach and link changes), `wayland` (surface open, destroy,
+> bind, visibility), `sound` (formats and stops), `sync` (guest sync results), `disk`
+> (changes-disk flushes) and `fs` (each `/mnt/yore` request and its answer). The older
+> `yore.linux.fsDebug` still turns on the `fs` area alone. Worker-side areas
+> (`boot`, `wayland`, `sound`, `sync`, `disk`) log in the engine worker's console.
+> See **Debian on unkernel** in the Component reference for the rest of the engine.
+> The fork commit and bundle checksums are recorded in [SOURCE.md](../vendor/unkernel/SOURCE.md).
+>
+> 2026-11-29. Browser GPU producers can transfer ImageBitmap
 > fds through the Wayland wire bridge. See [External GPU buffers](#external-gpu-buffers).
 >
 > 2026-11-29. Browser Wayland surfaces now bind their window canvas to
@@ -224,13 +271,6 @@
 > and Reset Linux. The guest installs `/nix` to that disk once and later mounts
 > it directly. Boot mirrors are reused only for the memory mode that produced
 > them, so switching MMU ↔ NOMMU cannot cross-boot the wrong kernel.
->
-> **Last updated:** 2026-08-17 (**NOMMU is the default; MMU remains selectable**).
-> The Linux tray menu persists a Memory Mode choice and boots the matching
-> channel image. NOMMU is the conservative default while software-MMU + COW
-> and real `fork` receives more field testing. Their ISOs, offline metadata,
-> and installed state disks are separate, while legacy channel pointers
-> and existing `linux.iso` installs remain valid for MMU.
 >
 > **Last updated:** 2026-08-13 (**kernel worker parse error**). The #896
 > squash left `<<<<<<< HEAD` conflict markers in
@@ -587,6 +627,15 @@
 
 ## What it is
 
+**Engine selection and reset.** The Linux tray's **Engine** submenu offers Debian
+(aarch64), nix-wasm (MMU) and nix-wasm (NOMMU). Debian is the default engine. It uses a persistent
+changes disk and supports `apt update` and `apt install`. It requires WebAssembly
+JSPI (Chrome 137+, Firefox 153+, Safari 27+). **Use nix-wasm** saves NOMMU and
+retries the boot. **Reset Linux…** restores the selected engine and preserves
+home unless **Also delete my home folder** is checked. The nix-wasm reset
+covers both memory modes. GL Wayland clients (#2555), Vulkan and SMP remain
+phase 2 work.
+
 V2 of the terminal effort: a **real Linux kernel** running inside pc, on the
 *same* VFS and the *same* terminal app as V1 (#73, the WASI/uutils shell, which
 ships as-is). The kernel is [linux-wasm](https://joelseverin.github.io/linux-wasm/)
@@ -611,7 +660,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. NOMMU is the conservative default; the tray's Memory Mode submenu selects the separately installed software-MMU + COW/real-fork image for the next boot. A mode-specific sparse RW state disk persists each installed `/nix` store without ever cross-booting MMU userspace under NOMMU (or vice versa); MMU retains the legacy `state.json`/`disks/vdb` paths and NOMMU uses `state-nommu.json`/`disks/vdb-nommu`. The host journals incremental sector saves and only reuses a generation boot mirror when its recorded mode matches. Standard Nix `system-N-link` generations retain their own boot artifacts, and **Roll Back Linux…** selects an older mode/ABI-compatible kernel plus userspace profile for the next boot. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. The Engine submenu selects the separately installed software-MMU + COW/real-fork image for the next boot. A mode-specific sparse RW state disk persists each installed `/nix` store without ever cross-booting MMU userspace under NOMMU (or vice versa); MMU retains the legacy `state.json`/`disks/vdb` paths and NOMMU uses `state-nommu.json`/`disks/vdb-nommu`. The host journals incremental sector saves and only reuses a generation boot mirror when its recorded mode matches. Standard Nix `system-N-link` generations retain their own boot artifacts, and **Roll Back Linux…** selects an older mode/ABI-compatible kernel plus userspace profile for the next boot. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/yore` shows YoreFS's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/yore/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (nix-wasm `runtime/node/smoke.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`cbhello/build.sh` in nix-wasm) and exec'd from the 9P VFS (nix-wasm `runtime/`). The reusable build recipe seeds Phase E's stdenv. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/yore/Ctl/open` launches a Yore app, `cat /mnt/yore/Ctl/clipboard` reads YoreOS clipboard, `echo … > /mnt/yore/Ctl/notify` posts a toast (`sdk/system/notify.ts`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
@@ -688,15 +737,67 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 |---|---|
 | `sdk/lib/linux.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes that mode's sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It reports preparation/install/durable-save/readiness progress to the Linux app, including first-boot export byte counts and the last guest/kernel line while waiting for that copy. It journals incremental saves on dirty/autosave/pagehide/Shut Down once an installed boot mirror exists; first-install seed dirties remain in the live image and become one frame after activation, avoiding a queued 30-second snapshot series and cumulative IndexedDB amplification. It wires `serveCtlVsock` plus `serveGuestFs`, holds the singleton kernel service + tray, and publishes `openConsole()`. |
 | `sdk/lib/linux/internal/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: independent MMU/NOMMU state metadata and append-only concatenated-CBHD state-disk journals, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. `guestBootExportProgress` stats growing `boot/current` / `generation-N` payloads without reading their bodies. MMU keeps the original `state.json` + `disks/vdb` paths and NOMMU uses `state-nommu.json` + `disks/vdb-nommu`. External journal records are gzip-compressed in 4 MiB pieces and durably committed in bounded batches of up to eight, with byte progress reported after each transaction. `boot/current/manifest.json` resolves to the matching retained `generation-N` blobs, so cold boot and rollback do not duplicate the kernel/initramfs. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
-| `sdk/lib/linux/internal/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), conservatively defaulting to NOMMU while honoring an explicit saved choice. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
+| `sdk/lib/linux/internal/guest-identity.ts` | Derives Unix usernames and hostnames from Yore screen and computer names. Usernames that collide with Debian trixie base users or groups fall back to `user`. |
+| `sdk/lib/linux/internal/mode.ts` | Persists the Debian, MMU, or NOMMU preference under `yore.linux.mode` and defaults to Debian. The tray selector shuts down a running guest before changing modes. |
 | `sdk/system/packages/internal/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
 | `sdk/lib/linux/internal/guest-fs.ts` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `sdk/system/files/internal/backends/guest-9p.ts` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
 | `sdk/lib/linux/internal/guest-tray.ts` | Listens on vsock port **1026** for the guest XEmbed tray manager, mirrors its 24×24 RGBA icons into Yore's app-owned tray, returns left/right clicks with screen coordinates, and removes icons when the connection or kernel ends. The counterpart is on the isolated nix-wasm `feat/x11-tray-bridge-main` branch; no published channel includes it yet. |
 | `sdk/system/files/internal/backends/guest-9p.ts` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
 | `vendor/linux-wasm/runtime/ninep/server.ts` | pc as 9P2000.L **server** for `/mnt/yore`. Sequential guest writes use one VFS `openWrite()` stream per fid and close it on `Tclunk`, avoiding whole-file read/modify/write amplification for boot artifacts and other large files; seek/random writes retain the compatible fallback. Synced from nix-wasm. |
 | `vendor/linux-wasm/runtime/boot.ts` | Creates the host 9P exports at stock Linux virtio-9P's exact 500 KiB `msize` ceiling, avoiding a misleading oversized negotiation that the guest would clamp. Synced from nix-wasm. |
-| `sdk/lib/linux/internal/desktop-entries.ts` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). Feeds the tray menu's live Applications submenu off `/Linux/run/current-system/sw/share/applications`. |
-| `sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
+| `sdk/lib/linux/internal/desktop-entries.ts` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). The tray menu reads the live mount at `/Linux/usr/share/applications` for Debian and `/Linux/run/current-system/sw/share/applications` for nix-wasm. |
+| `sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `yorectl` in the Debian image, `pcctl` in nix-wasm images and Machines guests). Owned by pc (not by the engine). |
+
+### Debian on unkernel — `sdk/lib/linux/internal/unkernel-*.ts` and `sdk/platform/vendors/unkernel/`
+
+The default engine. One module worker runs the kernel, the Wayland decoder and
+compositor (`wland-display.ts`), virgl and the image cache; the page gets
+finished canvases. Both engines sit behind one `LinuxKernelService`
+(`service.ts`), so the app asks the service (`applicationsDir()`, `rollback`)
+instead of checking which engine runs.
+
+| File | Role |
+|---|---|
+| `sdk/lib/linux/internal/unkernel-service.ts` | The Debian `LinuxKernelService`. Takes the cross-tab lock, resolves the image, derives the guest user and host name (`guest-identity.ts`), attaches the NIC when the virtual network is on, starts sound, Wayland, `/mnt/yore` (and the GPU when `yore.linux.glScanout` is set) before boot, then the vsock services (`/Ctl`, `/Linux`, tray) after it. Every attach is injectable and stops on shutdown, reset, worker death and a failed boot. A new image version boots with `yore.reset=system` once and keeps the home folder; older image pieces are pruned after the guest is ready, without holding boot. |
+| `sdk/lib/linux/internal/guest-memory.ts` | Guest RAM: 2048 MiB on desktops, 1024 MiB on touch devices or at 4 GiB of `navigator.deviceMemory`, 512 MiB at 2 GiB or less. The guest has no swap. |
+| `sdk/lib/linux/internal/unkernel-wayland.ts` | The page side of the guest's Wayland windows: mounts toplevels and popups, forwards input, binds each surface's canvas to the worker. Nothing runs per display frame: visibility is recomputed on window events (minimize, desktop, roll-up, show) and sent when it changes, and a display-paced surface's frame dues go to the worker, coalesced per frame. |
+| `sdk/lib/linux/internal/unkernel-gpu.ts` | The GPU scanout window, behind `yore.linux.glScanout` (off by default). |
+| `sdk/system/packages/internal/linux-debian-channel.ts` | Resolves `packages/linux-debian/latest.json`. A 404 is `DebianImageUnavailableError("unpublished")`, an ABI other than the kernel's is `"abi"`, and any other failure falls back to the last good pointer, else `"unreachable"`. The Linux app offers nix-wasm for the session on any of these, as it does (saved) for a browser without JSPI. `yore.linux.debianImageOrigin` reads the image from another origin, on localhost and PR previews only. |
+| `sdk/platform/vendors/unkernel/engine-worker.ts` | The engine worker: boot, ptys, detached launches, sync and shutdown. |
+| `sdk/platform/vendors/unkernel/wland-host.ts`, `wland-display.ts` | Decodes the guest's Wayland stream and composites each surface into its canvas. A display-paced surface paints and ticks the guest's frame callbacks when its due arrives; a commit that drew nothing still gets one page commit, so frame callbacks never starve. A surface the browser presents itself is ticked by the worker's own clock while visible. |
+| `sdk/platform/vendors/unkernel/yore-fs.ts` | `/mnt/yore`: the guest's 9P view of the desktop filesystem, served on the page. |
+| `sdk/platform/vendors/unkernel/vsock-bridge.ts`, `net-bridge.ts`, `sound-bridge.ts` | The vsock, network and sound ports between the worker and the page. |
+| `sdk/platform/vendors/unkernel/debug.ts` | The `yore.linux.unkernelDebug` trace (see the top of this document). |
+
+**`/Linux` shows the desktop user's view.** The Debian image's `ninepd` runs as
+uid 1000, the boot user. `/Linux` therefore lists what that user can read: not
+`/root`, not `/etc/shadow`. nix-wasm's `ninepd` runs as root. The Applications
+menu and Filer read world-readable paths, and files written from Filer belong to
+the user.
+
+**The network device is fixed at boot.** With the virtual network off at boot the
+guest has no NIC. Turning the network on later cannot add one, so Linux says
+once per boot: "Restart Linux to connect it to the network."
+
+**`/mnt/yore` and the vsock services run on the page — a measured deviation.**
+The spec places "the 9P/vsock host" in the worker. The desktop filesystem and the
+service seams (`/Ctl`, `/Linux`, the tray) live on the page, as they do for
+nix-wasm, so `serveFsOverPort`, `serveGuestFs`, `serveCtlVsock` and
+`serveGuestTray` run there and each `/mnt/yore` request makes one page round
+trip. Measured 2026-12-01 (Chrome for Testing 158, macOS arm64, 10 cores, real
+GPU, dpr 1, compositor on; `yore.canvas.clockDebug` on plus a page rAF-gap
+tracker and a long-task observer):
+
+| Operation (50 MiB) | Time | Worst frame gap | Long tasks |
+|---|---|---|---|
+| Guest `cp /mnt/yore/…` → home (written by the desktop, new to the guest; SHA-256 equal) | 0.7–1.0 s | 17–67 ms | 0 |
+| Guest `cp` → `/mnt/yore/Home/Documents` + `sync` (desktop then stats the full size) | 0.8 s | 17 ms | 0 |
+| Desktop reads all of `/Linux/home/<user>/big.bin` | 0.2 s | 17 ms | 0 |
+
+The control: the same headless page, idle, shows a 67 ms worst gap (it paints at
+15 fps when nothing animates). No copy produced a long task or a gap past that
+floor, so serving stays on the page. Move it behind a worker-side
+cache only if a measurement shows stalls.
 
 The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the
 whole `sdk/lib/linux/internal/ninep/` tree) now live in `vendor/linux-wasm/runtime/`:
@@ -939,7 +1040,7 @@ generation-owned boot artifacts are in nix-wasm. The Yore host half supplies
 one state disk per memory mode, appends each incremental CBHD delta without discarding
 earlier sectors, waits for an in-guest filesystem `sync` before the final dirty-sector
 snapshot and kernel kill, locks across tabs, enforces a quota guard,
-exposes Reset Linux and Roll Back Linux, and preserves the MMU/NOMMU selector.
+exposes Reset Linux and Roll Back Linux, and offers both MMU and NOMMU in the Engine submenu.
 Rollback filters retained generations by the selected mode and exact engine ABI,
 then the guest synchronizes its installed profile to the host-selected boot
 generation before activation. Pure store/journal/generation tests cover the

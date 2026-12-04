@@ -92,7 +92,6 @@
   "apps/internals/sys-driver.ts -> sdk/platform/system-info.ts",
   "apps/linux/index.ts -> sdk/lib/linux/internal/boot-progress.ts",
   "apps/linux/index.ts -> sdk/lib/linux/internal/desktop-entries.ts",
-  "apps/linux/index.ts -> sdk/lib/linux/internal/guest-fs.ts",
   "apps/linux/index.ts -> sdk/lib/linux/internal/mode.ts",
   "apps/linux/index.ts -> sdk/platform/lifecycle.ts",
   "apps/linux/index.ts -> sdk/system/files/internal/file-opener.ts",

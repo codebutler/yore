@@ -34,6 +34,19 @@ test("launchGuestApp must be `( ${cmd} & )` with no env prefix", () => {
   expect(kernel).toMatch(/\.write\(`\( \$\{cmd\} & \)\\n`\)/);
 });
 
+test("unkernel launches apps with the guest-owned login environment", () => {
+  for (const path of [
+    "unkernel-service.ts",
+    "../../../platform/vendors/unkernel/detached-app.ts",
+    "../../../platform/vendors/unkernel/engine-worker.ts",
+  ]) {
+    const source = readFileSync(join(dir, path), "utf8").replace(/^\s*\/\/.*$/gm, "");
+    expect(source).not.toMatch(
+      /\b(?:DISPLAY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|GDK_USE_XSHM|QT_X11_NO_MITSHM)\b|\/(?:root\/\.profile|etc\/profile)|\b(?:waylandproxyd|sommelier|ninepd)\b/,
+    );
+  }
+});
+
 test("installed metadata commits only after its disk frames", () => {
   const body = kernel.match(
     /async function persistStateDiskBody\(\): Promise<void> \{([\s\S]*?)\n  \}/,

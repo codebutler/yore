@@ -10,6 +10,7 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
+import type { AdoptDisc, StageDisc, VerifiedStage } from "./staged-disc.ts";
 import { persisted } from "../../storage.ts";
 import { CancelError } from "../cancel.ts";
 import { discPath, discsDir } from "./discs.ts";
@@ -137,6 +138,7 @@ export interface DiscRecord {
   pkgVersion?: number | string;
   size?: number;
   sha256?: string;
+  adoptAttempt?: string;
   origName?: string;
   name?: string;
 }
@@ -193,7 +195,7 @@ export interface InstallerUI {
     title: string;
     totalBytes: number;
     isUpdate?: boolean;
-  }): Promise<{ signal: AbortSignal }>;
+  }): Promise<{ signal: AbortSignal; beginPublishing?: () => void }>;
   progress(loaded: number): void;
   /** Switch the progress page into the post-download install phase
    *  (indeterminate bar while verify/write/mount run). Optional so older
@@ -213,6 +215,8 @@ export interface InstallDeps {
   verify: (blob: Blob, sha: string) => Promise<boolean>;
   ui: InstallerUI;
   fetchImpl?: typeof fetch;
+  stageDisc?: StageDisc;
+  adoptDisc?: AdoptDisc;
   unmountExisting?: (id: string) => unknown;
 }
 
@@ -225,17 +229,21 @@ export interface InstallDeps {
 /**
  * @param {PackageEntry} entry
  * @param {InstallDeps} deps
- * @param {boolean} isUpdate
  * @returns {Promise<string>}
  */
 async function runInstall(
   entry: PackageEntry,
   deps: InstallDeps,
-  isUpdate: boolean,
+  existing?: DiscRecord | null,
 ): Promise<string> {
+  const isUpdate = Boolean(existing);
   const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
   const isoPath = discPath(String(entry.isoName));
-  const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
+  const { signal, beginPublishing } = await ui.begin({
+    title: entry.title,
+    totalBytes: entry.bytes,
+    isUpdate,
+  });
   const t0 = performance.now();
   const trace = (what: string): void => {
     dbg(entry.pkgId, t0, what);
@@ -246,42 +254,90 @@ async function runInstall(
     trace(
       `${isUpdate ? "update" : "install"} v${String(entry.version)} ${MB(entry.bytes)} from ${entry.url}`,
     );
+    const { url, bytes, sha256 } = entry;
+    if (!sha256) throw new Error(`Disc package has no checksum: ${entry.pkgId}`);
     let traced = 0;
-    const blob = await downloadStream(fetchImpl, entry.url, {
-      signal,
-      onProgress: (loaded, total) => {
-        ui.progress(loaded);
-        if (loaded - traced >= DEBUG_PROGRESS_STEP) {
-          traced = loaded;
-          trace(`download ${MB(loaded)}/${MB(total || entry.bytes)}`);
+    const progress = (loaded: number) => {
+      ui.progress(loaded);
+      if (loaded - traced >= DEBUG_PROGRESS_STEP) {
+        traced = loaded;
+        trace(`download ${MB(loaded)}/${MB(bytes)}`);
+      }
+    };
+    const matchesReceipt = (record: DiscRecord | null) =>
+      record?.pkgVersion === entry.version && record.sha256 === sha256 && record.size === bytes;
+    const installed = async () => {
+      const record = await deps.stat(isoPath);
+      if (matchesReceipt(record)) return record;
+      // Setup may have waited for another installer. Even two releases with
+      // identical bytes can have different versions.
+      if (
+        record?.id !== existing?.id ||
+        record?.pkgVersion !== existing?.pkgVersion ||
+        record?.sha256 !== existing?.sha256
+      )
+        throw new Error("The installed disc changed. Reopen Setup to update it.");
+      return null;
+    };
+    const publish = async (blob: Blob, stage?: VerifiedStage) => {
+      await mkdirp(discsDir());
+      signal.throwIfAborted();
+      // The VFS transaction is the commit boundary. Until it succeeds an
+      // update retains the prior file, metadata and session mount.
+      beginPublishing?.();
+      const record: Omit<DiscWriteRecord, "blob"> = {
+        type: "file",
+        mime: "application/x-iso9660-image",
+        size: blob.size,
+        kind: "disc",
+        origName: entry.isoName,
+        icon: "px-cd",
+        pkgVersion: entry.version,
+        sha256,
+        versioning: false,
+      };
+      if (stage && deps.adoptDisc && (!existing || existing.sha256)) {
+        try {
+          const adopted = await deps.adoptDisc(isoPath, {
+            ...stage,
+            bytes,
+            record,
+            replaces: existing?.sha256 ?? null,
+          });
+          if (adopted) return adopted;
+        } catch (error) {
+          // A lost reply can follow a successful commit. Reconcile under the
+          // package lock before reporting failure. The source may have moved.
+          const committed = await deps.stat(isoPath);
+          if (committed?.adoptAttempt === stage.attempt && matchesReceipt(committed))
+            return committed;
+          throw error;
         }
-      },
-    });
-    trace(`downloaded ${MB(blob.size)}`);
-    // Download is done — the bar would otherwise sit at 100% for the whole
-    // verify → write → mount stretch (sha256 of a multi-hundred-MB disc can
-    // take tens of seconds). Flip to the indeterminate "Installing" phase.
-    ui.beginInstalling?.();
-    // verify() (and everything below) works slice-by-slice off the disk-backed
-    // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
-    if (entry.sha256 === undefined) throw new Error(`Disc package has no checksum: ${entry.pkgId}`);
-    if (!(await verify(blob, entry.sha256))) throw new Error("Checksum mismatch");
-    trace("verified");
-    await mkdirp(discsDir());
-    const rec = await write(isoPath, {
-      type: "file",
-      blob,
-      mime: "application/x-iso9660-image",
-      size: blob.size,
-      kind: "disc",
-      origName: entry.isoName,
-      icon: "px-cd",
-      pkgVersion: entry.version,
-      // The digest the bytes were verified against: with the version, what
-      // tells one build of a disc from another (a cache keyed by it).
-      sha256: entry.sha256,
-      versioning: false,
-    });
+      }
+      return write(isoPath, { ...record, blob });
+    };
+    let rec: DiscRecord | null = null;
+    if (!entry.bufferedInstall && deps.stageDisc && bytes > 0) {
+      rec = await deps.stageDisc(
+        { url, bytes, sha256, pkgId: entry.pkgId },
+        signal,
+        (loaded) => {
+          progress(loaded);
+          if (loaded === bytes) ui.beginInstalling?.();
+        },
+        publish,
+        installed,
+      );
+    }
+    if (!rec) {
+      const blob = await downloadStream(fetchImpl, url, { signal, onProgress: progress });
+      trace(`downloaded ${MB(blob.size)}`);
+      ui.beginInstalling?.();
+      if (!(await verify(blob, sha256))) throw new Error("Checksum mismatch");
+      trace("verified");
+      rec = await publish(blob);
+    }
+    if (existing) await deps.unmountExisting?.(existing.id);
     trace(`stored ${isoPath} (record ${rec.id}, ${MB(rec.size)})`);
     const mounted = await mountIso(rec, { base: "/Discs" });
     trace(`mounted at ${mounted}`);
@@ -289,7 +345,10 @@ async function runInstall(
   } catch (err) {
     const e = err as { name?: string; message?: string } | null;
     trace(`failed: ${String(e?.name)}: ${String((e && e.message) || err)}`);
-    if (e && e.name === "AbortError") throw new CancelError(entry.pkgId);
+    if (e && e.name === "AbortError") {
+      ui.close?.();
+      throw new CancelError(entry.pkgId);
+    }
     // fail() shows the error page and resolves once the user dismisses it
     // (Cancel) — there is no Retry, so a failure always ends the install.
     await ui.fail(String((e && e.message) || err));
@@ -306,7 +365,7 @@ async function runInstall(
  * @returns {Promise<string>}
  */
 export async function installCore(entry: PackageEntry, deps: InstallDeps): Promise<string> {
-  const { stat, mountIso, ui, unmountExisting } = deps;
+  const { stat, mountIso, ui } = deps;
   const isoPath = discPath(String(entry.isoName));
 
   // Generic pre-install hook (#401): a registry row may veto the install
@@ -327,9 +386,6 @@ export async function installCore(entry: PackageEntry, deps: InstallDeps): Promi
     // confirmation screen — the Choose Components page below shows the disc as
     // "Update available" and Next starts the download.
     isUpdate = true;
-    // Drop any stale session mount before re-downloading, since mountIso dedups
-    // by source id and would otherwise return the old blob.
-    await unmountExisting?.(existing.id);
   }
 
   // Always show the Choose Components page, even for this lone disc — the
@@ -354,7 +410,7 @@ export async function installCore(entry: PackageEntry, deps: InstallDeps): Promi
 
   // Mount happens inside runInstall before finish() so the Finish screen
   // truthfully reflects a mounted disc (finish() may block on the click).
-  const mountPath = await runInstall(entry, deps, isUpdate);
+  const mountPath = await runInstall(entry, deps, existing);
   await ui.finish({ isUpdate });
   return mountPath;
 }
@@ -455,7 +511,7 @@ export async function installAppCore(
   },
   deps: InstallDeps,
 ): Promise<Record<string, string>> {
-  const { mountIso, ui, unmountExisting } = deps;
+  const { mountIso, ui } = deps;
   const { appTitle, appId, components, preselect } = plan;
 
   const selected = await ui.chooseComponents({
@@ -493,10 +549,7 @@ export async function installAppCore(
       out[c.entry.pkgId] = await mountIso(c.existing, { base: "/Discs" });
       continue;
     }
-    const isUpdate = c.state === "stale";
-    // Likewise "stale" only happens off a real existing record.
-    if (c.state === "stale") await unmountExisting?.(c.existing.id);
-    out[c.entry.pkgId] = await runInstall(c.entry, deps, isUpdate);
+    out[c.entry.pkgId] = await runInstall(c.entry, deps, c.state === "stale" ? c.existing : null);
     installedAny = true;
   }
   // Only show the Finish page when something was actually fetched; an
@@ -538,6 +591,7 @@ export function ensureDisc(pkgId: string): Promise<string> {
     // Channel packages (omnia) resolve their live version/digest from
     // latest.json on R2; non-channel rows pass through unchanged (#297).
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
+    if (entry.kind === "remote-image") throw new Error("A remote image has no disc to mount");
     // A disc that must be fetched, of an app that groups its packages into a
     // component tree, opens that app's whole tree with the disc checked: the
     // user sees everything the app offers at the one moment they install.
@@ -548,7 +602,7 @@ export function ensureDisc(pkgId: string): Promise<string> {
       if (existing?.pkgVersion !== entry.version) {
         const paths = await installApp(owner, deps, pkgId);
         const path = paths[pkgId];
-        if (path === undefined) throw new CancelError(pkgId);
+        if (path === undefined) throw new CancelError(pkgId, Object.keys(paths));
         return path;
       }
     }
@@ -577,6 +631,10 @@ export function ensurePackage(pkgId: string): Promise<string | undefined> {
   const work = (async () => {
     const { getPackage } = await import("./registry.ts");
     const entry = getPackage(pkgId);
+    if (entry.kind === "remote-image") {
+      await entry.makeOffline();
+      return undefined;
+    }
     if (entry.kind !== "files") return ensureDisc(pkgId);
     if (!entry.manifest) throw new Error(`files package without manifest: ${pkgId}`);
     const manifest = (await entry.manifest()).default;
@@ -606,7 +664,11 @@ async function wireDeps(owner: InstallerOwner) {
   const { mountIso, ejectBySourceId } = await import("../../files/internal/iso-mount.ts");
   const { loadAppModule } = await import("../../apps.ts");
   const installer = await loadAppModule("installer");
+  const { packageFileStore } = await import("./file-store.ts");
+  const store = packageFileStore();
   const deps: InstallDeps = {
+    stageDisc: store?.stageDisc,
+    adoptDisc: store?.adoptDisc,
     // The vfs module's stat/write return the optional-field FileEntry;
     // installed-disc records satisfy DiscRecord's required fields.
     stat: vfs.stat as InstallDeps["stat"],
@@ -665,7 +727,8 @@ async function installApp(
 ): Promise<Record<string, string>> {
   const { resolvePackageEntry } = await import("./channel.ts");
   const { appPackages, APPS } = await import("../../apps.ts");
-  const specs = appPackages(appId);
+  const { getPackage } = await import("./registry.ts");
+  const specs = appPackages(appId).filter((s) => getPackage(s.id).kind !== "remote-image");
   const entries = await Promise.all(
     specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
   );

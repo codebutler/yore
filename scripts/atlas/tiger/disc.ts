@@ -430,6 +430,7 @@ export class TigerDiscBuild {
   readonly #year: DiscYear | null;
   readonly #codes: "cfcc" | "mtfcc" | "regional" | DrawOnlyCodes;
   readonly #routing: boolean;
+  readonly #unclassifiedOverview: boolean;
   readonly #dpMeters: number;
   readonly #junctions: "layered" | "noded";
   readonly #work: string;
@@ -443,9 +444,10 @@ export class TigerDiscBuild {
   readonly #localities: Locality[] = [];
   readonly #counties: Record<string, string> = {};
   readonly #zips: Record<string, string> = {};
+  readonly #postcodeDistricts = new Map<string, Set<string>>();
   readonly #countyFips: string[] = [];
   readonly #landmarks: Landmark[] = [];
-  /** A draw-only build's major streets, for its overview lines (dime-overview.ts). */
+  /** A draw-only build's streets selected for its overview (dime-overview.ts). */
   readonly #overview: OverviewSegment[] = [];
   #bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   readonly totals: StatTotals = {
@@ -488,12 +490,13 @@ export class TigerDiscBuild {
       junctions?: "layered" | "noded";
     } & BucketOptions &
       (
-        | { codes: "regional"; year: number; routing?: boolean }
+        | { codes: "regional"; year: number; routing?: boolean; unclassifiedOverview?: boolean }
         | { codes?: "cfcc" | "mtfcc" | DrawOnlyCodes; year: DiscYear }
       ),
   ) {
     this.#year = o.codes === "regional" ? null : o.year;
     this.#codes = o.codes ?? "cfcc";
+    this.#unclassifiedOverview = o.codes === "regional" && o.unclassifiedOverview === true;
     this.#routing = o.codes === "regional" ? o.routing === true : !isDrawOnly(this.#codes);
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
     this.#junctions = o.junctions ?? "layered";
@@ -594,11 +597,11 @@ export class TigerDiscBuild {
     const p = this.clock.time("county pass (bucket filing)", () =>
       countyPass(a, state, county, this.#o),
     );
-    // A draw-only build's major streets, for its overview lines.
+    // A draw-only build's streets selected for its overview.
     if (drawOnly)
       for (const c of a.chains) {
         const cls = drawClass(null, c.cfcc);
-        if (cls === "L" || cls === "O") continue;
+        if (cls === "L" || (cls === "O" && !this.#unclassifiedOverview)) continue;
         const f = c.primary;
         this.#overview.push({
           // Unnamed: a line of its own.
@@ -632,6 +635,11 @@ export class TigerDiscBuild {
         if (!r.zip) continue;
         const st = (r.side === "L" ? c.stateL : c.stateR) || state;
         const have = this.#zips[r.zip];
+        if (regional && have !== undefined && have !== st) {
+          const districts = this.#postcodeDistricts.get(r.zip) ?? new Set([have]);
+          districts.add(st);
+          this.#postcodeDistricts.set(r.zip, districts);
+        }
         if (have === undefined || st < have) this.#zips[r.zip] = st;
       }
     const t = this.totals;
@@ -759,16 +767,23 @@ export class TigerDiscBuild {
         const places = this.clock.time("places + highways", () =>
           gzip(
             utf8.encode(
-              JSON.stringify(
-                placesFile(this.#localities, this.#counties, this.#zips, this.#landmarks),
-              ),
+              JSON.stringify({
+                ...placesFile(this.#localities, this.#counties, this.#zips, this.#landmarks),
+                ...(this.#postcodeDistricts.size
+                  ? {
+                      postcodeDistricts: Object.fromEntries(
+                        [...this.#postcodeDistricts].map(([k, v]) => [k, [...v].sort()]),
+                      ),
+                    }
+                  : {}),
+              }),
             ),
           ),
         );
         writeFileSync(join(disc, "places.json.gz"), places);
         const highways = gzip(utf8.encode("[]"));
         writeFileSync(join(disc, "find", "highways.json.gz"), highways);
-        // The overview (z4–z9): the major streets stitched into lines.
+        // The overview (z4–z9) stitches the selected streets into lines.
         const overview = this.clock.time("lines encode", () => stitchOverview(this.#overview));
         mkdirSync(join(disc, "routing"), { recursive: true });
         const linesBin = this.clock.time("lines encode", () =>
@@ -781,7 +796,7 @@ export class TigerDiscBuild {
         );
         writeFileSync(join(disc, "routing", "lines.bin"), linesBin);
         log(
-          `overview: ${String(this.#overview.length)} major streets in ${String(overview.length)} lines`,
+          `overview: ${String(this.#overview.length)} street segments in ${String(overview.length)} lines`,
         );
         return {
           stats: null,
@@ -933,6 +948,7 @@ export function discMeta(o: {
   builtFrom: string;
   states: string[];
   classes: StreetClass[];
+  datum?: "NAD83" | "WGS84" | "Unverified";
   /** Written as `tiger.codes` only when given (an MTFCC or DIME disc); absent means CFCC. */
   codes?: "mtfcc" | "regional" | DrawOnlyCodes;
   /**
@@ -949,7 +965,7 @@ export function discMeta(o: {
     bbox: o.bbox,
     builtFrom: o.builtFrom,
     ...(routing ? { routing: 1 } : {}),
-    datum: o.codes === "regional" ? "WGS84" : "NAD83",
+    datum: o.datum ?? (o.codes === "regional" ? "WGS84" : "NAD83"),
     tiger: {
       year: o.year,
       tileDeg: STREET_TILE_MICRO / 1e6,

@@ -1,0 +1,1 @@
+{ "build": "build.mjs", "bunEntry": "bun.ts", "timeoutMs": 120000 }

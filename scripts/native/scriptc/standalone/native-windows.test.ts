@@ -8,7 +8,7 @@ import * as notifications from "../../../../sdk/system/notify.ts";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
@@ -30,6 +30,7 @@ import {
   setWindowClosePrompt,
 } from "../../../../sdk/system/windows/internal/window-policy-state.ts";
 import { writeFile } from "node:fs/promises";
+import { list as listFiles } from "../../../../sdk/system/files.ts";
 import { promptDialog } from "../../../../sdk/system/dialog.ts";
 import type { StandaloneAppSpec } from "../../../../shell/platforms/macos-app/window.ts";
 import { presentPackage } from "../../../../shell/platforms/macos-app/presentation.ts";
@@ -64,6 +65,9 @@ async function until(condition: () => boolean, what: string) {
 
 /** A packaged app (Glyphs unless named) presented over a recording native
  *  app. */
+/** Files the birthless sessions' volume holds: opened in all, open now, at
+ *  most at once. */
+const holds = { opened: 0, open: 0, most: 0 };
 async function session(
   observe?: StandaloneAppSpec["observe"],
   app = "glyphs",
@@ -75,6 +79,11 @@ async function session(
     launchWith?: Record<string, string | null>;
     /** The optional bindings it is given (the build's choice when absent). */
     bindings?: readonly SingleAppBinding[];
+    /** Volumes that report no birth times. */
+    birthless?: boolean;
+    /** What every file panel answers (a Save panel's chosen path), given
+     *  the session's home. */
+    panelAnswer?: (home: string) => string;
   } = {},
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-native-windows-")));
@@ -86,7 +95,39 @@ async function session(
   const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
   const storage = createNativeStorage(join(root, "profile"));
   const releaseStorage = bindStorageHost(storage);
-  const ops = bunRealFileOperations(() => Promise.resolve(null));
+  const base = bunRealFileOperations(() => Promise.resolve(null));
+  const strip = <T extends { createdAt?: number }>(stat: T): T => {
+    const { createdAt: _c, ...rest } = stat;
+    return rest as T;
+  };
+  const ops = options.birthless
+    ? {
+        ...base,
+        stat: async (p: string) => {
+          const st = await base.stat(p);
+          return st && strip(st);
+        },
+        list: async (p: string) =>
+          (await base.list(p)).map((item) => ({ ...item, stat: strip(item.stat) })),
+        hold: async (p: string) => {
+          const h = await base.hold?.(p);
+          if (!h) return null;
+          holds.opened += 1;
+          holds.open += 1;
+          holds.most = Math.max(holds.most, holds.open);
+          return {
+            stat: () => {
+              const st = h.stat();
+              return st && strip(st);
+            },
+            close: () => {
+              holds.open -= 1;
+              h.close();
+            },
+          };
+        },
+      }
+    : base;
   const releaseFiles = bindRealFileOperations({ ...ops, homeDirectory: () => home });
   const recorded = recordingNativeApp(kit);
   for (const [name, text] of Object.entries(options.launchWith ?? {})) {
@@ -96,9 +137,12 @@ async function session(
   }
   const panels: NativeFilePanels & { windowHandle(): number } = {
     openFilePanel() {
-      throw new Error("No file panel in this test");
+      if (options.panelAnswer === undefined) throw new Error("No file panel in this test");
     },
-    filePanelStatus: () => ({ state: "cancelled" }),
+    filePanelStatus: () =>
+      options.panelAnswer === undefined
+        ? { state: "cancelled" }
+        : { state: "picked", paths: [options.panelAnswer(home)] },
     cancelFilePanel: () => false,
     // The Trash, a folder of the test's own (when the test asks for one).
     trash: (path: string) => {
@@ -125,7 +169,7 @@ async function session(
     native,
     { engine: wasmYogaEngine, threaded: false },
     readAsset,
-    join(root, "support"),
+    { appDataRoot: join(root, "support") },
     options.bindings ?? (await appBindings(app)),
     observe,
   ).then(() => {
@@ -693,6 +737,19 @@ async function twoEditedDrafts(s: Awaited<ReturnType<typeof session>>) {
   await typeIntoNewest(s);
 }
 
+/** The `count`th sheet titled `title`, once it shows, focused. */
+async function promptTitled(s: Awaited<ReturnType<typeof session>>, title: string, count: number) {
+  await until(
+    () => s.recorded.windows.filter((w) => w.title === title).length === count,
+    `${title} prompt ${String(count)}`,
+  );
+  const sheet = s.recorded.windows.filter((w) => w.title === title).at(-1);
+  if (!sheet || sheet.disposed) throw new Error(`no ${title} prompt`);
+  s.recorded.focus(sheet);
+  await Bun.sleep(100);
+  return sheet;
+}
+
 /** The Close Draft sheet the quit has up, once it shows. */
 async function closeDraftPrompt(s: Awaited<ReturnType<typeof session>>, count: number) {
   await until(
@@ -848,6 +905,97 @@ test.skipIf(!onMac)(
       expect(textWindows()[0]?.label()).toBe("Draft");
       expect(s.drafts()).toHaveLength(1);
       for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "another app's atomic save of an open document: the edits stay, the user is told once, and Save a Copy keeps them",
+  async () => {
+    const docs = "Documents";
+    const s = await session(undefined, "text", {
+      launchWith: { "letter.txt": "Dear Yore,\n" },
+      panelAnswer: (home) => join(home, "Documents", "rescued.txt"),
+    });
+    const doc = join(s.home, docs, "letter.txt");
+    const copy = join(s.home, docs, "rescued.txt");
+    const notices = spyOn(notifications, "notify");
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await until(() => textWindows().length >= 1, "Text's first window");
+      const win = textWindows()[0];
+      if (!win) throw new Error("no window");
+      // TextEdit-style: a new file renamed over the document while it is open.
+      const temp = join(s.home, docs, ".theirs");
+      await writeFile(temp, "THEIRS\n");
+      renameSync(temp, doc);
+      await typeIntoNewest(s);
+      await until(() => notices.mock.calls.length > 0, "the failed save to be shown");
+      const [text, options, onAction] = notices.mock.calls[0] ?? [];
+      expect(String(text)).toContain("not saved");
+      expect(String(text)).toContain("Save a Copy");
+      expect(options?.actions).toEqual(["Save a Copy…"]);
+      expect(options?.timeout).toBe(0);
+      // The other app's save stands; the window and its edits stay, marked
+      // unsaved; another failed save says nothing new.
+      expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
+      expect(textWindows()).toHaveLength(1);
+      expect(windowSystem(win).frameState().visible).toBe(true);
+      expect(windowSystem(win).frameState().unsaved).toBe(true);
+      await typeIntoNewest(s);
+      await Bun.sleep(1000);
+      expect(notices.mock.calls).toHaveLength(1);
+      // Save a Copy writes the edited text to the path the Save panel gives.
+      onAction?.("Save a Copy…");
+      await until(() => existsSync(copy), "the copy");
+      expect(await readFile(copy, "utf8")).toBe("hellohelloDear Yore,\n");
+      expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
+      // Quitting asks before losing the edits; Cancel keeps the window.
+      s.recorded.push(null, 1);
+      press(s, await promptTitled(s, "Unsaved changes", 1), ...ESCAPE);
+      await Bun.sleep(500);
+      expect(s.returned()).toBe(false);
+      expect(textWindows()).toHaveLength(1);
+      s.recorded.push(null, 1);
+      press(s, await promptTitled(s, "Unsaved changes", 2), ...RETURN);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+      expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
+    } finally {
+      notices.mockRestore();
+      errors.mockRestore();
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "with no birth times, listing a folder of 200 files holds none, and the open document still saves",
+  async () => {
+    const s = await session(undefined, "text", {
+      launchWith: { "letter.txt": "Dear Yore,\n" },
+      birthless: true,
+    });
+    const doc = join(s.home, "Documents", "letter.txt");
+    try {
+      await until(() => textWindows().length >= 1, "Text's first window");
+      const many = join(s.home, "Documents", "Many");
+      await mkdir(many);
+      for (let n = 0; n < 200; n++) await writeFile(join(many, `${String(n)}.txt`), String(n));
+      const opened = holds.opened;
+      expect(await listFiles(many)).toHaveLength(200);
+      expect(holds.opened).toBe(opened);
+      expect(holds.most).toBeLessThanOrEqual(2);
+      await typeIntoNewest(s);
+      await until(() => readFileSync(doc, "utf8").includes("hello"), "the typing to be saved");
+      for (const w of textWindows()) setWindowClosePrompt(w, () => Promise.resolve(true));
       s.recorded.push(null, 1);
       await until(() => s.returned(), "the app to quit");
       await s.running;

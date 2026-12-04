@@ -1,0 +1,591 @@
+import {
+  domCodeToLinux,
+  type KernelInstance,
+  type ShmFile,
+} from "../../../../vendor/unkernel/dist/web.mjs";
+import {
+  createEngine,
+  createStreamLink,
+  readSelectionText,
+  setSelectionText,
+  ROLE_TOPLEVEL,
+  ROLE_POPUP,
+  ROLE_CURSOR,
+  ROLE_SUBSURFACE,
+  ROLE_NONE,
+} from "../../../../vendor/unkernel/wland/engine.mjs";
+import { toStraightAlpha } from "./wland-scene.ts";
+import { WlandDisplay } from "./wland-display.ts";
+import { unkernelLog } from "./debug.ts";
+import type { LayerCommit } from "./wland-display.ts";
+import {
+  clientDrawsDecorations,
+  clientDisplayTitle,
+  type WindowGeometry,
+  type DecorationMode,
+  shouldMapToplevel,
+} from "../wayland/map-policy.ts";
+import { damageRects, type PageToWl, type WlToPage } from "./wayland-protocol.ts";
+
+type Event =
+  | { type: "decoration"; conn: number; surface: number; decorated: boolean }
+  | { type: "app-id"; conn: number; surface: number; appId: string }
+  | {
+      type: "size-limits";
+      conn: number;
+      surface: number;
+      minW: number;
+      minH: number;
+      maxW: number;
+      maxH: number;
+    }
+  | { type: "maximize"; conn: number; surface: number; maximized: boolean }
+  | { type: "fullscreen"; conn: number; surface: number; fullscreen: boolean }
+  | { type: "move"; conn: number; surface: number }
+  | { type: "minimize"; conn: number; surface: number; minimized: boolean }
+  | { type: "resize"; conn: number; surface: number; edges: number }
+  | { type: "title"; conn: number; surface: number; title: string }
+  | {
+      type: "cursor";
+      conn: number;
+      surface: number;
+      cursor: string;
+      hotspotX: number;
+      hotspotY: number;
+    }
+  | { type: "destroy"; conn: number; surface: number }
+  | { type: "surface"; conn: number; surface: number; role: number; root: number }
+  | { type: "selection" | "disconnect"; conn: number }
+  | { type: "configure"; conn: number; surface: number; width: number; height: number }
+  | { type: "position"; conn: number; surface: number; x: number; y: number; z: number }
+  | {
+      type: "commit";
+      geometry: WindowGeometry;
+      parent: number;
+      z: number;
+      logicalWidth: number;
+      logicalHeight: number;
+      maximized: boolean;
+      fullscreen: boolean;
+      conn: number;
+      surface: number;
+      root: number;
+      role: number;
+      x: number;
+      y: number;
+      format: string;
+      width: number;
+      height: number;
+      damage: Int32Array;
+      pixels: Uint8Array;
+    };
+
+export async function attachWland(
+  vm: KernelInstance,
+  port: MessagePort,
+  makeEngine = createEngine,
+  // `[linux-unkernel-wayland]`: surface open, destroy, bind and visibility.
+  logWayland = unkernelLog("wayland", false),
+) {
+  const shm = vm.shm;
+  if (!shm || !vm.vsock) throw Error("Wayland requires vsock and kwshm");
+  const listener = vm.vsock.listen(1023);
+  const surfaces = new Map<string, string | undefined>();
+
+  const cursors = new Map<
+    string,
+    { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> }
+  >();
+  const hotspots = new Map<number, { surface: number; hotspotX: number; hotspotY: number }>();
+  const metadata = new Map<
+    string,
+    {
+      title?: string;
+      appId?: string;
+      mode?: DecorationMode;
+      csd?: boolean;
+      floatingCsd?: boolean;
+      minimized?: boolean;
+      initialRequests?: Map<string, WlToPage>;
+      limits?: Extract<WlToPage, { w: "size-limits" }>;
+    }
+  >();
+  const displays = new Map<number, WlandDisplay>();
+  function display(conn: number) {
+    let d = displays.get(conn);
+    if (!d) {
+      d = new WlandDisplay((surface) => {
+        send({ w: "drawn", id: String(conn) + "-" + String(surface) });
+      });
+      displays.set(conn, d);
+    }
+    return d;
+  }
+  let hoverView = "";
+  let hover = "",
+    focus = "",
+    buttons = 0,
+    selection = 0;
+  function send(m: WlToPage, transfer: Transferable[] = []) {
+    port.postMessage(m, transfer);
+  }
+  function remove(id: string) {
+    if (surfaces.delete(id)) {
+      logWayland("destroy", id);
+      send({ w: "destroy", id });
+    }
+    metadata.delete(id);
+    const [c, n] = id.split("-").map(Number);
+    if (c !== undefined && n !== undefined) displays.get(c)?.remove(n);
+    cursors.delete(id);
+    if (hover === id) {
+      hover = "";
+      buttons = 0;
+    }
+    if (focus === id) focus = "";
+  }
+  // attach(NULL) + commit: wland reports role none and keeps the surface.
+  // Close the page window (or popup) now; the next commit with content opens
+  // it again, with the title and limits kept in its metadata.
+  function unmap(id: string) {
+    if (!surfaces.delete(id)) return;
+    logWayland("unmap", id);
+    send({ w: "destroy", id });
+    const m = metadata.get(id);
+    if (m) delete m.csd;
+    const [c, n] = id.split("-").map(Number);
+    if (c !== undefined && n !== undefined) displays.get(c)?.remove(n);
+    if (hover === id) {
+      hover = "";
+      buttons = 0;
+    }
+    if (focus === id) focus = "";
+  }
+  function showCursor(conn: number) {
+    const hotspot = hotspots.get(conn);
+    const image = hotspot && cursors.get(String(conn) + "-" + String(hotspot.surface));
+    if (image) send({ w: "cursor", image, hotspotX: hotspot.hotspotX, hotspotY: hotspot.hotspotY });
+  }
+  function event(e: Event) {
+    const id = "surface" in e ? String(e.conn) + "-" + String(e.surface) : "";
+    function meta() {
+      let m = metadata.get(id);
+      if (!m) {
+        m = {};
+        metadata.set(id, m);
+      }
+      return m;
+    }
+    function request(message: WlToPage) {
+      if (surfaces.has(id)) send(message);
+      else (meta().initialRequests ??= new Map()).set(message.w, message);
+    }
+    switch (e.type) {
+      case "decoration":
+        meta().mode = e.decorated ? "server" : "client";
+        delete meta().floatingCsd;
+        if (surfaces.has(id)) {
+          meta().csd = !e.decorated;
+          send({ w: "decoration", id, clientDecorated: !e.decorated });
+        }
+        break;
+      case "app-id":
+        meta().appId = e.appId;
+        break;
+      case "size-limits": {
+        const limits = {
+          w: "size-limits" as const,
+          id,
+          minWidth: e.minW,
+          minHeight: e.minH,
+          maxWidth: e.maxW,
+          maxHeight: e.maxH,
+        };
+        meta().limits = limits;
+        if (surfaces.has(id)) send(limits);
+        break;
+      }
+      case "maximize":
+        request({ w: "maximize", id, on: e.maximized });
+        break;
+      case "fullscreen":
+        request({ w: "fullscreen", id, on: e.fullscreen });
+        break;
+      case "minimize":
+        meta().minimized = e.minimized;
+        request({ w: "minimize", id, on: e.minimized });
+        break;
+      case "move":
+        send({ w: e.type, id });
+        break;
+      case "resize":
+        send({ w: "resize-request", id, edges: e.edges });
+        break;
+
+      case "selection": {
+        const current = ++selection;
+        if (e.conn)
+          void readSelectionText(engine)
+            .then((text: string | null) => {
+              if (current === selection && text !== null) send({ w: "selection", text });
+            })
+            .catch((err: unknown) => {
+              console.debug("[linux] Wayland selection", err);
+            });
+        break;
+      }
+      case "cursor":
+        hotspots.set(e.conn, e);
+        if (e.surface) showCursor(e.conn);
+        else send({ w: "cursor", name: e.cursor });
+        break;
+      case "title":
+        meta().title = clientDisplayTitle(e);
+        if (surfaces.has(id)) send({ w: "title", id, title: clientDisplayTitle(e) });
+        break;
+      case "destroy":
+        remove(id);
+        break;
+      case "surface":
+        if (e.role === ROLE_NONE) unmap(id);
+        break;
+      case "disconnect":
+        for (const key of [...surfaces.keys(), ...metadata.keys(), ...cursors.keys()])
+          if (key.startsWith(String(e.conn) + "-")) remove(key);
+        hotspots.delete(e.conn);
+        displays.delete(e.conn);
+        break;
+      case "configure":
+        if (surfaces.has(id)) send({ w: "configure", id, width: e.width, height: e.height });
+        break;
+      case "position": {
+        displays.get(e.conn)?.position(e.surface, e.x, e.y, e.z);
+        const parent = surfaces.get(id);
+        if (parent) {
+          const root = Number(parent.split("-")[1]),
+            origin = display(e.conn).views.get(root)?.box;
+          send({
+            w: "open",
+            id,
+            kind: "popup",
+            parent,
+            x: e.x - (origin?.x ?? 0),
+            y: e.y - (origin?.y ?? 0),
+          });
+        }
+        break;
+      }
+      case "commit": {
+        if (e.format !== "rgba" || e.width <= 0 || e.height <= 0) {
+          if (e.role !== ROLE_CURSOR) displays.get(e.conn)?.frameRequested(e.surface);
+          return;
+        }
+        const rects = damageRects(e.width, e.height, e.damage, e.pixels);
+        if (e.role === ROLE_CURSOR) {
+          if (e.width > 256 || e.height > 256) return;
+          let image = cursors.get(id);
+          if (!image || image.width !== e.width || image.height !== e.height) {
+            image = {
+              width: e.width,
+              height: e.height,
+              data: new Uint8ClampedArray(e.width * e.height * 4),
+            };
+            cursors.set(id, image);
+          }
+          for (const r of rects) {
+            toStraightAlpha(r.data);
+            for (let row = 0; row < r.h; row++)
+              image.data.set(
+                r.data.subarray(row * r.w * 4, (row + 1) * r.w * 4),
+                ((r.y + row) * e.width + r.x) * 4,
+              );
+          }
+          if (hotspots.get(e.conn)?.surface === e.surface) showCursor(e.conn);
+          return;
+        }
+        if (
+          ![ROLE_TOPLEVEL, ROLE_POPUP, ROLE_SUBSURFACE].includes(e.role) ||
+          e.width * e.height > 16777216
+        )
+          return;
+        const d = display(e.conn);
+        const layer: LayerCommit = {
+          ...e,
+          logicalWidth: e.logicalWidth || e.width,
+          logicalHeight: e.logicalHeight || e.height,
+        };
+        d.commit(layer, rects);
+        if (e.role === ROLE_SUBSURFACE) {
+          const owner = d.owner(e.surface);
+          if (owner !== undefined) d.paint(owner);
+          d.frameRequested(e.surface);
+          return;
+        }
+        const m = meta(),
+          popup = e.role === ROLE_POPUP;
+        if (
+          !popup &&
+          !surfaces.has(id) &&
+          !shouldMapToplevel({ title: m.title ?? "", bufferWidth: e.width, bufferHeight: e.height })
+        )
+          return;
+        const detected = clientDrawsDecorations(
+          m.mode,
+          e.geometry,
+          layer.logicalWidth,
+          layer.logicalHeight,
+        );
+        // A maximized GTK surface drops its shadow. Preserve the last floating
+        // result. On a cold maximized map where no geometry hint is available,
+        // wland gives decoration ownership to the client until it negotiates SSD.
+        const floating = !e.maximized && !e.fullscreen;
+        if (detected || (floating && m.floatingCsd === undefined)) m.floatingCsd = detected;
+        const csd = !popup && (m.floatingCsd ?? m.mode !== "server");
+        const geom =
+          csd && e.geometry.width > 0 && e.geometry.height > 0
+            ? e.geometry
+            : { x: e.x, y: e.y, width: layer.logicalWidth, height: layer.logicalHeight };
+        if (geom.width * geom.height > 16777216) return;
+        const changed = d.viewport(e.surface, geom);
+        if (!surfaces.has(id)) {
+          const parent = popup ? String(e.conn) + "-" + String(e.root) : undefined;
+          surfaces.set(id, parent);
+          const origin = popup ? d.views.get(e.root)?.box : undefined;
+          logWayland(
+            "open",
+            id,
+            popup ? "popup" : "toplevel",
+            `${String(geom.width)}x${String(geom.height)}`,
+          );
+          send({
+            w: "open",
+            id,
+            kind: popup ? "popup" : "toplevel",
+            parent,
+            x: e.x - (origin?.x ?? 0),
+            y: e.y - (origin?.y ?? 0),
+            clientDecorated: csd,
+            title: m.title ?? "",
+            width: geom.width,
+            height: geom.height,
+          });
+          if (m.limits) send(m.limits);
+          for (const request of m.initialRequests?.values() ?? []) send(request);
+          delete m.initialRequests;
+        } else if (m.csd !== csd && !popup) send({ w: "decoration", id, clientDecorated: csd });
+        m.csd = csd;
+        if (changed) send({ w: "frame", id, width: geom.width, height: geom.height, rects: [] });
+        d.paint(e.surface);
+        d.frameRequested(e.surface);
+        break;
+      }
+    }
+  }
+  const engine = await makeEngine({
+    link: createStreamLink(listener),
+    rgba: true,
+    decorations: "server",
+    buffers: {
+      open: ({ id }: { id: number }) => shm.openId(id),
+      close: (file: ShmFile) => file.close(),
+      read: async (file: ShmFile, offset: number, dst: Uint8Array) => {
+        dst.set(await file.read(offset, dst.length));
+      },
+    },
+    onEvent: event,
+  }).catch((err: unknown) => {
+    listener.close();
+    throw err;
+  });
+  engine.setOutput(1024, 768);
+  engine.setBounds(1024, 768);
+  engine.start();
+  // Frame callbacks run on engine.tick. A display-paced view ticks when the
+  // page says its frame came due; a view the browser presents itself is
+  // ticked by this worker's own clock while it is visible, so a busy page
+  // never holds the guest's frames back.
+  let lastTick: number | undefined;
+  function tick() {
+    const now = performance.now();
+    engine.tick(now, lastTick !== undefined && now - lastTick < 250 ? now - lastTick : 0);
+    lastTick = now;
+  }
+  const frame: (fn: () => void) => void =
+    typeof self.requestAnimationFrame === "function"
+      ? (fn) => {
+          self.requestAnimationFrame(fn);
+        }
+      : (fn) => {
+          setTimeout(fn, 16);
+        };
+  // One tick on the worker's next frame, for input the engine holds until a
+  // tick (pointer motion is coalesced there).
+  let tickQueued = false;
+  function requestTick() {
+    if (tickQueued) return;
+    tickQueued = true;
+    frame(() => {
+      tickQueued = false;
+      tick();
+    });
+  }
+  // A slow tick while any surface is visible, so whatever the engine does on
+  // a tick besides frame callbacks (an animated cursor, a frame request we
+  // were not told about) still happens when no frame comes due. Worker only.
+  const SAFETY_TICK_MS = 250;
+  const safety = setInterval(() => {
+    if (tickQueued || (lastTick !== undefined && performance.now() - lastTick < SAFETY_TICK_MS))
+      return;
+    for (const d of displays.values())
+      for (const v of d.views.values())
+        if (v.visible && v.target) {
+          tick();
+          return;
+        }
+  }, SAFETY_TICK_MS);
+  let selfPaced = false;
+  function selfPacedFrame() {
+    selfPaced = false;
+    let any = false;
+    for (const d of displays.values())
+      for (const surface of d.unpaced()) {
+        const v = d.views.get(surface);
+        if (v) v.ready = true;
+        d.paint(surface);
+        any = true;
+      }
+    if (!any) return;
+    tick();
+    paceUnpaced();
+  }
+  function paceUnpaced() {
+    if (selfPaced) return;
+    for (const d of displays.values())
+      for (const _ of d.unpaced()) {
+        selfPaced = true;
+        frame(selfPacedFrame);
+        return;
+      }
+  }
+  port.onmessage = ({ data: m }: MessageEvent<PageToWl>) => {
+    if (m.w === "selection") {
+      setSelectionText(engine, m.text);
+      return;
+    }
+    if (m.w === "output") {
+      engine.setOutput(m.width, m.height);
+      engine.setBounds(m.width, m.height);
+      return;
+    }
+    if (m.w === "visible") {
+      const visible = new Set(m.ids);
+      for (const [conn, d] of displays)
+        for (const [surface, v] of d.views) {
+          const present = visible.has(String(conn) + "-" + String(surface));
+          if (v.visible === present) continue;
+          v.visible = present;
+          engine.setVisible(conn, surface, present);
+          logWayland(present ? "shown" : "hidden", String(conn) + "-" + String(surface));
+          if (present && v.target && !v.target.paced) v.ready = true;
+          if (present) d.paint(surface);
+        }
+      paceUnpaced();
+      return;
+    }
+    if (m.w === "due") {
+      const due = new Set(m.ids);
+      let ticked = false;
+      // A due is a credit: it may arrive before the "visible" that follows
+      // a restore, so a hidden view keeps it and paints when it is shown.
+      for (const [conn, d] of displays)
+        for (const [surface, v] of d.views) {
+          if (!due.has(String(conn) + "-" + String(surface))) continue;
+          v.ready = true;
+          if (!v.visible) continue;
+          d.paint(surface);
+          ticked = true;
+        }
+      if (ticked) tick();
+      return;
+    }
+    if (!surfaces.has(m.id)) return;
+    const [conn = 0, surface = 0] = m.id.split("-").map(Number);
+    const time = performance.now();
+    switch (m.w) {
+      case "bind":
+        display(conn).bind(m, surface);
+        logWayland("bind", m.id, m.displayPaced ? "display-paced" : "self-paced");
+        paceUnpaced();
+        break;
+      case "blur":
+        if (focus === m.id) {
+          engine.keyboardLeave(conn);
+          focus = "";
+        }
+        break;
+      case "leave":
+        if (hoverView === m.id) {
+          engine.pointerLeave(conn);
+          hoverView = "";
+          hover = "";
+        }
+        break;
+      case "position":
+        engine.setWindowPosition(conn, surface, m.x, m.y);
+        break;
+      case "focus":
+      case "key":
+        if (metadata.get(m.id)?.minimized) engine.setMinimized(conn, surface, false);
+        if (focus !== m.id) {
+          if (focus) engine.keyboardLeave(Number(focus.split("-")[0]));
+          engine.keyboardEnter(conn, surface);
+          focus = m.id;
+        }
+        if (m.w === "key") {
+          const code = domCodeToLinux(m.code);
+          if (code !== undefined) engine.key(conn, time, code, m.down);
+        }
+        break;
+      case "pointer": {
+        const hit = display(conn).hit(surface, m.x, m.y);
+        const target = String(conn) + "-" + String(hit.surface);
+        if (hover !== target) {
+          if (hover) engine.pointerLeave(Number(hover.split("-")[0]));
+          engine.pointerEnter(conn, hit.surface, hit.x, hit.y);
+          hover = target;
+          hoverView = m.id;
+        }
+        engine.pointerMotion(conn, time, hit.x, hit.y);
+        // The engine coalesces motion and sends it on its next tick.
+        requestTick();
+        for (let i = 0; i < 5; i++) {
+          const bit = 1 << i;
+          if ((buttons ^ m.buttons) & bit)
+            engine.pointerButton(conn, time, 0x110 + i, !!(m.buttons & bit));
+        }
+        buttons = m.buttons;
+        if (m.dy) engine.pointerAxis(conn, time, 0, m.dy, 0);
+        if (m.dx) engine.pointerAxis(conn, time, 1, m.dx, 0);
+        break;
+      }
+      case "close":
+        engine.close(conn, surface);
+        break;
+      case "resize":
+        engine.requestResize(conn, surface, m.width, m.height);
+        break;
+      case "popup-dismiss":
+        engine.popupDismiss(conn, surface);
+        break;
+    }
+  };
+  return () => {
+    clearInterval(safety);
+    displays.clear();
+    metadata.clear();
+    selection++;
+    port.close();
+    listener.close();
+    engine.dispose();
+  };
+}

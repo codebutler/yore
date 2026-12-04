@@ -1,0 +1,516 @@
+import { UnsupportedJspiError } from "../../../platform/vendors/unkernel/protocol.ts";
+import { createGuestAudioSink } from "./guest-audio.ts";
+import { servePcmOverPort } from "../../../platform/vendors/unkernel/sound-bridge.ts";
+import { attachGpuWindow } from "./unkernel-gpu.ts";
+import * as files from "../../../system/files.ts";
+import { ninePVfs } from "../../../system/files/internal/ninep-vfs.ts";
+import { serveFsOverPort } from "../../../platform/vendors/unkernel/yore-fs.ts";
+import { linuxBootDir } from "./linux-store.ts";
+import { pageVsockDevice } from "../../../platform/vendors/unkernel/vsock-bridge.ts";
+import { serveCtlVsock } from "../../emulator/internal/guest-ctl/vsock.ts";
+import { serveGuestFs } from "./guest-fs.ts";
+import { serveGuestTray } from "./guest-tray.ts";
+import { mount } from "../../../system/files/internal/mount-table.ts";
+import { unmount } from "../../../system/files.ts";
+import { pageNetStreams, guestMac } from "../../../platform/vendors/unkernel/net-bridge.ts";
+import { on } from "../../../system/bus.ts";
+import * as vnet from "../../../system/vnet.ts";
+import type { CtlSeams } from "../../emulator/internal/guest-ctl/protocol.ts";
+import type { LinuxBootProgress } from "../../linux.ts";
+import { startEngine, type EngineClient } from "../../../platform/vendors/unkernel/client.ts";
+import { buildCmdline, type FromWorker } from "../../../platform/vendors/unkernel/protocol.ts";
+import {
+  deleteDebianChanges,
+  pruneDebianImagePieces,
+} from "../../../platform/vendors/unkernel/image-cache.ts";
+import {
+  readLocalStorage,
+  writeLocalStorage,
+  removeLocalStorage,
+} from "../../../platform/storage.ts";
+import { requestPersistence } from "../../../system/storage.ts";
+import { acquireResourceLock } from "../../../system/locks.ts";
+import { publicIdentity } from "../../../system/identity.ts";
+import { computerName } from "../../../system/sharing.ts";
+import { notify } from "../../../system/notify.ts";
+import {
+  resolveDebianImage,
+  bootVersionKey,
+  offlineVersionKey,
+} from "../../../system/packages/internal/linux-debian-channel.ts";
+import type { LinuxKernelService, LinuxActivity } from "./service.ts";
+import { unixUserName, unixHostName } from "./guest-identity.ts";
+import type { UnkernelWayland } from "./unkernel-wayland.ts";
+import { guestMemoryMiB } from "./guest-memory.ts";
+import { deviceMemory } from "../../../platform/system-info.ts";
+import { isTouch } from "../../../system/environment.ts";
+import { unkernelLog } from "../../../platform/vendors/unkernel/debug.ts";
+
+const guestServices = { serveCtlVsock, serveGuestFs, serveGuestTray };
+
+type Stop = () => void | Promise<void>;
+/** The page-side devices a booting guest is attached to, before boot. */
+export interface DebianAttaches {
+  gpu(port: MessagePort): Stop;
+  sound(port: MessagePort): Stop;
+  /** Loads the Wayland host on first use, so it stays out of the boot path. */
+  wayland(port: MessagePort): Promise<UnkernelWayland>;
+  files(port: MessagePort): Stop;
+}
+const defaultAttaches: DebianAttaches = {
+  gpu: (port) => attachGpuWindow(port),
+  sound(port) {
+    const audio = createGuestAudioSink();
+    const close = servePcmOverPort(port, audio.sink);
+    return () => {
+      close();
+      audio.stop();
+    };
+  },
+  async wayland(port) {
+    const { attachUnkernelWayland } = await import("./unkernel-wayland.ts");
+    return attachUnkernelWayland(port);
+  },
+  files: (port) =>
+    serveFsOverPort(ninePVfs(files), port, ["/Linux", linuxBootDir()], files.isWritablePath),
+};
+const defaults = {
+  identity: async () => ({
+    screenName: (await publicIdentity()).screenName,
+    host: await computerName(),
+  }),
+  lock: (): Promise<{ release(): Promise<void> } | null> =>
+    acquireResourceLock("yore.linux.debian"),
+  persist: requestPersistence,
+  version: () => readLocalStorage(bootVersionKey),
+  record: (version: string) => {
+    writeLocalStorage(bootVersionKey, version);
+  },
+  erase: deleteDebianChanges,
+  prune: async (version: string) => {
+    const lock = await acquireResourceLock("yore.linux.debian.download", { ifAvailable: false });
+    if (!lock) throw new Error("Debian image cache is busy");
+    try {
+      await pruneDebianImagePieces(version);
+      if (readLocalStorage(offlineVersionKey) !== version) removeLocalStorage(offlineVersionKey);
+    } finally {
+      await lock.release();
+    }
+  },
+  notify: (message: string) => {
+    notify(message, { title: "Linux" });
+  },
+};
+export function createUnkernelService(
+  opts: {
+    startEngine?: typeof startEngine;
+    resolveImage?: typeof resolveDebianImage;
+    onBootProgress?: (p: LinuxBootProgress) => void;
+    ctl?: CtlSeams;
+    services?: typeof guestServices;
+    deps?: typeof defaults;
+    network?: Pick<typeof vnet, "isEnabled" | "enable" | "addPort" | "loadEnabledPref"> & {
+      /** The virtual network turned on or off. */
+      onStateChange?: (fn: () => void) => () => void;
+    };
+    attach?: DebianAttaches;
+    /** Guest RAM in MiB; sized by device when absent. */
+    memoryMiB?: () => number;
+    shutdownTimeoutMs?: number;
+  } = {},
+): LinuxKernelService {
+  const network = opts.network ?? vnet;
+  const onNetworkChange =
+    opts.network?.onStateChange ?? ((fn: () => void) => on(vnet.TOPIC_VNET_STATE, fn));
+  const attach = opts.attach ?? defaultAttaches;
+  const memoryMiB =
+    opts.memoryMiB ?? (() => guestMemoryMiB({ deviceMemoryGiB: deviceMemory(), touch: isTouch() }));
+  const services = opts.services ?? guestServices;
+  const stopServices: (() => void | Promise<void>)[] = [];
+  let detachNetwork: (() => void) | undefined;
+  const deps = opts.deps ?? defaults;
+  let lock: Awaited<ReturnType<typeof defaults.lock>> = null;
+  let client: EngineClient | undefined,
+    ready = false,
+    user = "",
+    nextId = 0;
+  let starting = false;
+  let bootPromise: Promise<void> | undefined;
+  let queue = Promise.resolve();
+  let needsReset = false;
+  const sessions = new Map<number, Set<(bytes: Uint8Array) => void>>();
+  const activity = new Set<(a: LinuxActivity) => void>();
+  let reply: ((m: FromWorker) => void) | undefined;
+  function queued(fn: () => Promise<void>) {
+    const work = queue.then(fn);
+    queue = work.catch(() => {});
+    return work;
+  }
+  let crashCleanup = Promise.resolve();
+  async function acquire() {
+    await crashCleanup;
+    lock ??= await deps.lock();
+    if (!lock) throw new Error("Linux is open in another tab");
+  }
+  async function release() {
+    const held = lock;
+    lock = null;
+    await held?.release();
+  }
+  function dispose() {
+    const drains = stopServices
+      .splice(0)
+      .reverse()
+      .map((stopService) => Promise.resolve(stopService()));
+    detachNetwork?.();
+    detachNetwork = undefined;
+    client?.terminate();
+    client = undefined;
+    ready = false;
+    reply = undefined;
+    const message = new TextEncoder().encode("\r\n[Linux has shut down]\r\n");
+    for (const listeners of sessions.values()) for (const cb of listeners) cb(message);
+    sessions.clear();
+    return Promise.all(drains);
+  }
+  function receive(m: FromWorker) {
+    reply?.(m);
+    if (m.t === "exec-exit") {
+      const detail = m.stderrTail.trim();
+      (opts.ctl?.notify ?? deps.notify)(
+        `Couldn't launch "${m.cmd}" — exit status ${String(m.code)}${detail ? ": " + detail : ""}`,
+      );
+    }
+    if (m.t === "pty-data") {
+      for (const cb of sessions.get(m.id) ?? []) cb(m.bytes);
+    }
+    if (m.t === "pty-exit") {
+      const message = new TextEncoder().encode(
+        m.code === -1
+          ? "\r\n[Linux could not open or continue this shell]\r\n"
+          : `\r\n[Linux shell exited with status ${String(m.code)}]\r\n`,
+      );
+      for (const cb of sessions.get(m.id) ?? []) cb(message);
+      sessions.delete(m.id);
+    }
+    if (m.t === "progress") {
+      opts.onBootProgress?.({ stage: "starting", installed: true, mode: "debian" });
+      for (const cb of activity) cb({ tool: "Debian", phase: "preparing", loaded: 0, total: 0 });
+    }
+    if (m.t === "error" && !m.op && ready) {
+      const draining = dispose();
+      const held = lock;
+      lock = null;
+      crashCleanup = draining.then(async () => {
+        await held?.release();
+      });
+    }
+  }
+  function exchange(
+    send: () => void,
+    success: "supported" | "booted" | "exited" | "launched",
+    op: "check-support" | "boot" | "shutdown" | "exec-detached",
+  ) {
+    return new Promise<void>((resolve, reject) => {
+      reply = (m) => {
+        if (m.t === success) {
+          reply = undefined;
+          resolve();
+        }
+        if (m.t === "error" && (!m.op || m.op === op)) {
+          reply = undefined;
+          reject(m.code === "unsupported-jspi" ? new UnsupportedJspiError() : new Error(m.message));
+        }
+      };
+      send();
+    });
+  }
+  async function boot() {
+    if (ready) return;
+    starting = true;
+    try {
+      opts.onBootProgress?.({ stage: "preparing", mode: "debian" });
+      await acquire();
+      await deps.persist();
+      const image = await (opts.resolveImage ?? resolveDebianImage)();
+      const identity = await deps.identity();
+      user = unixUserName(identity.screenName ?? "");
+      const version = deps.version();
+      if (version && version !== image.version) {
+        needsReset = true;
+        (opts.ctl?.notify ?? deps.notify)(
+          "The Debian image changed. Linux will reset the system and keep your home folder.",
+        );
+      }
+      try {
+        if (!network.isEnabled() && network.loadEnabledPref())
+          await network.enable({ persist: false });
+      } catch (error) {
+        console.warn("[linux] Could not enable vnet for Debian", error);
+      }
+      const engine = (opts.startEngine ?? startEngine)();
+      client = engine;
+      engine.on(receive);
+      // `[linux-unkernel-net]`: the NIC and its link.
+      const logNet = unkernelLog("net");
+      try {
+        if (network.isEnabled()) {
+          const streams = pageNetStreams(engine.ports.net);
+          const nic = network.addPort(streams, { mac: guestMac });
+          logNet("NIC attached", guestMac);
+          let link: boolean | undefined;
+          const followLink = () => {
+            const up = network.isEnabled();
+            if (up !== link) logNet("link", up ? "up" : "down");
+            link = up;
+            streams.setLinkUp(up);
+          };
+          const off = onNetworkChange(followLink);
+          detachNetwork = () => {
+            off();
+            nic.detach();
+            logNet("NIC detached");
+          };
+          followLink();
+        } else {
+          // Off at boot means the guest has no network device. Turning the
+          // network on later cannot add one, so say what will.
+          logNet("no NIC: the virtual network is off");
+          let told = false;
+          const off = onNetworkChange(() => {
+            if (told || !network.isEnabled()) return;
+            told = true;
+            logNet("network turned on with no NIC; asking for a restart");
+            (opts.ctl?.notify ?? deps.notify)("Restart Linux to connect it to the network.");
+          });
+          stopServices.push(off);
+        }
+      } catch (error) {
+        console.warn("[linux] Debian vnet attach failed", error);
+      }
+      const glScanout = readLocalStorage("yore.linux.glScanout") === "1";
+      if (glScanout) startService("GPU", () => attach.gpu(engine.ports.gpu));
+      startService("sound", () => attach.sound(engine.ports.sound));
+      let wayland: UnkernelWayland | undefined;
+      try {
+        wayland = await attach.wayland(engine.ports.wayland);
+        const stopWayland = wayland;
+        stopServices.push(() => {
+          stopWayland();
+        });
+      } catch (error) {
+        console.warn("[linux] Debian Wayland service failed", error);
+      }
+      startService("/mnt/yore", () => attach.files(engine.ports.files));
+      await exchange(
+        () => {
+          engine.post({
+            t: "boot",
+            glScanout,
+            imageUrl: image.url,
+            imageBytes: image.bytes,
+            imageSha256: image.sha256,
+            imageCache: "linux-debian-" + image.version,
+            dataDisk: { name: "linux-debian", backend: "opfs" },
+            cmdline: buildCmdline({
+              user,
+              host: unixHostName(identity.host),
+              reset: needsReset ? "system" : undefined,
+            }),
+            memoryMiB: memoryMiB(),
+            networkEnabled: !!detachNetwork,
+          });
+        },
+        "booted",
+        "boot",
+      );
+      const device = pageVsockDevice(engine.ports.vsock);
+      stopServices.push(() => {
+        device.dispose();
+      });
+      function startService(name: string, start: () => Stop) {
+        try {
+          stopServices.push(start());
+        } catch (error) {
+          console.warn("[linux] Debian " + name + " service failed", error);
+        }
+      }
+      const ctl = opts.ctl;
+      if (ctl) startService("/Ctl", () => services.serveCtlVsock(device, ctl));
+      startService("/Linux", () => services.serveGuestFs(device, { vfs: { mount, unmount } }));
+      // An X11 tray icon's menu is a rootless toplevel with no position:
+      // the right-click tells the Wayland host where the next one goes.
+      startService("guest tray", () =>
+        services.serveGuestTray(device, undefined, undefined, undefined, (x, y) => {
+          wayland?.expectTrayPopup(x, y);
+        }),
+      );
+      for (const cb of activity) cb(null);
+      deps.record(image.version);
+      needsReset = false;
+      ready = true;
+      opts.onBootProgress?.({ stage: "ready", mode: "debian" });
+      // An older image's pieces go once the new one has booted. The prune
+      // waits for the offline-download lock, so it never holds up boot: a
+      // first boot (no version recorded) has nothing to prune at all.
+      if (version && version !== image.version) {
+        deps.prune(image.version).catch((err: unknown) => {
+          console.warn("[linux] Could not prune older Debian image pieces", err);
+        });
+      }
+    } catch (err) {
+      await dispose();
+      for (const cb of activity) cb(null);
+      await release();
+      opts.onBootProgress?.({ stage: "error", mode: "debian", message: String(err) });
+      throw err;
+    } finally {
+      starting = false;
+    }
+  }
+  function ensureBooted() {
+    if (bootPromise) return bootPromise;
+    const pending = queued(boot).finally(() => {
+      if (bootPromise === pending) bootPromise = undefined;
+    });
+    bootPromise = pending;
+    return pending;
+  }
+  async function stop() {
+    const engine = client;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (!engine) {
+        await crashCleanup;
+        return;
+      }
+      // The worker normally completes its five-second sync and stops itself.
+      // A hung worker may never dispatch the request or return an error.
+      await Promise.race([
+        exchange(
+          () => {
+            engine.post({ t: "shutdown" });
+          },
+          "exited",
+          "shutdown",
+        ),
+        new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => {
+            reject(new Error("Debian worker shutdown timed out"));
+          }, opts.shutdownTimeoutMs ?? 8000);
+        }),
+      ]);
+    } catch (err) {
+      console.warn("[linux] Forcing Debian worker shutdown", {
+        op: "shutdown",
+        message: String(err),
+      });
+    } finally {
+      clearTimeout(deadline);
+      await dispose();
+    }
+  }
+  return {
+    ensureBooted,
+    isBooted: () => ready,
+    isStarting: () => starting || (!!bootPromise && !ready),
+    hasFreeConsole: () => true,
+    async openConsole(cols = 80, rows = 24) {
+      await ensureBooted();
+      const engine = client;
+      if (!engine) throw new Error("Linux stopped");
+      const id = ++nextId;
+      const listeners = new Set<(b: Uint8Array) => void>();
+      sessions.set(id, listeners);
+      engine.post({ t: "pty-open", id, cols, rows, user });
+      return {
+        write(b) {
+          if (sessions.has(id))
+            engine.post({
+              t: "pty-input",
+              id,
+              bytes: typeof b === "string" ? new TextEncoder().encode(b) : b,
+            });
+        },
+        resize(cols, rows) {
+          if (sessions.has(id)) engine.post({ t: "pty-resize", id, cols, rows });
+        },
+        onData(cb) {
+          listeners.add(cb);
+          return () => listeners.delete(cb);
+        },
+        kill() {
+          if (sessions.delete(id)) engine.post({ t: "pty-kill", id });
+        },
+      };
+    },
+    applicationsDir: () => "/Linux/usr/share/applications",
+    launchGuestApp(cmd) {
+      return queued(async () => {
+        await boot();
+        const engine = client;
+        if (!engine) throw new Error("Linux stopped");
+        await exchange(
+          () => {
+            engine.post({ t: "exec-detached", cmd });
+          },
+          "launched",
+          "exec-detached",
+        );
+      });
+    },
+    shutdown({ releaseLock = true } = {}) {
+      bootPromise = undefined;
+      return queued(async () => {
+        try {
+          await stop();
+        } finally {
+          if (releaseLock) await release();
+        }
+      });
+    },
+    reset({ deleteHome }) {
+      bootPromise = undefined;
+      return queued(async () => {
+        await acquire();
+        try {
+          if (!ready) {
+            const probe = (opts.startEngine ?? startEngine)();
+            try {
+              probe.on((message) => {
+                reply?.(message);
+              });
+              await exchange(
+                () => {
+                  probe.post({ t: "check-support" });
+                },
+                "supported",
+                "check-support",
+              );
+            } finally {
+              reply = undefined;
+              probe.terminate();
+            }
+          }
+          await stop();
+          if (deleteHome) {
+            await deps.erase();
+            needsReset = false;
+          } else needsReset = true;
+          await boot();
+        } catch (error) {
+          await release();
+          throw error;
+        }
+      });
+    },
+    flushCachedDiskOnPageHide() {
+      if (ready) client?.post({ t: "sync" });
+    },
+    onActivity(cb) {
+      activity.add(cb);
+      cb(null);
+      return () => activity.delete(cb);
+    },
+  };
+}

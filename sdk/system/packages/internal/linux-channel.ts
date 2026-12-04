@@ -10,7 +10,7 @@
 import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/index.ts";
 import { installCore, type InstallDeps, type DiscRecord } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
-import type { LinuxMode } from "../../../lib/linux/internal/mode.ts";
+import type { NixWasmMode } from "../../../lib/linux/internal/mode.ts";
 import {
   parseStateBaselineManifest,
   type LinuxStateBaseSource,
@@ -21,7 +21,7 @@ import { discPath } from "./discs.ts";
 const CHANNEL_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux/latest.json";
 // `sidecar` is a file name in the discs folder (`discPath`).
 type LinuxImageFiles = { isoName: string; sidecar: string; pkgId: string };
-const LEGACY_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
+const LEGACY_MODE_FILES: Record<NixWasmMode, LinuxImageFiles> = {
   // Preserve the original filenames for MMU so existing installs keep working.
   mmu: {
     isoName: "linux.iso",
@@ -34,7 +34,7 @@ const LEGACY_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
     pkgId: "linux-nommu",
   },
 };
-const PRESEEDED_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
+const PRESEEDED_MODE_FILES: Record<NixWasmMode, LinuxImageFiles> = {
   mmu: {
     isoName: "linux-installed.iso",
     sidecar: "linux-installed.channel.json",
@@ -47,7 +47,7 @@ const PRESEEDED_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
   },
 };
 
-function filesForIsoName(mode: LinuxMode, isoName: string): LinuxImageFiles {
+function filesForIsoName(mode: NixWasmMode, isoName: string): LinuxImageFiles {
   for (const candidate of [PRESEEDED_MODE_FILES[mode], LEGACY_MODE_FILES[mode]]) {
     if (candidate.isoName === isoName) return candidate;
   }
@@ -79,9 +79,9 @@ interface LinuxVariantPointer {
 
 interface LinuxLatestPointer extends LinuxVariantPointer {
   schemaVersion?: number;
-  defaultVariant?: LinuxMode;
-  variants?: Partial<Record<LinuxMode, LinuxVariantPointer>>;
-  installedVariants?: Partial<Record<LinuxMode, LinuxVariantPointer>>;
+  defaultVariant?: NixWasmMode;
+  variants?: Partial<Record<NixWasmMode, LinuxVariantPointer>>;
+  installedVariants?: Partial<Record<NixWasmMode, LinuxVariantPointer>>;
 }
 
 interface LinuxChannelSidecar {
@@ -217,7 +217,7 @@ export function checkImageAbi(imageAbi: number) {
  * fetch latest.json. Offline (fetch fails): reuse the installed version so a
  * previously installed guest still boots; rethrow if nothing is installed.
  * @param {Object} [opts]
- * @param {LinuxMode} [opts.mode]
+ * @param {NixWasmMode} [opts.mode]
  * @param {typeof fetch} [opts.fetchImpl]
  * @param {(p:string)=>Promise<OfflineDiscStat|null>} [opts.stat]
  * @returns {Promise<ResolvedLinuxChannel>}
@@ -227,7 +227,7 @@ export async function resolveLinuxChannel({
   fetchImpl = fetch,
   stat,
 }: {
-  mode?: LinuxMode;
+  mode?: NixWasmMode;
   fetchImpl?: typeof fetch;
   stat?: (p: string) => Promise<OfflineDiscStat | null>;
 } = {}): Promise<ResolvedLinuxChannel> {
@@ -293,7 +293,7 @@ export async function resolveLinuxChannel({
  * Ensure the `linux` image is installed + mounted, then return the three boot
  * members + the nix-cache URL. Runs the ABI guard before any download.
  * @param {Object} [deps]
- * @param {LinuxMode} [deps.mode]
+ * @param {NixWasmMode} [deps.mode]
  * @param {typeof resolveLinuxChannel} [deps._resolve]
  * @param {LinuxVfs} [deps.vfs]
  * @param {LinuxInstaller} [deps.installer]
@@ -305,7 +305,7 @@ export async function resolveLinuxChannel({
  */
 export async function ensureLinuxImage(
   deps: {
-    mode?: LinuxMode;
+    mode?: NixWasmMode;
     _resolve?: typeof resolveLinuxChannel;
     vfs?: LinuxVfs;
     installer?: LinuxInstaller;

@@ -21,6 +21,7 @@ import { isRetiredDisc, editionById } from "./editions.ts";
 /** A catalog row, as `packages()` gives it. */
 export interface CatalogRow {
   readonly id: string;
+  readonly historyLayers?: readonly string[];
   readonly state: string;
   readonly bytes: number;
   readonly unavailableReason: string | null;
@@ -109,6 +110,7 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
     for (const p of rows)
       if (ids.has(p.id))
         next.set(p.id, {
+          ...(p.historyLayers && { historyLayers: p.historyLayers }),
           state: p.state,
           bytes: p.bytes,
           published: p.published,

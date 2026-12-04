@@ -6,9 +6,12 @@
 export class CancelError extends Error {
   pkgId: string;
   readonly code = "CANCELLED";
-  constructor(pkgId: string) {
+  /** Other packages installed by a completed component selection that omitted pkgId. */
+  readonly installed: readonly string[];
+  constructor(pkgId: string, installed: readonly string[] = []) {
     super(`Install cancelled: ${pkgId}`);
     this.name = "CancelError";
     this.pkgId = pkgId;
+    this.installed = installed;
   }
 }

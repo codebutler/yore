@@ -142,8 +142,8 @@ export interface GeckoSaveTarget {
 
 export interface GeckoSurfaceController {
   readonly resources: () => Promise<{
-    readonly wasmUrl: string;
-    readonly compressed: boolean;
+    readonly wasm: Blob;
+    readonly data: Blob;
   }>;
   readonly connect: (host: string, port: number, scopeIndex?: number) => Promise<GeckoSocket>;
   /** Resolve the live host L3 scope catalogue after loading vnet lazily. */

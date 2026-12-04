@@ -71,6 +71,11 @@ async function currentPath(win: DocWin): Promise<string | null> {
   }
 }
 
+/** An export format's name ("Plain Text"), or undefined for an unknown id. */
+export function exportFormatLabel(formatId: string): string | undefined {
+  return Object.hasOwn(FORMAT_META, formatId) ? FORMAT_META[formatId]?.label : undefined;
+}
+
 function formatIds(documentCfg: DocumentCfg, win: DocWin): string[] {
   const ex = documentCfg.exporter;
   if (!ex) return [];

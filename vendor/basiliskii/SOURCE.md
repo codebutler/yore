@@ -103,6 +103,15 @@ To prepare it again, boot stock + this layer, repeat the steps with whatever
 else is wanted, and rebuild the layer from stock and the new prepared image.
 Machines that already have a saved disk keep theirs.
 
+## System 7.5 install disc
+
+Machines installs the `system75` package when a VM first needs the stock boot
+disk. Its gzip-compressed source is kept in `infra/package-inputs/system75/`
+for the package builder and boot tests. Run
+`bun scripts/build-system75-iso.mjs /tmp/system75.iso` to build the ISO and
+digest report for `publish-staged-disc.yml`. Existing overlays depend on the
+stock disk SHA-256 recorded above.
+
 ## The ExtFS physical-length patch
 
 `patches/0002-extfs-empty-fork-physical-length.patch` (2026-11-12). ExtFS
@@ -198,4 +207,4 @@ SharedArrayBuffer served via `disks.*`; `Module.arguments = ["--config", "prefs"
 Guest writes go into the shared disk SAB. A side dirty-bitmap SAB (1 bit per
 4 KiB block) records which blocks changed. `saveDisk()` packs those into a
 CBHD overlay (`js/apps/machines/disk-overlay.ts`); boot applies the overlay
-onto the pristine vendored `.dsk`.
+onto the pristine packaged disk.

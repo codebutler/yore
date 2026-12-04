@@ -9,10 +9,17 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { editorBidiWorkers } from "../../../sdk/gui/internal/editor-worker-factories.ts";
-import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
-import { macInodePath } from "../../../sdk/platform/native/macos/inode-path.ts";
+import {
+  bunRealFileOperations,
+  type HeldDescriptor,
+} from "../../../sdk/platform/native/real-files.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
+import type { RealFileAttributes } from "../../../sdk/platform/real-files.ts";
 import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
+import {
+  createSqliteRealFileRecords,
+  type RealFileRecords,
+} from "../../../sdk/system/files/internal/real-file-records.ts";
 import { nodeWorker } from "../../../scripts/native/node-worker.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import type { SingleAppBinding } from "./runtime.ts";
@@ -28,6 +35,14 @@ export interface PackagedAppPlatform {
   storage(profile: string): StorageHost & { dispose(): void };
   /** SQLite, for the settings and identity every app shares. */
   sqlite: SqliteFileHost;
+  /** Yore attributes on real files (icon, desktop position), or null where
+   *  the toolchain has none: they are then kept in the shared records. */
+  attributes: RealFileAttributes | null;
+  /** Where an inode is now (macOS's /.vol, as the toolchain reaches it). */
+  inodePath: (device: number, inode: number) => Promise<string | null>;
+  /** How a file is opened to hold it (real-files.ts's `openHeld`, or Bun's
+   *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
+  openHeld: (path: string) => Promise<HeldDescriptor | null>;
 }
 
 export async function runPackagedAppOn(
@@ -40,8 +55,15 @@ export async function runPackagedAppOn(
   const appDataRoot = join(homedir(), "Library", "Application Support", "Yore");
   const opened = openPackagedStorage(appDataRoot, pkg.initialApp, platform);
   try {
-    const { storage, identity } = opened;
-    const unbind = bindMacosAppPlatform(storage, bunRealFileOperations(macInodePath), identity);
+    const { storage, identity, files } = opened;
+    const unbind = bindMacosAppPlatform(
+      storage,
+      bunRealFileOperations(platform.inodePath, {
+        attributes: platform.attributes,
+        openHeld: platform.openHeld,
+      }),
+      identity,
+    );
     try {
       const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
       try {
@@ -52,7 +74,7 @@ export async function runPackagedAppOn(
             native,
             platform.layout,
             (path) => platform.readAsset(path),
-            appDataRoot,
+            { appDataRoot, records: files },
             bindings,
           );
         } finally {
@@ -70,8 +92,11 @@ export async function runPackagedAppOn(
 }
 
 /** The packaged app's storage: the system preferences and identity every
- *  app shares (`Yore/settings.sqlite3`, `Yore/identity.sqlite3`), and the
- *  app's own preferences in its launcher profile, `Yore/Profiles/<app id>/`.
+ *  app shares (`Yore/settings.sqlite3`, `Yore/identity.sqlite3`), the
+ *  records of real files every app shares (`Yore/files.sqlite3`: documents'
+ *  ids across saves, and display fields where a volume keeps no attributes),
+ *  and the app's own preferences in its launcher profile,
+ *  `Yore/Profiles/<app id>/`.
  *  The profile is kept out of the app's data folder (`Yore/<app id>/`, the
  *  files' `appDataFolder`), which holds only what the app itself stores. */
 export function openPackagedStorage(
@@ -82,6 +107,13 @@ export function openPackagedStorage(
   const profile = join(appDataRoot, "Profiles", appId);
   mkdirSync(profile, { recursive: true });
   const shared = openSharedYoreStore(appDataRoot, platform.sqlite);
+  let files: RealFileRecords;
+  try {
+    files = createSqliteRealFileRecords(join(appDataRoot, "files.sqlite3"), platform.sqlite);
+  } catch (error) {
+    shared.dispose();
+    throw error;
+  }
   try {
     const own = platform.storage(profile);
     try {
@@ -89,12 +121,17 @@ export function openPackagedStorage(
       return {
         storage,
         identity: shared.identity,
+        files,
         dispose() {
           try {
             storage.dispose();
             own.dispose();
           } finally {
-            shared.dispose();
+            try {
+              files.close();
+            } finally {
+              shared.dispose();
+            }
           }
         },
       };
@@ -103,7 +140,11 @@ export function openPackagedStorage(
       throw error;
     }
   } catch (error) {
-    shared.dispose();
+    try {
+      files.close();
+    } finally {
+      shared.dispose();
+    }
     throw error;
   }
 }

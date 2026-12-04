@@ -70,6 +70,8 @@ export interface TigerGraph {
    * chain's direction cannot be read from its end points, so it is stored.
    */
   memberReversed?: Uint8Array;
+  /** Optional per-edge travel mask: bit 0 permits A → B, bit 1 permits B → A. */
+  directions?: Uint8Array;
   roads: GraphRoad[];
 }
 
@@ -128,6 +130,8 @@ export interface PlacesFile {
   localities: Locality[];
   counties: Record<string, string>;
   zips: Record<string, string>;
+  /** Additional regional shards containing the same postcode. */
+  postcodeDistricts?: Record<string, string[]>;
   /**
    * The disc's RT7 point landmarks, drawn from `PLACE_MINZOOM`: degrees to
    * 6 decimals, sorted by lon, lat, name.

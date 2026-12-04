@@ -1,6 +1,7 @@
 // Renderer-private realization of the Canvas pixel and worker capabilities.
 // Native canvas objects never cross this boundary.
 
+import type { CanvasWorkerTransfer } from "../canvas-values-contract.ts";
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult } from "../types.ts";
 import {
   onRemoteDesktopControlChange,
@@ -12,7 +13,10 @@ import {
   validateCanvasSurfaceAction,
   validateCanvasSurfaceState,
 } from "../canvas-surface-contract.ts";
-import { registerCanvasWorkerTransfer } from "../../browser-canvas-worker-transfer.ts";
+import {
+  registerBrowserWorkerSurface,
+  registerCanvasWorkerTransfer,
+} from "../../browser-canvas-worker-transfer.ts";
 import { computedRgba } from "./computed-color.ts";
 import {
   HOST_PRESENTED_EVENT,
@@ -31,10 +35,63 @@ import { executeCanvasDrawing } from "../canvas-drawing.ts";
  *  just under two 60 Hz frames, so it lands on every other one (~30/s). */
 const LIVE_ONLY_FRAME_MS = 30;
 
+/** A frame message owns the finished pixels. Damage the host only after the
+ * bitmap has become the synchronous drawImage source for its next paint. */
+export function receivePainterBitmaps(
+  element: HTMLCanvasElement,
+  output: ImageBitmapRenderingContext,
+  port: MessagePort,
+  invalidate: (element: HTMLCanvasElement) => void,
+): void {
+  port.onmessage = ({ data }: MessageEvent<{ bitmap: ImageBitmap }>) => {
+    const bitmap = data.bitmap;
+    try {
+      if (element.width !== bitmap.width) element.width = bitmap.width;
+      if (element.height !== bitmap.height) element.height = bitmap.height;
+      output.transferFromImageBitmap(bitmap);
+      invalidate(element);
+    } finally {
+      bitmap.close();
+      port.postMessage({ type: "ack" });
+    }
+  };
+}
+
+/** A missing bitmaprenderer leaves the HTML canvas unclaimed, so it can
+ * still use its transferred placeholder, as raw worker surfaces do. */
+export function createDomWorkerSurface(
+  element: HTMLCanvasElement,
+  transfer: CanvasWorkerTransfer,
+  painter: boolean,
+  presented?: () => boolean,
+): { offscreen: OffscreenCanvas | null; port: MessagePort | null } {
+  const { width, height } = transfer;
+  const output = painter && transfer.displayPaced ? element.getContext("bitmaprenderer") : null;
+  if (output) {
+    element.width = width;
+    element.height = height;
+    const channel = new MessageChannel();
+    receivePainterBitmaps(element, output, channel.port1, invalidateHostedDescendant);
+    registerBrowserWorkerSurface(
+      transfer,
+      new OffscreenCanvas(width, height),
+      channel.port2,
+      presented,
+    );
+    return { offscreen: null, port: channel.port1 };
+  }
+  const canvas = element.transferControlToOffscreen();
+  canvas.width = width;
+  canvas.height = height;
+  registerCanvasWorkerTransfer(transfer, canvas, presented);
+  return { offscreen: canvas, port: null };
+}
+
 export class DomCanvasSurface {
   readonly #element: HTMLCanvasElement;
   #offscreen: OffscreenCanvas | null = null;
   #workerOwned = false;
+  #painterPort: MessagePort | null = null;
   #refocusDispose: (() => void) | null = null;
   #refocusPending = false;
   #refocusEnabled = false;
@@ -193,6 +250,10 @@ export class DomCanvasSurface {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#skiaGeneration++;
+    if (this.#painterPort) this.#painterPort.onmessage = null;
+    this.#painterPort?.postMessage({ type: "stop" });
+    this.#painterPort?.close();
+    this.#painterPort = null;
     if (this.#frameCallbackRaf) cancelAnimationFrame(this.#frameCallbackRaf);
     this.#frameCallbackRaf = 0;
     if (this.#trailingResampleRaf) cancelAnimationFrame(this.#trailingResampleRaf);
@@ -242,18 +303,25 @@ export class DomCanvasSurface {
         if (this.#offscreen || this.#nativeContext || this.#workerOwned) {
           throw new Error("Canvas: rendering control was already claimed");
         }
-        const canvas = this.#element.transferControlToOffscreen();
-        canvas.width = Math.max(1, Math.floor(action.width));
-        canvas.height = Math.max(1, Math.floor(action.height));
-        this.#offscreen = canvas;
-        this.#workerOwned = true;
+        const width = Math.max(1, Math.floor(action.width));
+        const height = Math.max(1, Math.floor(action.height));
         const transfer = {
           type: "canvas-worker-transfer" as const,
-          width: canvas.width,
-          height: canvas.height,
+          width,
+          height,
           displayPaced: hostsEnabled(),
         };
-        registerCanvasWorkerTransfer(transfer, canvas);
+        const binding = createDomWorkerSurface(
+          this.#element,
+          transfer,
+          action.type === "begin-drawing",
+          transfer.displayPaced
+            ? () => hostedDescendantPresentation(this.#element) !== "none"
+            : undefined,
+        );
+        this.#painterPort = binding.port;
+        this.#offscreen = binding.offscreen;
+        this.#workerOwned = true;
         return action.type === "begin-drawing"
           ? { type: "canvas-drawing", target: transfer }
           : { type: "canvas-transfer", transfer };
@@ -266,15 +334,17 @@ export class DomCanvasSurface {
         // the surface is not display-paced: a stray commit must not start a
         // second, main-thread-driven draw loop beside the worker's own.
         if (!this.#workerOwned || !hostsEnabled()) return { type: "none" };
-        invalidateHostedDescendant(this.#element);
-        // Sample once more a frame later. The commit message can beat the
-        // frame itself to the main thread; a continuous renderer hides that,
-        // but a push-driven engine's LAST frame (the cursor's final position)
-        // would stay one frame stale forever.
-        this.#trailingResampleRaf ||= requestAnimationFrame(() => {
-          this.#trailingResampleRaf = 0;
+        if (!this.#painterPort) {
           invalidateHostedDescendant(this.#element);
-        });
+          // Sample once more a frame later. The commit message can beat the
+          // frame itself to the main thread; a continuous renderer hides that,
+          // but a push-driven engine's LAST frame (the cursor's final position)
+          // would stay one frame stale forever.
+          this.#trailingResampleRaf ||= requestAnimationFrame(() => {
+            this.#trailingResampleRaf = 0;
+            invalidateHostedDescendant(this.#element);
+          });
+        }
         // The frame callback follows presentation, Wayland-style: a surface
         // nobody shows (minimized, no live preview) hears nothing, so its
         // worker parks instead of drawing frames that are never seen.

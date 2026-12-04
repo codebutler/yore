@@ -93,6 +93,7 @@ interface StickyEntry {
   win: Window;
   body: ReturnType<typeof buildStickyBody>;
   readOnly: ReturnType<typeof signal<boolean>>;
+  active: ReturnType<typeof signal<boolean>>;
   id: string;
   path: string;
   saveTimer: ReturnType<typeof setTimeout> | null;
@@ -466,6 +467,7 @@ export function create() {
         scheduleGeomSave(entry);
       },
       onActiveChange: (isActive) => {
+        entry.active.set(isActive);
         applyActiveOffset(entry.win, isActive);
         if (isActive) scheduleFocusSave(entry);
       },
@@ -523,6 +525,7 @@ export function create() {
     const pinned = rec?.pinned !== false;
 
     const readOnly = signal(!isWritablePath(entryPath(entryStat)));
+    const active = signal(false);
     let mobileCardLabel: ReturnType<typeof signal<string>> | null = null;
     const { win, value: body } = await mountToolkitInstanceWindow(
       {
@@ -545,6 +548,7 @@ export function create() {
         mobileCardLabel = isMobileViewport() ? signal(pathLabel(entryStat.path)) : null;
         return buildStickyBody(window, {
           readOnly,
+          active,
           onInput: () => {
             scheduleSave(entryOf(win));
           },
@@ -588,6 +592,7 @@ export function create() {
         win: mountedWin,
         body,
         readOnly,
+        active,
         saveTimer: null,
         geomTimer: null,
         focusTimer: null,
@@ -606,6 +611,7 @@ export function create() {
       };
       instances.set(mountedWin, entry);
       wireStickyWindow(entry);
+      active.set(mountedWin.isActive());
       body.handle.setValue((rec && rec.body) || "");
       entry.lastSavedBody = body.handle.getValue();
     }

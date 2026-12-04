@@ -14,7 +14,7 @@
 // crosses the shadow boundary — no app stylesheet at all (the window window
 // rides the system paper skin in sdk/gui/window-surface.ts's FRAME_CSS).
 
-import { computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, onCleanup, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -27,7 +27,8 @@ import {
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
-import { Canvas } from "../../sdk/gui/toolkit.ts";
+import { Canvas, Surface } from "../../sdk/gui/toolkit.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { canvasPicture, recordPicture } from "../../sdk/gui/canvas-surface.ts";
 import { Blur, Gradient, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -61,6 +62,8 @@ interface StickyBodyViewControls {
 
 export interface StickyBodyOpts {
   readOnly: ReadSignal<boolean>;
+  /** Whether the sticky's window has the focus; the corner shows only then. */
+  active: ReadSignal<boolean>;
   onInput: (value: string) => void;
   onBlur: () => void;
   /** The sheet's paper and ruled-line colours now (the fresh sheet under a peel). */
@@ -273,6 +276,9 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
 
 /** Adds the peelable corner to `sheet`; answers its repaint. */
 function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => void): () => void {
+  // The corner is there to be pulled only on the note you are using, and
+  // never on a read-only one.
+  const tucked = computed(() => opts.readOnly.get() || !opts.active.get());
   const canvas = new Canvas().absolute().left(0).top(0).noPointer();
   const grip = new Box()
     .absolute()
@@ -282,7 +288,7 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
     .h(GRIP)
     .cursor("grab")
     .tooltip("Drag to tear off this sheet")
-    .bindHidden(opts.readOnly);
+    .bindHidden(tucked);
   sheet.child(canvas).child(grip);
 
   let size = { w: 0, h: 0 };
@@ -291,27 +297,74 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
   let spring: ReturnType<typeof setTimeout> | null = null;
   let drag: { pointerId: number; left: number; bottom: number } | null = null;
 
+  // While the sheet is in hand it is drawn on a layer over the whole
+  // desktop, so the flap can hang past the note's edge; at rest it is drawn
+  // inside the note. `origin` is the sheet's top-left on that layer.
+  let lift: { surface: Surface; canvas: Canvas; w: number; h: number } | null = null;
+  let origin: Point = { x: 0, y: 0 };
+
+  const picture = (target: Canvas, w: number, h: number, draw: (painter: Painter) => void) => {
+    canvasPicture(target, recordPicture(w, h, draw));
+  };
+
   const paint = () => {
     const { w, h } = size;
     if (!(w > 0 && h > 0)) return;
-    const resting = opts.readOnly.get()
+    const resting = tucked.get()
       ? null
       : restingPointer(h, hover || drag ? DOG_EAR_HOVER : DOG_EAR);
     const peel = peelAt(w, h, at ?? resting ?? { x: 0, y: h });
     const look = opts.sheet();
-    canvasPicture(
-      canvas,
-      recordPicture(w, h, (painter) => {
-        if (peel) paintPeel(painter, peel, look, h);
-      }),
-    );
+    const draw = (painter: Painter) => {
+      if (peel) paintPeel(painter, peel, look, h);
+    };
+    if (!lift) {
+      picture(canvas, w, h, draw);
+      return;
+    }
+    picture(canvas, w, h, () => {});
+    if (lift.w > 0 && lift.h > 0) {
+      picture(lift.canvas, lift.w, lift.h, (painter) => {
+        painter.translate(origin.x, origin.y);
+        draw(painter);
+      });
+    }
+  };
+
+  const raise = () => {
+    if (lift) return;
+    const layer = new Canvas().absolute().left(0).top(0).noPointer();
+    const surface = new Surface({ shadow: false })
+      .fixed()
+      .inset(0)
+      .z(10000)
+      .pointerEvents("none")
+      .child(layer);
+    const raised = { surface, canvas: layer, w: 0, h: 0 };
+    surface.onResize((r) => {
+      if (r.id !== surface.id) return;
+      raised.w = Math.round(r.width);
+      raised.h = Math.round(r.height);
+      layer.w(raised.w).h(raised.h);
+      paint();
+    });
+    surface.open(desktopEnvironment());
+    lift = raised;
+  };
+
+  const lower = () => {
+    if (!lift) return;
+    const raised = lift;
+    lift = null;
+    paint();
+    raised.surface.close();
   };
 
   const springBack = () => {
     const from = at;
     if (spring) clearTimeout(spring);
     if (!from) {
-      paint();
+      lower();
       return;
     }
     const to = restingPointer(size.h, hover ? DOG_EAR_HOVER : DOG_EAR);
@@ -320,7 +373,8 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
       const t = Math.min(1, (Date.now() - started) / SPRING_MS);
       const e = 1 - (1 - t) ** 3;
       at = t >= 1 ? null : { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
-      paint();
+      if (at) paint();
+      else lower();
       spring = at ? setTimeout(step, 16) : null;
     };
     step();
@@ -351,7 +405,9 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
           left: p.bounds.left,
           bottom: p.bounds.top + p.bounds.height,
         };
+        origin = { x: drag.left, y: drag.bottom - size.h };
         at = { x: p.clientX - drag.left, y: size.h - (drag.bottom - p.clientY) };
+        raise();
         paint();
         return { type: "prevent-default" };
       }
@@ -368,7 +424,7 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
         const end = at;
         if (p.phase === "up" && end && tears(size.w, size.h, end)) {
           at = null;
-          paint();
+          lower();
           onTearOff({ x: p.clientX, y: p.clientY });
         } else {
           springBack();
@@ -378,10 +434,16 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
     }
   });
 
-  // A read-only note has no corner to pull.
+  // Show or tuck the corner as the note gains or loses the focus (or
+  // becomes read-only). A drag in progress keeps it.
   effect(() => {
-    opts.readOnly.get();
-    paint();
+    tucked.get();
+    if (!drag && !at) paint();
+  });
+  onCleanup(() => {
+    if (spring) clearTimeout(spring);
+    lift?.surface.close();
+    lift = null;
   });
   return paint;
 }

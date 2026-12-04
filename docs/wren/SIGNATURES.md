@@ -7716,6 +7716,7 @@ A package the desktop offers, and whether it is installed.
 - `owner` — `owner as String or Null`. The app that uses it (an app id), or null.
 - `ownerTitle` — `ownerTitle as String`. That app's name ("—" when none).
 - `running` — `running as Bool`. Whether that app is running now (removing the package shuts it down first).
+- `removalNote` — `removalNote as String or Null`. Package-specific consequences to show before removal, when provided.
 
 ## Prefs (service, import "system/prefs")
 

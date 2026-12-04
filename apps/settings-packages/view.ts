@@ -33,7 +33,7 @@ import {
 import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { persisted, requestPersistence } from "../../sdk/system/storage.ts";
 import { itemAt } from "../../sdk/std/array.ts";
-import { fmtSize, packageRowStatus } from "./status.ts";
+import { removalMessage, packageRowStatus } from "./status.ts";
 
 export interface PackagesView {
   refresh(): void;
@@ -99,21 +99,12 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     // shut the app down as part of the removal instead of silently yanking it.
     const owner = pkg.running;
     const label = pkg.ownerTitle;
-    const ok = await confirmDialog(
-      pkg.kind === "remote-image"
-        ? `Remove ${pkg.title}? This deletes the cached image, system changes, and Linux home folder.${owner ? " Linux will shut down." : ""}`
-        : owner
-          ? `${label} is currently running and using ${pkg.title}. Shut down ${label} and remove the package?`
-          : pkg.kind === "files"
-            ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
-            : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`,
-      {
-        parent: cx.window,
-        title: "Remove Package",
-        okLabel: owner ? "Shut Down & Remove" : "Remove",
-        cancelLabel: "Cancel",
-      },
-    );
+    const ok = await confirmDialog(removalMessage(pkg), {
+      parent: cx.window,
+      title: "Remove Package",
+      okLabel: owner ? "Shut Down & Remove" : "Remove",
+      cancelLabel: "Cancel",
+    });
     if (!ok) return;
     busy.set(true);
     try {

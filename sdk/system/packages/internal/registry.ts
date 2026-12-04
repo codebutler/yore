@@ -16,7 +16,25 @@ import { propertyAt } from "../../../std/record.ts";
 // The sha256 is verified over the downloaded bytes before anything is
 // persisted or mounted.
 
+import type { PackageStatus } from "./status.ts";
 import type { FilesManifest } from "./files-install.ts";
+
+export type PackageKind =
+  | { kind?: "files" }
+  | {
+      kind: "remote-image";
+      resolve(
+        fetchImpl?: typeof fetch,
+      ): Promise<
+        | { bytes: number; version: string | number; url: string; sha256: string }
+        | { unpublished: true }
+        | { unreachable: true }
+      >;
+      status(version?: number | string): Promise<PackageStatus>;
+      makeOffline(): Promise<void>;
+      remove(): Promise<void>;
+      removalNote: string;
+    };
 
 /**
  * @typedef {Object} PackageEntry
@@ -51,7 +69,7 @@ import type { FilesManifest } from "./files-install.ts";
  *   (`discs.ts`) the Add/Remove panel moves to the Trash when the package is removed (#401) — e.g. linux's
  *   offline channel sidecar. Best-effort; missing files are skipped.
  */
-export interface PackageEntry {
+export type PackageEntry = PackageKind & {
   pkgId: string;
   title: string;
   isoName?: string;
@@ -62,13 +80,12 @@ export interface PackageEntry {
   volumeName?: string;
   icon?: string;
   channel?: boolean;
-  kind?: "files" | "remote-image";
   manifest?: () => Promise<{ default: FilesManifest }>;
   /** Use the buffered installer for images with their own delivery lifecycle. */
   bufferedInstall?: boolean;
   preflight?: (entry: PackageEntry & { minEngine?: number }) => Promise<void>;
   removeAlso?: string[];
-}
+};
 
 /** @type {Record<string, PackageEntry>} */
 const PACKAGES: Record<string, PackageEntry> = {
@@ -120,6 +137,21 @@ const PACKAGES: Record<string, PackageEntry> = {
     title: "Linux (Debian)",
     icon: "px-linux",
     kind: "remote-image",
+    resolve: async (fetchImpl) => {
+      const { resolveDebianImage, DebianImageUnavailableError } =
+        await import("./linux-debian-channel.ts");
+      try {
+        return await resolveDebianImage(fetchImpl);
+      } catch (error) {
+        return error instanceof DebianImageUnavailableError && error.reason === "unpublished"
+          ? { unpublished: true }
+          : { unreachable: true };
+      }
+    },
+    status: async (version) => (await import("./linux-debian-channel.ts")).debianStatus(version),
+    makeOffline: async () => (await import("./linux-debian-package.ts")).makeDebianOffline(),
+    remove: async () => (await import("./linux-debian-package.ts")).removeDebian(),
+    removalNote: "This deletes the cached image, system changes, and Linux home folder.",
     channel: true,
     bytes: 0,
     version: "0",

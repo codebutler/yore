@@ -632,7 +632,7 @@ export function ensurePackage(pkgId: string): Promise<string | undefined> {
     const { getPackage } = await import("./registry.ts");
     const entry = getPackage(pkgId);
     if (entry.kind === "remote-image") {
-      await (await import("./linux-debian-package.ts")).makeDebianOffline();
+      await entry.makeOffline();
       return undefined;
     }
     if (entry.kind !== "files") return ensureDisc(pkgId);

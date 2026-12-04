@@ -1,3 +1,4 @@
+import type { PackageStatus } from "./status.ts";
 import { isRecord } from "../../../std/record.ts";
 import { pageOrigin } from "../../../platform/lifecycle.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
@@ -111,4 +112,15 @@ export async function resolveDebianImage(
     bytes: image.bytes,
     sha256: image.sha256,
   };
+}
+
+export async function debianStatus(version?: number | string): Promise<PackageStatus> {
+  const offline = readLocalStorage(offlineVersionKey),
+    boot = readLocalStorage(bootVersionKey);
+  if (offline)
+    return { state: offline === version ? "current" : "stale", rec: { pkgVersion: offline } };
+  const { hasDebianImagePieces } =
+    await import("../../../platform/vendors/unkernel/image-cache.ts");
+  const partial = boot || (await hasDebianImagePieces());
+  return { state: partial ? "partial" : "missing", rec: null };
 }

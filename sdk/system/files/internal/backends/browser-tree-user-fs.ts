@@ -1,60 +1,60 @@
 // The browser's tree-backed /Home (#2558): live files in OPFS under
-// `yorefs/`, Yore metadata in the `yore-files` IndexedDB database. Opt-in
-// until the default cutover is decided: localStorage["yore.files.backend"]
-// = "tree", or `?yorefs=tree` on the URL. It starts empty and never reads
-// or changes the old `yore-vfs` store, so a profile switched back finds its
-// old files untouched.
+// `yorefs/`, Yore metadata in the `yore-files` IndexedDB database.
+// The tree backend opens the existing tree or creates an empty one.
 
-import { readLocalStorage } from "../../../../platform/storage.ts";
+import { TREE_OPFS_ROOT, TREE_SEED_MARKER } from "../../../../platform/browser-home-paths.ts";
 import { createIdbMetaStore } from "./idb-meta-store.ts";
 import { createMirroredMetaStore } from "./mirrored-meta-store.ts";
-import { createOpfsTree, createOpfsWriter, type OpfsTree } from "./opfs-tree.ts";
+import { createOpfsTree, createOpfsWriter } from "./opfs-tree.ts";
 import { createTreeUserFs, createTreeUserFsStorage } from "./tree-user-fs.ts";
 
-export const TREE_OPFS_ROOT = "yorefs";
-
-/** Whether this page asked for the tree-backed /Home. */
-export function treeBackendRequested(): boolean {
-  if (readLocalStorage("yore.files.backend") === "tree") return true;
-  const search = (globalThis as { location?: { search?: string } }).location?.search ?? "";
-  return new URLSearchParams(search).get("yorefs") === "tree";
+/** Probe the origin once per startup. Failures opening Yore's files or
+ * metadata must stay with the selected Home. */
+export async function openBrowserHome(storage: Pick<StorageManager, "getDirectory"> | undefined) {
+  if (!storage?.getDirectory) return null;
+  let origin: FileSystemDirectoryHandle;
+  try {
+    origin = await storage.getDirectory();
+  } catch (error) {
+    if (
+      error instanceof DOMException &&
+      [
+        "SecurityError",
+        "NotAllowedError",
+        "InvalidStateError",
+        "UnknownError",
+        "NotSupportedError",
+      ].includes(error.name)
+    ) {
+      console.warn("Private file storage unavailable. Using IndexedDB for this session.", error);
+      return null;
+    }
+    throw error;
+  }
+  // Write provenance before creating the directory. A reload during its
+  // first boot must still seed this tree independently of the legacy flags.
+  let root: FileSystemDirectoryHandle;
+  try {
+    root = await origin.getDirectoryHandle(TREE_OPFS_ROOT);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+    await origin.getFileHandle(TREE_SEED_MARKER, { create: true });
+    root = await origin.getDirectoryHandle(TREE_OPFS_ROOT, { create: true });
+    return { root, scope: "new-tree" as const };
+  }
+  try {
+    await origin.getFileHandle(TREE_SEED_MARKER);
+    return { root, scope: "new-tree" as const };
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+    return { root, scope: "existing-tree" as const };
+  }
 }
 
-/** A tree whose OPFS directory and writer are opened on first use. A browser
- *  without OPFS fails that use loudly: no silent empty profile. */
-function lazyOpfsTree(): OpfsTree {
-  let opened: Promise<OpfsTree> | null = null;
-  const open = () =>
-    (opened ??= (async () => {
-      const storage = (navigator as { storage?: StorageManager }).storage;
-      if (!storage?.getDirectory)
-        throw new Error("This browser has no private file system for /Home");
-      const root = await (
-        await storage.getDirectory()
-      ).getDirectoryHandle(TREE_OPFS_ROOT, {
-        create: true,
-      });
-      return createOpfsTree(root, [TREE_OPFS_ROOT], await createOpfsWriter());
-    })().catch((error: unknown) => {
-      opened = null;
-      throw error;
-    }));
-  return {
-    stat: async (path) => (await open()).stat(path),
-    list: async (path) => (await open()).list(path),
-    read: async (path) => (await open()).read(path),
-    mkdir: async (path) => (await open()).mkdir(path),
-    write: async (path, data, options) => (await open()).write(path, data, options),
-    truncate: async (path, size) => (await open()).truncate(path, size),
-    move: async (from, to) => (await open()).move(from, to),
-    remove: async (path, options) => (await open()).remove(path, options),
-    adoptFile: async (handle, to) => (await open()).adoptFile(handle, to),
-  };
-}
-
-export function createBrowserTreeUserFs() {
+export async function createBrowserTreeUserFs(root: FileSystemDirectoryHandle) {
   const ownerId = crypto.randomUUID();
-  const tree = lazyOpfsTree();
+  const writer = await createOpfsWriter();
+  const tree = createOpfsTree(root, [TREE_OPFS_ROOT], writer);
   const storage = createTreeUserFsStorage({
     tree,
     meta: createMirroredMetaStore(createIdbMetaStore()),
@@ -66,6 +66,13 @@ export function createBrowserTreeUserFs() {
   const backend = createTreeUserFs(storage);
   return {
     ...backend,
+    async dispose() {
+      try {
+        await storage.dispose();
+      } finally {
+        await writer.dispose();
+      }
+    },
     /** Publishes a verified file from elsewhere in OPFS by moving it into
      *  /Home (see adoptVerifiedFile in browser-file-operations.ts). */
     adoptVerifiedHandle(

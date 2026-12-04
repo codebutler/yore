@@ -32,7 +32,7 @@ import {
   getMapChoice,
 } from "./data-source.ts";
 import { createDiscStatuses } from "./disc-status.ts";
-import { packages } from "../../sdk/system/packages.ts";
+import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { loadTrip } from "./stops.ts";
 import { parseAtlasLink } from "./links.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -111,7 +111,7 @@ export function create(context: AppFactoryContext) {
   // This Atlas's view of the disc catalog, shared by every window: Layers,
   // the map, the trip binding, Directions and the status line.
   const discs = createDiscStatuses({
-    ids: [...ROAD_SOURCES, ...OVERLAY_SOURCES].map((s) => s.id),
+    ids: [...ROAD_SOURCES.map((s) => s.id), ...OVERLAY_SOURCES.map((s) => s.id), "atlas-cshapes"],
     list: async () => {
       const catalog = await packages();
       return [...catalog, await japanHistoryStatus(catalog.find((p) => p.id === JAPAN_BOUNDARIES))];
@@ -123,15 +123,28 @@ export function create(context: AppFactoryContext) {
         }
       : undefined,
   });
-  const politicalDiscMounted = signal(isEjectable(CSHAPES_VOLUME));
-  watch(
-    CSHAPES_VOLUME,
-    ({ kind }) => {
-      if (kind === "mount" || kind === "unmount")
-        politicalDiscMounted.set(isEjectable(CSHAPES_VOLUME));
-    },
-    { signal: life.signal },
-  );
+  const politicalRoots = [CSHAPES_VOLUME, `/Discs${CSHAPES_VOLUME}`];
+  const mountedPoliticalVolume = () => politicalRoots.find((root) => isEjectable(root)) ?? null;
+  const politicalVolume = signal(mountedPoliticalVolume());
+  for (const root of politicalRoots) {
+    watch(
+      root,
+      ({ kind }) => {
+        if (kind === "mount" || kind === "unmount") politicalVolume.set(mountedPoliticalVolume());
+      },
+      { signal: life.signal },
+    );
+  }
+  // Mounted volumes are session-local. Reinsert an installed, current Setup disc
+  // on launch so an existing installation also serves the next desktop session.
+  void discs.loaded
+    .then(async () => {
+      if (!life.signal.aborted && !politicalVolume.get() && discs.current("atlas-cshapes"))
+        await ensureDisc("atlas-cshapes");
+    })
+    .catch((err: unknown) => {
+      console.warn("Atlas could not mount CShapes", err);
+    });
   watch(
     JAPAN_VOLUME,
     ({ kind }) => {
@@ -205,7 +218,7 @@ export function create(context: AppFactoryContext) {
     },
     ready: () => discs.whenLoaded(),
     build: (win, document) => {
-      const view = buildAtlasView(win, { document, discs, politicalDiscMounted });
+      const view = buildAtlasView(win, { document, discs, politicalVolume });
       views.set(win, view);
       viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.

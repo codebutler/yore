@@ -314,9 +314,9 @@ export interface PoliticalMap {
   capitals: CityGeom[];
 }
 
-export async function politicalMap(year: number): Promise<PoliticalMap | null> {
-  if (year < 1886 || year > 2019 || !isEjectable(CSHAPES_VOLUME)) return null;
-  const data = mapMetadata(await readShard(CSHAPES_VOLUME, `/${String(year)}.json.gz`));
+export async function politicalMap(volume: string, year: number): Promise<PoliticalMap | null> {
+  if (year < 1886 || year > 2019) return null;
+  const data = mapMetadata(await readShard(volume, `/${String(year)}.json.gz`));
   return {
     year,
     countries: ringGeometries(data.countries),

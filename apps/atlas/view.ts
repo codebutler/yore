@@ -153,7 +153,7 @@ const NEAREST_INTERVAL_MS = 100;
 const PLAY_STEP_LIMIT_MS = 20000;
 
 export interface AtlasViewDeps {
-  politicalDiscMounted?: ReadSignal<boolean>;
+  politicalVolume?: ReadSignal<string | null>;
   /** Starts the routing worker (a test gives a fake). */
   spawnRouteWorker?: () => WorkerLike;
   /** The trip the window shows (a document kind's); none: an empty trip
@@ -901,15 +901,15 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     return choice.map === "year" ? (playback.year.get() ?? choice.year) : null;
   });
   effect(() => {
-    const mounted = deps.politicalDiscMounted?.get();
+    const volume = deps.politicalVolume?.get();
     const year = selectedPoliticalYear.get();
     const ticket = ++request;
     untrack(() => {
       capitals.set([]);
       politicalYear.set(null);
       engine.setPoliticalMap(null);
-      if (!mounted || year === null) return;
-      void politicalMap(year)
+      if (!volume || year === null) return;
+      void politicalMap(volume, year)
         .then((map) => {
           if (request !== ticket || !map) return;
           engine.setPoliticalMap(map);

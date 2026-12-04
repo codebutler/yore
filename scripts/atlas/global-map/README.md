@@ -1,5 +1,7 @@
 # Global Map national road editions
 
+Atlas distributes the nine Eastern Bloc v1 discs for non-commercial use. Each national notice requires attribution for this use. The disc metadata and Atlas Help carry the national credit, and the edition card identifies the release date and use terms. For commercial use, Georgia and Azerbaijan require reporting and attribution. Latvia, Moldova, Romania and Bulgaria direct users to inquire with their national agencies. Kazakhstan, Kyrgyzstan and North Macedonia prohibit commercial use. The individual notices and contacts are listed below.
+
 Georgia 1.0 was released on 18 January 2008. The [archive metadata](https://github.com/globalmaps/metadata/blob/master/metadata.csv) gives no survey date. Georgia 2.1, released on 15 February 2013, describes inputs from 2008. The 2008 Atlas edition uses only the six pinned v1 files.
 
 Global Map of Georgia © ISCGM/National Agency for Public Registry (NAPR) under the Ministry of Justice. The [Georgia v1 notice and contact](https://github.com/globalmaps/gmge10/tree/abd8c8b43d0a3d9e6a591606251c3b618f6a3994) require attribution for non-commercial use and attribution plus reporting for commercial use. The accompanying LICENSE defers to the national terms.
@@ -46,7 +48,7 @@ The 3,829 WGS84 road records include 529 primary routes, five limited-access rou
 
 The WGS84 PolyLineZ road layer has 4,845 operational AP030 records: 436 primary, 58 limited access (also drawn primary), 1,399 secondary and 2,952 other roads. The archive includes railways, water, airports and boundaries, but has no built-up settlement point layer. The regional disc therefore supplies no settlement names.
 
-Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency. The national notice requires attribution for non-commercial use and directs commercial users to inquire with LGIA (archived contact: info@lgia.gov.lv). The agency’s [current open-data catalogue](https://www.lgia.gov.lv/en/atvertie-dati) identifies datasets offered under CC BY 4.0; we found no listing for this historical release. Public distribution of the ISO awaits classification of the intended use and, for commercial use, the agency’s terms.
+Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency. The national notice requires attribution for non-commercial use and directs commercial users to inquire with LGIA (archived contact: info@lgia.gov.lv). The agency’s [current open-data catalogue](https://www.lgia.gov.lv/en/atvertie-dati) identifies datasets offered under CC BY 4.0; we found no listing for this historical release.
 
 ```sh
 dir=$(mktemp -d)
@@ -82,7 +84,7 @@ The [release catalogue](https://github.com/globalmaps/metadata/blob/99390277f897
 
 The [pinned v1 archive](https://github.com/globalmaps/gmro10/tree/647503448eab6e303e326d5cb0b33edc1ddadc5b) has 5,658 WGS84 PolyLineZ AP030 road records without street names: 2,464 primary, 3,150 secondary and 44 limited access. The disc retains all 44 limited-access records in the primary draw class, including 13 marked under construction. The other 5,645 road records are marked operational. Each of the 243 PointZ settlements has a distinct ASCII name; the reader preserves the original spelling and case. The separate polygon layer contains 41 named built-up areas, including BUCHAREST. Other layers cover railways, transport structures, airports, coastlines, canals, inland water, watercourses, political boundaries and tile references.
 
-Global Map of Romania ©ISCGM/ NACLR. The [historic notice](https://github.com/globalmaps/gmro10/blob/647503448eab6e303e326d5cb0b33edc1ddadc5b/README.md) requires attribution for non-commercial use and directs commercial users to inquire with the National Agency for Cadastre and Land Registration (NACLR). Its [archived contact](https://github.com/globalmaps/gmro10/blob/647503448eab6e303e326d5cb0b33edc1ddadc5b/email.png) is office@ancpi.ro. Public distribution of the ISO awaits classification of the intended use and, for commercial use, terms from NACLR.
+Global Map of Romania ©ISCGM/ NACLR. The [historic notice](https://github.com/globalmaps/gmro10/blob/647503448eab6e303e326d5cb0b33edc1ddadc5b/README.md) requires attribution for non-commercial use and directs commercial users to inquire with the National Agency for Cadastre and Land Registration (NACLR). Its [archived contact](https://github.com/globalmaps/gmro10/blob/647503448eab6e303e326d5cb0b33edc1ddadc5b/email.png) is office@ancpi.ro.
 
 ```sh
 dir=$(mktemp -d)
@@ -103,7 +105,7 @@ The [pinned national archive](https://github.com/globalmaps/gmbg10/tree/f5775d37
 
 The disc includes both PointZ population layers: 247 built-up area points (AL020, builtupp) and 4,395 other populated places (AL105, mispopp). All 4,642 name fields contain ASCII text. Repeated names at distinct coordinates retain their own records. Nine named built-up polygons, including Sofia, are separate from the point layers. The archive also contains coastlines, railways, political boundaries and tile references.
 
-Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. The [historical notice](https://github.com/globalmaps/gmbg10/blob/f5775d377108e3e74e220cbb63b0ae6fb017044d/README.md) requires attribution for non-commercial use and directs commercial users to inquire with the agency. The [archived contact](https://github.com/globalmaps/gmbg10/blob/f5775d377108e3e74e220cbb63b0ae6fb017044d/email.png) is acad@cadastre.bg, to the attention of Gloria Djadjeva. Public distribution awaits classification of the intended use and, for commercial use, the agency’s terms.
+Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. The [historical notice](https://github.com/globalmaps/gmbg10/blob/f5775d377108e3e74e220cbb63b0ae6fb017044d/README.md) requires attribution for non-commercial use and directs commercial users to inquire with the agency. The [archived contact](https://github.com/globalmaps/gmbg10/blob/f5775d377108e3e74e220cbb63b0ae6fb017044d/email.png) is acad@cadastre.bg, to the attention of Gloria Djadjeva.
 
 ```sh
 dir=$(mktemp -d)
@@ -122,7 +124,7 @@ The [ISCGM catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b3
 
 The road table contains 4,272 operational WGS84 PolyLineZ AP030 records, all single-part: 1,990 primary, 2,246 secondary and 36 other roads. It has no street names. Of 243 PointZ settlements, 234 carry ASCII names and nine are marked UNK (“No entry present”). The disc includes the 234 named points and preserves spelling, case and repeated names. The archive separately contains 61 built-up polygons, airports, railways, transport structures, miscellaneous lines, inland water, watercourses, political boundaries, tile references and elevation, land cover, land use and vegetation rasters.
 
-Global Map of Kazakhstan ©ISCGM/Scientific Technical Enterprise of Digital Cartography and GIS, The Committee for Management of Land Resources, Ministry of Agriculture STE Kartinform, Kazakhstan. The [historical notice](https://github.com/globalmaps/gmkz10/blob/7ff35b2f111f03d50fde14fa6e410881d3e1fb88/README.md) requires attribution for non-commercial use and prohibits commercial use. The archive names STE Kartinform as the contact. The public channel stays unpublished while the intended use is unclassified.
+Global Map of Kazakhstan ©ISCGM/Scientific Technical Enterprise of Digital Cartography and GIS, The Committee for Management of Land Resources, Ministry of Agriculture STE Kartinform, Kazakhstan. The [historical notice](https://github.com/globalmaps/gmkz10/blob/7ff35b2f111f03d50fde14fa6e410881d3e1fb88/README.md) requires attribution for non-commercial use and prohibits commercial use. The archive names STE Kartinform as the contact.
 
 ```sh
 dir=$(mktemp -d)
@@ -141,7 +143,7 @@ The [ISCGM catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b3
 
 The [v1 archive](https://github.com/globalmaps/gmkg10/tree/ef204276e11b7270635441aa7e6814fa66b2da57) contains 1,731 single-part WGS84 PolyLineZ roads (AP030). Every record carries existence code 2, “Doubtful”. Atlas draws all 313 primary and six limited-access roads in the primary class, and all 1,412 secondary roads in the secondary class. The two PointZ layers contain 133 built-up places and 303 miscellaneous settlements. Atlas preserves their ASCII spellings and repeated names. The source also contains 111 built-up polygons, railroads, transport structures, inland water, watercourses, political boundaries, tile references and elevation, land cover, land use and vegetation rasters.
 
-Global Map Kyrgyz ©ISCGM/State Service of Cartography and Geodesy of Kyrgyz Republic. The [national notice](https://github.com/globalmaps/gmkg10/blob/ef204276e11b7270635441aa7e6814fa66b2da57/README.md) requires attribution for non-commercial use and prohibits commercial use. The archived contact is geodes@elcat.kg. The public channel stays unpublished pending classification of the intended use.
+Global Map Kyrgyz ©ISCGM/State Service of Cartography and Geodesy of Kyrgyz Republic. The [national notice](https://github.com/globalmaps/gmkg10/blob/ef204276e11b7270635441aa7e6814fa66b2da57/README.md) requires attribution for non-commercial use and prohibits commercial use. The archived contact is geodes@elcat.kg.
 
 ```sh
 dir=$(mktemp -d)
@@ -160,7 +162,7 @@ The [ISCGM catalogue](https://github.com/globalmaps/metadata/blob/99390277f897b3
 
 The [v1 archive](https://github.com/globalmaps/gmmk10/tree/ec67a454099b7954bb9de695365ff8fb8b81f666) contains 644 single-part AP030 WGS84 roads. Atlas draws 201 primary and 28 limited-access roads in the primary class, 334 secondary roads and 81 other roads. The source labels 643 roads operational. Record 627 has RTT 999 (other) and EXS 29 with an empty description. Atlas retains its geometry in the other class. The two PointZ layers supply 34 built-up places and 257 miscellaneous settlements with ASCII names. Skopje is the sole built-up polygon. The archive also contains two airports, railways, miscellaneous points, inland water, watercourses, political boundaries, a tile index and elevation, land cover, land use and vegetation rasters.
 
-Global Map of Macedonia ©ISCGM/ Republic of Macedonia, Agency for Real Estate Cadastre. The [historical national notice](https://github.com/globalmaps/gmmk10/blob/ec67a454099b7954bb9de695365ff8fb8b81f666/README.md) requires attribution for non-commercial use and prohibits commercial use. The public channel stays unpublished pending classification of the intended use.
+Global Map of Macedonia ©ISCGM/ Republic of Macedonia, Agency for Real Estate Cadastre. The [historical national notice](https://github.com/globalmaps/gmmk10/blob/ec67a454099b7954bb9de695365ff8fb8b81f666/README.md) requires attribution for non-commercial use and prohibits commercial use.
 
 ```sh
 dir=$(mktemp -d)

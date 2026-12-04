@@ -95,7 +95,8 @@ export function workerFramePublisher(
 export function workerBitmapForwarder(
   boot: object,
   binding: string,
-): ((bitmap: ImageBitmap) => void) | null {
+  includeSize = false,
+): (((bitmap: ImageBitmap) => void) & { stop: () => void }) | null {
   const ports = (boot as Record<string, unknown>)[WORKER_FRAME_PORTS] as
     | Record<string, MessagePort>
     | undefined;
@@ -109,15 +110,28 @@ export function workerBitmapForwarder(
     const bitmap = waiting;
     waiting = null;
     awaitingAck = true;
-    port.postMessage({ type: "frame", bitmap }, [bitmap]);
+    try {
+      port.postMessage(
+        includeSize
+          ? { type: "frame", width: bitmap.width, height: bitmap.height, bitmap }
+          : { type: "frame", bitmap },
+        [bitmap],
+      );
+    } catch (error) {
+      bitmap.close();
+      throw error;
+    }
+  };
+  const stop = () => {
+    closed = true;
+    waiting?.close();
+    waiting = null;
+    port.close();
   };
   port.onmessage = (event: MessageEvent<unknown>) => {
     const reply = ackType(event.data);
     if (reply === "stop") {
-      closed = true;
-      waiting?.close();
-      waiting = null;
-      port.close();
+      stop();
       return;
     }
     if (reply !== "ack") return;
@@ -125,13 +139,16 @@ export function workerBitmapForwarder(
     send();
   };
   port.start();
-  return (bitmap) => {
-    if (closed) {
-      bitmap.close();
-      return;
-    }
-    waiting?.close();
-    waiting = bitmap;
-    send();
-  };
+  return Object.assign(
+    (bitmap: ImageBitmap) => {
+      if (closed) {
+        bitmap.close();
+        return;
+      }
+      waiting?.close();
+      waiting = bitmap;
+      send();
+    },
+    { stop },
+  );
 }

@@ -82,7 +82,7 @@ describe("the edition catalog", () => {
         title: `Atlas USA ${String(e.year)}${trip ? " Trip Planner" : second ? " Streets" : ""}`,
         volumeName: trip
           ? "Atlas Trip 1997"
-          : second
+          : second || e.id === "atlas-1996"
             ? `Atlas Sts ${String(e.year)}`
             : `Atlas Data ${String(e.year)}`,
       });
@@ -261,14 +261,14 @@ describe("the edition catalog", () => {
       });
   });
 
-  test("30 editions, ascending: every shapefile year 2007–2025", () => {
+  test("31 editions, ascending: every shapefile year 2007–2025", () => {
     expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
     const years = EDITIONS.filter((e) => e.kind !== "dime" && e.kind !== "tiger-ghp").map(
       (e) => e.year,
     );
-    expect(years).toHaveLength(30);
+    expect(years).toHaveLength(31);
     expect(years).toEqual([...years].sort((a, b) => a - b));
-    expect(new Set(years).size).toBe(30);
+    expect(new Set(years).size).toBe(31);
     const shp = Array.from({ length: 19 }, (_, i) => 2007 + i);
     expect(EDITIONS.filter((e) => e.kind === "tiger-shp").map((e) => e.year)).toEqual(shp);
     for (const year of shp) {
@@ -416,7 +416,7 @@ describe("the edition catalog", () => {
       );
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
     // 1994 has street files and addresses but no routing, so it is no TIGER edition.
-    const streets = ids([...years, 1994].sort((a, b) => a - b));
+    const streets = ids([...years, 1994, 1996].sort((a, b) => a - b));
     expect(STREET_FILE_EDITIONS.filter((id) => !editionById(id)?.region)).toEqual([
       "atlas-1980",
       ...streets,
@@ -438,7 +438,7 @@ describe("the edition catalog", () => {
         .slice(2, -1)
         .map((s) => [s.label, s.sub]),
     ).toEqual(
-      [...years, 1994]
+      [...years, 1994, 1996]
         .sort((a, b) => b - a)
         .flatMap((y) =>
           y === 1997
@@ -452,7 +452,12 @@ describe("the edition catalog", () => {
                   ["2004 Highways (NHPN)", "NHPN"],
                   ["2004 Streets (Streets & Trips)", "Streets & Trips"],
                 ]
-              : [[`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]],
+              : [
+                  [
+                    `${String(y)} Edition`,
+                    nhpn.includes(y) ? "NHPN" : y === 1996 ? "Automap" : "TIGER/Line",
+                  ],
+                ],
         ),
     );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);

@@ -4,7 +4,7 @@ import { ensureAudio } from "./audio.ts";
 import { getAudioCtx, getMasterGain, loadWorkletModule } from "./web-audio.ts";
 
 export interface PcmWorkletSink {
-  push(bytes: Uint8Array, channels: number): void;
+  push(bytes: Uint8Array, channels: number, rate?: number): void;
   stop(): void;
 }
 
@@ -19,15 +19,15 @@ export function createPcmWorkletSink(options: PcmWorkletSinkOptions): PcmWorklet
   let initStarted = false;
   let closed = false;
   const isClosed = () => closed;
-  let pending: { buffer: ArrayBuffer; channels: number }[] = [];
+  let pending: { buffer: ArrayBuffer; channels: number; rate?: number }[] = [];
 
   const report = (error: unknown): void => {
     options.onError?.(error);
   };
 
-  const post = (buffer: ArrayBuffer, channels: number): void => {
+  const post = (buffer: ArrayBuffer, channels: number, rate?: number): void => {
     try {
-      node?.port.postMessage({ type: "pcm", buf: buffer, channels }, [buffer]);
+      node?.port.postMessage({ type: "pcm", buf: buffer, channels, rate }, [buffer]);
     } catch (error) {
       report(error);
     }
@@ -48,7 +48,7 @@ export function createPcmWorkletSink(options: PcmWorkletSinkOptions): PcmWorklet
         outputChannelCount: [2],
       });
       node.connect(getMasterGain() ?? context.destination);
-      for (const message of pending) post(message.buffer, message.channels);
+      for (const message of pending) post(message.buffer, message.channels, message.rate);
       pending = [];
     } catch (error) {
       report(error);
@@ -56,7 +56,7 @@ export function createPcmWorkletSink(options: PcmWorkletSinkOptions): PcmWorklet
   };
 
   return {
-    push(bytes, channels) {
+    push(bytes, channels, rate) {
       if (closed) return;
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
@@ -65,8 +65,8 @@ export function createPcmWorkletSink(options: PcmWorkletSinkOptions): PcmWorklet
         initStarted = true;
         void initialize();
       }
-      if (node) post(buffer, channels);
-      else pending.push({ buffer, channels });
+      if (node) post(buffer, channels, rate);
+      else pending.push({ buffer, channels, rate });
     },
     stop() {
       closed = true;

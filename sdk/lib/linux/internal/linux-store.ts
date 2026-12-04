@@ -28,7 +28,7 @@ import {
   splitDiskOverlayStream,
   TINYEMU_BLOCK_SIZE,
 } from "../../emulator/disk-overlay.ts";
-import type { LinuxMode } from "./mode.ts";
+import type { NixWasmMode } from "./mode.ts";
 import {
   applyLinuxStateBaseline,
   type LinuxStateBaseSource,
@@ -91,38 +91,38 @@ export type LinuxStoreVfs = {
   /** Optional production hooks for mode-isolated large-Blob storage. */
   writeLinuxDiskChunk?: (
     this: LinuxStoreVfs,
-    mode: LinuxMode,
+    mode: NixWasmMode,
     path: string,
     blob: Blob,
   ) => Promise<void>;
   writeLinuxDiskChunks?: (
     this: LinuxStoreVfs,
-    mode: LinuxMode,
+    mode: NixWasmMode,
     chunks: Array<{ path: string; blob: Blob }>,
   ) => Promise<void>;
-  readLinuxDiskChunk?(mode: LinuxMode, path: string): Promise<Blob | undefined>;
-  deleteLinuxDiskChunks?(mode: LinuxMode): Promise<void>;
+  readLinuxDiskChunk?(mode: NixWasmMode, path: string): Promise<Blob | undefined>;
+  deleteLinuxDiskChunks?(mode: NixWasmMode): Promise<void>;
 };
 
-export function linuxStatePath(mode: LinuxMode = "mmu"): string {
+export function linuxStatePath(mode: NixWasmMode = "mmu"): string {
   return mode === "nommu" ? `${linuxRoot()}/state-nommu.json` : `${linuxRoot()}/state.json`;
 }
-export function linuxDiskPath(mode: LinuxMode = "mmu"): string {
+export function linuxDiskPath(mode: NixWasmMode = "mmu"): string {
   return mode === "nommu" ? `${linuxRoot()}/disks/vdb-nommu` : `${linuxRoot()}/disks/vdb`;
 }
-export function linuxDiskJournalDir(mode: LinuxMode = "mmu"): string {
+export function linuxDiskJournalDir(mode: NixWasmMode = "mmu"): string {
   return `${linuxDiskPath(mode)}.journal`;
 }
 export function linuxBootDir(): string {
   return `${linuxRoot()}/boot`;
 }
-export function linuxBootModeDir(mode: LinuxMode = "mmu"): string {
+export function linuxBootModeDir(mode: NixWasmMode = "mmu"): string {
   return `${linuxBootDir()}/${mode}`;
 }
-export function linuxBootCurrentDir(mode: LinuxMode = "mmu"): string {
+export function linuxBootCurrentDir(mode: NixWasmMode = "mmu"): string {
   return `${linuxBootModeDir(mode)}/current`;
 }
-export function linuxBootSelectedPath(mode: LinuxMode = "mmu"): string {
+export function linuxBootSelectedPath(mode: NixWasmMode = "mmu"): string {
   return `${linuxBootModeDir(mode)}/selected.json`;
 }
 export function linuxHomeDir(): string {
@@ -177,7 +177,7 @@ export async function ensureLinuxTree(v?: LinuxStoreVfs): Promise<void> {
 
 export async function loadLinuxState(
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<LinuxState | null> {
   const vfs = await vfsOf(v);
   const path = linuxStatePath(mode);
@@ -207,7 +207,7 @@ export async function loadLinuxState(
 export function commitInstalledLinuxState(
   current: LinuxState | null | undefined,
   update: {
-    bootMode: LinuxMode;
+    bootMode: NixWasmMode;
     diskBytes: number;
     generation?: number;
     kernelAbi?: number;
@@ -228,7 +228,7 @@ export function commitInstalledLinuxState(
 export async function saveLinuxState(
   state: LinuxState,
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<void> {
   const vfs = await vfsOf(v);
   await ensureLinuxTree(vfs);
@@ -247,7 +247,7 @@ export async function saveLinuxState(
 export async function saveStateDiskOverlay(
   blob: Blob | null | undefined,
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<void> {
   const vfs = await vfsOf(v);
   await ensureLinuxTree(vfs);
@@ -344,7 +344,7 @@ async function decodeStateDiskChunk(blob: Blob, encoding: "identity" | "gzip"): 
 
 async function stateDiskJournalFrames(
   vfs: LinuxStoreVfs,
-  mode: LinuxMode,
+  mode: NixWasmMode,
 ): Promise<StateDiskJournalFrame[]> {
   let entries: Array<{ path?: string; name?: string }>;
   try {
@@ -423,7 +423,7 @@ async function stateDiskJournalFrames(
 async function writeStateDiskJournalFrame(
   overlay: StateDiskOverlay,
   vfs: LinuxStoreVfs,
-  mode: LinuxMode,
+  mode: NixWasmMode,
   onProgress?: (written: number, total: number) => void,
 ): Promise<void> {
   const dir = linuxDiskJournalDir(mode);
@@ -508,7 +508,7 @@ async function writeStateDiskJournalFrame(
   });
 }
 
-async function deleteStateDiskJournal(vfs: LinuxStoreVfs, mode: LinuxMode): Promise<void> {
+async function deleteStateDiskJournal(vfs: LinuxStoreVfs, mode: NixWasmMode): Promise<void> {
   const dir = linuxDiskJournalDir(mode);
   if (await vfs.stat(dir)) {
     await emptyTree(vfs, dir);
@@ -519,7 +519,7 @@ async function deleteStateDiskJournal(vfs: LinuxStoreVfs, mode: LinuxMode): Prom
 
 async function readStateDiskJournalChunk(
   vfs: LinuxStoreVfs,
-  mode: LinuxMode,
+  mode: NixWasmMode,
   frame: StateDiskJournalFrame,
   path: string,
 ): Promise<Blob> {
@@ -537,7 +537,7 @@ async function readStateDiskJournalChunk(
 export async function appendStateDiskOverlay(
   overlay: StateDiskOverlay,
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
   onProgress?: (written: number, total: number) => void,
 ): Promise<boolean> {
   const vfs = await vfsOf(v);
@@ -553,7 +553,7 @@ export async function appendStateDiskOverlay(
 
 export async function loadStateDiskOverlay(
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<Blob | undefined> {
   const vfs = await vfsOf(v);
   const path = linuxDiskPath(mode);
@@ -584,7 +584,7 @@ export async function loadStateDiskOverlay(
 /** Uncompressed CBHD journal byte length without reading/decompressing payloads. */
 export async function stateDiskOverlayByteLength(
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<number> {
   const vfs = await vfsOf(v);
   const st = await vfs.stat(linuxDiskPath(mode));
@@ -606,7 +606,7 @@ export async function stateDiskOverlayByteLength(
 export async function recoverInterruptedLinuxInstall(
   state: LinuxState,
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<LinuxState> {
   if (!state.installed || (await stateDiskOverlayByteLength(v, mode)) > 0) return state;
   const vfs = await vfsOf(v);
@@ -633,7 +633,7 @@ export async function recoverInterruptedLinuxInstall(
 
 export async function deleteStateDiskOverlay(
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<void> {
   const vfs = await vfsOf(v);
   const path = linuxDiskPath(mode);
@@ -648,7 +648,7 @@ export async function deleteStateDiskOverlay(
 export async function materializeStateDiskImage(
   diskBytes: number = DEFAULT_STATE_DISK_BYTES,
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
   baseline?: LinuxStateBaseline,
   onBaselineProgress?: (written: number, total: number) => void,
 ): Promise<Uint8Array> {
@@ -828,7 +828,7 @@ export async function guestBootCommitMatches(
  * manifest last, so this avoids repeatedly reading growing 50+ MiB boot blobs
  * while first activation is still exporting them. */
 export async function guestBootExportManifest(
-  mode: LinuxMode,
+  mode: NixWasmMode,
   v?: LinuxStoreVfs,
 ): Promise<BootMirrorManifest | null> {
   const vfs = await vfsOf(v);
@@ -902,7 +902,7 @@ async function exportDirFiles(
 export async function guestBootExportProgress(
   expected?: { kernelBytes?: number; initramfsBytes?: number },
   v?: LinuxStoreVfs,
-  mode?: LinuxMode,
+  mode?: NixWasmMode,
 ): Promise<GuestBootExportProgress> {
   const vfs = await vfsOf(v);
   const roots = mode
@@ -1060,7 +1060,7 @@ async function loadBootMirrorDir(
 
 async function loadNamespacedBootMirror(
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<BootMirror | null> {
   return loadBootMirrorDir(
     linuxBootCurrentDir(mode),
@@ -1072,7 +1072,7 @@ async function loadNamespacedBootMirror(
 
 export async function loadBootMirror(
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<BootMirror | null> {
   const namespaced = await loadNamespacedBootMirror(v, mode);
   if (namespaced) return namespaced;
@@ -1091,7 +1091,7 @@ export async function loadBootMirror(
 export function loadBootGeneration(
   generation: number,
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<BootMirror | null> {
   const gen = Math.floor(generation);
   if (!Number.isFinite(gen) || gen < 1) return Promise.resolve(null);
@@ -1105,7 +1105,7 @@ export function loadBootGeneration(
 
 export async function listBootGenerations(
   v?: LinuxStoreVfs,
-  mode: LinuxMode = "mmu",
+  mode: NixWasmMode = "mmu",
 ): Promise<number[]> {
   const vfs = await vfsOf(v);
   let entries: Array<{ path?: string; name?: string }>;
@@ -1212,7 +1212,7 @@ export async function writeBootMirror(
 export async function writeBootSelection(
   manifest: BootMirrorManifest | null,
   v?: LinuxStoreVfs,
-  mode: LinuxMode = manifest?.mode ?? "mmu",
+  mode: NixWasmMode = manifest?.mode ?? "mmu",
 ): Promise<void> {
   const vfs = await vfsOf(v);
   const path = linuxBootSelectedPath(mode);
@@ -1241,7 +1241,7 @@ export async function writeBootSelection(
  * path is a compatibility handoff for already-published guests, never the
  * authoritative boot record. */
 export async function archiveGuestBootMirror(
-  mode: LinuxMode,
+  mode: NixWasmMode,
   v?: LinuxStoreVfs,
   onlyIfNamespacedMissing = false,
 ): Promise<boolean> {

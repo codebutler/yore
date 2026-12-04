@@ -1023,3 +1023,32 @@ describe("A* equals Dijkstra on us-routing.json", () => {
     expect(changed).toBeGreaterThan(0);
   });
 });
+
+describe("one-way snapped roads", () => {
+  for (const options of [QUICK, SHORT]) {
+    test(options.objective, () => {
+      const segment = (x: number, y: number, oneWay = false) =>
+        road(
+          [
+            [x, LAT],
+            [y, LAT],
+          ],
+          oneWay ? { oneWay: true } : {},
+        );
+      // Store the middle road east-to-west. The indexed snap can be on
+      // either of the two geometry edges, independently of travel direction.
+      const net = buildNetwork([segment(0, 1), segment(2, 1, true), segment(2, 3)], OPTS);
+      const drive = (x: number, y: number) =>
+        route(net, mustSnap(net, x, LAT), mustSnap(net, y, LAT), options);
+      expect(drive(1.75, 1.25)).not.toBeNull();
+      expect(drive(1.25, 1.75)).toBeNull();
+      expect(drive(1.5, 2.5)).toBeNull();
+      expect(drive(0.5, 1.5)).toBeNull();
+      expect(drive(0.5, 2.5)).toBeNull();
+      expect(drive(2.5, 0.5)).not.toBeNull();
+      expect(drive(1.5, 1.5)?.meters).toBe(0);
+      expect(drive(1, 0.5)).not.toBeNull();
+      expect(drive(2.5, 2)).not.toBeNull();
+    });
+  }
+});

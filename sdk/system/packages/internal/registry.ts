@@ -62,7 +62,7 @@ export interface PackageEntry {
   volumeName?: string;
   icon?: string;
   channel?: boolean;
-  kind?: "files";
+  kind?: "files" | "remote-image";
   manifest?: () => Promise<{ default: FilesManifest }>;
   /** Use the buffered installer for images with their own delivery lifecycle. */
   bufferedInstall?: boolean;
@@ -114,6 +114,15 @@ const PACKAGES: Record<string, PackageEntry> = {
       "linux-installed-nommu.iso",
       "linux-installed-nommu.channel.json",
     ],
+  },
+  "linux-debian": {
+    pkgId: "linux-debian",
+    title: "Linux (Debian)",
+    icon: "px-linux",
+    kind: "remote-image",
+    channel: true,
+    bytes: 0,
+    version: "0",
   },
   sample: {
     pkgId: "sample",
@@ -251,6 +260,18 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Data 1995",
+  },
+  // Local Automap edition. No public image or channel pointer is seeded.
+  "atlas-1996": {
+    pkgId: "atlas-1996",
+    title: "Atlas USA 1996",
+    isoName: "atlas-1996.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1996/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Sts 1996",
   },
   "atlas-1997": {
     pkgId: "atlas-1997",

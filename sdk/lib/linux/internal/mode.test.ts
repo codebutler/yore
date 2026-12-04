@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { linuxModeLabel, loadLinuxMode, normalizeLinuxMode, saveLinuxMode } from "./mode.ts";
 import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
 
-test("Linux mode defaults unknown and missing values to NOMMU", () => {
-  expect(normalizeLinuxMode(undefined)).toBe("nommu");
-  expect(normalizeLinuxMode("future-mode")).toBe("nommu");
+test("Linux mode defaults unknown and missing values to Debian", () => {
+  expect(normalizeLinuxMode(undefined)).toBe("debian");
+  expect(normalizeLinuxMode("garbage")).toBe("debian");
   expect(normalizeLinuxMode("mmu")).toBe("mmu");
   expect(normalizeLinuxMode("nommu")).toBe("nommu");
 });
@@ -15,10 +15,14 @@ test("Linux mode persists through the injected storage seam", () => {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value),
   };
-  expect(loadLinuxMode(storage)).toBe("nommu");
+  expect(loadLinuxMode(storage)).toBe("debian");
   saveLinuxMode("nommu", storage);
   expect(loadLinuxMode(storage)).toBe("nommu");
-  expect(linuxModeLabel(loadLinuxMode(storage))).toBe("NOMMU");
+  saveLinuxMode("debian", storage);
+  expect(values.get("yore.linux.mode")).toBe("debian");
+  expect(loadLinuxMode(storage)).toBe("debian");
+  expect(linuxModeLabel("nommu")).toBe("NOMMU");
+  expect(linuxModeLabel("mmu")).toBe("MMU");
 });
 
 test("Linux mode persists through the desktop storage host", () => {
@@ -38,7 +42,7 @@ test("Linux mode persists through the desktop storage host", () => {
   };
   const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
   try {
-    expect(loadLinuxMode()).toBe("nommu");
+    expect(loadLinuxMode()).toBe("debian");
     saveLinuxMode("mmu");
     expect(values.get("yore.linux.mode")).toBe("mmu");
     expect(loadLinuxMode()).toBe("mmu");
@@ -56,7 +60,7 @@ test("Linux mode storage failures fall back safely", () => {
       throw new Error("blocked");
     },
   };
-  expect(loadLinuxMode(storage)).toBe("nommu");
+  expect(loadLinuxMode(storage)).toBe("debian");
   expect(() => {
     saveLinuxMode("nommu", storage);
   }).not.toThrow();

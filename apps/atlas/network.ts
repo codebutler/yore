@@ -40,6 +40,8 @@ export interface NetRoad {
   lvl: RouteKind;
   toll: boolean;
   expressway: boolean;
+  /** Travel follows increasing vertex order when the source marks this road one-way. */
+  oneWay?: true;
   alt?: string;
   /** TIGER editions: the chain's effective class (drives speed, ferries, limited access). */
   cls?: TigerClass;

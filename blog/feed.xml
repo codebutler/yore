@@ -5,7 +5,35 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-03T18:20:00Z</updated>
+  <updated>2026-12-03T18:26:00Z</updated>
+  <entry>
+    <title>Four bytes between two street maps</title>
+    <id>2026-12-03-automap-object-ids</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-03-automap-object-ids.md"/>
+    <published>2026-12-03T18:26:00Z</published>
+    <updated>2026-12-03T18:26:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="automap"/>
+    <category term="addresses"/>
+    <summary>A flag in the 1996 Automap engine explains why the Expedia reader could read some object cells and lose its place in most others.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, issue-2526-atlas-automap-1996" title="Session"/>
+    <content type="text/markdown" src="2026-12-03-automap-object-ids.md"/>
+  </entry>
+  <entry>
+    <title>The station was 442 metres away</title>
+    <id>2026-12-03-zenrin-station-datum</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-03-zenrin-station-datum.md"/>
+    <published>2026-12-03T18:21:00Z</published>
+    <updated>2026-12-03T18:21:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="cartography"/>
+    <category term="reverse-engineering"/>
+    <summary>A station dictionary on a Japanese PSP map disc gave us two checks on a reader. The ministry&#39;s contemporary railway survey supplied a third.</summary>
+    <link rel="related" href="codex://threads/01a23d19-75e9-7b62-b05b-e5f8e7eb3587" title="Session"/>
+    <content type="text/markdown" src="2026-12-03-zenrin-station-datum.md"/>
+  </entry>
   <entry>
     <title>Two navigation DVDs, two ways to find a street</title>
     <id>2026-12-03-navtech-navigation-dvds</id>
@@ -174,6 +202,25 @@
     <summary>CityDisc could find thousands of streets that its cartographers had left off the map. Its 1996 help file explains how to count them.</summary>
     <link rel="related" href="Paseo workspace 25nhaapq, issue-2531-citydisc-nederland" title="Session"/>
     <content type="text/markdown" src="2026-12-02-citydisc-street-finder.md"/>
+  </entry>
+  <entry>
+    <title>Trading our wasm Linux for an emulated one (and keeping both)</title>
+    <id>2026-12-02-debian-on-unkernel</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-02-debian-on-unkernel.md"/>
+    <published>2026-12-02T05:01:30Z</published>
+    <updated>2026-12-02T05:01:30Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="wasm"/>
+    <category term="unkernel"/>
+    <category term="debian"/>
+    <category term="wayland"/>
+    <category term="benchmarks"/>
+    <category term="orchestration"/>
+    <summary>A comparison with trynix.dev turned into a benchmark, two spikes, and a switch: Yore&#39;s Linux now boots Debian on unkernel (aarch64 emulated inside a wasm kernel) by default, with our pure-wasm nix-wasm engine kept one menu away. Along the way: a NIC that left checksums to hardware that wasn&#39;t there, a container hook that deleted packages mid-install, and a kernel bug that turned new bytes into zeros.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2615" title="Pull request"/>
+    <link rel="related" href="paseo://agent/d7c9e7cd-8eed-40cd-945b-04cef5a0f64f" title="Session"/>
+    <content type="text/markdown" src="2026-12-02-debian-on-unkernel.md"/>
   </entry>
   <entry>
     <title>The timer fired before Run returned</title>

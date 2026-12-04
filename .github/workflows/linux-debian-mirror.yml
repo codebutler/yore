@@ -1,0 +1,74 @@
+name: Mirror unkernel Debian image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "unkernel release tag containing distros.json and debian.erofs"
+        type: string
+        required: true
+      publish:
+        description: "Upload to R2 and update latest.json (requires Eric's go-ahead)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-debian-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    timeout-minutes: 30
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      # Noble's erofs-utils 1.7.1 lacks Zstandard support. 1.9.4 also fixes
+      # extraction of packed fragments and can read just the dpkg status file.
+      - name: Build erofs-utils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake build-essential ca-certificates curl liblz4-dev libtool libzstd-dev pkg-config uuid-dev
+          cd "$(mktemp -d "$RUNNER_TEMP/erofs-utils.XXXXXX")"
+          curl -fsSL https://github.com/erofs/erofs-utils/archive/refs/tags/v1.9.4.tar.gz -o erofs-utils.tar.gz
+          echo '7d135aa2550326a5acf20f53c518aea5a8900015ce50700044e40f818c31dd80  erofs-utils.tar.gz' | sha256sum -c -
+          tar -xzf erofs-utils.tar.gz
+          cd erofs-utils-1.9.4
+          ./autogen.sh
+          ./configure --with-libzstd
+          make -j2
+          echo "$PWD/fsck" >> "$GITHUB_PATH"
+
+      - name: Verify Debian image and report sizes
+        if: ${{ !inputs.publish }}
+        run: bun scripts/linux/mirror-unkernel-distro.ts --tag "$RELEASE_TAG"
+
+      - name: Install rclone
+        if: inputs.publish
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Verify and publish Debian image
+        if: inputs.publish
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+        run: bun scripts/linux/mirror-unkernel-distro.ts --tag "$RELEASE_TAG" --publish

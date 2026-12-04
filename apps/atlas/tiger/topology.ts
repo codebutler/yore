@@ -44,6 +44,8 @@ import {
  * (`roadIdentity`); absent for an unnamed chain.
  */
 export interface TopoChain {
+  /** When present, traffic follows the point order. */
+  oneWay?: true;
   tlid: number;
   cls: TigerClass;
   identities: string[];
@@ -198,6 +200,7 @@ class TigerRoad implements NetRoad {
   cls: TigerClass;
   declare alt?: string;
   declare ramp?: true;
+  declare oneWay?: true;
   declare state?: string;
   declare tlid?: number;
   declare identity?: string;
@@ -208,6 +211,7 @@ class TigerRoad implements NetRoad {
     this.name = c.road.name;
     this.lvl = c.road.lvl;
     this.cls = c.cls;
+    if (c.oneWay) this.oneWay = true;
     if (c.road.alt !== undefined) this.alt = c.road.alt;
     if (c.cls === "ramp") this.ramp = true;
     if (c.road.state !== undefined) this.state = c.road.state;

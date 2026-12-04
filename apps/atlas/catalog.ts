@@ -77,7 +77,7 @@ export interface EditionSpec {
   readonly released: string | null;
   readonly licence?: string;
   /** The datum the source was filed in. */
-  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93" | "ITRF92";
+  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93" | "ITRF92" | "Unverified";
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
@@ -313,6 +313,24 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
     true,
     "No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.",
   ),
+  {
+    id: "atlas-1996",
+    year: 1996,
+    label: "1996 Edition",
+    kind: "expedia",
+    source: "Microsoft Automap Streets Plus 1997 Edition",
+    publisher: "Microsoft",
+    released: "Map file dated August 1996",
+    datum: "Unverified",
+    routable: false,
+    addresses: true,
+    detail: "streets",
+    survey: "original",
+    coverage: "50 states and DC",
+    note: "Built locally from the 1997 Edition CD. August 1996 dates the map file. The road survey date is unknown.",
+    noDirections: "Road connectivity has not been qualified for directions.",
+    mapLabel: null,
+  },
   EXPEDIA_1997,
   nhpn(
     1998,
@@ -847,6 +865,7 @@ export interface RoadRow {
 
 /** A road row's source in a word or two: "TIGER/Line", "NHPN". */
 export function rowSource(e: EditionSpec): string {
+  if (e.id === "atlas-1996") return "Automap";
   if (e.kind === "streets-trips") return "Streets & Trips";
   if (e.region) return e.source;
   return e.kind === "nhpn"
@@ -874,6 +893,8 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
  * edition's own facts.
  */
 export function editionDescription(e: EditionSpec): string {
+  if (e.id === "atlas-1996")
+    return `${e.source}. Local disc only. ${e.released ?? "Map file date unknown"}. Survey date unknown. Streets and addresses in ${e.coverage}. No directions.`;
   if (e.region)
     return [e.label, e.source, e.publisher, e.sheetEditions, e.note, e.noDirections]
       .filter(Boolean)
@@ -886,7 +907,7 @@ export function editionDescription(e: EditionSpec): string {
         : e.kind === "dime"
           ? "GBF/DIME"
           : e.kind === "expedia"
-            ? e.detail === "major"
+            ? e.id !== EXPEDIA_1997.id
               ? e.source
               : "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
             : e.kind === "tiger-ghp"

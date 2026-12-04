@@ -9,7 +9,7 @@
 //
 // VFS persistence: the VFS owns this storage and knows nothing of the Linux
 // host, so a mode is the store's name ("mmu", "nommu") and the host's
-// LinuxMode union passes straight in. The database name must not change: it
+// NixWasmMode union passes straight in. The database name must not change: it
 // holds users' installed disks.
 
 import { diskJournalHost } from "../../../platform/disk-journal-host.ts";

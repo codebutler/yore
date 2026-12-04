@@ -310,8 +310,7 @@ its stream names (`GeoGemGrid`, `GeoObjGrid`, `GeoTag`) run from 1996 to
 (2004–2009) was decoded first (§ 5). Expedia Streets 98 (MOBB 3.0, 1997)
 now decodes completely: geometry, objects, labels and the label-group
 table (§ 5.5). Its "compressed" streams (flags 2) are plain raw deflate per
-block. Automap 1996 (MOBB 2.0) inflates and its labels read, but its
-geometry and objects use `mapobj01.dll`'s own cell layouts, still unread.
+block. Automap 1996 (MOBB 2.0) uses its own byte-coded geometry and optional external object IDs. Both readers and the address index are verified in § 5.5.
 
 | Rank | Source | Coverage | Data vintage | Supplier | Why |
 |---|---|---|---|---|---|
@@ -578,14 +577,46 @@ now in `mad.ts` and checked by `verify.ts`:
 - **Seams.** Road endpoints meet their neighbour's across cell edges: north and south 97.5–100%, east and west 98.1–100% (Austin and Middletown, 5×5 cells). With round-to-nearest in place of the engine's round-up, half the east–west edges missed by exactly one unit (9.6 m); that is how the rounding mode was found.
 - **`GeoStreetFind`** (the address index) is read in § 5.9. **Not read:** `Find Grid` (USSF.mad).
 
-Automap Streets Plus 1996 (MOBB 2.0, `mapobj01.dll`): its flag-2 streams inflate exactly (all 177,520 `GeoGemGrid` blocks), and its labels decode with the 1997 reader (105,875/105,875 blocks). Its object rows (4,574 of 36,396 blocks parse with the 1997 layout) and geometry cells differ, and nothing places its label references yet.
+#### Automap Streets Plus 1997 Edition (SEUSS5, MOBB 2.0)
+
+The CD map file is dated 8 August 1996. The installed software and readme are dated 13 December 1996. Those dates establish the compiler and product vintage only. The upstream survey dates and supplier are unconfirmed. The readme reserves rights to Microsoft and the credits refer to Microsoft and/or its suppliers. No redistribution grant for converted roads was identified. Only the reader, synthetic tests and aggregate measurements accompany the local build recipe.
+
+MapObj01's object reader at `0x11011266` consumes a four-byte external ID when flag 1 is set and defaults the ID to zero otherwise. The 1997 reader consumes those bytes on every row. All 36,396 blocks end exactly with the 1996 rule, including 500,563 rows.
+
+Geometry starts with the same object/subobject runs as Expedia. MapObj01 then reads byte-coded part counts, repeated draw types and vertex counts at `0x11015407`, `0x110154bc` and `0x1101558f`. A small count can share its byte with the next non-point part. Draw records are 31 bytes wide. Coordinates at `0x11015723` use absolute pairs of ten-bit values, signed nibble deltas and larger base-61 deltas. All 177,520 blocks end exactly at 16,235,012 parts and 164,259,490 vertices. All 105,875 label blocks decode. Every one of the 6,324,426 references indexes a part of the assigned geometry.
+
+The address lookup has eight-byte geometry entries. The existing street-record reader consumes all 725,273 street chunks covering 127,920,046 bytes. Of 13,568,913 runs, two exceed their part's vertex count (138th in cell 2958921 and Beroon in cell 2959956). The builder omits those runs. Shifting each geometry index by one yields only 520,254 in-range runs.
+
+**Independent name and position check.** Each row tests all local-street references (group 9) in the level-9 cell at the stated point. A hit requires the same normalized base name on a control segment within 30 m of the referenced part's middle vertex. The 1994 control is the local TIGER 94 geocoder edition. The 1999 control uses the county's RT1 and RT2. Substituting the best other geometry in each cell scored at most 0.1% for either control.
+
+| City | Longitude, latitude | References | TIGER 1994 | TIGER 1999 |
+|---|---|---:|---:|---:|
+| Middletown | −72.65, 41.56 | 527 | 90.1% | 86.5% |
+| Denver | −104.99, 39.74 | 953 | 95.9% | 83.6% |
+| Portland | −122.67, 45.52 | 1,700 | 96.6% | 83.4% |
+| Austin | −97.74, 30.27 | 1,429 | 92.4% | 91.9% |
+| Ames | −93.62, 42.03 | 411 | 93.2% | 87.6% |
+| Chicago | −87.63, 41.88 | 1,250 | 94.2% | 93.1% |
+
+Reproduce with the two local MAD files, the unzipped county TIGER files, and the Atlas 1994 ISO:
+
+```sh
+bun scripts/atlas/mappoint/verify.ts "$mad" USS
+bun scripts/atlas/mappoint/label-check.ts "$mad" USS - -72.65 41.56 tiger "$county/TGR09007"
+bun scripts/atlas/mappoint/label-check.ts "$mad" USS - -72.65 41.56 tiger94 "$atlas1994"
+bun scripts/atlas/build-expedia-edition.mjs --automap-1996 --mad "$mad" --counties "$countyShape" --out "$local/atlas-1996.iso"
+```
+
+The national disc retains the source coordinates and records its datum as **Unverified**. The build covers 50 states and DC. Fresh Setup disables the unpublished component. With only the 1995 highway disc installed, placing the year cursor on 1996 displays that 1995 map.
+
+The local Middletown fixture contains 978 chains, 857 with addresses. The Atlas installer mounted it as `Atlas Sts 1996`, and the 1996 timeline selection displayed its streets. Routing is disabled. No original or converted map bytes accompany the package entry.
 
 ### 5.6 Next steps, in order
 
 1. ~~Build the 1997 street edition from Expedia 98~~ (done, § 5.8). Streets with names and road classes from the data above, and no addresses until `GeoStreetFind` is read; routing only if a graph built from the joined seams checks out, on the DIME build's template (`build-dime-edition.mjs`, `TigerDiscBuild.addAssembled`). It needs a class scheme for the 21 road objects in `apps/atlas/tiger/classes.ts` (as DIME has), a state for each chain (from the disc's own state areas), and a catalog year that does not collide with the NHPN 1997 edition.
 2. ~~Decode `GeoStreetFind`~~ (done, § 5.9; the edition has addresses, § 5.8; its roads do not route, § 5.10).
 3. The US 2005 house-number grid and its name, geometry and locality joins are decoded (§ 5.4).
-4. **Automap 1996:** read `mapobj01.dll`'s object and geometry cells.
+4. **Automap 1996:** resolve source survey vintage and redistribution rights before considering publication.
 
 ### 5.8 The 1997 street edition (atlas-1997-streets)
 
@@ -845,6 +876,43 @@ python3 scripts/atlas/mappoint/trip-connectivity.py "$data_dir"
 The national ISO is 32,309,248 bytes. Its SHA-256 is `666e30bab2d34877c868da1f25b4ad25d46f9cc8427da4582152108bc5671d7b`. Reading it through the Atlas street reader recovered all 454,514 chains, including 451,750 with names. Each state's road count matched the independent connectivity pass.
 
 To reproduce the undirected control, run the builder on the `CT` and `WY` polygon slices in a scratch copy. Set the street builder to `junctions: "noded"` and the builder and disc metadata to `codes: "cfcc"`. Give road categories 1–2 class A1, category 3 class A2, and the rest class A3, with CFCCs A10, A20, and A30 respectively. Enable routing in the control metadata. Run `bun scripts/atlas/tiger/oracle-iso.ts <control.iso> --pairs 150` on each image. On the shipping slices the same command reports that the disc carries no routing data.
+
+##### Directed controls and allowed turns
+
+The TPUSA6 executable separates edge direction from changes between roads. In `automap6.exe` the adjacency iterator at 0x51a980 starts from a node ID and an index into its outgoing records. Its special recursion follows zero-length links. The search loop at 0x51de8f walks the node's adjacency, skips the entering record and records with DAT flag 0x40, and calculates the cost of a nonzero-length edge. None of the 509,895 on-disc records has 0x40 set. At 0x51df5d a change in the low six bits of byte 8 invokes an additional cost and search continues. Matching those bits would incorrectly reject real exits. This establishes what these fields do in this search path. No decoded field identifies a permitted incoming/outgoing pair at the bridge.
+
+The VLF node section consumes all 316,227 entries in forward node order. FF is empty. Other entries have counted DCT names followed by three bytes, or five when the suffix starts FF FF. The probe retains the opaque suffix. All 2,102 block sizes match. At 788/126 the single name is **Riversville**, suffix 9B 04 5C. Another node carries the identical label and suffix. All four incident arms are unflagged, positive-length roads. The parkway arms to 788/122 and 663/135 have low bits 4, and the Riversville arms to 663/159 and 789/6 have 2. The road and bridge have distinct physical levels in the HAER record. [Riversville Road Bridge](https://loc.gov/pictures/item/ct0486/)
+
+The August 1997 CD calls nodes 788/122, 663/135 and 663/99 SR-15 exits 27, 28 and 31. The original source also collapses genuine interchanges to shared nodes. The following positive controls use independent **1999 TIGER/Line** A63 chains. Their endpoints join the named roads or a contiguous ramp chain. Distance to a ramp alone would accept unrelated nearby crossings.
+
+| Movement | Native junction | Independent TIGER TLID evidence |
+|---|---|---|
+| Merritt to Round Hill Road | 663/135 | 3255496 joins both roads in Fairfield County |
+| Merritt to North Street | 663/99 | 3255622 joins the parkway to 3255620, which joins North Street |
+| SR-25 to Daniels Farm Road | 660/152 | 3219460 joins Henry Mucci Highway to Daniels Farm Road |
+| I-80 to CR-154 at Egbert | 707/47 | 160158477 joins I-80 to Egbert South Road |
+
+Daniels Farm has an empty VLF node record and Egbert has a place label. Requiring an exit label would sever both transfers. At WY node 581/88 the label is I-80 Exit 136. That label alone cannot determine which movements the interchange provides. At the issue's bridge, splitting a native node by road class or low-bit value would also split the legal class-changing controls.
+
+The directed qualification reads the scratch routable discs through the street reader, joins the native flags by packed chain ID and runs Atlas's stop-window and leg router. Local roads permit positive distance in source point order on a flagged chain. A contracted graph edge allows a direction only when every member permits it in its stored orientation. These control discs still use the stock coordinate-based node builder and Atlas class speeds. Their results qualify directional travel on the decoded geometry, not national turn legality or Trip Planner's original route costs.
+
+| Directed control, shortest distance | CT I-84, 525/43→48 | WY I-90, 241/165→166 |
+|---|---:|---:|
+| Two interior stops in source order | 208.5 m | 1,241.0 m |
+| Same stops swapped | 2,117.6 m | 5,324.5 m |
+
+Both objectives also passed on the opposing carriageways. The reverse trips used the other carriageway between the two partial traversals. The production route client and module worker also read the original pair of I-84 lines as an experimental Detailed road shard in Chromium. The resulting itineraries measured 208.5 m and 2,119.4 m using that reader’s geometry lengths. These checks establish travel direction on each chain. A turnaround between carriageways at their shared end requires separate turn evidence.
+
+The undirected controls again passed the stock 150 near and 150 far pair oracle per state. With the source flags applied, the same oracle had zero misses and zero mixed pairs in both states. CT had zero approximate legs. WY had 94 quickest and 65 shortest approximate legs, with maximum excesses of 7.05% and 8.32%. All four legal exit controls and both through roads at the bridge passed. **Every one of the eight directed transfers between the two roads at the bridge failed the prohibition, for both objectives.** The issue coordinates still produced 528.4 m in each direction. The CT qualification deliberately exits nonzero on these failures. Trip Planner remains display-only.
+
+Run on the two scratch routable controls built above:
+
+```sh
+python3 -B scripts/atlas/mappoint/trip-node.py "$data_dir" 788/126 663/135 663/99 660/152 707/47 581/88
+bun scripts/atlas/mappoint/trip-routing-check.ts CT-control.iso
+bun scripts/atlas/mappoint/trip-routing-check.ts WY-control.iso
+```
+
 
 ### 5.7 Earlier next steps (superseded by § 5.6)
 

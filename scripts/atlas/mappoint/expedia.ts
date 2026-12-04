@@ -36,6 +36,7 @@ import {
   readStreetFindLookup97,
   readStreetFindRecords97,
   readGeometryCell97,
+  readGeometryCell96,
   readLabelCell97,
   readLevels97,
   readLookup,
@@ -73,6 +74,22 @@ export function expediaRoadCode(name: string): string {
   if (c.endsWith("major road")) return "EXP-A";
   if (c.endsWith("minor road") || c.includes("minor local roads") || c.includes("other roads"))
     return "EXP";
+  if (c === "mexican and canadian motorways of the world") return "EXP-P";
+  if (
+    [
+      "us highways of the world",
+      "mexican and canadian other divided highways of the world",
+    ].includes(c)
+  )
+    return "EXP-S";
+  if (
+    [
+      "us state highways of the world",
+      "mexican and canadian other undivided highways of the world",
+    ].includes(c)
+  )
+    return "EXP-A";
+  if (c === "us county roads of the world") return "EXP";
   throw new MadError(`unknown road category: ${JSON.stringify(name)}`);
 }
 
@@ -215,7 +232,12 @@ export function readExpedia(
   dir: string,
   counties: CountyStates,
   onBatch: (b: ExpediaBatch) => void,
-  opts: { batch?: number; keep?: (lon: number, lat: number) => boolean; state?: string } = {},
+  opts: {
+    batch?: number;
+    keep?: (lon: number, lat: number) => boolean;
+    state?: string;
+    version?: 2 | 3;
+  } = {},
 ): ExpediaStats {
   const hd = readFileSync(`${dir}/USS_HD.mad`);
   const hdd: MadDirectory = readDirectory(hd.subarray(0, 0x10000));
@@ -246,10 +268,13 @@ export function readExpedia(
     };
     return { out: new Uint8Array(r.buffer), used: r.engine.bytesWritten };
   };
+  const version = opts.version ?? 3;
+  if (cdd.tag !== `MOBB - Version ${String(version)}.0` || hdd.tag !== cdd.tag)
+    throw new MadError("MAD files do not match the requested edition");
   const levels = readLevels97(H("GeoFaceScale"));
-  const kinds = readDrawKinds(H("GeoDraw"));
+  const kinds = readDrawKinds(H("GeoDraw"), version === 2 ? 31 : 41);
   const gem = C("GeoGemGrid").data;
-  const tables = readTables97(gem).tables;
+  const tables = version === 2 ? [] : readTables97(gem).tables;
   const gl = readLookup(H("GeoGemLookup"));
   const tag = C("GeoTag").data;
   const tl = readLookup(H("GeoTagLookup"));
@@ -257,7 +282,7 @@ export function readExpedia(
   const obj = C("GeoObjGrid").data;
   const ol = readLookup(H("GeoObjLookup"));
   const sf = C("GeoStreetFind").data;
-  const find = readStreetFindLookup97(C("GeoStreetFindLookup").data, sf.length);
+  const find = readStreetFindLookup97(C("GeoStreetFindLookup").data, sf.length, version);
   closeSync(fd);
 
   // GeoStreetFind is ordered by street; the build walks cells. Each street's
@@ -318,11 +343,14 @@ export function readExpedia(
     if (!r) {
       const b = ol.cells.get(o);
       r = b
-        ? readObjectCell97(inflateBlock97(obj.subarray(b.offset, b.offset + b.size), inflate))
+        ? readObjectCell97(
+            inflateBlock97(obj.subarray(b.offset, b.offset + b.size), inflate),
+            version,
+          )
         : [];
       rowsCache.set(o, r);
     }
-    return r[s]?.name ?? "";
+    return (r[s]?.name ?? "").replace("{RESERVED} Anonymous Road - ", ROAD);
   };
   const codeOf = new Map<string, string | null>();
   const roadCode = (o: number, s: number): string | null => {
@@ -347,7 +375,11 @@ export function readExpedia(
     const b = gl.cells.get(cell);
     if (!b) continue;
     const place = placeCell(levels, cell);
-    const g = readGeometryCell97(tables, kinds, gem.subarray(b.offset, b.offset + b.size));
+    const data = gem.subarray(b.offset, b.offset + b.size);
+    const g =
+      version === 2
+        ? readGeometryCell96(kinds, inflateBlock97(data, inflate))
+        : readGeometryCell97(tables, kinds, data);
     // The cell's labels: per geometry key, part index → feature.
     const names = new Map<string, Map<number, Feature>>();
     const tb = tl.cells.get(cell);

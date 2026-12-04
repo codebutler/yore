@@ -19,7 +19,7 @@ const WORKLET_URL = new URL("./pcm-worklet.ts", import.meta.url).href;
 /**
  * @returns {{
  *   sink: {
- *     onPcm: (streamId: number, bytes: Uint8Array, params: { channels: number }) => void,
+ *     onPcm: (streamId: number, bytes: Uint8Array, params: { channels: number; rate?: number }) => void,
  *     onStop: (streamId: number) => void,
  *   },
  *   stop: () => void,
@@ -27,7 +27,11 @@ const WORKLET_URL = new URL("./pcm-worklet.ts", import.meta.url).href;
  */
 export function createGuestAudioSink(): {
   sink: {
-    onPcm: (streamId: number, bytes: Uint8Array, params: { channels: number }) => void;
+    onPcm: (
+      streamId: number,
+      bytes: Uint8Array,
+      params: { channels: number; rate?: number },
+    ) => void;
     onStop: (streamId: number) => void;
   };
   stop: () => void;
@@ -44,7 +48,7 @@ export function createGuestAudioSink(): {
     sink: {
       onPcm(_streamId, bytes, params) {
         const channels = params.channels === 1 ? 1 : 2;
-        sink.push(bytes, channels);
+        sink.push(bytes, channels, params.rate);
       },
       onStop(_streamId) {
         // Let the worklet queue play out. The device delivers PCM up to one

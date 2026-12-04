@@ -10,3 +10,7 @@ not_found_handling = "none"
 [[r2_buckets]]
 binding = "FILES"
 bucket_name = "pc-previews"
+
+[[r2_buckets]]
+binding = "PACKAGES"
+bucket_name = "pc-packages"

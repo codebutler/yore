@@ -44,7 +44,8 @@ class PackageInfo {
   // Its glyph (a `px-` icon name).
   icon as String
 
-  // "disc" (a mounted image) or "files" (cached files).
+  // "disc" (a mounted image), "files" (cached files) or "remote-image" (a
+  // system image read in place from its host, cached as it is read).
   kind as String
 
   // How much it downloads, in bytes (0 when unknown).
@@ -53,8 +54,9 @@ class PackageInfo {
   // The version the catalog offers.
   version as String
 
-  // "missing", "current", "stale" (an update is available) or "unavailable"
-  // (this desktop cannot install it; `unavailableReason` says why).
+  // "missing", "current", "stale" (an update is available), "partial" (some
+  // of a remote image is cached here, not all of it) or "unavailable" (this
+  // desktop cannot install it; `unavailableReason` says why).
   state as String
 
   // Why an "unavailable" package cannot be installed here, else null.

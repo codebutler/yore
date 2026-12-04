@@ -751,6 +751,7 @@ in **Layers**:
   how each road was drawn, not what kind of road it is: a ramp is filed as
   a street. So there are no directions on this map.
 - **2004 Streets** is the default map for 2004. Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code. Choose 2004 Highways (NHPN) for directions.
+- **1996 Edition** (Microsoft Automap Streets Plus). Built locally from the 1997 Edition CD. August 1996 dates the map file. The road survey date is unknown.
 - **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
   and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.
   Every road keeps the class the original map gave it (Interstates and
@@ -788,7 +789,7 @@ before the first edition, shows no roads: land, water and state lines only.
 Find still finds the built-in places there, but Directions cannot plan.
 
 Directions and street addresses work on the TIGER editions (see Directions
-and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
+and Find). The Census editions are drawn on the NAD83 datum. Automap retains its source coordinates and its datum is unverified. The 1992 Census files
 used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
 NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
 editions, which were filed in NAD83. The 1980 files used NAD27 too (and

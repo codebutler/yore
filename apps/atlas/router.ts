@@ -53,6 +53,7 @@ export interface RoutingFile {
     lvl: NetRoad["lvl"];
     toll?: number;
     xw?: number;
+    oneWay?: true;
     alt?: string;
   }[];
   /** The states and towns the itinerary names, when the file brings its own
@@ -70,6 +71,7 @@ export function routingRoads(file: RoutingFile): NetRoad[] {
     lvl: r.lvl,
     toll: r.toll === 1,
     expressway: r.xw === 1,
+    ...(r.oneWay ? { oneWay: true as const } : {}),
     ...(r.alt ? { alt: r.alt } : {}),
   }));
 }
@@ -247,6 +249,13 @@ function prep(net: Network): Prep {
   const p: Prep = { len, time, name, names: ids.size, maxMph, toll, ferry, comp };
   preps.set(net, p);
   return p;
+}
+
+/** Paired edges retain both orientations for snapping and clipping geometry.
+ * A zero-length partial edge at a junction traverses no road. */
+export function canDrive(net: Network, i: number, fraction = 1): boolean {
+  const e = atIndex(net.edges, i);
+  return fraction === 0 || e.seg[0] <= e.seg[1] || !atIndex(net.roads, e.road).oneWay;
 }
 
 /** The reverse of a directed edge (same road piece, other direction). */
@@ -570,7 +579,10 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const tb = sameEdgeT(net, a, b);
   // Different pieces of the network: nothing to search.
   if (tb === null && p.comp[ea.from] !== p.comp[eb.from]) return null;
-  if (tb !== null) {
+  if (
+    tb !== null &&
+    canDrive(net, tb >= a.t ? a.edge : reverseOf(net, a.edge), Math.abs(tb - a.t))
+  ) {
     goalG = Math.abs(tb - a.t) * atIndex(cost, a.edge);
     heap.push(goalG, GOAL);
   }
@@ -584,8 +596,10 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const aCost = atIndex(cost, a.edge);
   // The start state's edge says which way the route leaves the snap (on a
   // loop chain both ends are one node: the cheaper way wins the state).
-  relax(ea.to * K + aName, ea.to, (1 - a.t) * aCost, -1, a.edge);
-  relax(ea.from * K + aName, ea.from, a.t * aCost, -1, reverseOf(net, a.edge));
+  if (canDrive(net, a.edge, 1 - a.t))
+    relax(ea.to * K + aName, ea.to, (1 - a.t) * aCost, -1, a.edge);
+  const aRev = reverseOf(net, a.edge);
+  if (canDrive(net, aRev, a.t)) relax(ea.from * K + aName, ea.from, a.t * aCost, -1, aRev);
   const bRev = reverseOf(net, b.edge);
 
   while (heap.size > 0) {
@@ -607,7 +621,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
       [eb.from, b.t * bCost, b.edge],
       [eb.to, (1 - b.t) * bCost, bRev],
     ] as const) {
-      if (v !== end) continue;
+      if (v !== end || !canDrive(net, edge, edge === b.edge ? b.t : 1 - b.t)) continue;
       const total = d + part + pen;
       if (total < goalG) {
         goalG = total;
@@ -617,7 +631,8 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
       }
     }
     for (let i = atIndex(net.out, v); i < atIndex(net.out, v + 1); i++) {
-      if ((o.avoidTolls && p.toll[i]) || (o.avoidFerries && p.ferry[i])) continue;
+      if (!canDrive(net, i) || (o.avoidTolls && p.toll[i]) || (o.avoidFerries && p.ferry[i]))
+        continue;
       const e = atIndex(net.edges, i);
       const en = atIndex(p.name, i);
       let next = nm;

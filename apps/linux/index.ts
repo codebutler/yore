@@ -1,3 +1,4 @@
+import { bootFallbackMessage, createBootFallback, resetSelectedEngine } from "./engine-actions.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
@@ -14,27 +15,27 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../sdk/system/apps.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import { Menu } from "../../sdk/gui/toolkit.ts";
+import { engineMenuModel } from "./engine-menu.ts";
+import { Box, Checkbox, Menu, Text } from "../../sdk/gui/toolkit.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
-import { createKernelService } from "../../sdk/lib/linux.ts";
+import { createLinuxService } from "../../sdk/lib/linux.ts";
 import { presentLinuxBootProgress } from "../../sdk/lib/linux/internal/boot-progress.ts";
 import {
   collectApplications,
   groupApplications,
 } from "../../sdk/lib/linux/internal/desktop-entries.ts";
-import { GUEST_FS_MOUNT } from "../../sdk/lib/linux/internal/guest-fs.ts";
 import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import {
   linuxModeLabel,
   loadLinuxMode,
   saveLinuxMode,
-  type LinuxMode,
+  type LinuxEngineChoice,
 } from "../../sdk/lib/linux/internal/mode.ts";
 
 const TRAY_ID = "linux";
@@ -95,9 +96,9 @@ export function create() {
     setClipboard: (s: string) => copyText(s),
     notify: (s: string) => notify(s, { title: "Linux" }),
   };
-  const kernel = createKernelService({
+  const kernel = createLinuxService({
     ctl,
-    mode: () => selectedMode,
+    engine: () => selectedMode,
     onBootProgress,
   });
 
@@ -107,7 +108,7 @@ export function create() {
 
   // Linux has no window of its own — it lives in the tray, and these confirms
   // are raised from the tray menu, so they stay centered screen modals.
-  async function selectMode(mode: LinuxMode) {
+  async function selectMode(mode: LinuxEngineChoice) {
     if (mode === selectedMode) return;
     if (kernel.isStarting()) {
       notify("Linux is still starting. Switch modes after startup completes.", { title: "Linux" });
@@ -124,15 +125,6 @@ export function create() {
     selectedMode = mode;
     saveLinuxMode(mode);
     notify(`Linux will use ${linuxModeLabel(mode)} on the next boot.`, { title: "Linux" });
-  }
-
-  function modeItems(): Menu[] {
-    const item = (mode: LinuxMode, label: string) =>
-      new Menu(label)
-        .indicator("radio")
-        .checked(selectedMode === mode)
-        .onClick(() => void selectMode(mode));
-    return [item("mmu", "MMU (virtual memory + fork)"), item("nommu", "NOMMU")];
   }
 
   // Tool-loading indicator (#141): the first exec of a big tool (nix.wasm ~16MB,
@@ -193,16 +185,12 @@ export function create() {
     });
     tray.onClick(TRAY_ID, openTrayMenu);
     tray.onContextMenu(TRAY_ID, openTrayMenu);
-    registerService(TRAY_ID, { isActive: kernel.isBooted });
+    registerService(TRAY_ID, { isActive: () => kernel.isBooted() });
   }
 
   // ── Guest app launcher (issue #472) ────────────────────────────────────
-  // The running guest's filesystem is mounted LIVE at /Linux (reverse 9P —
-  // sdk/lib/linux/internal/guest-fs.js), so the Applications submenu reads the guest system
-  // profile's .desktop entries off that mount on every open: a `nix-env -iA`
-  // install in the guest appears the next time the menu opens, no reboot, no
-  // image republish. Entries group into classic GNOME/KDE category subfolders.
-  const APPLICATIONS_DIR = GUEST_FS_MOUNT + "/run/current-system/sw/share/applications";
+  // The Applications submenu reads the selected guest's .desktop entries from
+  // the live /Linux mount on every open. Entries group by GNOME/KDE category.
   /** Category folder → px- glyph (menu items must never fall back to text). */
   const CATEGORY_ICONS: Record<string, string> = {
     Games: "px-gamepad",
@@ -224,7 +212,7 @@ export function create() {
     try {
       // The live mount is the source of truth — consult it first, and use the
       // kernel state only to word the placeholder when it isn't there.
-      entries = (await vfs.list(APPLICATIONS_DIR)) as DesktopFileEntry[];
+      entries = (await vfs.list(kernel.applicationsDir())) as DesktopFileEntry[];
     } catch {
       return [
         new Menu(
@@ -273,8 +261,15 @@ export function create() {
     applications.onOpen(() => {
       void applicationItems().then((items) => applications.replaceItems(items));
     });
-    const mode = new Menu(`Memory Mode: ${linuxModeLabel(selectedMode)}`);
-    mode.onOpen(() => mode.replaceItems(modeItems()));
+    const model = engineMenuModel(selectedMode, Boolean(kernel.rollback));
+    const mode = new Menu("Engine").replaceItems(
+      model.engines.map((row) =>
+        new Menu(row.label)
+          .indicator(row.indicator)
+          .checked(row.checked)
+          .onClick(() => void selectMode(row.mode)),
+      ),
+    );
     openMenu(
       {
         menu: new Menu().replaceItems([
@@ -282,7 +277,7 @@ export function create() {
           applications,
           mode,
           new Menu().separator(),
-          new Menu("Roll Back Linux…").onClick(() => void rollbackLinux()),
+          ...(model.rollback ? [new Menu(model.rollback).onClick(() => void rollbackLinux())] : []),
           new Menu("Reset Linux…").onClick(() => void resetLinux()),
           new Menu("Shut Down Linux").onClick(() => void shutDownLinux()),
         ]),
@@ -306,14 +301,38 @@ export function create() {
   }
 
   async function resetLinux() {
-    const ok = await confirmDialog(
-      "Reset both MMU and NOMMU Linux installations? Installed packages, Nix stores, and boot generations will be erased. Your shared offline home under Library/Linux/home is kept.",
-      { title: "Reset Linux", okLabel: "Reset", cancelLabel: "Cancel" },
-    );
-    if (!ok) return;
+    const engine = selectedMode;
+    let deleteHome = false;
+    const body = new Box()
+      .flexCol()
+      .gap(8)
+      .children([
+        new Text(
+          engine === "debian"
+            ? "Reset Debian and erase installed packages and system changes?"
+            : "Reset both nix-wasm installations and erase installed packages, Nix stores, and boot generations?",
+        ),
+        new Checkbox("Also delete my home folder", false).onChange((value) => {
+          deleteHome = value;
+        }),
+      ]);
+    const dialog = customDialog({
+      title: "Reset Linux",
+      body,
+      okLabel: "Reset",
+      cancelLabel: "Cancel",
+    });
+    const choice = (await dialog.result()) === true && engine === selectedMode ? deleteHome : null;
     try {
-      await kernel.resetLinux({ keepHome: true });
-      notify("Linux reset — next start installs from the selected image.", { title: "Linux" });
+      const result = await resetSelectedEngine(
+        choice,
+        (options) => kernel.reset(options),
+        withBootFallback,
+        () => kernel.ensureBooted(),
+      );
+      if (result === "reset") notify("Linux reset.", { title: "Linux" });
+      if (result === "switched")
+        notify("Switched to nix-wasm. Debian reset was interrupted.", { title: "Linux" });
     } catch (error) {
       console.error("[linux] reset failed", error);
       const message = error instanceof Error ? error.message : String(error);
@@ -328,7 +347,8 @@ export function create() {
     );
     if (!ok) return;
     try {
-      const selected = await kernel.rollbackLinux();
+      if (!kernel.rollback) return;
+      const selected = await kernel.rollback();
       notify(`Linux generation ${String(selected.generation)} will start on the next boot.`, {
         title: "Linux",
       });
@@ -339,6 +359,19 @@ export function create() {
     }
   }
 
+  const withBootFallback = createBootFallback(
+    (reason) =>
+      confirmDialog(bootFallbackMessage(reason), {
+        title: "Linux",
+        okLabel: "Use nix-wasm",
+        cancelLabel: "Cancel",
+      }),
+    (mode, persist) => {
+      selectedMode = mode;
+      if (persist) saveLinuxMode(mode);
+    },
+  );
+
   // Published intent: bind the next free hvc console as a TerminalSession,
   // booting the kernel on first use. The Terminal app's "Linux" shell provider
   // calls this via loadAppModule("linux") — never a cross-app import. Throws
@@ -348,7 +381,7 @@ export function create() {
     if (kernel.isBooted() && !kernel.hasFreeConsole()) {
       throw new Error(`all ${String(HVC_CONSOLES)} Linux consoles are in use — close one first`);
     }
-    return kernel.openConsole();
+    return withBootFallback(() => kernel.openConsole());
   }
 
   // Open a Terminal window whose first tab runs the Linux shell. Terminal owns
@@ -357,16 +390,20 @@ export function create() {
     return loadAppModule("terminal").then((terminal) => terminal.openWith?.({ shell: "linux" }));
   }
 
-  // Published intent (Phase 4a): launch a guest GUI app. Boots the kernel on
-  // demand, loads Greenfield, then runs the client in the guest — its toplevels
-  // surface as yore-windows that the host compositor maps. Guest Sommelier and
-  // login-shell env are image-owned (do not type them onto an hvc —
-  // `.claude/rules/linux.md`). Tray Applications entries route here; toast on
-  // failure (boot/compositor errors).
+  // Published intent used by the tray. The selected engine boots on demand
+  // and launches the app with the guest image's login environment.
   async function launchGuestApp(cmd: string) {
     ensureTray();
     try {
-      await kernel.launchGuestApp(cmd);
+      await withBootFallback(
+        () => kernel.launchGuestApp(cmd),
+        async () => {
+          await kernel.ensureBooted();
+          notify("Switched to nix-wasm. Choose an application from its Applications menu.", {
+            title: "Linux",
+          });
+        },
+      );
     } catch (e) {
       console.error("[linux] launchGuestApp failed", e);
       const msg = e instanceof Error ? e.message : String(e);
@@ -388,8 +425,8 @@ export function create() {
   function onQuit() {
     unbindPageHide?.();
     unbindPageHide = null;
-    void kernel.shutdown();
     tray.remove(TRAY_ID);
+    return kernel.shutdown();
   }
 
   return {

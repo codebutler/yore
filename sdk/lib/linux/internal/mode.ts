@@ -1,8 +1,8 @@
-// Linux process-model preference. NOMMU is the conservative default while the
-// software-MMU path receives more field testing; an explicit saved choice wins.
+// Linux engine preference. An explicit saved choice wins.
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
-export type LinuxMode = "mmu" | "nommu";
+export type LinuxEngineChoice = "debian" | "mmu" | "nommu";
+export type NixWasmMode = "mmu" | "nommu";
 
 const MODE_KEY = "yore.linux.mode";
 
@@ -18,27 +18,31 @@ const platformStorage: ModeStorage = {
   },
 };
 
-export function normalizeLinuxMode(value: unknown): LinuxMode {
-  return value === "mmu" ? "mmu" : "nommu";
+export function normalizeLinuxMode(value: unknown): LinuxEngineChoice {
+  return value === "mmu" || value === "nommu" ? value : "debian";
 }
 
-export function loadLinuxMode(storage: ModeStorage = platformStorage): LinuxMode {
+export function loadLinuxMode(storage: ModeStorage = platformStorage): LinuxEngineChoice {
   try {
     return normalizeLinuxMode(storage.getItem(MODE_KEY));
   } catch {
-    return "nommu";
+    return "debian";
   }
 }
 
-export function saveLinuxMode(mode: LinuxMode, storage: ModeStorage = platformStorage): void {
+export function saveLinuxMode(
+  mode: LinuxEngineChoice,
+  storage: ModeStorage = platformStorage,
+): void {
   try {
     storage.setItem(MODE_KEY, mode);
   } catch {
     // Private mode/quota failures leave the in-memory selection usable for the
-    // current app instance; it simply falls back to NOMMU after reload.
+    // current app instance; it simply falls back to Debian after reload.
   }
 }
 
-export function linuxModeLabel(mode: LinuxMode): string {
+export function linuxModeLabel(mode: LinuxEngineChoice): string {
+  if (mode === "debian") return "Debian";
   return mode === "mmu" ? "MMU" : "NOMMU";
 }

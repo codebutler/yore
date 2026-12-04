@@ -8,10 +8,11 @@
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
+import { unavailableReason } from "../../sdk/system/packages/internal/install.ts";
 import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
 import { resolvePackageEntry } from "../../sdk/system/packages/internal/channel.ts";
 import { publishedOf } from "../../sdk/system/packages/internal/status.ts";
-import { ALL_EDITIONS } from "./catalog.ts";
+import { ALL_EDITIONS, editionDescription } from "./catalog.ts";
 import { createDiscStatuses, type CatalogRow } from "./disc-status.ts";
 import { editionInEffect, shownEdition } from "./map-choice.ts";
 import { discPlayable, playableYears, playYears } from "./play.ts";
@@ -75,6 +76,24 @@ async function catalog(installed: Record<string, number>): Promise<CatalogRow[]>
     }),
   );
 }
+
+test("the owner-built Automap edition explains its provenance and skips the empty public channel", async () => {
+  const spec = ALL_EDITIONS.find((e) => e.id === "atlas-1996");
+  if (!spec) throw new Error("Automap edition missing from catalog");
+  expect(editionDescription(spec)).toContain(
+    "Local disc only. Map file dated August 1996. Survey date unknown. Streets and addresses in 50 states and DC.",
+  );
+  const entry = await resolvePackageEntry(spec.id, { getPackage, fetchImpl: host });
+  expect(unavailableReason({ entry, optional: true, state: "missing", existing: null })).toBe(
+    "Not published yet",
+  );
+  const published = (id: string) =>
+    id === "atlas-1995" || (id === spec.id && publishedOf("missing", entry) === true);
+  expect(editionInEffect({ map: "year", year: 1996 }, published)).toBe("atlas-1995");
+  expect(shownEdition({ map: "year", year: 1996 }, (id) => id === "atlas-1995", published)).toBe(
+    "atlas-1995",
+  );
+});
 
 test("unpublished phase 1 editions never take effect, are never written, and never play", async () => {
   // 1992, 2000 and 2006 installed at their live versions.

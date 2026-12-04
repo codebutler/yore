@@ -928,6 +928,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Hydro",
   },
+  "atlas-cshapes": {
+    pkgId: "atlas-cshapes",
+    title: "Atlas CShapes",
+    isoName: "atlas-cshapes.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-cshapes/1.iso",
+    bytes: 89915392,
+    sha256: "5eb00bb4a898d15ac0756a0c4a96092b1dc4eb9012d213df7aa5ba8d4be3acfc",
+    version: 1,
+    volumeName: "Atlas CShapes",
+  },
   // Historic overlay for the Atlas app: Atack's railroads, canals and
   // steamboat rivers, Newberry's historic county lines, Interstates by year
   // (PR-511 on NHPN v1995) and GNIS former places, as history.bin (built by

@@ -97,6 +97,20 @@ describe("the edition catalog", () => {
     );
   });
 
+  test("Setup offers CShapes as an optional extra and mounts its published volume", () => {
+    expect(manifest.packages.find((p) => p.id === "atlas-cshapes")).toMatchObject({
+      optional: true,
+      group: "Extras",
+      label: "Historical borders and capitals",
+    });
+    expect(getPackage("atlas-cshapes")).toMatchObject({
+      channel: true,
+      volumeName: "Atlas CShapes",
+      isoName: "atlas-cshapes.iso",
+    });
+    expect(editionById("atlas-cshapes")).toBeNull();
+  });
+
   test("the manifest offers every edition, optional, by year under Street maps", () => {
     const years = manifest.packages.filter((p) => p.group === "Street maps");
     expect(years.map((p) => p.id)).toEqual(ALL_EDITIONS.map((e) => e.id));

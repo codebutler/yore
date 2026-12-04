@@ -43,13 +43,10 @@ export interface WrittenPackage {
   readonly bindingEntries: readonly string[];
 }
 
-/** A Wrench package's run time as the emitted package reaches it: the made
- *  app the manifest's module loads (Task 3's run entry stands for it) and
- *  the `.wap` → manifest rows the package registers. */
-const WREN_RUN_ENTRIES = [
-  "scripts/native/scriptc/standalone/fixtures/wren-run-entry.ts",
-  "shell/wrap-app-manifest.ts",
-];
+/** A Wrench package's run time as the emitted package reaches it: the
+ *  `.wap` → manifest rows the package registers, whose module loads the
+ *  made app (sdk/wren/runtime/made-app.ts). */
+const WREN_RUN_ENTRIES = ["shell/wrap-app-manifest.ts"];
 
 /** Why a `.wap` entry is not packaged. */
 const APPS_ONLY = "standalone packages run apps only";

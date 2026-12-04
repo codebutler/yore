@@ -42,8 +42,6 @@ import { bindPackagedWren } from "./wren.ts";
 
 const [scenario = "", id = "", fixture] = process.argv.slice(2);
 
-bindWasmHost(engineWasmHost);
-
 /** Real file operations under `root`, each path asked about recorded. */
 function recordedOps(root: string, home: string) {
   const touched: string[] = [];
@@ -120,6 +118,9 @@ await mkdir(join(home, "Documents"), { recursive: true });
 const profile = join(root, "profile");
 await mkdir(profile);
 const path = join(root, "package.ts");
+// The build reads the program (programWrenImports) on a page VM; the
+// packaged runtime binds no page wasm host, so neither does the session.
+const unbindBuildWasm = bindWasmHost(engineWasmHost);
 const written = await writeAppPackage(
   id,
   path,
@@ -127,6 +128,7 @@ const written = await writeAppPackage(
     ? { waps: [{ path: `/Apps/Tests/${basename(fixture)}`, url: pathToFileURL(fixture).href }] }
     : {},
 );
+unbindBuildWasm();
 const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
 const { wrenBindings } = (await import(pathToFileURL(join(root, "wren-bindings.ts")).href)) as {
   wrenBindings: GeneratedBindingsSource;
@@ -214,31 +216,37 @@ try {
       report.parked = await until(() => texts().some((text) => text.includes("Your name?")));
       report.shown = texts();
     } else if (scenario === "paints") {
-      report.opened = await until(() => !!session.windows.frontmost(id));
-      // The recording renderer lays nothing out: size the canvas as a
-      // renderer reports it, which is when it hands its surface over.
-      const canvas = await (async () => {
-        let found: Canvas | undefined;
-        await until(() => {
-          found = session.windows
-            .windows()
-            .flatMap(descendants)
-            .find((node): node is Canvas => node instanceof Canvas);
-          return !!found;
+      // The program's Paint handler is refused as it is wired: Wren's
+      // Run-time error sheet says why.
+      report.reported = await until(() =>
+        texts().some((text) => text.includes("Wren drawing is not available")),
+      );
+      report.shown = texts();
+      report.titles = session.windows.windows().map((win) => win.getTitle());
+      // Size the canvas as a renderer reports it (the recording renderer lays
+      // nothing out), twice: nothing throws out of the renderer's dispatch,
+      // and the canvas is not left claimed.
+      const canvas = session.windows
+        .windows()
+        .flatMap(descendants)
+        .find((node): node is Canvas => node instanceof Canvas);
+      report.canvas = !!canvas;
+      const resizes: string[] = [];
+      for (const width of [240, 260]) {
+        renderer.commandResults.push({
+          type: "canvas-drawing",
+          target: { type: "canvas-worker-transfer", width, height: 160, displayPaced: true },
         });
-        return found;
-      })();
-      if (!canvas) throw new Error("the form has no Canvas");
-      renderer.commandResults.push({
-        type: "canvas-drawing",
-        target: { type: "canvas-worker-transfer", width: 240, height: 160, displayPaced: true },
-      });
-      try {
-        renderer.emit({ type: "resize", id: canvas.id, width: 240, height: 160 });
-        report.drawing = "attached";
-      } catch (error) {
-        report.drawing = errorText(error);
+        try {
+          if (canvas) renderer.emit({ type: "resize", id: canvas.id, width, height: 160 });
+          resizes.push("ok");
+        } catch (error) {
+          resizes.push(errorText(error));
+        }
       }
+      // A canvas that did not claim left its queued answers unread.
+      renderer.commandResults.length = 0;
+      report.resizes = resizes;
     }
     report.quit = await session.requestQuit();
     // The app's run ended with its quit: its VM's worker goes with it.

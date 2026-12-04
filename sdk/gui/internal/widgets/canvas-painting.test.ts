@@ -449,3 +449,21 @@ test("a canvas printed as paper draws in software; one on screen keeps WebGL", a
   printHost.dispose();
   screen.dispose();
 });
+
+test("a thread that draws nothing refuses a Paint handler and never takes the surface", () => {
+  const host = recordingEnvironment();
+  const t = fakeThread();
+  const thread: DrawingThread = { ...t.thread, unavailable: "No drawing here" };
+  const canvas = new Canvas();
+  expect(() => canvas.onPaint(() => {}, thread)).toThrow("No drawing here");
+  // The window's thread says the same for a handler given none.
+  const windowed = new Canvas();
+  setWindowDrawing(windowed, thread);
+  expect(() => windowed.onPaint(() => {})).toThrow("No drawing here");
+  widgetKernel(canvas).mount(host.renderer, "refused", host.environment);
+  for (const width of [200, 240])
+    expect(() => {
+      host.renderer.emit({ type: "resize", id: canvas.id, width, height: 100 });
+    }).not.toThrow();
+  expect(t.log).toEqual([]);
+});

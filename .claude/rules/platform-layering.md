@@ -290,9 +290,11 @@ one place that decides what fills every host seam for that platform.
   (`standalone/wren-modules.ts`) into a reduced `GeneratedBindingsSource`
   (the emitted `wren-bindings.ts`); the launcher binds it and the Wren
   worker (`standalone/wren.ts`; the Bun build's worker is
-  `standalone/bun-wren-worker.ts`, with no debugger and no drawing surface,
-  so a Canvas painted from Wren is refused with "Wren drawing is not
-  available in a standalone app"). `wallpaper` and `saver` entries are not
+  `standalone/bun-wren-worker.ts`, with no debugger and no drawing surface:
+  its init says so, the page's `DrawingThread.unavailable` carries the
+  reason, and a Canvas refuses a Wren Paint handler with it — a runtime
+  error on the app's Run-time error sheet, "Wren drawing is not available in
+  a standalone app"). `wallpaper` and `saver` entries are not
   packaged. The YoreOS root is in no package's graph. The macOS root binds
   its own storage and files, the appearance preferences and the identity
   every standalone app shares (`macos-app/shared-store.ts`), and

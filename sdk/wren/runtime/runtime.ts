@@ -315,6 +315,12 @@ export function runDebugs(mode: RunMode): boolean {
   return mode === "ide";
 }
 
+/** Whether a run has an Output window for the errors of code that went on
+ *  (failed posts). A made app has none: they go on its error sheet. */
+export function runShowsOutput(mode: RunMode): boolean {
+  return mode === "ide";
+}
+
 /** Report a host event sample that could not be encoded for its Wren block. */
 export function reportEventSampleError(
   output: RunCallbacks["output"],
@@ -982,12 +988,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Runtime errors of code that went on: posts the page could not apply
    *  (VMHost.post). Each is an Output line at the line that made it, never
    *  the error sheet (the program did not stop); the same failure again (a
-   *  loop's) is counted, not printed, and its count shown at 10, 100, 1000…. */
+   *  loop's) is counted, not printed, and its count shown at 10, 100, 1000….
+   *  A made app has no Output: the first of each is its error sheet, so a
+   *  failure is never silent there (a Canvas whose Paint handler a thread
+   *  that draws nothing refused). */
   const postFailureSeen = postFailureCounter();
   function postFailures(reports: readonly ErrorReport[]): void {
     for (const r of fiberEnding(reports, false).posts) {
       const seen = postFailureSeen(r);
-      if (seen === "print") report(r, "");
+      if (seen === "print" && !runShowsOutput(info.mode)) void runtimeError(r, "");
+      else if (seen === "print") report(r, "");
       else if (typeof seen === "number") {
         const at = r.module ? null : place(r.line);
         const where = at

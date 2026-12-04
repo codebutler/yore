@@ -139,6 +139,10 @@ export class CanvasPainting {
   }
 
   onPaint(handler: (e: CanvasPaintEvent) => void, thread: DrawingThread | undefined): void {
+    // A thread that draws nothing refuses the handler here, where the
+    // program wired it: its error is the program's, not a renderer event's.
+    const unavailable = (thread ?? windowDrawing(this.#canvas))?.unavailable;
+    if (unavailable) throw new Error(unavailable);
     this.#paints.push(handler);
     if (thread && !this.#thread) this.#thread = thread;
     this.#claim();
@@ -322,6 +326,9 @@ export class CanvasPainting {
       this.#warned = true;
       return false;
     }
+    // A thread that draws nothing (its Paint handlers were refused as they
+    // were wired) never takes the surface: the canvas stays unclaimed.
+    if (this.#thread.unavailable) return false;
     const transfer = canvasModes(this.#canvas).beginDrawing(
       Math.max(1, Math.round(size.width * size.density)),
       Math.max(1, Math.round(size.height * size.density)),

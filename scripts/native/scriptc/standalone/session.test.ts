@@ -242,10 +242,22 @@ test("⌘Q while the program waits in a host call quits, and its worker is termi
   expect(afterQuit).toEqual(allExited(afterQuit.made));
 }, 60_000);
 
-test("a packaged program painting a Canvas from Wren is told Wren drawing is unavailable", async () => {
+test("a packaged program painting a Canvas from Wren gets a Wren runtime error, not a crash", async () => {
   const report = await wrenSession("paints", "paints", "paints.wap");
-  expect(report.opened).toBe(true);
-  // Raised where the canvas hands its surface to the program's worker.
-  expect(report.drawing).toBe("Wren drawing is not available in a standalone app");
+  // Wrench's Run-time error sheet, raised where the Paint handler is wired
+  // (a made app has no Output for the failed post).
+  expect(report.reported).toBe(true);
+  expect(report.titles).toContain("Paints — Run-time error");
+  expect(
+    (report.shown as string[]).some((text) =>
+      text.startsWith(
+        "gui/pictures.Canvas.onPaint: Wren drawing is not available in a standalone app",
+      ),
+    ),
+  ).toBe(true);
+  // The form's Canvas sizes without throwing out of the renderer's event
+  // dispatch (the crash screen), and is not left claimed.
+  expect(report.canvas).toBe(true);
+  expect(report.resizes).toEqual(["ok", "ok"]);
   expect(report.quit).toBe(true);
 }, 60_000);

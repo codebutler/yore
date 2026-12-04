@@ -66,7 +66,6 @@ test("a .wap package carries its app row and a bindings source of only its modul
   for (const host of hosts) expect(modules).toContain(host);
   expect(written.bindingEntries).toEqual([
     ...hosts.map((host) => `sdk/wren/generated/${host}/host.ts`),
-    "scripts/native/scriptc/standalone/fixtures/wren-run-entry.ts",
     "shell/wrap-app-manifest.ts",
   ]);
 }, 60_000);

@@ -18,17 +18,26 @@ import { errorMessage, type WrenEngine } from "./types.ts";
 import { wallMs } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
+/** A worker that draws nothing, and why: its init says so, and the page's
+ *  drawing thread refuses a Paint handler with it (DrawingThread.unavailable). */
+export interface NoWrenDrawing {
+  readonly unavailable: string;
+}
+
 /**
- * Serves one Wren VM in this worker. `debugEngine` is the debugger
- * (debug-engine.ts): YoreOS's worker (vm-worker.ts) hands it in, and a
- * packaged app's worker does not, so a VM asked for with a debugger there
- * fails to start rather than run undebugged.
+ * Serves one Wren VM in this worker. `drawing` makes its surface host, or
+ * says why it has none. `debugEngine` is the debugger (debug-engine.ts):
+ * YoreOS's worker (vm-worker.ts) hands it in, and a packaged app's worker
+ * does not, so a VM asked for with a debugger there fails to start rather
+ * than run undebugged.
  */
 export function serveWrenWorker<Surface extends SurfaceMessage>(
   scope: WorkerScope<Exclude<Request, { readonly type: "surface" }> | Surface, Response>,
-  createSurfaceHost: (events: SurfaceHostEvents) => SurfaceHost<Surface>,
+  drawing: ((events: SurfaceHostEvents) => SurfaceHost<Surface>) | NoWrenDrawing,
   debugEngine?: typeof createDebugEngine,
 ): void {
+  const createSurfaceHost = typeof drawing === "function" ? drawing : null;
+  const drawingUnavailable = typeof drawing === "function" ? null : drawing.unavailable;
   let vm: WrenEngine | null = null;
 
   let nextCall = 0;
@@ -83,7 +92,7 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
 
   // Drawing surfaces (sdk/platform/drawing/surface-host.ts): CanvasKit loads
   // with the first one, and work waits for a surface still being attached.
-  const surfaces = createSurfaceHost({
+  const surfaceEvents: SurfaceHostEvents = {
     picture: (surface, value) => {
       scope.postMessage({ type: "drawing-picture", surface, value });
     },
@@ -98,7 +107,18 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
     failed: (message) => {
       scope.postMessage({ type: "write", text: `[drawing] ${message}\n` });
     },
-  });
+  };
+  // A worker with no drawing is never handed a surface (the page's thread
+  // refuses first), so it has nothing to hold.
+  const surfaces: SurfaceHost<Surface> = createSurfaceHost
+    ? createSurfaceHost(surfaceEvents)
+    : {
+        handle: () => {
+          surfaceEvents.failed(drawingUnavailable ?? "this worker draws nothing");
+        },
+        ready: () => Promise.resolve(),
+        flush: () => Promise.resolve([]),
+      };
 
   function surfaceMessage(data: Surface): void {
     // A recording surface is detached here: the surface host never had it.
@@ -302,6 +322,7 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
           type: "result",
           id: data.id,
           result,
+          ...(data.type === "init" && drawingUnavailable ? { drawingUnavailable } : {}),
           ...(await committedSurfaces()),
           ...(traceRuns ? { ran: [started, wallMs()] as [number, number] } : {}),
           ...(bridge ? { bridge: { ...bridge, runMs: wallMs() - started } } : {}),

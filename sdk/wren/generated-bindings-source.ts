@@ -10,6 +10,13 @@ export interface GeneratedBindingsSource {
   /** A complete source supplies the real baseline for every generated host
    * adapter, including services a sandbox's fakes may replace. */
   readonly complete: boolean;
+  /** The generated Wren modules a packaged program carries (hand-written
+   * library modules may be named too; they always come along). Absent: every
+   * generated module. Present: only these are served, listed by
+   * `Runtime.modules` and loaded for an arriving class; importing any other
+   * generated module aborts with "<module> is not available in a standalone
+   * app", and a handle crosses as its nearest class in a carried module. */
+  readonly modules?: readonly string[];
   load(): Promise<readonly ServiceBinding[]>;
 }
 

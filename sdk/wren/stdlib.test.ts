@@ -11,7 +11,18 @@ import { stub } from "./bindings/define.ts";
 import { Files } from "./generated/system/files/Files.ts";
 import { Clipboard } from "./generated/system/clipboard/Clipboard.ts";
 import { Time as TimeDesc } from "./generated/std/time/Time.ts";
-import { DESKTOP_OWN_REFUSED, stdlibBindings } from "./stdlib.ts";
+import {
+  APPS_MODULE,
+  DESKTOP_OWN_REFUSED,
+  loadStdlibModules,
+  loadStdlibSource,
+  stdlibBindings,
+  stdlibModuleNames,
+} from "./stdlib.ts";
+import { GENERATED_MODULES } from "./generated/index.ts";
+import { STDLIB_MODULE_FILES } from "./stdlib-files.ts";
+import { emit as busEmit } from "../system/bus.ts";
+import { until } from "./test-vm.ts";
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   const createTestVM = (opts: Parameters<typeof createVMForTest>[0] = {}) =>
@@ -461,6 +472,97 @@ describe.each(["main", "worker"] as const)("%s binary member refusal", (thread) 
       ).not.toBe(0);
       expect(vm.errors()[0]?.message).toBe("Files.writeBlob is refused by this embedder");
       expect(calls).toEqual([]);
+    } finally {
+      await vm.dispose();
+    }
+  });
+});
+
+// A packaged program carries some generated modules (GeneratedBindingsSource
+// .modules); the hand-written ones always come along. These are the pure
+// halves; the VM half runs in a realm of its own (reduced-modules-vm.test.ts).
+describe("carried modules", () => {
+  const handWritten = Object.keys(STDLIB_MODULE_FILES);
+  const carried = ["std/color", "system/program"];
+
+  test("every module is listed when no carried set is given", () => {
+    expect(stdlibModuleNames()).toEqual(
+      [...GENERATED_MODULES.map((m) => m.path), ...handWritten, APPS_MODULE].sort(),
+    );
+  });
+
+  test("a carried set lists its generated modules and the hand-written ones", () => {
+    expect(stdlibModuleNames(carried)).toEqual([...carried, ...handWritten].sort());
+    // A hand-written name in the set changes nothing.
+    expect(stdlibModuleNames([...carried, "std/signal"])).toEqual(
+      [...carried, ...handWritten].sort(),
+    );
+  });
+
+  test("a carried set naming no module is refused", () => {
+    expect(() => stdlibModuleNames(["std/colour"])).toThrow('No Wren module "std/colour"');
+  });
+
+  test("an uncarried known module is served as the standalone refusal", async () => {
+    const modules = await loadStdlibModules(carried);
+    for (const name of [...carried, ...handWritten]) expect(modules[name]).toBeString();
+    expect(modules["system/files"]).toBe(
+      'Fiber.abort("system/files is not available in a standalone app")\n',
+    );
+    expect(modules[APPS_MODULE]).toBe('Fiber.abort("apps is not available in a standalone app")\n');
+    expect(Object.hasOwn(modules, "nowhere")).toBe(false);
+    // The full library is still served whole.
+    const full = await loadStdlibModules();
+    expect(full["system/files"]).toContain("class Files");
+    expect(full[APPS_MODULE]).toContain('import "system/scripting/apps" for Apps');
+    // A set of hand-written modules only carries no generated one: it is
+    // not the full library, whichever was asked for first.
+    const none = await loadStdlibModules(["std/signal"]);
+    expect(none["std/color"]).toBe(
+      'Fiber.abort("std/color is not available in a standalone app")\n',
+    );
+    expect(await loadStdlibSource(["std/signal"])).not.toContain('import "std/color"');
+  });
+
+  test("a carried set's bootstrap lists and loads only carried classes", async () => {
+    const reduced = await loadStdlibSource(carried);
+    expect(reduced).toContain(`static list { ${JSON.stringify(stdlibModuleNames(carried))} }`);
+    expect(reduced).toContain('import "std/color"');
+    expect(reduced).not.toContain('import "system/files"');
+    expect(reduced).not.toContain('"FileEntry"');
+    const full = await loadStdlibSource();
+    expect(full).toContain('import "system/files"');
+    expect(full).toContain(`static list { ${JSON.stringify(stdlibModuleNames())} }`);
+  });
+
+  test("the folder-action module states its own imports", async () => {
+    const file = STDLIB_MODULE_FILES["wren/stdlib/folder-action"] ?? "";
+    const text = await Bun.file(new URL(`../../${file}`, import.meta.url)).text();
+    expect(text).toContain('import "system/scripting/bus" for Bus');
+    // Served as written: nothing is added that a reader of the file cannot see.
+    expect((await loadStdlibModules())["wren/stdlib/folder-action"]).toBe(text);
+  });
+});
+
+describe.each(["main", "worker"] as const)("%s FolderAction", (thread) => {
+  test("a watch hears its folder's bus events until it stops", async () => {
+    const vm = await createVMForTest({ thread, stdlib: true });
+    try {
+      expect(
+        await vm.interpret(`
+import "wren/stdlib/folder-action" for FolderAction
+var Watch = FolderAction.watch("/Home/Inbox", {"onAdd": Fn.new {|e| System.print(e["path"]) }})
+`),
+      ).toBe(0);
+      busEmit("vfs.itemAdded", { path: "/Home/Elsewhere/b.txt" });
+      busEmit("vfs.itemAdded", { path: "/Home/Inbox/a.txt" });
+      await until(() => vm.output() !== "", "the watch's handler");
+      expect(vm.output()).toBe("/Home/Inbox/a.txt\n");
+      expect(await vm.interpret("Watch.stop()")).toBe(0);
+      busEmit("vfs.itemAdded", { path: "/Home/Inbox/c.txt" });
+      expect(await vm.interpret('System.print("stopped")')).toBe(0);
+      expect(vm.output()).toBe("/Home/Inbox/a.txt\nstopped\n");
+      expect(vm.errors()).toEqual([]);
     } finally {
       await vm.dispose();
     }

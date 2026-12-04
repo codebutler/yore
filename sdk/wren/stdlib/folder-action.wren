@@ -16,6 +16,9 @@
 // "id": …}); the watch matches any item at or below the folder. Unknown
 // handler keys abort with a clear error rather than being ignored.
 
+import "main" for Ensure
+import "system/scripting/bus" for Bus
+
 class FolderAction {
   static watch(path as String, handlers as Map(of String, Fn)) as FolderActionHandle_ {
     Ensure.string(path, "path")

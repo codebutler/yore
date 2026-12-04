@@ -100,6 +100,7 @@ export const TOOLS = [
   "scripts/native/native-desktop-catalog-child.ts",
   "scripts/native/scriptc/generated-bindings-check.ts",
   "scripts/native/scriptc/glyphs/app.ts",
+  "scripts/native/scriptc/standalone/reduced-wren-check.ts",
   "scripts/native/scriptc/standalone/wren-worker.ts",
   "scripts/native/service-storage-child.ts",
   "scripts/poc/wren-gen.poc.ts",

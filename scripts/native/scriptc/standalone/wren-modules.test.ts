@@ -131,6 +131,10 @@ describe("closure follows the classes that arrive", () => {
     expect(set).not.toContain("random");
   });
 
+  test("FolderAction brings in the bus its file imports", () => {
+    expect(closeWrenModules(["wren/stdlib/folder-action"])).toContain("system/scripting/bus");
+  });
+
   test("an import nothing provides is refused", () => {
     expect(() => closeWrenModules(["no/such-module"])).toThrow(/no\/such-module/);
   });
